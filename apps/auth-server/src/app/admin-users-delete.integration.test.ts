@@ -55,6 +55,9 @@ import { ADMIN_SCOPE_LIST } from './helpers/admin-scopes';
  *   the next authorization request, not a silent sign-in.
  * - A second deletion of the same id, and a deletion of another realm's
  *   account by its id, answer as a deletion does and change nothing.
+ * - A call may name the account's `ETag`, as `users.get` answers it (#1835):
+ *   it deletes the account only while it is as it was read, and 412 answers
+ *   one that changed or is gone. The approval binds what it did either way.
  * - A service account's account, and an admin's, are refused with 409; a
  *   person's call runs only with its approval.
  *
@@ -278,6 +281,18 @@ describe('users.delete (#681, real containers)', () => {
       response: test.answer(challenge, requester.approver),
     });
     return approvalId;
+  }
+
+  /** The account's `ETag`, as `users.get` answers it now. */
+  async function etagOf(
+    realmId: string,
+    userId: string,
+    by: Admin
+  ): Promise<string> {
+    const read = await send('GET', accountPath(realmId, userId), by.token);
+    expect(read.statusCode, read.body).toBe(200);
+    expect(read.headers.etag).toMatch(/^"[A-Za-z0-9_-]{43}"$/);
+    return String(read.headers.etag);
   }
 
   /** Delete `userId` of `realmId` with a fresh approval, as a person's call runs. */
@@ -714,6 +729,112 @@ describe('users.delete (#681, real containers)', () => {
         await app().repositories.users.findById(realm.id, userId)
       ).toBeDefined();
     }
+    expect(await eventsOf(realm.id, [USER_DELETED])).toEqual([]);
+  });
+
+  // #1835: If-Match may name the ETag `users.get` answers.
+  it('deletes the account a call names by its ETag, and answers 412 to that ETag once the account is gone', async () => {
+    const realm = await defaultRealm();
+    const requester = await adminWith('security-admin', SECURITY_SCOPES);
+    const userId = await registerPasswordAccount(
+      app(),
+      `etag-${randomUUID()}@example.com`
+    );
+    const etag = await etagOf(realm.id, userId, requester);
+    const done = await remove(realm.id, userId, requester, {
+      'if-match': etag,
+      'qauth-approval': await fileAndApprove(realm.id, userId, requester),
+    });
+    expect(done.statusCode, done.body).toBe(204);
+    expect(
+      await app().repositories.users.findById(realm.id, userId)
+    ).toBeUndefined();
+    const events = await eventsOf(realm.id, [USER_DELETED, SESSION_REVOKED]);
+    expect(events.filter((event) => event.type === USER_DELETED)).toHaveLength(
+      1
+    );
+
+    // The account it names is gone: only `*` answers as the first call did.
+    const approval = {
+      'qauth-approval': await fileAndApprove(realm.id, userId, requester),
+    };
+    const named = await remove(realm.id, userId, requester, {
+      ...approval,
+      'if-match': etag,
+    });
+    expect(named.statusCode, named.body).toBe(412);
+    expect(named.json()).toMatchObject({ code: 'precondition_failed' });
+    const any = await remove(realm.id, userId, requester, approval);
+    expect(any.statusCode, any.body).toBe(204);
+    expect(await eventsOf(realm.id, [USER_DELETED, SESSION_REVOKED])).toEqual(
+      events
+    );
+  });
+
+  it('answers 412 to an ETag read before the account changed, and changes nothing', async () => {
+    const realm = await defaultRealm();
+    const requester = await adminWith('security-admin', SECURITY_SCOPES);
+    const userId = await registerPasswordAccount(
+      app(),
+      `etag-stale-${randomUUID()}@example.com`
+    );
+    const stale = await etagOf(realm.id, userId, requester);
+    // A name, which the approval does not bind: it stays good for the call.
+    const approval = {
+      'qauth-approval': await fileAndApprove(realm.id, userId, requester),
+    };
+    await app().repositories.users.update(realm.id, userId, {
+      firstName: 'Augusta',
+    });
+
+    const refused = await remove(realm.id, userId, requester, {
+      ...approval,
+      'if-match': stale,
+    });
+    expect(refused.statusCode, refused.body).toBe(412);
+    expect(refused.json()).toMatchObject({ code: 'precondition_failed' });
+    expect(
+      await app().repositories.users.findById(realm.id, userId)
+    ).toMatchObject({ enabled: true, firstName: 'Augusta' });
+    expect(await countOf('user_credentials', userId)).toBe(1);
+    expect(await eventsOf(realm.id, [USER_DELETED, SESSION_REVOKED])).toEqual(
+      []
+    );
+
+    // Read again, the account's ETag runs the same approved call.
+    const current = await etagOf(realm.id, userId, requester);
+    expect(current).not.toBe(stale);
+    const done = await remove(realm.id, userId, requester, {
+      ...approval,
+      'if-match': current,
+    });
+    expect(done.statusCode, done.body).toBe(204);
+  });
+
+  it('does not run an approval filed before a credential was added, whether the call sends * or the new ETag', async () => {
+    const realm = await defaultRealm();
+    const requester = await adminWith('security-admin', SECURITY_SCOPES);
+    const userId = await registerPasswordAccount(
+      app(),
+      `etag-moved-${randomUUID()}@example.com`
+    );
+    const approvalId = await fileAndApprove(realm.id, userId, requester);
+    await app().repositories.userCredentials.create({
+      userId,
+      realmId: realm.id,
+      ...testPrimaryCredential(),
+    });
+    for (const ifMatch of ['*', await etagOf(realm.id, userId, requester)]) {
+      const refused = await remove(realm.id, userId, requester, {
+        'if-match': ifMatch,
+        'qauth-approval': approvalId,
+      });
+      expect(refused.statusCode, ifMatch).toBe(403);
+      expect(refused.json()).toMatchObject({ code: 'approval_required' });
+    }
+    expect(
+      await app().repositories.users.findById(realm.id, userId)
+    ).toBeDefined();
     expect(await eventsOf(realm.id, [USER_DELETED])).toEqual([]);
   });
 

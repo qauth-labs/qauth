@@ -13,11 +13,13 @@ import fp from 'fastify-plugin';
 
 import {
   type AdminOperation,
+  type ClassifyInput,
   classifyRequest,
   deepFreeze,
   ifMatchAllows,
   OPERATION_REGISTRY,
   type OperationClassification,
+  operationEntityVersion,
   type OperationRegistry,
   operationSchemaExtensions,
   operationStateVersion,
@@ -202,10 +204,13 @@ export function requestClassification(
  *   reads the operation's current state (`loadState`) and its version
  *   (`stateVersion`), answers
  *   428 when such a request has no `If-Match` and 412 when it names another
- *   version, and classifies
+ *   version than the state's or, where the operation gives one
+ *   (`loadEntityVersion`), the resource's own, and classifies
  *   the request (`classifyRequest`, which fails closed). The classification
  *   carries the state version, which the handler's write must be conditional
- *   on, and the digest of a binary body, which cannot be frozen. It sets the
+ *   on, the resource's own version when `If-Match` named that one, which it
+ *   must hold to as well, and the digest of a binary body, which cannot be
+ *   frozen. It sets the
  *   result as
  *   `request.adminOperation`, a frozen value on a property that is neither
  *   writable nor configurable, so the handler and every later stage (the
@@ -316,8 +321,17 @@ export const adminOperationsPlugin = fp<AdminOperationsPluginOptions>(
       if (request.is404) return;
       const operation = operationOf(request);
 
+      // Read off the request each time: what is classified below is what the
+      // request holds then, right before it is frozen.
+      const requestInput = (): ClassifyInput => ({
+        method: request.method,
+        params: request.params,
+        query: request.query,
+        body: request.body,
+      });
       let currentState: unknown;
       let stateVersion: string | null = null;
+      let entityVersion: string | null = null;
       if (operation.loadState !== undefined) {
         // What the request needs depends on the state it meets: it names the
         // version it was written against, or it does not run. The
@@ -326,30 +340,35 @@ export const adminOperationsPlugin = fp<AdminOperationsPluginOptions>(
           throw new PreconditionRequiredError({ operation: operation.id });
         }
         await options.preauthorize?.(request, operation);
-        currentState = await operation.loadState(request, {
-          method: request.method,
-          params: request.params,
-          query: request.query,
-          body: request.body,
-        });
+        currentState = await operation.loadState(request, requestInput());
         stateVersion = operationStateVersion(operation, currentState);
-        // The request was written against another version: what it would
-        // change, and so its classification, may differ from this state's.
-        if (!ifMatchAllows(request.headers['if-match'], stateVersion)) {
-          throw new PreconditionFailedError({ operation: operation.id });
+        const ifMatch = request.headers['if-match'];
+        if (!ifMatchAllows(ifMatch, stateVersion)) {
+          // It may name the resource's own version instead, where the
+          // operation gives one: read only now, so a call with `*` costs no
+          // second read, and never put into the state.
+          entityVersion = await operationEntityVersion(
+            operation,
+            request,
+            requestInput()
+          );
+          // The request was written against another version: what it would
+          // change, and so its classification, may differ from this state's.
+          if (
+            entityVersion === null ||
+            !ifMatchAllows(ifMatch, entityVersion)
+          ) {
+            throw new PreconditionFailedError({ operation: operation.id });
+          }
         }
       }
       const classification = classifyRequest(
         registry,
         operation,
-        {
-          method: request.method,
-          params: request.params,
-          query: request.query,
-          body: request.body,
-        },
+        requestInput(),
         currentState,
-        stateVersion
+        stateVersion,
+        entityVersion
       );
       if (classification.failedClosed !== null) {
         request.log.warn(

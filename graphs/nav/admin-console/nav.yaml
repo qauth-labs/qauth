@@ -559,7 +559,7 @@ pages:
     frame: shell
     opensFor: operatorAdmin
     refusal: the page says that service accounts live in the operator realm, and shows none
-    source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:76
+    source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:77
   serverInfo:
     route: /server-info
     title: Nav.serverInfo

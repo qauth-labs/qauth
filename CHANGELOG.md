@@ -53,6 +53,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   For one that does, put it in the file, leave its whole section out, or pass
   `--partial`. See the
   [upgrade guide](https://docs.qauth.dev/operate/upgrades/#the-realm-drift-check-counts-what-only-the-realm-has).
+- **The admin console never reviews an SMTP password the admin discarded**
+  ([#1845], ADR-020 §5). On a realm's email settings, "Review the change" first
+  has a new password encrypted. The page could still be edited meanwhile: after
+  "Undo my edits" the review opened all the same, with the discarded password, and
+  a save stored it. Now the fields, Review and Undo are locked from the press of
+  Review on, on every settings screen. When the password cannot be encrypted, the
+  page says so and can be edited again, with what was typed still there. A new
+  password is reviewed only for the SMTP server the page shows: when another admin
+  changed the server since the page loaded, the page says so instead.
+- **The admin console never saves an old list of workload issuers** ([#1845],
+  ADR-019 Decision 7). The service accounts page adds or removes a trusted issuer
+  by saving the whole list, made from the one it loaded. When another admin had
+  changed the list meanwhile, an issuer they removed could come back, and one
+  they added could go away. Now the page says that another admin changed the
+  issuers, opens no review, and asks to be loaded again.
 - **An SSF event names the admin who acted on a person's account** ([#1842],
   ADR-019 Decision 8). When an admin revokes a consent, removes a passkey or an
   authenticator app, or signs a person out with an act-chain token, the event a
@@ -67,6 +82,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   so. Every review takes the focus when it opens; on the admins, admin roles,
   approvals, service accounts, two-admin, users and realm settings pages it did
   not. After a logo is removed, the focus goes to its upload field.
+- **Deleting or verifying an account through the admin API takes the account's
+  `ETag`** ([#1835]). `users.delete` and `users.verify` ask for `If-Match`, and
+  answered `412` to the `ETag` that `users.get` gave: only `*` worked. Send the
+  `ETag` now to act on the account only as you read it. Once the account
+  changed, the call answers `412` and changes nothing; so does a deletion once
+  the account is gone. The caller needs `users.read` with `qauth:admin:read`, as
+  for reading the account, and is answered `412` without it. `If-Match: *` works
+  as before, and an approval still holds only for the account as it stood when
+  the approval was filed.
 - **The admin console says that an empty agent mode permits no agent scope**
   ([#1811], ADR-007 §2). A client's page said that an empty "Agent mode ceiling"
   sets no ceiling beyond the client's scopes, and called the empty choice "No
@@ -10742,6 +10766,7 @@ It adds migrations 0068 and 0069.
 [#1513]: https://github.com/qauth-labs/qauth/issues/1513
 [#1846]: https://github.com/qauth-labs/qauth/issues/1846
 [#1842]: https://github.com/qauth-labs/qauth/issues/1842
+[#1845]: https://github.com/qauth-labs/qauth/issues/1845
 [#1543]: https://github.com/qauth-labs/qauth/issues/1543
 [#1547]: https://github.com/qauth-labs/qauth/issues/1547
 [#1549]: https://github.com/qauth-labs/qauth/issues/1549
@@ -10749,6 +10774,7 @@ It adds migrations 0068 and 0069.
 [#1555]: https://github.com/qauth-labs/qauth/issues/1555
 [#1557]: https://github.com/qauth-labs/qauth/issues/1557
 [#1559]: https://github.com/qauth-labs/qauth/issues/1559
+[#1835]: https://github.com/qauth-labs/qauth/issues/1835
 [#1560]: https://github.com/qauth-labs/qauth/issues/1560
 [#1811]: https://github.com/qauth-labs/qauth/issues/1811
 [#1837]: https://github.com/qauth-labs/qauth/issues/1837

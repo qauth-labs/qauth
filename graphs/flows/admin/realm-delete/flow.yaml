@@ -133,12 +133,12 @@ states:
     description: >-
       realms.delete reads the realm it acts on, so the request names its ETag in If-Match, or * for the realm as it
       stands. A request without it is refused before validation.
-    source: apps/auth-server/src/app/plugins/admin-operations.ts:311
+    source: apps/auth-server/src/app/plugins/admin-operations.ts:316
     always:
       - guard: noIfMatch
         target: precondition_required.no_if_match
         say: 'no If-Match: the call is not classified and nothing is read'
-        source: apps/auth-server/src/app/plugins/admin-operations.ts:311
+        source: apps/auth-server/src/app/plugins/admin-operations.ts:316
       - target: preauthorizing
         say: 'If-Match is present'
 
@@ -191,7 +191,7 @@ states:
       - guard: staleIfMatch
         target: precondition_failed.state_moved
         say: 'If-Match names another version than the realm as it stands'
-        source: apps/auth-server/src/app/plugins/admin-operations.ts:339
+        source: apps/auth-server/src/app/plugins/admin-operations.ts:361
       - target: checkingApproval
         say: 'the realm is classified at this version'
 
@@ -266,7 +266,7 @@ states:
   precondition_required.no_if_match:
     type: final
     title: Refuse a request that names no state
-    source: apps/auth-server/src/app/plugins/admin-operations.ts:311
+    source: apps/auth-server/src/app/plugins/admin-operations.ts:316
     response:
       status: 428
       body:
@@ -339,7 +339,7 @@ states:
   precondition_failed.state_moved:
     type: final
     title: Refuse a request written against another state
-    source: apps/auth-server/src/app/plugins/admin-operations.ts:339
+    source: apps/auth-server/src/app/plugins/admin-operations.ts:361
     response:
       status: 412
       body:

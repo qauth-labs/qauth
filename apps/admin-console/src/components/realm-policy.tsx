@@ -214,6 +214,15 @@ export function consoleOriginCheck(t: Translator['t']): PolicyCheck {
   };
 }
 
+/** Members of a policy patch that a screen adds to its drafts' patch. */
+type PatchMembers = Readonly<Record<string, unknown>>;
+
+/**
+ * Makes what a screen adds to the drafts' patch before its review, such as a secret it seals first.
+ * `null` when it could not: the screen has said why, with {@link PolicyEditor.fail}.
+ */
+export type PreparePatch = () => Promise<PatchMembers | null>;
+
 export interface PolicyEditor {
   /** The stored policies, as the last read or save answered them. */
   readonly policies: RealmPolicyDocument;
@@ -229,17 +238,19 @@ export interface PolicyEditor {
   readonly changed: readonly string[];
   /** Whether any changed setting's draft has a problem. */
   readonly invalid: boolean;
-  /** A review is open, or its preview is on its way: the screen's controls wait. */
+  /** A review is open or on its way: the screen's controls wait. */
   readonly busy: boolean;
+  /** A review is on its way: what the screen prepares for it, then its preview. */
   readonly previewing: boolean;
   readonly previewError: string | null;
   readonly review: ProposedChange | null;
   /** The last save ran. */
   readonly outcome: boolean;
-  /** Ask the admin API for the preview of the drafts' patch, with `extra` members added. */
-  readonly startReview: (
-    extra?: Readonly<Record<string, unknown>>
-  ) => Promise<void>;
+  /**
+   * Ask the admin API for the preview of the drafts' patch, with the members `prepare` makes added.
+   * The screen is `busy` from the call on, so the drafts sent are the ones it shows.
+   */
+  readonly startReview: (prepare?: PreparePatch) => Promise<void>;
   /** Close the review, back to editing. */
   readonly cancelReview: () => void;
   /** Forget every draft. */
@@ -298,9 +309,7 @@ export function usePolicyEditor({
     changed.includes(path) ? checks[path]?.(drafts.get(path)) : undefined;
   const invalid = changed.some((path) => errorOf(path) !== undefined);
 
-  const startReview = async (extra: Readonly<Record<string, unknown>> = {}) => {
-    setPreviewError(null);
-    setOutcome(false);
+  const requestPreview = async (extra: PatchMembers) => {
     const body = mergedPatch(
       patchOf(
         policies,
@@ -310,11 +319,10 @@ export function usePolicyEditor({
     );
     if (Object.keys(body).length === 0) return;
     const request = { path: { realmId }, body };
-    setPreviewing(true);
     const answer = await previewOperation(
       { operation: POLICY_UPDATE, request },
       { csrf, returnTo: `${window.location.pathname}${window.location.search}` }
-    ).finally(() => setPreviewing(false));
+    );
     if (answer === undefined) {
       setPreviewError(t('admin.step-up.lost'));
       return;
@@ -351,6 +359,19 @@ export function usePolicyEditor({
       preview,
       labels,
     });
+  };
+
+  const startReview = async (prepare?: PreparePatch) => {
+    setPreviewError(null);
+    setOutcome(false);
+    // Before `prepare`, not after it: an edit undone while it waits would still be reviewed.
+    setPreviewing(true);
+    try {
+      const extra = prepare === undefined ? {} : await prepare();
+      if (extra !== null) await requestPreview(extra);
+    } finally {
+      setPreviewing(false);
+    }
   };
 
   const done = useCallback(
@@ -402,8 +423,8 @@ export function usePolicyEditor({
 
 /**
  * A realm settings screen's form: the saved notice, the settings (`children`, each a
- * `RealmSettingRow`), Review and Reset, and the review once the preview is in. While the review is
- * open, the settings wait.
+ * `RealmSettingRow`), Review and Reset, and the review once the preview is in. From the press of
+ * Review until the review is closed, or could not be had, the settings and both buttons wait.
  */
 export function PolicyForm({
   editor,
@@ -412,7 +433,7 @@ export function PolicyForm({
   savedText,
   pending = false,
   blocked = false,
-  onReview,
+  prepare,
   onReset,
   children,
 }: {
@@ -424,8 +445,8 @@ export function PolicyForm({
   readonly pending?: boolean;
   /** The screen holds an edit the drafts do not take yet, such as an open form: Review waits. */
   readonly blocked?: boolean;
-  /** Review in place of `editor.startReview()`, for a screen that adds to the patch. */
-  readonly onReview?: () => Promise<void>;
+  /** Run first when the admin presses Review, for a screen that adds to the patch. */
+  readonly prepare?: PreparePatch;
   /** Called besides `editor.reset()`. */
   readonly onReset?: () => void;
   readonly children: ReactNode;
@@ -449,7 +470,7 @@ export function PolicyForm({
           type="button"
           disabled={editor.busy || nothing || editor.invalid || blocked}
           loading={editor.previewing}
-          onClick={() => void (onReview ?? editor.startReview)()}
+          onClick={() => void editor.startReview(prepare)}
         >
           {t('admin.administration.review')}
         </Button>

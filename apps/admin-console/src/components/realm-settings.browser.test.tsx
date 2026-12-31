@@ -339,11 +339,47 @@ describe('the email screen', () => {
     });
     const preview = posted[1] as { request: { body: unknown } };
     expect(preview).toMatchObject({ action: 'preview' });
-    expect(JSON.stringify(preview.request.body)).toMatch(
-      /^\{"mail":\{"smtp":\{"password":\{"sealed":"v1\.[^"]+"\}\}\}\}$/
-    );
+    // With the server the page shows, for which the password was typed.
+    expect(preview.request.body).toEqual({
+      mail: {
+        smtp: {
+          host: null,
+          port: null,
+          secure: true,
+          user: null,
+          password: { sealed: expect.stringMatching(/^v1\../) },
+        },
+      },
+    });
     expect(container.textContent).not.toContain('correct horse');
   });
+
+  it.each([
+    ['host', 'smtp.other.example'],
+    ['port', 2525],
+    ['secure', false],
+    ['user', 'someone-else'],
+  ])(
+    'reviews no new password once another admin changed the server’s %s',
+    async (member, changed) => {
+      const store = newStore();
+      const posted = stepUpOver(store);
+      await mount(<EmailScreen data={policiesOf(store)} view={VIEW} />);
+      store.seed(REALM_ID, `mail.smtp.${member}`, changed);
+      const password = textbox(en.t('admin.email.smtp-password'));
+      await userEvent.fill(password, 'correct horse');
+      await userEvent.click(review);
+      await expect
+        .element(page.getByRole('alert'))
+        .toHaveTextContent(en.t('admin.realm-settings.moved'));
+      expect(changeOf('mail.smtp.password')).toBeNull();
+      await expect.element(password).toHaveValue('correct horse');
+      expect(posted.map((body) => body['action'])).toEqual([
+        'start',
+        'preview',
+      ]);
+    }
+  );
 });
 
 describe('the brand screen', () => {

@@ -42,6 +42,7 @@ import {
   pageTitle,
 } from '../../components/console-shell';
 import { publicKeysOf } from '../../components/public-keys';
+import { samePolicyValue } from '../../components/realm-policy';
 import { previewOperation } from '../../components/step-up';
 import {
   loadServiceAccounts,
@@ -362,6 +363,7 @@ function ServiceAccountsScreen({
     heading: string
   ) => {
     setPreviewError(null);
+    setOutcome(null);
     const request = {
       path: { realmId },
       body: { admin: { workloadIssuers: [...next] } },
@@ -391,6 +393,17 @@ function ServiceAccountsScreen({
       return;
     }
     const { preview } = answer;
+    // The preview read the list as it is stored now; with no change of it, that is already `next`.
+    // `next` was made from the list this page shows: where another admin changed the stored one
+    // since, saving it would undo their change, so the page says so, and reviews nothing.
+    const change = preview.changes.find(
+      ({ path }) => path === WORKLOAD_ISSUERS_PATH
+    );
+    const stored = change === undefined ? next : change.before;
+    if (!samePolicyValue(stored, issuers)) {
+      setPreviewError(t('admin.service-accounts.issuers.moved'));
+      return;
+    }
     begin({
       kind: 'review',
       heading,

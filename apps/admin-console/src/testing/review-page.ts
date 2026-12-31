@@ -88,14 +88,22 @@ export function changeSteps(open: () => HeldCalls) {
   };
   /** What the review says under its diff once the change did not run. */
   let reason = '';
-  const refuse = (status: number, code: string) => {
-    reason = en.t('admin.step-up.refused', { errorCode: code });
-    open().answer({ kind: 'refused', status, code });
+  const answerSaying = (words: string, result: object) => {
+    reason = words;
+    open().answer(result);
   };
+  const refuse = (status: number, code: string) =>
+    answerSaying(en.t('admin.step-up.refused', { errorCode: code }), {
+      kind: 'refused',
+      status,
+      code,
+    });
   return {
     closeDialog,
+    /** Answers the call that waits with `result`, for which the page says `words`. */
+    answerSaying,
     refuse,
-    /** What the last refusal says. */
+    /** What the page says of the last change that did not go on. */
     reason: () => reason,
     events: {
       SAVE: async () => {
