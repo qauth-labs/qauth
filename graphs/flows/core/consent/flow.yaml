@@ -162,7 +162,7 @@ context:
       'true': >-
         the client is new to the realm (isNewClient, #1870): less than DYNAMIC_CLIENT_BADGE_DAYS days ago it registered
         itself or, for a CIMD client, its row was first stored, which reading its document again does not change
-      'false': 'the client is outside its badge window, or the operator or a developer registered it'
+      'false': 'the client is outside its badge window, or is neither kind: the operator or a developer registered it'
   # the answer: its grammar and what it carries
   answer:
     values: [allow, allowRemember, deny, malformed]
@@ -387,7 +387,8 @@ states:
       admin_registered or unverified), the verified domain, a CIMD client's whole client id URL unless the realm's
       allowlist policy accepts its host (#917), where the code goes (a host, this_device for a loopback address, or an
       app's scheme), the declared name, sanitised and marked declared, and the badge of a new app (isNewClient).
-      Never a logo, never another URL the client supplied. A redirect URI the display cannot describe refuses the start (InvalidRequestError), as the page does, and is never redirected to.
+      Never a logo, never another URL the client supplied. A redirect URI the display cannot describe refuses the
+      start (InvalidRequestError), as the page does, and is never redirected to.
     source: apps/auth-server/src/app/helpers/authorization-interaction.ts:557
     always:
       - guard: redirectUndescribable and atFinish

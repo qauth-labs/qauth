@@ -5198,8 +5198,9 @@ days (30 by default) after the realm first stored the client. The days before th
 upgrade count: a client stored longer ago than that is not marked.
 
 Nobody is asked again because of the notice. To have none, set
-`DYNAMIC_CLIENT_BADGE_DAYS=0`. That also ends the second question about a client
-that registered itself, as before.
+`DYNAMIC_CLIENT_BADGE_DAYS=0`. As before, that also ends the repeated questions
+about a client that registered itself: a stored consent then skips the screen for
+it from the first day.
 
 The notice now says that the service first saw the app a short while ago, and no
 longer that the app registered itself, which a CIMD client does not do. If you

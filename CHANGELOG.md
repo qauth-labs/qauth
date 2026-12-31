@@ -115,7 +115,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   marked. The notice now says that the service first saw the app a short while
   ago, which is true of both, and `newClient` in the Interaction API and the
   account API means the same. **Upgrading:** more consent screens have the notice;
-  `0` turns it off. Pages of your own that show `newClient` should not say that
+  `0` turns it off, and with it the repeated questions about an app that
+  registered itself. Pages of your own that show `newClient` should not say that
   the app registered itself. See the
   [upgrade guide](https://docs.qauth.dev/operate/upgrades/#the-consent-screen-also-marks-new-apps-known-by-their-url).
 - **The docs name the versions of QAuth's provider plugins that run on 0.4**:

@@ -373,15 +373,16 @@ export interface NewClientSource {
 }
 
 /**
- * Whether a screen marks the client as new (#150, #1870): it came to the
- * realm by itself, less than `DYNAMIC_CLIENT_BADGE_DAYS` days ago.
+ * Whether a screen marks the client as new (#150, #1870): the realm has known
+ * it for less than `DYNAMIC_CLIENT_BADGE_DAYS` days.
  *
  * - A client that registered itself: since its registration.
  * - A client known by the URL of its metadata document (CIMD): since its row
- *   was first stored in the realm. Reading the document again keeps
- *   `created_at` (`upsertCimdClient`), so it does not start the count again.
+ *   was first stored in the realm, by its first request or by the seed's
+ *   `cimd_clients` grant. Reading the document again keeps `created_at`
+ *   (`upsertCimdClient`), so it does not start the count again.
  *
- * Never a client an operator or a developer registered. The mark is a notice
+ * Never any other client: one an operator or a developer registered. The mark is a notice
  * and nothing else: whether a stored consent skips the screen is
  * {@link canSkipConsent}'s question.
  */

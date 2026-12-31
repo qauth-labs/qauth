@@ -1088,8 +1088,9 @@ describe('the consent step of the Interaction API (#629, real containers)', () =
       );
 
       const createdBefore = await events(CREATED);
-      for (const prompt of [{}, { prompt: 'none' }]) {
-        const response = await authorize(jar, { ...request, ...prompt });
+      const silent: Record<string, string> = { ...request, prompt: 'none' };
+      for (const asked of [request, silent]) {
+        const response = await authorize(jar, asked);
         expect(response.statusCode, response.body).toBe(302);
         const callback = callbackOf(
           String(response.headers['location']),
@@ -1100,8 +1101,8 @@ describe('the consent step of the Interaction API (#629, real containers)', () =
       expect(await events(CREATED)).toBe(createdBefore);
 
       // The mark is still there for a request that asks for the screen.
-      const asked = await consentStep(jar, { ...request, prompt: 'consent' });
-      expect(asked.step.client).toMatchObject({ newClient: true });
+      const shown = await consentStep(jar, { ...request, prompt: 'consent' });
+      expect(shown.step.client).toMatchObject({ newClient: true });
     });
   });
 

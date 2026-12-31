@@ -397,7 +397,7 @@ A client that is new to the realm gets a notice that says so, for
 `DYNAMIC_CLIENT_BADGE_DAYS` days (30 by default): one that registered itself,
 and one known by its Client ID Metadata Document URL, from when the realm first
 stored it ([CIMD](/operate/docker/#what-the-consent-screen-shows-for-a-cimd-client)).
-No client that the operator or a developer registered gets it.
+Any other client, one that the operator or a developer registered, never gets it.
 
 Since the screen always says where the code goes, registration refuses a
 redirect URI it could not show: a host that is not a DNS name of valid labels
@@ -467,10 +467,10 @@ request shows it, and `prompt=none` answers `consent_required` with no code.
   `https` redirect URI is not asked again, and a refresh token spares the
   others the question.
 - A client that registered itself less than `DYNAMIC_CLIENT_BADGE_DAYS` days ago
-  (30 by default), so that the person sees the notice on a new client twice. A
-  client known by its Client ID Metadata Document URL gets the same notice but
-  is not asked about again because of it: the server verified the address the
-  client comes from, and that address is what the person allowed.
+  (30 by default), so that the person sees the notice at each request while the
+  client is new. A client known by its Client ID Metadata Document URL gets the
+  same notice but is not asked about again because of it: the server verified
+  the address the client comes from, and that address is what the person allowed.
 
 The decision is taken for the screen the user saw. A client whose `is_agent`
 changes between the screen and the decision (a Client ID Metadata Document can
