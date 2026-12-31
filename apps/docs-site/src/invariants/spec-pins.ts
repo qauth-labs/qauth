@@ -14,7 +14,9 @@ import { join } from 'node:path';
  *
  *   1. A `Re-check by` date that has passed. The whole point of the column.
  *   2. A `latest` row whose `Re-check by` is later than its `Expires` (#1661):
- *      the pinned revision would lapse with nothing flagged.
+ *      the pinned revision would lapse with nothing flagged. A revision that
+ *      lapses with no successor is re-checked within a month instead, and an
+ *      `Expires` cell in no known form is refused, so neither slips past.
  *   3. A `Consumers` path that no longer exists. A pin nothing consumes is a
  *      pin nobody will notice going stale — and a moved file is the ordinary
  *      way that happens.
@@ -55,13 +57,46 @@ function parseDate(cell: string): string | null {
   return match ? match[0] : null;
 }
 
-/**
- * A cell that is an ISO date and nothing else. `Expires` also holds notes, some
- * with a date in them (`expired 2026-05-10`, `2027-01-02, no successor`); those
- * are not dates to compare with.
- */
-function parseBareDate(cell: string): string | null {
-  return /^\d{4}-\d{2}-\d{2}$/.test(cell) ? cell : null;
+/** `Expires` as a date to compare with: an ISO date and nothing else. */
+const EXPIRES_DATE = /^\d{4}-\d{2}-\d{2}$/;
+
+/** `Expires` of a revision that lapsed, or is about to, with no newer one. */
+const EXPIRES_LAPSED =
+  /^(?:expired \d{4}-\d{2}-\d{2}|\d{4}-\d{2}-\d{2}, no successor)$/;
+
+/** `Expires` of a revision that has no expiry. */
+const EXPIRES_NONE = /^(?:—|not yet posted|none: RFC Ed Queue)$/;
+
+/** The longest month, for "one month after the check". */
+const MONTH_DAYS = 31;
+
+function daysBetween(from: string, to: string): number {
+  return (Date.parse(to) - Date.parse(from)) / 86_400_000;
+}
+
+/** What is wrong with a row's `Expires`, or null. */
+function expiryProblem(row: SpecPinRow): string | null {
+  const rule = 'see "How `Re-check by` is set"';
+  const isDate = EXPIRES_DATE.test(row.expires);
+  const isLapsed = EXPIRES_LAPSED.test(row.expires);
+  if (!isDate && !isLapsed && !EXPIRES_NONE.test(row.expires)) {
+    return `"Expires" has no known form (${row.expires || 'empty'}) — ${rule}`;
+  }
+
+  // Only `latest`: the document that names a `derived` or `deliberate` revision
+  // keeps it alive past its expiry.
+  const recheck = parseDate(row.recheckBy);
+  const verified = parseDate(row.lastVerified);
+  if (row.basis !== 'latest' || !recheck || !verified) return null;
+
+  if (isDate && recheck > row.expires) {
+    return `"Re-check by" ${recheck} is later than "Expires" ${row.expires} — ${rule}`;
+  }
+  // Negated, so that a date that does not exist (NaN) is refused.
+  if (isLapsed && !(daysBetween(verified, recheck) <= MONTH_DAYS)) {
+    return `"Re-check by" ${recheck} is more than a month after "Last verified" ${verified}, and the revision has no successor — ${rule}`;
+  }
+  return null;
 }
 
 function stripCode(cell: string): string {
@@ -175,15 +210,9 @@ export function findStaleSpecPins(
       });
     }
 
-    // Only `latest`: the document that names a `derived` or `deliberate`
-    // revision keeps it alive past its expiry.
-    const expires = parseBareDate(row.expires);
-    if (row.basis === 'latest' && recheck && expires && recheck > expires) {
-      violations.push({
-        spec: row.spec,
-        line: row.line,
-        reason: `"Re-check by" ${recheck} is later than "Expires" ${expires} — re-check a \`latest\` row by the day its revision expires (see "How \`Re-check by\` is set")`,
-      });
+    const expiry = expiryProblem(row);
+    if (expiry) {
+      violations.push({ spec: row.spec, line: row.line, reason: expiry });
     }
 
     if (!parseDate(row.lastVerified)) {

@@ -210,20 +210,55 @@ describe('findStaleSpecPins — the gate', () => {
     }
   );
 
-  it.each([
-    '—',
-    'expired 2026-05-10',
-    'not yet posted',
-    'none: RFC Ed Queue',
-    '2026-11-22, no successor',
-  ])('compares `Expires` only when it is a bare date, not "%s"', (expires) => {
-    const rows = parseSpecPinTable(
+  const lapsing = (expires: string, recheckBy: string) =>
+    parseSpecPinTable(
       table(
-        `| ID-JAG | \`-04\` | ${expires} | \`latest\` | \`2026-08-06\` | \`2027-02-28\` | Current | \`package.json\` |`
+        `| FiPA | \`-04\` | ${expires} | \`latest\` | \`2026-08-06\` | \`${recheckBy}\` | Current | \`package.json\` |`
       )
     );
-    expect(rows[0]?.expires).toBe(expires);
-    expect(findStaleSpecPins(rows, REPO_ROOT, TODAY)).toEqual([]);
+
+  it.each(['—', 'not yet posted', 'none: RFC Ed Queue'])(
+    'PASSES on a `latest` row whose revision has no expiry: "%s"',
+    (expires) => {
+      expect(
+        findStaleSpecPins(lapsing(expires, '2027-02-28'), REPO_ROOT, TODAY)
+      ).toEqual([]);
+    }
+  );
+
+  it.each(['expired 2026-05-10', '2026-09-02, no successor'])(
+    'gives a `latest` row with no successor a month from the check, no more: "%s"',
+    (expires) => {
+      expect(
+        findStaleSpecPins(lapsing(expires, '2026-09-06'), REPO_ROOT, TODAY)
+      ).toEqual([]);
+
+      const violations = findStaleSpecPins(
+        lapsing(expires, '2026-09-07'),
+        REPO_ROOT,
+        TODAY
+      );
+      expect(violations).toHaveLength(1);
+      expect(violations[0]?.reason).toContain('more than a month after');
+    }
+  );
+
+  it.each([
+    '',
+    '**2027-01-31**',
+    '2027-01-31 (Datatracker)',
+    '2027-1-31',
+    '31 Jan 2027',
+    '2027-01-31, successor',
+  ])('FAILS on an Expires cell in no known form: "%s"', (expires) => {
+    // Read as a note, each of these would switch the comparison off in silence.
+    const violations = findStaleSpecPins(
+      lapsing(expires, '2027-02-28'),
+      REPO_ROOT,
+      TODAY
+    );
+    expect(violations).toHaveLength(1);
+    expect(violations[0]?.reason).toContain('"Expires" has no known form');
   });
 
   it('names the line, so a failure points at the row to edit', () => {
@@ -250,6 +285,22 @@ describe('docs/spec-pin-log.md — real tree', () => {
 
     // `realToday()`, not the pinned TODAY — this assertion is the gate.
     expect(findStaleSpecPins(rows, REPO_ROOT, realToday())).toEqual([]);
+  });
+
+  it('parses every row of the pin table, with none skipped (#1661)', () => {
+    // A blank line inside the table ends it, and a row that lost a cell is
+    // passed over. Either would take rows out of the gate with nothing said.
+    const log = readFileSync(LOG_PATH, 'utf8');
+    const section = log.slice(
+      log.indexOf('\n## Pin table'),
+      log.indexOf('\n### Row notes')
+    );
+    const tableLines = section
+      .split('\n')
+      .filter((line) => line.startsWith('|'));
+
+    // The header and the separator are not rows.
+    expect(parseSpecPinTable(log)).toHaveLength(tableLines.length - 2);
   });
 
   it('stays in date through 2027-01-28, the day before the next fuse (#465, #466, #666, #1661)', () => {
