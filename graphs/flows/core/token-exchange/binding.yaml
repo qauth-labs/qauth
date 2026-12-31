@@ -24,9 +24,9 @@
 #
 # No scenario reaches these exits, and a flow test on the real server does
 # (apps/auth-server/src/app/token-exchange.flow.integration.test.ts):
-# - what fails in the server: the store of the signatures (temporarily_unavailable.signature_store), the denylist
-#   (server_error.denylist), the signer (FAIL.busy, FAIL.unreachable, FAIL.server of delegatingToken) and the database
-#   (server_error.store);
+# - what fails in the server: the store of the signatures or the registrations of a token's audience
+#   (temporarily_unavailable.signature_store), the denylist (server_error.denylist), the signer (FAIL.busy,
+#   FAIL.unreachable, FAIL.server of delegatingToken) and the database (server_error.store);
 # - those whose scenario says why it is skipped.
 # That the token names the agent as its actor is not seen here: a binding reads no claim of a token.
 schema: delurio-graph/0

@@ -797,6 +797,21 @@ pnpm nx run auth-server:keys:create --realm=<realm> --purpose=ml_dsa_token_signi
   event reason `id_token_signing_key_missing` or
   `access_token_signing_key_missing`, before an authorization code is spent.
   It is never signed with another key, which its verifier would refuse.
+- **At QAuth's own endpoints.** QAuth accepts a plain ML-DSA access token only
+  by the rule it issues one by
+  ([#1850](https://github.com/qauth-labs/qauth/issues/1850)): every audience of
+  it is an approved resource that asks for exactly its algorithm. For any other
+  audience, such as userinfo or the admin API, one key alone would stand behind
+  it, so it is refused. QAuth reads the registrations at each check: once a
+  resource asks for another algorithm, or is disabled or deleted, introspection
+  answers `active: false` for its earlier ML-DSA tokens, and none of them can be
+  exchanged. Nor can one be revoked then: `/oauth/revoke` answers `200` and
+  revokes nothing, so a token that has not expired is active again if the
+  resource goes back to its algorithm, or is approved again. A resource server
+  that verifies tokens against the JWKS itself accepts one until it expires, as
+  it does a revoked token. While the registrations cannot be read, introspection answers
+  `active: false`, every other route `503`, and each refused check logs an error
+  with `event: resource_registrations_unavailable`.
 - **The trade-off.** A plain ML-DSA token has no classical signature: a
   verifier that does not know ML-DSA cannot check it, and the token holds only
   while ML-DSA holds, where a hybrid token holds while either of its
