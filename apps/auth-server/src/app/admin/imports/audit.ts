@@ -1,3 +1,6 @@
+import { ADMIN_DIFF_SECRET_MARKER } from '@qauth-labs/shared-events';
+
+import type { ChangedField } from '../applied-change';
 import type { AdminChange } from '../pipeline';
 import type { AppliedImport } from './apply';
 import { type ImportPlan, maskPathCredentials } from './plan';
@@ -85,4 +88,42 @@ export function auditedImport(
     },
     annotations: {},
   } as AdminChange;
+}
+
+/**
+ * The changes of an applied import as its event lists them (#1841): each at a
+ * path of its own, `/plan/0000` and on, in the order of the plan, so a large
+ * import shows as many as one diff holds. A change holds what the plan says of
+ * it. Its item is a value and no name in the path: a diff hides what stands
+ * under a name such as `auth-portal` or `token-reader`. Before them, under
+ * `/import`, what the import was: its digest, its source and whether it
+ * pruned.
+ */
+export function importedFields(plan: ImportPlan): ChangedField[] {
+  const { digest, source, prune, withheldCount } = importRecordOf(plan, []);
+  const version = policiesVersionAfter(plan);
+  return [
+    { path: ['import'], after: { digest, source, prune, withheldCount } },
+    ...(version === plan.baseVersion
+      ? []
+      : [
+          {
+            path: ['policiesVersion'],
+            before: plan.baseVersion,
+            after: version,
+          } satisfies ChangedField,
+        ]),
+    ...plan.changes.map((change, index): ChangedField => ({
+      // Padded, so the paths sort as the plan does.
+      path: ['plan', String(index).padStart(4, '0')],
+      after: {
+        section: change.section,
+        item: change.key,
+        field: change.path === '' ? null : change.path,
+        op: change.op,
+        before: change.secret ? ADMIN_DIFF_SECRET_MARKER : change.before,
+        after: change.secret ? ADMIN_DIFF_SECRET_MARKER : change.after,
+      },
+    })),
+  ];
 }

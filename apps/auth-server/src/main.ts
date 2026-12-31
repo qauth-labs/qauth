@@ -1,5 +1,3 @@
-import { randomUUID } from 'node:crypto';
-
 import swagger from '@fastify/swagger';
 import swaggerUi from '@fastify/swagger-ui';
 import { awaitDatabaseMigrations } from '@qauth-labs/fastify-plugin-db';
@@ -27,6 +25,7 @@ import { createInternalServer } from './app/internal/listener';
 import { readInternalTlsFiles } from './app/internal/tls-files';
 import { openapiOptions } from './app/openapi-options';
 import errorHandler from './app/plugins/error-handler';
+import { callerRequestId } from './app/plugins/request-id';
 import { securityHeadersPlugin } from './app/plugins/security-headers';
 import {
   holdsSigner,
@@ -48,10 +47,12 @@ import { buildLoggerOptions } from './config/logger';
 //
 // - `logger`: pino with secret redaction and (optionally) pino-pretty in dev
 //   (#122). `LOG_LEVEL` is honoured via `buildLoggerOptions`.
-// - `genReqId` / `requestIdHeader`: a request id is taken from the inbound
-//   `REQUEST_ID_HEADER` when present and otherwise generated, then attached to
-//   the request-scoped logger as `reqId` so every log line for a request is
-//   correlated. The id is echoed back on the response by the request-id plugin
+// - `genReqId`: the request id is the caller's, from the inbound
+//   `REQUEST_ID_HEADER`, when it fits the contract, and otherwise generated
+//   (`callerRequestId`, #1863). Fastify's own `requestIdHeader` takes any value
+//   before it asks `genReqId`, so it MUST stay off. The id is attached to the
+//   request-scoped logger as `reqId` so every log line for a request is
+//   correlated, and echoed back on the response by the request-id plugin
 //   (#128). The label is set through `logController` rather than the top-level
 //   `requestIdLogLabel`, which Fastify 5 deprecated (FSTDEP024) and removes in
 //   Fastify 6.
@@ -64,9 +65,9 @@ import { buildLoggerOptions } from './config/logger';
 // (or a later fixed version) is what actually resolves — verify with `pnpm why find-my-way`.
 const server = Fastify({
   logger: buildLoggerOptions(env),
-  requestIdHeader: env.REQUEST_ID_HEADER,
+  requestIdHeader: false,
   logController: new LogController({ requestIdLogLabel: 'reqId' }),
-  genReqId: () => randomUUID(),
+  genReqId: callerRequestId(env.REQUEST_ID_HEADER),
   // Which reverse-proxy hops may set `request.ip` (validated TRUST_PROXY: off
   // by default, or the proxies' addresses/CIDRs — never `true` or a hop count).
   // Every per-IP rate limit and the `ip:` failed-login lockout key on
@@ -95,6 +96,10 @@ const server = Fastify({
   frameworkErrors: answerFrameworkError,
   clientErrorHandler: answerClientError,
 }).withTypeProvider<ZodTypeProvider>();
+
+// The header the root's own answers echo the request id in: they run outside
+// the request-id plugin (`app/helpers/request-bounds.ts`).
+server.decorate('requestIdEchoHeader', env.REQUEST_ID_HEADER);
 
 // The root instance's own answers are problem documents too (#513): a route
 // registered here rather than in the app, such as the Swagger UI's static
@@ -261,6 +266,7 @@ async function start() {
                 files: internalPlan.tls,
                 material: internalMaterial,
                 allowX25519Downgrade: env.INTERNAL_TLS_ALLOW_X25519_DOWNGRADE,
+                deniedCertificates: env.INTERNAL_TLS_DENIED_CERTIFICATES,
               },
             }),
       });
@@ -285,6 +291,7 @@ async function start() {
                     server.log.warn({ component: 'signer-client' }, message),
                 }),
               allowX25519Downgrade: env.INTERNAL_TLS_ALLOW_X25519_DOWNGRADE,
+              deniedCertificates: env.INTERNAL_TLS_DENIED_CERTIFICATES,
             },
           };
 

@@ -129,7 +129,7 @@ function makeFastify(log: FastifyBaseLogger): FastifyInstance {
 function bootAndCaptureAudit(
   serverLog: FastifyBaseLogger
 ): (event: unknown) => void {
-  resolveWalletVerificationSetup(makeFastify(serverLog));
+  resolveWalletVerificationSetup(makeFastify(serverLog), 'realm-1');
   const onAudit = capturedOnAudit.current;
   if (onAudit === undefined)
     throw new Error('the deployment built no status checker');

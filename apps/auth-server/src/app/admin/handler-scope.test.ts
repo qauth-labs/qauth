@@ -1,7 +1,11 @@
 import type { FastifyInstance } from 'fastify';
 import { describe, expect, it, vi } from 'vitest';
 
-import { adminHandlerRepositories, runInAdminHandler } from './handler-scope';
+import {
+  adminHandlerRepositories,
+  runInAdminHandler,
+  wroteAdminEvent,
+} from './handler-scope';
 
 type Repositories = FastifyInstance['repositories'];
 
@@ -160,5 +164,55 @@ describe('the repositories of an admin handler (#517, the #887 review)', () => {
       });
     });
     expect(spy).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('whether an admin handler wrote an admin event itself (#1841)', () => {
+  /** The event store's writers, over a store that refuses what `refuse` says. */
+  function eventsView(refuse = false) {
+    const events = {
+      emit: async (_tx: object, _event: { type: string }) => {
+        if (refuse) throw new Error('refused');
+        return 'event-1';
+      },
+      emitAdminEvent: async (_tx: object, _input: object) => 'event-2',
+      verifyChain: async (_tx: object) => ({ ok: true }),
+    };
+    return (
+      adminHandlerRepositories({
+        events,
+      } as unknown as Repositories) as unknown as {
+        events: typeof events;
+      }
+    ).events;
+  }
+  const ADMIN = { type: 'urn:qauth:event:user.disabled:v1-rc.0' };
+  const USER = { type: 'urn:qauth:event:user.signed_in:v1-rc.0' };
+
+  it('knows an event of the category admin, whichever way it is written, and passes its id on', async () => {
+    const view = eventsView();
+    const own = {};
+    const change = {};
+    await runInAdminHandler(own, async () => {
+      expect(await view.emit(own, ADMIN)).toBe('event-1');
+    });
+    await runInAdminHandler(change, async () => {
+      expect(await view.emitAdminEvent(change, {})).toBe('event-2');
+    });
+    expect(wroteAdminEvent(own)).toBe(true);
+    expect(wroteAdminEvent(change)).toBe(true);
+  });
+
+  it('does not count an event of the category user, a read, one refused, or one written outside the handler', async () => {
+    const view = eventsView();
+    const refusing = eventsView(true);
+    const tx = {};
+    await runInAdminHandler(tx, async () => {
+      await view.emit(tx, USER);
+      await view.verifyChain(tx);
+      await expect(refusing.emit(tx, ADMIN)).rejects.toThrow('refused');
+    });
+    await view.emit(tx, ADMIN);
+    expect(wroteAdminEvent(tx)).toBe(false);
   });
 });

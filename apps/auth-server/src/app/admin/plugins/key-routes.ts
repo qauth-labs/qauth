@@ -300,7 +300,7 @@ export const pluginKeyRoutes: FastifyPluginAsync = async (fastify) => {
         keys.refreshSigner({ realmId, providerId: plugin.type })
       );
 
-      recordAdminChange(request, {
+      recordAdminChange(request, plugin.id, {
         change: {
           before: null,
           after: {
@@ -356,7 +356,7 @@ export const pluginKeyRoutes: FastifyPluginAsync = async (fastify) => {
         keys.refreshSigner({ realmId, providerId: plugin.type })
       );
 
-      recordAdminChange(request, {
+      recordAdminChange(request, plugin.id, {
         change: {
           before: {
             plugin: plugin.id,

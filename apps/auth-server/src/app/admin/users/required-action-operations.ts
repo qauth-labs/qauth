@@ -43,6 +43,7 @@ export const REQUIRED_ACTION_OPERATION_DEFINITIONS: readonly AdminOperationDefin
     {
       id: REQUIRED_ACTION_OPERATION_IDS.add,
       class: 'write',
+      changes: 'user',
       effects: [],
       permissions: ['users.write'],
       description:
@@ -51,6 +52,7 @@ export const REQUIRED_ACTION_OPERATION_DEFINITIONS: readonly AdminOperationDefin
     {
       id: REQUIRED_ACTION_OPERATION_IDS.delete,
       class: 'write',
+      changes: 'user',
       effects: [],
       permissions: ['users.write'],
       description:
@@ -59,6 +61,7 @@ export const REQUIRED_ACTION_OPERATION_DEFINITIONS: readonly AdminOperationDefin
     {
       id: REQUIRED_ACTION_OPERATION_IDS.jobCreate,
       class: 'write',
+      changes: 'group',
       effects: [],
       permissions: ['users.write', 'groups.read'],
       description:

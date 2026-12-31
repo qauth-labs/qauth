@@ -7,8 +7,9 @@ It is SSRF-safe by construction. It has no switch that lets it reach a private a
 deployment allowlist can, for a destination the operator or an admin set, in a realm the entry
 names.
 
-> **Status:** the CIMD, client JWKS and ID-JAG issuer fetches of the auth server (through
-> `@qauth-labs/fastify-plugin-egress`, as `fastify.egress`) and the SSF push use it (#410, #481).
+> **Status:** the CIMD, client JWKS, ID-JAG issuer and wallet status list fetches of the auth server
+> (through `@qauth-labs/fastify-plugin-egress`, as `fastify.egress`) and the SSF push use it (#410,
+> #481, #1860).
 > The back-channel logout, webhook and upstream provider callers move onto it as they land.
 
 ## Usage
@@ -369,7 +370,10 @@ kills counts in `deadlineKills`.
 | `busy`        | The fetch processes had no room for the call (see Fetch processes).           |
 
 `EgressError.outcome` is `blocked` when a check refused the call (nothing more was sent to the
-refused destination) and `failed` otherwise, `busy` included. The message names the host and never the path, the
+refused destination) and `failed` otherwise, `busy` included. `EgressError.unsent` is `true` for a
+call the fetch processes had no room for, at once (`busy`) or until its time ran out (`timeout`): it
+says nothing about the destination, so a caller that counts a destination's failures leaves it out.
+The message names the host and never the path, the
 query string or a header.
 
 Every blocked or failed call is counted by purpose, outcome and reason. `egress.counts()` returns

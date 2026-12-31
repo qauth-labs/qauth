@@ -385,19 +385,19 @@ states:
       registration: https only, no credentials, and no private, loopback, link-local or other non-public address. A
       URI the client's own registration set never uses the deployment allowlist; one an admin set uses it for the
       client's realm.
-    source: libs/server/egress/src/lib/egress-client.ts:564
+    source: libs/server/egress/src/lib/egress-client.ts:565
     always:
       - guard: uriRefused
         target: destinationRefused
         say: "the egress client refuses the URI's form, which never changes: nothing is sent, and nothing is retried"
-        source: libs/server/egress/src/lib/egress-client.ts:555
+        source: libs/server/egress/src/lib/egress-client.ts:556
       - guard: destinationBlocked
         target: attemptFailed
         say: 'the egress client refuses the address: nothing is sent, and a later attempt checks again'
         source: libs/server/backchannel-logout/src/lib/delivery-route.ts:231
       - target: posting
         say: 'the destination passes'
-        source: libs/server/egress/src/lib/egress-client.ts:580
+        source: libs/server/egress/src/lib/egress-client.ts:581
 
   posting:
     title: POST the logout token to the app
@@ -428,7 +428,7 @@ states:
         target: destinationRefused
         effect: [postToken]
         say: 'the app answers a redirect, which the egress client follows for no logout token: no retry changes it'
-        source: libs/server/egress/src/lib/egress-client.ts:620
+        source: libs/server/egress/src/lib/egress-client.ts:626
       FAIL.network:
         target: attemptFailed
         effect: [postToken]

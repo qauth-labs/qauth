@@ -166,6 +166,7 @@ describe('the digest classes of the registry', () => {
       'SERVICE_ROLES',
       'LOG_LEVEL',
       'INTERNAL_TLS_CERT_PATH',
+      'INTERNAL_TLS_DENIED_CERTIFICATES',
       'DB_POOL_MAX',
       'CONFIG_DIGEST_ROLLOUT',
     ]) {

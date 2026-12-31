@@ -224,6 +224,7 @@ export const KEY_OPERATION_DEFINITIONS: readonly AdminOperationDefinition[] =
     {
       id: KEY_OPERATION_IDS.rotate,
       class: 'security',
+      changes: 'realm_key',
       effects: ['key-custody'],
       permissions: ['keys.security'],
       description:
@@ -236,6 +237,7 @@ export const KEY_OPERATION_DEFINITIONS: readonly AdminOperationDefinition[] =
     {
       id: KEY_OPERATION_IDS.retire,
       class: 'security',
+      changes: 'realm_key',
       effects: ['key-custody'],
       permissions: ['keys.security'],
       description:

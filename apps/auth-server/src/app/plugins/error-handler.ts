@@ -90,7 +90,10 @@ function sanitizeDescription(message: string, maxLength: number): string {
 /** The longest `error_description` inside a `WWW-Authenticate` challenge. */
 const MAX_CHALLENGE_DESCRIPTION = 200;
 
-/** The longest `error_description` in an OAuth error body. */
+/**
+ * The longest `error_description` in an OAuth error body, and the longest
+ * `pointer` and `message` of one validation problem.
+ */
 const MAX_BODY_DESCRIPTION = 500;
 
 /**
@@ -139,12 +142,19 @@ function isValidationError(error: FastifyError | Error): error is FastifyError {
  * into the object of query or path parameters), and what is wrong with it.
  * Everything else describes how QAuth is BUILT rather than what it accepts.
  *
- * The `message` is kept INTACT, including the constraint it quotes (`must match
- * pattern "…"`, or the list of permitted discriminator values). Those are the
- * schemas, and the schemas are published in `openapi.json` — documentation
+ * The `message` keeps its WORDING, including the constraint it quotes (`must
+ * match pattern "…"`, or the list of permitted discriminator values). Those are
+ * the schemas, and the schemas are published in `openapi.json` — documentation
  * rather than disclosure. Genericising them would leave a caller a field path
  * and no way to learn what is wrong with it. The distinction that matters is
  * structural-vs-contractual, not verbose-vs-terse.
+ *
+ * Its LENGTH is not kept (#1863): both members are cut at
+ * {@link MAX_BODY_DESCRIPTION} characters. Each can quote the caller, a member
+ * the schema does not know in the `message` and a member of a map in the
+ * `pointer`, and a name is as long as the body allows, so uncut it came back
+ * whole in the answer and in the log line. What is wrong stands at the start of
+ * a message, before the name it quotes.
  */
 interface ValidationDetail {
   pointer: string;
@@ -185,8 +195,14 @@ export function projectValidationDetails(
     const message = record['message'];
 
     return {
-      pointer: typeof path === 'string' ? path : '',
-      message: typeof message === 'string' ? message : 'Invalid value',
+      pointer: (typeof path === 'string' ? path : '').slice(
+        0,
+        MAX_BODY_DESCRIPTION
+      ),
+      message: (typeof message === 'string' ? message : 'Invalid value').slice(
+        0,
+        MAX_BODY_DESCRIPTION
+      ),
     };
   });
 }

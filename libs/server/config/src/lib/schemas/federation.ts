@@ -992,9 +992,8 @@ export const federationEnvSchema = z.object({
    *
    * An allowlist rather than a blocklist because the legitimate set is small and
    * known: a deployment federates with a handful of issuers whose status
-   * endpoints its operator can name. A blocklist of "internal" addresses is a
-   * losing game (DNS names resolving into RFC 1918, IPv6-mapped IPv4, redirects,
-   * rebinding).
+   * endpoints its operator can name. Which address an allowed host resolves to is
+   * the egress client's check, as for every other outgoing call.
    *
    * ## Matching
    *

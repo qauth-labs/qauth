@@ -48,6 +48,7 @@ import {
   adminTransaction,
   afterAdminCommit,
   recordAdminChange,
+  recordUnchanged,
   requestAdminCaller,
 } from '../pipeline';
 import {
@@ -398,7 +399,7 @@ async function recordRealmChange(
     before,
     after
   );
-  recordAdminChange(request, {
+  recordAdminChange(request, targetRealmId, {
     change: { before, after },
     annotations: {},
   } as AdminChange);
@@ -747,6 +748,8 @@ export const realmLifecycleRoutes: FastifyPluginAsync = async (fastify) => {
         { enabled }
       );
       clearHostCacheAfterCommit(request);
+    } else {
+      recordUnchanged(request);
     }
     return realmResource(request, realm.id);
   };
@@ -1292,7 +1295,7 @@ export const realmLifecycleRoutes: FastifyPluginAsync = async (fastify) => {
         null,
         { ...recordedOf(body), enrolment }
       );
-      recordAdminChange(request, {
+      recordAdminChange(request, operator.id, {
         change: {
           before: { operatorRealm: formerBefore, realm: null },
           after: {

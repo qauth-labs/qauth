@@ -44,15 +44,18 @@ export type EgressOutcome = 'blocked' | 'failed';
 export class EgressFailure extends Error {
   readonly reason: EgressErrorReason;
   readonly outcome: EgressOutcome;
+  readonly unsent: boolean;
 
   constructor(
     reason: EgressErrorReason,
     outcome: EgressOutcome,
-    message: string
+    message: string,
+    unsent = false
   ) {
     super(message);
     this.reason = reason;
     this.outcome = outcome;
+    this.unsent = unsent;
     this.name = 'EgressFailure';
     Object.setPrototypeOf(this, EgressFailure.prototype);
   }
@@ -71,6 +74,12 @@ export class EgressError extends Error {
   readonly purpose: string;
   /** The host name of the destination that was refused or failed, if any. */
   readonly host: string | undefined;
+  /**
+   * The client had no room for the call, at once (`busy`) or until its time ran
+   * out (`timeout`), so nothing was sent. It says nothing about the destination:
+   * a caller that counts a destination's failures leaves it out.
+   */
+  readonly unsent: boolean;
 
   constructor(options: {
     reason: EgressErrorReason;
@@ -78,6 +87,7 @@ export class EgressError extends Error {
     purpose: string;
     host: string | undefined;
     message: string;
+    unsent?: boolean;
   }) {
     super(options.message);
     this.name = 'EgressError';
@@ -85,6 +95,7 @@ export class EgressError extends Error {
     this.outcome = options.outcome;
     this.purpose = options.purpose;
     this.host = options.host;
+    this.unsent = options.unsent ?? false;
     Object.setPrototypeOf(this, EgressError.prototype);
   }
 }

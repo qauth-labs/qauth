@@ -231,12 +231,13 @@ export function registerDeveloperClientSessionRoutes(
       config: { surface: 'api' },
     },
     async (request, reply) => {
-      const revoked = await revokeAllClientAccess(
-        fastify,
-        request,
-        targetOf(request, request.params.clientId),
-        request.body.confirm
-      );
+      const { spentCodes: _spentCodes, ...revoked } =
+        await revokeAllClientAccess(
+          fastify,
+          request,
+          targetOf(request, request.params.clientId),
+          request.body.confirm
+        );
       reply.header('Cache-Control', 'no-store');
       return reply.send(revoked);
     }

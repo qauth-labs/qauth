@@ -315,6 +315,7 @@ export const ID_JAG_SUBJECT_OPERATION_DEFINITIONS: readonly AdminOperationDefini
     {
       id: ID_JAG_SUBJECT_OPERATION_IDS.create,
       class: 'security',
+      changes: 'user',
       effects: ['credential-path'],
       permissions: ['users.security'],
       description: `Link an enterprise ID-JAG subject to an account, the one link an admin may make (ADR-011 gate 14): an ID-JAG its issuer signs for it is redeemed for a token whose subject is the account. It refuses an issuer ID_JAG_TRUSTED_ISSUERS does not list and a subject another account holds, and reads no address and no assertion; the account is told.${NOT_AN_ADMIN}`,
@@ -326,6 +327,7 @@ export const ID_JAG_SUBJECT_OPERATION_DEFINITIONS: readonly AdminOperationDefini
     {
       id: ID_JAG_SUBJECT_OPERATION_IDS.delete,
       class: 'security',
+      changes: 'user',
       effects: ['credential-path'],
       permissions: ['users.security'],
       description: `Unlink an enterprise ID-JAG subject from an account, whatever its issuer, one the allowlist no longer holds included: an ID-JAG for it is refused from then on; the account is told.${NOT_AN_ADMIN}`,
@@ -346,6 +348,7 @@ export const ID_JAG_SUBJECT_OPERATION_DEFINITIONS: readonly AdminOperationDefini
     {
       id: ID_JAG_SUBJECT_OPERATION_IDS.applyImport,
       class: 'security',
+      changes: 'realm',
       effects: ['credential-path'],
       permissions: [...APPLY_PERMISSIONS],
       description:
