@@ -7,6 +7,7 @@ import {
   type EventCategory,
   SCHEMA_BASE_URL,
 } from '@qauth-labs/shared-events';
+import { boundedArray } from '@qauth-labs/shared-validation';
 import type { FastifyInstance, FastifyPluginAsync } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
@@ -74,7 +75,7 @@ const realmParams = z.object({ realmId: pathIdSchema });
 export function repeated<Item extends z.ZodType>(item: Item, max: number) {
   return z.preprocess(
     (value) => (typeof value === 'string' ? [value] : value),
-    z.array(item).min(1).max(max)
+    boundedArray(z.array(item).min(1), max)
   );
 }
 

@@ -3,6 +3,7 @@ import {
   PROFILE_MAX_FIELDS,
 } from '@qauth-labs/shared-user-profile';
 import {
+  boundedRecord,
   normalizeEmail,
   personNameSchema,
 } from '@qauth-labs/shared-validation';
@@ -180,20 +181,19 @@ const createBody = z
  * held here, and a value's length loosely, so a body of any size is not
  * read into the check.
  */
-const profilePatch = z
-  .record(
+const profilePatch = boundedRecord(
+  z.record(
     z.string().regex(PROFILE_FIELD_NAME_PATTERN, {
       message: 'is a profile field name',
     }),
     z.string().max(1024).nullable()
-  )
-  .refine((profile) => Object.keys(profile).length <= PROFILE_MAX_FIELDS, {
-    message: `names at most ${PROFILE_MAX_FIELDS} fields`,
-  })
-  .meta({
-    description:
-      "The account's profile values (#697), by field name: a member sets the value of a field of the realm's user profile schema whose editor is admin, null or an empty string empties it, and an absent member keeps it. A field the schema does not hold, one the person edits, or a value the field's type or validators refuse, refuses the whole patch (422). A member whose name is no field name at all (the pattern) makes the body malformed (400).",
-  });
+  ),
+  PROFILE_MAX_FIELDS,
+  `names at most ${PROFILE_MAX_FIELDS} fields`
+).meta({
+  description:
+    "The account's profile values (#697), by field name: a member sets the value of a field of the realm's user profile schema whose editor is admin, null or an empty string empties it, and an absent member keeps it. A field the schema does not hold, one the person edits, or a value the field's type or validators refuse, refuses the whole patch (422). A member whose name is no field name at all (the pattern) makes the body malformed (400).",
+});
 
 const patchBody = z
   .strictObject({

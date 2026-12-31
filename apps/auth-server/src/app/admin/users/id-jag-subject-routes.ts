@@ -6,6 +6,7 @@ import {
   NotFoundError,
   UniqueConstraintError,
 } from '@qauth-labs/shared-errors';
+import { boundedArray } from '@qauth-labs/shared-validation';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
@@ -120,13 +121,12 @@ const importLinkSchema = z
   })
   .meta({ id: 'AdminIdJagSubjectImportLink' });
 
-const importLinks = z
-  .array(importLinkSchema)
-  .min(1)
-  .max(MAX_IMPORT_LINKS)
-  .meta({
-    description: `The links, ${String(MAX_IMPORT_LINKS)} at most: each is one line of the approval, which shows every link whole.`,
-  });
+const importLinks = boundedArray(
+  z.array(importLinkSchema).min(1),
+  MAX_IMPORT_LINKS
+).meta({
+  description: `The links, ${String(MAX_IMPORT_LINKS)} at most: each is one line of the approval, which shows every link whole.`,
+});
 
 const importPlanRequest = z
   .strictObject({

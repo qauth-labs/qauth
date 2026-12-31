@@ -1412,6 +1412,7 @@
                 },
                 "additionalProperties": false
               },
+              "maxProperties": 32,
               "description": "The realm’s own service name, sign-in heading and footer notice, by locale, which the sign-in pages and the realm mail show in place of QAuth’s.",
               "x-qauth-policy": {
                 "docs": "https://docs.qauth.dev/reference/realm-policies/#brand",
@@ -1455,8 +1456,10 @@
                     "type": "string",
                     "pattern": "^[A-Za-z][A-Za-z0-9+.-]*://[^/?#\\s]*@"
                   }
-                }
+                },
+                "maxProperties": 1000
               },
+              "maxProperties": 32,
               "description": "The realm’s own text for messages of its sign-in pages and account console, by locale and message key, shown in place of QAuth’s.",
               "x-qauth-policy": {
                 "docs": "https://docs.qauth.dev/reference/realm-policies/#localization",
@@ -2469,7 +2472,8 @@
                       "type": "string",
                       "pattern": "^[A-Za-z][A-Za-z0-9+.-]*://[^/?#\\s]*@"
                     }
-                  }
+                  },
+                  "maxProperties": 16
                 },
                 "sensitive": {
                   "type": "boolean"
@@ -2588,6 +2592,7 @@
                 "pattern": "^[A-Za-z][A-Za-z0-9+.-]*://[^/?#\\s]*@"
               }
             },
+            "maxProperties": 16,
             "description": "The consent text by BCP 47 locale; en is always among them, and shown when no other locale matches."
           },
           "sensitive": {
@@ -2716,7 +2721,8 @@
                 "type": "string",
                 "pattern": "^[A-Za-z][A-Za-z0-9+.-]*://[^/?#\\s]*@"
               }
-            }
+            },
+            "maxProperties": 20
           },
           "roles": {
             "description": "The roles the group carries, which every member holds, each a role of the realm or of the roles section. Left out: none.",

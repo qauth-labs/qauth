@@ -16,6 +16,7 @@ import {
   NotFoundError,
   PreconditionFailedError,
 } from '@qauth-labs/shared-errors';
+import { boundedRecord } from '@qauth-labs/shared-validation';
 import type {
   FastifyInstance,
   FastifyPluginAsync,
@@ -141,7 +142,7 @@ const PLUGINS_PATH = '/admin/v1-rc.0/realms/:realmId/plugins';
 /** The name the cursors of the plugin list carry. */
 const PLUGIN_LIST = 'admin.plugins';
 
-/** The most plain members a config may set at its top level. */
+/** The most plain members a config may set at its top level, and the most secret ones. */
 const MAX_CONFIG_MEMBERS = 64;
 
 /** The largest config a request may set, as JSON. */
@@ -374,11 +375,11 @@ export function pluginConfigBodySchema(
   return z
     .strictObject({
       version: stateVersionSchema('this configure replaces'),
-      config: z
-        .record(z.string().min(1).max(64), z.unknown())
-        .refine((config) => Object.keys(config).length <= MAX_CONFIG_MEMBERS, {
-          message: `config sets at most ${MAX_CONFIG_MEMBERS} members`,
-        })
+      config: boundedRecord(
+        z.record(z.string().min(1).max(64), z.unknown()),
+        MAX_CONFIG_MEMBERS,
+        `config sets at most ${MAX_CONFIG_MEMBERS} members`
+      )
         .refine(
           (config) =>
             Buffer.byteLength(JSON.stringify(config) ?? '', 'utf8') <=
@@ -393,8 +394,10 @@ export function pluginConfigBodySchema(
           description:
             "The plugin's plain config members: the whole config, replaced.",
         }),
-      secrets: z
-        .record(secretPathSchema, SEALED_VALUE_SCHEMA.nullable())
+      secrets: boundedRecord(
+        z.record(secretPathSchema, SEALED_VALUE_SCHEMA.nullable()),
+        MAX_CONFIG_MEMBERS
+      )
         .optional()
         .meta({
           description:
