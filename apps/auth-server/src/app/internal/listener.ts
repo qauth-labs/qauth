@@ -37,6 +37,7 @@ import {
 import errorHandler from '../plugins/error-handler';
 import { requestIdPlugin } from '../plugins/request-id';
 import { describeServiceRoles, routeRolesProblem } from '../service-roles';
+import { createDeniedCertificateCheck } from './denied-certificates';
 import {
   certificateSans,
   loggableSans,
@@ -228,14 +229,14 @@ type SocketPeer = PeerRoleResolution & {
 /**
  * The role of the peer on `socket`: on a plain-HTTP connection,
  * `plainHttpPeerRole` when the peer's address is a loopback address and none
- * otherwise; none on a TLS connection whose certificate did not verify, or is
- * among `deniedCertificates`; and otherwise the role its certificate's SANs
- * map to.
+ * otherwise; none on a TLS connection whose certificate did not verify, or
+ * that `deniedAs` finds on the list; and otherwise the role its certificate's
+ * SANs map to.
  */
 function resolveSocketPeer(
   socket: PeerSocket,
   peerRoles: InternalPeerRoles,
-  deniedCertificates: DeniedCertificates,
+  deniedAs: ReturnType<typeof createDeniedCertificateCheck>,
   plainHttpPeerRole: InternalPeerRole | undefined
 ): SocketPeer {
   const none: SocketPeer = {
@@ -262,11 +263,13 @@ function resolveSocketPeer(
   const sans = certificateSans(certificate.subjectAltName);
   // An unreadable date counts as expired.
   const notAfterMs = certificate.validToDate.getTime();
+  const listed = deniedAs(certificate);
   return {
-    ...(deniedCertificates.has(certificate.fingerprint256)
-      ? { refused: 'denied' }
-      : resolvePeerRole(sans, peerRoles)),
-    identity: `sha256:${certificate.fingerprint256}`,
+    ...(listed === undefined
+      ? resolvePeerRole(sans, peerRoles)
+      : { refused: 'denied' }),
+    // A denied peer is the certificate on the list, whichever copy it presents.
+    identity: `sha256:${listed ?? certificate.fingerprint256}`,
     sans: loggableSans(sans),
     notAfterMs: Number.isNaN(notAfterMs) ? 0 : notAfterMs,
   };
@@ -339,7 +342,7 @@ const PEER_REFUSAL_REASONS = {
  */
 const peerRolePlugin = fp<{
   readonly peerRoles: InternalPeerRoles;
-  readonly deniedCertificates: DeniedCertificates;
+  readonly deniedCertificates: DeniedCertificates | undefined;
   readonly plainHttpPeerRole: InternalPeerRole | undefined;
   readonly generations: TlsGenerations;
 }>(
@@ -347,6 +350,7 @@ const peerRolePlugin = fp<{
     fastify,
     { peerRoles, deniedCertificates, plainHttpPeerRole, generations }
   ) => {
+    const deniedAs = createDeniedCertificateCheck(deniedCertificates);
     const deniedLog = new LogSampler(REFUSAL_LOG_INTERVAL_MS);
     const resolved = new WeakMap<
       object,
@@ -362,7 +366,7 @@ const peerRolePlugin = fp<{
           ...resolveSocketPeer(
             socket as PeerSocket,
             peerRoles,
-            deniedCertificates,
+            deniedAs,
             plainHttpPeerRole
           ),
           generation: generations.of(socket),
@@ -758,7 +762,7 @@ export function createInternalServer(
   void server.register(requestIdPlugin);
   void server.register(peerRolePlugin, {
     peerRoles: options.peerRoles,
-    deniedCertificates: tls?.deniedCertificates ?? new Set<string>(),
+    deniedCertificates: tls?.deniedCertificates,
     // Only a listener without TLS has plain-HTTP connections.
     plainHttpPeerRole:
       tls === undefined ? options.plainHttpPeerRole : undefined,

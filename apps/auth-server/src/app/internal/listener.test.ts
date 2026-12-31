@@ -6,7 +6,12 @@ import {
   Socket,
 } from 'node:net';
 import { Readable } from 'node:stream';
-import { connect, type ConnectionOptions, type TLSSocket } from 'node:tls';
+import {
+  connect,
+  type ConnectionOptions,
+  createServer as createTlsServer,
+  type TLSSocket,
+} from 'node:tls';
 
 import {
   type DeniedCertificates,
@@ -46,6 +51,7 @@ import {
   type TlsFileDirectory,
   writeTlsFiles,
 } from '../../testing/internal-pki';
+import { rewriteSignature } from '../../testing/x509-der';
 import {
   createInternalClient,
   type InternalClient,
@@ -833,6 +839,24 @@ describe('a peer whose certificate INTERNAL_TLS_DENIED_CERTIFICATES lists (#1859
     ).toBe(false);
   });
 
+  it('is refused with a copy of the certificate whose signature is rewritten, under the listed fingerprint', async () => {
+    // Anyone with the certificate can make the copy, and the CA file accepts it.
+    const copy = { ...leaked, cert: rewriteSignature(leaked.certificate).pem };
+    expect(fingerprintOf(copy.cert)).not.toBe(fingerprintOf(leaked.cert));
+    await withListener(new Set(), async (at) => {
+      expect((await answerTo(copy, at)).status).toBe(200);
+    });
+    const before = warnings.length;
+    await withListener(denied(leaked.cert), async (at) => {
+      expect((await answerTo(copy, at)).status).toBe(403);
+      expect((await answerTo(renewed, at)).status).toBe(200);
+    });
+    expect(countedRefusals).toEqual(['denied']);
+    expect(warnings.slice(before).join('\n')).toContain(
+      `"peer":"sha256:${fingerprintOf(leaked.cert)}"`
+    );
+  });
+
   it("is known by its own certificate: a listed CA refuses none of the CA's peers", async () => {
     await withListener(denied(pki.caPem), async (at) => {
       expect((await answerTo(leaked, at)).status).toBe(200);
@@ -867,6 +891,40 @@ describe('the internal client', () => {
       deniedCertificates: denied(pki.caPem, peers.web.cert),
     }).request({ method: 'GET', path: `${FIXTURE_PREFIX}/peer` });
     expect(response.status).toBe(200);
+  });
+
+  it('refuses a server that presents a copy of a denied certificate whose signature is rewritten (#1859)', async () => {
+    const received: string[] = [];
+    const impostor = createTlsServer(
+      {
+        cert: rewriteSignature(signer.certificate).pem,
+        key: signer.key,
+        minVersion: 'TLSv1.3',
+      },
+      (socket) => {
+        socket.on('error', () => undefined);
+        socket.on('data', (chunk) => received.push(chunk.toString()));
+      }
+    );
+    await new Promise<void>((resolve) =>
+      impostor.listen(0, '127.0.0.1', resolve)
+    );
+    const { port: impostorPort } = impostor.address() as AddressInfo;
+    const denying = client(peers.web, {
+      url: `https://127.0.0.1:${impostorPort}`,
+      deniedCertificates: denied(signer.cert),
+    });
+    try {
+      await expect(
+        denying.request({ method: 'GET', path: '/internal/x' })
+      ).rejects.toMatchObject({ code: 'server_denied' });
+      await expect(denying.checkServer(1_000)).rejects.toMatchObject({
+        code: 'server_denied',
+      });
+      expect(received).toEqual([]);
+    } finally {
+      await new Promise((resolve) => impostor.close(resolve));
+    }
   });
 
   it('checks the server with a connection and no request, which closes (#1859)', async () => {

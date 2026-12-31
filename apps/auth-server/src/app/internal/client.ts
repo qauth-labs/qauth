@@ -1,3 +1,4 @@
+import { X509Certificate } from 'node:crypto';
 import type {
   ClientRequest,
   IncomingHttpHeaders,
@@ -20,6 +21,7 @@ import {
   type PeerSan,
 } from '@qauth-labs/server-config';
 
+import { createDeniedCertificateCheck } from './denied-certificates';
 import { certificateSans, holdsSan } from './peer-certificate';
 import { INTERNAL_TLS_VERSION, internalTlsGroups } from './tls-files';
 
@@ -323,16 +325,18 @@ export function createInternalClient(
     'maxSockets'
   );
   const groups = internalTlsGroups(options.allowX25519Downgrade === true);
-  const { deniedCertificates, onSecureConnection } = options;
+  const { onSecureConnection } = options;
+  const deniedAs = createDeniedCertificateCheck(options.deniedCertificates);
 
   const checkServerIdentity = (
     _host: string,
     certificate: PeerCertificate
   ): Error | undefined => {
-    if (deniedCertificates?.has(certificate.fingerprint256)) {
+    const listed = deniedAs(new X509Certificate(certificate.raw));
+    if (listed !== undefined) {
       return new InternalClientError(
         'server_denied',
-        `INTERNAL_TLS_DENIED_CERTIFICATES lists the internal server's certificate, sha256:${certificate.fingerprint256}`
+        `INTERNAL_TLS_DENIED_CERTIFICATES lists the internal server's certificate, sha256:${listed}`
       );
     }
     return holdsSan(certificateSans(certificate.subjectaltname), expected)
