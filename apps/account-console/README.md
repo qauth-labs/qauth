@@ -472,6 +472,18 @@ console's own pages, with the check value:
   drops it and answers `cancelled`. An id that is unknown, expired, used, another person's or
   another browser's answers `closed`.
 
+`returnTo`, in each post, is the page's own path and query: where a sign-in the action waits for comes
+back to. An address of more than 512 characters, or with a character outside printable ASCII, is used
+without its query, and a value whose path is no path of the console (another site, `//host`, a
+backslash) is `/`.
+
+An action whose answer is shown once names the one page that shows it (`page`:
+`recoveryCodes.regenerate` and `totp.enrol`). The sign-in it waits for comes back to that page,
+whatever `returnTo` said, and a resume from any other page runs nothing and asks nothing: it answers
+`{ "kind": "openPage", "url": … }`, that page with the same `?resume=<id>`, which the shell follows. Its
+`confirm` carries the same address as `page`: on a page that could not load, so that nobody would see
+the answer, the shell links to it again and does not ask.
+
 A kept action, or a kept result, belongs to the console session that kept it. The sign-in callback
 moves it to the session that replaces that one in the same browser (`src/server/console-auth.ts`),
 so the resume finds it after the new sign-in; another session of the same person's never does. A

@@ -100,7 +100,7 @@ nodes:
       - removalSignedOut
       - removalRefused
       - removalUndecided
-    source: apps/account-console/src/components/sign-in-methods.tsx:602
+    source: apps/account-console/src/components/sign-in-methods.tsx:604
   intro:
     type: text
     component: Text
@@ -128,7 +128,7 @@ nodes:
       - removalSignedOut
       - removalRefused
       - removalUndecided
-    source: apps/account-console/src/components/sign-in-methods.tsx:603
+    source: apps/account-console/src/components/sign-in-methods.tsx:605
   whatALinkAllows:
     type: text
     component: Text
@@ -204,7 +204,7 @@ nodes:
     tone: warning
     text: { key: LinkedSignIns.resultGone }
     in: [linkResultGone]
-    source: apps/account-console/src/components/account-action.tsx:549
+    source: apps/account-console/src/components/account-action.tsx:580
   listHeading:
     type: text
     component: Heading
@@ -926,7 +926,7 @@ nodes:
     tone: warning
     text: { key: LinkedSignIns.signedOut }
     in: [linkSignedOut]
-    source: apps/account-console/src/components/account-action.tsx:369
+    source: apps/account-console/src/components/account-action.tsx:389
   refusedAlert:
     type: alert
     component: Alert
@@ -934,7 +934,7 @@ nodes:
     tone: danger
     text: { key: LinkedSignIns.refused, params: { errorCode: errorCode } }
     in: [linkRefused]
-    source: apps/account-console/src/components/account-action.tsx:376
+    source: apps/account-console/src/components/account-action.tsx:396
   removeDialog:
     type: page
     component: Page
@@ -1066,7 +1066,7 @@ nodes:
     tone: warning
     text: { key: LinkedSignIns.signedOut }
     in: [removalSignedOut]
-    source: apps/account-console/src/components/account-action.tsx:369
+    source: apps/account-console/src/components/account-action.tsx:389
   dialogRefusedAlert:
     type: alert
     component: Alert
@@ -1074,7 +1074,7 @@ nodes:
     tone: danger
     text: { key: LinkedSignIns.refused, params: { errorCode: errorCode } }
     in: [removalRefused]
-    source: apps/account-console/src/components/account-action.tsx:376
+    source: apps/account-console/src/components/account-action.tsx:396
   undecidedAlert:
     type: alert
     component: Alert
@@ -1082,7 +1082,7 @@ nodes:
     tone: warning
     text: { key: LinkedSignIns.undecided, params: { errorCode: errorCode } }
     in: [removalUndecided]
-    source: apps/account-console/src/components/account-action.tsx:372
+    source: apps/account-console/src/components/account-action.tsx:392
   signingInStatus:
     type: alert
     component: Alert
@@ -1090,7 +1090,7 @@ nodes:
     tone: warning
     text: { key: LinkedSignIns.signingIn }
     in: [removalSignsInAgain]
-    source: apps/account-console/src/components/account-action.tsx:364
+    source: apps/account-console/src/components/account-action.tsx:384
 
 edges:
   - { labelledBy: [removeDialog, removeTitle] }

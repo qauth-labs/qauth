@@ -58,6 +58,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **New recovery codes are shown after a new sign-in, whatever the page's
+  address was** ([#1838], ADR-020 §1). When the account console asked for a new
+  sign-in first and the page's address was long or had an unusual character, the
+  person came back to the overview page: the new codes were made, the old ones
+  stopped working, and nobody saw the new ones. The sign-in now comes back to
+  the page that shows the codes, and no other page makes them. The key of an
+  authenticator app's set-up is kept to its page in the same way.
 - **Breaking: the realm drift check also counts what only the realm has**
   ([#1839], ADR-019 Decision 11). `qauth realm diff --exit-code` said that the
   file matches the realm, and exited 0, while the realm held a client that
@@ -10784,6 +10791,7 @@ It adds migrations 0068 and 0069.
 [#1842]: https://github.com/qauth-labs/qauth/issues/1842
 [#1845]: https://github.com/qauth-labs/qauth/issues/1845
 [#1543]: https://github.com/qauth-labs/qauth/issues/1543
+[#1838]: https://github.com/qauth-labs/qauth/issues/1838
 [#1547]: https://github.com/qauth-labs/qauth/issues/1547
 [#1549]: https://github.com/qauth-labs/qauth/issues/1549
 [#1550]: https://github.com/qauth-labs/qauth/issues/1550

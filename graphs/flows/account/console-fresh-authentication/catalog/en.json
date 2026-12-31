@@ -15,5 +15,6 @@
   "AccountAction.confirmHeading": "Make this change?",
   "AccountAction.confirmYes": "Yes, make this change",
   "AccountAction.confirmNo": "No, change nothing",
-  "AccountAction.cancelled": "Nothing was changed."
+  "AccountAction.cancelled": "Nothing was changed.",
+  "AccountAction.openPage": "Nothing has changed yet. You finish this change on its own page."
 }

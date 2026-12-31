@@ -38,6 +38,7 @@ const PLAIN = {
   asks: true,
   pending: 'kept',
   keptKind: 'action',
+  shownOn: 'anyPage',
   mark: 'resume',
   renews: false,
   renewsByAnswer: false,
@@ -550,6 +551,49 @@ describe(`${flowId}, the action a new sign-in comes back to`, () => {
       expect(realm.changes()).toEqual([]);
       return post({ action: 'resume', id, confirmed: true });
     }));
+
+  it('leads to the page that shows its answer once, before it asks', () =>
+    walk(
+      plan({
+        given: { shownOn: 'otherPage' },
+        events: ['RESUME'],
+        ends: 'open_page',
+      }),
+      async () => {
+        const { post, keep, realm } = await signedIn();
+        realm.ageSignIn(600);
+        const id = await keep({ action: 'run', name: 'totp.enrol' });
+        const answer = await post({ action: 'resume', id });
+        expect(answer.body).toEqual({
+          kind: 'openPage',
+          url: `/security/authenticator-app?resume=${id}`,
+        });
+        expect(realm.totpEnrolmentOf(PERSON_SUBJECT)).toBeUndefined();
+        return answer;
+      }
+    ));
+
+  it('asks about it on the page that shows its answer, and runs it there', () =>
+    walk(
+      plan({
+        given: { shownOn: 'thisPage' },
+        events: ['RESUME', 'CONFIRM'],
+        ends: 'done',
+      }),
+      async () => {
+        const { post, keep, realm } = await signedIn();
+        realm.ageSignIn(600);
+        const id = await keep({ action: 'run', name: 'totp.enrol' });
+        const there = {
+          action: 'resume',
+          id,
+          returnTo: '/security/authenticator-app',
+        };
+        expect((await post(there)).body).toMatchObject({ kind: 'confirm', id });
+        expect(realm.totpEnrolmentOf(PERSON_SUBJECT)).toBeUndefined();
+        return post({ ...there, confirmed: true });
+      }
+    ));
 
   it('drops it when the person says no', () =>
     walk(

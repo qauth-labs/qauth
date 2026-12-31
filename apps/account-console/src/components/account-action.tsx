@@ -36,6 +36,12 @@ import type { ActionResult } from '../server/account-actions';
  * says every other answer. An answer that leaves it open whether the change
  * was made ({@link isUndecided}) never says it was not.
  *
+ * An action whose answer is shown once (#1838: new recovery codes, an
+ * authenticator app's key) is asked about on the page that shows it, never on
+ * another: back from the sign-in on any other page, the server answers
+ * `openPage`, and the shell goes to that page. When that page is the one it is
+ * on but could not load, the shell links to it again and asks nothing.
+ *
  * Adding a passkey (#686) answers `setUpPasskey`, and linking a wallet or an
  * account at another provider (#1507) `link`: the page follows the console's
  * sign-in that asks the realm for it at once, and comes back with
@@ -109,20 +115,27 @@ function currentPath(): string {
 
 /**
  * Whether `result` sends the browser to another page, which the page follows
- * at once: the console's sign-in, or, once the account is gone, the signed-out
- * page.
+ * at once: the console's sign-in, the page that shows a kept action's answer,
+ * or, once the account is gone, the signed-out page.
  */
-function leavesThePage(
-  result: ActionResult
-): result is Extract<
+function leavesThePage(result: ActionResult): result is Extract<
   ActionResult,
-  { kind: 'signInAgain' | 'renewSignIn' | 'setUpPasskey' | 'link' | 'ended' }
+  {
+    kind:
+      | 'signInAgain'
+      | 'renewSignIn'
+      | 'setUpPasskey'
+      | 'link'
+      | 'openPage'
+      | 'ended';
+  }
 > {
   return (
     result.kind === 'signInAgain' ||
     result.kind === 'renewSignIn' ||
     result.kind === 'setUpPasskey' ||
     result.kind === 'link' ||
+    result.kind === 'openPage' ||
     result.kind === 'ended'
   );
 }
@@ -344,6 +357,13 @@ export function ActionOutcome({ result }: { readonly result: ActionResult }) {
           <a href={result.url}>{t('account.action.renewing-link')}</a>
         </Alert>
       );
+    case 'openPage':
+      return (
+        <Alert variant="info">
+          {t('account.action.open-page')}{' '}
+          <a href={result.url}>{t('account.action.renewing-link')}</a>
+        </Alert>
+      );
     case 'ended':
       return (
         <Alert variant="success">
@@ -459,7 +479,9 @@ type ResumeBody =
  * shell says how it went. A second challenge
  * is shown, not followed: the person chooses to sign in again. A renewal is
  * followed: the change is made, and the sign-in asks the person nothing. So is
- * the end of the account: the console has no session left to stay on.
+ * the end of the account: the console has no session left to stay on. A kept
+ * action whose answer another page shows is led there, unasked; on that page,
+ * it is asked about only while the page is there to show the answer.
  * After a renewal (`?renewed=<id>`) the change was made already: a result
  * that is gone says to check the page, never that the change was not made.
  * A refusal that the page under it claims ({@link useResumedRefusal}) is the
@@ -528,12 +550,21 @@ export function ResumedAction({
 
   const claimed = claimedBy(claims, result);
   const confirmId = result?.kind === 'confirm' ? result.id : '';
+  // The page that shows the action's answer is not under the shell: it could
+  // not load, and nobody would see the answer.
+  const unshownPage =
+    result?.kind === 'confirm' &&
+    !claims.some((made) => made.every && made.name === result.name)
+      ? result.page
+      : undefined;
   return (
     <ResumedContext.Provider value={resumed}>
       {state.kind === 'idle' || claimed ? null : (
         <div data-resumed-action="">
           {state.kind === 'running' ? (
             <Alert variant="info">{t('account.action.resuming')}</Alert>
+          ) : unshownPage !== undefined ? (
+            <ActionOutcome result={{ kind: 'openPage', url: unshownPage }} />
           ) : state.result.kind === 'confirm' ? (
             <ConfirmAction
               asked={state.result}

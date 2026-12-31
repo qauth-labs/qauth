@@ -39,6 +39,9 @@ const QR_PATH_MAX_LENGTH = 64 * 1024;
 const QR_MIN_SIZE = 21 + 8;
 const QR_MAX_SIZE = 177 + 8;
 
+/** The page's path: the one page that shows a set-up's key. */
+export const AUTHENTICATOR_APP_PATH = '/security/authenticator-app';
+
 /** The action that starts a set-up: the account API's `account.totp.enrollment.create`. */
 export const TOTP_ENROL_ACTION = 'totp.enrol';
 
