@@ -18,6 +18,7 @@
 import type {
   FetchLike,
   IntrospectionClientCredentials,
+  ResourceGuardLogger,
   ValidatedToken,
 } from '../types.js';
 import { checkedActors, DEFAULT_DELEGATION_POLICY } from './act-chain.js';
@@ -34,6 +35,7 @@ import {
   verifiedTokenCacheKey,
 } from './introspection-cache.js';
 import type { TokenClaims } from './jwt-validator.js';
+import { warnOfPlainHttp } from './plain-http.js';
 import { parseScopes } from './scope.js';
 import { refuseNonBearerToken } from './sender-constraint.js';
 
@@ -64,6 +66,17 @@ export interface IntrospectionValidatorOptions {
    * keeps nothing: every call asks the AS.
    */
   cacheMaxAgeMs?: number;
+  /**
+   * Say that plain `http` is intended for
+   * {@link IntrospectionValidatorOptions.endpoint}, as on a private container
+   * network, where whoever can listen reads the access tokens and the client
+   * secret. Defaults to `false`: {@link IntrospectionValidator} then works with
+   * such an address and logs one warning for it when it is made. `https`, and
+   * `http` on `localhost`, `127.0.0.1` or `[::1]`, never warn.
+   */
+  dangerouslyAllowPlainHttp?: boolean;
+  /** Where {@link IntrospectionValidator} logs that warning. Defaults to `console`. */
+  logger?: ResourceGuardLogger;
 }
 
 /**
@@ -310,6 +323,7 @@ export class IntrospectionValidator {
 
   constructor(options: IntrospectionValidatorOptions) {
     this.introspection = new TokenIntrospection(options);
+    warnOfPlainHttp({ endpoint: options.endpoint }, options);
   }
 
   /**

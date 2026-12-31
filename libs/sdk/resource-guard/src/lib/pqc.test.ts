@@ -1931,6 +1931,61 @@ describe('where the detached signature comes from (ADR-022 §4, #1234)', () => {
       }
     );
 
+    it('may be plain http for an http issuer with dangerouslyAllowPlainHttp alone (#1857)', async () => {
+      const issuer = 'http://auth.internal:3000';
+      const elsewhere = 'http://signatures.internal/v/pqc';
+      const token = await new SignJWT(CLAIMS)
+        .setProtectedHeader({
+          alg: 'EdDSA',
+          kid: ED_KID,
+          typ: 'at+jwt',
+          pqc_ver: HYBRID_ID,
+          pqc_alg: 'ML-DSA-65',
+          pqc_kid: ML_KID,
+        })
+        .setIssuedAt()
+        .setIssuer(issuer)
+        .setAudience(RESOURCE)
+        .setExpirationTime('300s')
+        .sign(edPrivateKey);
+      const as = authorizationServer({
+        jwks: hybridJwks,
+        signatures: new Map([[token, detachedSignature(token)]]),
+        metadata: { issuer, pqc_signature_endpoint: elsewhere },
+        referenceUrl: elsewhere,
+      });
+      const guardWith = (dangerouslyAllowPlainHttp: boolean) =>
+        guardFor(
+          {
+            fetch: async (input, init) => {
+              const url = String(input).replace(issuer, ISSUER);
+              return url.startsWith(`${REFERENCE}?`)
+                ? {
+                    ok: false,
+                    status: 404,
+                    json: async () => ({}),
+                    text: async () => '',
+                  }
+                : as.fetch(url, init);
+            },
+          },
+          {
+            authorizationServer: issuer,
+            introspectionClient: undefined,
+            dangerouslyAllowPlainHttp,
+          }
+        );
+
+      expect(await refusalReason(guardWith(false), token)).toBe(
+        'post-quantum signature unavailable'
+      );
+      expect(as.references()).toBe(0);
+      await expect(
+        guardWith(true).authenticate(`Bearer ${token}`)
+      ).resolves.toMatchObject({ pqcVerified: true });
+      expect(as.references()).toBe(1);
+    });
+
     it('refuses a 404 from the fallback while the metadata cannot be read, but does not keep it', async () => {
       const elsewhere = 'https://signatures.example.com/v/pqc';
       const { token, as } = await served({
