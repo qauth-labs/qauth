@@ -4840,7 +4840,8 @@ A server without a KEK has two ways on.
 **A trial that holds no real accounts:** set `NODE_ENV=development`. The server
 starts as before, on the same keys. One thing differs from a container without
 the variable: the log shows each mail to a realm on `mock`, with its address and
-the start of its text.
+the start of its text. Leave `LOG_PRETTY` unset: since 0.4.0 the image holds no
+pretty printer, and in development mode the server does not start with it.
 
 **A deployment that keeps its data:** give it a KEK of its own, as follows.
 
@@ -4860,7 +4861,8 @@ keys first. The server is down from step 1 to step 4.
    as `KEK_PREVIOUS` too, so this one run sets `NODE_ENV=development`:
 
    ```bash
-   export KEK="$(cat ~/qauth-secrets/qauth-kek)"
+   # sudo, since the KEK's file belongs to the image's user, uid 1001.
+   export KEK="$(sudo cat ~/qauth-secrets/qauth-kek)"
    # The development KEK, as the repository publishes it.
    export KEK_PREVIOUS="$(printf 'qauth-dev-kek-never-in-prod-0001' | base64)"
 
@@ -4872,9 +4874,11 @@ keys first. The server is down from step 1 to step 4.
 
    `6267b2b0f65b5cf4` is the development KEK's reference, the same in every
    deployment. The command moves the keys of every realm, says that it is safe
-   to remove `KEK_PREVIOUS`, and exits `0`. If it does not, run it again before
-   you go on
-   ([Rotating the KEK](/operate/keys/#rotating-the-kek-auth-serverkeysrewrap)).
+   to remove `KEK_PREVIOUS`, and exits `0`. Do not go on until it has: a run that
+   was cut off is run again
+   ([Rotating the KEK](/operate/keys/#rotating-the-kek-auth-serverkeysrewrap)),
+   and one that says the keys are wrapped under `6267b2b0f65b5cf4` already got no
+   new KEK.
    Where the roles have database users of their own, it needs the tables'
    owner's.
 
@@ -4882,25 +4886,52 @@ keys first. The server is down from step 1 to step 4.
    neither `KEK_PREVIOUS` nor `NODE_ENV`. `/ready` answers `200`. The keys are the
    same, so tokens and sessions go on.
 
-**Then replace the keys themselves.** The move changes what wraps a key, not the
-key. Until the move, whoever could read the database or a backup of it could
-open every key, and a backup from before the move still opens with the published
-KEK: delete those you no longer need, and guard the rest like the keys. In every
-realm:
+#### Replace the keys after the move
 
-- Give the realm new signing keys. If somebody else may have read the database or
-  a backup, retire each active token-signing key
-  [at once](/operate/keys/#emergency-retirement), with
-  `node keys-retire.js --kid <kid> --yes`: one run for the ES384 key and one for
-  the RS256 key, each with its post-quantum partners, and `--realm <name>` for a
-  realm other than the default one. Tokens those keys signed are refused, and
-  people sign in again. Otherwise a
-  [manual rotation](/operate/keys/#manual-rotation) does it without an
-  interruption.
-- Rotate the event-signing, cookie and data-at-rest keys by a manual rotation.
-  An emergency retirement does not cover them.
-- If somebody else may have read the database, change the secrets the realm
-  stores as well, such as its mail password, where they come from.
+The move changes what wraps a key, not the key. Whoever could read the database
+before the move, or reads a backup from before it, can open every key that the
+store held then, whatever its state. Delete the backups you no longer need, and
+guard the rest like the keys. Then give every realm new keys.
+
+**If nobody else can have read them,** start a
+[manual rotation](/operate/keys/#manual-rotation) of each purpose, the
+token-signing keys first. It goes on without an interruption. Where a `next` key
+waits already, the rotation makes no new one, and that key was in the store at
+the move: rotate the purpose once more when it signs.
+
+**If somebody else may have,** treat every key as leaked:
+
+1. **The cookie key.** In the default realm, replace it
+   [twice, with a restart after each](/operate/keys/#replacing-the-cookie-key):
+   the second time drops the leaked key. In another realm only a manual rotation
+   replaces it, and a cookie made with the leaked key is accepted until that
+   key's retention ends, about three weeks later by default.
+   [Sign that realm out](/reference/admin-api/#realm-sessions) then.
+2. **The keys that sign tokens.** Write down every key that the realm's
+   `/.well-known/jwks.json` lists, and its state from the console's
+   [Keys page](/operate/keys/#keys-in-the-admin-api-and-the-console) or the table
+   `realm_keys`. Retire each of them
+   [at once](/operate/keys/#emergency-retirement), the `next` ones first, then the
+   `active` and the `retired` ones, with `node keys-retire.js --kid <kid> --yes`,
+   and `--realm <name>` for a realm other than the default one. A run takes a
+   key's post-quantum partners with it, and new keys sign in place of the active
+   ones. The tokens they signed are refused, and people sign in again. A `next`
+   key that you leave signs later, and a `retired` one still verifies.
+3. **The data-at-rest key, and what it seals.** Start a manual rotation. Once the
+   new key is active, after 7 days by default, replace the secrets the old one
+   sealed, where they come from: the mail password, the client secrets of upstream
+   providers, the secrets of plugins and of event destinations. The secrets of
+   authenticator apps are among them: remove each person's app
+   (`users.totp.delete`), and have them set up a new one.
+4. **The others.** Rotate the event-signing key, and the OID4VP response and agent
+   wrapping keys where a realm has them, by a manual rotation. Replace each
+   webhook's signing secret (`webhooks.rotateSecret`), and each key that a
+   provider issued, such as Apple's
+   ([Replacing the key](/operate/keys/#replacing-the-key)).
+
+In steps 1, 3 and 4 too, a `next` key that waited at the move is a leaked key.
+Where there was one, rotate the purpose once more when it signs, and count from
+the key that was made after the move.
 
 ## Upgrading within 1.x
 
