@@ -346,6 +346,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   than 1,024 fields no longer fails for its event: `data.omittedChanges` says
   how many the diff leaves out.
   [Upgrade guide](https://docs.qauth.dev/operate/upgrades/#every-change-through-the-admin-api-writes-an-admin-event).
+- **An SSF event names the admin who acted on a person's account** ([#1842],
+  ADR-019 Decision 8). When an admin revokes a consent, removes a passkey or an
+  authenticator app, or signs a person out with an act-chain token, the event a
+  receiver gets has the `initiating_entity` `admin`. It said `user`. A receiver
+  that reads the member sees the changed value.
 - **An admin event that an operation writes itself names who approved it**
   ([#1890], ADR-019 Decision 7). `admin.change_applied` names the approvals a
   change ran on, but an operation with an event of its own writes no such event:
@@ -357,11 +362,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and `client.verified_domain_changed`. It is absent when the change ran on no
   approval. Shared Signals receivers do not get it.
   [Upgrade guide](https://docs.qauth.dev/operate/upgrades/#more-admin-events-name-their-approvals).
-- **An SSF event names the admin who acted on a person's account** ([#1842],
-  ADR-019 Decision 8). When an admin revokes a consent, removes a passkey or an
-  authenticator app, or signs a person out with an act-chain token, the event a
-  receiver gets has the `initiating_entity` `admin`. It said `user`. A receiver
-  that reads the member sees the changed value.
 - **The admin console gives the keyboard focus back when a review closes**
   ([#1846], ADR-020 §5). After "Back to editing" the focus fell to the start of
   the page, so a person who uses a keyboard or a screen reader began again from
