@@ -6,10 +6,18 @@ name: site-rebuild
 # a draft and a release candidate are never the latest release, so only a
 # published release X.Y.Z moves the site.
 #
+# The hook only starts a build, and a build that fails there leaves the site as
+# it was: the site does not build while the feed holds a feature it has no text
+# for. So the run then waits until the site shows the release
+# (scripts/site-status/wait.mts). The site serves the feed it was built from at
+# https://qauth.dev/qauth-status.json, and the run is green once the `version`
+# there is the release's. After 20 minutes it is red, and says which release the
+# site still shows, or that the site does not say, and what to do.
+#
 # The build hook URL lives in the SITE_BUILD_HOOK secret. A published release
-# with no hook fails this run on purpose: the site would otherwise keep showing
-# the previous release, and nobody would know. A failed run changes nothing
-# else, so re-run it once the secret is set.
+# with no hook fails this run on purpose, before it waits. A failed run changes
+# nothing else, so re-run it once its cause is gone: it asks for a new build and
+# waits again.
 on:
   release:
     types: [published]
@@ -20,8 +28,18 @@ jobs:
   rebuild:
     if: ${{ !github.event.release.prerelease }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    # Above the 20 minutes the last step waits.
+    timeout-minutes: 30
+    permissions:
+      contents: read
     steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7.1.0
+        with:
+          node-version: 26
+          package-manager-cache: false
       - name: Ask the site to rebuild from the latest release's feed
         env:
           SITE_BUILD_HOOK: ${{ secrets.SITE_BUILD_HOOK }}
@@ -35,3 +53,8 @@ jobs:
           curl --fail --silent --show-error --max-time 30 --retry 3 \
             -X POST --data '{}' "$SITE_BUILD_HOOK" > /dev/null
           echo "Asked qauth.dev to rebuild for $TAG."
+      # No install: the script uses Node's standard library only.
+      - name: Wait until the site shows the release
+        env:
+          TAG: ${{ github.event.release.tag_name }}
+        run: node scripts/site-status/wait.mts "${TAG#v}" https://qauth.dev/qauth-status.json 1200 15

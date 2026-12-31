@@ -39,6 +39,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and by hand, so an advisory published in between went unseen. Now the daily
   dependency audit runs `cargo audit` and `cargo deny` on `main` too, and keeps
   one issue of the advisories and yanked crates it finds.
+- **A release says what qauth.dev has to add, and its site job is green only
+  once the site shows it** ([#1837], ADR-018 §2). `release-npm` lists in its
+  summary the features that are new, gone or changed since the latest release,
+  and `RELEASING.md` gives the command for the same list before the tag.
+  `site-rebuild` waits up to 20 minutes for the site to name the new release,
+  and otherwise fails and says which one the site still shows.
 - **The docs name the versions of QAuth's provider plugins that run on 0.4**:
   `0.2.0` of each. [Published images](https://docs.qauth.dev/operate/images/#qauths-provider-plugins),
   the preset page and the upgrade guide say so.
@@ -10745,6 +10751,7 @@ It adds migrations 0068 and 0069.
 [#1560]: https://github.com/qauth-labs/qauth/issues/1560
 [#1659]: https://github.com/qauth-labs/qauth/issues/1659
 [#1811]: https://github.com/qauth-labs/qauth/issues/1811
+[#1837]: https://github.com/qauth-labs/qauth/issues/1837
 [#700]: https://github.com/qauth-labs/qauth/issues/700
 [#701]: https://github.com/qauth-labs/qauth/issues/701
 [#702]: https://github.com/qauth-labs/qauth/issues/702
