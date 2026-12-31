@@ -4,13 +4,17 @@
 **Date:** 2026-09-21
 **Authors:** QAuth Team
 
-> **Proposed 2026-09-21, accepted 2026-10-11.** Nothing below is implemented. Every fork takes the
-> fail-closed option, every new surface is inert until an operator provisions
+> **Proposed 2026-09-21, accepted 2026-10-11.** Of what this record adds, only
+> the switch and its readiness report for operators exist (#1660), and nothing
+> is behind the switch yet. Parts it builds on have shipped: DPoP, client
+> assertions at introspection and revocation, passkeys, security-event streams
+> and `resource-guard`. Every fork takes the fail-closed option, every new surface is inert until an operator provisions
 > it, and the whole record sits behind `AUTHORITY_TREE_ENABLED` (default `false`,
 > [Decision](#decision)), so a default deployment's behaviour is byte-for-byte
-> unchanged by this record. No existing token-exchange gate is loosened; with
-> the flag on, two are added — GATE 4d on every exchange, GATE 3d on every
-> exchange whose subject token carries `cnf`, with 3d's ledger check on
+> unchanged by this record. No existing token-exchange gate is loosened. With
+> the flag on, two gates reach the delegation branch: GATE 4d, whose scope half
+> the ID-JAG branch already runs without the flag (§4(d)), and GATE 3d, on
+> every exchange whose subject token carries `cnf`, with its ledger check on
 > every exchange (§4). The composition rule for OS-level authority managers
 > (§10) is a proposal into their open questions, not a description of what
 > any such manager does. Vitrin is its one worked example, read as of
@@ -263,21 +267,21 @@ OAuth working group adopted the first on 18 December 2026
 
 ### What exists today and what this record adds
 
-| Concern           | Today (re-verified 2026-09-30)                                                                                                                                                                                                                                                                                                                                                                            | This record adds                                                                                                                                                                                                                            |
+| Concern           | Today (re-verified 2026-12-31)                                                                                                                                                                                                                                                                                                                                                                            | This record adds                                                                                                                                                                                                                            |
 | ----------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Delegation hop    | `handleTokenExchange`, `apps/auth-server/src/app/routes/oauth/token.ts:1291` — confidential-only, gates 1–4c, `act = { sub: client_id, act? }`, depth ≤ `MAX_DELEGATION_DEPTH` (`apps/auth-server/src/app/helpers/agent-audit.ts:22`), lifetime capped by the subject's remaining life, no refresh token issued                                                                                           | A spawn assertion signed by the parent's key, a DPoP proof from the child, an instance thumbprint, and a ledger row per hop                                                                                                                 |
-| Session root      | None. `jti` is `randomUUID()` with no issued-token row in Postgres and no parent link (`libs/server/jwt/src/lib/jwt-service.ts:80`); Redis holds it only as a TTL'd denylist key (and, with hybrid signing on, the PQC sidecar key); no `tree_id` in code; `sessions` is the browser login session (`libs/infra/db/src/lib/schema/sessions.ts:7`)                                                         | `tree_id` on every agent access token, inherited unchanged by every exchange                                                                                                                                                                |
-| Instance identity | None. No `cnf`, no DPoP, no mTLS; every agent token is a plain bearer                                                                                                                                                                                                                                                                                                                                     | DPoP-bound agent tokens (`cnf.jkt`), key held by a local helper                                                                                                                                                                             |
-| Chain record      | `audit_logs.delegation_chain` (flattened `client_id` list, `libs/infra/db/src/lib/schema/audit.ts:54`); `findByRealmAndActorClientId` has no HTTP caller (`libs/infra/db/src/lib/repositories/audit-logs.repository.ts:218`)                                                                                                                                                                              | An agent-token ledger keyed by `jti` with `parent_jti` and a stable node id, served by introspection and the dashboard                                                                                                                      |
-| Introspection     | `POST /oauth/introspect` returns no `act`, `jti` or `token_use` (response built at `apps/auth-server/src/app/routes/oauth/introspect.ts:229`); secret-based client auth only                                                                                                                                                                                                                              | `act`, `jti`, `tree_id`, `token_use`, `cnf`, `authorization_details`, `qauth_delegation`; `private_key_jwt` accepted                                                                                                                        |
-| Revocation        | Per-`jti` Redis denylist with TTL (`revokeJti`, `apps/auth-server/src/app/helpers/token-revocation.ts:30`); ownership = `client_id` of the token (`apps/auth-server/src/app/routes/oauth/revoke.ts:164`); `family_id` cascade for refresh tokens only; token exchange refuses a revoked subject or actor token (GATE 3a, `apps/auth-server/src/app/routes/oauth/token.ts:1431-1449`, GHSA-6fcx-34r3-24v4) | Revocation by `tree_id` (tree) and `jti` (subtree) with cascade; the user and any live ancestor node in the tree (by its key) may revoke; CAEP `session-revoked` emitted                                                                    |
-| Purpose / rights  | RFC 9396 absent; the only reference rejects inbound `authorization_details` on the ID-JAG path (`apps/auth-server/src/app/helpers/id-jag.ts:433`)                                                                                                                                                                                                                                                         | One RAR type, narrow-only across hops, returned in introspection                                                                                                                                                                            |
-| Consent           | `consentPage` has no agent input; `agent:*` renders raw (`apps/auth-server/src/app/routes/ui/consent.ts:138`, `describeScope` in `apps/auth-server/src/app/helpers/consent.ts:114`)                                                                                                                                                                                                                       | The tree ceiling on the consent screen                                                                                                                                                                                                      |
-| Resource side     | `McpGuard` validates `iss`/`aud`/`exp`/scope exactly, normalises no `act`/`jti`, emits nothing back (`libs/fastify/plugins/mcp-guard/src/lib/core.ts:78`, `ValidatedToken` in `libs/fastify/plugins/mcp-guard/src/types.ts:31`)                                                                                                                                                                           | `act`/`tree_id`/`jti` normalised, DPoP verified per resource, optional event emission and online decisions                                                                                                                                  |
-| Events            | None — no SSF, SET, CAEP or webhooks                                                                                                                                                                                                                                                                                                                                                                      | An SSF transmitter (revocation) and an RFC 8935 push endpoint (resource-side and agent-side actions), with a registered-transmitter roster the owner can extend                                                                             |
-| CLI               | Nothing                                                                                                                                                                                                                                                                                                                                                                                                   | `qauth-broker` (keys, spawn, `git` credentials and, through adapters, platform and database credentials), a QAuth-side STS whose first credential adapter is `github`, and a PostgreSQL 18 validator module as the example database adapter |
-| Agent identity    | None. `oauth_clients.is_agent` is a self-asserted flag on a client registration (`libs/infra/db/src/lib/schema/core.ts:234`); `developer_id` is the only ownership signal and is NULL for every anonymous DCR client ([ADR-012](./012-dynamic-client-ownership.md)); `logo_uri` and `client_uri` land in the `metadata` jsonb at registration (`apps/auth-server/src/app/routes/oauth/register.ts:178`)   | An `agents` table — a principal with an owner, a name, an avatar and per-platform bindings — served as a SCIM `Agent` resource and a public profile (§13)                                                                                   |
-| Human approval    | None. The only step-up is a fresh browser login during authorization (`evaluateStepUp`, `apps/auth-server/src/app/helpers/step-up.ts:266`); no passkey, TOTP or CIBA code                                                                                                                                                                                                                                 | A CIBA poll-mode approval request, a passkey-confirmed approval page and a separate elevation leaf for the approved step (§14)                                                                                                              |
+| Delegation hop    | `handleTokenExchange`, `apps/auth-server/src/app/routes/oauth/token.ts` — confidential-only, gates 1–4c, `act = { sub: client_id, act? }`, depth ≤ `MAX_DELEGATION_DEPTH` (`apps/auth-server/src/app/helpers/agent-audit.ts`), lifetime capped by the subject's remaining life, no refresh token issued. A DPoP-bound subject token is exchanged only with a proof under its own key                      | A spawn assertion signed by the parent's key, a DPoP proof from the child, an instance thumbprint, and a ledger row per hop                                                                                                                 |
+| Session root      | None. `jti` is `randomUUID()` (`libs/server/jwt/src/lib/jwt-service.ts`) without an issued-token row or a parent link. An exchanged token is recorded in Redis with the grant it came from (`recordDelegatedAccessToken`, `apps/auth-server/src/app/helpers/grant-access-tokens.ts`), so a replayed code or refresh token revokes it. No token carries `tree_id`; `sessions` is the browser login session | `tree_id` on every agent access token, inherited unchanged by every exchange                                                                                                                                                                |
+| Instance identity | A client may bind its tokens to a DPoP key (`cnf.jkt`, `DPOP_ENABLED`, `dpop_bound_access_tokens`). No agent client has to, and nothing names the instance                                                                                                                                                                                                                                                | DPoP-bound agent tokens (`cnf.jkt`), key held by a local helper                                                                                                                                                                             |
+| Chain record      | `events.actor_delegation_chain`, a flattened `client_id` list (`libs/infra/db/src/lib/schema/events.ts`), written by `emitUserEvent` (`apps/auth-server/src/app/helpers/user-events.ts`). `audit_logs` is read-only (#458), and its `findByRealmAndActorClientId` (`libs/infra/db/src/lib/repositories/audit-logs.repository.ts`) has no HTTP caller                                                      | An agent-token ledger keyed by `jti` with `parent_jti` and a stable node id, served by introspection and the dashboard                                                                                                                      |
+| Introspection     | `POST /oauth/introspect` (`apps/auth-server/src/app/routes/oauth/introspect.ts`) returns `cnf`, and no `act`, `jti` or `token_use`. Takes a secret or `private_key_jwt`                                                                                                                                                                                                                                   | `act`, `jti`, `tree_id`, `token_use`, `authorization_details`, `qauth_delegation`                                                                                                                                                           |
+| Revocation        | Per-`jti` Redis denylist with TTL (`revokeJti`, `apps/auth-server/src/app/helpers/token-revocation.ts`); ownership = `client_id` of the token (`tryRevokeAccessToken`, `apps/auth-server/src/app/routes/oauth/revoke.ts`); `family_id` cascade for refresh tokens only; token exchange refuses a revoked subject or actor token (GATE 3a in `handleTokenExchange`, GHSA-6fcx-34r3-24v4)                   | Revocation by `tree_id` (tree) and `jti` (subtree) with cascade; the user and any live ancestor node in the tree (by its key) may revoke; CAEP `session-revoked` emitted                                                                    |
+| Purpose / rights  | RFC 9396 absent; the only reference rejects inbound `authorization_details` on the ID-JAG path (`validateIdJagAssertion`, `apps/auth-server/src/app/helpers/id-jag.ts`)                                                                                                                                                                                                                                   | One RAR type, narrow-only across hops, returned in introspection                                                                                                                                                                            |
+| Consent           | The ceremony app draws consent from the Interaction API (`consentStep`, `apps/auth-server/src/app/helpers/authorization-interaction.ts`). It names an agent as one, and an agent always sees it (`canSkipConsent`, `apps/auth-server/src/app/helpers/consent.ts`). It shows no tree ceiling                                                                                                               | The tree ceiling on the consent screen                                                                                                                                                                                                      |
+| Resource side     | `@qauth-labs/resource-guard` (`ResourceGuard`, `libs/sdk/resource-guard/src/lib/core.ts`) checks audience, scope, the `act` chain and DPoP, and receives security events. It knows no `tree_id` and sends nothing back                                                                                                                                                                                    | `tree_id`/`jti` normalised, optional event emission and, in 1.x, online decisions (§8)                                                                                                                                                      |
+| Events            | A Shared Signals transmitter with push and poll delivery (`libs/server/ssf`, `libs/fastify/plugins/ssf`), webhooks and an event store. No endpoint of QAuth receives events                                                                                                                                                                                                                               | The `tree_id` and `jwt_id` revocation subjects, an RFC 8935 push endpoint for the action events of resources and brokers, and, in v0.6, agent-side transmitters an owner registers                                                          |
+| CLI               | None for agents. `apps/cli` is the operators' command line                                                                                                                                                                                                                                                                                                                                                | `qauth-broker` (keys, spawn, `git` credentials and, through adapters, platform and database credentials), a QAuth-side STS whose first credential adapter is `github`, and a PostgreSQL 18 validator module as the example database adapter |
+| Agent identity    | None. `oauth_clients.is_agent` is a self-asserted flag on a client registration (`libs/infra/db/src/lib/schema/core.ts`); `developer_id` is the only ownership signal and is NULL for every anonymous DCR client ([ADR-012](./012-dynamic-client-ownership.md)); `logo_uri` and `client_uri` land in the `metadata` jsonb at registration (`apps/auth-server/src/app/routes/oauth/register.ts`)           | An `agents` table — a principal with an owner, a name, an avatar and per-platform bindings — served as a public profile and, in 1.x, as a SCIM `Agent` resource (§13)                                                                       |
+| Human approval    | Passkeys, TOTP and a passkey approval for admin operations ship (`apps/auth-server/src/app/admin/approvals`). There is no CIBA, and an agent cannot ask. The step-up of an authorization is a fresh login (`evaluateStepUp`, `apps/auth-server/src/app/helpers/step-up.ts`)                                                                                                                               | A CIBA poll-mode approval request, a passkey-confirmed approval page and a separate elevation leaf for the approved step (§14)                                                                                                              |
 
 Two facts in that table shape everything below. GATE 3c requires the subject
 token's `aud` to contain the exchanging client's `client_id`
@@ -659,8 +663,7 @@ same tree presenting its own DPoP-bound token (§6), which already hold them
 vendor-prefixed on purpose: `delegation` is already a registered JWT claim
 (OpenID Federation 1.0 §13.6) with unrelated semantics. RFC 8693 §4.1 forbids
 using prior actors in access-control decisions; the chain is for audit and
-display. Introspection and revocation also start accepting `private_key_jwt`
-(`apps/auth-server/src/app/helpers/discovery.ts:147` is secret-only today).
+display. Introspection and revocation accept `private_key_jwt` (#626).
 _Amended 2026-10-09 (maintainer):_ that change moves to ADR-017's F0, not
 this record's P1a.
 
@@ -905,9 +908,11 @@ runs for a legacy bearer subject, where
 it is the only new part of 3d; GATE 4d below runs for every subject, bearer
 or bound). The DPoP key is generated per process and
 is never a key registered in the type's `jwks`, so no assertion it signs can
-authenticate the client; the client-assertion verifier additionally rejects
-`typ: spawn-assertion+jwt` and `typ: secevent+jwt`, DPoP-proof verification
-rejects any JWT carrying `sub`, `cnf` or `events`, and the push endpoint
+authenticate the client. The client-assertion verifier takes an assertion with
+no `typ`, or with `JWT` or `client-authentication+jwt`, and no other
+(`isClientAssertionTyp`, `apps/auth-server/src/app/helpers/client-assertion.ts`),
+so it already refuses `spawn-assertion+jwt` and `secevent+jwt`. DPoP-proof
+verification rejects any JWT carrying `sub`, `cnf` or `events`, and the push endpoint
 requires `events` and rejects `cnf` and `htm` in a SET the key signs (§7), so
 the four JWT types the key family produces are disjoint by `typ` and by
 claim set, not by `typ` alone. The verified claims
@@ -972,14 +977,15 @@ group too. A store that does not answer is no refusal. The answer is then `503`
 
 The existing gates all still run and all still narrow: **(c)** GATE 3c and
 the 3d allowlist bound the types, as above; **(d)** GATE 4a scope ⊆ subject
-scope, and now ⊆ the assertion's `scope`; a
-new **GATE 4d**, scope ⊆ the child type's registered `oauth_clients.scopes`
-(`validateScopes`, `apps/auth-server/src/app/helpers/client-auth.ts:484`, the
-check `client_credentials` already runs), so a type registered without
-`write:*` can never hold it whatever its parent grants — GATE 4c gives the
-same floor for `agent:*` through `max_agent_mode` (`enforceAgentScopeCap`,
-`apps/auth-server/src/app/routes/oauth/token.ts:1509`), and GATE 4d's second
-half gives it for rights: the child's `authorization_details` ⊆ its type's
+scope, and now ⊆ the assertion's `scope`; **GATE 4d**, the bound of the
+client's own registration. Its scope half, scope ⊆ the child type's registered
+`oauth_clients.scopes` (`validateScopes`,
+`apps/auth-server/src/app/helpers/client-auth.ts`), runs on the ID-JAG branch
+today and on the delegation branch with this switch (#753), so a type registered
+without `write:*` can never hold it whatever its parent grants — GATE 4c gives
+the same floor for `agent:*` through `max_agent_mode` (`enforceAgentScopeCap`,
+the same file). GATE 4d's rights half gives it for rights: the child's
+`authorization_details` ⊆ its type's
 `registered_rights` (§5), `invalid_authorization_details` otherwise, so a
 type registered without a write action never holds one either; GATE 4b
 `aud` ⊆ subject `aud`; the lifetime clamp; the two depth caps; rights narrowing
@@ -1189,11 +1195,13 @@ sees a revocation within the token's lifetime, a write within 60 s. A
 resource server that receives the `session-revoked` stream below shortens
 either window: on the event it drops what it cached for the subject.
 
-QAuth emits CAEP `session-revoked`
+QAuth already emits CAEP `session-revoked`
 (`https://schemas.openid.net/secevent/caep/event-type/session-revoked`) as an
-SSF 1.0 transmitter — `/.well-known/ssf-configuration`, streams per SSF §8.1.1,
-push delivery (RFC 8935) for receivers that serve an endpoint and poll
-delivery (RFC 8936) for those that cannot, the broker among them — with
+SSF 1.0 transmitter (`libs/server/ssf`) — `/.well-known/ssf-configuration`,
+streams per SSF §8.1.1, push delivery (RFC 8935) for receivers that serve an
+endpoint and poll delivery (RFC 8936, #1659) for those that cannot, the broker
+among them. This record adds two subjects to it, the `tree_id` subject and the
+`jwt_id` subject. Their events carry
 `event_timestamp`, `initiating_entity` (`user`
 | `admin` | `system`) and `reason_admin`. For a tree the subject is an SSF §3.3
 `complex` subject whose `session` member is `{ "format": "opaque", "id": "<tree_id>" }`
@@ -1579,10 +1587,12 @@ line, grouped by credential adapter, never summarised by `purpose` or by a
 count; the client-attributed `purpose` from
 `authorization_details` (§5), in its own box beneath the scope descriptions
 and those rights; the persistence rung, "may keep working until you revoke
-it" — a code grant always issues a refresh token
-(`apps/auth-server/src/app/routes/oauth/token.ts:625`), so every root can renew
-until `tree_id` revocation or the refresh family expires — with the date that
-family expires; the depth cap, `MAX_DELEGATION_DEPTH`; and, from the broker,
+it" — a consent that is remembered gives a refresh token, so the root can renew
+until `tree_id` revocation or the refresh family expires, and the screen shows
+the date its family expires; a consent that is not remembered gives none, and
+the tree ends with the root's token (#916, `handleAuthorizationCode`,
+`apps/auth-server/src/app/routes/oauth/token.ts`); the depth cap,
+`MAX_DELEGATION_DEPTH`; and, from the broker,
 the `qauth_binding_code` its session shows (§1). One sentence says the
 agent may delegate downwards within this ceiling and never beyond it. A root
 whose `authorization_details` the screen cannot render in full is refused,
@@ -2048,8 +2058,8 @@ challenge is minted for this request and accepted for nothing else. A
 wallet presentation bound to the request through OID4VP `transaction_data`
 (OID4VP 1.0 §8.4; [ADR-004](./004-wallet-agnostic-federation.md)) is a
 request-bound option behind `WALLET_FEDERATION_ENABLED`, not in the first
-slice. QAuth has no passkey or TOTP support today (verified 2026-09-24), so
-a WebAuthn credential provider is a precondition (P5). _Amended 2026-10-09
+slice. The WebAuthn provider this needs has shipped with ADR-017
+(`libs/server/federation/src/providers/webauthn.provider.ts`). _Amended 2026-10-09
 (maintainer, ADR-017 question 10):_ it is one WebAuthn provider, shared by
 this record and ADR-017.
 
@@ -2316,7 +2326,8 @@ gate.
   with server-written `caused_by` and the introspection member
   `authorization_details`; the consent ceiling; revocation by `tree_id`
   and `jti`, the identifier API, the cascade and ancestry ownership; the
-  `agentAccessTokenLifespan` row; the CAEP transmitter; the STS narrowed by
+  `agentAccessTokenLifespan` row; the `tree_id` and `jti` revocation signals on
+  the shipped transmitter (§6); the STS narrowed by
   `authorization_details`; `POST /api/agents/{id}/revoke` with its
   owner-or-admin rule (§13); `POST /api/agent-sessions/revoke-all`, with
   sign-out leaving refresh families that carry a `tree_id`, except a CIMD
@@ -2377,11 +2388,9 @@ gate.
   re-pin every watch-list row; `delegation_chain` if its trigger
   fired. Tests: the validator refuses a token whose `aud` is not the database
   and a role outside `actions`; the PDP can deny but never widen.
-- **P5 — remote approval (after P2).** A WebAuthn credential provider, the
-  one shared with ADR-017 —
-  passkey registration and assertion in the portal; QAuth has none today;
-  the portal setting that raises an agent's root ceiling with a passkey
-  (§13, decision 17); the owner route that uploads an upstream identity's
+- **P5 — remote approval (after P2).** The approval page uses the shipped
+  WebAuthn provider (§14). P5 adds the portal setting that raises an agent's
+  root ceiling with a passkey (§13, decision 17); the owner route that uploads an upstream identity's
   key (§13);
   the CIBA backchannel endpoint in poll mode, with `login_hint_token` = the
   requesting node's token; `REMOTE_APPROVAL_ENABLED`,
@@ -2712,9 +2721,13 @@ proceeds on that default until the maintainer decides otherwise. As of
    says nothing about the access tokens below it. The maintainer's words:
    there will be a separate method that revokes all agents; agents survive
    the browser logout. Decision: trees survive sign-out. Today
-   `POST /auth/logout` revokes every refresh token of the user
-   (`revokeAllForUser`, `apps/auth-server/src/app/routes/auth/logout.ts:79`).
-   With `AUTHORITY_TREE_ENABLED` on, sign-out no longer ends a refresh family that
+   RP-initiated logout ends the browser's session and none of its refresh
+   families; only a session that no browser holds, which the app's ID token
+   names, takes its families with it
+   (`apps/auth-server/src/app/helpers/end-session.ts`). "Sign out everywhere"
+   ends all of the user's (`endAllAccountSessions`,
+   `apps/auth-server/src/app/helpers/account-sessions.ts`).
+   With `AUTHORITY_TREE_ENABLED` on, neither ends a refresh family that
    carries a `tree_id`; with the flag off nothing changes. One exception was
    decided on 2026-10-09 (ADR-015 question 1). Sign-out ends a `tree_id` family
    whose CIMD client has stopped declaring `is_agent`, and so its tree. A
