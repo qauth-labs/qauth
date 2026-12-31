@@ -749,10 +749,11 @@ states:
     title: Ask the reader to try again once the signer answers
     description: >-
       Only the signer opens and seals a cursor. The reader keeps the cursor it has and reads on from it later.
-    source: apps/auth-server/src/app/helpers/unavailable-signer.ts:36
+    source: libs/server/keys/src/lib/remote-signer.ts:547
     response:
       status: 503
-      headers: { Retry-After: '60' }
+      headers:
+        Retry-After: 'the seconds the server waits before it calls the signer again, 1 at least'
       body:
         type: https://docs.qauth.dev/reference/problem-types/#service-unavailable
         status: 503

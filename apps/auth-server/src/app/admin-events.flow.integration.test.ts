@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 
+import type * as SharedErrors from '@qauth-labs/shared-errors';
 import {
   requireDockerOrSkip,
   testPrimaryCredential,
@@ -37,7 +38,6 @@ import {
 import { failOnce } from '../testing/flow-faults';
 import { httpAnswer } from '../testing/http-answer';
 import { API_FAMILY_AUDIENCES } from './api-conventions/families';
-import { createUnavailableSigner } from './helpers/unavailable-signer';
 
 /**
  * The admin API's half of `admin.events` (graphs/flows/admin/events) on the real server, with Postgres and Redis:
@@ -445,8 +445,21 @@ describe(`${flowId}, on the real server`, () => {
           await signIn();
           const query: Record<string, string> =
             cursor === 'sealed' ? { cursor: await firstCursor(given) } : {};
-          admin.signer = createUnavailableSigner(undefined);
-          return httpAnswer(await read(given, query));
+          // What the client of the signer service throws, in the class of the
+          // booted server, whose modules the boot loaded anew.
+          const errors = await vi.importActual<typeof SharedErrors>(
+            '@qauth-labs/shared-errors'
+          );
+          const away = () =>
+            Promise.reject(
+              new errors.TemporarilyUnavailableError(3, {
+                reason: 'signer_unreachable',
+              })
+            );
+          admin.signer = { ...signer, encrypt: away, decrypt: away };
+          const answer = httpAnswer(await read(given, query));
+          expect(answer.headers['Retry-After']).toBe('3');
+          return answer;
         }
       )
   );
