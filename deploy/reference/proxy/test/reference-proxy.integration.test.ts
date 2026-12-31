@@ -13,7 +13,9 @@
  * A second proxy runs the same rules with a copy of `site/` whose
  * `bot-challenge.conf` sets up a hosted bot challenge (#643, #1021): a
  * challenge host the realm's interaction page frames, the provider's script
- * hosts on that host alone, and values that try to add a directive.
+ * hosts on that host alone, and values that try to add a directive. A third
+ * one's `realms.conf` sets a limit of its own on the requests a client may
+ * have open (#1861). `site-0.4.0/` is `site/` as 0.4.0 shipped it.
  *
  * Needs Docker and `openssl`. Locally the suite skips without them; on CI it
  * fails instead, as the other container suites do.
@@ -22,7 +24,7 @@ import { execFile } from 'node:child_process';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import type { IncomingHttpHeaders } from 'node:http';
-import { connect as http2Connect } from 'node:http2';
+import { type ClientHttp2Session, connect as http2Connect } from 'node:http2';
 import { request as httpsRequest } from 'node:https';
 import { isIP } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -115,6 +117,13 @@ server {
     include /etc/nginx/qauth/challenge.conf;
 }
 `;
+/** How many requests one client may have open at once (#1861, `nginx.conf`). */
+const CLIENT_LIMIT = 256;
+/** The limit the third proxy's `site/realms.conf` sets in its place. */
+const SITE_LIMIT = 2;
+/** The seconds a client has for a header and for a pause in a body (`nginx.conf`). */
+const CLIENT_TIMEOUT_S = 20;
+
 /** An interaction page, as the authorization endpoint sends a browser to it. */
 const INTERACTION_PAGE = `/ui/interaction/${'A'.repeat(43)}`;
 
@@ -193,8 +202,15 @@ interface Stack {
   port: number;
   /** The second proxy's port: the same rules, a site that sets up a hosted bot challenge. */
   hostedChallengePort: number;
+  /** The third proxy's port: the same rules, a site that sets {@link SITE_LIMIT}. */
+  siteLimitPort: number;
   ca: string;
-  containers: { proxy: string; authServer: string; ceremonyApp: string };
+  containers: {
+    proxy: string;
+    siteLimitProxy: string;
+    authServer: string;
+    ceremonyApp: string;
+  };
 }
 
 let stack: Stack | undefined;
@@ -258,48 +274,154 @@ function send(
   });
 }
 
-/**
- * Send one GET through the proxy over HTTP/2, as a browser does, with the
- * cookies as separate `cookie` fields (RFC 9113 §8.2.3 lets a client split
- * them, and browsers do).
- */
-function sendHttp2(path: string, cookies: string[]): Promise<ProxyResponse> {
+/** Open an HTTP/2 connection to a proxy, as a browser does. */
+function openHttp2(port: number): ClientHttp2Session {
   if (stack === undefined) throw new Error('the stack is not running');
-  const { port, ca } = stack;
+  const session = http2Connect(`https://127.0.0.1:${port}`, {
+    servername: REALM_HOST,
+    ca: stack.ca,
+  });
+  // A failed connection fails each of its requests, which report it.
+  session.on('error', () => undefined);
+  return session;
+}
+
+/** Send one GET over an open HTTP/2 connection, as a stream of its own. */
+function sendOver(
+  session: ClientHttp2Session,
+  path: string,
+  headers: Record<string, string | string[]> = {}
+): Promise<ProxyResponse> {
   const marker = randomUUID();
   return new Promise((resolve, reject) => {
-    const session = http2Connect(`https://127.0.0.1:${port}`, {
-      servername: REALM_HOST,
-      ca,
-    });
-    session.on('error', reject);
     const stream = session.request({
       ':method': 'GET',
       ':path': path,
       ':authority': REALM_HOST,
       'x-test-marker': marker,
-      cookie: cookies,
+      ...headers,
     });
     let status = 0;
-    let headers: IncomingHttpHeaders = {};
+    let responseHeaders: IncomingHttpHeaders = {};
     const chunks: Buffer[] = [];
-    stream.on('response', (responseHeaders) => {
-      status = Number(responseHeaders[':status']);
-      headers = responseHeaders as IncomingHttpHeaders;
+    stream.on('response', (received) => {
+      status = Number(received[':status']);
+      responseHeaders = received as IncomingHttpHeaders;
     });
     stream.on('data', (chunk: Buffer) => chunks.push(chunk));
-    stream.on('end', () => {
-      session.close();
+    stream.on('end', () =>
       resolve({
         status,
-        headers,
+        headers: responseHeaders,
         rawHeaders: [],
         body: Buffer.concat(chunks).toString('utf8'),
         marker,
-      });
-    });
+      })
+    );
     stream.on('error', reject);
     stream.end();
+  });
+}
+
+/**
+ * Send one GET through the proxy over an HTTP/2 connection of its own, with
+ * the cookies as separate `cookie` fields (RFC 9113 §8.2.3 lets a client split
+ * them, and browsers do).
+ */
+async function sendHttp2(
+  path: string,
+  cookies: string[]
+): Promise<ProxyResponse> {
+  if (stack === undefined) throw new Error('the stack is not running');
+  const session = openHttp2(stack.port);
+  try {
+    return await sendOver(session, path, { cookie: cookies });
+  } finally {
+    session.close();
+  }
+}
+
+/**
+ * Send one GET to a proxy's container from the auth server stub's, and resolve
+ * with its status. Every request of this process reaches nginx from one
+ * address, the network's gateway; this one comes from another.
+ */
+async function statusFromAnotherAddress(
+  proxy: string,
+  path: string,
+  headers: Record<string, string> = {}
+): Promise<number> {
+  if (stack === undefined) throw new Error('the stack is not running');
+  const options = {
+    host: await docker(
+      'inspect',
+      '--format',
+      '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}',
+      proxy
+    ),
+    path,
+    servername: REALM_HOST,
+    ca: stack.ca,
+    headers: { host: REALM_HOST, ...headers },
+  };
+  const status = await docker(
+    'exec',
+    stack.containers.authServer,
+    'node',
+    '-e',
+    "require('node:https').get(JSON.parse(process.argv[1]), (response) => { console.log(response.statusCode); response.resume(); })",
+    JSON.stringify(options)
+  );
+  return Number(status);
+}
+
+/** Resolves once the auth server stub holds `count` requests under `name`. */
+async function untilHeld(name: string, count: number): Promise<void> {
+  if (stack === undefined) throw new Error('the stack is not running');
+  const { authServer } = stack.containers;
+  await until(
+    `${count} open requests`,
+    async () =>
+      (await logsOf(authServer)).split(`"held":"${name}"`).length - 1 === count,
+    30_000
+  );
+}
+
+/**
+ * Open a TLS connection to the proxy, send `start`, then `more` every three
+ * seconds, and resolve with what came back and the seconds until the proxy
+ * closed it.
+ */
+function sendSlowly(
+  start: string,
+  more = ''
+): Promise<{ seconds: number; received: string }> {
+  if (stack === undefined) throw new Error('the stack is not running');
+  const { port, ca } = stack;
+  return new Promise((resolve, reject) => {
+    const socket = tlsConnect({
+      host: '127.0.0.1',
+      port,
+      servername: REALM_HOST,
+      ca,
+    });
+    let startedAt = 0;
+    let timer: NodeJS.Timeout | undefined;
+    let received = '';
+    socket.once('secureConnect', () => {
+      startedAt = Date.now();
+      socket.write(start);
+      if (more !== '') timer = setInterval(() => socket.write(more), 3_000);
+    });
+    socket.on('data', (chunk: Buffer) => (received += chunk.toString('utf8')));
+    // Once connected, an error is a write that crossed the proxy's close.
+    socket.on('error', (error) => {
+      if (startedAt === 0) reject(error);
+    });
+    socket.once('close', () => {
+      clearInterval(timer);
+      resolve({ seconds: (Date.now() - startedAt) / 1_000, received });
+    });
   });
 }
 
@@ -470,18 +592,40 @@ beforeAll(async () => {
     HOSTED_CHALLENGE_SITE
   );
 
-  const [proxy, hostedProxy] = await Promise.all([
+  // The third proxy's site: the shipped one, with a limit of its own.
+  const limitedSite = join(workDir, 'site-limited');
+  await cp(join(PROXY_ROOT, 'site'), limitedSite, { recursive: true });
+  const realms = await readFile(join(limitedSite, 'realms.conf'), 'utf8');
+  const include = '    include /etc/nginx/qauth/realm.conf;\n';
+  if (!realms.includes(include))
+    throw new Error('site/realms.conf no longer includes qauth/realm.conf');
+  await writeFile(
+    join(limitedSite, 'realms.conf'),
+    realms.replace(
+      include,
+      `    limit_conn qauth_client_requests ${SITE_LIMIT};\n${include}`
+    )
+  );
+
+  const [proxy, hostedProxy, limitedProxy] = await Promise.all([
     startProxy(join(PROXY_ROOT, 'site')),
     startProxy(hostedSite),
+    startProxy(limitedSite),
   ]);
   stack = {
     port: proxy.port,
     hostedChallengePort: hostedProxy.port,
+    siteLimitPort: limitedProxy.port,
     ca: await readFile(join(certs, 'fullchain.pem'), 'utf8'),
-    containers: { proxy: proxy.container, authServer, ceremonyApp },
+    containers: {
+      proxy: proxy.container,
+      siteLimitProxy: limitedProxy.container,
+      authServer,
+      ceremonyApp,
+    },
   };
 
-  for (const { container, port } of [proxy, hostedProxy]) {
+  for (const { container, port } of [proxy, hostedProxy, limitedProxy]) {
     try {
       await until('the proxy', async () => {
         const response = await send('/health', { port });
@@ -1250,6 +1394,127 @@ describe('the reference proxy (#482)', () => {
         await expectReachedNeitherStub(response);
       }
     );
+  });
+
+  describe('the limits of one client (#1861)', () => {
+    it('answers 429 above the limit, serves a client at another address meanwhile, and the first one again once its requests end', async () => {
+      if (!prerequisites || stack === undefined) return;
+      const { proxy } = stack.containers;
+      const hold = randomUUID();
+      const open = Array.from({ length: CLIENT_LIMIT }, () =>
+        send('/oauth/token', { headers: { 'x-stub-hold': hold } })
+      );
+      await untilHeld(hold, CLIENT_LIMIT);
+      // Every realm host shares the count.
+      const refused = await send('/oauth/token', { host: REALM_HOSTS[1] });
+      const refusedPage = await send('/ui/login');
+      // Sent while the first client is at its limit, this one also has the
+      // stub answer the requests it holds.
+      const other = await statusFromAnotherAddress(proxy, '/oauth/token', {
+        'x-stub-release': hold,
+      });
+      const answered = await Promise.all(open);
+
+      expect(refused.status).toBe(429);
+      await expectReachedNeitherStub(refused);
+      // As every /ui/* answer the proxy makes itself.
+      expect(refusedPage.status).toBe(429);
+      await expectReachedNeitherStub(refusedPage);
+      expect(headerValues(refusedPage, 'content-security-policy')).toEqual([
+        REFERENCE_CSP,
+      ]);
+      expect(headerValues(refusedPage, 'cache-control')).toEqual(['no-store']);
+      expect(other).toBe(200);
+      expect(new Set(answered.map(({ status }) => status))).toEqual(
+        new Set([200])
+      );
+
+      // nginx takes a request off the count just after its answer's last byte.
+      await until(
+        'the first client to be served again',
+        async () => (await send('/oauth/token')).status === 200,
+        5_000
+      );
+    }, 90_000);
+
+    it('counts each stream of an HTTP/2 connection, up to the limit site/realms.conf sets in place of the default', async () => {
+      if (!prerequisites || stack === undefined) return;
+      const { siteLimitProxy } = stack.containers;
+      const hold = randomUUID();
+      const session = openHttp2(stack.siteLimitPort);
+      const open = Array.from({ length: SITE_LIMIT }, () =>
+        sendOver(session, '/oauth/token', { 'x-stub-hold': hold })
+      );
+      await untilHeld(hold, SITE_LIMIT);
+      const refused = await sendOver(session, '/oauth/token');
+      const other = await statusFromAnotherAddress(
+        siteLimitProxy,
+        '/oauth/token',
+        { 'x-stub-release': hold }
+      );
+      const answered = await Promise.all(open);
+      session.close();
+
+      expect(refused.status).toBe(429);
+      await expectReachedNeitherStub(refused);
+      expect(other).toBe(200);
+      for (const { status } of answered) expect(status).toBe(200);
+    }, 90_000);
+
+    it('closes a connection whose header or body does not arrive in time, before the auth server sees the request', async () => {
+      if (!prerequisites || stack === undefined) return;
+      const headerMarker = randomUUID();
+      const bodyMarker = randomUUID();
+      const [header, body] = await Promise.all([
+        // A header that never ends, though a line of it arrives every three
+        // seconds: the time is for the whole of it.
+        sendSlowly(
+          `GET /oauth/token HTTP/1.1\r\nhost: ${REALM_HOST}\r\nx-test-marker: ${headerMarker}\r\n`,
+          'x-slow: 1\r\n'
+        ),
+        // A body that stops after its first bytes.
+        sendSlowly(
+          `POST /oauth/token HTTP/1.1\r\nhost: ${REALM_HOST}\r\nx-test-marker: ${bodyMarker}\r\ncontent-length: 100\r\n\r\ngrant_type=`
+        ),
+      ]);
+
+      for (const { seconds, received } of [header, body]) {
+        expect(received).not.toContain(' 200 ');
+        // nginx's own default is 60 seconds.
+        expect(seconds).toBeGreaterThan(CLIENT_TIMEOUT_S - 1);
+        expect(seconds).toBeLessThan(CLIENT_TIMEOUT_S + 15);
+      }
+      const logs = await logsOf(stack.containers.authServer);
+      expect(logs).not.toContain(headerMarker);
+      expect(logs).not.toContain(bodyMarker);
+    }, 60_000);
+
+    it('starts with the site/ directory that 0.4.0 shipped', async () => {
+      if (!prerequisites || network === undefined || workDir === undefined)
+        return;
+      const { stderr } = await run('docker', [
+        'run',
+        '--rm',
+        '--label',
+        'qauth-test=reference-proxy',
+        '--network',
+        network,
+        '--volume',
+        `${join(PROXY_ROOT, 'nginx.conf')}:/etc/nginx/nginx.conf:ro`,
+        '--volume',
+        `${join(PROXY_ROOT, 'qauth')}:/etc/nginx/qauth:ro`,
+        '--volume',
+        `${join(PROXY_ROOT, 'test', 'site-0.4.0')}:/etc/nginx/site:ro`,
+        '--volume',
+        `${join(workDir, 'certs')}:/etc/nginx/certs:ro`,
+        NGINX_IMAGE,
+        'nginx',
+        '-t',
+      ]);
+
+      expect(stderr).toContain('test is successful');
+      expect(stderr).not.toContain('[warn]');
+    }, 60_000);
   });
 
   // The `realm-origin` service of docker-compose.yml, http://localhost:3000:
