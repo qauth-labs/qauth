@@ -72,6 +72,29 @@ describe('main.ts security invariants', () => {
     );
   });
 
+  // Behaviour is tested in `app/root-security-headers.test.ts`; this pins the
+  // order here (#1854): the headers are set in an `onRequest` hook, so a hook
+  // or a scope added before it answers without them, silently.
+  it('registers the security headers on the ROOT instance before anything that answers', () => {
+    const headers = mainCode.indexOf(
+      'await server.register(securityHeadersPlugin)'
+    );
+    expect(headers).toBeGreaterThan(-1);
+    expect(headers).toBeLessThan(mainCode.indexOf('server.addHook('));
+    for (const registration of mainCode.matchAll(
+      /server\.register\(\s*(\w+)/g
+    )) {
+      if (registration[1] === 'securityHeadersPlugin') continue;
+      expect(registration.index, registration[1]).toBeGreaterThan(headers);
+    }
+  });
+
+  it('gives the Swagger UI its prefix and its rate limit', () => {
+    expect(mainCode).toMatch(
+      /server\.register\(\s*swaggerUi,\s*swaggerUiOptions\(\{[^}]*enabled: env\.RATE_LIMIT_ENABLED,/
+    );
+  });
+
   // Behaviour is tested in `app/tls-key-exchange.test.ts`; this pins that the
   // boot runs it before any TLS connection opens (#1188).
   it('checks the hybrid TLS key exchange before the internal listener and the database', () => {

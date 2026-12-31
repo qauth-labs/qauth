@@ -177,6 +177,8 @@ export interface AdminServerOptions {
  * - an unknown path is answered before its body is read, with the
  *   `not_found` problem document, and the router's refusals and unreadable
  *   requests answer problem documents too;
+ * - every answer carries the security headers, those of the root itself
+ *   included (`plugins/security-headers.ts`, #1854);
  * - every request has an id the server made ({@link adminRequestId});
  * - no proxy is trusted: `request.ip`, which keys the per-address ceiling, is
  *   the TCP peer. `TRUST_PROXY` names the public listener's proxies, and a
@@ -208,7 +210,12 @@ export function createAdminServer(
   server.decorate('requestIdEchoHeader', env.REQUEST_ID_HEADER);
   server.setValidatorCompiler(validatorCompiler);
   server.setSerializerCompiler(serializerCompiler);
-  server.addHook('onRequest', answerUnknownRouteBeforeBody);
+  // The security headers first (#1854): they are set in an `onRequest` hook, so
+  // the hook that answers an unknown path must run after it, and is added once
+  // the plugin has loaded.
+  void server.register(securityHeadersPlugin).after(() => {
+    server.addHook('onRequest', answerUnknownRouteBeforeBody);
+  });
   server.setNotFoundHandler(answerRouteNotFound);
   // A PATCH body of the admin API is a JSON Merge Patch (API conventions).
   server.addContentTypeParser(
@@ -352,9 +359,9 @@ async function registerCeilings(
  *
  * In order: the shared decorators; the error handler of the app, so every
  * error is a problem document; the request id; the OpenAPI collector; the
- * security headers; the request ceilings; the pipeline with the routes
- * behind it; and the OpenAPI document, last, outside the pipeline, with a
- * ceiling of its own.
+ * request ceilings; the pipeline with the routes behind it; and the OpenAPI
+ * document, last, outside the pipeline, with a ceiling of its own. The
+ * security headers are on `admin` already ({@link createAdminServer}).
  *
  * `admin` stops accepting requests when `source` begins to close, before the
  * database closes: the app's `preClose` hook closes it
@@ -460,7 +467,6 @@ export async function installAdminApi(
   await admin.register(errorHandler, { dpopOnly: true });
   await admin.register(requestIdPlugin);
   await admin.register(swagger, adminOpenapiOptions);
-  await admin.register(securityHeadersPlugin);
 
   const ceilings = await registerCeilings(admin, source);
 

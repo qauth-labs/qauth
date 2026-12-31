@@ -692,8 +692,10 @@ export async function bootAuthServer(
   const { bootDefaultRealm } =
     await import('../app/helpers/default-realm-boot');
   const { keyVariableSettings } = await import('../app/helpers/key-variables');
-  // The same module instance the app just loaded, since the registry was reset.
+  // The same module instances the app just loaded, since the registry was reset.
   const { env } = await import('../config/env');
+  const { securityHeadersPlugin } =
+    await import('../app/plugins/security-headers');
 
   // Silent by default: these suites drive dozens of requests and every refusal
   // logs its reason. `E2E_DEBUG_LOG=1` turns the server's own log back on, which
@@ -718,6 +720,9 @@ export async function bootAuthServer(
   });
   server.setValidatorCompiler(validatorCompiler);
   server.setSerializerCompiler(serializerCompiler);
+  // As in `main.ts`: the root's own answers carry the security headers, so
+  // their hook runs before any that may answer (#1854).
+  await server.register(securityHeadersPlugin);
   // As in `main.ts`: a path no route serves is answered before its body is
   // read, with the `not_found` problem document (#513).
   server.addHook('onRequest', answerUnknownRouteBeforeBody);

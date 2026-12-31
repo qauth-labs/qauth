@@ -117,6 +117,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   stopped working, and nobody saw the new ones. The sign-in now comes back to
   the page that shows the codes, and no other page makes them. The key of an
   authenticator app's set-up is kept to its page in the same way.
+- **Every answer of the auth server carries the security headers** ([#1854],
+  ADR-020 §3). The `404` of an unknown path, the `400` and `414` of a path the
+  router refuses, the `421` of a host that names no realm, the answer to a
+  request that cannot be read and the Swagger UI had no
+  `Content-Security-Policy`, `Strict-Transport-Security`,
+  `X-Content-Type-Options`, `X-Frame-Options` or `Referrer-Policy`, and nor did
+  the same answers of the admin listener. The Swagger UI under `/docs`, off in
+  production by default, now gets the relaxed policy meant for it, and a rate
+  limit per client address: `HEALTH_RATE_LIMIT_MAX` requests per
+  `HEALTH_RATE_LIMIT_WINDOW` seconds, counted in the process's memory. A proxy
+  that adds these headers to error answers itself now sends them twice, unless it
+  replaces them.
 - **Breaking: the realm drift check also counts what only the realm has**
   ([#1839], ADR-019 Decision 11). `qauth realm diff --exit-code` said that the
   file matches the realm, and exited 0, while the realm held a client that
@@ -10925,6 +10937,7 @@ It adds migrations 0068 and 0069.
 [#1851]: https://github.com/qauth-labs/qauth/issues/1851
 [#1845]: https://github.com/qauth-labs/qauth/issues/1845
 [#1847]: https://github.com/qauth-labs/qauth/issues/1847
+[#1854]: https://github.com/qauth-labs/qauth/issues/1854
 [#1543]: https://github.com/qauth-labs/qauth/issues/1543
 [#1838]: https://github.com/qauth-labs/qauth/issues/1838
 [#1853]: https://github.com/qauth-labs/qauth/issues/1853
