@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { defineEventType } from '../definition';
 import { extensibleEnum } from '../envelope';
 import { QAUTH_KEK_ROTATED, QAUTH_KEY_EMERGENCY_RETIRED } from '../ssf-mapping';
+import { operationApprovals } from './admin';
 import { FIRST_RELEASE, recordId } from './fields';
 
 /**
@@ -61,6 +62,9 @@ export const keyEmergencyRetired = defineEventType({
       .describe('The `kid` of the retired key. Never the key itself.'),
     purpose: extensibleEnum(PUBLISHED_KEY_PURPOSES).describe(
       'What the key was for, one of the purposes whose keys QAuth publishes, such as `token_signing` or `event_signing`. The set may grow in a minor release.'
+    ),
+    approvals: operationApprovals(
+      'an operator retired the key with the break-glass command on the server host'
     ),
   }),
   security: true,
@@ -202,6 +206,7 @@ export const keyNextCreated = defineEventType({
       .describe(
         'The earliest moment the new keys may sign, as an RFC 3339 time in UTC: once the active key has served its period, unless an admin started the rotation before that, and the new keys have been published for the pre-publication window, and, for a cookie key, once the cookie key retired before it has left its retention. The switch itself is recorded as `key.rotated`.'
       ),
+    approvals: operationApprovals('the scheduled rotation created the key'),
   }),
 });
 

@@ -32,6 +32,7 @@ import {
 } from '@qauth-labs/shared-events';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 
+import { adminEventApprovals } from '../admin/applied-change';
 import { isAdminActChain } from './admin-act-chain';
 import {
   recordAdminSecurityChange,
@@ -142,11 +143,30 @@ export interface UserEvent<Type extends RegisteredEventType> {
 }
 
 /**
+ * `data` with the approvals the admin operation of `request` ran on (#1890,
+ * ADR-019 Decision 7), for a type whose data has an `approvals` member. As
+ * given for any other type, and where the call ran on none: a request that is
+ * no admin call, and an admin call that needed no approval.
+ */
+function withApprovals<Type extends RegisteredEventType>(
+  request: FastifyRequest,
+  type: Type,
+  data: EventDataOf<Type>
+): EventDataOf<Type> {
+  const members = getEventType(type)?.data.shape;
+  if (members === undefined || !Object.hasOwn(members, 'approvals'))
+    return data;
+  const approvals = adminEventApprovals(request);
+  return approvals.length === 0 ? data : { ...data, approvals };
+}
+
+/**
  * The event {@link emitUserEvent} writes, in the realm given: the request
  * member (its id as `traceId`, the client address, or the end-user address
  * the options name, and the `User-Agent`,
  * sized by `eventRequest`), the subject, the client and the actor, from the
- * options. Pure: it reads the request and writes nothing.
+ * options, and in `data` the approvals an admin operation ran on
+ * ({@link withApprovals}). Pure: it reads the request and writes nothing.
  */
 export function userEventFor<Type extends RegisteredEventType>(
   request: FastifyRequest,
@@ -166,7 +186,7 @@ export function userEventFor<Type extends RegisteredEventType>(
   return {
     type,
     realm: realmId,
-    data,
+    data: withApprovals(request, type, data),
     ...(actor === undefined ? {} : { actor }),
     ...(subject === undefined ? {} : { subject }),
     ...(options.clientId ? { client: { id: options.clientId } } : {}),
@@ -184,6 +204,8 @@ export function userEventFor<Type extends RegisteredEventType>(
  * the realm (the handler's, else the request's), the request, the
  * subject, the client the request came through and the actor, with the
  * RFC 8693 delegation chain of a delegated request (`delegationChainColumn`).
+ * It also fills the approvals of an admin operation, for each type that names
+ * them, so no admin handler passes them itself (#1890).
  *
  * The write is awaited, and a failed write fails the request, as the audit
  * write did. An event that does not match its type's schema or the payload

@@ -356,8 +356,12 @@ show personal data, such as a contact address an admin changed: admin events are
 realm's admins.
 
 **Approvals.** \`data.approvals\` lists the approvals the operation ran on: both approvals of a
-two-admin operation, each with the approver, the passkey credential it was given with, and who
-created the approver's account.
+two-admin operation, each with the approver, the passkey credential it was given with, who
+created the approver's account, and when it was given. \`admin.change_applied\` always has the
+member, empty when the operation needed no approval. An admin event an operation writes itself in
+its place, such as \`user.deleted\`, has it only when the operation ran on an approval: a change
+by the person, by a job of QAuth or by a command on the server host has none, and neither has an
+event stored before the member existed. A Shared Signals receiver never gets the approvals.
 
 **The hash chain.** The event store chains a realm's admin events: each stores the hash of the one
 before it, and its own hash is SHA-256 over the chain format's id (\`qauth-event-chain/1-rc.0\`,

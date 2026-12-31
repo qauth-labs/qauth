@@ -701,7 +701,13 @@ describe("a realm's keys through the admin API (#1510, real containers)", () => 
       {
         actor_type: 'user',
         actor_id: requester.userId,
-        data: { keyId: kid, purpose: 'token_signing' },
+        data: {
+          keyId: kid,
+          purpose: 'token_signing',
+          approvals: [
+            expect.objectContaining({ approverId: requester.userId }),
+          ],
+        },
       },
     ]);
     expect(await auditedOutcomes(realm.id, 'keys.retire')).toContain(

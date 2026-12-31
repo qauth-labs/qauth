@@ -14,7 +14,10 @@ import {
   UnauthorizedClientError,
   UnsupportedGrantTypeError,
 } from '@qauth-labs/shared-errors';
-import { parseEvent } from '@qauth-labs/shared-events';
+import {
+  parseEvent,
+  type RegisteredEventType,
+} from '@qauth-labs/shared-events';
 import { defined } from '@qauth-labs/shared-testing/defined';
 import type { FastifyRequest } from 'fastify';
 import { describe, expect, it, vi } from 'vitest';
@@ -328,6 +331,144 @@ describe('userEventFor', () => {
         ...event,
       })
     ).not.toThrow();
+  });
+});
+
+describe('the approvals of an admin operation (#1890)', () => {
+  const APPROVER = '1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d';
+  const SECOND = '2b3c4d5e-6f7a-4b8c-9d0e-1f2a3b4c5d6e';
+  const APPROVED_AT = Date.parse('2026-12-31T10:00:00.000Z');
+
+  /** A request the admin pipeline let through on `approvals`, or on none. */
+  function adminRequest(approvals?: readonly unknown[]) {
+    const { request, events } = createRequest();
+    return {
+      request: Object.assign(request, {
+        adminPipeline: {
+          handlerStarted: true,
+          committed: false,
+          ...(approvals === undefined
+            ? {}
+            : { consumedApproval: { approvals } }),
+        },
+      }) as FastifyRequest,
+      events,
+    };
+  }
+
+  const TWO = [
+    {
+      approverRealmId: REALM_ID,
+      approverId: APPROVER,
+      credentialId: 'requester-passkey',
+      approverCreatedBy: null,
+      approvedAt: APPROVED_AT,
+    },
+    {
+      approverRealmId: REALM_ID,
+      approverId: SECOND,
+      credentialId: 'second-passkey',
+      approverCreatedBy: APPROVER,
+      approvedAt: APPROVED_AT + 1_000,
+    },
+  ];
+  const TWO_IN_THE_EVENT = [
+    {
+      approverId: APPROVER,
+      credentialId: 'requester-passkey',
+      approverCreatedBy: { type: 'system' },
+      approvedAt: '2026-12-31T10:00:00.000Z',
+    },
+    {
+      approverId: SECOND,
+      credentialId: 'second-passkey',
+      approverCreatedBy: { type: 'user', id: APPROVER },
+      approvedAt: '2026-12-31T10:00:01.000Z',
+    },
+  ];
+  const KEY = { keyId: 'kid-1', algorithm: 'ES384' } as const;
+  const options = { realmId: REALM_ID, userId: USER_ID, tx: {} as never };
+
+  /** Every type an approved operation writes itself, with its own data. */
+  const OWN: readonly [RegisteredEventType, Record<string, unknown>][] = [
+    ['urn:qauth:event:user.deleted:v1-rc.0', {}],
+    [
+      'urn:qauth:event:user.session_revoked:v1-rc.0',
+      { sid: REALM_ID, reason: 'account_deleted' },
+    ],
+    ['urn:qauth:event:user.enabled:v1-rc.0', {}],
+    ['urn:qauth:event:user.verified:v1-rc.0', { method: 'operator' }],
+    [
+      'urn:qauth:event:key.next_created:v1-rc.0',
+      {
+        purpose: 'token_signing',
+        created: [KEY],
+        activatesAt: '2027-01-30T10:00:00.000Z',
+      },
+    ],
+    [
+      'urn:qauth:event:key.emergency_retired:v1-rc.0',
+      { keyId: KEY.keyId, purpose: 'token_signing' },
+    ],
+    ['urn:qauth:event:client.suspension_lifted:v1-rc.0', {}],
+    ['urn:qauth:event:client.suspended:v1-rc.0', {}],
+    [
+      'urn:qauth:event:client.first_party_changed:v1-rc.0',
+      { from: null, to: null, revokedTokenCount: 0 },
+    ],
+    [
+      'urn:qauth:event:client.verified_domain_changed:v1-rc.0',
+      { from: null, to: 'example.com' },
+    ],
+  ];
+
+  /** The data of the one event that `emitUserEvent` handed to the store. */
+  async function dataOf(
+    { request, events }: ReturnType<typeof adminRequest>,
+    type: RegisteredEventType,
+    data: Record<string, unknown>
+  ): Promise<unknown> {
+    await emitUserEvent(request, type, data as never, options);
+    expect(events.emit).toHaveBeenCalledTimes(1);
+    const event = defined(events.emit.mock.calls[0])[1] as { data: unknown };
+    expect(() =>
+      parseEvent({
+        id: '01920000-0000-7000-8000-000000000001',
+        time: new Date(0).toISOString(),
+        category: 'admin',
+        ...event,
+      })
+    ).not.toThrow();
+    return event.data;
+  }
+
+  it.each(OWN)('are in %s, which names both of two', async (type, data) => {
+    expect(await dataOf(adminRequest(TWO), type, data)).toEqual({
+      ...data,
+      approvals: TWO_IN_THE_EVENT,
+    });
+  });
+
+  it.each(OWN)(
+    'are no member of %s where the operation ran on none, or the request is no admin call',
+    async (type, data) => {
+      expect(await dataOf(adminRequest(), type, data)).toEqual(data);
+      expect(await dataOf(createRequest(), type, data)).toEqual(data);
+    }
+  );
+
+  it('are in no event of a type without the member', async () => {
+    const approved = adminRequest(TWO);
+    await emitUserEvent(
+      approved.request,
+      'urn:qauth:event:client.updated:v1-rc.0',
+      { fields: ['name'] },
+      { realmId: REALM_ID, clientId: 'portal', tx: {} as never }
+    );
+    expect(approved.events.emit).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ data: { fields: ['name'] } })
+    );
   });
 });
 

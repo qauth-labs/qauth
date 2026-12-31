@@ -70,6 +70,29 @@ export const adminApprovalSchema = z
   })
   .describe('One approval of the operation.');
 
+/**
+ * The `approvals` member of an admin event an admin operation writes itself
+ * in place of `admin.change_applied` (#1890, ADR-019 Decision 7): the same
+ * approvals, in the same form. An event with none leaves the member out, so
+ * one stored before the member existed stays valid.
+ *
+ * The auth server fills it for every type that has it, from the approvals the
+ * call ran on (`userEventFor`). A type an approved operation writes itself
+ * needs the member, which a test of the registry holds. It is never sent to a
+ * Shared Signals receiver: no SSF mapping names it.
+ *
+ * @param absent - When the event has none, as the end of a sentence
+ */
+export const operationApprovals = (absent: string) =>
+  z
+    .array(adminApprovalSchema)
+    .min(1)
+    .max(ADMIN_APPROVALS_MAX)
+    .optional()
+    .describe(
+      `The approvals the admin operation ran on, both of a two-admin operation. Absent when ${absent}.`
+    );
+
 export const adminChangeApplied = defineEventType({
   name: 'admin.change_applied',
   version: 1,

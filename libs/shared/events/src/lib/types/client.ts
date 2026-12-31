@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { defineEventType } from '../definition';
 import { extensibleEnum } from '../envelope';
 import { CAEP_CREDENTIAL_CHANGE } from '../ssf-mapping';
+import { operationApprovals } from './admin';
 import { count, FIRST_RELEASE, recordId, scopeList } from './fields';
 
 /**
@@ -248,7 +249,11 @@ export const clientSuspended = defineEventType({
   severity: 'warning',
   since: FIRST_RELEASE,
   subject: 'client',
-  data: z.strictObject({}),
+  data: z.strictObject({
+    approvals: operationApprovals(
+      'the suspension needed none, as for a client that holds no admin scope, or when the operator tool on the server host made it'
+    ),
+  }),
   security: true,
   ssf: 'none',
   ssfNote: NO_CLIENT_STATE_EVENT,
@@ -264,7 +269,11 @@ export const clientSuspensionLifted = defineEventType({
   severity: 'info',
   since: FIRST_RELEASE,
   subject: 'client',
-  data: z.strictObject({}),
+  data: z.strictObject({
+    approvals: operationApprovals(
+      'the operator tool on the server host lifted it'
+    ),
+  }),
   security: true,
   ssf: 'none',
   ssfNote: NO_CLIENT_STATE_EVENT,
@@ -334,6 +343,9 @@ export const clientFirstPartyChanged = defineEventType({
     revokedTokenCount: count(
       'How many refresh tokens the removal revoked: every token of every family of the client that was not already revoked, expired ones included. `0` when the profile was set or changed.'
     ),
+    approvals: operationApprovals(
+      'an operator made the change with a command on the server host'
+    ),
   }),
   security: true,
   ssf: 'none',
@@ -361,6 +373,9 @@ export const clientVerifiedDomainChanged = defineEventType({
     ),
     to: verifiedDomain(
       'The verified domain after the change, in its stored form, or `null` when it was removed.'
+    ),
+    approvals: operationApprovals(
+      'an operator made the change with a command on the server host'
     ),
   }),
   security: true,
