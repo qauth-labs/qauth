@@ -56,6 +56,7 @@ import {
 } from '../../helpers/admin-issuance';
 import { isAdminScope } from '../../helpers/admin-scopes';
 import { actDepth, MAX_DELEGATION_DEPTH } from '../../helpers/agent-audit';
+import { codeStartsTree, treeIdFor } from '../../helpers/authority-tree';
 import { waivesPkce } from '../../helpers/authorization-code';
 import {
   enforceAgentScopeCap,
@@ -68,6 +69,7 @@ import {
   unlistedReservedAudiences,
   userGrantDefaultAudience,
   validateScopes,
+  withinGrantedAudience,
 } from '../../helpers/client-auth';
 import { authenticateClientRequest } from '../../helpers/client-authentication';
 import { clientNameClaim } from '../../helpers/client-display';
@@ -2045,6 +2047,13 @@ async function handleAuthorizationCode(
   // access token of the family this code starts, unchanged across refreshes
   // (RFC 9068 §2.2.1). None for a registration or a reset.
   const signIn = recordedSignIn(authCode);
+  // The Authority Tree this grant starts (ADR-014 §1, #1679), also without a
+  // refresh token. A redemption that loses the compare-and-set below throws
+  // it away with its tokens. Never on the ID token.
+  const treeId =
+    env.AUTHORITY_TREE_ENABLED && codeStartsTree(authCode, client)
+      ? treeIdFor()
+      : undefined;
 
   // A QAuth API audience only when a `resource` named it (#509).
   const aud = resolveUserGrantAudience(client, effectiveResource);
@@ -2149,6 +2158,7 @@ async function handleAuthorizationCode(
       ...dpopConfirmation(ctx),
       ...signIn,
       ...accountSessionClaim(aud, authCode.sessionId),
+      ...(treeId === undefined ? {} : { treeId }),
       additionalClaims: mapped.accessToken,
       expiresInOverride: accessTokenExpiresIn,
     },
@@ -2269,9 +2279,10 @@ async function handleAuthorizationCode(
           // the proof key; a confidential client's is not, unless it comes
           // with an admin token (#520).
           cnfJkt: refreshTokenBinding(ctx, { scopes: issuedScopes, aud }),
-          // No family starts in an Authority Tree yet (ADR-014 §1).
-          treeId: null,
-          grantedAud: null,
+          // The tree and the audience this grant issued, the token mappers'
+          // included: no refresh issues another (ADR-015 Decision 2).
+          treeId: treeId ?? null,
+          grantedAud: treeId === undefined ? null : audToArray(tokenAud),
         },
         tx
       );
@@ -3449,6 +3460,9 @@ async function administrativeFamilyLapse(
  * - Down-scoping: a `scope` param may request a subset of the original
  *   scopes; any scope not present in the original set → `invalid_scope`.
  *   Omitting the parameter reuses the original scopes verbatim.
+ * - Authority Tree (ADR-014 §1, ADR-015 Decision 2, #1679): a family of a tree
+ *   keeps its `tree_id` and never issues an audience its code grant did not;
+ *   a family of none gains none. With the tree off, one of a tree ends.
  */
 async function handleRefreshToken(
   ctx: HandlerContext<TokenExchangeRefreshBody>
@@ -3504,6 +3518,29 @@ async function handleRefreshToken(
       storedToken.userId
     );
     throw new InvalidGrantError('Invalid or expired refresh token');
+  }
+
+  // While the Authority Tree is off no tree goes on (ADR-014 "Decision",
+  // #1679): a family of one ends at its next use, and turning the tree on
+  // again does not bring it back. Before the check of the key: a server that
+  // turned DPoP off with the tree would refuse the token there and keep the
+  // family. A token revoked already is a replay, below.
+  if (
+    !env.AUTHORITY_TREE_ENABLED &&
+    storedToken.treeId &&
+    !storedToken.revoked
+  ) {
+    await fastify.repositories.refreshTokens.revokeFamily(
+      storedToken.familyId,
+      'authority_tree_off'
+    );
+    await emitRequestFailed(
+      ctx,
+      'invalid_grant',
+      'authority_tree_off',
+      storedToken.userId
+    );
+    throw new InvalidGrantError(UNUSABLE_REFRESH_TOKEN);
   }
 
   // RFC 9449 §5 (#480): a refresh token bound to a DPoP key is used only with
@@ -3762,8 +3799,33 @@ async function handleRefreshToken(
     isBrowserBasedClient(client)
   );
 
-  // A QAuth API audience only when a `resource` named it (#509).
-  const aud = resolveUserGrantAudience(client, effectiveResource);
+  // The family's Authority Tree and what its code grant issued (ADR-014 §1,
+  // #1679). A family with no tree gets none here, whatever the client says it
+  // is now, and one with a tree keeps it, also when the client is no agent any
+  // more: what ends the tree has to reach its tokens.
+  const treeId = storedToken.treeId ?? undefined;
+  // A tree only shrinks after the consent (ADR-015 Decision 2).
+  const withinGrant = (audience: string | string[]) =>
+    treeId === undefined
+      ? audience
+      : withinGrantedAudience(audience, storedToken.grantedAud ?? []);
+
+  // A QAuth API audience only when a `resource` named it (#509). Held to the
+  // grant first here, since the checks below are made on it.
+  const aud = withinGrant(resolveUserGrantAudience(client, effectiveResource));
+  if (aud.length === 0) {
+    // Nothing is revoked: the token works again once an operator gives the
+    // client back an audience it was granted for.
+    await emitRequestFailed(
+      ctx,
+      'invalid_grant',
+      'audience_not_granted',
+      user.id
+    );
+    throw new InvalidGrantError(
+      'the client may use no audience this refresh token was granted for'
+    );
+  }
   // Access-token lifespan under the environment policy (ADR-008 §5, #197).
   const accessTokenExpiresIn = accessTokenLifespanFor(
     ctx.tokenLifetimes,
@@ -3845,10 +3907,13 @@ async function handleRefreshToken(
     client,
     scopes: issuedScopes,
   });
-  const tokenAud = withMappedAudiences(aud, client.clientId, mapped, {
-    signing: accessTokenSigning,
-    resources: effectiveResource,
-  });
+  // Held to the grant again: a mapper may have been added since.
+  const tokenAud = withinGrant(
+    withMappedAudiences(aud, client.clientId, mapped, {
+      signing: accessTokenSigning,
+      resources: effectiveResource,
+    })
+  );
 
   // Signed before the transaction below, so that no database connection or
   // row lock is held while a hybrid token waits on the SLH-DSA signing pool
@@ -3870,6 +3935,7 @@ async function handleRefreshToken(
       // The family's sign-in, as the code exchange put it on the first
       // access token (#662), its upstream provider included (#1176).
       ...recordedSignIn(storedToken),
+      ...(treeId === undefined ? {} : { treeId }),
       additionalClaims: mapped.accessToken,
       expiresInOverride: accessTokenExpiresIn,
     },
@@ -4269,6 +4335,20 @@ async function handleTokenExchange(
     }
   }
 
+  // While the Authority Tree is off no tree goes on (ADR-014 "Decision",
+  // #1679): what comes of a token of one, a delegated token or an ID-JAG,
+  // would leave the tree that has to be able to end it.
+  if (!env.AUTHORITY_TREE_ENABLED && subjectPayload.treeId !== undefined) {
+    await emitRequestFailed(
+      ctx,
+      'invalid_request',
+      'subject_token_authority_tree_off'
+    );
+    throw new InvalidRequestError(
+      'subject_token belongs to an Authority Tree, and this server has them turned off'
+    );
+  }
+
   // A DPoP-bound subject token (RFC 9449, #480) is exchanged only by the
   // holder of its key: the request must carry a proof under the key its
   // `cnf.jkt` names, whether the exchange mints a delegated token or an
@@ -4619,6 +4699,11 @@ async function handleTokenExchange(
       scope: scopeString,
       aud,
       act,
+      // The subject token's Authority Tree goes on; a subject token in none,
+      // such as an ordinary app's, starts a new one (ADR-014 §1, #1679).
+      ...(env.AUTHORITY_TREE_ENABLED
+        ? { treeId: treeIdFor(subjectPayload.treeId) }
+        : {}),
       // RFC 9449 §5 (#480): the delegated token is bound to the agent's proof
       // key, which for a bound subject token is the subject's own key (checked
       // above).

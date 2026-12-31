@@ -37,6 +37,7 @@ import {
   toAgentScopeContext,
   unlistedReservedAudiences,
   validateScopes,
+  withinGrantedAudience,
 } from './client-auth';
 import {
   authenticateClient,
@@ -878,6 +879,23 @@ describe('resolveUserGrantAudience (#509)', () => {
         audience: 'x' as unknown as string[],
       })
     ).toBe('app');
+  });
+});
+
+describe('withinGrantedAudience (ADR-015 Decision 2, #1679)', () => {
+  const A = 'https://a.example.com';
+  const B = 'https://b.example.com';
+  const LATER = 'https://later.example.com';
+
+  it.each<[string, string | string[], string[], string | string[]]>([
+    ['the same audiences, in the order given', [B, A], [A, B], [B, A]],
+    ['one audience as it is, a string', A, [A, B], A],
+    ['no audience the grant did not have', [A, LATER, B], [A, B], [A, B]],
+    ['the one that is left as a string', [LATER, A], [A, B], A],
+    ['nothing when none is left', [LATER], [A, B], []],
+    ['nothing of a grant that had nothing', A, [], []],
+  ])('gives %s', (_case, aud, granted, expected) => {
+    expect(withinGrantedAudience(aud, granted)).toEqual(expected);
   });
 });
 

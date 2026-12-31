@@ -243,6 +243,37 @@ function liveBuiltInGrant(role: string) {
 
 const ADMIN_API_AUDIENCE = 'urn:qauth:aud:admin:v1-rc.0';
 
+/** A `tree_id` (ADR-014 §1, #1679): a random UUID. */
+const TREE_ID = '6f1c2a7e-3b4d-4e5f-9a6b-7c8d9e0f1a2b';
+const RANDOM_UUID = expect.stringMatching(
+  /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/
+);
+
+/** The payload of each access token the stub signed. */
+function signedAccessTokens(
+  fastify: FastifyInstance
+): Record<string, unknown>[] {
+  return (fastify.jwtUtils.signAccessToken as unknown as Mock).mock.calls.map(
+    ([, payload]) => payload as Record<string, unknown>
+  );
+}
+
+/** Give the stub realm a registered resource, and its client a mapper that adds it to `aud` (#703). */
+function withAudienceMapper(fastify: FastifyInstance, resource: string): void {
+  Object.assign(fastify.repositories, {
+    protectedResources: {
+      listForRequest: async () => [
+        { resource, scopes: [], anyClient: true, clientIds: [] },
+      ],
+    },
+  });
+  (
+    fastify.repositories.tokenMappers.listForToken as unknown as Mock
+  ).mockResolvedValue([
+    { id: 'mapper-1', definition: { type: 'audience', resource } },
+  ]);
+}
+
 /** The `data` of every event of the given type the route emitted. */
 function emittedData(type: string): unknown[] {
   return emitUserEventMock.mock.calls
@@ -3491,6 +3522,148 @@ describe('POST /oauth/token route — authorization_code grant', () => {
 
       expect(result).toMatchObject({ refresh_token: 'refresh-token-plain' });
       expect(fastify.repositories.refreshTokens.create).toHaveBeenCalledOnce();
+    });
+  });
+
+  describe('the Authority Tree a code starts (ADR-014 §1, #1679)', () => {
+    /** The stub of a code a person approved for an agent, which is still one, with the tree on. */
+    function treeStub(
+      code: Record<string, unknown> = {},
+      client: Record<string, unknown> = {}
+    ) {
+      mockEnv['AUTHORITY_TREE_ENABLED'] = true;
+      const stub = setupAuthCodeStub();
+      Object.assign(stub.client, { isAgent: true, ...client });
+      (
+        stub.fastify.repositories.authorizationCodes
+          .findByCodeIncludingUsed as unknown as Mock
+      ).mockResolvedValue({
+        ...stub.authCode,
+        scopes: ['openid', 'read:foo'],
+        remembered: true,
+        agentClient: true,
+        consentBasis: 'user',
+        ...code,
+      });
+      (
+        stub.fastify.repositories.oauthConsents.findActive as unknown as Mock
+      ).mockResolvedValue({
+        id: 'consent-uuid-1',
+        scopes: ['openid', 'read:foo'],
+        resourceScopes: {},
+        revokedAt: null,
+      });
+      (
+        stub.fastify.repositories.authorizationCodes.markUsed as unknown as Mock
+      ).mockResolvedValue(undefined);
+      return stub;
+    }
+
+    async function redeem({
+      fastify,
+      ctx,
+    }: Pick<ReturnType<typeof treeStub>, 'fastify' | 'ctx'>) {
+      if (!ctx.handler) await tokenRoute(fastify);
+      return defined(ctx.handler)(baseRequest(), createReply());
+    }
+
+    const storedTokens = (fastify: FastifyInstance) =>
+      (
+        fastify.repositories.refreshTokens.create as unknown as Mock
+      ).mock.calls.map(([row]) => row as Record<string, unknown>);
+
+    it('puts one new tree on the access token and the refresh row, and none on the ID token', async () => {
+      const stub = treeStub();
+
+      expect(await redeem(stub)).toMatchObject({
+        id_token: 'signed.id.token',
+        refresh_token: 'refresh-token-plain',
+      });
+
+      const [signed] = signedAccessTokens(stub.fastify);
+      expect(signed).toMatchObject({ treeId: RANDOM_UUID });
+      expect(storedTokens(stub.fastify)).toEqual([
+        expect.objectContaining({
+          treeId: signed?.['treeId'],
+          grantedAud: ['https://api.example.com'],
+        }),
+      ]);
+      expect(
+        (stub.fastify.jwtUtils.signIdToken as unknown as Mock).mock
+          .calls[0]?.[1]
+      ).not.toHaveProperty('treeId');
+    });
+
+    it('starts another tree at each redemption', async () => {
+      const stub = treeStub();
+      await redeem(stub);
+      await redeem(stub);
+
+      const [first, second] = signedAccessTokens(stub.fastify);
+      expect(second).toMatchObject({ treeId: RANDOM_UUID });
+      expect(second?.['treeId']).not.toBe(first?.['treeId']);
+    });
+
+    it('starts one for an approval that gives no refresh token', async () => {
+      const stub = treeStub({ remembered: false });
+
+      expect(await redeem(stub)).not.toHaveProperty('refresh_token');
+      expect(signedAccessTokens(stub.fastify)).toEqual([
+        expect.objectContaining({ treeId: RANDOM_UUID }),
+      ]);
+      expect(storedTokens(stub.fastify)).toEqual([]);
+    });
+
+    it('stores the audience it issued, with the one a token mapper added', async () => {
+      const stub = treeStub();
+      withAudienceMapper(stub.fastify, 'https://mapped.example.com');
+
+      await redeem(stub);
+
+      const aud = ['https://api.example.com', 'https://mapped.example.com'];
+      expect(signedAccessTokens(stub.fastify)).toEqual([
+        expect.objectContaining({ aud }),
+      ]);
+      expect(storedTokens(stub.fastify)).toEqual([
+        expect.objectContaining({ grantedAud: aud }),
+      ]);
+    });
+
+    it.each<
+      [string, Record<string, unknown>, Record<string, unknown>, boolean]
+    >([
+      ['while the tree is off', {}, {}, false],
+      [
+        'for a client that is an agent only since the approval',
+        { agentClient: false },
+        {},
+        true,
+      ],
+      ['for a client that is no agent any more', {}, { isAgent: false }, true],
+      [
+        'for a client that is no agent',
+        { agentClient: false },
+        { isAgent: false },
+        true,
+      ],
+    ])('starts none %s', async (_case, code, client, on) => {
+      const stub = treeStub(code, client);
+      mockEnv['AUTHORITY_TREE_ENABLED'] = on;
+
+      expect(await redeem(stub)).toHaveProperty('refresh_token');
+
+      expect(signedAccessTokens(stub.fastify)[0]).not.toHaveProperty('treeId');
+      expect(storedTokens(stub.fastify)).toEqual([
+        expect.objectContaining({ treeId: null, grantedAud: null }),
+      ]);
+    });
+
+    it('starts none under an administrative consent', async () => {
+      const stub = treeStub({ consentBasis: 'administrative' });
+
+      await redeem(stub);
+
+      expect(signedAccessTokens(stub.fastify)[0]).not.toHaveProperty('treeId');
     });
   });
 
@@ -6890,6 +7063,232 @@ describe('POST /oauth/token route — refresh_token grant', () => {
     };
   }
 
+  describe('a family of an Authority Tree (ADR-014 §1, ADR-015 Decision 2, #1679)', () => {
+    const A = 'https://api.example.com';
+    const B = 'https://other.example.com';
+    const LATER = 'https://later.example.com';
+
+    /** The stub of such a family, whose grant issued `A` and `B`, with the tree on. */
+    function treeStub(
+      token: Record<string, unknown> = {},
+      client: Record<string, unknown> = {}
+    ) {
+      mockEnv['AUTHORITY_TREE_ENABLED'] = true;
+      const stub = setupRefreshStub();
+      const stored = {
+        ...stub.storedToken,
+        treeId: TREE_ID,
+        grantedAud: [A, B],
+        ...token,
+      };
+      const agent = {
+        ...stub.confidentialClient,
+        isAgent: true,
+        audience: [A, B],
+        ...client,
+      };
+      (
+        stub.fastify.repositories.oauthClients.findByClientId as unknown as Mock
+      ).mockResolvedValue(agent);
+      (
+        stub.fastify.repositories.refreshTokens
+          .findByTokenHashIncludingRevoked as unknown as Mock
+      ).mockResolvedValue(stored);
+      return { ...stub, agent };
+    }
+
+    async function refresh(
+      { fastify, ctx }: Pick<ReturnType<typeof treeStub>, 'fastify' | 'ctx'>,
+      body: Record<string, unknown> = {}
+    ) {
+      if (!ctx.handler) await tokenRoute(fastify);
+      return defined(ctx.handler)(refreshRequest(body), createReply());
+    }
+
+    /** The one access token signed and the one refresh row stored. */
+    function issued(fastify: FastifyInstance) {
+      const signed = signedAccessTokens(fastify);
+      const { calls } = (
+        fastify.repositories.refreshTokens.create as unknown as Mock
+      ).mock;
+      expect([signed.length, calls.length]).toEqual([1, 1]);
+      return {
+        token: defined(signed[0]),
+        row: defined(calls[0])[0] as Record<string, unknown>,
+      };
+    }
+
+    function expectNothingSpent(fastify: FastifyInstance): void {
+      const { revokeFamily, revokeIfActive, revoke, create } =
+        fastify.repositories.refreshTokens;
+      for (const write of [revokeFamily, revokeIfActive, revoke, create])
+        expect(write).not.toHaveBeenCalled();
+      expect(fastify.jwtUtils.signAccessToken).not.toHaveBeenCalled();
+    }
+
+    it.each([true, false])(
+      'keeps its tree when the client says is_agent=%s now',
+      async (isAgent) => {
+        const stub = treeStub({}, { isAgent });
+
+        await refresh(stub);
+
+        const { token, row } = issued(stub.fastify);
+        expect(token).toMatchObject({ treeId: TREE_ID, aud: [A, B] });
+        expect(row).toMatchObject({ treeId: TREE_ID, grantedAud: [A, B] });
+      }
+    );
+
+    it.each([null, undefined])(
+      'gives a family that holds %s for its tree none, though its client is an agent now, and leaves its audience open',
+      async (treeId) => {
+        const stub = treeStub(
+          { treeId, grantedAud: treeId },
+          { audience: [A, LATER] }
+        );
+
+        await refresh(stub);
+
+        const { token, row } = issued(stub.fastify);
+        expect(token).not.toHaveProperty('treeId');
+        expect(token).toMatchObject({ aud: [A, LATER] });
+        expect(row).toMatchObject({ treeId: null, grantedAud: null });
+      }
+    );
+
+    it('issues no audience added to the client since, and none taken off it, and keeps what was granted', async () => {
+      const stub = treeStub({}, { audience: [LATER, B] });
+
+      await refresh(stub);
+
+      const { token, row } = issued(stub.fastify);
+      expect(token).toMatchObject({ aud: B });
+      expect(row).toMatchObject({ grantedAud: [A, B] });
+      expect(emittedData(TOKEN_ISSUED)).toEqual([
+        expect.objectContaining({ audience: [B] }),
+      ]);
+    });
+
+    it('issues no audience a token mapper adds since', async () => {
+      const stub = treeStub();
+      withAudienceMapper(stub.fastify, LATER);
+
+      await refresh(stub);
+
+      expect(issued(stub.fastify).token).toMatchObject({ aud: [A, B] });
+    });
+
+    it('still issues an audience a token mapper added at the grant', async () => {
+      const stub = treeStub({}, { audience: [A] });
+      withAudienceMapper(stub.fastify, B);
+
+      await refresh(stub);
+
+      expect(issued(stub.fastify).token).toMatchObject({ aud: [A, B] });
+    });
+
+    it('takes the signing algorithm from the audience it issues, not from one added since', async () => {
+      const stub = treeStub(
+        { grantedAud: [A] },
+        { audience: [A, RSA_RESOURCE] }
+      );
+      withRsaResource(stub.fastify);
+
+      await refresh(stub);
+
+      expect(issued(stub.fastify).token).toMatchObject({ aud: A });
+      expect(
+        (stub.fastify.jwtUtils.signAccessToken as unknown as Mock).mock
+          .calls[0]?.[2]
+      ).toBeUndefined();
+    });
+
+    it.each<[string, string[] | null]>([
+      ['only later ones', [LATER]],
+      ['none', null],
+    ])(
+      'refuses a refresh with no audience left, the client listing %s, and keeps the token',
+      async (_case, audience) => {
+        const stub = treeStub({}, { audience });
+
+        await expect(refresh(stub)).rejects.toThrow(InvalidGrantError);
+
+        expectNothingSpent(stub.fastify);
+        expect(emittedData(TOKEN_REQUEST_FAILED)).toEqual([
+          {
+            grantType: 'refresh_token',
+            error: 'invalid_grant',
+            reason: 'audience_not_granted',
+          },
+        ]);
+
+        // The operator gives the client an audience back.
+        stub.agent.audience = [A];
+        await refresh(stub);
+        expect(issued(stub.fastify).token).toMatchObject({ aud: A });
+      }
+    );
+
+    it('refuses a tree that kept no audience, which the database never holds', async () => {
+      const stub = treeStub({ grantedAud: null });
+
+      await expect(refresh(stub)).rejects.toThrow(InvalidGrantError);
+      expectNothingSpent(stub.fastify);
+    });
+
+    it.each([
+      ['as it is', {}],
+      ['bound to a key the request does not prove', { cnfJkt: 'k'.repeat(43) }],
+      ['past its expiry', { expiresAt: Date.now() - 1_000 }],
+    ])(
+      'ends the family while the tree is off, a token %s',
+      async (_, token) => {
+        const stub = treeStub(token);
+        mockEnv['AUTHORITY_TREE_ENABLED'] = false;
+
+        await expect(refresh(stub)).rejects.toThrow(InvalidGrantError);
+
+        expect(
+          stub.fastify.repositories.refreshTokens.revokeFamily
+        ).toHaveBeenCalledExactlyOnceWith(
+          REFRESH_FAMILY_ID,
+          'authority_tree_off'
+        );
+        expect(stub.fastify.jwtUtils.signAccessToken).not.toHaveBeenCalled();
+        expect(emittedData(TOKEN_REQUEST_FAILED)).toEqual([
+          {
+            grantType: 'refresh_token',
+            error: 'invalid_grant',
+            reason: 'authority_tree_off',
+          },
+        ]);
+      }
+    );
+
+    it('takes a revoked token as a replay, also while the tree is off', async () => {
+      const stub = treeStub({ revoked: true });
+      mockEnv['AUTHORITY_TREE_ENABLED'] = false;
+
+      await expect(refresh(stub)).rejects.toThrow(InvalidGrantError);
+
+      expect(
+        stub.fastify.repositories.refreshTokens.revokeFamily
+      ).toHaveBeenCalledExactlyOnceWith(
+        REFRESH_FAMILY_ID,
+        'replay_detected',
+        expect.anything()
+      );
+    });
+
+    it('ends no family for another client while the tree is off', async () => {
+      const stub = treeStub({ oauthClientId: 'another-client' });
+      mockEnv['AUTHORITY_TREE_ENABLED'] = false;
+
+      await expect(refresh(stub)).rejects.toThrow(InvalidGrantError);
+      expectNothingSpent(stub.fastify);
+    });
+  });
+
   // #958 (ADR-017 Decision 9): a family the administrative consent started has
   // no consent row the user could revoke, so it refreshes only while the
   // client's first-party profile resolves and the browser session behind its
@@ -7993,6 +8392,7 @@ describe('POST /oauth/token route — refresh_token grant', () => {
         treeId: '0192f1c4-7777-7000-8000-000000000007',
         grantedAud: ['https://api.example.com'],
       };
+      mockEnv['AUTHORITY_TREE_ENABLED'] = true;
       const setup = setupFamily(5 * MINUTE, tree);
 
       await refreshIn(setup, CAPPED_REALM);
@@ -9583,6 +9983,74 @@ describe('POST /oauth/token route — token-exchange grant (RFC 8693, ADR-007 §
     if (!handler) throw new Error('Handler missing');
     return handler(req, createReply());
   }
+
+  describe('the Authority Tree of a delegated token (ADR-014 §1, #1679)', () => {
+    function treeStub(treeId?: string) {
+      mockEnv['AUTHORITY_TREE_ENABLED'] = true;
+      const stub = setupExchangeStub();
+      if (treeId !== undefined) Object.assign(stub.subjectPayload, { treeId });
+      return stub;
+    }
+
+    it("goes on with the subject token's", async () => {
+      const { fastify, ctx } = treeStub(TREE_ID);
+
+      await invoke(fastify, ctx, exchangeRequest());
+
+      expect(signedAccessTokens(fastify)).toEqual([
+        expect.objectContaining({ treeId: TREE_ID }),
+      ]);
+    });
+
+    it('starts a new one at each exchange of a subject token in none', async () => {
+      const { fastify, ctx } = treeStub();
+
+      await invoke(fastify, ctx, exchangeRequest());
+      await invoke(fastify, ctx, exchangeRequest());
+
+      const [first, second] = signedAccessTokens(fastify);
+      expect(first).toMatchObject({ treeId: RANDOM_UUID });
+      expect(second).toMatchObject({ treeId: RANDOM_UUID });
+      expect(second?.['treeId']).not.toBe(first?.['treeId']);
+    });
+
+    it('starts none while the tree is off', async () => {
+      const { fastify, ctx } = treeStub();
+      mockEnv['AUTHORITY_TREE_ENABLED'] = false;
+
+      await invoke(fastify, ctx, exchangeRequest());
+
+      expect(signedAccessTokens(fastify)[0]).not.toHaveProperty('treeId');
+    });
+
+    it.each([
+      ['a delegated token', {}],
+      [
+        'an ID-JAG',
+        { requested_token_type: 'urn:ietf:params:oauth:token-type:id-jag' },
+      ],
+    ])(
+      'refuses a subject token of a tree while the tree is off, for %s',
+      async (_case, body) => {
+        const { fastify, ctx } = treeStub(TREE_ID);
+        mockEnv['AUTHORITY_TREE_ENABLED'] = false;
+        mockEnv['ID_JAG_ENABLED'] = true;
+
+        await expect(
+          invoke(fastify, ctx, exchangeRequest(body))
+        ).rejects.toThrow(InvalidRequestError);
+
+        expect(fastify.jwtUtils.signAccessToken).not.toHaveBeenCalled();
+        expect(emittedData(TOKEN_REQUEST_FAILED)).toEqual([
+          {
+            grantType: GRANT,
+            error: 'invalid_request',
+            reason: 'subject_token_authority_tree_off',
+          },
+        ]);
+      }
+    );
+  });
 
   // GATE 3a — a subject or actor token that was revoked through /oauth/revoke
   // (RFC 7009 jti denylist) must not be exchangeable for a fresh delegated
@@ -12136,6 +12604,25 @@ describe('POST /oauth/token — ID-JAG MINT (token exchange, ADR-011)', () => {
     if (!handler) throw new Error('Handler missing');
     return handler(req, createReply());
   }
+
+  it('leaves the Authority Tree of the subject token out of the ID-JAG (ADR-014 §1, #1679)', async () => {
+    mockEnv['ID_JAG_ENABLED'] = true;
+    mockEnv['AUTHORITY_TREE_ENABLED'] = true;
+    const { fastify, ctx } = setupMintStub();
+    const verify = fastify.jwtUtils.verifyOwnAccessToken as unknown as Mock;
+    verify.mockResolvedValue({ ...(await verify()), treeId: TREE_ID });
+
+    const { access_token: assertion } = (await invoke(
+      fastify,
+      ctx,
+      mintRequest()
+    )) as { access_token: string };
+
+    const claims = decodeJwt(assertion);
+    expect(claims.sub).toBe('user-uuid-subject');
+    expect(claims).not.toHaveProperty('tree_id');
+    expect(JSON.stringify(claims)).not.toContain(TREE_ID);
+  });
 
   it('mints an ID-JAG with the exact spec claim set and `token_type: "N_A"`', async () => {
     mockEnv['ID_JAG_ENABLED'] = true;
