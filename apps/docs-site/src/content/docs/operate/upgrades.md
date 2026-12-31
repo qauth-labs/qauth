@@ -4791,6 +4791,15 @@ proxy that adds these headers to error answers itself now sends them twice,
 unless it replaces them, as nginx does with `proxy_hide_header` beside its
 `add_header`.
 
+### The server takes a request id of at most 128 characters
+
+From 0.4.2, a proxy or a client that sends a longer request id in
+`REQUEST_ID_HEADER`, or one with a space, `"`, `<`, `>` or a character outside
+printable ASCII, gets the server's own id back
+([#1863](https://github.com/qauth-labs/qauth/issues/1863)). To follow a request
+through both logs, send an id that
+[the server takes](/operate/observability/#request-id-tracking), such as a UUID.
+
 ### Sign-in requests, first-party apps and wallets
 
 - A person who links an upstream account sees which account at the provider it is,
