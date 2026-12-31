@@ -61,6 +61,7 @@ async function eventDocument(): Promise<Doc> {
     await app.register(pipeline.adminPipeline, {
       registry: OPERATION_REGISTRY,
       refusalsByAddress: uncounted,
+      tokenRefusalsByAddress: uncounted,
       callsBySubject: uncounted,
       routes: async (scope) => {
         await scope.register(eventRoutes);

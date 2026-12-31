@@ -159,6 +159,9 @@ more:
 - to 0.4.2 too, a look at the host names of the consoles and the developer portal,
   where one of them also answers plain `http`
   ([The consoles and the portal tell browsers to use `https`](#the-consoles-and-the-portal-tell-browsers-to-use-https));
+- to 0.4.2 too, a look at the proxy in front of the admin listener, where there is
+  one
+  ([The admin and developer APIs count before they read](#the-admin-and-developer-apis-count-before-they-read));
 - to 0.4.2 of `@qauth-labs/resource-guard`, a look at the addresses you gave it,
   where one of them redirects or is plain `http`
   ([resource-guard follows no redirect and warns about plain `http`](#resource-guard-follows-no-redirect-and-warns-about-plain-http));
@@ -5283,6 +5286,44 @@ order. Before the upgrade, look at four things:
 
 Where the roles run as services of their own, a page of events now needs the
 signer: while it does not answer, `events.list` answers `503` with `Retry-After`.
+
+### The admin and developer APIs count before they read
+
+From 0.4.2, two answers of these APIs change
+([#1867](https://github.com/qauth-labs/qauth/issues/1867)). There is no
+migration and no setting.
+
+**An object with too many members gets one error,** as a list did before. The
+server counts the members before it reads them. Before, it read all of them
+first, so a request with thousands of wrong members, such as the consent texts of
+a scope, made one error for each. The status is the same, and `errors` names the
+object, not its members. Some objects of the admin API had no limit and have one
+now, above what any request needs:
+
+| Object                                                                         | At most    |
+| ------------------------------------------------------------------------------ | ---------- |
+| `params`, and `query`, when an approval is filed                               | 32 members |
+| `params` of `secrets.seal`                                                     | 32 members |
+| `secrets` of a plugin's configuration                                          | 64 members |
+| A key in `jwks`, of a client (in a realm-file import too) or a service account | 32 members |
+
+The other limits are the ones from before. The OpenAPI documents and the realm
+file's JSON Schema now also publish the limits on objects, as `maxProperties`.
+
+**An address that sends very many refused DPoP tokens to the admin API gets `429`
+for a while.** After 1,000 refused calls with a DPoP token in one minute, the admin
+listener refuses every call with a DPoP token from that address, a valid one too,
+until the minute is over. `Retry-After` says how long that is
+([Limits](/reference/admin-api/#limits)). The admin console's users share one
+address and stay far below this number.
+
+**Before you upgrade, look at the proxy in front of the admin listener,** where
+there is one, as in every deployment that serves the admin API over `https`. The
+address is the one that connects to the listener, so all callers behind the proxy
+share the count, and anyone who can reach the proxy can fill it and keep your
+admins out. Let only your admins' network and the admin console reach the proxy,
+and limit the requests of each client there. With the Compose file of the
+consoles only the admin console reaches the listener, so nothing changes there.
 
 ### A linked wallet follows its account's address
 

@@ -206,7 +206,8 @@ branch first, or run the same command afterwards.
   digest). Dependabot opens a pull request when a tag's digest moves; `.github/dependabot.yml` lists
   what it does not read. The test in `scripts/image-refs` fails on a `FROM` or an `image:` without a
   digest, and on a `docker/setup-buildx-action` step that does not name its BuildKit image that way
-  (`driver-opts: image=moby/buildkit:v…@sha256:…`).
+  (`driver-opts: image=moby/buildkit:v…@sha256:…`). CI's `actionlint` job fails on a workflow's
+  `uses: docker://…` without a digest.
 - A job of a release workflow with `id-token: write` can sign in QAuth's name, so it checks out
   nothing and builds nothing: hand it the file or the digest from the job that builds. The test in
   `scripts/release-signing` lists the actions and the commands such a job may use, and fails on any
@@ -218,11 +219,12 @@ branch first, or run the same command afterwards.
   new `commit` under an unchanged `ref` is a release its publisher moved: find out why before you
   accept it.
 - CI's `gitleaks` job (`scripts/secret-scan.sh`) fails on a secret in any commit the PR adds, a
-  test key included, so generate test keys at run time. Removing the secret in a later commit does
-  not turn the job green: revoke it if it is real, rewrite the commit that added it and
-  force-push. For a false positive, or a published test vector, put a `gitleaks:allow` comment on
-  the line in the commit that adds it, or list it in `.gitleaksignore` as `<file>:<rule>:<line>`
-  (without the commit, whose hash changes with every push), and say why in the PR.
+  merge commit and a test key included, so generate test keys at run time. Removing the secret in a
+  later commit does not turn the job green: revoke it if it is real, rewrite the commit that added
+  it and force-push. For a false positive, or a published test vector, put a `gitleaks:allow`
+  comment on the line in the commit that adds it, or list it in `.gitleaksignore` as
+  `<file>:<rule>:<line>` (without the commit, whose hash changes with every push), and say why in
+  the PR.
 - All code, comments, docs, commits, and PRs are in **English**; only user-facing
   content may be localized.
 - The pull request template lists four checks. Tick each one that applies: a stable route

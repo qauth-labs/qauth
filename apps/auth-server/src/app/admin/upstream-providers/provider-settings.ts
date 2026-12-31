@@ -10,6 +10,7 @@ import {
   upstreamOidcSettingsSchema,
   upstreamOidcTrust,
 } from '@qauth-labs/fastify-plugin-federation';
+import { boundedArray } from '@qauth-labs/shared-validation';
 import { z } from 'zod';
 
 import { UnprocessableContentError } from '../../helpers/api-request-errors';
@@ -86,7 +87,7 @@ const oidcMembers = {
     description:
       'The algorithm of the assertions of private_key_jwt, RS256 by default.',
   }),
-  scopes: z.array(z.string().max(128)).min(1).max(32).meta({
+  scopes: boundedArray(z.array(z.string().max(128)).min(1), 32).meta({
     description:
       'The scopes to ask for, openid among them; openid, email and profile by default.',
   }),
@@ -94,14 +95,13 @@ const oidcMembers = {
     description:
       'How the provider sends its authorization response back; query by default.',
   }),
-  idTokenSigningAlgorithms: z
-    .array(z.enum(UPSTREAM_ID_TOKEN_ALGORITHMS))
-    .min(1)
-    .max(UPSTREAM_ID_TOKEN_ALGORITHMS.length)
-    .meta({
-      description:
-        'The algorithms an ID token may be signed with; RS256, PS256, ES256 and EdDSA by default.',
-    }),
+  idTokenSigningAlgorithms: boundedArray(
+    z.array(z.enum(UPSTREAM_ID_TOKEN_ALGORITHMS)).min(1),
+    UPSTREAM_ID_TOKEN_ALGORITHMS.length
+  ).meta({
+    description:
+      'The algorithms an ID token may be signed with; RS256, PS256, ES256 and EdDSA by default.',
+  }),
   fetchUserinfo: z.boolean().meta({
     description:
       'Whether to read the userinfo endpoint after the code exchange; false by default.',

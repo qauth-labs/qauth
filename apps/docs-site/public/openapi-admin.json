@@ -39,7 +39,8 @@
                     "additionalProperties": {
                       "type": "string",
                       "maxLength": 2048
-                    }
+                    },
+                    "maxProperties": 32
                   },
                   "query": {
                     "description": "The operation's query, as its URL carries it.",
@@ -63,7 +64,8 @@
                           }
                         }
                       ]
-                    }
+                    },
+                    "maxProperties": 32
                   },
                   "body": {
                     "description": "The operation's body, as it will be sent."
@@ -2058,7 +2060,8 @@
                     "additionalProperties": {
                       "type": "string",
                       "maxLength": 1024
-                    }
+                    },
+                    "maxProperties": 32
                   },
                   "value": {
                     "type": "string",
@@ -5126,6 +5129,7 @@
                       "maxLength": 64
                     },
                     "additionalProperties": {},
+                    "maxProperties": 64,
                     "description": "The plugin's plain config members: the whole config, replaced."
                   },
                   "secrets": {
@@ -5158,7 +5162,8 @@
                           "type": "null"
                         }
                       ]
-                    }
+                    },
+                    "maxProperties": 64
                   }
                 },
                 "required": [
@@ -29248,7 +29253,8 @@
             "additionalProperties": {
               "type": "string",
               "maxLength": 255
-            }
+            },
+            "maxProperties": 20
           },
           "default": {
             "type": "boolean"
@@ -29290,7 +29296,8 @@
                 "additionalProperties": {
                   "type": "string",
                   "maxLength": 255
-                }
+                },
+                "maxProperties": 20
               },
               {
                 "type": "null"
@@ -30303,7 +30310,8 @@
                   "propertyNames": {
                     "type": "string"
                   },
-                  "additionalProperties": {}
+                  "additionalProperties": {},
+                  "maxProperties": 32
                 }
               }
             },
@@ -30810,6 +30818,7 @@
                 }
               ]
             },
+            "maxProperties": 64,
             "description": "The account's profile values (#697), by field name: a member sets the value of a field of the realm's user profile schema whose editor is admin, null or an empty string empties it, and an absent member keeps it. A field the schema does not hold, one the person edits, or a value the field's type or validators refuse, refuses the whole patch (422). A member whose name is no field name at all (the pattern) makes the body malformed (400)."
           }
         },
@@ -30882,7 +30891,8 @@
                     "minLength": 1,
                     "maxLength": 280,
                     "pattern": "^[^<>\\p{C}\\p{Z}\\u115F\\u1160\\u3164\\uFFA0](?:[^<>\\p{C}\\p{Zl}\\p{Zp}\\u115F\\u1160\\u3164\\uFFA0]*[^<>\\p{C}\\p{Z}\\u115F\\u1160\\u3164\\uFFA0])?$"
-                  }
+                  },
+                  "maxProperties": 16
                 },
                 "sensitive": {
                   "type": "boolean"
@@ -30993,7 +31003,8 @@
                         "minLength": 1,
                         "maxLength": 280,
                         "pattern": "^[^<>\\p{C}\\p{Z}\\u115F\\u1160\\u3164\\uFFA0](?:[^<>\\p{C}\\p{Zl}\\p{Zp}\\u115F\\u1160\\u3164\\uFFA0]*[^<>\\p{C}\\p{Z}\\u115F\\u1160\\u3164\\uFFA0])?$"
-                      }
+                      },
+                      "maxProperties": 16
                     },
                     "sensitive": {
                       "type": "boolean"
@@ -31118,7 +31129,8 @@
               "minLength": 1,
               "maxLength": 280,
               "pattern": "^[^<>\\p{C}\\p{Z}\\u115F\\u1160\\u3164\\uFFA0](?:[^<>\\p{C}\\p{Zl}\\p{Zp}\\u115F\\u1160\\u3164\\uFFA0]*[^<>\\p{C}\\p{Z}\\u115F\\u1160\\u3164\\uFFA0])?$"
-            }
+            },
+            "maxProperties": 16
           },
           "sensitive": {
             "description": "Whether the realm flags the scope as sensitive: the consent step marks it. Left out, false.",
@@ -31178,7 +31190,8 @@
                   "minLength": 1,
                   "maxLength": 280,
                   "pattern": "^[^<>\\p{C}\\p{Z}\\u115F\\u1160\\u3164\\uFFA0](?:[^<>\\p{C}\\p{Zl}\\p{Zp}\\u115F\\u1160\\u3164\\uFFA0]*[^<>\\p{C}\\p{Z}\\u115F\\u1160\\u3164\\uFFA0])?$"
-                }
+                },
+                "maxProperties": 16
               },
               {
                 "type": "null"
@@ -32478,7 +32491,8 @@
                       "propertyNames": {
                         "type": "string"
                       },
-                      "additionalProperties": {}
+                      "additionalProperties": {},
+                      "maxProperties": 32
                     }
                   }
                 },
@@ -32878,7 +32892,8 @@
                   "propertyNames": {
                     "type": "string"
                   },
-                  "additionalProperties": {}
+                  "additionalProperties": {},
+                  "maxProperties": 32
                 }
               }
             },
@@ -41339,7 +41354,8 @@
                         }
                       },
                       "additionalProperties": false
-                    }
+                    },
+                    "maxProperties": 32
                   }
                 },
                 "required": [
@@ -41374,8 +41390,10 @@
                         "minLength": 1,
                         "maxLength": 1000,
                         "pattern": "^(?:[^<>\\p{C}\\p{Z}\\u115F\\u1160\\u3164\\uFFA0]|<\\/?(?:account|code|strong|terms|wait|when)>)(?:(?:[^<>\\p{C}\\p{Zl}\\p{Zp}\\u115F\\u1160\\u3164\\uFFA0]|<\\/?(?:account|code|strong|terms|wait|when)>)*(?:[^<>\\p{C}\\p{Z}\\u115F\\u1160\\u3164\\uFFA0]|<\\/?(?:account|code|strong|terms|wait|when)>))?$"
-                      }
-                    }
+                      },
+                      "maxProperties": 1000
+                    },
+                    "maxProperties": 32
                   }
                 },
                 "required": [
@@ -42582,7 +42600,8 @@
                         }
                       },
                       "additionalProperties": false
-                    }
+                    },
+                    "maxProperties": 32
                   }
                 },
                 "required": [
@@ -42617,8 +42636,10 @@
                         "minLength": 1,
                         "maxLength": 1000,
                         "pattern": "^(?:[^<>\\p{C}\\p{Z}\\u115F\\u1160\\u3164\\uFFA0]|<\\/?(?:account|code|strong|terms|wait|when)>)(?:(?:[^<>\\p{C}\\p{Zl}\\p{Zp}\\u115F\\u1160\\u3164\\uFFA0]|<\\/?(?:account|code|strong|terms|wait|when)>)*(?:[^<>\\p{C}\\p{Z}\\u115F\\u1160\\u3164\\uFFA0]|<\\/?(?:account|code|strong|terms|wait|when)>))?$"
-                      }
-                    }
+                      },
+                      "maxProperties": 1000
+                    },
+                    "maxProperties": 32
                   }
                 },
                 "required": [
@@ -43742,7 +43763,8 @@
                         }
                       },
                       "additionalProperties": false
-                    }
+                    },
+                    "maxProperties": 32
                   }
                 },
                 "required": [
@@ -43777,8 +43799,10 @@
                         "minLength": 1,
                         "maxLength": 1000,
                         "pattern": "^(?:[^<>\\p{C}\\p{Z}\\u115F\\u1160\\u3164\\uFFA0]|<\\/?(?:account|code|strong|terms|wait|when)>)(?:(?:[^<>\\p{C}\\p{Zl}\\p{Zp}\\u115F\\u1160\\u3164\\uFFA0]|<\\/?(?:account|code|strong|terms|wait|when)>)*(?:[^<>\\p{C}\\p{Z}\\u115F\\u1160\\u3164\\uFFA0]|<\\/?(?:account|code|strong|terms|wait|when)>))?$"
-                      }
-                    }
+                      },
+                      "maxProperties": 1000
+                    },
+                    "maxProperties": 32
                   }
                 },
                 "required": [

@@ -2,6 +2,7 @@ import {
   MESSAGE_TEXT_MAX_LENGTH,
   MESSAGE_TEXT_PATTERN,
 } from '@qauth-labs/shared-interaction-contract';
+import { boundedRecord } from '@qauth-labs/shared-validation';
 import { z } from 'zod';
 
 import { groupDocsLink } from '../docs';
@@ -104,10 +105,6 @@ const overrideKey = z
       'is a message key of the sign-in pages (ceremony.), the account console (account.) or their components (ui.), and not one a person judges another party by: of the consent, sign-out, approval or device confirmation screen, of who runs a connected app and what it may do, or of the confirmation of a security change',
   });
 
-/** At most `max` members. */
-const atMost = (max: number) => (record: Record<string, unknown>) =>
-  Object.keys(record).length <= max;
-
 /**
  * Localization (`localization`, #695; ADR-020 fork F).
  *
@@ -126,25 +123,24 @@ const atMost = (max: number) => (record: Record<string, unknown>) =>
  */
 export const LOCALIZATION_POLICY_GROUP = {
   overrides: policyField(
-    z
-      .record(
+    boundedRecord(
+      z.record(
         POLICY_LOCALE_TAG,
-        z
-          .record(overrideKey, overrideText)
-          .refine(atMost(OVERRIDE_MAX_MESSAGES), {
-            message: `overrides at most ${OVERRIDE_MAX_MESSAGES} messages`,
-          })
-      )
-      .refine(atMost(OVERRIDE_MAX_LOCALES), {
-        message: `names at most ${OVERRIDE_MAX_LOCALES} locales`,
-      })
-      .refine(
-        (overrides) =>
-          JSON.stringify(overrides).length <= OVERRIDE_MAX_TOTAL_LENGTH,
-        {
-          message: `are at most ${OVERRIDE_MAX_TOTAL_LENGTH} characters long together, as JSON`,
-        }
+        boundedRecord(
+          z.record(overrideKey, overrideText),
+          OVERRIDE_MAX_MESSAGES,
+          `overrides at most ${OVERRIDE_MAX_MESSAGES} messages`
+        )
       ),
+      OVERRIDE_MAX_LOCALES,
+      `names at most ${OVERRIDE_MAX_LOCALES} locales`
+    ).refine(
+      (overrides) =>
+        JSON.stringify(overrides).length <= OVERRIDE_MAX_TOTAL_LENGTH,
+      {
+        message: `are at most ${OVERRIDE_MAX_TOTAL_LENGTH} characters long together, as JSON`,
+      }
+    ),
     {
       seedEnv: null,
       default: {},

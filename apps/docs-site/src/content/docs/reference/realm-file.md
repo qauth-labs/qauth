@@ -800,7 +800,8 @@ each at its place in the file, such as `/file/clients/0/scopes/3`:
 - **The values of a client** are held to the rules of `clients.create`: at most
   50 `scopes`, `client_credentials_scopes`, `redirect_uris` and
   `post_logout_redirect_uris` each, a scope of at most 255 characters that is a
-  scope token (printable ASCII with no space, `"` or `\`), a URI of at most 2048.
+  scope token (printable ASCII with no space, `"` or `\`), a URI of at most 2048,
+  and at most 32 members in a key of `jwks`.
   A value that a list repeats counts once. A list that is too long is named
   alone, without the entries in it.
 - **The key of a resource**: the realm must hold an active key of its

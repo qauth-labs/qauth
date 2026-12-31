@@ -250,12 +250,12 @@ initial: idle
 states:
   idle:
     title: Wait for a read of the realm's events
-    source: apps/auth-server/src/app/admin/events/routes.ts:375
+    source: apps/auth-server/src/app/admin/events/routes.ts:376
     on:
       CALL:
         target: guardingToken
         say: 'an admin client sends GET /admin/v1-rc.0/realms/<realmId>/events, /event-types or /event-retention'
-        source: apps/auth-server/src/app/admin/events/routes.ts:68
+        source: apps/auth-server/src/app/admin/events/routes.ts:69
       OPEN_PAGE:
         target: readingDescriptions
         say: "a signed-in admin opens the console's /user-events or /admin-events, with filters, a cursor or an event in its query or none"
@@ -269,24 +269,24 @@ states:
       Before any realm of the path is read: the token comes under the DPoP scheme only, from an enabled realm's
       issuer, for the admin audience, names an active account of that realm, and comes with a proof of its key for
       this very call.
-    source: apps/auth-server/src/app/admin/pipeline.ts:780
+    source: apps/auth-server/src/app/admin/pipeline.ts:794
     always:
       - guard: noToken
         target: invalid_token.no_token
         say: 'no token'
-        source: apps/auth-server/src/app/admin/pipeline.ts:790
+        source: apps/auth-server/src/app/admin/pipeline.ts:804
       - guard: tokenRefused
         target: invalid_token.refused
         say: 'the token is refused'
-        source: apps/auth-server/src/app/admin/pipeline.ts:813
+        source: apps/auth-server/src/app/admin/pipeline.ts:827
       - guard: tokenExpired
         target: invalid_token.expired
         say: 'the token has expired'
-        source: apps/auth-server/src/app/admin/pipeline.ts:813
+        source: apps/auth-server/src/app/admin/pipeline.ts:827
       - guard: proofRefused
         target: invalid_dpop_proof.refused
         say: 'the proof is refused'
-        source: apps/auth-server/src/app/admin/pipeline.ts:750
+        source: apps/auth-server/src/app/admin/pipeline.ts:764
       - target: resolvingAuthority
         say: 'the token and its proof are valid'
 
@@ -295,7 +295,7 @@ states:
     description: >-
       The caller's grants and the token's scopes. A realm-local admin acts on their own realm alone; another realm
       needs a grant of the operator realm's. Before the query is read.
-    source: apps/auth-server/src/app/admin/pipeline.ts:867
+    source: apps/auth-server/src/app/admin/pipeline.ts:881
     always:
       - guard: outsideGrants
         target: not_found.realm_outside_grants
@@ -310,7 +310,7 @@ states:
       Fastify checks them before the handler's hooks run. events.list takes limit, cursor and its filters: type
       (repeated, at most 50), category, subject, client, from, to, actor, ip and target; eventTypes.list takes limit,
       cursor and category; eventRetention.get, the realm id alone.
-    source: apps/auth-server/src/app/admin/events/routes.ts:97
+    source: apps/auth-server/src/app/admin/events/routes.ts:98
     always:
       - guard: queryMalformed
         target: validation_error.query
@@ -324,20 +324,20 @@ states:
     description: >-
       Each of the three operations is a read with the permission events.read, which a token uses only with
       qauth:admin:read.
-    source: apps/auth-server/src/app/admin/pipeline.ts:966
+    source: apps/auth-server/src/app/admin/pipeline.ts:980
     always:
       - guard: roleLacksPermission
         target: forbidden.no_permission
         say: 'the role lacks the permission: no scope would lift it'
-        source: apps/auth-server/src/app/admin/pipeline.ts:988
+        source: apps/auth-server/src/app/admin/pipeline.ts:1002
       - guard: scopeLacksRead
         target: insufficient_scope.no_read_scope
         say: 'only the token withholds it: the challenge names qauth:admin:read'
-        source: apps/auth-server/src/app/admin/pipeline.ts:988
+        source: apps/auth-server/src/app/admin/pipeline.ts:1002
       - guard: opensCursor
         target: openingCursor
         say: 'events.list, from a sealed cursor'
-        source: apps/auth-server/src/app/admin/events/routes.ts:204
+        source: apps/auth-server/src/app/admin/events/routes.ts:205
       - guard: plainCursor
         target: checkingPlainCursor
         say: 'events.list, from a cursor in the plain form'
@@ -349,10 +349,10 @@ states:
       - guard: listsTypes
         target: startingTypeList
         say: 'eventTypes.list'
-        source: apps/auth-server/src/app/admin/events/routes.ts:379
+        source: apps/auth-server/src/app/admin/events/routes.ts:380
       - target: readingOldest
         say: 'eventRetention.get'
-        source: apps/auth-server/src/app/admin/events/routes.ts:423
+        source: apps/auth-server/src/app/admin/events/routes.ts:424
 
   openingCursor:
     title: Open the cursor the query names
@@ -432,7 +432,7 @@ states:
       DONE:
         target: events_listed
         say: 'the signer answers the cursor'
-        source: apps/auth-server/src/app/admin/events/routes.ts:486
+        source: apps/auth-server/src/app/admin/events/routes.ts:487
       FAIL.unavailable:
         target: service_unavailable.no_signer
         say: 'the signer cannot be reached'
@@ -445,25 +445,25 @@ states:
     description: >-
       The registry's types, of the category the query names or of both, in the registry's order; a page starts after
       the type its cursor names.
-    source: apps/auth-server/src/app/admin/events/routes.ts:402
+    source: apps/auth-server/src/app/admin/events/routes.ts:403
     always:
       - guard: foreignTypeCursor
         target: invalid_cursor.type_list
         say: 'the cursor does not parse, another list issued it, or it names no type of the list'
-        source: apps/auth-server/src/app/admin/events/routes.ts:326
+        source: apps/auth-server/src/app/admin/events/routes.ts:327
       - target: event_types_listed
         say: 'the page starts at the list, or after the type its cursor names'
-        source: apps/auth-server/src/app/admin/events/routes.ts:406
+        source: apps/auth-server/src/app/admin/events/routes.ts:407
 
   readingOldest:
     title: Read the time of the oldest user event and admin event the realm holds
-    source: apps/auth-server/src/app/admin/events/routes.ts:440
+    source: apps/auth-server/src/app/admin/events/routes.ts:441
     invoke: { external: eventStore }
     on:
       DONE:
         target: event_retention_read
         say: 'the store answers the oldest of each, or that it holds none'
-        source: apps/auth-server/src/app/admin/events/routes.ts:445
+        source: apps/auth-server/src/app/admin/events/routes.ts:446
       FAIL.server:
         target: server_error.retention
         say: 'the store fails'
@@ -571,7 +571,7 @@ states:
   events_listed:
     type: final
     title: Answer a page of the realm's events
-    source: apps/auth-server/src/app/admin/events/routes.ts:486
+    source: apps/auth-server/src/app/admin/events/routes.ts:487
     response:
       status: 200
       headers:
@@ -588,7 +588,7 @@ states:
   event_types_listed:
     type: final
     title: Answer a page of the event types QAuth records
-    source: apps/auth-server/src/app/admin/events/routes.ts:406
+    source: apps/auth-server/src/app/admin/events/routes.ts:407
     response:
       status: 200
       headers:
@@ -603,7 +603,7 @@ states:
   event_retention_read:
     type: final
     title: Answer how long the realm keeps its events, and the oldest of each it holds
-    source: apps/auth-server/src/app/admin/events/routes.ts:445
+    source: apps/auth-server/src/app/admin/events/routes.ts:446
     response:
       status: 200
       headers:
@@ -700,7 +700,7 @@ states:
   forbidden.no_permission:
     type: final
     title: Refuse an admin whose role lacks events.read
-    source: apps/auth-server/src/app/admin/pipeline.ts:988
+    source: apps/auth-server/src/app/admin/pipeline.ts:1002
     response:
       status: 403
       body:
@@ -712,7 +712,7 @@ states:
   insufficient_scope.no_read_scope:
     type: final
     title: Refuse a token without qauth:admin:read, naming the scope
-    source: apps/auth-server/src/app/admin/pipeline.ts:988
+    source: apps/auth-server/src/app/admin/pipeline.ts:1002
     response:
       status: 403
       headers:
@@ -739,7 +739,7 @@ states:
   invalid_cursor.type_list:
     type: final
     title: Refuse a cursor the event type list did not issue
-    source: apps/auth-server/src/app/admin/events/routes.ts:326
+    source: apps/auth-server/src/app/admin/events/routes.ts:327
     response:
       status: 400
       body:
@@ -939,7 +939,7 @@ assertions:
   - id: no-read-without-a-valid-token
     never: "state in ['events_listed', 'event_types_listed', 'event_retention_read'] and token != 'valid'"
     say: 'Nothing is answered before the token and its proof are checked'
-    source: apps/auth-server/src/app/admin/pipeline.ts:780
+    source: apps/auth-server/src/app/admin/pipeline.ts:794
   - id: no-event-read-with-a-refused-filter
     never: "state == 'readingEvents' and filters == 'refused'"
     say: 'The console reads no event while a filter is one the admin API would refuse'

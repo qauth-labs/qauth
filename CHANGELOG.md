@@ -283,6 +283,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   browser a `500` on every page that read it, until the person deleted the
   cookie. It is now treated like one with a wrong signature: the person is signed
   out, and the session cookie is cleared.
+- **The admin and developer APIs count an object's members before they read them,
+  and the admin API stops an address that sends very many bad DPoP tokens**
+  ([#1867], ADR-019 Decision 8). A request with thousands of wrong members in an
+  object, such as the consent texts of a scope, made one error for each, which
+  kept the server busy. Now an object past its limit gets one error, and none of
+  its members is read, as a list already did. An approval is filed with at most 32
+  members in `params` and 32 in `query`, which had no limit. A few other objects of
+  the admin API get one too, and the OpenAPI documents publish the limits on
+  objects as `maxProperties`. The admin API also counts the refused calls with a
+  DPoP token of each address: after 1,000 in a minute it answers `429` with
+  `Retry-After` before it checks another one, a valid one included. The limit of
+  100 refused calls stays, and still lets a valid token through. **Upgrading:**
+  callers behind a proxy share one address, so a proxy in front of the admin
+  listener has to limit each of its clients, or one of them can keep the admins
+  out. See the
+  [upgrade guide](https://docs.qauth.dev/operate/upgrades/#the-admin-and-developer-apis-count-before-they-read).
 - **The second of two deletions of a realm is refused** ([#1836], ADR-019
   Decision 7). When two approved `realms.delete` calls of one realm ran at the
   same time, each could wait for the other in the database, and one answered
@@ -386,6 +402,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   for reading the account, and is answered `412` without it. `If-Match: *` works
   as before, and an approval still holds only for the account as it stood when
   the approval was filed.
+- **The report of `qauth migrate keycloak` names a sign-in flow of your own and apps
+  that registered themselves, and says less in an app's part** ([#1872]). A flow of
+  your own counted as Keycloak's when it had the built-in name, such as `browser`, so
+  no line said to check `signIn.mfa` when its second factor was a step the converter
+  does not know. The export's own mark now decides, for each flow the realm uses. A
+  client that looks as if it registered itself has a new `needs-operator` line, since
+  an import stores it as one you set up: check its redirect URIs, or leave it out of
+  `realm.json`. An address of an app that holds a password or a secret of the export
+  now has the same words in the app's part, and the reason is in the realm's part
+  alone. One with such a URL inside it, in its query for example, went into
+  `realm.json` with the password: it stays out now. With `--strict`, the new lines
+  count. The
+  [migration guide](https://docs.qauth.dev/operate/keycloak-migration/#3-read-the-report-and-set-the-secrets)
+  says how to find an app that no line names.
 - **A click on the real input of a checkbox or a switch turns it on or off**
   ([#1849], ADR-020 §6). In `libs/ui` the input was one hidden pixel beside the
   box it draws, so a browser test or another tool that clicked the input hit
@@ -457,6 +487,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `sub`. Nothing changes for an address that a token could carry before. The
   [OAuth flow guide](https://docs.qauth.dev/integrate/oauth-flow/#which-addresses-email-carries)
   has the rule.
+- **The start log is right about four settings that a realm keeps for itself, and
+  warns about two weak ones** ([#1864], ADR-019 §10). `ALLOW_SIGN_UP`,
+  `PASSWORD_BREACH_LIST_SOURCE`, `EVENT_RETENTION_USER_DAYS` and
+  `EVENT_RETENTION_ADMIN_DAYS` only seed a new realm. The log said of a set one
+  that the server still applies it: an operator who set `ALLOW_SIGN_UP=false` on a
+  running deployment read that, while sign-up stayed open. It now warns that the
+  key is ignored, and also when its value is stricter than the realm's. Do not
+  remove the two retention keys for that: they still set how long the events of a
+  deleted realm are kept, and the log says so. For
+  `REDIRECT_URI_CUSTOM_SCHEMES`, which the server does still apply, the log had no
+  line, and now says so. Two warnings are new. One is for a `PASSWORD_MEMORY_COST`
+  and `PASSWORD_TIME_COST` below OWASP's minimum for Argon2id. The other, in
+  production, is for a `DATABASE_URL` with a password that QAuth's example files
+  published; the
+  [Docker guide](https://docs.qauth.dev/operate/docker/#postgresql) has the steps
+  to change it. The server starts with both.
 - **The admin console says that an empty agent mode permits no agent scope**
   ([#1811], ADR-007 §2). A client's page said that an empty "Agent mode ceiling"
   sets no ceiling beyond the client's scopes, and called the empty choice "No
@@ -11172,6 +11218,7 @@ It adds migrations 0068 and 0069.
 [#1844]: https://github.com/qauth-labs/qauth/issues/1844
 [#1549]: https://github.com/qauth-labs/qauth/issues/1549
 [#1550]: https://github.com/qauth-labs/qauth/issues/1550
+[#1872]: https://github.com/qauth-labs/qauth/issues/1872
 [#1849]: https://github.com/qauth-labs/qauth/issues/1849
 [#1859]: https://github.com/qauth-labs/qauth/issues/1859
 [#1555]: https://github.com/qauth-labs/qauth/issues/1555
@@ -11188,6 +11235,7 @@ It adds migrations 0068 and 0069.
 [#1848]: https://github.com/qauth-labs/qauth/issues/1848
 [#1843]: https://github.com/qauth-labs/qauth/issues/1843
 [#1850]: https://github.com/qauth-labs/qauth/issues/1850
+[#1864]: https://github.com/qauth-labs/qauth/issues/1864
 [#700]: https://github.com/qauth-labs/qauth/issues/700
 [#701]: https://github.com/qauth-labs/qauth/issues/701
 [#702]: https://github.com/qauth-labs/qauth/issues/702
@@ -11270,6 +11318,7 @@ It adds migrations 0068 and 0069.
 [#1861]: https://github.com/qauth-labs/qauth/issues/1861
 [#1080]: https://github.com/qauth-labs/qauth/issues/1080
 [#1081]: https://github.com/qauth-labs/qauth/issues/1081
+[#1867]: https://github.com/qauth-labs/qauth/issues/1867
 [#1082]: https://github.com/qauth-labs/qauth/issues/1082
 [#1083]: https://github.com/qauth-labs/qauth/issues/1083
 [#1087]: https://github.com/qauth-labs/qauth/issues/1087

@@ -24,6 +24,7 @@ import type { OperationRegistry } from '../helpers/admin-operations';
 import { closeWithApp } from '../helpers/listener-close';
 import {
   adminAddressRateLimitKey,
+  adminAddressTokenRefusalRateLimitKey,
   adminSubjectRateLimitKey,
 } from '../helpers/realm-rate-limit';
 import {
@@ -33,7 +34,10 @@ import {
   answerUnknownRouteBeforeBody,
   requestDeadlineOptions,
 } from '../helpers/request-bounds';
-import { DEFAULT_ADMIN_RATE_LIMIT } from '../plugins/admin-operations';
+import {
+  ADMIN_TOKEN_REFUSAL_RATE_LIMIT,
+  DEFAULT_ADMIN_RATE_LIMIT,
+} from '../plugins/admin-operations';
 import errorHandler from '../plugins/error-handler';
 import { requestIdPlugin } from '../plugins/request-id';
 import { securityHeadersPlugin } from '../plugins/security-headers';
@@ -309,13 +313,19 @@ const ADMIN_RATE_LIMIT_NAMESPACE = 'qauth-admin-rate-limit-';
 /**
  * The listener's request ceilings (#511), its own, whatever the public
  * listener's RATE_LIMIT_MAX and RATE_LIMIT_WINDOW say: each allows
- * `DEFAULT_ADMIN_RATE_LIMIT` (100 a minute). RATE_LIMIT_ENABLED only chooses
- * where the counts live: in the server's Redis, under a prefix of their own,
- * or in memory.
+ * `DEFAULT_ADMIN_RATE_LIMIT` (100 a minute), but the second one below, which
+ * allows `ADMIN_TOKEN_REFUSAL_RATE_LIMIT` (1,000 a minute). RATE_LIMIT_ENABLED
+ * only chooses where the counts live: in the server's Redis, under a prefix of
+ * their own, or in memory.
  *
- * - Per client address, the calls the token guard refuses: past that count,
- *   the pipeline refuses a call that presents no token before the guard
+ * - Per client address, every call the token guard refuses: past that count,
+ *   the pipeline refuses a call that presents no DPoP token before the guard
  *   (`refusalsByAddress`).
+ * - Per client address, the calls the token guard refuses that present a DPoP
+ *   token: past that count, the pipeline refuses a call that presents one
+ *   before the guard as well, a valid one included (`tokenRefusalsByAddress`).
+ *   The admin console calls from one address for all its users, so the count
+ *   is far above what their expired sessions reach.
  * - Per token subject, every call, right after the guard (`callsBySubject`).
  * - Per client address, every call to the OpenAPI document, which needs no
  *   token (`openapiDocument`, a route's own `config.rateLimit`).
@@ -341,6 +351,11 @@ async function registerCeilings(
     refusalsByAddress: admin.createRateLimit({
       ...limits,
       keyGenerator: adminAddressRateLimitKey,
+    }),
+    tokenRefusalsByAddress: admin.createRateLimit({
+      max: ADMIN_TOKEN_REFUSAL_RATE_LIMIT.max,
+      timeWindow: ADMIN_TOKEN_REFUSAL_RATE_LIMIT.timeWindow,
+      keyGenerator: adminAddressTokenRefusalRateLimitKey,
     }),
     callsBySubject: admin.createRateLimit({
       ...limits,
@@ -474,6 +489,7 @@ export async function installAdminApi(
   await admin.register(adminPipeline, {
     ...(options.registry === undefined ? {} : { registry: options.registry }),
     refusalsByAddress: ceilings.refusalsByAddress,
+    tokenRefusalsByAddress: ceilings.tokenRefusalsByAddress,
     callsBySubject: ceilings.callsBySubject,
     calls,
     routes: async (scope) => {

@@ -7,6 +7,7 @@ import {
   TemporarilyUnavailableError,
 } from '@qauth-labs/shared-errors';
 import { EVENT_TYPE_PATTERN, webhookTest } from '@qauth-labs/shared-events';
+import { boundedArray } from '@qauth-labs/shared-validation';
 import type {
   FastifyInstance,
   FastifyPluginAsync,
@@ -213,24 +214,23 @@ const descriptionSchema = z
 const eventTypesSchema = z
   .union([
     z.literal(ALL_EVENT_TYPES),
-    z
-      .array(z.string().min(1).max(EVENT_TYPE_MAX_LENGTH))
-      .min(1)
-      .max(MAX_LISTED_EVENT_TYPES),
+    boundedArray(
+      z.array(z.string().min(1).max(EVENT_TYPE_MAX_LENGTH)).min(1),
+      MAX_LISTED_EVENT_TYPES
+    ),
   ])
   .meta({
     description:
       'all, every type of the categories, or the event types sent, each by its identifier (urn:qauth:event:<name>:<version>), each registered and of a listed category. webhook.test is never listed: webhooks.test sends it.',
   });
 
-const categoriesSchema = z
-  .array(z.enum(WEBHOOK_CATEGORIES))
-  .min(1)
-  .max(WEBHOOK_CATEGORIES.length)
-  .meta({
-    description:
-      'The event categories sent: user, the events of what people and clients do, and admin, the changes admins make, each diff masked.',
-  });
+const categoriesSchema = boundedArray(
+  z.array(z.enum(WEBHOOK_CATEGORIES)).min(1),
+  WEBHOOK_CATEGORIES.length
+).meta({
+  description:
+    'The event categories sent: user, the events of what people and clients do, and admin, the changes admins make, each diff masked.',
+});
 
 /**
  * The body of a create. `eventTypes` defaults to all, `enabled` to true.
