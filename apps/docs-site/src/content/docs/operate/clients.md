@@ -74,6 +74,10 @@ It reads `clients.list` and changes nothing
   stop. No such rule is in this release yet: each part of the tree that needs
   one brings it.
 
+**Leave the switch off until a release says that the tree is built.** Turned on
+now, it protects nothing, and a later release's rules would stop a client
+without the warning that a boot gives while the switch is off.
+
 With `--exit-code` it exits 4 while a client has a line marked `!`. While the
 switch is off and there is such a client, each boot of a server that serves the
 token endpoint logs one warning with the number of them.

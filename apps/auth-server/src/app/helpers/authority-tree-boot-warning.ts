@@ -29,15 +29,29 @@ export interface AuthorityTreeWarningDependencies {
   readonly rules?: readonly AuthorityTreeRule[];
 }
 
-/** The line: `atLeast` when there are more agent clients than the boot read. */
+/**
+ * The line: `atLeast` when there are more agent clients than the boot read.
+ * With none found among those it read, it says only that it read no more:
+ * anyone may register an agent client where registration is open, and a crowd
+ * of them must not make the boot say nothing of the others.
+ */
 export function authorityTreeWarning(count: number, atLeast: boolean): string {
+  if (count === 0) {
+    return (
+      `AUTHORITY_TREE_ENABLED is off, and the boot checked only ${AUTHORITY_TREE_CLIENTS_READ} agent clients for what turning it on would stop, and found none: ` +
+      '`qauth realm check-authority-tree --realm <id>` checks every one of a realm'
+    );
+  }
   return (
     `AUTHORITY_TREE_ENABLED is off, and turning it on would stop ${atLeast ? 'at least ' : ''}${count} agent client(s) of this deployment: ` +
     '`qauth realm check-authority-tree --realm <id>` names those of a realm, and what to change'
   );
 }
 
-/** Warn once when turning the Authority Tree on would stop a client. */
+/**
+ * Warn once when turning the Authority Tree on would stop a client, or when
+ * there are more agent clients than the boot reads.
+ */
 export async function logAuthorityTreeProblems({
   clients,
   log,
@@ -58,9 +72,7 @@ export async function logAuthorityTreeProblems({
       (client) =>
         (authorityTreeReadiness(client, rules)?.problems.length ?? 0) > 0
     ).length;
-  if (count === 0) return;
-  log.warn(
-    { clients: count },
-    authorityTreeWarning(count, found.length > AUTHORITY_TREE_CLIENTS_READ)
-  );
+  const more = found.length > AUTHORITY_TREE_CLIENTS_READ;
+  if (count === 0 && !more) return;
+  log.warn({ clients: count }, authorityTreeWarning(count, more));
 }

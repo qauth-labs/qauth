@@ -1311,9 +1311,9 @@ export interface OAuthClientsRepository extends RealmScopedRepository<
 
   /**
    * The agent clients (`is_agent`), for the boot warning that counts those
-   * the Authority Tree would stop (ADR-014; #1660): every realm's, in id
-   * order, at most `limit` of them, with the settings
-   * `authorityTreeReadiness` reads. Never called with a value from a request.
+   * the Authority Tree would stop (ADR-014; #1660): every realm's, those with
+   * a `max_agent_mode` first, then in id order, at most `limit` of them, with
+   * the settings `authorityTreeReadiness` reads. Never called with a value from a request.
    */
   findAgentClients(
     limit: number,

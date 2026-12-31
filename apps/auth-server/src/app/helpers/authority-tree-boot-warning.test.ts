@@ -78,6 +78,22 @@ describe('logAuthorityTreeProblems', () => {
     );
   });
 
+  it('says it did not check them all when there are more than it read and none it read has a problem', async () => {
+    const { warn } = await run(
+      [
+        ...Array.from({ length: AUTHORITY_TREE_CLIENTS_READ }, () =>
+          agent(null)
+        ),
+        agent('exec'),
+      ],
+      [noExec]
+    );
+    expect(warn).toHaveBeenCalledExactlyOnceWith(
+      { clients: 0 },
+      'AUTHORITY_TREE_ENABLED is off, and the boot checked only 1000 agent clients for what turning it on would stop, and found none: `qauth realm check-authority-tree --realm <id>` checks every one of a realm'
+    );
+  });
+
   it('logs a failed read and lets the boot go on', async () => {
     const { warn } = await run(new Error('connection refused'), [noExec]);
     expect(warn).toHaveBeenCalledExactlyOnceWith(

@@ -1081,7 +1081,9 @@ export function createOAuthClientsRepository(
 
     /**
      * The settings of the agent clients that the Authority Tree's rules read
-     * (ADR-014; #1660), every realm's, at most `limit` clients.
+     * (ADR-014; #1660), every realm's, at most `limit` clients: those with a
+     * mode first. Only an operator or an admin sets one, so clients that
+     * registered themselves never push such a client past the limit.
      */
     async findAgentClients(
       limit: number,
@@ -1094,7 +1096,10 @@ export function createOAuthClientsRepository(
         })
         .from(oauthClients)
         .where(eq(oauthClients.isAgent, true))
-        .orderBy(asc(oauthClients.id))
+        .orderBy(
+          sql`${oauthClients.maxAgentMode} is null`,
+          asc(oauthClients.id)
+        )
         .limit(limit);
     },
   };

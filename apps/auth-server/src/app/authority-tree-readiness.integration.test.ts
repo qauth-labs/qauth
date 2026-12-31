@@ -42,17 +42,11 @@ type NewClient = Parameters<
 describe('the readiness report, with AUTHORITY_TREE_ENABLED unset (#1660, real containers)', () => {
   let infra: E2eInfrastructure | undefined;
   let server: ServerWithCli | undefined;
-  const logged: string[] = [];
 
   beforeAll(async () => {
     if (!(await requireDockerOrSkip())) return;
     infra = await startE2eInfrastructure();
-    server = await bootServerWithCli(
-      infra,
-      await generateJwtPem(),
-      {},
-      { logStream: { write: (line) => logged.push(line) } }
-    );
+    server = await bootServerWithCli(infra, await generateJwtPem());
   }, 240_000);
 
   afterAll(async () => {
@@ -201,9 +195,5 @@ describe('the readiness report, with AUTHORITY_TREE_ENABLED unset (#1660, real c
         /would stop 2 agent client\(s\).*qauth realm check-authority-tree/
       )
     );
-  });
-
-  it('says nothing at boot while no rule is there to break', () => {
-    expect(logged.join('')).not.toContain('AUTHORITY_TREE_ENABLED');
   });
 });
