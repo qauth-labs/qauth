@@ -5241,6 +5241,8 @@ Where a proxy is in front of the admin listener, do this with the upgrade:
    to it, or appends that address, as nginx does with
    `proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;`. One that passes
    the client's header on as it came would let each client choose its address.
+   The address goes there without a port: with one, as some load balancers write
+   it, all clients share the counts as before.
 2. Set `ADMIN_API_TRUST_PROXY` to the proxy's own address, such as `10.0.4.12`.
    Whoever connects from a listed address can choose the client's address, so
    list no range that others connect from. `true` and a hop count stop the start.

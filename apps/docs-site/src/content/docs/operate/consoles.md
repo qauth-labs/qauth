@@ -270,7 +270,7 @@ own under `https`:
   refused calls by address, and until then all callers behind the proxy share
   one: anyone who can reach the proxy can keep your admins out. The proxy must
   set `X-Forwarded-For` to the address that connected to it, or append that
-  address. List the proxy alone, since whoever connects from a listed address
+  address, without a port. List the proxy alone, since whoever connects from a listed address
   can choose the client's address. An admin event then records the client's
   address too, not the proxy's. Limit the requests of each client at the proxy
   all the same ([Limits](/reference/admin-api/#limits)). Without a proxy in front

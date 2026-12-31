@@ -86,13 +86,17 @@ against `ADMIN_API_BASE_URL`, whatever `X-Forwarded-Host` and `X-Forwarded-Proto
 
 - **The proxy must write `X-Forwarded-For` itself.** It sets the header to the address that
   connected to it, or appends that address (nginx:
-  `proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;`), without a port. The listener takes
-  the last address that is not a listed one, so what a client put before it does not count. A proxy
-  that passes the client's header on as it came lets each client choose its address.
+  `proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;`). The listener takes the last
+  address that is not a listed one, so what a client put before it does not count. A proxy that
+  passes the client's header on as it came lets each client choose its address.
+- **The address alone, without a port.** Some load balancers write `203.0.113.7:51234`, unless you
+  set them not to. The listener does not read that as an address: all callers behind the proxy share
+  the counts again, and an admin event has no address.
 - **List the proxy's address alone.** Whoever connects from a listed address can choose the client's
   address, so it escapes the counts and an admin event names what it chose. A named range such as
-  `uniquelocal`, or a whole container network, trusts every machine in it. With more than one proxy
-  in a row, list each.
+  `uniquelocal`, or a whole container network, trusts every machine in it.
+- **With more than one proxy in a row, list each,** and let each one behind the first append. One that
+  sets the header there makes every client look like the proxy before it.
 - **`TRUST_PROXY` is not read here.** It names the proxies of the public listener, which can be
   others.
 

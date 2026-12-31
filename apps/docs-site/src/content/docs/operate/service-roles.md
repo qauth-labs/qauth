@@ -420,7 +420,8 @@ any address, behind a load balancer that terminates TLS and forwards to
 method and URL, not to its body, so in production `ADMIN_API_BASE_URL` must be
 `https`, unless both it and `ADMIN_API_HOST` name loopback, for a listener
 reached from the machine alone. Name the load balancer's address in
-`ADMIN_API_TRUST_PROXY`, or all its clients share the listener's counts of
+`ADMIN_API_TRUST_PROXY`, and have it write each client's address, without a
+port, to `X-Forwarded-For`, or all its clients share the listener's counts of
 refused calls ([Limits](/reference/admin-api/#limits)). The listener grants nothing for a caller's network position: every
 admin call needs a DPoP-bound admin token, except
 `GET /admin/v1-rc.0/openapi.json`
