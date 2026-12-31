@@ -1,8 +1,9 @@
 /**
  * Guard for the pinned-reference rule (#796, #1553, #1862): every `uses:` in a
  * workflow names an exact release or a full commit SHA, or a Docker image by
- * its digest, never a major tag, a branch or `latest`. The rule is driven on strings here; the `actionlint` CI
- * job runs it on the committed workflows through `check.mjs`.
+ * its digest, never a major tag, a branch or `latest`. The rule is driven on
+ * strings here; the `actionlint` CI job runs it on the committed workflows
+ * through `check.mjs`.
  */
 import { describe, expect, it } from 'vitest';
 

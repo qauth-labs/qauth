@@ -255,8 +255,8 @@ make_pull_request() {
 
 # A pull request with a test key is found, in any scan, and one whose key is
 # accepted passes, as does one without a key. One that git cannot read to the
-# end fails, with gitleaks's own status for an error. The key is generated here, so no file of this repository
-# holds one.
+# end fails, with gitleaks's own status for an error. The key is generated here,
+# so no file of this repository holds one.
 self_test() {
   WORK_DIR="$(mktemp -d)"
   trap 'rm -rf "$WORK_DIR"' EXIT

@@ -1,9 +1,8 @@
 /**
  * Pinned action references (#796, #1553, #1862): every `uses:` in a workflow
  * names an exact release or a full commit SHA, or a Docker image by its digest.
- * `check.mjs` is the CLI that reads the
- * workflow directory and reports; this module holds the rules, so the tests
- * drive them on strings.
+ * `check.mjs` is the CLI that reads the workflow directory and reports; this
+ * module holds the rules, so the tests drive them on strings.
  *
  * What pins the code is `actions.lock`, beside the workflows: it holds the
  * commit of every action a workflow uses, the runner runs that commit, and the
