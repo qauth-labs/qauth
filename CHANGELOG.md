@@ -9,6 +9,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **CI replays the protocol flows on the job's own machine** ([#568], ADR-021
+  §3). `@delurio/cli` moves from 0.32.0 to 0.32.1, whose `delurio replay --here`
+  also walks a flow with no screen. The `wire-suite` job uses it, so no replay
+  waits for a place at delur.io any more. Only the state gallery still runs there.
+- **`auth-server:keys:create` records each key it creates** ([#1842], ADR-019
+  Decision 7): an `admin.change_applied` event per key and a row in the realm's
+  admin audit log, by the operating-system user, in the transaction that stores
+  the keys. It stores no key it cannot record, so where the roles have database
+  users of their own, run it as the tables' owner, not as the signer
+  ([upgrade guide](https://docs.qauth.dev/operate/upgrades/)).
+- **CI checks the Rust advisories every day** ([#1812]). The crates of the
+  native post-quantum addon were checked when a change touched it, at a release
+  and by hand, so an advisory published in between went unseen. Now the daily
+  dependency audit runs `cargo audit` and `cargo deny` on `main` too, and keeps
+  one issue of the advisories and yanked crates it finds.
 - **The images' programs cannot change themselves, and Compose takes away what
   they do not need** ([#1844], ADR-019 Decision 8). In five of the six images the
   program belonged to the user that runs it, so a fault in the process could
@@ -25,21 +40,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   [upgrade guide](https://docs.qauth.dev/operate/upgrades/#the-images-files-belong-to-root-and-compose-starts-them-read-only)
   and, for another orchestrator,
   [What a QAuth container can do](https://docs.qauth.dev/operate/docker/#what-a-qauth-container-can-do).
-- **CI replays the protocol flows on the job's own machine** ([#568], ADR-021
-  §3). `@delurio/cli` moves from 0.32.0 to 0.32.1, whose `delurio replay --here`
-  also walks a flow with no screen. The `wire-suite` job uses it, so no replay
-  waits for a place at delur.io any more. Only the state gallery still runs there.
-- **`auth-server:keys:create` records each key it creates** ([#1842], ADR-019
-  Decision 7): an `admin.change_applied` event per key and a row in the realm's
-  admin audit log, by the operating-system user, in the transaction that stores
-  the keys. It stores no key it cannot record, so where the roles have database
-  users of their own, run it as the tables' owner, not as the signer
-  ([upgrade guide](https://docs.qauth.dev/operate/upgrades/)).
-- **CI checks the Rust advisories every day** ([#1812]). The crates of the
-  native post-quantum addon were checked when a change touched it, at a release
-  and by hand, so an advisory published in between went unseen. Now the daily
-  dependency audit runs `cargo audit` and `cargo deny` on `main` too, and keeps
-  one issue of the advisories and yanked crates it finds.
 - **A release says what qauth.dev has to add, and its site job is green only
   once the site shows it** ([#1837], ADR-018 §2). `release-npm` lists in its
   summary the features that are new, gone or changed since the latest release,
@@ -10748,9 +10748,9 @@ It adds migrations 0068 and 0069.
 [#1512]: https://github.com/qauth-labs/qauth/issues/1512
 [#1513]: https://github.com/qauth-labs/qauth/issues/1513
 [#1842]: https://github.com/qauth-labs/qauth/issues/1842
-[#1844]: https://github.com/qauth-labs/qauth/issues/1844
 [#1543]: https://github.com/qauth-labs/qauth/issues/1543
 [#1547]: https://github.com/qauth-labs/qauth/issues/1547
+[#1844]: https://github.com/qauth-labs/qauth/issues/1844
 [#1549]: https://github.com/qauth-labs/qauth/issues/1549
 [#1550]: https://github.com/qauth-labs/qauth/issues/1550
 [#1555]: https://github.com/qauth-labs/qauth/issues/1555

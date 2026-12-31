@@ -1,6 +1,5 @@
 /**
- * What QAuth's images are built on (#1550), and who their files belong to
- * (#1844). No image is built from Alpine:
+ * What QAuth's images are built on (#1550). No image is built from Alpine:
  * native addons are built and tested mostly for glibc, so every Dockerfile
  * starts from Debian. An image whose program needs no shell runs on
  * distroless, which has none.
@@ -10,7 +9,7 @@
  * So the final stage of each is read here.
  *
  * The program of each image belongs to root, and the user who runs it can only
- * read it. CI's smoke jobs check the same in the built images
+ * read it (#1844). CI's smoke jobs check the same in the built images
  * (`image-app-files.mjs`).
  */
 import { execFileSync } from 'node:child_process';
