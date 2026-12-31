@@ -93,6 +93,13 @@ context:
     say:
       held: 'this process holds the signer role, and with it the KEK that seals a new realm’s keys'
       absent: 'it does not: an api or admin process of a split deployment'
+  turn:
+    values: [free, busy, gone]
+    initial: any
+    say:
+      free: 'for realms.sandbox.create, the provisioning lock is free, or is in time'
+      busy: "another realm's deletion or creation holds the lock for longer than the server waits for a lock"
+      gone: 'a deletion of the live realm took it, and its approvals with it, while the call waited for the lock'
   issuer:
     values: [url, notUrl, notARealmHost]
     initial: any
@@ -128,6 +135,8 @@ guards:
   operatorOnlyWithheld: "caller == 'realmLocalAdmin'"
   scopeLacksSecurity: "caller == 'writeScopeOnly'"
   noApproval: "approval == 'missing'"
+  heldTooLong: "kind == 'sandbox' and turn == 'busy'"
+  goneWithApproval: "kind == 'sandbox' and turn == 'gone'"
   notOperatorPath: "kind == 'realm' and path == 'otherRealm'"
   noSigner: "signer == 'absent'"
   issuerNotUrl: "issuer == 'notUrl'"
@@ -151,6 +160,7 @@ main:
     caller: operatorSecurityAdmin
     path: operatorRealm
     approval: approved
+    turn: free
     signer: held
     issuer: url
     pathUnderLock: stillOperator
@@ -206,8 +216,32 @@ states:
         target: approval_required.no_approval
         say: 'no approval for exactly this request: the operation never runs'
         source: apps/auth-server/src/app/admin/pipeline.ts:1083
+      - guard: forSandbox
+        target: takingTurn
+        say: "a sandbox: the approval, which is the live realm's, holds as it is read"
       - target: checkingPath
-        say: 'the approval holds, and the handler transaction consumes it'
+        say: 'a realm: the approval holds, and the handler transaction consumes it'
+
+  takingTurn:
+    title: Take the provisioning lock, then consume the approval
+    description: >-
+      A sandbox's creation opens its transaction with the realm provisioning lock, and only then consumes its approval:
+      the live realm's deletion holds that lock while it waits for the realm's approvals (flows/admin/realm-delete), so
+      in the other order each could hold what the other needs. It waits for the lock no longer than any request waits
+      for one (DB_LOCK_TIMEOUT). realms.create runs on an approval of the operator realm, which is never deleted, so it
+      takes the lock later, in `creatingRealm`.
+    source: apps/auth-server/src/app/admin/pipeline.ts:1444
+    always:
+      - guard: heldTooLong
+        target: service_unavailable.realm_busy
+        say: 'the lock was not free in time: the approval is not used, and the call can be sent again'
+        source: apps/auth-server/src/app/admin/realms/lifecycle-operations.ts:223
+      - guard: goneWithApproval
+        target: approval_required.no_approval
+        say: 'a deletion took the live realm and this approval with it: there is none left to consume'
+        source: apps/auth-server/src/app/admin/pipeline.ts:1452
+      - target: checkingPath
+        say: 'the approval is consumed: its use is taken back if the call is refused from here on'
 
   checkingPath:
     title: Check the realm the path names
@@ -260,9 +294,8 @@ states:
       across every realm and both kinds; the host's stored form refuses a wildcard, an IP address and http off
       localhost. Under the same lock, realms.create first reads the path's realm again, which must still be the
       operator realm, and checks that the operator-realm split has run: in simple mode the default realm is the
-      operator realm, and the split comes before a second realm. A sandbox's creation takes the lock before it consumes
-      its approval, which is the live realm's: that realm's deletion holds the lock while it waits for the realm's
-      approvals (flows/admin/realm-delete). A refusal rolls the whole call back.
+      operator realm, and the split comes before a second realm. A sandbox's creation holds the lock since
+      `takingTurn`. A refusal rolls the whole call back.
     source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:656
     always:
       - guard: movedUnderLock
@@ -392,6 +425,19 @@ states:
     source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:445
     response:
       status: 503
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#service-unavailable
+        status: 503
+        code: service_unavailable
+
+  service_unavailable.realm_busy:
+    type: final
+    title: Ask the caller to try again once the other change of a realm has ended
+    source: apps/auth-server/src/app/admin/realms/lifecycle-operations.ts:223
+    response:
+      status: 503
+      headers:
+        Retry-After: '30'
       body:
         type: https://docs.qauth.dev/reference/problem-types/#service-unavailable
         status: 503

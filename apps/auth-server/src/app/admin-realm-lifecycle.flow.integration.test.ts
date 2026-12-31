@@ -176,6 +176,14 @@ async function newRealmOf(
 const elsewhere = (change: () => Promise<unknown>) =>
   AsyncResource.bind(change);
 
+/** What Postgres answers once a lock was held for longer than the limit. */
+const lockTimeout = () =>
+  Promise.reject(
+    Object.assign(new Error('canceling statement due to lock timeout'), {
+      code: '55P03',
+    })
+  );
+
 /** What the discovery document of a host answers, as any client asks it. */
 const discovery = (host: string) =>
   app.inject({
@@ -254,6 +262,13 @@ describe(`${create.id}, on the real server`, () => {
         elsewhere(() => splitNow(target.id))
       );
     }
+    const turns: Record<string, () => Promise<unknown>> = {
+      busy: lockTimeout,
+      gone: () => realms().delete(target.id),
+    };
+    const turn = turns[String(given['turn'])];
+    if (turn !== undefined)
+      before(realms(), 'lockProvisioning', elsewhere(turn));
 
     const response = await admins.call(by, {
       method: 'POST',
@@ -277,7 +292,9 @@ describe(`${create.id}, on the real server`, () => {
       expect(await exists(body.name)).toBe(given['taken'] === 'nameOrIssuer');
       // A refusal takes the whole call back, the approval's use with it.
       if (approval !== undefined)
-        expect(await admins.approvalStatus(approval)).toBe('approved');
+        expect(await admins.approvalStatus(approval)).toBe(
+          given['turn'] === 'gone' ? undefined : 'approved'
+        );
     }
     return httpAnswer(response);
   }
@@ -307,6 +324,16 @@ describe(`${create.id}, on the real server`, () => {
     asked(
       'refuses a call without an approval',
       NO_APPROVAL,
+      'approval_required.no_approval'
+    ),
+    asked(
+      'asks for another try at a sandbox when another change of a realm holds the lock too long',
+      { ...SANDBOX, turn: 'busy' },
+      'service_unavailable.realm_busy'
+    ),
+    asked(
+      'has no approval left for a sandbox when a deletion took the live realm meanwhile',
+      { ...SANDBOX, turn: 'gone' },
       'approval_required.no_approval'
     ),
     asked(
@@ -395,13 +422,7 @@ describe(`${remove.id}, on the real server`, () => {
         : undefined;
     const changes: Record<string, () => Promise<unknown>> = {
       gone: () => realms().delete(target.id),
-      // What Postgres answers once the lock was held for longer than the limit.
-      busy: () =>
-        Promise.reject(
-          Object.assign(new Error('canceling statement due to lock timeout'), {
-            code: '55P03',
-          })
-        ),
+      busy: lockTimeout,
       sandboxAdded: () => admins.realm({ sandboxOf: realm }),
       moved: () => move(target.id),
       othersDeleted: () =>
