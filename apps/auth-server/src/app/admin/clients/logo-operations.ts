@@ -93,6 +93,7 @@ export const CLIENT_LOGO_OPERATION_DEFINITIONS: readonly AdminOperationDefinitio
     {
       id: CLIENT_LOGO_OPERATION_IDS.put,
       class: 'write',
+      changes: 'client',
       effects: [],
       permissions: ['clients.write'],
       description:
@@ -103,6 +104,7 @@ export const CLIENT_LOGO_OPERATION_DEFINITIONS: readonly AdminOperationDefinitio
     {
       id: CLIENT_LOGO_OPERATION_IDS.delete,
       class: 'write',
+      changes: 'client',
       effects: [],
       permissions: ['clients.write'],
       description: "Delete a client's logo.",

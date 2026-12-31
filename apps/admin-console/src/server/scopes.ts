@@ -1,5 +1,4 @@
 import { AdminApiError, type AdminSchemas } from '@qauth-labs/admin';
-import { redirect } from '@tanstack/react-router';
 
 import {
   failureOf,
@@ -8,14 +7,13 @@ import {
   type SecurityMap,
   securityOf,
 } from './administration';
-import { SIGNED_OUT_PATH } from './console-auth';
 import {
   isRealmRefused,
-  isSignedOut,
   loadConsoleView,
   logged,
   type RealmSummary,
   requireSignedIn,
+  throwIfSignedOut,
 } from './console-data';
 import { loadMappersPanel, type MappersPanel } from './mappers';
 import { currentRequest } from './request-context';
@@ -214,7 +212,7 @@ export async function clientChoices(
     }
     return { clients: operatorsFirst(clients), more: true };
   } catch (error) {
-    if (isSignedOut(error)) throw redirect({ to: SIGNED_OUT_PATH });
+    throwIfSignedOut(error);
     if (!isRealmRefused(error))
       logged(error, 'the console could not read the clients');
     return null;

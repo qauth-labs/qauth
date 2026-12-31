@@ -47,4 +47,14 @@ export const INTERNAL_LISTENER_KEYS = defineKeys([
     since: '0.2.10',
     docs: 'A downgrade: let the internal listener and the internal client fall back to the classical X25519 key exchange with a peer that cannot do the hybrid post-quantum X25519MLKEM768, such as a metrics scraper built without ML-KEM; off, internal traffic is X25519MLKEM768 only and such a peer fails the handshake, and on, traffic recorded from that peer can be decrypted once X25519 is broken.',
   },
+  {
+    name: 'INTERNAL_TLS_DENIED_CERTIFICATES',
+    tier: 'advanced',
+    role: 'deployment',
+    digest: 'node',
+    owner: 'server',
+    default: null,
+    since: '0.4.1',
+    docs: "A comma-separated list of the SHA-256 fingerprints of certificates to refuse before they expire, such as one whose key may have leaked, each as `openssl x509 -fingerprint -sha256` prints it, with or without colons and in either case; the internal listener gives a peer that presents one no role and answers `403`, and a process sends no call to a signer service that presents one, and fails its `/ready` meanwhile; only the peer's own certificate is compared, not its CA's, and the list is read at start, so set it on every process and restart each.",
+  },
 ]);

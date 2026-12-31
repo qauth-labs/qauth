@@ -1,14 +1,13 @@
 import { AdminApiError, type AdminSchemas } from '@qauth-labs/admin';
-import { isRedirect } from '@tanstack/react-router';
 
 import { failureOf, type ListFailure } from './administration';
 import {
   isRealmRefused,
-  isSignedOut,
   loadConsoleView,
   logged,
   type RealmSummary,
   requireSignedIn,
+  throwIfSignedOut,
 } from './console-data';
 import { currentRequest } from './request-context';
 
@@ -498,8 +497,7 @@ export async function eventTypesOf(
     }
     return types;
   } catch (error) {
-    // Signed out: the page's own catch sends the admin to the signed-out page.
-    if (isSignedOut(error)) throw error;
+    throwIfSignedOut(error);
     if (!isRealmRefused(error))
       logged(error, 'the console could not read the event types');
     return null;
@@ -516,7 +514,7 @@ async function retentionOf(
     const answer = await admin.eventRetention.get({ path: { realmId } });
     return answer.data[category];
   } catch (error) {
-    if (isSignedOut(error)) throw error;
+    throwIfSignedOut(error);
     if (!isRealmRefused(error))
       logged(error, 'the console could not read the event retention');
     return null;
@@ -599,7 +597,6 @@ export async function loadEvents(category: EventCategory): Promise<EventsView> {
       cursorLost: page.cursorLost,
     };
   } catch (error) {
-    if (isRedirect(error)) throw error;
     return failureOf(
       error,
       `the console could not read the ${category} events`

@@ -1,16 +1,41 @@
+import { randomUUID } from 'node:crypto';
+import type { IncomingMessage } from 'node:http';
+
+import { isTraceId } from '@qauth-labs/shared-interaction-contract';
 import type { FastifyInstance, FastifyPluginOptions } from 'fastify';
 import fp from 'fastify-plugin';
 
 import { env } from '../../config/env';
 
 /**
+ * The public listener's `genReqId` (#1863): the id the caller sent in
+ * `headerName`, when it is one a `trace_id` may be (`isTraceId`), and
+ * otherwise a UUID. So one id covers a proxy and the server, and it is the same
+ * in the answer, the log, the events and the pages: an event has no room for a
+ * longer id, and a page shows no other.
+ *
+ * An id from the caller proves nothing about who sent the request. The admin
+ * and internal listeners take none.
+ *
+ * @param headerName - `REQUEST_ID_HEADER`, in any case
+ */
+export function callerRequestId(
+  headerName: string
+): (request: IncomingMessage) => string {
+  const name = headerName.toLowerCase();
+  return (request) => {
+    const sent = request.headers[name];
+    return isTraceId(sent) ? sent : randomUUID();
+  };
+}
+
+/**
  * Request-id propagation plugin (#128).
  *
- * Fastify already derives `request.id` from the inbound `REQUEST_ID_HEADER`
- * (configured as `requestIdHeader` on the server) and falls back to
- * `genReqId()` when the header is absent. That id is attached to the
- * request-scoped logger as `reqId`, so it appears on every log line for the
- * request automatically.
+ * `request.id` comes from the server's `genReqId`: {@link callerRequestId} on
+ * the public listener, a UUID on the admin and internal ones. Fastify attaches
+ * it to the request-scoped logger as `reqId`, so it appears on every log line
+ * for the request automatically.
  *
  * This plugin closes the loop on the response side: it echoes the id back on
  * the outgoing `REQUEST_ID_HEADER` so a caller (and any downstream proxy or log

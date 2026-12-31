@@ -4,7 +4,7 @@ description: The checklist and the rules a reverse proxy in front of QAuth follo
 sidebar:
   label: Reverse proxy
   order: 10
-lastVerified: '2026-12-23'
+lastVerified: '2026-12-31'
 ---
 
 QAuth runs behind a reverse proxy ([ADR-019](/reference/records/adr/019-deployment-topology-and-trust-boundaries/),
@@ -54,6 +54,9 @@ Each item is a rule [below](#the-rules). The reference configuration meets every
       and no realm page names a provider's host (rule 12).
 - [ ] The `400`, `403` and `429` answers of `POST /oauth/authorize-challenge` pass through
       unchanged: no error page in their place, no rewritten body (rule 13).
+- [ ] One client can have only so many requests open, and only so long for a header and for a
+      pause in a body. An IPv6 client counts by its `/64`, and the address counted is the client's
+      own (rule 15).
 - [ ] The auth server and the ceremony app are reachable only through the proxy.
 - [ ] `node scripts/check-proxy.mjs https://<realm host>` passes.
 
@@ -126,7 +129,9 @@ Each item is a rule [below](#the-rules). The reference configuration meets every
    hop. It must then append the address it accepted the connection from to `X-Forwarded-For`
    (nginx: `$proxy_add_x_forwarded_for`), as [Docker](/operate/docker/#production-considerations)
    describes, and `TRUST_PROXY` must list every trusted hop. Overwriting there would make every
-   client look like the hop in front of it. The first hop of the chain still overwrites.
+   client look like the hop in front of it. The first hop of the chain still overwrites. A proxy
+   that restores the client's address first, as rule 15 needs, overwrites with that address instead
+   ([When the address is not the client's](#when-the-address-is-not-the-clients)).
 
 9. **Keep internal paths internal.** Answer `404` on the public side for `/metrics`, `/internal/*`
    and their variants: every path which, with every percent-escape decoded and compared
@@ -190,24 +195,41 @@ Each item is a rule [below](#the-rules). The reference configuration meets every
     For the text of such an error, lower the level of the `error_log` inside `http` for a
     short time, and delete that log afterwards.
 
+15. **Limit what one client can hold open.** The auth server's rate limits count a request once it
+    has arrived. Requests that arrive slowly, or that are open at the same time, are the proxy's to
+    bound:
+    - Limit the requests that one client has open at once, over all realm hosts. Answer `429` above
+      the limit, and pass the request to neither upstream.
+    - Count by the address the connection came from, and an IPv6 client by its `/64`: one device
+      can use any address in it. The people behind one address share the limit, so set it for many
+      browsers, each of which loads several files at once.
+    - Bound the time for a request's header, for its body or each pause in it, and for each pause
+      while the client reads the answer. Keep each long enough for a phone on a slow connection.
+    - Let a health check be answered while the clients that share its address are at the limit.
+
+    The limit works only while the proxy sees the client's own address
+    ([When the address is not the client's](#when-the-address-is-not-the-clients)). The reference
+    values are [below](#the-limits-of-one-client).
+
 ## Request bodies
 
-Let the proxy read a request's whole body before it passes the request on, and bound how long and
-how large a body may be. nginx does this by default (`proxy_request_buffering on`,
-`client_max_body_size 1m`), and the reference configuration leaves both as they are. Traefik passes
+Let the proxy read a request's whole body before it passes the request on, and bound how large a
+body may be and how long the client may pause in it (rule 15). By default nginx reads the whole body first, and
+refuses one over 1 MB (`proxy_request_buffering on`, `client_max_body_size 1m`). The reference
+configuration leaves both as they are. Traefik passes
 a body on as it arrives unless its `buffering` middleware is set on the auth server's routers.
 
 ## The reference configuration
 
 | File                        | Edit it? | What it holds                                                                                                              |
 | --------------------------- | -------- | -------------------------------------------------------------------------------------------------------------------------- |
-| `nginx.conf`                | No       | The `http` block: path normalisation, the separator, `Cache-Control` and CSP maps, and the includes.                       |
+| `nginx.conf`                | No       | The `http` block: the limits of one client, path normalisation, the separator, `Cache-Control` and CSP maps, the includes. |
 | `qauth/default-server.conf` | No       | The answer to a host that is no realm host: `421`, and the health endpoints.                                               |
 | `qauth/realm.conf`          | No       | The rules of a realm host: path variants, internal paths, `/ui/*` and its headers, and everything else to the auth server. |
 | `qauth/proxy-headers.conf`  | No       | `Host`, the forwarded headers and the ignored `X-Accel-*` headers, for every proxied location.                             |
 | `qauth/challenge.conf`      | No       | The rules of a hosted bot challenge's challenge host: the frame document, the assets, and `404` for everything else.       |
 | `site/upstreams.conf`       | Yes      | The addresses of the auth server and the ceremony app.                                                                     |
-| `site/realms.conf`          | Yes      | The realm hosts and their certificate paths. The hosts in it are examples.                                                 |
+| `site/realms.conf`          | Yes      | The realm hosts, their certificate paths and, if you change it, their limit. The hosts in it are examples.                 |
 | `site/bot-challenge.conf`   | Yes      | A hosted bot challenge: its challenge host, the provider's hosts, and the host's server block. Empty by default.           |
 | `test/`                     | No       | The two CI suites and their stub upstream ([The tests](#the-tests)).                                                       |
 
@@ -259,6 +281,96 @@ server {
 An existing `site/` directory from an earlier release needs this file as it ships now, with its
 three maps, or nginx refuses to start. A file from 0.2, which named the provider's script hosts
 per realm host, is one of them: copy the new file, then name the challenge host as above.
+
+### The limits of one client
+
+`nginx.conf` sets the values of rule 15, and room for them:
+
+| Directive               | Value  | What it bounds                                                                                                |
+| ----------------------- | ------ | ------------------------------------------------------------------------------------------------------------- |
+| `limit_conn`            | `256`  | The requests one client has open at once, over all hosts. Each request of an HTTP/2 connection counts as one. |
+| `client_header_timeout` | `20s`  | The TLS handshake and the whole header of a request.                                                          |
+| `client_body_timeout`   | `20s`  | Each pause in a body, not the whole body. nginx has no limit for that; a slow body counts as an open request. |
+| `send_timeout`          | `20s`  | Each pause the client makes while it reads an answer.                                                         |
+| `worker_connections`    | `4096` | The connections of one worker process. nginx starts one for each CPU core.                                    |
+| `worker_rlimit_nofile`  | `8192` | The files, connections included, that one worker process has open.                                            |
+
+To change the first, set it in the server block of `site/realms.conf`. It replaces the 256 for the
+hosts of that block:
+
+```nginx
+server {
+    server_name auth.example.com login.example.org;
+    limit_conn qauth_client_requests 1024;
+    # … the rest of the block
+}
+```
+
+A client has one count for all hosts, also where two blocks set different limits. Raise the limit
+where more people than usual share one address, such as a large office or a mobile network. Look at
+your servers too, because each is one client: a resource server that introspects tokens, the
+backend of a native app, and an [SSF receiver](/operate/ssf-transmitter/#how-many-polls-may-wait),
+whose every waiting poll is an open request. With `docker-compose.yml`, the ceremony app's server is
+one too: it reads each step through the proxy. A hosted challenge host has a server block of its
+own, in `site/bot-challenge.conf`: set the limit there too.
+
+On a host that is no realm host, such as the proxy's own address, `/health` and `/ready` have a
+count of their own, 32 for each client. Send health checks there: on a realm host they count with
+everything else.
+
+The access log shows a request the limit refused as a `429` with `"-" "-"` where the upstream's
+address and status stand. A `429` of the auth server has both.
+
+The limit counts requests, not connections. It does not count a connection that carries no request,
+which nginx closes after 75 seconds (`keepalive_timeout`), or one whose header has not arrived. To
+limit those per address as well, use a firewall.
+
+A proxied request takes two connections, one to the client and one to the upstream. A connection
+takes up to about 75 kB of memory, so allow 300 MB for each CPU core of the host. The proxy of
+`docker-compose.yml` may use 1 GB, enough for three cores: raise its `mem_limit` for more. When the
+system kills a worker process for its memory, the requests it had open stay in the count of their
+clients. A reload does not clear them: restart the proxy then.
+
+### When the address is not the client's
+
+When nginx sees one address for everybody, all clients share one limit of 256 requests. The first
+field of the access log tells: it then holds the same address, or one of a few, on every line.
+
+**Another proxy, a load balancer or a CDN is in front.** Restore the client's address before you
+rely on the limit. At the top of `site/realms.conf`, outside the server blocks:
+
+```nginx
+set_real_ip_from 192.0.2.10;    # the hop in front: one line for each address it connects from
+real_ip_header X-Forwarded-For;
+```
+
+nginx then takes the last address of `X-Forwarded-For`. The restored address is also the one that
+this proxy logs and sends on in `X-Forwarded-For`. So `qauth/proxy-headers.conf` stays as it is, and
+`TRUST_PROXY` names this proxy and not the hop in front of it. The developer portal and the consoles
+stay in that list.
+
+- **Use this only when the hop writes the header itself.** A load balancer that passes TCP on adds no
+  `X-Forwarded-For`, and nginx would believe the one the client sent: anyone could then choose the
+  address that is counted, here and in the auth server's rate limits. Have such a load balancer
+  send the PROXY protocol, and write `listen 443 ssl proxy_protocol;` in the server block and
+  `real_ip_header proxy_protocol;` above it.
+- **Name trusted hops alone.** Whoever connects from an address in the list can choose the client's
+  address too.
+- **With more than one hop in front,** such as a CDN and a load balancer, name the addresses of each
+  hop and add `real_ip_recursive on;`. Otherwise nginx counts the CDN's address.
+
+**The container network hides the address.** Docker relays a client from the network's gateway when
+it comes over IPv6, and rootless Docker can do so for every client. A Kubernetes service does it
+with `externalTrafficPolicy: Cluster`. No header holds the client's address then. Publish the port
+in a way that keeps it, such as IPv4 alone, the host's network or `externalTrafficPolicy: Local`.
+Where you cannot, lift the limit with nginx's highest number, in the server block, and in the
+challenge host's if you have one:
+
+```nginx
+limit_conn qauth_client_requests 65535;
+```
+
+The auth server's own limits per address have the same problem there: everybody shares them.
 
 ### With Docker Compose
 
@@ -353,7 +465,8 @@ one fails, and `2` when the arguments are wrong or the realm host does not answe
 It sees only what a browser sees. It cannot tell which upstream received a request or what that
 upstream received (rule 8's forwarded headers), a `Set-Cookie` the app sends only in answers the
 script does not ask for, the `X-Accel-*` headers (rule 7), the hosts and internal paths (rules 1
-and 9), a challenge host (rule 12), or the authorization challenge endpoint's answers (rule 13). It assumes the reference ceremony app behind `/ui/`: a replacement that does not refuse
+and 9), a challenge host (rule 12), the authorization challenge endpoint's answers (rule 13), or the
+limits of one client (rule 15), which it leaves alone: it opens one connection at a time. It assumes the reference ceremony app behind `/ui/`: a replacement that does not refuse
 QAuth cookies hides a proxy that passes them on. And a variant the auth server answers `404` looks
 the same as one the proxy refused. The [tests](#the-tests) prove those rules for the reference
 configuration.

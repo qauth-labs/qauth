@@ -116,12 +116,18 @@ With the internal TLS files it serves mutual TLS only, TLS 1.3 and HTTP/1.1:
   `signer` role are refused: the signer serves the listener and never calls
   it. A peer whose certificate holds no mapped SAN, or SANs mapped to two
   roles, gets `403` on every path.
+- `INTERNAL_TLS_DENIED_CERTIFICATES` lists certificates to refuse before they
+  expire. A peer that presents one gets `403` on every path, whatever its SAN:
+  see [A leaked certificate](#a-leaked-certificate).
 - Each internal route admits only the peer roles its module names: a peer of
   another role gets `403` there.
 - The listener reads its three files again every five seconds and serves new
   ones with no restart, once a rotation has written both the certificate and
   its key. A mesh's or a SPIFFE agent's certificates are files like any other,
-  so either can issue them.
+  so either can issue them. When a file cannot be read three times in a row, the
+  log says so once and names the setting: the listener then serves the old
+  certificate until it expires
+  ([Observability](/operate/observability/#internal-certificates)).
 - The handshake checks a peer's certificate once per connection, so each
   request checks again: a request on a connection whose peer certificate has
   expired since, or that was made before the files were last reloaded (a CA
@@ -182,7 +188,8 @@ never calls it.
   role's grant is the same in each: the signer does not narrow a peer to some
   realms. A stolen certificate and its key can make that role's calls for
   every realm, `web`'s the cookie keys among them: keep each role's key as
-  you keep the signer's, and rotate a certificate that may have leaked.
+  you keep the signer's. A new certificate alone does not end one that may have
+  leaked: see [A leaked certificate](#a-leaked-certificate).
 - **One role per process.** A process calls as the one role its certificate
   maps to, so one that holds two roles without the signer, such as `web,api`,
   warns at boot: the signer refuses the calls of the other role, and those
@@ -283,6 +290,66 @@ process.
 
 With `ENABLE_SWAGGER` on, only a process holding `api` serves the Swagger UI
 and its spec under `/docs`.
+
+## A leaked certificate
+
+A new certificate does not end the old one. The CA issued both, so the old one
+keeps its role until it expires. To end it now, list it in
+`INTERNAL_TLS_DENIED_CERTIFICATES`.
+
+When the private key of an internal certificate may have leaked:
+
+1. **Note the old certificate's fingerprint** before anything overwrites the file
+   ([below](#the-fingerprint-of-a-certificate)). The list holds certificates, not
+   keys: note every one with that key that has not expired, if an earlier renewal
+   kept the key.
+2. **Replace the certificate.** Issue one with a new key and the same SAN, and
+   write both files on every process that uses the old one. Each process takes
+   the new files within seconds, with no restart. Its log says
+   `Reloaded the internal TLS files`, and
+   `Reloaded the signer client's internal TLS files` where it calls the signer.
+3. **Deny the old one.** Add its fingerprint to
+   `INTERNAL_TLS_DENIED_CERTIFICATES` on every process, and restart each one.
+   The setting is read at start, and the restart also closes the connections that
+   the old certificate still holds. For a role's certificate, restart the signer
+   first. For the signer's own, start with the processes that call it.
+4. **Remove the entry** once the certificate has expired.
+
+If somebody uses the certificate now, do step 3 before step 2. Until step 2 is done, the
+processes that still present it are refused too. With a role's certificate, what
+that role signs answers `503`. With the signer's own, that holds for every
+process that calls the signer, and each fails its `/ready`: a load balancer then
+sends it nothing, not even requests for the JWKS.
+
+### The fingerprint of a certificate
+
+This prints it:
+
+```bash
+openssl x509 -in old.crt -noout -fingerprint -sha256
+```
+
+Write it with or without colons, in upper or lower case, and separate several
+with commas. The `sha256:…` with which a log line names a peer works too. A value
+that is not a list of SHA-256 fingerprints stops the boot, and the error names the
+entry.
+
+```bash
+INTERNAL_TLS_DENIED_CERTIFICATES=3F:9A:…:C2,b07d…11
+```
+
+- **On the internal listener** a listed certificate has no role: every request
+  gets `403`. The log names its fingerprint, and
+  `qauth_internal_peer_refusals_total` counts it with the reason `denied`.
+- **On a process that calls the signer** no call goes to a signer that presents a
+  listed certificate. What needs a signature answers `503`, and `/ready` fails
+  its check `signer_certificate`.
+- **Only the peer's own certificate is compared**, and a copy of it with a
+  rewritten CA signature, which whoever holds it can make, is refused too. From a
+  CA that signs with DSA, not ECDSA, every certificate is refused while the list
+  is set. The fingerprint of a CA refuses nothing. When the CA's key may have leaked, make a new CA, issue every
+  certificate again, and replace `INTERNAL_TLS_CA_PATH` everywhere: that ends
+  every certificate of the old CA.
 
 ## Settings every node shares
 

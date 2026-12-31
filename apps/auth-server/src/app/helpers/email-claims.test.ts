@@ -18,9 +18,9 @@ import {
   vi,
 } from 'vitest';
 
-// Whether a wallet row's issuer is still trusted is `wallet-verification.test.ts`'s
+// Whether a wallet row's issuer is still trusted is `wallet-issuer-trust.test.ts`'s
 // subject; here it is a lever.
-vi.mock('./wallet-verification', () => ({
+vi.mock('./wallet-issuer-trust', () => ({
   isWalletAttributeIssuerStillTrusted: vi.fn(),
 }));
 
@@ -29,7 +29,7 @@ import {
   resolveEmailClaims,
   resolveEmailClaimsForScopes,
 } from './email-claims';
-import { isWalletAttributeIssuerStillTrusted } from './wallet-verification';
+import { isWalletAttributeIssuerStillTrusted } from './wallet-issuer-trust';
 
 const PROVENANCE = {
   issuer: 'https://issuer.example.com',

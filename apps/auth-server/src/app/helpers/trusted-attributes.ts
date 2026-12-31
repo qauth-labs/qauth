@@ -11,7 +11,7 @@ import {
 } from '@qauth-labs/shared-user-profile';
 import type { FastifyInstance } from 'fastify';
 
-import { isWalletAttributeIssuerStillTrusted } from './wallet-verification';
+import { isWalletAttributeIssuerStillTrusted } from './wallet-issuer-trust';
 
 /**
  * THE VERIFIED VALUE OF AN ACCOUNT'S ATTRIBUTE (ADR-002, #229): of the

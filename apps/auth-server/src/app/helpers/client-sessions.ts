@@ -351,8 +351,8 @@ export async function revokeClientRefreshFamily(
   request: FastifyRequest,
   target: ClientSessionsTarget,
   familyId: string
-): Promise<void> {
-  await inTransaction(fastify, target, async (tx) => {
+): Promise<string> {
+  return inTransaction(fastify, target, async (tx) => {
     const client = await targetClient(fastify, target, tx, true);
     const revoked =
       await fastify.repositories.refreshTokens.revokeFamilyOfClient(
@@ -374,6 +374,7 @@ export async function revokeClientRefreshFamily(
       },
       eventOptions(client, target.caller, tx)
     );
+    return client.clientId;
   });
 }
 
@@ -393,8 +394,8 @@ export async function endClientSession(
   request: FastifyRequest,
   target: ClientSessionsTarget,
   sessionId: string
-): Promise<void> {
-  await inTransaction(fastify, target, async (tx) => {
+): Promise<string> {
+  return inTransaction(fastify, target, async (tx) => {
     const client = await targetClient(fastify, target, tx, true);
     const ended = await fastify.repositories.sessions.endClientSession(
       client.realmId,
@@ -423,6 +424,7 @@ export async function endClientSession(
       },
       eventOptions(client, target.caller, tx)
     );
+    return client.clientId;
   });
 }
 
@@ -436,6 +438,12 @@ export function confirmsClient(
   typed: string
 ): boolean {
   return typed === client.clientId;
+}
+
+/** What a revocation of all of a client's access ended. */
+export interface ClientAccessRevocation extends ClientAccessRevocationRepresentation {
+  /** How many unredeemed codes it spent, which no answer tells. */
+  readonly spentCodes: number;
 }
 
 /**
@@ -456,7 +464,7 @@ export async function revokeAllClientAccess(
   request: FastifyRequest,
   target: ClientSessionsTarget,
   confirmation?: string
-): Promise<ClientAccessRevocationRepresentation> {
+): Promise<ClientAccessRevocation> {
   return inTransaction(fastify, target, async (tx) => {
     const client = await targetClient(fastify, target, tx, true);
     if (
@@ -469,10 +477,11 @@ export async function revokeAllClientAccess(
     }
     // Codes first, as clients.disable ends them: none redeemed meanwhile
     // opens a family the revocation misses.
-    await fastify.repositories.authorizationCodes.invalidateForClient(
-      client.id,
-      tx
-    );
+    const spentCodes =
+      await fastify.repositories.authorizationCodes.invalidateForClient(
+        client.id,
+        tx
+      );
     const reason = endReasonOf(target.caller);
     let endedSessions = 0;
     let after: string | null = null;
@@ -511,6 +520,6 @@ export async function revokeAllClientAccess(
       },
       eventOptions(client, target.caller, tx)
     );
-    return { revokedRefreshTokens, endedSessions };
+    return { revokedRefreshTokens, endedSessions, spentCodes };
   });
 }

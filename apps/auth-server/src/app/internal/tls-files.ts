@@ -59,6 +59,12 @@ export const INTERNAL_TLS_VERSION = 'TLSv1.3';
 /** How often the listener reads the files again, when nothing else is asked. */
 export const DEFAULT_TLS_RELOAD_INTERVAL_MS = 5_000;
 
+/**
+ * How many reads in a row fail before a watch reports it: a rotation may
+ * leave a file missing for a moment, never for three reads.
+ */
+export const UNREADABLE_READS_BEFORE_REPORT = 3;
+
 /** A TLS file that cannot be read, or files that do not make a usable identity. */
 export class InternalTlsFileError extends Error {
   constructor(message: string) {
@@ -190,6 +196,16 @@ export function checkInternalTlsMaterial(
       ];
 }
 
+/** Which variable names a file that cannot be read, and why it cannot. */
+function unreadableFile(
+  files: InternalTlsFiles,
+  name: keyof InternalTlsFiles,
+  error: unknown
+): string {
+  const code = (error as NodeJS.ErrnoException).code ?? 'unreadable';
+  return `${VARIABLES[name]} names ${files[name]}, which cannot be read (${code})`;
+}
+
 /** Options for {@link readInternalTlsFiles}. */
 export interface InternalTlsReadOptions {
   /** Called with each thing that is usable but likely a mistake, for the log. */
@@ -213,10 +229,7 @@ export function readInternalTlsFiles(
     try {
       return readFileSync(files[name]);
     } catch (error) {
-      const code = (error as NodeJS.ErrnoException).code ?? 'unreadable';
-      throw new InternalTlsFileError(
-        `${VARIABLES[name]} names ${files[name]}, which cannot be read (${code})`
-      );
+      throw new InternalTlsFileError(unreadableFile(files, name, error));
     }
   };
   const material = {
@@ -261,11 +274,50 @@ export interface InternalTlsWatchOptions {
   readonly onError?: (error: InternalTlsFileError) => void;
   /** Called with what the check warns of in new files it hands over ({@link checkInternalTlsMaterial}). */
   readonly onWarning?: (message: string) => void;
+  /**
+   * Called once {@link UNREADABLE_READS_BEFORE_REPORT} reads in a row could
+   * not read a file, with an error that names the variable of each such file:
+   * the material in use stays, and expires. Not called again until the files
+   * could be read ({@link onReadable}).
+   */
+  readonly onUnreadable?: (error: InternalTlsFileError) => void;
+  /** Called at the first read of all three files after {@link onUnreadable}. */
+  readonly onReadable?: () => void;
 }
 
 /** A running watch; {@link stop} ends it. */
 export interface InternalTlsWatcher {
   stop(): void;
+}
+
+/**
+ * Read the three files without checking them.
+ *
+ * @throws InternalTlsFileError naming the variable of each file that cannot be read
+ */
+async function readMaterial(
+  files: InternalTlsFiles
+): Promise<InternalTlsMaterial> {
+  const problems: string[] = [];
+  const read = async (
+    name: keyof InternalTlsFiles
+  ): Promise<Buffer | undefined> => {
+    try {
+      return await readFile(files[name]);
+    } catch (error) {
+      problems.push(unreadableFile(files, name, error));
+      return undefined;
+    }
+  };
+  const [cert, key, ca] = await Promise.all([
+    read('certPath'),
+    read('keyPath'),
+    read('caPath'),
+  ]);
+  if (cert === undefined || key === undefined || ca === undefined) {
+    throw new InternalTlsFileError(problems.sort().join('; '));
+  }
+  return { cert, key, ca };
 }
 
 function sameMaterial(a: InternalTlsMaterial, b: InternalTlsMaterial): boolean {
@@ -276,7 +328,8 @@ function sameMaterial(a: InternalTlsMaterial, b: InternalTlsMaterial): boolean {
  * Read the files every `intervalMs` and hand each new, usable set of contents
  * to `onChange`. A rotation that writes the certificate and the key one after
  * the other leaves the material in use until both match, and a file that
- * cannot be read for a moment changes nothing. Contents are compared, not
+ * cannot be read for a moment changes nothing; one that stays unreadable is
+ * reported once, and its return once. Contents are compared, not
  * modification times, so a file swapped through a symbolic link (as a
  * Kubernetes secret volume does) or rewritten within one second is seen.
  *
@@ -290,23 +343,28 @@ export function watchInternalTlsFiles(
 ): InternalTlsWatcher {
   let current = initial;
   let refused: InternalTlsMaterial | undefined;
+  /** The reads that failed since the last one that did not. */
+  let failedReads = 0;
   let reading = false;
   let stopped = false;
 
   const check = async (): Promise<void> => {
     let next: InternalTlsMaterial;
     try {
-      const [cert, key, ca] = await Promise.all([
-        readFile(files.certPath),
-        readFile(files.keyPath),
-        readFile(files.caPath),
-      ]);
-      next = { cert, key, ca };
-    } catch {
+      next = await readMaterial(files);
+    } catch (error) {
       // Mid-rotation, a file may be missing for a moment: read again later.
+      failedReads += 1;
+      if (!stopped && failedReads === UNREADABLE_READS_BEFORE_REPORT) {
+        options.onUnreadable?.(error as InternalTlsFileError);
+      }
       return;
     }
-    if (stopped || sameMaterial(next, current)) return;
+    if (stopped) return;
+    const wasReported = failedReads >= UNREADABLE_READS_BEFORE_REPORT;
+    failedReads = 0;
+    if (wasReported) options.onReadable?.();
+    if (sameMaterial(next, current)) return;
     if (refused !== undefined && sameMaterial(next, refused)) return;
     let warnings: readonly string[];
     try {

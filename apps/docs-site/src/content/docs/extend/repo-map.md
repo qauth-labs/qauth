@@ -152,8 +152,9 @@ ADR-019 Decision 8), which checks every destination. A block in `.oxlintrc.json`
 `qauth/no-direct-network` from `tools/oxlint/qauth-plugin.mjs`) refuses the global `fetch` and
 `request`/`get` of `node:http` and `node:https` in the auth server, the migration runner and the
 core, shared, infra, server and fastify libraries. Its exceptions are `libs/server/egress` itself,
-tests and their fixtures, and the wallet status-list fetcher, which has not moved yet; the KMS
-adapters under `libs/keys/` are outside it.
+and tests and their fixtures; the KMS adapters under `libs/keys/` are outside it. A server library
+that needs a document from outside takes the fetch as a parameter: `libs/server/federation` reads a
+status list that way, and the auth server hands it one over `fastify.egress`.
 
 ### Why `scope:core` and `scope:shared` are strict leaves
 

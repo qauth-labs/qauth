@@ -101,7 +101,9 @@ export type PeerRefusal =
   /** No SAN of the certificate is in INTERNAL_PEER_ROLES. */
   | 'unknown'
   /** Its SANs map to two roles or more: a peer calls as one role. */
-  | 'ambiguous';
+  | 'ambiguous'
+  /** INTERNAL_TLS_DENIED_CERTIFICATES lists the certificate, whatever its SANs. */
+  | 'denied';
 
 /** The role a peer calls the internal listener as, or why it has none. */
 export type PeerRoleResolution =

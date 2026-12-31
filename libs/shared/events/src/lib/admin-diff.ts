@@ -33,10 +33,12 @@ import {
  * value, when the caller marks it, or when its name holds a secret
  * ({@link namesASecret}), marked or not. A secret field is masked whole and
  * never diffed inside, and a change of its value is still listed, so a
- * rotated secret shows as changed without showing either value. A boolean is
- * never masked: a flag holds no secret. In a name and value pair, such as a
- * custom header `{ name: 'X-Api-Key', value: '…' }`, the `value` is secret
- * when the name holds a secret.
+ * rotated secret shows as changed without showing either value. A boolean
+ * under a name that holds a secret is shown: a flag holds no secret. One the
+ * caller marks is masked as any marked value is: an audit row hides it too. In
+ * a name and value pair, such as a custom header
+ * `{ name: 'X-Api-Key', value: '…' }`, the `value` is secret when the name
+ * holds a secret.
  *
  * A value shaped like a secret is masked wherever it sits
  * ({@link isSecretShaped}): a token, a signed or encrypted object, a key, a
@@ -44,7 +46,7 @@ import {
  * `Authorization` header value, or a private JWK (an AKP key's `priv` or
  * `seed` included). A member name shaped like a token, a key or a URL that
  * carries a credential cannot be masked without changing the resource's
- * shape, so it is refused.
+ * shape, so it is refused, or left out and counted ({@link shortenedAdminDiff}).
  */
 
 /**
@@ -121,16 +123,20 @@ export const adminDiffSchema = z
     'What the operation changed in the target, field by field. Only changed fields are listed. A nested object is diffed member by member; any other value, an array included, is shown whole. Every secret value is `***`.'
   );
 
+/** A field the caller marks secret: its names joined by `.`, or their list. */
+export type SecretFieldPath = string | readonly string[];
+
 /** Options of {@link buildAdminDiff}. */
 export interface AdminDiffOptions {
   /**
    * Fields the caller marks secret, by their path inside the resource:
    * member names or array indexes joined by `.`, where `*` matches any member
    * or element. For example `clientSecretHash`, `smtp.password` or
-   * `webhooks.*.signingSecret`. A field whose name looks like a secret is
-   * masked without a mark.
+   * `webhooks.*.signingSecret`. A path given as the list of its names may hold
+   * a name with a `.` in it. A field whose name looks like a secret is masked
+   * without a mark.
    */
-  readonly secretFields?: readonly string[];
+  readonly secretFields?: readonly SecretFieldPath[];
 }
 
 /** A lone UTF-16 surrogate: not well-formed Unicode, and refused by `jsonb`. */
@@ -217,19 +223,19 @@ function pointerSegments(path: string): string[] {
   return path.split('/').slice(1).map(unescapeSegment);
 }
 
-function parseMarks(fields: readonly string[]): string[][] {
+function parseMarks(fields: readonly SecretFieldPath[]): (readonly string[])[] {
   return fields.map((field) => {
-    const segments = field.split('.');
-    if (segments.some((segment) => segment === '')) {
+    const segments = typeof field === 'string' ? field.split('.') : field;
+    if (segments.length === 0 || segments.some((segment) => segment === '')) {
       throw new TypeError(
-        `buildAdminDiff: secret field "${field}" has an empty segment`
+        `buildAdminDiff: secret field "${segments.join('.')}" has an empty segment`
       );
     }
     return segments;
   });
 }
 
-const marked = (marks: readonly string[][], at: readonly string[]) =>
+const marked = (marks: readonly (readonly string[])[], at: readonly string[]) =>
   marks.some(
     (mark) =>
       mark.length === at.length &&
@@ -412,7 +418,7 @@ const ONE_TIME_LINK_STEMS: readonly string[] = [
 
 /**
  * Last words that say a field describes a secret rather than holds it: its
- * id, type, method, lifetime, policy, use, work factor or address.
+ * id, type, method, lifetime, policy, use, work factor, address or source.
  * `accessTokenTtl`, `tokenEndpointAuthMethod`, `passwordMinScore`,
  * `jwksUri`, `signingKeyId`, `keyUse`, `saltRounds` and `authServer` are
  * shown; `clientSecretHash` and `signingKey` are not.
@@ -458,6 +464,7 @@ export const DESCRIBING_WORDS: ReadonlySet<string> = new Set([
   'mode',
   'format',
   'version',
+  'source',
   // What a key is for (a JWK's `use` and `key_ops`, X.509 key usage).
   'use',
   'usage',
@@ -793,10 +800,13 @@ function isSecretShapedName(name: string): boolean {
   return scanValues(name).length > 0 || hasCredentialUrl(name);
 }
 
+/** A change no diff lists: a member name shaped like a secret, or a path too long. */
+class UnlistableChangeError extends TypeError {}
+
 /** Refuse a member name shaped like a secret, which no mask can hide. */
 function checkMemberName(key: string, at: readonly string[]): void {
   if (isSecretShapedName(key)) {
-    throw new TypeError(
+    throw new UnlistableChangeError(
       `buildAdminDiff: a member name under ${pointer(at) || '/'} is shaped like a secret`
     );
   }
@@ -813,13 +823,15 @@ const masked = (value: JsonValue): JsonValue =>
 function maskWithin(
   value: JsonValue,
   at: readonly string[],
-  marks: readonly string[][]
+  marks: readonly (readonly string[])[]
 ): JsonValue {
   if (isSecretShaped(value)) return ADMIN_DIFF_SECRET_MARKER;
   if (Array.isArray(value)) {
     return value.map((item, index) => {
       const path = [...at, String(index)];
-      return marked(marks, path) ? masked(item) : maskWithin(item, path, marks);
+      return marked(marks, path)
+        ? ADMIN_DIFF_SECRET_MARKER
+        : maskWithin(item, path, marks);
     });
   }
   if (value === null || typeof value !== 'object') return value;
@@ -831,11 +843,10 @@ function maskWithin(
       checkMemberName(key, at);
       const path = [...at, key];
       const member = value[key] as JsonValue;
+      if (marked(marks, path)) return [key, ADMIN_DIFF_SECRET_MARKER];
       return [
         key,
-        marked(marks, path) ||
-        hiddenByName(key, member) ||
-        (pair && key === 'value')
+        hiddenByName(key, member) || (pair && key === 'value')
           ? masked(member)
           : maskWithin(member, path, marks),
       ];
@@ -843,13 +854,40 @@ function maskWithin(
   );
 }
 
+/** What {@link diffObjects} walks two objects with. */
+interface DiffWalk {
+  readonly marks: readonly (readonly string[])[];
+  /** The changes found so far, in the order of their paths. */
+  readonly changes: AdminDiffChange[];
+  /** Takes each change no diff lists. */
+  readonly unlistable: (error: UnlistableChangeError) => void;
+}
+
+/** A change at `path`, each side it has masked. */
+function changeAt(
+  path: readonly string[],
+  old: JsonValue | undefined,
+  now: JsonValue | undefined,
+  side: (value: JsonValue) => JsonValue
+): AdminDiffChange {
+  const change: AdminDiffChange = { path: pointer(path) };
+  if (change.path.length > ADMIN_DIFF_MAX_PATH) {
+    throw new UnlistableChangeError(
+      `buildAdminDiff: a changed field's path is longer than ${ADMIN_DIFF_MAX_PATH}`
+    );
+  }
+  if (old !== undefined) change.before = side(old);
+  if (now !== undefined) change.after = side(now);
+  return change;
+}
+
 function diffObjects(
   before: JsonObject,
   after: JsonObject,
   at: readonly string[],
-  marks: readonly string[][],
-  changes: AdminDiffChange[]
+  walk: DiffWalk
 ): void {
+  const { marks, changes, unlistable } = walk;
   // Sorted, so one change gives one diff whatever order the members came in.
   const keys = [
     ...new Set([...presentKeys(before), ...presentKeys(after)]),
@@ -857,30 +895,70 @@ function diffObjects(
   // A pair's value is secret when either side names a secret.
   const pair = isSecretPair(before) || isSecretPair(after);
   for (const key of keys) {
-    checkMemberName(key, at);
     const path = [...at, key];
     const old = Object.hasOwn(before, key) ? before[key] : undefined;
     const now = Object.hasOwn(after, key) ? after[key] : undefined;
-    const byMark = marked(marks, path) || (pair && key === 'value');
-    const secret = byMark || namesASecret(key);
-    const side = (value: JsonValue) =>
-      byMark || hiddenByName(key, value)
-        ? masked(value)
-        : maskWithin(value, path, marks);
+    const both = old !== undefined && now !== undefined;
+    if (both && jsonEqual(old, now)) continue;
 
-    if (old !== undefined && now !== undefined) {
-      if (!secret && isPlainObject(old) && isPlainObject(now)) {
-        diffObjects(old, now, path, marks, changes);
+    const byMark = marked(marks, path);
+    const byPair = pair && key === 'value';
+    try {
+      checkMemberName(key, at);
+      if (
+        both &&
+        !byMark &&
+        !byPair &&
+        !namesASecret(key) &&
+        isPlainObject(old) &&
+        isPlainObject(now) &&
+        // A private key is masked whole, never diffed inside.
+        !isSecretShaped(old) &&
+        !isSecretShaped(now)
+      ) {
+        diffObjects(old, now, path, walk);
         continue;
       }
-      if (jsonEqual(old, now)) continue;
+      changes.push(
+        changeAt(path, old, now, (value) => {
+          if (byMark) return ADMIN_DIFF_SECRET_MARKER;
+          return byPair || hiddenByName(key, value)
+            ? masked(value)
+            : maskWithin(value, path, marks);
+        })
+      );
+    } catch (error) {
+      if (!(error instanceof UnlistableChangeError)) throw error;
+      unlistable(error);
     }
-
-    const change: AdminDiffChange = { path: pointer(path) };
-    if (old !== undefined) change.before = side(old);
-    if (now !== undefined) change.after = side(now);
-    changes.push(change);
   }
+}
+
+/** Every change between two sides, each one no diff lists given to `unlistable`. */
+function changesBetween(
+  before: JsonObject | null,
+  after: JsonObject | null,
+  options: AdminDiffOptions,
+  unlistable: DiffWalk['unlistable']
+): AdminDiffChange[] {
+  for (const [side, value] of [
+    ['before', before],
+    ['after', after],
+  ] as const) {
+    if (value !== null && !isPlainObject(value)) {
+      throw new TypeError(
+        `buildAdminDiff: ${side} must be a plain object or null`
+      );
+    }
+    if (value !== null) assertJson(value, side);
+  }
+  const changes: AdminDiffChange[] = [];
+  diffObjects(before ?? {}, after ?? {}, [], {
+    marks: parseMarks(options.secretFields ?? []),
+    changes,
+    unlistable,
+  });
+  return changes;
 }
 
 /**
@@ -902,39 +980,51 @@ export function buildAdminDiff(
   after: JsonObject | null,
   options: AdminDiffOptions = {}
 ): AdminDiffChange[] {
-  for (const [side, value] of [
-    ['before', before],
-    ['after', after],
-  ] as const) {
-    if (value !== null && !isPlainObject(value)) {
-      throw new TypeError(
-        `buildAdminDiff: ${side} must be a plain object or null`
-      );
-    }
-    if (value !== null) assertJson(value, side);
-  }
-  const changes: AdminDiffChange[] = [];
-  diffObjects(
-    before ?? {},
-    after ?? {},
-    [],
-    parseMarks(options.secretFields ?? []),
-    changes
-  );
+  const changes = changesBetween(before, after, options, (error) => {
+    throw error;
+  });
   if (changes.length > ADMIN_DIFF_MAX_CHANGES) {
     throw new TypeError(
       `buildAdminDiff: ${changes.length} changes, more than one diff lists (${ADMIN_DIFF_MAX_CHANGES})`
     );
   }
-  const longPath = changes.find(
-    (change) => change.path.length > ADMIN_DIFF_MAX_PATH
-  );
-  if (longPath) {
-    throw new TypeError(
-      `buildAdminDiff: a changed field's path is longer than ${ADMIN_DIFF_MAX_PATH}`
-    );
-  }
   return changes;
+}
+
+/** A diff that never fails for what it cannot list. */
+export interface ShortenedAdminDiff {
+  /** The changes, ordered by path, at most {@link ADMIN_DIFF_MAX_CHANGES}. */
+  readonly changes: AdminDiffChange[];
+  /** How many more changed fields there are; 0 when `changes` lists every one. */
+  readonly omitted: number;
+}
+
+/**
+ * The masked diff of {@link buildAdminDiff}, shortened where that one throws:
+ * it lists the first {@link ADMIN_DIFF_MAX_CHANGES} changes by path and counts
+ * the rest, and counts, never lists, a change under a member name shaped like
+ * a secret or with a path longer than {@link ADMIN_DIFF_MAX_PATH}. So the size
+ * and the names of what an operation changed never fail the operation.
+ *
+ * @param before - As {@link buildAdminDiff} takes it.
+ * @param after - As {@link buildAdminDiff} takes it.
+ * @throws TypeError for a side or a mark that {@link buildAdminDiff} refuses:
+ *   one that is not plain JSON, or a mark with an empty segment.
+ */
+export function shortenedAdminDiff(
+  before: JsonObject | null,
+  after: JsonObject | null,
+  options: AdminDiffOptions = {}
+): ShortenedAdminDiff {
+  let unlistable = 0;
+  const changes = changesBetween(before, after, options, () => {
+    unlistable += 1;
+  });
+  const listed = changes.slice(0, ADMIN_DIFF_MAX_CHANGES);
+  return {
+    changes: listed,
+    omitted: unlistable + changes.length - listed.length,
+  };
 }
 
 function unmasked(path: string, name: string): PayloadFinding {

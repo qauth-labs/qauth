@@ -103,6 +103,7 @@ async function fixtureAdminApi() {
   const create = operations.defineOperation({
     id: 'fixtureAccounts.create',
     class: 'write',
+    changes: 'fixture_account',
     effects: [],
     permissions: ['realms.policies.write'],
     description: 'Create an account in the realm (fixture).',
@@ -224,7 +225,7 @@ async function fixtureAdminApi() {
             testPrimaryCredential(),
             tx
           );
-          recordAdminChange(request, {
+          recordAdminChange(request, account.id, {
             change: {
               before: null,
               after: { id: account.id, recoveryCode: 'never-stored' },

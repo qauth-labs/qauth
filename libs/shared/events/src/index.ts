@@ -1,5 +1,4 @@
 export * from './lib/admin-diff';
-export * from './lib/admin-event-coverage';
 export * from './lib/always-on';
 export * from './lib/artifacts';
 export * from './lib/definition';

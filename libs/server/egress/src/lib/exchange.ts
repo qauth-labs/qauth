@@ -99,6 +99,8 @@ export type ExchangeOutcome =
       readonly reason: ExchangeFailureReason;
       /** Names the host, never the path, the query string or a header. */
       readonly message: string;
+      /** Set by the pool alone: the exchange never got a fetch process. */
+      readonly unsent?: true;
     };
 
 /**

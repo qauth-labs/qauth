@@ -131,6 +131,9 @@ more:
 - to 0.4.2, a KEK for an `auth-server` container that sets neither `NODE_ENV` nor
   a KEK, which does not start any more
   ([The auth-server image runs in production mode](#the-auth-server-image-runs-in-production-mode));
+- to 0.4.2 too, a look at the client addresses in the log of the reference proxy,
+  where you run it: clients that share an address now share a limit
+  ([The reference proxy limits the requests of one client](#the-reference-proxy-limits-the-requests-of-one-client));
 - to 0.3.1, two grants of the `admin` role, where you apply the roles' grants by
   hand
   ([The admin role reads consents and refresh-family links](#the-admin-role-reads-consents-and-refresh-family-links));
@@ -143,6 +146,9 @@ more:
 - to 0.4.1, an SSF receiver that creates or replaces its stream without `delivery`, and,
   where you apply the roles' grants by hand, new grants of the `api` and `delivery` roles
   ([A stream without delivery is a poll stream](#a-stream-without-delivery-is-a-poll-stream));
+- to 0.4.2, a look at your webhook receivers and scripts that read admin events:
+  they get more of them
+  ([Every change through the admin API writes an admin event](#every-change-through-the-admin-api-writes-an-admin-event));
 - to 0.4.2, a look at your realm files, where a job runs
   `qauth realm diff --exit-code`
   ([The realm drift check counts what only the realm has](#the-realm-drift-check-counts-what-only-the-realm-has));
@@ -4880,6 +4886,15 @@ proxy that adds these headers to error answers itself now sends them twice,
 unless it replaces them, as nginx does with `proxy_hide_header` beside its
 `add_header`.
 
+### The server takes a request id of at most 128 characters
+
+From 0.4.2, a proxy or a client that sends a longer request id in
+`REQUEST_ID_HEADER`, or one with a space, `"`, `<`, `>` or a character outside
+printable ASCII, gets the server's own id back
+([#1863](https://github.com/qauth-labs/qauth/issues/1863)). To follow a request
+through both logs, send an id that
+[the server takes](/operate/observability/#request-id-tracking), such as a UUID.
+
 ### Sign-in requests, first-party apps and wallets
 
 - A person who links an upstream account sees which account at the provider it is,
@@ -5147,6 +5162,32 @@ does not decode signs the person out instead of answering `500`
 ([#1847](https://github.com/qauth-labs/qauth/issues/1847)). You have nothing to
 do.
 
+### Every change through the admin API writes an admin event
+
+Until now most operations of the admin API wrote their change to the audit log and no
+[admin event](/reference/events/#admin-events): a webhook, an event stream or a script that reads
+`events.list` saw changes of token mappers, identity providers and the realm lifecycle, and few
+others. Each change now writes one
+([#1841](https://github.com/qauth-labs/qauth/issues/1841)). There is no migration, and no setting
+turns it off.
+
+- **Expect more events of the category `admin`.** A webhook subscription with that category, or
+  with the type `admin.change_applied`, gets one for each change of a scope, role, group, client,
+  resource server, webhook, plugin, admin role, admin, service account, account, logo or realm
+  policy, and one for each realm-file import. **Before the upgrade,** check that your receiver
+  takes them: tell them apart by `data.operation` and `data.target.type`, and pass over those you
+  do not know.
+- **The events you get today stay.** An operation that already wrote an admin event for its change,
+  such as `user.disabled`, writes no second one. When its event told only a part of the change,
+  `admin.change_applied` now stands beside it: a removed passkey, say, whose removal also ended a
+  session. A patch of a token mapper or of an identity provider's mapper that changes nothing no
+  longer writes an event with an empty diff, nor does an order of the providers that is the same.
+- **`data.omittedChanges` is new.** A change of more than 1,024 fields writes the first 1,024 and
+  this count of the rest. A reader that needs the whole change reads the admin audit log.
+- **Personal data.** An event shows an account's name and address masked, as the audit log does.
+  It is kept as long as the realm's other admin events (`retention.adminEventDays`, 365 days unless
+  set), so the event store grows with your admin activity.
+
 ### A linked wallet follows its account's address
 
 From 0.4.2, a change of the address an account signs in with, by the person or
@@ -5185,6 +5226,68 @@ WHERE w.provider_type = 'wallet'
 The person removes such a wallet in the account console, or an admin does through
 the [admin API](/operate/accounts/#manage-accounts-through-the-admin-api). The
 person then links it again, unless the account has another at its address.
+
+### Status lists go through the egress client
+
+This is for you when `WALLET_FEDERATION_ENABLED` is on and
+`OID4VP_STATUS_LIST_URI_ALLOWLIST` is set. Otherwise you have nothing to do.
+
+From 0.4.2, the server fetches the status list of a wallet credential through the
+egress client, and holds the list's signing certificate to one more rule
+([#1860](https://github.com/qauth-labs/qauth/issues/1860)). **Both can refuse a
+credential that was accepted before**, and with it the sign-in or the link. The
+claims that such a credential left on an account lose their `verified` mark when
+the person next signs in with another credential, and get it back only when the
+person presents the first one again. Before the upgrade, check each prefix of `OID4VP_STATUS_LIST_URI_ALLOWLIST`:
+
+- **Does its host resolve to a private address?** Then the list is not fetched any
+  more. To keep it, name the host in the file `EGRESS_ALLOWLIST_PATH` points to,
+  for every realm whose users present such a credential, and restart the server:
+
+  ```json
+  { "entries": [{ "host": "status.corp.example", "realms": ["master"] }] }
+  ```
+
+  [The egress allowlist](/operate/docker/#outbound-calls-and-the-egress-allowlist)
+  has the format. The egress client asks DNS alone: a name that only `/etc/hosts`
+  or Compose's `extra_hosts` knows is not found.
+
+- **Is the list signed with a TLS certificate?** A certificate whose extended key
+  usage names only TLS server authentication, TLS client authentication or both is
+  refused. Look at the first certificate of the `x5c` header of the list's token:
+
+  ```bash
+  curl -s --compressed -H 'Accept: application/statuslist+jwt' \
+    https://status.corp.example/lists/1 | node -e '
+      const token = require("node:fs").readFileSync(0, "utf8");
+      const { x5c } = JSON.parse(Buffer.from(token.split(".")[0], "base64url"));
+      const { X509Certificate } = require("node:crypto");
+      console.log(new X509Certificate(Buffer.from(x5c[0], "base64")).keyUsage);'
+  ```
+
+  `undefined`, or a list with anything but `1.3.6.1.5.5.7.3.1` and
+  `1.3.6.1.5.5.7.3.2`, is accepted as before. For one with these alone, ask the
+  status issuer for a certificate made to sign status lists. An anchor should issue
+  no TLS certificates at all
+  ([Wallet federation](/operate/docker/#wallet-federation-oid4vp-t4)).
+
+After the upgrade, look in the log for `credential status check refused a
+credential`. The `reason` `endpoint-unavailable` comes with a line of the egress
+client with the `purpose` `status_list`, whose own `reason` says why: `address` is
+the first case, and `network` a name that DNS does not know. After five of them in
+a row the `reason` is `circuit-open` for 30 seconds. `token-unverifiable` can be
+the second case.
+
+Two things differ for a status host that many people's credentials name:
+
+- A list that several realms use is fetched once for each of them, not once for
+  the server, since the egress allowlist can differ between them.
+- The egress client makes two calls at a time to the hosts of one domain and lets
+  eight more wait, for each process. When more lists than that are fetched at the
+  same moment, the credentials of the rest are refused, and so are those whose
+  turn does not come within three seconds. The egress client then logs `busy` or
+  `timeout`, and the person can try again. A list is kept for up to five minutes,
+  so this takes many different lists on one slow host.
 
 ### The auth-server image runs in production mode
 
@@ -5329,6 +5432,38 @@ the move: rotate the purpose once more when it signs.
 In steps 1, 3 and 4 too, a `next` key that waited at the move is a leaked key.
 Where there was one, rotate the purpose once more when it signs, and count from
 the key that was made after the move.
+
+### The reference proxy limits the requests of one client
+
+From 0.4.2, `deploy/reference/proxy/nginx.conf` answers `429` to a client that has
+256 requests open already
+([#1861](https://github.com/qauth-labs/qauth/issues/1861)). A client is an IPv4
+address or the `/64` of an IPv6 address. **People behind one address share the
+limit, so a request that is served today can be refused.** nginx also ends a
+request whose header takes more than 20 seconds, or whose client pauses for 20
+seconds in a body or while it reads an answer. It waited 60 seconds before.
+
+It matters where you run that file: the `proxy` service of `docker-compose.yml`,
+the distributed reference deployment, or a proxy that you built from it. A proxy
+of your own does not change, but should have
+[such a limit](/operate/reverse-proxy/#the-rules) (rule 15). **Before the upgrade:**
+
+- **Look at the first field of the proxy's access log.** One address for people in
+  different places means that all of them would share the 256 requests. Restore
+  the client's address, or lift the limit
+  ([When the address is not the client's](/operate/reverse-proxy/#when-the-address-is-not-the-clients)).
+- **Think of who shares an address.** Raise the limit for a large office, or for a
+  server that has many requests open at once, such as a host with many SSF
+  receivers ([The limits of one client](/operate/reverse-proxy/#the-limits-of-one-client)).
+- **Give the container more memory** if you start it with a Compose file of your
+  own: a worker process may now have 4096 connections open instead of 1024. Allow
+  300 MB for each CPU core. The repository's file lets the proxy use 1 GB instead
+  of 128 MB, enough for three cores.
+
+Your `site/` directory works as it is. After the upgrade, look for `429` in the
+access log with `"-" "-"` where the upstream's address and status stand: the limit
+refused these. `http://localhost:3000`, the local stack, runs the same file, and
+sees every browser of the machine as one client. There is no migration.
 
 ### A resource that changes its algorithm ends its ML-DSA access tokens
 

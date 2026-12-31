@@ -3,16 +3,14 @@ import {
   type AdminSchemas,
   isSecurityOperation,
 } from '@qauth-labs/admin';
-import { redirect } from '@tanstack/react-router';
 
-import { SIGNED_OUT_PATH } from './console-auth';
 import {
   isRealmRefused,
-  isSignedOut,
   loadConsoleView,
   logged,
   type RealmSummary,
   requireSignedIn,
+  throwIfSignedOut,
 } from './console-data';
 import { currentRequest } from './request-context';
 
@@ -161,9 +159,11 @@ export const SERVICE_ACCOUNTS_OPERATIONS = [
   'realms.policies.update',
 ] as const;
 
-/** A failed read, as a screen says it: the refusal, or the failure with its trace id. */
+/**
+ * A failed read, as a screen says it; an ended session is thrown on ({@link throwIfSignedOut}).
+ */
 export function failureOf(error: unknown, what: string): ListFailure {
-  if (isSignedOut(error)) throw redirect({ to: SIGNED_OUT_PATH });
+  throwIfSignedOut(error);
   logged(error, what);
   if (isRealmRefused(error)) return { kind: 'refused' };
   return {

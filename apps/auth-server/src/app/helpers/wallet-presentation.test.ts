@@ -48,11 +48,14 @@ vi.mock('@qauth-labs/fastify-plugin-federation', async (importOriginal) => {
   };
 });
 
-vi.mock('./wallet-verification', () => ({
-  resolveWalletVerificationSetup: vi.fn(),
+vi.mock('./wallet-issuer-trust', () => ({
   resolveRealmTrustRegistry: vi
     .fn()
     .mockResolvedValue({ isTrusted: () => true }),
+}));
+
+vi.mock('./wallet-verification', () => ({
+  resolveWalletVerificationSetup: vi.fn(),
   // The status audit correlation (#378) is real behaviour under test elsewhere;
   // here it must simply be transparent, so the runner invokes its callback and
   // reports no ambient scope.
