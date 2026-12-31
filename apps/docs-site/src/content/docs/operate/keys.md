@@ -860,6 +860,13 @@ Decision 9).
    run it again and it moves the rest. Two hosts running it at once never
    write over each other.
 
+   It refuses the published development KEK as the new KEK, in every
+   environment ([#1852](https://github.com/qauth-labs/qauth/issues/1852)).
+   Outside production, that is the KEK of a host where `KEK` and `KEK_PATH` are
+   not set. The command then exits `1` and says so, and no key has moved and
+   nothing is recorded: set the new KEK on the host, and run it again.
+   `--status` works there as everywhere.
+
 4. **Remove the old KEK.** The command prints the stored keys per `kek_ref`
    again, with whether the host opens each one. When every stored key is on
    the new reference and opens, it says that it is safe to remove

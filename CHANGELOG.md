@@ -147,6 +147,31 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   browser a `500` on every page that read it, until the person deleted the
   cookie. It is now treated like one with a wrong signature: the person is signed
   out, and the session cookie is cleared.
+- **A token of another issuer is held to post-quantum algorithms QAuth does not
+  know, too** ([#1852], ADR-022 §4). An issuer can name, in `pqc_algs` on its
+  classical key, the algorithms that sign beside it. For an ID-JAG assertion and
+  for an upstream provider's ID token, QAuth left the names it did not know out.
+  A list of only such names, `["SLH-DSA-SHA2-256f"]` for example, then required
+  nothing, and the token passed on its classical signature. Now a list that names
+  any algorithm requires the ML-DSA signature, and an SLH-DSA name the hash-based
+  one too, as in `@qauth-labs/resource-guard`. Where the token is refused because
+  the issuer names an algorithm that QAuth cannot check, the log says so.
+  **Upgrading:** a token of such an issuer that carries no ML-DSA signature is
+  refused now. See the
+  [upgrade guide](https://docs.qauth.dev/operate/upgrades/#another-issuers-unknown-post-quantum-algorithms-count).
+- **`auth-server:keys:rewrap` never moves keys to the published development KEK**
+  ([#1852], ADR-019 Decision 9). Outside production, a host without `KEK` wraps
+  under the development KEK that this repository publishes. With the variable
+  forgotten, the command moved every stored key to it, which left the keys as good
+  as unprotected. It now refuses that KEK as the new one in every environment,
+  before it records the run or moves a key, and exits `1`. A move away from the
+  development KEK works as before, and so does `--status`.
+- **`auth-server:service-accounts` and `db:seed-oauth-clients` print no SQL when the
+  database refuses a query** ([#1852]). They printed the failed query with its
+  values, and the seed its stack too. They now say what the database answered, as
+  `auth-server:keys:create`, `keys:rewrap` and `keys:retire` do, and one function
+  writes that text for all of them. A value that PostgreSQL quotes in its own
+  message is taken out too.
 - **An SSF event names the admin who acted on a person's account** ([#1842],
   ADR-019 Decision 8). When an admin revokes a consent, removes a passkey or an
   authenticator app, or signs a person out with an act-chain token, the event a
@@ -10866,6 +10891,7 @@ It adds migrations 0068 and 0069.
 [#1811]: https://github.com/qauth-labs/qauth/issues/1811
 [#1837]: https://github.com/qauth-labs/qauth/issues/1837
 [#1843]: https://github.com/qauth-labs/qauth/issues/1843
+[#1852]: https://github.com/qauth-labs/qauth/issues/1852
 [#700]: https://github.com/qauth-labs/qauth/issues/700
 [#701]: https://github.com/qauth-labs/qauth/issues/701
 [#702]: https://github.com/qauth-labs/qauth/issues/702
