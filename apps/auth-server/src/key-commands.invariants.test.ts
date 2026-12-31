@@ -44,7 +44,7 @@ const BOOT =
 
 describe('the commands that make a signing key pick the ML-DSA-65 backend (#1197)', () => {
   it.each([
-    ['src/keys-create.ts', 'createRealmKey('],
+    ['src/keys-create.ts', 'createRecordedRealmKey('],
     ['src/keys-retire.ts', 'runKeysRetire('],
   ])('%s runs the step as a key maker, before %s', (file, generates) => {
     const code = codeOf(file);
