@@ -147,6 +147,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   browser a `500` on every page that read it, until the person deleted the
   cookie. It is now treated like one with a wrong signature: the person is signed
   out, and the session cookie is cleared.
+- **Every answer of the auth server carries the security headers** ([#1854],
+  ADR-020 §3). The `404` of an unknown path, the `400` and `414` of a path the
+  router refuses, the `421` of a host that names no realm, the answer to a
+  request that cannot be read and the Swagger UI had no
+  `Content-Security-Policy`, `Strict-Transport-Security`,
+  `X-Content-Type-Options`, `X-Frame-Options` or `Referrer-Policy`, and nor did
+  the same answers of the admin listener. The Swagger UI under `/docs`, off in
+  production by default, now gets the relaxed policy meant for it, and a rate
+  limit per client address: `HEALTH_RATE_LIMIT_MAX` requests per
+  `HEALTH_RATE_LIMIT_WINDOW` seconds, counted in the process's memory. A proxy
+  that adds these headers to error answers itself now sends them twice, unless it
+  replaces them.
 - **An SSF event names the admin who acted on a person's account** ([#1842],
   ADR-019 Decision 8). When an admin revokes a consent, removes a passkey or an
   authenticator app, or signs a person out with an act-chain token, the event a
@@ -10851,6 +10863,7 @@ It adds migrations 0068 and 0069.
 [#1842]: https://github.com/qauth-labs/qauth/issues/1842
 [#1845]: https://github.com/qauth-labs/qauth/issues/1845
 [#1847]: https://github.com/qauth-labs/qauth/issues/1847
+[#1854]: https://github.com/qauth-labs/qauth/issues/1854
 [#1543]: https://github.com/qauth-labs/qauth/issues/1543
 [#1838]: https://github.com/qauth-labs/qauth/issues/1838
 [#1547]: https://github.com/qauth-labs/qauth/issues/1547

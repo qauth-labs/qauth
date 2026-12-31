@@ -4898,6 +4898,16 @@ does not decode signs the person out instead of answering `500`
 ([#1847](https://github.com/qauth-labs/qauth/issues/1847)). You have nothing to
 do.
 
+### Every answer carries the security headers
+
+From 0.4.2, the auth server also sets its
+[security headers](/operate/browser-security/#response-security-headers-issue-113)
+on the answers that had none, such as the `404` of an unknown path and the `421`
+of an unknown host ([#1854](https://github.com/qauth-labs/qauth/issues/1854)). A
+proxy that adds these headers to error answers itself now sends them twice,
+unless it replaces them, as nginx does with `proxy_hide_header` beside its
+`add_header`.
+
 ### The auth-server image runs in production mode
 
 From 0.4.2, the `auth-server` image sets `NODE_ENV=production`, as the images of
