@@ -26,6 +26,14 @@ import {
   operationSchemaExtensions,
 } from '../helpers/admin-operations';
 import { ADMIN_SCOPE_LIST } from '../helpers/admin-scopes';
+import {
+  adminAddressRateLimitKey,
+  adminAddressTokenRefusalRateLimitKey,
+} from '../helpers/realm-rate-limit';
+import {
+  ADMIN_TOKEN_REFUSAL_RATE_LIMIT,
+  DEFAULT_ADMIN_RATE_LIMIT,
+} from '../plugins/admin-operations';
 import { canonicalRequest, opHashOf } from './approvals/canonical-request';
 import {
   ADMIN_DPOP_IAT_WINDOW_SECONDS,
@@ -80,7 +88,10 @@ const UNCOUNTED: AdminRateLimitCheck = async () => ({
 async function boot(
   route: (scope: FastifyInstance) => void,
   listener?: (app: FastifyInstance) => Promise<void>,
-  refusalsByAddress: AdminRateLimitCheck = UNCOUNTED
+  counts: {
+    readonly refusals?: AdminRateLimitCheck;
+    readonly tokenRefusals?: AdminRateLimitCheck;
+  } = {}
 ): Promise<void> {
   const app = Fastify({ logger: false });
   instance = app;
@@ -89,7 +100,8 @@ async function boot(
   await listener?.(app);
   await app.register(adminPipeline, {
     registry: REGISTRY,
-    refusalsByAddress,
+    refusalsByAddress: counts.refusals ?? UNCOUNTED,
+    tokenRefusalsByAddress: counts.tokenRefusals ?? UNCOUNTED,
     callsBySubject: UNCOUNTED,
     routes: route,
   });
@@ -239,6 +251,7 @@ describe('the routes of security operations at boot (#512)', () => {
     await app.register(adminPipeline, {
       registry,
       refusalsByAddress: UNCOUNTED,
+      tokenRefusalsByAddress: UNCOUNTED,
       callsBySubject: UNCOUNTED,
       routes: (scope) =>
         routes(
@@ -696,13 +709,15 @@ describe('the token guard', () => {
 
   /**
    * A request's credential (`none` for none), its claims before
-   * verification, what verification does, and its address's count of refusals.
+   * verification, what verification does, and its address's two counts: of
+   * refusals, and of refusals of a DPoP token.
    */
   interface Presented {
     readonly scheme?: 'Bearer' | 'DPoP' | 'none';
     readonly iss: unknown;
     readonly verify?: () => Promise<never>;
     readonly refusals?: AdminRateLimitCheck;
+    readonly tokenRefusals?: AdminRateLimitCheck;
   }
 
   /**
@@ -735,7 +750,7 @@ describe('the token guard', () => {
             })) as never
         );
       },
-      presented.refusals
+      presented
     );
     const app = instance;
     if (app === undefined) throw new Error('not booted');
@@ -899,19 +914,85 @@ describe('the token guard', () => {
     ]);
   });
 
-  it("lets a call with a token on to the guard, whatever its address's count", async () => {
+  it('lets a call with a DPoP token on to the guard past the first count, and counts its refusal in both', async () => {
     const refusals = refusalCount('over', 'under');
+    const tokenRefusals = refusalCount('under', 'under');
     const verify = vi.fn(async () => {
       throw new JWTInvalidError(
         'Invalid JWT token: no key of this realm verifies it'
       );
     });
-    const { response } = await present({ iss: ISSUER, verify, refusals });
+    const { response } = await present({
+      iss: ISSUER,
+      verify,
+      refusals,
+      tokenRefusals,
+    });
     expect(verify).toHaveBeenCalledOnce();
     expect(response.statusCode).toBe(401);
+    // Never read for such a call: only its refusal is counted.
     expect(refusals.mock.calls.map(([, callOptions]) => callOptions)).toEqual([
       undefined,
     ]);
+    expect(
+      tokenRefusals.mock.calls.map(([, callOptions]) => callOptions)
+    ).toEqual([{ increment: false }, undefined]);
+  });
+
+  it('refuses a call with a DPoP token from an address past the second count, before the guard (#1867)', async () => {
+    const refusals = refusalCount('under', 'under');
+    const tokenRefusals = refusalCount('over', 'over');
+    const verify = vi.fn(async () => {
+      throw new Error('no verification expected');
+    });
+    const { response, decodeTokenUnsafe, findByIssuer } = await present({
+      iss: ISSUER,
+      verify,
+      refusals,
+      tokenRefusals,
+    });
+    expect(response.statusCode).toBe(429);
+    expect(response.headers['retry-after']).toBe('30');
+    expect(decodeTokenUnsafe).not.toHaveBeenCalled();
+    expect(findByIssuer).not.toHaveBeenCalled();
+    expect(verify).not.toHaveBeenCalled();
+    // Read, not counted: only a refusal of the guard counts.
+    expect(refusals).not.toHaveBeenCalled();
+    expect(
+      tokenRefusals.mock.calls.map(([, callOptions]) => callOptions)
+    ).toEqual([{ increment: false }]);
+  });
+
+  it('holds a call with no DPoP token to the first count alone', async () => {
+    for (const scheme of ['none', 'Bearer'] as const) {
+      const tokenRefusals = refusalCount('over', 'over');
+      const { response } = await present({
+        scheme,
+        iss: ISSUER,
+        refusals: refusalCount('under', 'under'),
+        tokenRefusals,
+      });
+      expect(response.statusCode, scheme).toBe(401);
+      expect(tokenRefusals, scheme).not.toHaveBeenCalled();
+    }
+  });
+
+  it('counts no failure that is not a refusal of the token', async () => {
+    const refusals = refusalCount('under', 'under');
+    const tokenRefusals = refusalCount('under', 'under');
+    const { response } = await present({
+      iss: ISSUER,
+      verify: async () => {
+        throw new Error('the database is down');
+      },
+      refusals,
+      tokenRefusals,
+    });
+    expect(response.statusCode).toBe(500);
+    expect(refusals).not.toHaveBeenCalled();
+    expect(
+      tokenRefusals.mock.calls.map(([, callOptions]) => callOptions)
+    ).toEqual([{ increment: false }]);
   });
 
   it("answers 429 for a refusal of the guard past its address's count", async () => {
@@ -1367,11 +1448,20 @@ describe('the DPoP check (#520)', () => {
     readonly redis: ReturnType<typeof fakeRedis>;
   }
 
-  /** Boot a listener whose token is bound to `boundKey`, and return what it records. */
-  async function listener(boundKey: ProofKey): Promise<Listener> {
+  /**
+   * Boot a listener whose token is bound to `boundKey`, and return what it
+   * records. With `counting`, its address counts are real ones, in memory, as
+   * the admin listener's own.
+   */
+  async function listener(
+    boundKey: ProofKey,
+    counting = false
+  ): Promise<Listener> {
     const reasons: string[] = [];
     const handled = { count: 0 };
     const redis = fakeRedis();
+    let refusals = UNCOUNTED;
+    let tokenRefusals = UNCOUNTED;
     await boot(
       (scope) => {
         scope.get('/admin/v1-rc.0/realms/:realmId', options, async () => {
@@ -1380,6 +1470,17 @@ describe('the DPoP check (#520)', () => {
         });
       },
       async (app) => {
+        if (counting) {
+          await app.register(rateLimit, { global: false });
+          refusals = app.createRateLimit({
+            ...DEFAULT_ADMIN_RATE_LIMIT,
+            keyGenerator: adminAddressRateLimitKey,
+          });
+          tokenRefusals = app.createRateLimit({
+            ...ADMIN_TOKEN_REFUSAL_RATE_LIMIT,
+            keyGenerator: adminAddressTokenRefusalRateLimitKey,
+          });
+        }
         app.decorate('redis', redis as never);
         const service = adminDpopService(
           { dpop: { algorithms: ['ES256', 'EdDSA'] }, redis } as never,
@@ -1475,6 +1576,10 @@ describe('the DPoP check (#520)', () => {
             work: (transaction: unknown) => Promise<unknown>
           ) => work({}),
         } as never);
+      },
+      {
+        refusals: (request, call) => refusals(request, call),
+        tokenRefusals: (request, call) => tokenRefusals(request, call),
       }
     );
     return { reasons, handled, redis };
@@ -1512,6 +1617,39 @@ describe('the DPoP check (#520)', () => {
       2 * ADMIN_DPOP_IAT_WINDOW_SECONDS * 1000
     );
     expect(ADMIN_DPOP_IAT_WINDOW_SECONDS).toBe(60);
+  });
+
+  it('takes a valid token between the two counts of its address, and checks none past the second (#1867)', async () => {
+    const key = await proofKey();
+    const seen = await listener(key, true);
+    const { max: first } = DEFAULT_ADMIN_RATE_LIMIT;
+    const { max: second } = ADMIN_TOKEN_REFUSAL_RATE_LIMIT;
+    expect(second).toBe(10 * first);
+    /** Calls refused for a made-up proof, and what each was answered. */
+    const refused = async (count: number) => {
+      const madeUp = await proof(key, { ath: 'made-up' });
+      const statuses = new Set<number>();
+      for (let sent = 0; sent < count; sent += 1) {
+        statuses.add((await call(madeUp)).statusCode);
+      }
+      return [...statuses];
+    };
+
+    expect(await refused(first)).toEqual([401]);
+    // Past the first count each is still checked, and answered 429.
+    expect(await refused(1)).toEqual([429]);
+    expect(seen.reasons).toHaveLength(first + 1);
+    expect((await call(await proof(key))).statusCode).toBe(200);
+
+    expect(await refused(second - first - 1)).toEqual([429]);
+    expect(seen.reasons).toHaveLength(second);
+    // Past the second count none is checked, a valid one included.
+    expect(await refused(1)).toEqual([429]);
+    const held = await call(await proof(key));
+    expect(held.statusCode).toBe(429);
+    expect(Number(held.headers['retry-after'])).toBeGreaterThan(0);
+    expect(seen.reasons).toHaveLength(second);
+    expect(seen.handled.count).toBe(1);
   });
 
   it('refuses a proof for another method (htm)', async () => {
@@ -1810,6 +1948,7 @@ describe('the fresh sign-in of a security operation (#959)', () => {
     await app.register(adminPipeline, {
       registry: SECURITY_REGISTRY,
       refusalsByAddress: UNCOUNTED,
+      tokenRefusalsByAddress: UNCOUNTED,
       callsBySubject: UNCOUNTED,
       routes: (scope) => {
         scope.post(

@@ -195,6 +195,7 @@ describe('the brand logo routes in the admin OpenAPI document (#695)', () => {
       await app.register(pipeline.adminPipeline, {
         registry: OPERATION_REGISTRY,
         refusalsByAddress: uncounted,
+        tokenRefusalsByAddress: uncounted,
         callsBySubject: uncounted,
         routes: async (scope) => {
           await scope.register(brandLogoRoutes);
