@@ -20,6 +20,7 @@ import {
   signBoundAccessToken,
 } from '../testing/admin-dpop';
 import type { TestApprovalFactor } from '../testing/approval-factor';
+import { auditedApprovals } from '../testing/audited-approvals';
 import {
   baseEnvironment,
   bootAuthServer,
@@ -67,6 +68,7 @@ const MACHINE_ID = 'keys-machine';
 const MACHINE_SECRET = 'keys-machine-secret-of-sufficient-length-42';
 const NEXT_CREATED = 'urn:qauth:event:key.next_created:v1-rc.0';
 const EMERGENCY_RETIRED = 'urn:qauth:event:key.emergency_retired:v1-rc.0';
+const CHANGE_APPLIED = 'urn:qauth:event:admin.change_applied:v1-rc.0';
 const DAY_MS = 86_400_000;
 /** With hybrid signing off, as the harness has it, a new realm's token key is P-384 alone. */
 const TOKEN_ALGORITHM = 'ES384';
@@ -570,12 +572,22 @@ describe("a realm's keys through the admin API (#1510, real containers)", () => 
     expect(kidOf(await machineToken(realm))).toBe(old);
     const created = await eventsOf(realm.id, NEXT_CREATED);
     expect(created.length).toBeGreaterThan(0);
+    // Who approved it, as the audit row names them, and no second event of the
+    // change (#1890).
+    const approvals = await auditedApprovals(
+      app().dbPool,
+      realm.id,
+      'keys.rotate'
+    );
+    expect(approvals).toHaveLength(1);
     for (const event of created) {
       expect(event).toMatchObject({
         actor_type: 'user',
         actor_id: requester.userId,
       });
+      expect(event.data['approvals']).toEqual(approvals);
     }
+    expect(await eventsOf(realm.id, CHANGE_APPLIED)).toEqual([]);
     const waiting = await tokenKeys(realm.id, requester.token, 'next');
 
     // A second call, under an approval of its own, makes no second key.
@@ -697,19 +709,22 @@ describe("a realm's keys through the admin API (#1510, real containers)", () => 
     expect(
       await app().sessionService.get({ realmId: realm.id, sid: session.id })
     ).toBeNull();
+    // Who approved it, as the audit row names them, and no second event of the
+    // change (#1890).
+    const approvals = await auditedApprovals(
+      app().dbPool,
+      realm.id,
+      'keys.retire'
+    );
+    expect(approvals).toHaveLength(1);
     expect(await eventsOf(realm.id, EMERGENCY_RETIRED)).toEqual([
       {
         actor_type: 'user',
         actor_id: requester.userId,
-        data: {
-          keyId: kid,
-          purpose: 'token_signing',
-          approvals: [
-            expect.objectContaining({ approverId: requester.userId }),
-          ],
-        },
+        data: { keyId: kid, purpose: 'token_signing', approvals },
       },
     ]);
+    expect(await eventsOf(realm.id, CHANGE_APPLIED)).toEqual([]);
     expect(await auditedOutcomes(realm.id, 'keys.retire')).toContain(
       'succeeded'
     );
