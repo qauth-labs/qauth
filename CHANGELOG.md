@@ -24,6 +24,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Breaking: the realm drift check also counts what only the realm has**
+  ([#1839], ADR-019 Decision 11). `qauth realm diff --exit-code` said that the
+  file matches the realm, and exited 0, while the realm held a client that
+  somebody had added by hand. It now exits 4 for every item that the realm has
+  and the file leaves out, in the sections the file has. The plan of an import
+  names these items in the new member `onlyInRealm` of `AdminImportPlan`, by
+  section and key, and its text lists them under a heading of their own, in
+  `qauth realm import` too. They are what the same import would delete with
+  `prune: true`; without it they stay, and the plan's digest does not cover them.
+  The new flag `--partial` prints them and does not count them, for a file that
+  describes only a part of the realm. Against a server that does not send the
+  member, `--exit-code` says so on standard error and counts the changes alone.
+  **Upgrading:** a scheduled check that is green today turns red when the realm
+  holds an item its file lacks. Delete an item that does not belong in the realm.
+  For one that does, put it in the file, leave its whole section out, or pass
+  `--partial`. See the
+  [upgrade guide](https://docs.qauth.dev/operate/upgrades/#the-realm-drift-check-counts-what-only-the-realm-has).
 - **The admin console says that an empty agent mode permits no agent scope**
   ([#1811], ADR-007 §2). A client's page said that an empty "Agent mode ceiling"
   sets no ceiling beyond the client's scopes, and called the empty choice "No
@@ -11569,6 +11586,7 @@ token carries; see Changed.
 [#1633]: https://github.com/qauth-labs/qauth/issues/1633
 [#1812]: https://github.com/qauth-labs/qauth/issues/1812
 [#1836]: https://github.com/qauth-labs/qauth/issues/1836
+[#1839]: https://github.com/qauth-labs/qauth/issues/1839
 
 - **Schema**: migration 0012 drops the vestigial
   `users.email_verified`/`email_verified_at` columns kept out of 0011's

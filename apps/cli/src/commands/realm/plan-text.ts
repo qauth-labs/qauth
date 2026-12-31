@@ -14,11 +14,12 @@ import { printable } from '../../text';
  * field, the value before and after, and in brackets its direction
  * (tightening, loosening or neutral), its class with its effects, and
  * whether it describes the environment, was selected in a promotion, or
- * needs a secret. A created or deleted item lists its fields below it. A
- * promotion's plan (#555) also says its source and what it withheld. The
- * server masks a URL's user name and password and shows a secret field only
- * as set or not set; every line is shown {@link printable}, so a file's
- * strings cannot forge a line.
+ * needs a secret. A created or deleted item lists its fields below it. An
+ * item only the realm has (#1839) is no change: it is named by its section and
+ * its key, with no mark. A promotion's plan (#555) also says its source and
+ * what it withheld. The server masks a URL's user name and password and shows
+ * a secret field only as set or not set; every line is shown
+ * {@link printable}, so a file's strings cannot forge a line.
  */
 
 /** One change of a plan, as the dry run answers it (`AdminImportChange`). */
@@ -64,6 +65,11 @@ export interface ImportPlan {
   readonly changes: readonly ImportChange[];
   /** Absent from an earlier server's plan, which was a file's. */
   readonly source?: ImportSource;
+  /** The items only the realm has (#1839); absent from an earlier server's plan. */
+  readonly onlyInRealm?: readonly {
+    readonly section: string;
+    readonly key: string;
+  }[];
   /** The environment-bound values a promotion withheld (#555); absent from an earlier server's plan. */
   readonly withheld?: readonly {
     readonly path: string;
@@ -198,6 +204,18 @@ function withheldLines(plan: ImportPlan): string[] {
   );
 }
 
+/** The sentence of a plan with no change: whether the file matches the realm. */
+function noChangeLine(plan: ImportPlan): string {
+  return (plan.onlyInRealm ?? []).length === 0
+    ? 'No change: the file matches the realm.'
+    : 'No change, but the realm has items that the file leaves out.';
+}
+
+/** Each item only the realm has, a line each: its section and its key. */
+function onlyInRealmLines(plan: ImportPlan): string[] {
+  return (plan.onlyInRealm ?? []).map((item) => `${item.section}: ${item.key}`);
+}
+
 /** What applying the plan needs, in a line. */
 function needsLine(plan: ImportPlan): string {
   if (plan.changes.length === 0)
@@ -236,7 +254,7 @@ export function renderPlan(plan: ImportPlan): string {
   if (plan.effects.length > 0)
     lines.push(`Effects: ${plan.effects.join(', ')}`);
   if (plan.changes.length === 0) {
-    lines.push('', 'No change: the file matches the realm.');
+    lines.push('', noChangeLine(plan));
   } else {
     lines.push(countsLine(plan));
     for (const [section, changes] of sectionsOf(plan)) {
@@ -247,6 +265,14 @@ export function renderPlan(plan: ImportPlan): string {
           lines.push(`      ${member}`);
       }
     }
+  }
+  const onlyInRealm = onlyInRealmLines(plan);
+  if (onlyInRealm.length > 0) {
+    lines.push(
+      '',
+      `Only in the realm: the file leaves these out, and they stay (${onlyInRealm.length})`
+    );
+    for (const line of onlyInRealm) lines.push(`  ${line}`);
   }
   const withheld = withheldLines(plan);
   if (withheld.length > 0) {

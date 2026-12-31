@@ -237,6 +237,41 @@ export interface ImportSectionDiff {
   readonly warnings?: readonly string[];
 }
 
+/**
+ * An item the realm has and the file leaves out, in a section the file has:
+ * what an import that prunes deletes, and one that does not leaves as it is.
+ */
+export interface RealmOnlyItem {
+  /** Its natural key, as a change names it. */
+  readonly key: string;
+  /**
+   * Whether it describes the environment the realm runs in: a promotion that
+   * prunes withholds its deletion unless the admin selects it (#555).
+   */
+  readonly environmentBound: boolean;
+}
+
+/** Strings in UTF-16 code unit order. */
+const byCodeUnit = (a: string, b: string): number =>
+  a < b ? -1 : a > b ? 1 : 0;
+
+/** The items of `held` whose key none of `listed` has, by key. */
+export function realmOnlyItems<Item>(
+  held: readonly Item[],
+  listed: readonly Item[],
+  keyOf: (item: Item) => string,
+  isEnvironmentBound: (item: Item) => boolean = () => false
+): RealmOnlyItem[] {
+  const keys = new Set(listed.map(keyOf));
+  return held
+    .filter((item) => !keys.has(keyOf(item)))
+    .map((item) => ({
+      key: keyOf(item),
+      environmentBound: isEnvironmentBound(item),
+    }))
+    .sort((a, b) => byCodeUnit(a.key, b.key));
+}
+
 /** One reason a file cannot be planned against the realm: where in the file, and why. */
 export interface ImportPlanIssue {
   /** A JSON Pointer into the file (RFC 6901). */
@@ -267,6 +302,14 @@ export interface ImportSectionDefinition {
   readonly naturalKey: string | undefined;
   /** How its value in the file differs from the realm's state. */
   readonly diff: (context: ImportSectionContext) => ImportSectionDiff;
+  /**
+   * The items the realm has and the file leaves out, by key: exactly those
+   * its `diff` deletes when the import prunes, whether or not this one does.
+   * Empty when the file leaves the section out. It refuses no file.
+   */
+  readonly onlyInRealm: (
+    context: Pick<ImportSectionContext, 'state' | 'file'>
+  ) => readonly RealmOnlyItem[];
   /**
    * Its value in a file that describes `state`, which an export writes
    * (#530): every item of the realm the section holds, an empty list

@@ -1867,8 +1867,15 @@ export interface AdminImportPlan {
   secretsToSet: string[];
   /** What the import does not stop on but says, such as a file written for a realm of another name, or how many accounts an identity provider it deletes is linked to. */
   warnings: string[];
-  /** Every change, section by section in the order of the realm file, each section in its own order; empty when the file matches the realm. */
+  /** Every change, section by section in the order of the realm file, each section in its own order; empty when the import would change nothing. onlyInRealm says whether the realm has more than the file. */
   changes: AdminImportChange[];
+  /** The items the realm has and the file leaves out, in the sections the file has: exactly those the same import would delete with prune true, by section in the order of the realm file and then by key. The import changes none of them and the digest does not cover them. Empty when the import prunes, since each is then a change. A role or a mapper of a client that is listed is not listed itself, nor is a mapper of such a scope. An item no realm file describes is never listed: a client a developer owns, one that registered itself, a CIMD client, the system client, the client of a service account, a client no operator provisioned, a resource server a developer registered, and an identity provider whose stored settings this release cannot read. Nor is a system scope, which no import removes. A promotion lists no item whose deletion it would withhold because it describes the environment. */
+  onlyInRealm: Array<{
+    /** The section of the realm file, as a change's. */
+    section: string;
+    /** The item's natural key in that section, as a change's; the user name and password of a URL in it show as ***. */
+    key: string;
+  }>;
   /** The environment-bound values of the sandbox that differ from the live realm's and that the promotion holds back because they were not selected, each with its path and why: the live realm keeps its own value for each, and a pruning promotion deletes nothing a withheld path names. Empty for a file. */
   withheld: Array<{
     /** The promotion path of the value: a JSON Pointer into the realm file, a client named by its client_id and a redirect URI by itself, such as /policies/posture/maxEnvironmentLaxity, /clients/web/environment or /clients/web/redirect_uris/http:~1~1localhost~1callback. source.select names it to promote it. */
@@ -2551,8 +2558,15 @@ export interface AdminImportApplyResult {
   secretsToSet: string[];
   /** What the import does not stop on but says, such as a file written for a realm of another name, or how many accounts an identity provider it deletes is linked to. */
   warnings: string[];
-  /** Every change, section by section in the order of the realm file, each section in its own order; empty when the file matches the realm. */
+  /** Every change, section by section in the order of the realm file, each section in its own order; empty when the import would change nothing. onlyInRealm says whether the realm has more than the file. */
   changes: AdminImportChange[];
+  /** The items the realm has and the file leaves out, in the sections the file has: exactly those the same import would delete with prune true, by section in the order of the realm file and then by key. The import changes none of them and the digest does not cover them. Empty when the import prunes, since each is then a change. A role or a mapper of a client that is listed is not listed itself, nor is a mapper of such a scope. An item no realm file describes is never listed: a client a developer owns, one that registered itself, a CIMD client, the system client, the client of a service account, a client no operator provisioned, a resource server a developer registered, and an identity provider whose stored settings this release cannot read. Nor is a system scope, which no import removes. A promotion lists no item whose deletion it would withhold because it describes the environment. */
+  onlyInRealm: Array<{
+    /** The section of the realm file, as a change's. */
+    section: string;
+    /** The item's natural key in that section, as a change's; the user name and password of a URL in it show as ***. */
+    key: string;
+  }>;
   /** The environment-bound values of the sandbox that differ from the live realm's and that the promotion holds back because they were not selected, each with its path and why: the live realm keeps its own value for each, and a pruning promotion deletes nothing a withheld path names. Empty for a file. */
   withheld: Array<{
     /** The promotion path of the value: a JSON Pointer into the realm file, a client named by its client_id and a redirect URI by itself, such as /policies/posture/maxEnvironmentLaxity, /clients/web/environment or /clients/web/redirect_uris/http:~1~1localhost~1callback. source.select names it to promote it. */
