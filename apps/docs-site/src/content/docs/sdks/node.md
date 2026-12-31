@@ -3,10 +3,10 @@ title: node
 description: Sign users in to a server-side app or a backend for frontend with @qauth-labs/node.
 sidebar:
   order: 2
-lastVerified: '2026-12-15'
+lastVerified: '2026-12-31'
 ---
 
-> **Package:** `@qauth-labs/node`, at QAuth's version: 0.2.11 on npm's `latest` and 0.3.0-rc.0
+> **Package:** `@qauth-labs/node`, at QAuth's version: 0.4.0 on npm's `latest` and 0.3.0-rc.0
 > on `next` at this page's last check, both with everything this page shows. **Stability:** stable from QAuth 1.0
 > ([ADR-018](/reference/records/adr/018-1-0-scope-and-stability/) §6); before 1.0 a minor release
 > may change it. Its `/first-party` subpath, for a native app's own
@@ -68,6 +68,7 @@ npm install @qauth-labs/node
 ```
 
 ```ts
+import rateLimit from '@fastify/rate-limit';
 import { createClient, createSessionManager } from '@qauth-labs/node';
 import { qauthLogin, toWebRequest } from '@qauth-labs/node/fastify';
 import Fastify from 'fastify';
@@ -87,9 +88,14 @@ const ORIGIN = 'https://app.example.com';
 
 const app = Fastify();
 
+// Before the routes it limits. `global: false`: only the routes that ask for a limit get one.
+await app.register(rateLimit, { global: false });
+
 // GET /login?returnTo=/notes, and GET /callback
 await app.register(qauthLogin, {
   client: qauth,
+  // For each of the two routes: 10 requests a minute from one address.
+  routeConfig: { rateLimit: { max: 10, timeWindow: '1 minute' } },
   onLogin: async (result, request, reply) => {
     // The request lets it drop a session the browser held before the sign-in.
     const { cookie } = await sessions.create(
@@ -102,10 +108,18 @@ await app.register(qauthLogin, {
 ```
 
 `GET /login` sends the browser to QAuth with PKCE, `state` and `nonce`; `GET /callback` checks the
-answer (the login cookie, `state`, the `iss` parameter, the ID token's signature and claims),
+answer (the login cookie, `state`, the `iss` parameter, the ID token's
+[classical signature](#the-signatures-of-a-hybrid-token) and its claims),
 redeems the code, and calls `onLogin`. `returnTo` must be a relative path, so the login route is
-never an open redirect. Rate-limit both routes. With Express, `@qauth-labs/node/express` gives the
+never an open redirect. With Express, `@qauth-labs/node/express` gives the
 same two handlers; `@qauth-labs/node` alone works on Web `Request` and `Response`.
+
+**Rate-limit both routes**, whatever the framework. Anyone may start a sign-in, with no
+credentials, and each start takes a place in the store of pending sign-ins, which drops the oldest
+when it is full. The limit above counts by `request.ip`. Behind a proxy that is the proxy's address,
+and all visitors share one limit, until the app trusts the proxy:
+`Fastify({ trustProxy: '10.0.0.5' })`, with the proxy's own address. Never set `trustProxy: true` for
+it: a visitor then picks the address they are counted by.
 
 ## Use the session
 
@@ -160,6 +174,45 @@ user signs out elsewhere, serve `sessions.backchannelLogout(request)` at the cli
 Accept every state-changing request only from your own origin, as `POST /logout` above does: check
 its `Origin` header, since a cookie travels with a request another page starts. The `bff` example
 checks it for every method but `GET` and `HEAD`.
+
+## The signatures of a hybrid token
+
+QAuth signs an ID token and a logout token with a classical signature and, by default, with two
+detached post-quantum signatures as well, ML-DSA-87 and SLH-DSA-SHA2-128f. **`@qauth-labs/node`
+checks the classical signature only.** It does not read the detached ones that come beside the token
+in the token response and in the logout request, and does not fetch them from the signature
+endpoint. The [PQC Verifier Guide](/operate/pqc-verifier-guide/) says what each verifier checks.
+
+To have a post-quantum signature checked today, let QAuth sign the client's tokens with ML-DSA
+alone:
+
+1. Register the client with `id_token_signed_response_alg` set to `ML-DSA-44`, `ML-DSA-65` or
+   `ML-DSA-87`, as
+   [Choosing the algorithm](/integrate/oauth-flow/#choosing-the-algorithm-of-id-tokens-and-access-tokens)
+   shows. QAuth then signs its ID tokens and its logout tokens with that algorithm. The realm needs
+   [a key for it](/operate/keys/#keys-for-plain-ml-dsa-tokens), which its operator creates first.
+2. Set `idTokenSigningAlgorithms` to the same algorithm, and to nothing else:
+
+```ts
+const qauth = createClient({
+  ...config,
+  idTokenSigningAlgorithms: ['ML-DSA-87'], // the client's id_token_signed_response_alg
+});
+```
+
+Do not leave the second step out. Without it the SDK takes every algorithm the server lists and the
+SDK verifies, so a token with a forged classical signature would still pass. For an app in use, keep this
+order: until the registration changes, the setting refuses the tokens QAuth signs.
+
+The runtime's Web Crypto must have ML-DSA.
+[Node.js has it from 24.7.0 on](https://nodejs.org/docs/latest-v24.x/api/webcrypto.html), with
+OpenSSL 3.5 or later; Node.js 22 does not. Without it every such sign-in fails with the code
+`jwks_unavailable`. For another runtime, see its own documentation.
+
+An ML-DSA token carries no classical signature and no second post-quantum one, so it holds only while
+ML-DSA holds, and it is larger. Read "What you give up" in
+[Choosing the algorithm](/integrate/oauth-flow/#choosing-the-algorithm-of-id-tokens-and-access-tokens)
+before you choose it.
 
 ## Exchange a token for an API
 

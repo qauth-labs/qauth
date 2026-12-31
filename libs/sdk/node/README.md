@@ -10,7 +10,8 @@ provider that follows the same rules.
   the browser that started it, `state`, the `iss` response parameter
   (RFC 9207) against the pinned issuer, error responses, and the ID token's
   signature, `iss`, `aud`, `azp`, `exp`, `nonce`, and `auth_time` when
-  `max_age` was sent. The session id (`sid`) is kept.
+  `max_age` was sent. The session id (`sid`) is kept. Of a hybrid token's
+  signatures it checks [the classical one only](#the-signatures-of-a-hybrid-token).
 - **Client authentication** with `client_secret_basic`, `client_secret_post`,
   `private_key_jwt` (a fresh `jti` and a 60-second life for each assertion),
   or none for a public client, which PKCE protects.
@@ -87,10 +88,17 @@ server's. No message carries a secret, a code, a state or a token.
 ### Fastify
 
 ```ts
+import rateLimit from '@fastify/rate-limit';
 import { qauthLogin } from '@qauth-labs/node/fastify';
+
+// First: it limits only routes registered after it, and of those, with
+// `global: false`, only the ones that ask.
+await app.register(rateLimit, { global: false });
 
 await app.register(qauthLogin, {
   client: qauth,
+  // For each of the two routes: 10 requests a minute from one address.
+  routeConfig: { rateLimit: { max: 10, timeWindow: '1 minute' } },
   onLogin: async (result, request, reply) => {
     const { cookie } = await sessions.create(result);
     reply.header('set-cookie', cookie);
@@ -101,13 +109,18 @@ await app.register(qauthLogin, {
 It serves `GET /login` and the path of the redirect URI, and redirects to
 `returnTo` after `onLogin`. `sessions.create` takes a Web `Request` only to
 read the cookie of a session the browser held before; without it, that older
-session is not dropped, and simply expires. Rate-limit both routes: the app's global
-`@fastify/rate-limit` covers them, and `routeConfig` (for example
-`{ rateLimit: { max: 10, timeWindow: '1 minute' } }`) sets a tighter limit on
-them alone. To answer otherwise, send the reply in `onLogin`
-and return it, as in any async Fastify handler
+session is not dropped, and simply expires. To answer otherwise, send the reply
+in `onLogin` and return it, as in any async Fastify handler
 (`return reply.redirect('/welcome')`). Fastify is an optional peer
 dependency.
+
+Rate-limit both routes, since [anyone may start a sign-in](#pending-logins).
+`routeConfig` sets a limit on them alone, as above; a global limit of the app's
+`@fastify/rate-limit` covers them too. The limit counts by `request.ip`. Behind
+a proxy that is the proxy's address, and all visitors share one limit, until the
+app trusts the proxy: `Fastify({ trustProxy: '10.0.0.5' })`, with the proxy's own
+address. Never set `trustProxy: true` for it: a visitor then picks the address
+they are counted by.
 
 ### Express
 
@@ -257,7 +270,7 @@ export const backchannelLogout = (request: Request) =>
 ```
 
 It verifies the logout token (OpenID Connect Back-Channel Logout 1.0 §2.6:
-signature with the issuer's keys, `iss`, `aud`, `iat`, `exp`, `jti`, the
+the [classical signature](#the-signatures-of-a-hybrid-token) with the issuer's keys, `iss`, `aud`, `iat`, `exp`, `jti`, the
 logout event, `sub` or `sid`, no `nonce`, and `typ` `logout+jwt` when typed)
 and ends every session of its `sid`: `200` when it did, `400` for a token
 that fails a check, `503` when the issuer's keys cannot be read or the store
@@ -341,6 +354,50 @@ offers it.
 | `fetch`              | the platform's                                   | What `session.fetch` calls                                                                                                             |
 | `logger`             | none                                             | `warn(message, fields)` when a session ends; never a token                                                                             |
 
+## The signatures of a hybrid token
+
+QAuth signs an ID token and a logout token with a classical signature and, by
+default, with two detached post-quantum signatures as well, ML-DSA-87 and
+SLH-DSA-SHA2-128f. **This SDK checks the classical signature only.** It does not
+read the detached ones, which come beside the token (`id_token_pqc_signature` and
+`id_token_pqc_hbs_signature` in the token response, `logout_token_pqc_signature`
+and `logout_token_pqc_hbs_signature` in the logout request), and does not fetch
+them from the server's signature endpoint. So a hybrid token is worth no more to
+this SDK than its classical signature.
+
+To have a post-quantum signature checked today, let QAuth sign the client's
+tokens with ML-DSA alone:
+
+1. Register the client with `id_token_signed_response_alg` set to `ML-DSA-44`,
+   `ML-DSA-65` or `ML-DSA-87`
+   ([how](https://docs.qauth.dev/integrate/oauth-flow/#choosing-the-algorithm-of-id-tokens-and-access-tokens)).
+   QAuth then signs its ID tokens and its logout tokens with that algorithm. The
+   realm needs [a key for it](https://docs.qauth.dev/operate/keys/#keys-for-plain-ml-dsa-tokens),
+   which its operator creates first.
+2. Set `idTokenSigningAlgorithms` to the same algorithm, and to nothing else:
+
+```ts
+const qauth = createClient({
+  ...config,
+  idTokenSigningAlgorithms: ['ML-DSA-87'], // the client's id_token_signed_response_alg
+});
+```
+
+Do not leave the second step out. Without it the SDK takes every algorithm the
+server lists and this SDK verifies, so a token with a forged classical signature
+would still pass. For an app in use, keep this order: until the registration
+changes, the setting refuses the tokens QAuth signs.
+
+The runtime's Web Crypto must have ML-DSA.
+[Node.js has it from 24.7.0 on](https://nodejs.org/docs/latest-v24.x/api/webcrypto.html),
+with OpenSSL 3.5 or later; Node.js 22 does not. Without it every such sign-in fails
+with the code `jwks_unavailable`. For another runtime, see its own documentation.
+
+An ML-DSA token carries no classical signature and no second post-quantum one, so
+it holds only while ML-DSA holds, and it is larger. Read
+[what you give up](https://docs.qauth.dev/integrate/oauth-flow/#choosing-the-algorithm-of-id-tokens-and-access-tokens)
+before you choose it.
+
 ## Configuration
 
 | Option                     | Default                                        | Meaning                                                                                  |
@@ -353,7 +410,7 @@ offers it.
 | `pendingLogins`            | memory                                         | The pending-login store                                                                  |
 | `pendingLoginTtlSeconds`   | `600`                                          | 60 to 3600                                                                               |
 | `cookie`                   | `{ name: '__Host-qauth-login', secure: true }` | `secure: false` (name `qauth-login`) only for plain-http development                     |
-| `idTokenSigningAlgorithms` | the server's, those this SDK verifies          | Never `none` or an HMAC algorithm                                                        |
+| `idTokenSigningAlgorithms` | the server's, those this SDK verifies          | Never `none` or an HMAC algorithm; [ML-DSA alone](#the-signatures-of-a-hybrid-token)     |
 | `clockToleranceSeconds`    | `60`                                           | 0 to 300                                                                                 |
 | `discoveryCacheSeconds`    | `3600`                                         | How long the server's metadata is kept, at most a day                                    |
 | `httpTimeoutMs`            | `10000`                                        | The time limit of each call to the server                                                |

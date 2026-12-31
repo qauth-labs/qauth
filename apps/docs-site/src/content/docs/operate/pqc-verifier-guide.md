@@ -68,7 +68,11 @@ has checked it.
 [`@qauth-labs/resource-guard`](https://github.com/qauth-labs/qauth/blob/main/libs/sdk/resource-guard/README.md),
 QAuth's own resource-server SDK, performs the PQC signature check for you
 (#741): its `pqc` option is described in
-[section 5](#5-verifying-with-resource-guard). Another verifier follows the
+[section 5](#5-verifying-with-resource-guard).
+[`@qauth-labs/node`](/sdks/node/), QAuth's SDK for an app that signs users in,
+does not: it checks the classical signature of an ID token and a logout token
+only, and [section 6](#6-signing-in-with-qauth-labsnode) says what such an app
+can do. Another verifier follows the
 "If you want to validate the post-quantum signature" checklist below.
 
 > The linked [Security Gate Review](/reference/records/security/005-pqc-hybrid-signing-review/)
@@ -685,6 +689,36 @@ versions, in both validation modes and, with no credentials, by reference,
 and by reference again with `@noble/post-quantum` checking the hash-based
 signature.
 
+## 6. Signing in with `@qauth-labs/node`
+
+[`@qauth-labs/node`](/sdks/node/) is the relying party's SDK: it verifies ID
+tokens and back-channel logout tokens. **It checks the classical signature of a
+hybrid token only, and not the detached ones.** It reads neither
+`id_token_pqc_signature` and `id_token_pqc_hbs_signature` in the token response
+nor `logout_token_pqc_signature` and `logout_token_pqc_hbs_signature` in the
+logout request, and does not call the reference endpoint. It has no counterpart
+of the guard's `pqc` option.
+
+An app that wants a post-quantum signature checked today asks for plain ML-DSA
+tokens instead of hybrid ones:
+
+- **The client** registers `id_token_signed_response_alg` as `ML-DSA-44`,
+  `ML-DSA-65` or `ML-DSA-87`, and QAuth signs its ID tokens and its logout tokens
+  with that algorithm. The realm needs
+  [a key for it](/operate/keys/#keys-for-plain-ml-dsa-tokens) first.
+- **The SDK** gets `idTokenSigningAlgorithms` with the same algorithm alone, such
+  as `['ML-DSA-87']`. It then refuses a token signed with a classical key. Left
+  unset, it also takes the classical algorithms the issuer lists.
+- **The runtime** must have ML-DSA in its Web Crypto:
+  [Node.js 24.7.0 or later](https://nodejs.org/docs/latest-v24.x/api/webcrypto.html),
+  with OpenSSL 3.5 or later. Node.js 22 does not have it, and every sign-in there
+  fails with the code `jwks_unavailable`.
+
+Such a token has no classical signature and no hash-based one: it holds only
+while ML-DSA holds.
+[Choosing the algorithm](/integrate/oauth-flow/#choosing-the-algorithm-of-id-tokens-and-access-tokens)
+says what you give up.
+
 ## References
 
 - [ADR-005: Post-Quantum Hybrid Signing](/reference/records/adr/005-pqc-hybrid-signing/) — the
@@ -696,6 +730,8 @@ signature.
 - [`@qauth-labs/resource-guard`](https://github.com/qauth-labs/qauth/blob/main/libs/sdk/resource-guard/README.md) —
   the resource-server SDK, which validates the classical signature and, with
   `pqc`, the post-quantum ones.
+- [`@qauth-labs/node`](/sdks/node/#the-signatures-of-a-hybrid-token) — the
+  sign-in SDK, which validates the classical signature only.
 - [Keys](/operate/keys/) — the key store, and the key sets this feature uses.
 - [PQC Operator Runbook](/operate/pqc-runbook/) — hybrid signing on the
   server, each realm's move to its set, and the resource servers' policy
