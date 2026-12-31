@@ -370,7 +370,10 @@ kills counts in `deadlineKills`.
 | `busy`        | The fetch processes had no room for the call (see Fetch processes).           |
 
 `EgressError.outcome` is `blocked` when a check refused the call (nothing more was sent to the
-refused destination) and `failed` otherwise, `busy` included. The message names the host and never the path, the
+refused destination) and `failed` otherwise, `busy` included. `EgressError.unsent` is `true` for a
+call the fetch processes had no room for, at once (`busy`) or until its time ran out (`timeout`): it
+says nothing about the destination, so a caller that counts a destination's failures leaves it out.
+The message names the host and never the path, the
 query string or a header.
 
 Every blocked or failed call is counted by purpose, outcome and reason. `egress.counts()` returns

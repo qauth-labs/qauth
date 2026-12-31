@@ -31,11 +31,19 @@ import type { FastifyInstance } from 'fastify';
  * The egress client logs and counts a fetch it refuses or that fails, as
  * `status_list`; the checker's audit line then says `endpoint-unavailable`.
  *
+ * ## What is not the endpoint's failure
+ *
+ * The egress client makes a few calls at a time to one domain and lets a few
+ * more wait. A fetch it had no room for, and one whose realm could not be read,
+ * asked nothing of the endpoint: `not-sent`, which the checker refuses without
+ * counting it towards the endpoint's circuit. Otherwise a crowd of sign-ins, or
+ * two lists that hang, would shut out every list of a healthy host.
+ *
  * @param fastify - server instance, for its egress client, repositories and log.
  * @param realmId - the realm the credential was presented in.
  * @param request - the list's URI, already allowlisted, and the time it may take.
- * @returns the token, or `failed`, on which the credential is refused. Never
- * throws.
+ * @returns the token, or `failed` or `not-sent`, on which the credential is
+ * refused. Never throws.
  */
 export async function fetchStatusList(
   fastify: FastifyInstance,
@@ -45,7 +53,7 @@ export async function fetchStatusList(
   try {
     // The egress allowlist names realms, not their ids.
     const realm = await fastify.repositories.realms.findById(realmId);
-    if (realm === undefined) return { outcome: 'failed' };
+    if (realm === undefined) return { outcome: 'not-sent' };
 
     return readStatusListResponse(
       await fastify.egress.request({
@@ -68,12 +76,13 @@ export async function fetchStatusList(
     );
   } catch (error) {
     // The egress client has logged its own refusals and failures.
-    if (!isEgressError(error)) {
-      fastify.log.error(
-        { err: error, realmId },
-        'failed to fetch a status list; refusing the credential'
-      );
+    if (isEgressError(error)) {
+      return { outcome: error.unsent ? 'not-sent' : 'failed' };
     }
-    return { outcome: 'failed' };
+    fastify.log.error(
+      { err: error, realmId },
+      'failed to fetch a status list; refusing the credential'
+    );
+    return { outcome: 'not-sent' };
   }
 }

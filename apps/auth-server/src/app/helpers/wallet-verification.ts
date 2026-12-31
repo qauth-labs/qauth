@@ -315,7 +315,7 @@ function credentialStatusChecker(
         maxTokenAgeSeconds: env.OID4VP_STATUS_LIST_MAX_AGE,
         fetch: async (request) =>
           servingInstance === undefined
-            ? { outcome: 'failed' }
+            ? { outcome: 'not-sent' }
             : fetchStatusList(servingInstance, realmId, request),
         onAudit: recordCredentialStatusAudit,
       })

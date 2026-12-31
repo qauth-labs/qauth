@@ -379,7 +379,8 @@ export function createCredentialStatusChecker(
     }
 
     if (result.outcome !== 'ok') {
-      breaker.recordFailure(reference.uri);
+      // Refused either way. An endpoint that was never asked has not failed.
+      if (result.outcome === 'failed') breaker.recordFailure(reference.uri);
       return { outcome: 'failed', reason: 'endpoint-unavailable' };
     }
 

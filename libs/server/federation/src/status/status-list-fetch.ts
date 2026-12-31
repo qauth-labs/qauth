@@ -44,15 +44,20 @@ export interface StatusListFetchRequest {
 /**
  * The transport's answer.
  *
- * Deliberately binary. HTTP status codes, error messages and timing are NOT
+ * Deliberately poor. HTTP status codes, error messages and timing are NOT
  * surfaced: the caller turns any failure into the same refusal anyway, and a
  * richer result would invite a call site that branches on it — which is how a
  * status endpoint's 404 becomes distinguishable from its 500 in QAuth's own
  * responses.
+ *
+ * `not-sent` is refused exactly as `failed` is. It says that the reason lies on
+ * this side, such as a transport with no room for the request, so the circuit
+ * breaker does not hold it against an endpoint that was never asked.
  */
 export type StatusListFetchResult =
   | { readonly outcome: 'ok'; readonly token: string }
-  | { readonly outcome: 'failed' };
+  | { readonly outcome: 'failed' }
+  | { readonly outcome: 'not-sent' };
 
 /** The transport seam. Implementations must never throw. */
 export type StatusListFetch = (

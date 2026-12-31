@@ -60,6 +60,7 @@ const PUBLIC_ADDRESS = '93.184.215.14';
 const PRIVATE_ADDRESS = '10.0.0.7';
 
 const FAILED = { outcome: 'failed' };
+const NOT_SENT = { outcome: 'not-sent' };
 const REALMS = [
   { id: 'realm-1', name: 'master' },
   { id: 'realm-2', name: 'other' },
@@ -299,15 +300,41 @@ describe('fetchStatusList — what is refused', () => {
   });
 });
 
+describe('fetchStatusList — an egress client without room for the call', () => {
+  afterEach(() => {
+    network.current = net.transport;
+  });
+
+  it.each(['busy', 'timeout'] as const)(
+    'says that nothing was sent (%s)',
+    async (reason) => {
+      network.current = {
+        ...net.transport,
+        exchange: async () => ({
+          kind: 'failed',
+          reason,
+          message: 'egress to the host failed: no room',
+          unsent: true,
+        }),
+      };
+      expect(await fetchList()).toEqual(NOT_SENT);
+      expect(logged).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({ purpose: 'status_list', reason }),
+        'egress call failed'
+      );
+    }
+  );
+});
+
 describe('fetchStatusList — a realm that cannot be named', () => {
   it('fetches nothing for a realm that is gone', async () => {
-    expect(await fetchList('realm-3')).toEqual(FAILED);
+    expect(await fetchList('realm-3')).toEqual(NOT_SENT);
     expect(net.dialled).toEqual([]);
   });
 
   it('fetches nothing when the realm cannot be read, and logs it', async () => {
     findRealm.mockRejectedValue(new Error('db down'));
-    expect(await fetchList()).toEqual(FAILED);
+    expect(await fetchList()).toEqual(NOT_SENT);
     expect(net.dialled).toEqual([]);
     expect(logged).toHaveBeenCalledExactlyOnceWith(
       expect.objectContaining({ realmId: 'realm-1' }),

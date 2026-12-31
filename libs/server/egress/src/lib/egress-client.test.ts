@@ -1220,6 +1220,7 @@ describe('counting and logging', () => {
         kind: 'failed',
         reason: 'busy',
         message: `egress to ${job.hostname} failed: too many calls in progress`,
+        unsent: true,
       }),
     };
     const err = await refusal(
@@ -1229,6 +1230,7 @@ describe('counting and logging', () => {
       reason: 'busy',
       outcome: 'failed',
       host: 'api.egress.test',
+      unsent: true,
     });
     expect(inc).toHaveBeenCalledWith({
       purpose: 'test',

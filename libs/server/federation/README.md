@@ -231,6 +231,9 @@ unknown status value and an open circuit are all _rejections_. There is no
 timeout fallback and no stale-on-error path — every one of those would let an
 attacker who can degrade a third party's availability un-revoke credentials.
 
+A transport may say `not-sent` instead of `failed`: the credential is refused all
+the same, but the breaker does not count it, since the endpoint was never asked.
+
 Verified lists are cached for `min(ttl, exp, maxCacheTtlSeconds)` (default
 ceiling 5 minutes), and concurrent lookups of the same URI are coalesced into
 one fetch, so a wallet login is not an outbound HTTP round-trip.
