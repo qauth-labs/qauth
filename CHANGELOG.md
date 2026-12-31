@@ -276,6 +276,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   than 1,024 fields no longer fails for its event: `data.omittedChanges` says
   how many the diff leaves out.
   [Upgrade guide](https://docs.qauth.dev/operate/upgrades/#every-change-through-the-admin-api-writes-an-admin-event).
+- **The cursor of the event API no longer shows the server's own counters**
+  ([#1868], ADR-019 Decision 8). The `nextCursor` of `events.list` was plain
+  base64url text: whoever decoded it read a transaction number and a sequence
+  number of the whole server, which grow with the activity of every realm. It is
+  now encrypted with the realm's `data_at_rest` key and opens only in its realm.
+  The order of the events and the filters are the same, and a cursor stored before
+  the upgrade still works, until a later release stops reading the old form.
+  **Upgrading:** a new cursor has about 240 characters, up to 512, where an old
+  one had 107 at most. During a rolling upgrade a node of the previous release
+  answers `400 invalid_cursor` to a new one: stop the readers meanwhile, or have
+  them keep the cursor and try again. `events.list` now needs the signer, and
+  answers `503` while it does not answer, and a `data_at_rest` key in the realm:
+  one made outside the admin API may lack it. The
+  [upgrade guide](https://docs.qauth.dev/operate/upgrades/#the-event-apis-cursor-is-sealed)
+  has a query that finds such a realm.
 - **An SSF event names the admin who acted on a person's account** ([#1842],
   ADR-019 Decision 8). When an admin revokes a consent, removes a passkey or an
   authenticator app, or signs a person out with an act-chain token, the event a
@@ -423,21 +438,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   The accounts of a plugin removed from the deployment, which every process
   refused before, count while the realm's settings of it are on: the guide says
   how to turn off one you no longer trust.
-- **The cursor of the event API no longer shows the server's own counters**
-  ([#1868], ADR-019 Decision 8). The `nextCursor` of `events.list` was plain
-  base64url text: whoever decoded it read a transaction number and a sequence
-  number of the whole server, which grow with the activity of every realm. It is
-  now encrypted with the realm's `data_at_rest` key and opens only in its realm.
-  The order of the events and the filters are the same, and a cursor stored before
-  the upgrade still works, until a later release stops reading the old form.
-  **Upgrading:** a new cursor has about 240 characters, up to 512, where an old
-  one had 107 at most. During a rolling upgrade a node of the previous release
-  answers `400 invalid_cursor` to a new one: stop the readers meanwhile, or have
-  them keep the cursor and try again. `events.list` now needs the signer, and
-  answers `503` while it does not answer, and a `data_at_rest` key in the realm:
-  one made outside the admin API may lack it. The
-  [upgrade guide](https://docs.qauth.dev/operate/upgrades/#the-event-apis-cursor-is-sealed)
-  has a query that finds such a realm.
 
 ## [0.4.0] - 2026-12-30
 
@@ -11104,10 +11104,10 @@ It adds migrations 0068 and 0069.
 [#1512]: https://github.com/qauth-labs/qauth/issues/1512
 [#1513]: https://github.com/qauth-labs/qauth/issues/1513
 [#1858]: https://github.com/qauth-labs/qauth/issues/1858
-[#1868]: https://github.com/qauth-labs/qauth/issues/1868
 [#1846]: https://github.com/qauth-labs/qauth/issues/1846
 [#1842]: https://github.com/qauth-labs/qauth/issues/1842
 [#1851]: https://github.com/qauth-labs/qauth/issues/1851
+[#1868]: https://github.com/qauth-labs/qauth/issues/1868
 [#1845]: https://github.com/qauth-labs/qauth/issues/1845
 [#1847]: https://github.com/qauth-labs/qauth/issues/1847
 [#1854]: https://github.com/qauth-labs/qauth/issues/1854
