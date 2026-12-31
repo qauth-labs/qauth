@@ -1,5 +1,6 @@
 import {
   type HybridVerifyClassicalAlgorithm,
+  issuerPqcRefusalMessage,
   type IssuerPqcSignatures,
   jwsSigningInputDigest,
   type SigningKey,
@@ -85,7 +86,8 @@ const referenceAnswerSchema = z.object({
  * asks for one (ADR-022 §4, #1235). Returns once every signature the issuer
  * requires verified, or at once when it requires none.
  *
- * @throws IssuerPqcSignatureError for each refusal
+ * @throws IssuerPqcSignatureError for each refusal; its message says so when
+ *   the issuer names an algorithm QAuth cannot check
  */
 export async function checkIssuerPqcSignature(
   fastify: FastifyInstance,
@@ -93,7 +95,22 @@ export async function checkIssuerPqcSignature(
 ): Promise<void> {
   const { postQuantum } = check;
   if (!postQuantum.requiresMlDsa && !postQuantum.requiresHashBased) return;
+  try {
+    await requireSignatures(fastify, check);
+  } catch (error) {
+    if (!(error instanceof IssuerPqcSignatureError)) throw error;
+    throw new IssuerPqcSignatureError(
+      error.reason,
+      issuerPqcRefusalMessage(postQuantum, error.message)
+    );
+  }
+}
 
+/** Fetch the token's signatures and verify them. @throws IssuerPqcSignatureError */
+async function requireSignatures(
+  fastify: FastifyInstance,
+  check: IssuerPqcCheck
+): Promise<void> {
   // By reference (ADR-022 §4): an ID-JAG's own transport, the jwt-bearer
   // grant, carries no signature member.
   const signatures = await fetchReference(fastify, check);
@@ -102,7 +119,7 @@ export async function checkIssuerPqcSignature(
     await verifyIssuerPqcSignatures(check.token, signatures, {
       key: check.key,
       alg: check.alg,
-      requirement: postQuantum,
+      requirement: check.postQuantum,
       ...(check.clockTolerance === undefined
         ? {}
         : { clockTolerance: check.clockTolerance }),

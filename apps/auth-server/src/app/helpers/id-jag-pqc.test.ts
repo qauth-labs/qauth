@@ -53,6 +53,8 @@ function answer(status: number, body: unknown): EgressGetResult {
 interface HybridIssuerOptions {
   /** The classical key's `pqc_algs`; `null` leaves the member out (#1195). */
   readonly pqcAlgs?: readonly string[] | null;
+  /** Whether the JWKS publishes the ML-DSA key. Default: it does. */
+  readonly publishesPqcKey?: boolean;
   /** The discovery document's `pqc_signature_endpoint`; `null` leaves it out. */
   readonly endpoint?: string | null;
   /** The reference endpoint's status for a digest it keeps nothing for. */
@@ -72,12 +74,16 @@ async function hybridIssuer(options: HybridIssuerOptions = {}) {
       alg: 'EdDSA',
       ...(pqcAlgs === null ? {} : { pqc_algs: pqcAlgs }),
     },
-    {
-      kty: 'AKP',
-      kid: 'ml-1',
-      alg: 'ML-DSA-87',
-      pub: ML_DSA.exportKey(pqc.publicKey),
-    },
+    ...(options.publishesPqcKey === false
+      ? []
+      : [
+          {
+            kty: 'AKP',
+            kid: 'ml-1',
+            alg: 'ML-DSA-87',
+            pub: ML_DSA.exportKey(pqc.publicKey),
+          },
+        ]),
   ];
   const endpoint =
     options.endpoint === undefined ? `${IDP}/pqc/sig` : options.endpoint;
@@ -166,15 +172,22 @@ beforeEach(() => {
 });
 
 async function present(assertion: string): Promise<string> {
+  return (await refusalOf(assertion))?.reason ?? 'accepted';
+}
+
+/** Why the assertion is refused, or `undefined` when it is redeemed. */
+async function refusalOf(
+  assertion: string
+): Promise<IdJagValidationError | undefined> {
   try {
     await validateIdJagAssertion(
       fastify,
       { issuer: AS_ISSUER },
       { assertion, expectedClientId: CLIENT_ID, realm: 'master' }
     );
-    return 'accepted';
+    return undefined;
   } catch (error) {
-    if (error instanceof IdJagValidationError) return error.reason;
+    if (error instanceof IdJagValidationError) return error;
     throw error;
   }
 }
@@ -265,6 +278,44 @@ describe('an ID-JAG from an issuer that publishes an ML-DSA key (ADR-022 §4, #1
 
     await expect(present(await idp.assertion())).resolves.toBe(
       'pqc_signature_invalid'
+    );
+  });
+
+  // #1852: the issuer publishes no post-quantum key, and its list alone says
+  // that its tokens carry a post-quantum signature.
+  it('refuses a classical-only assertion whose issuer names only an algorithm QAuth does not know, and says so', async () => {
+    const idp = await hybridIssuer({
+      pqcAlgs: ['SLH-DSA-SHA2-256f'],
+      publishesPqcKey: false,
+    });
+    egressGet.mockImplementation((_fastify: unknown, url: string) =>
+      idp.fetch(url)
+    );
+
+    const refusal = await refusalOf(
+      await idp.assertion({ classicalOnly: true })
+    );
+
+    expect(refusal).toMatchObject({
+      reason: 'pqc_signature_missing',
+      message:
+        'the issuer keeps no post-quantum signature for the token (the issuer names a post-quantum algorithm that QAuth cannot check)',
+    });
+  });
+
+  it('refuses an assertion without the hash-based signature when the list names an SLH-DSA set QAuth does not know', async () => {
+    const idp = await hybridIssuer({
+      pqcAlgs: ['ML-DSA-87', 'SLH-DSA-SHA2-256f'],
+    });
+    egressGet.mockImplementation((_fastify: unknown, url: string) =>
+      idp.fetch(url)
+    );
+
+    const refusal = await refusalOf(await idp.assertion());
+
+    expect(refusal?.reason).toBe('pqc_signature_invalid');
+    expect(refusal?.message).toContain(
+      'the issuer names a post-quantum algorithm that QAuth cannot check'
     );
   });
 

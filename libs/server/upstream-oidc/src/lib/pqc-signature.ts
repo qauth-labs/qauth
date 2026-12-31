@@ -1,5 +1,7 @@
 import {
   type HybridVerifyClassicalAlgorithm,
+  issuerPqcRefusalMessage,
+  type IssuerPqcRequirement,
   issuerPqcRequirementOf,
   type IssuerPqcSignatures,
   jwsSigningInputDigest,
@@ -63,18 +65,37 @@ export interface IdTokenPqcInput {
  *
  * @throws UpstreamOidcError `invalid_response` when a signature is missing
  *   or does not verify, `upstream_unavailable` when the reference endpoint
- *   cannot be reached or answers neither `200` nor `404`
+ *   cannot be reached or answers neither `200` nor `404`; its message says so
+ *   when the provider names an algorithm QAuth cannot check
  */
 export async function requireIdTokenPqcSignature(
   egress: AuthMethodEgress,
   input: IdTokenPqcInput
 ): Promise<void> {
-  const { verified } = input;
   const requirement = issuerPqcRequirementOf(
     input.keySet as readonly Readonly<Record<string, unknown>>[],
-    verified.jwk as Readonly<Record<string, unknown>>
+    input.verified.jwk as Readonly<Record<string, unknown>>
   );
   if (!requirement.requiresMlDsa && !requirement.requiresHashBased) return;
+  try {
+    await requireSignatures(egress, input, requirement);
+  } catch (error) {
+    if (!(error instanceof UpstreamOidcError)) throw error;
+    throw new UpstreamOidcError(
+      error.reason,
+      issuerPqcRefusalMessage(requirement, error.message),
+      { cause: error.cause }
+    );
+  }
+}
+
+/** Take the ID token's signatures from the provider and verify them. @throws UpstreamOidcError */
+async function requireSignatures(
+  egress: AuthMethodEgress,
+  input: IdTokenPqcInput,
+  requirement: IssuerPqcRequirement
+): Promise<void> {
+  const { verified } = input;
   if (!HYBRID_CLASSICAL.includes(verified.algorithm)) {
     throw invalidResponse(
       'id_token: the provider requires a post-quantum signature, and the token is signed with an algorithm no hybrid token is'

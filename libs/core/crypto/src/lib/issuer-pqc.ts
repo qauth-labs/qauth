@@ -63,19 +63,27 @@ export interface IssuerPqcRequirement {
   readonly requiresMlDsa: boolean;
   /** A valid SLH-DSA signature is required too (ADR-022, the 2026-12-05 amendment). */
   readonly requiresHashBased: boolean;
+  /**
+   * The issuer names an algorithm this version cannot check, and for a
+   * signature it requires, no other: its tokens are refused, and
+   * {@link issuerPqcRefusalMessage} says why.
+   */
+  readonly namesUncheckableAlgorithm: boolean;
   /** The issuer's post-quantum keys: the ones the signatures verify with. */
   readonly keys: readonly PublishedPqcKey[];
 }
 
-/** The `pqc_algs` of a published key, or `undefined` when it has none a verifier can read. */
+/**
+ * The `pqc_algs` of a published key, or `undefined` when it has none a
+ * verifier can read: an array of at most {@link MAX_PQC_ALGS} strings. A
+ * string of any length is a name, known or not: a list dropped for a name it
+ * holds would require nothing of an issuer that publishes no post-quantum key.
+ */
 export function pqcAlgsOf(value: unknown): readonly string[] | undefined {
   if (
     !Array.isArray(value) ||
     value.length > MAX_PQC_ALGS ||
-    !value.every(
-      (entry) =>
-        typeof entry === 'string' && entry.length > 0 && entry.length <= 32
-    )
+    !value.every((entry) => typeof entry === 'string')
   ) {
     return undefined;
   }
@@ -87,16 +95,39 @@ function isMlDsaName(alg: string): boolean {
   return alg === 'ML-DSA-44' || alg === 'ML-DSA-65' || alg === 'ML-DSA-87';
 }
 
+/** Whether `alg` names an SLH-DSA parameter set, one this version knows or not. */
+function isSlhDsaName(alg: string): boolean {
+  return alg.startsWith('SLH-DSA-');
+}
+
+/**
+ * Whether one of `algorithms` is unknown to this version, and a signature
+ * they require has no name it can check.
+ */
+function namesUncheckable(algorithms: readonly string[]): boolean {
+  const unknown = algorithms.some(
+    (alg) => !isPqcAlgorithm(alg) && !isPqcHbsAlgorithm(alg)
+  );
+  return (
+    unknown &&
+    (!algorithms.some(isPqcAlgorithm) ||
+      (algorithms.some(isSlhDsaName) && !algorithms.some(isPqcHbsAlgorithm)))
+  );
+}
+
 /**
  * What the issuer's JWK Set `keys` requires of a token that its classical
- * key `jwk` verified (ADR-022 §4 and its #1195 amendment): the signatures of
- * the algorithms the key's `pqc_algs` names when it carries the member, `[]`
- * naming none; otherwise those of every post-quantum algorithm the set
- * publishes a key of. A member a verifier cannot read counts as absent, so
- * the stricter rule applies; and an ML-DSA or SLH-DSA key whose `pub` cannot
- * be read still counts as published, so the token needs its signature and,
- * with no key to verify it, is refused rather than accepted on its classical
- * one.
+ * key `jwk` verified (ADR-022 §4 and its #1195 amendment), as
+ * `@qauth-labs/resource-guard` reads it. When the key carries `pqc_algs`, the
+ * list decides: one that names any algorithm requires the ML-DSA signature,
+ * and the hash-based one too when a name is an SLH-DSA name, whether or not
+ * this version knows the names (#1852); `[]` requires none. Otherwise, the
+ * post-quantum algorithms the set publishes a key of decide in the same way.
+ *
+ * It fails closed. A member a verifier cannot read counts as absent. An
+ * ML-DSA or SLH-DSA key whose `pub` cannot be read still counts as published,
+ * so the token needs its signature and, with no key to verify it, is refused
+ * rather than accepted on its classical one.
  */
 export function issuerPqcRequirementOf(
   keys: readonly Readonly<Record<string, unknown>>[],
@@ -118,10 +149,28 @@ export function issuerPqcRequirementOf(
   });
   const algorithms = pqcAlgsOf(jwk[PQC_ALGS_JWK_MEMBER]) ?? publishedAlgorithms;
   return Object.freeze({
-    requiresMlDsa: algorithms.some(isMlDsaName),
-    requiresHashBased: algorithms.some((alg) => isPqcHbsAlgorithm(alg)),
+    // Every list a carrier defines has an ML-DSA signature: the hash-based
+    // one is added to it, never in its place.
+    requiresMlDsa: algorithms.length > 0,
+    requiresHashBased: algorithms.some(isSlhDsaName),
+    namesUncheckableAlgorithm: namesUncheckable(algorithms),
     keys: Object.freeze(published),
   });
+}
+
+/**
+ * `message`, why a token of an issuer with this `requirement` was refused for
+ * its post-quantum half, and the reason under it when no token of the issuer
+ * can pass: it names an algorithm QAuth cannot check. The name itself stays
+ * out: it is another party's text of any length.
+ */
+export function issuerPqcRefusalMessage(
+  requirement: IssuerPqcRequirement,
+  message: string
+): string {
+  return requirement.namesUncheckableAlgorithm
+    ? `${message} (the issuer names a post-quantum algorithm that QAuth cannot check)`
+    : message;
 }
 
 /** The detached signatures of another issuer's token, as a transport carried them. */
