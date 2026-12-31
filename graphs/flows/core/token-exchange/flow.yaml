@@ -10,8 +10,8 @@
 #   6749 §5.2 body ({ error, error_description }, apps/auth-server/src/app/plugins/error-handler.ts, #513). Some causes
 #   are answered alike on purpose, so the caller cannot learn why a user or a client is refused: the `reason` of the
 #   event token.request_failed tells them apart, and the exit's description names it.
-# - Cache-Control: no-store and Pragma: no-cache are set once the agent is authenticated (routes/oauth/token.ts:518), so
-#   the two exits before that carry neither.
+# - Every answer carries Cache-Control: no-store, an error by the error handler (#1847). Pragma: no-cache is set once the
+#   agent is authenticated (routes/oauth/token.ts:518), so the two exits before that do not carry it.
 # - A refusal past the schema is sent no sooner than 300 ms after the handler started (MIN_RESPONSE_TIME_MS.TOKEN). The
 #   503s, of the signer and of what the verifier reads, are not recorded as an event.
 # - A refused exchange leaves the subject token as it was, and so does one that succeeds: an exchange spends nothing.
@@ -848,6 +848,7 @@ states:
       status: 400
       headers:
         Content-Type: application/json; charset=utf-8
+        Cache-Control: no-store
       body:
         error: invalid_request
         error_description: the fields the schema refused, each with its message
@@ -861,6 +862,7 @@ states:
       status: 401
       headers:
         Content-Type: application/json; charset=utf-8
+        Cache-Control: no-store
       body:
         error: invalid_client
 
@@ -1537,7 +1539,7 @@ states:
     type: final
     title: Fail when the denylist cannot be read
     code: server_error
-    source: apps/auth-server/src/app/plugins/error-handler.ts:738
+    source: apps/auth-server/src/app/plugins/error-handler.ts:743
     response:
       status: 500
       headers:
@@ -1551,7 +1553,7 @@ states:
     type: final
     title: Fail when the token cannot be signed
     code: server_error
-    source: apps/auth-server/src/app/plugins/error-handler.ts:738
+    source: apps/auth-server/src/app/plugins/error-handler.ts:743
     response:
       status: 500
       headers:
@@ -1565,7 +1567,7 @@ states:
     type: final
     title: Fail when the database fails
     code: server_error
-    source: apps/auth-server/src/app/plugins/error-handler.ts:738
+    source: apps/auth-server/src/app/plugins/error-handler.ts:743
     response:
       status: 500
       headers:

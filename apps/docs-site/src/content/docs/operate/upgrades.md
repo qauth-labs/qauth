@@ -4890,6 +4890,14 @@ receiver that reads `initiating_entity` of these events: one that acts only on
 an event recorded before the upgrade and sent after it has the new value
 ([Common members](/reference/ssf-events/#common-members)).
 
+### Errors and authorization redirects carry `no-store`
+
+From 0.4.2, the errors of the auth server and the redirects of
+`/oauth/authorize` carry `Cache-Control: no-store`, and a session cookie that
+does not decode signs the person out instead of answering `500`
+([#1847](https://github.com/qauth-labs/qauth/issues/1847)). You have nothing to
+do.
+
 ### The auth-server image runs in production mode
 
 From 0.4.2, the `auth-server` image sets `NODE_ENV=production`, as the images of

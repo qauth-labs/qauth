@@ -10,6 +10,8 @@
 # - The step-up dialog is modal and labelled by its title; it traps the focus, and closing it gives the focus back to
 #   Save. While the approval is filed it cannot be closed, and the note is read-only; once it waits, Close takes the
 #   focus.
+# - Where the focus goes as the review opens and closes is the graph's of the page that opens it (graphs/README.md,
+#   "UI rules").
 # - Not drawn: the table's rows one by one (a row per change the preview lists; the gallery's /diff-before-save shows
 #   them), and the warning that no other admin can approve now, which the dialog and the save note show when the
 #   preview counts no eligible approver.

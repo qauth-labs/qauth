@@ -269,6 +269,7 @@ const steps = {
       const unread = en.t('admin.clients.create.unread');
       // The wizard titles every failure of a create alike, this one too.
       await alertSays(...(isAdvanced() ? [unread] : [FAILED_TITLE, unread]));
+      await expect.element(page.getByRole('alert')).toHaveFocus();
       await expect
         .element(isAdvanced() ? button(REVIEW_CHANGE) : button(WIZARD.create))
         .toBeEnabled();

@@ -44,6 +44,8 @@ samples:
       serviceAccount: ci-deployer
 
 focus:
+  # The block around the review, which holds this heading first.
+  reviewing: reviewHeading
   created: outcome
   granted: outcome
   toggled: outcome
@@ -104,7 +106,7 @@ nodes:
       - service_accounts_page.operator_only
       - service_accounts_page.refused
       - service_accounts_page.failed
-    source: apps/admin-console/src/components/administration.tsx:511
+    source: apps/admin-console/src/components/administration.tsx:551
 
   body:
     type: text
@@ -149,7 +151,7 @@ nodes:
     tone: info
     text: { key: ServiceAccounts.refused }
     in: [service_accounts_page.refused]
-    source: apps/admin-console/src/components/administration.tsx:180
+    source: apps/admin-console/src/components/administration.tsx:197
 
   failedAlert:
     type: alert
@@ -158,7 +160,7 @@ nodes:
     tone: danger
     text: { oneOf: [ServiceAccounts.failedWithTrace, ServiceAccounts.failed] }
     in: [service_accounts_page.failed]
-    source: apps/admin-console/src/components/administration.tsx:183
+    source: apps/admin-console/src/components/administration.tsx:200
 
   # A change's outcome.
 
@@ -178,7 +180,7 @@ nodes:
           ServiceAccounts.issuersSaved,
         ]
     in: [created, granted, toggled, deleted, issuersSaved]
-    source: apps/admin-console/src/components/administration.tsx:491
+    source: apps/admin-console/src/components/administration.tsx:508
 
   # Why the preview of a workload issuer change could not be had, or is not reviewed: another admin changed the list since
   # the page loaded.
@@ -219,7 +221,7 @@ nodes:
           ServiceAccounts.removeIssuerReview,
         ]
     in: [reviewing, steppingUp, notMade]
-    source: apps/admin-console/src/components/administration.tsx:150
+    source: apps/admin-console/src/components/administration.tsx:166
 
   changesTable:
     type: list
@@ -241,6 +243,8 @@ nodes:
     disabledIn: [steppingUp]
     source: libs/ui/src/interactive/diff-before-save.tsx:287
 
+  # Several buttons open the review, and Back to editing gives the focus to the one that was pressed (graphs/README.md,
+  # "UI rules"), or to the page's heading after a form, which is gone by then.
   backButton:
     type: action
     component: Button
@@ -267,7 +271,7 @@ nodes:
           ServiceAccounts.signedOut,
         ]
     in: [notMade]
-    source: apps/admin-console/src/components/administration.tsx:163
+    source: apps/admin-console/src/components/administration.tsx:179
 
   # A new service account.
 
@@ -386,7 +390,7 @@ nodes:
     text: { key: ServiceAccounts.role }
     value: { literal: viewer }
     in: [choosingGrant]
-    source: apps/admin-console/src/components/administration.tsx:454
+    source: apps/admin-console/src/components/administration.tsx:471
 
   targetSelect:
     type: field
@@ -395,7 +399,7 @@ nodes:
     text: { key: ServiceAccounts.target }
     value: { key: ServiceAccounts.thisRealm, params: { realm: realm } }
     in: [choosingGrant]
-    source: apps/admin-console/src/components/administration.tsx:463
+    source: apps/admin-console/src/components/administration.tsx:480
 
   grantReviewButton:
     type: action
@@ -406,7 +410,7 @@ nodes:
     text: { key: ServiceAccounts.review }
     emits: REVIEW
     in: [choosingGrant]
-    source: apps/admin-console/src/components/administration.tsx:472
+    source: apps/admin-console/src/components/administration.tsx:489
 
   grantCancel:
     type: action
@@ -417,7 +421,7 @@ nodes:
     text: { key: ServiceAccounts.cancel }
     emits: CANCEL
     in: [choosingGrant]
-    source: apps/admin-console/src/components/administration.tsx:475
+    source: apps/admin-console/src/components/administration.tsx:492
 
   # A new workload issuer; while its preview is on its way, Review shows it is busy and Cancel waits.
 

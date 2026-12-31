@@ -87,6 +87,14 @@
 >   the experimental plugin API.
 > - Rules: the 1.0 promise no longer covers the parts that moved to 1.x, and the credential
 >   adapter's rule is new. No other rule changed.
+>
+> **Amended 2026-12-31 (#1669)**, before any code of `qauth-broker` or `qauth-core`.
+>
+> - §6: in v0.5 `qauth-broker` runs on Linux only, on x86-64 and arm64. ADR-014 holds the reasons
+>   for its language, Rust (its parked decision 5), and the kernel it needs (its §12).
+> - §6 and answer 8: `qauth-core` starts in v0.5, in this repository, with only what the broker
+>   uses. It moves onto the vendor-neutral crate when that crate has a first release (#1203, v0.6).
+> - Rules: the 1.0 promise did not change.
 
 ## Context
 
@@ -425,6 +433,8 @@ a minor release once four conditions hold:
 - There is no browser token SDK. Browser apps use a BFF.
 - `qauth-broker` is a local process with a language-neutral protocol. It keeps DPoP keys away from
   the model, and it alone decides a new node's parent and type (ADR-014 §12).
+  _Amended 2026-12-31 (#1669):_ In v0.5 it runs on Linux only, on x86-64 and arm64 (ADR-014 §12).
+  Its stable surface is the protocol, not the language of its binary.
 - _Amended 2026-12-31:_ A Python `resource-guard` comes in 1.x, on the PyO3 binding below. Go comes
   later.
 - Every SDK runs shared, language-neutral test vectors. Their file format follows the rule for
@@ -440,6 +450,28 @@ The Rust core, `qauth-core`, holds verification primitives:
 
 The server uses `qauth-core` through napi. _Amended 2026-12-31:_ SDKs use it through WASM. A PyO3
 binding comes in 1.x, with the Python SDK that needs it.
+
+_Amended 2026-12-31 (#1669):_ That is `qauth-core` in full. It starts in v0.5 with a first cut, in
+this repository, at `libs/core/qauth-core`. The first cut is for `qauth-broker` alone, and holds:
+
+- making and loading ES256 and Ed25519 keys;
+- the public JWK of a key, and its RFC 7638 thumbprint;
+- compact JWS signing;
+- the DPoP proof, the client assertion and the spawn assertion (ADR-014 §3 and §4);
+- the S256 challenge of a code verifier.
+
+What the first cut does not hold, and the rules it follows:
+
+- **Not in it:** verification of access tokens, the hybrid carrier, SD-JWT VC, WebAuthn, and every
+  binding (napi, WASM and PyO3). #1801 holds them. v0.5 changes no verifier: the server and the SDKs
+  keep their TypeScript code.
+- **When it moves:** at one event, the first release of the vendor-neutral crate (§7; #1203, v0.6).
+  `qauth-core` then moves onto that crate.
+- **Crypto library:** the crate that the native addon signs with, pinned to the same exact version.
+  `libs/core/crypto-native/Cargo.toml` names both (`=1.20.0` on 2026-12-31). The broker's TLS uses
+  the same library. None of its types appears in the public API of `qauth-core`, so a WASM build can
+  bring another library behind the same functions.
+- **Not published:** in v0.5 it is an internal part of the broker's binary.
 
 There is no full Rust rewrite before 1.0. A later rewrite stays possible, for three reasons:
 
@@ -539,7 +571,10 @@ decisions; §4 and §5 carry the ones that change the contract.
 8. **Rust layering.** Three layers: a vendor-neutral PQC and JOSE crate in its own repository;
    `qauth-core` on top of it; and its bindings. The napi binding replaces today's
    `@qauth-labs/crypto-native`. _Amended 2026-12-31:_ WASM serves the SDKs, and PyO3 a Python SDK in
-   1.x.
+   1.x. _Amended 2026-12-31 (#1669):_ The middle layer starts first. `qauth-core` starts in this
+   repository, directly on the crypto library that §6 names, with only what the broker uses. It moves
+   onto the vendor-neutral crate when that crate has a first release (#1203, v0.6). The three layers
+   stay as they are.
 9. **Experimental items:** marking and promotion are in §5.
 10. **Composite in the server.** Not in 1.0. The server emits only the parallel hybrid. This is
     revisited when the composite draft becomes an RFC.

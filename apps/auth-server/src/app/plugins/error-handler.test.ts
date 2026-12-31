@@ -188,6 +188,10 @@ async function buildApp(): Promise<FastifyInstance> {
   app.get('/auth/proof-for-a-token-request', async () => {
     throw new InvalidDpopProofError();
   });
+  app.get('/auth/cached-until-it-failed', async (_request, reply) => {
+    reply.header('Cache-Control', 'public, max-age=300');
+    throw new Error('the store is away');
+  });
   app.get('/auth/misdirected', async () => {
     throw new MisdirectedRequestError({ host: 'unknown.example' });
   });
@@ -1136,10 +1140,12 @@ describe('error-handler plugin (#513)', { timeout: 30_000 }, () => {
 
       expect(oauth.statusCode).toBe(429);
       expect(oauth.headers['retry-after']).toMatch(/^\d+$/);
+      expect(oauth.headers['cache-control']).toBe('no-store');
       expect(bodyOf(oauth)['error']).toBe('temporarily_unavailable');
       expect(bodyOf(oauth)).not.toHaveProperty('statusCode');
       expect(problem.statusCode).toBe(429);
       expect(problem.headers['retry-after']).toMatch(/^\d+$/);
+      expect(problem.headers['cache-control']).toBe('no-store');
       expect(bodyOf(problem)).toMatchObject({
         status: 429,
         code: 'too_many_requests',
@@ -1150,6 +1156,54 @@ describe('error-handler plugin (#513)', { timeout: 30_000 }, () => {
       for (const { oauthError } of ERROR_CLASSES) {
         expect(Object.hasOwn(OAUTH_ERROR_CODES, oauthError)).toBe(true);
       }
+    });
+  });
+
+  describe('caching (#1847)', () => {
+    it.each([
+      ['a validation error', 'POST', '/auth/thing', 400],
+      ['a 404 of a route', 'GET', '/developer/v1-rc.1/widgets/9b2b', 404],
+      ['a 401', 'GET', '/account/v1-rc.1/token', 401],
+      ['a 421', 'GET', '/auth/misdirected', 421],
+      ['a request shed under load', 'GET', '/auth/shed', 503],
+      ['a 500', 'GET', '/admin/v1-rc.0/fail', 500],
+      [
+        'a failure after the route set a public value',
+        'GET',
+        '/auth/cached-until-it-failed',
+        500,
+      ],
+      ['an OAuth validation error', 'POST', '/oauth/token', 400],
+      ['an OAuth error', 'POST', '/oauth/invalid-client', 401],
+      ['a 500 of an OAuth endpoint', 'POST', '/oauth/fail', 500],
+    ] as const)(
+      'sends %s with Cache-Control: no-store',
+      async (_what, method, url, status) => {
+        const app = await buildApp();
+
+        const response = await app.inject({
+          method,
+          url,
+          ...(method === 'POST' ? { payload: {} } : {}),
+        });
+        await app.close();
+
+        expect(response.statusCode, response.body).toBe(status);
+        expect(response.headers['cache-control']).toBe('no-store');
+      }
+    );
+
+    it('leaves the caching of an answer that is no error to its route', async () => {
+      const app = await buildApp();
+
+      const response = await app.inject({
+        method: 'GET',
+        url: '/developer/v1-rc.1/widgets',
+      });
+      await app.close();
+
+      expect(response.statusCode, response.body).toBe(200);
+      expect(response.headers['cache-control']).toBeUndefined();
     });
   });
 

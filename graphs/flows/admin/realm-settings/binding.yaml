@@ -69,6 +69,7 @@ states:
   signInAgain: { url: '{adminConsole}/settings/sessions' }
 
 nodes:
+  reviewHeading: { css: 'div:has(> [data-change])' } # the block that takes the focus holds the heading
   settingsPage: { role: main }
   outcome: { css: '[data-outcome]' } # the block that takes the focus holds the message
   notDefaultMark:

@@ -90,6 +90,8 @@ const SIGN_IN = stepUrn('sign_in');
 const WALLET = stepUrn('wallet');
 const WALLET_LINK = stepUrn('wallet_link');
 const INTERACTION_INDEX = 'interaction-expiry';
+/** `WALLET_FLOW_COOKIE_NAME`, whose module reads the environment at import. */
+const WALLET_FLOW_COOKIE = '__Host-qauth_wallet_flow';
 
 type Given = Readonly<Record<string, string>>;
 type Walks = typeof signIn;
@@ -884,6 +886,18 @@ describe('the wallet, on the real server', () => {
             return refused;
           }
         );
+        // A wallet cookie that is not percent-encoding binds no presentation (#1847).
+        await refuses(
+          { landing: 'otherBrowser' },
+          'other_browser',
+          SPENT,
+          async () => {
+            const { back } = await answeredHere();
+            const jar = new CookieJar();
+            jar.absorb(`${WALLET_FLOW_COOKIE}=%zz`);
+            return on.wallets.comesBack(jar, back);
+          }
+        );
         await refuses(
           { interaction: 'left' },
           'interaction_left',
@@ -1206,6 +1220,20 @@ describe('the wallet, on the real server', () => {
             const jar = new CookieJar();
             const response = await on.wallets.startLink(jar);
             await on.browser.expectAt(jar, response, 'identifier');
+            return response;
+          }
+        );
+        // A session cookie that is not percent-encoding is no session, and goes (#1847).
+        await reaches(
+          { session: 'none' },
+          'sign_in_started.no_session',
+          ['OPEN'],
+          async () => {
+            const jar = new CookieJar();
+            jar.absorb(`${SESSION_COOKIE}=%zz`);
+            const response = await on.wallets.startLink(jar);
+            await on.browser.expectAt(jar, response, 'identifier');
+            expect(jar.get(SESSION_COOKIE)).toBeUndefined();
             return response;
           }
         );
