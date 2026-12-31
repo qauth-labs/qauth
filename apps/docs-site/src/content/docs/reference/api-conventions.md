@@ -810,6 +810,12 @@ matches the stored version, `412` when none does), or load, classify and write i
 under `SELECT … FOR UPDATE`: otherwise a change made between the classification and the write runs
 under a classification of other state.
 
+An operation whose state is narrower than the resource its read answers may also give the version
+in that read's `ETag` (`loadEntityVersion`), as `users.verify` and `users.delete` do. `If-Match` may
+then name either version. A request that named the `ETag` carries it as
+`classification.entityVersion`, and the handler's write must be conditional on it too. The approval
+binds `stateVersion` alone.
+
 A route declares all of it in its schema, and `@fastify/swagger` copies it onto the operation. On
 the admin API the operation is defined once in the registry, and the route names it in its config
 and spreads the registry's members into its schema:

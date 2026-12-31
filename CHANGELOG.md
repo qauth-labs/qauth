@@ -53,6 +53,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   For one that does, put it in the file, leave its whole section out, or pass
   `--partial`. See the
   [upgrade guide](https://docs.qauth.dev/operate/upgrades/#the-realm-drift-check-counts-what-only-the-realm-has).
+- **Deleting or verifying an account through the admin API takes the account's
+  `ETag`** ([#1835]). `users.delete` and `users.verify` ask for `If-Match`, and
+  answered `412` to the `ETag` that `users.get` gave: only `*` worked. Send the
+  `ETag` now to act on the account only as you read it. Once the account
+  changed, the call answers `412` and changes nothing; so does a deletion once
+  the account is gone. The caller needs `users.read` with `qauth:admin:read`, as
+  for reading the account, and is answered `412` without it. `If-Match: *` works
+  as before, and an approval still holds only for the account as it stood when
+  the approval was filed.
 - **The admin console says that an empty agent mode permits no agent scope**
   ([#1811], ADR-007 §2). A client's page said that an empty "Agent mode ceiling"
   sets no ceiling beyond the client's scopes, and called the empty choice "No
@@ -10734,6 +10743,7 @@ It adds migrations 0068 and 0069.
 [#1557]: https://github.com/qauth-labs/qauth/issues/1557
 [#1559]: https://github.com/qauth-labs/qauth/issues/1559
 [#1560]: https://github.com/qauth-labs/qauth/issues/1560
+[#1835]: https://github.com/qauth-labs/qauth/issues/1835
 [#1811]: https://github.com/qauth-labs/qauth/issues/1811
 [#700]: https://github.com/qauth-labs/qauth/issues/700
 [#701]: https://github.com/qauth-labs/qauth/issues/701
