@@ -707,10 +707,24 @@ jobs:
       # rest of the limit is for the wait, ten minutes for a place at delur.io and
       # then for a free engine, which took 19 on 2026-12-29. A failed gallery does not
       # skip the replay, so one run reports both.
+      #
+      # TEMPORARY, since 2026-12-31: a failed gallery does not fail the job.
+      # delur.io's end of the connection has been down since its servers were
+      # restarted that night, and no gallery can run until its next release.
+      # Take `continue-on-error` and the step after this one out once a gallery
+      # passes again. The replay below still fails the job.
       - name: Take the state gallery
+        id: gallery
         if: env.FROM_FORK != 'true'
+        continue-on-error: true
         timeout-minutes: 30
         run: pnpm exec nx run ui-checks:gallery --output-style=static -- fixture.revoke-consent
+
+      - name: Say that the state gallery failed
+        if: ${{ !cancelled() && steps.gallery.outcome == 'failure' }}
+        run: |
+          echo "::warning title=State gallery::The state gallery failed, and for now that does not fail this job. Read the step's log: a capture that changed is a real finding."
+          echo "The state gallery failed. For now that does not fail this job (see the step in \`ci.yml\`)." >> "$GITHUB_STEP_SUMMARY"
 
       # Each flow's page of its captures with the pictures, of a changed one also
       # what was expected and the difference; a11y.json, the accessibility
