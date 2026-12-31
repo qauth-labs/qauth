@@ -1,19 +1,58 @@
 /*
- * The hidden form inputs of the interactive entry (`@qauth-labs/ui/interactive`, ADR-020 §6).
+ * The real form inputs of the interactive entry (`@qauth-labs/ui/interactive`, ADR-020 §6).
  *
  * React Aria Components hide a checkbox's and a switch's real input, and a select's native
  * <select>, with an inline `style` attribute. The proxy's policy has no 'unsafe-inline' in
- * `style-src` (ADR-019 Decision 5), so the browser drops that attribute. These rules hide the same
- * elements from the stylesheet instead: Tailwind's `sr-only`, which keeps an input focusable and
- * in the accessibility tree. Never `display: none` or `visibility: hidden`, which would take the
- * real input out of the focus order.
+ * `style-src` (ADR-019 Decision 5), so the browser drops that attribute from the server's HTML. It
+ * keeps the one React sets on a component it renders in the browser. So the rules below say the
+ * whole of what they need, and hold with the attribute and without it.
+ *
+ * Never `display: none` or `visibility: hidden`, which would take the real input out of the focus
+ * order and the accessibility tree.
  *
  * Plain CSS outside any layer, so a Tailwind app and a plain stylesheet share it, and no utility
  * class can show the inputs again. `styles.css` imports it; an app that imports the parts
  * (fonts.css, tailwind.css, base.css) imports `interactive.css` too.
  */
-[data-qauth-control='checkbox'] input,
-[data-qauth-control='switch'] input,
+
+/*
+ * A checkbox's and a switch's input lies over its whole label, unseen: a press anywhere on the
+ * label, or one aimed at the input itself, lands on the input. The label is what it covers, and
+ * keeps its `z-index` inside. The rules reach the control's own label alone: an input in the
+ * description, outside the label, would otherwise cover the page or the dialog around it.
+ */
+[data-qauth-control='checkbox'] > label,
+[data-qauth-control='switch'] > label {
+  position: relative;
+  isolation: isolate;
+}
+
+/*
+ * The wrapper React Aria puts around the input: one clipped pixel by its inline style. Without a
+ * box, nothing of that style applies to it.
+ */
+[data-qauth-control='checkbox'] > label > :has(> input),
+[data-qauth-control='switch'] > label > :has(> input) {
+  display: contents;
+}
+
+/* Above the drawn box and its moving parts: a switch's thumb is painted over a plain sibling. */
+[data-qauth-control='checkbox'] > label input,
+[data-qauth-control='switch'] > label input {
+  position: absolute;
+  z-index: 1;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: inherit;
+}
+
+/*
+ * A select's native <select> only holds the value for the form: people press the button. It is
+ * hidden as Tailwind's `sr-only` hides.
+ */
 [data-qauth-control='select'] [data-react-aria-prevent-focus] {
   position: absolute;
   width: 1px;
