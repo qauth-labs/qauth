@@ -8,6 +8,7 @@ import {
   openClientPage,
   reviewSteps,
 } from '../testing/client-page';
+import { pressOn } from '../testing/review-focus';
 import { button, heading, press, says } from '../testing/review-page';
 import { walkPage, type Way } from '../testing/walk-page';
 
@@ -74,7 +75,7 @@ const steps = {
         en.t('ui.client-sessions.revoke-label', { person: GRACE.displayName })
       );
     },
-    REVOKE_ALL: () => userEvent.click(revokeAll),
+    REVOKE_ALL: () => pressOn(revokeAll),
     CONFIRM: () =>
       userEvent.click(dialog.getByRole('button', { name: confirmLabel })),
     CANCEL: (from: string) =>

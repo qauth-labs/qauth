@@ -4,6 +4,7 @@ import { expect, vi } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
 
 import type { PreviewResult, StepUpResult } from '../server/step-up';
+import { expectReviewFocused, pressOn } from './review-focus';
 
 /**
  * TEST SUPPORT: what the pages about clients share in a browser: a console whose functions the test
@@ -26,7 +27,7 @@ export type Posted = Readonly<Record<string, unknown>> & {
 
 export const button = (name: string) =>
   page.getByRole('button', { name, exact: true });
-export const press = (name: string) => userEvent.click(button(name));
+export const press = (name: string) => pressOn(button(name));
 export const heading = (name: string) =>
   page.getByRole('heading', { name, exact: true });
 /** What the whole page says. */
@@ -149,6 +150,7 @@ export function changeSteps(open: () => HeldCalls) {
     reviews: async (name: string) => {
       await expect.element(dialog).not.toBeInTheDocument();
       await expect.element(heading(name)).toBeVisible();
+      await expectReviewFocused();
       await expect
         .element(button(en.t('ui.diff-before-save.save')))
         .toBeEnabled();
