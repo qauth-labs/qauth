@@ -198,9 +198,7 @@ make_pull_request() {
       local blob
       blob="$(test_git "$repository" rev-parse HEAD:key.pem)"
       remove_key "$repository"
-      # git reads the newest commit first, so it stops after this one.
-      echo 'Still no secret.' >> "$repository/notes.txt"
-      test_git "$repository" commit --quiet --all --message='add to the notes'
+      # git reads the newest commit first and stops there, at the key's removal.
       rm -f "$repository/.git/objects/${blob:0:2}/${blob:2}"
       ;;
     removed-key-in-a-conflict | accepted-key-in-a-conflict)
