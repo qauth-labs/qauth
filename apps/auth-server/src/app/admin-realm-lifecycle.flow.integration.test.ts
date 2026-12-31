@@ -262,9 +262,11 @@ describe(`${create.id}, on the real server`, () => {
         elsewhere(() => splitNow(target.id))
       );
     }
+    // The only realm beside the operator realm is never deleted.
+    if (given['turn'] === 'gone') await admins.realm();
     const turns: Record<string, () => Promise<unknown>> = {
       busy: lockTimeout,
-      gone: () => realms().delete(target.id),
+      gone: async () => expect(await realms().delete(target.id)).toBe(true),
     };
     const turn = turns[String(given['turn'])];
     if (turn !== undefined)
