@@ -21,6 +21,7 @@ import {
   takesSecret,
 } from '../server/clients';
 import { CONSOLE_VIEW } from './console-view';
+import { expectOutOfDateFocused } from './review-focus';
 import { changeSteps, holdCalls, says } from './review-page';
 
 /**
@@ -253,6 +254,7 @@ export function reviewSteps(open: () => OpenClientPage, tab: ClientTab) {
       await expect
         .poll(() => document.querySelector('[data-change]'))
         .toBeNull();
+      await expectOutOfDateFocused();
     },
   };
 }

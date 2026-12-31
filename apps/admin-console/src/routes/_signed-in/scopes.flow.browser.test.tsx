@@ -22,6 +22,7 @@ import {
   VIEW,
   walkPages,
 } from '../../testing/page-walk';
+import { expectOutOfDateFocused } from '../../testing/review-focus';
 import { Route as ScopesRoute } from './scopes';
 import { Route as ScopeRoute } from './scopes_.$scopeId';
 
@@ -227,6 +228,7 @@ describe('admin.scopes, on the pages', () => {
         expectNotMade('The admin API refused the operation (conflict).'),
       scopeMoved: async () => {
         await expect.element(page.getByText(MOVED)).toBeVisible();
+        await expectOutOfDateFocused();
         await expect.element(heading(TITLES[change])).not.toBeInTheDocument();
         await expectOffered(false);
       },
