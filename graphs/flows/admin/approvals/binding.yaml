@@ -42,6 +42,7 @@ states:
       - click: { css: main summary, nth: 0 } # a summary has no role
 
 nodes:
+  reviewHeading: { css: 'div:has(> [data-change])' } # the block that takes the focus holds the heading
   approvalsPage: { role: main }
   requestList: { css: main section > ul } # it has no name, and the tabs are a list too
   outcome: { css: '[data-outcome]' } # the block that takes the focus holds the message

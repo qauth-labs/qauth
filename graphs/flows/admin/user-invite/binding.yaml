@@ -30,6 +30,7 @@ states:
     call: { url: '**/actions/step-up', method: POST }
 
 nodes:
+  reviewHeading: { css: 'div:has(> [data-change])' } # the block that takes the focus holds the heading
   usersPage: { role: main }
   outcome: { css: '[data-outcome]' } # the block that takes the focus holds the message
   reviewButton:

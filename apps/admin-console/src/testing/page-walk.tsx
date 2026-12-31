@@ -10,6 +10,12 @@ import { commands, page, userEvent } from 'vitest/browser';
 import { render, type RenderResult } from 'vitest-browser-react';
 
 import type { ConsoleView, RealmSummary } from '../server/console-data';
+import {
+  expectOutOfDateFocused,
+  expectReviewFocused,
+  pressOn,
+  reviewIsOpen,
+} from './review-focus';
 
 /**
  * TEST SUPPORT: the walks of a flow graph on the console's own pages in Chromium, for the ways a browser replay
@@ -56,7 +62,7 @@ export const field = (name: string) =>
   page.getByRole('textbox', { name, exact: true });
 /** The page's own text, without a dialog over it. */
 export const main = () => document.querySelector('main')?.textContent ?? '';
-export const press = (name: string | RegExp) => userEvent.click(button(name));
+export const press = (name: string | RegExp) => pressOn(button(name));
 export const follow = (name: string | RegExp) => userEvent.click(link(name));
 
 /** A post of the page to the step-up function that waits for its answer. */
@@ -155,8 +161,10 @@ export async function refuseChange(
   const dialog = page.getByRole('dialog');
   const open = dialog.query() !== null;
   await answerStepUp({ kind: 'refused', status, code, issues });
-  if (status === 412) await expect.element(dialog).not.toBeInTheDocument();
-  else if (open) await closeStepUp();
+  if (status === 412) {
+    await expect.element(dialog).not.toBeInTheDocument();
+    await expectOutOfDateFocused();
+  } else if (open) await closeStepUp();
 }
 
 /** What the console says over a page whose change could not be previewed: refused, signed out, or no answer. */
@@ -259,6 +267,8 @@ export function walkPages(
         // A state that is left by itself is on no screen.
         if (event === 'always') continue;
         await known(states, state)(now);
+        if (state.startsWith('reviewing') && reviewIsOpen())
+          await expectReviewFocused();
         if (next === undefined || event === undefined) break;
         const send = left.shift();
         if (typeof send === 'object') now = { ...now, ...send.then };

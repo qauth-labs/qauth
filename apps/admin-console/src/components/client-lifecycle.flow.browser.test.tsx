@@ -9,6 +9,7 @@ import {
   openClientPage,
   reviewSteps,
 } from '../testing/client-page';
+import { pressOn } from '../testing/review-focus';
 import { button, heading, press } from '../testing/review-page';
 import { walkPage, type Way } from '../testing/walk-page';
 
@@ -50,7 +51,7 @@ const steps = {
     ...shared.events,
     SUSPEND: async () => {
       asked = en.t('admin.clients.suspend.review');
-      await userEvent.click(suspend);
+      await pressOn(suspend);
     },
     ENABLE: async () => {
       asked = en.t('admin.clients.enable.review');
@@ -58,7 +59,7 @@ const steps = {
     },
     DELETE: async () => {
       asked = en.t('admin.clients.delete.review');
-      await userEvent.click(remove);
+      await pressOn(remove);
     },
     TYPE: () =>
       userEvent.fill(confirming.getByRole('textbox'), CLIENT.client_id),

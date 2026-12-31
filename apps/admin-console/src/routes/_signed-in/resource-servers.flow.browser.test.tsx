@@ -23,6 +23,7 @@ import {
   VIEW,
   walkPages,
 } from '../../testing/page-walk';
+import { expectOutOfDateFocused } from '../../testing/review-focus';
 import { Route as ListRoute } from './resource-servers';
 import { Route as ServerRoute } from './resource-servers_.$resourceServerId';
 
@@ -291,6 +292,7 @@ describe('admin.resource-servers, on the pages', () => {
         expectNotMade('The admin API refused the operation (conflict).'),
       serverMoved: async (now) => {
         await expect.element(page.getByText(MOVED)).toBeVisible();
+        await expectOutOfDateFocused();
         await expect.element(heading(CHANGES[change])).not.toBeInTheDocument();
         await expectOffered(now, false);
       },

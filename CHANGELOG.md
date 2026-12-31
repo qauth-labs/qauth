@@ -139,6 +139,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   authenticator app, or signs a person out with an act-chain token, the event a
   receiver gets has the `initiating_entity` `admin`. It said `user`. A receiver
   that reads the member sees the changed value.
+- **The admin console gives the keyboard focus back when a review closes**
+  ([#1846], ADR-020 §5). After "Back to editing" the focus fell to the start of
+  the page, so a person who uses a keyboard or a screen reader began again from
+  the top. It now goes to the button that opened the review, or to the heading of
+  its section where that button is gone or disabled. When the console closes a
+  review because the page is out of date, the focus goes to the message that says
+  so. Every review takes the focus when it opens; on the admins, admin roles,
+  approvals, service accounts, two-admin, users and realm settings pages it did
+  not. After a logo is removed, the focus goes to its upload field.
 - **Deleting or verifying an account through the admin API takes the account's
   `ETag`** ([#1835]). `users.delete` and `users.verify` ask for `If-Match`, and
   answered `412` to the `ETag` that `users.get` gave: only `*` worked. Send the
@@ -10825,6 +10834,7 @@ It adds migrations 0068 and 0069.
 [#1511]: https://github.com/qauth-labs/qauth/issues/1511
 [#1512]: https://github.com/qauth-labs/qauth/issues/1512
 [#1513]: https://github.com/qauth-labs/qauth/issues/1513
+[#1846]: https://github.com/qauth-labs/qauth/issues/1846
 [#1842]: https://github.com/qauth-labs/qauth/issues/1842
 [#1845]: https://github.com/qauth-labs/qauth/issues/1845
 [#1543]: https://github.com/qauth-labs/qauth/issues/1543

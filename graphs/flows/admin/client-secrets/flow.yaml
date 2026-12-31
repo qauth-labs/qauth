@@ -151,15 +151,15 @@ initial: openingTab
 states:
   openingTab:
     title: Open the Credentials tab's secrets
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:622
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:623
     always:
       - guard: holdsNoSecret
         target: noSecret
         say: 'the client proves who it is without a secret'
-        source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:626
+        source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:627
       - target: secretsShown
         say: 'the client proves who it is with a secret: the panel shows them'
-        source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:629
+        source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:630
 
   secretsShown:
     title: List the client's secrets
@@ -179,17 +179,17 @@ states:
           target: reviewing
           effect: [askAdd]
           say: 'the admin presses Add a secret: the page opens the review of the new secret'
-          source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:638
+          source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:639
       RETIRE:
         target: reviewing
         guard: canRetire
         effect: [askRetire]
         say: 'the admin presses Retire on one of two secrets: the page opens the review of its retirement'
-        source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:674
+        source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:675
       NAVIGATE:
         target: left
         say: 'the admin leaves the tab: another tab, Back to the clients, or the navigation'
-        source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:136
+        source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:137
 
   addRefused:
     title: Say what the new secret's label gets wrong
@@ -210,11 +210,11 @@ states:
         - target: reviewing
           effect: [askAdd]
           say: 'the admin presses Add a secret with a label that passes'
-          source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:638
+          source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:639
       NAVIGATE:
         target: left
         say: 'the admin leaves the tab'
-        source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:136
+        source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:137
 
   reviewing:
     title: Review the new secret, or the retirement, before it runs
@@ -225,16 +225,16 @@ states:
       and its diff, the secret from its label to none, marked tightening. Each is a security operation, so the review
       says it needs the step-up. The panel shows the secrets alone while the review is open, and the review takes the
       focus.
-    source: apps/admin-console/src/components/client-review.tsx:72
+    source: apps/admin-console/src/components/client-review.tsx:61
     on:
       SAVE:
         target: steppingUp
         say: 'the admin presses Save changes: the step-up dialog opens, and its Continue files the approval'
-        source: apps/admin-console/src/components/administration.tsx:157
+        source: apps/admin-console/src/components/administration.tsx:173
       CANCEL:
         target: secretsShown
         say: 'the admin presses Back to editing: the review closes, and nothing is sent'
-        source: apps/admin-console/src/components/client-review.tsx:76
+        source: apps/admin-console/src/components/client-review.tsx:65
 
   steppingUp:
     title: Run the change through the step-up
@@ -244,14 +244,14 @@ states:
       function; the admin API files its approval, which the admin approves with a passkey on the approval page, or
       runs at once a retirement it classes as a write (one of a client that holds no admin scope), and the change runs
       once.
-    source: apps/admin-console/src/components/administration.tsx:142
+    source: apps/admin-console/src/components/administration.tsx:153
     invoke: { external: stepUpFunction }
     on:
       DONE:
         - guard: 'adding and unread'
           target: addUnread
           say: 'the secret was added, but the answer carries no value the page can read: the review closes'
-          source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:670
+          source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:671
         - guard: adding
           target: revealing
           say: 'the secret was added: the review closes, and the panel shows its value once'
@@ -264,12 +264,12 @@ states:
         say: >-
           the approval is declined, withdrawn, expired or used, the admin API refuses the change (two secrets held
           already, or the only one among them), the sign-in is older than five minutes, or the session ended
-        source: apps/admin-console/src/components/administration.tsx:163
+        source: apps/admin-console/src/components/administration.tsx:179
       FAIL.moved:
         target: notMade
         effect: [markMoved]
         say: 'the admin API answers 412: the client changed since the page read its version'
-        source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:228
+        source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:229
 
   notMade:
     title: Say the change was not made
@@ -277,26 +277,26 @@ states:
       Under the diff, what the step-up function answered: the approval closed, the refusal with its code and trace id,
       a link to sign in again, or that the session ended. Nothing changed, and the diff stays. After a 412, the page
       also says the client changed since it loaded.
-    source: apps/admin-console/src/components/administration.tsx:163
+    source: apps/admin-console/src/components/administration.tsx:179
     on:
       SAVE:
         target: steppingUp
         say: 'the admin presses Save changes again'
-        source: apps/admin-console/src/components/administration.tsx:157
+        source: apps/admin-console/src/components/administration.tsx:173
       CANCEL:
         - guard: wasMoved
           target: secretsMoved
           say: 'the admin presses Back to editing after a 412: the review closes'
-          source: apps/admin-console/src/components/client-review.tsx:76
+          source: apps/admin-console/src/components/client-review.tsx:65
         - target: secretsShown
           say: 'the admin presses Back to editing: the review closes, and the panel says nothing more'
-          source: apps/admin-console/src/components/client-review.tsx:76
+          source: apps/admin-console/src/components/client-review.tsx:65
       RELOAD:
         target: secretsShown
         guard: wasMoved
         effect: [readAgain]
         say: 'the admin follows Load the page again: the page reads the client as it now stands'
-        source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:345
+        source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:346
 
   revealing:
     title: Show the new secret once
@@ -315,24 +315,24 @@ states:
     description: >-
       No review is open, and a warning says the client changed since the page loaded, so nothing was changed, with a
       link that loads the tab again. Until then the panel shows the secrets alone.
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:343
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:344
     on:
       RELOAD:
         target: secretsShown
         effect: [readAgain]
         say: 'the admin follows Load the page again: the tab reads the client and its secrets as they now stand'
-        source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:345
+        source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:346
       NAVIGATE:
         target: left
         say: 'the admin leaves the tab'
-        source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:136
+        source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:137
 
   # The outcomes.
 
   secretAdded:
     type: final
     title: Say a secret was added, on the tab loaded again
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:1232
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:1233
     response:
       body:
         outcome: >-
@@ -342,7 +342,7 @@ states:
   secretRetired:
     type: final
     title: Say the secret was retired, on the tab loaded again
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:1236
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:1237
     response:
       body:
         outcome: 'secret retired: the tab loads again with ?done=secret-retired and no longer lists the secret'
@@ -350,7 +350,7 @@ states:
   addUnread:
     type: final
     title: Say the secret was added but its answer could not be read
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:670
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:671
     response:
       body:
         outcome: >-
@@ -360,7 +360,7 @@ states:
   noSecret:
     type: final
     title: Say the client holds no secret
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:627
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:628
     response:
       body:
         outcome: >-
@@ -385,7 +385,7 @@ assertions:
   - id: no-change-without-the-clients-version
     never: "state in ['reviewing', 'addRefused'] and (not changeable)"
     say: "No secret is added or retired while the page holds no current version of the client, or for a document's client"
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:634
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:635
   - id: nothing-sent-for-a-refused-label
     never: "state in ['reviewing', 'steppingUp', 'revealing', 'secretAdded'] and change == 'add' and label == 'refused'"
     say: 'A secret is added only with a label the panel takes'

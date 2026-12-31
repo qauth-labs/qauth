@@ -12,7 +12,7 @@ import { useTranslator } from '@qauth-labs/ui/i18n';
 import { ConfirmDialog } from '@qauth-labs/ui/interactive';
 import { createFileRoute } from '@tanstack/react-router';
 import { createServerOnlyFn } from '@tanstack/react-start';
-import { useCallback, useEffect, useId, useRef, useState } from 'react';
+import { useCallback, useId, useState } from 'react';
 
 import {
   ChangeOutcome,
@@ -20,6 +20,7 @@ import {
   describedChange,
   type DoneResult,
   ListFailureNotice,
+  OutOfDateNotice,
   type ProposedChange,
   type RefusedResult,
   ScreenHeading,
@@ -176,10 +177,6 @@ function GroupScreen({
   const [review, setReview] = useState<GroupReview | null>(null);
   const [confirming, setConfirming] = useState(false);
   const [moved, setMoved] = useState(false);
-  const reviewRef = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (review !== null) reviewRef.current?.focus();
-  }, [review]);
   const versioned = etag !== null && !moved;
   const busy = review !== null;
   const realmId = data.realm.id;
@@ -357,26 +354,24 @@ function GroupScreen({
       />
       {data.done === null ? null : <GroupDoneNotice done={data.done} />}
       {moved ? (
-        <Alert variant="warning">
+        <OutOfDateNotice>
           {t('admin.groups.moved')}{' '}
           <a href={here()}>{t('admin.users.moved-action')}</a>
-        </Alert>
+        </OutOfDateNotice>
       ) : etag === null ? (
         <Alert variant="warning">{t('admin.groups.stale')}</Alert>
       ) : null}
       {review === null ? null : (
-        <div ref={reviewRef} tabIndex={-1} className="outline-none">
-          <ChangeReview
-            heading={review.heading}
-            change={review.change}
-            csrf={view.csrf}
-            onCancel={() => setReview(null)}
-            onDone={done}
-            onRefused={refused}
-          >
-            {review.note === undefined ? null : <Text>{review.note}</Text>}
-          </ChangeReview>
-        </div>
+        <ChangeReview
+          heading={review.heading}
+          change={review.change}
+          csrf={view.csrf}
+          onCancel={() => setReview(null)}
+          onDone={done}
+          onRefused={refused}
+        >
+          {review.note === undefined ? null : <Text>{review.note}</Text>}
+        </ChangeReview>
       )}
       {data.job === null || data.jobId === null ? null : (
         <RequiredActionJob

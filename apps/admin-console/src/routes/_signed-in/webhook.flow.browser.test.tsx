@@ -245,6 +245,9 @@ describe('admin.webhook, on the page', () => {
               .getByText(/could not read the new signing secret/)
           )
           .toBeVisible();
+        await expect
+          .poll(() => document.activeElement?.getAttribute('role'))
+          .toBe('alert');
         for (const name of ['Review the change', ...changes])
           await expect.element(button(name)).toBeDisabled();
       },

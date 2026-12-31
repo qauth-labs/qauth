@@ -19,6 +19,7 @@ import {
   VIEW,
   walkPages,
 } from '../../testing/page-walk';
+import { pressOn } from '../../testing/review-focus';
 import { Route as GroupsRoute } from './groups';
 import { Route as GroupRoute } from './groups_.$groupId';
 
@@ -244,13 +245,13 @@ describe('admin.groups, on the pages', () => {
         dialog.query() === null
           ? typeName(now)
           : userEvent.fill(field(`Type ${GROUP.name} to confirm`), GROUP.name),
-      REVIEW: choose('REVIEW', () => userEvent.click(settings)),
-      ADD_ROLE: choose('ADD_ROLE', () => userEvent.click(addRole)),
+      REVIEW: choose('REVIEW', () => pressOn(settings)),
+      ADD_ROLE: choose('ADD_ROLE', () => pressOn(addRole)),
       STOP_CARRYING: choose('STOP_CARRYING', () =>
         press('Stop carrying support')
       ),
-      ADD_MEMBER: choose('ADD_MEMBER', () => userEvent.click(addMember)),
-      TAKE_OUT: choose('TAKE_OUT', () => userEvent.click(takeOut)),
+      ADD_MEMBER: choose('ADD_MEMBER', () => pressOn(addMember)),
+      TAKE_OUT: choose('TAKE_OUT', () => pressOn(takeOut)),
       CONFIRM: choose('CONFIRM', () => press('Review the deletion')),
       DELETE: () => press('Delete group'),
       SEARCH: searchAccounts,
