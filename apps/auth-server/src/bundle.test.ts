@@ -5,6 +5,7 @@ import {
   mkdtempSync,
   readFileSync,
   rmSync,
+  writeFileSync,
 } from 'node:fs';
 import { isBuiltin } from 'node:module';
 import { tmpdir } from 'node:os';
@@ -13,6 +14,8 @@ import { basename, join, resolve } from 'node:path';
 import { defined } from '@qauth-labs/shared-testing/defined';
 import { build, type BuildOptions, type Metafile } from 'esbuild';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+
+import { startRefusingPostgres } from './testing/refusing-postgres';
 
 /**
  * THE BUILD OUTPUT IS WHAT PRODUCTION RUNS (#1549).
@@ -228,6 +231,55 @@ describe('the build output (#1549)', () => {
       const { code, output } = await run(name, ['--no-such-option'], SETTINGS);
       expect(code, output).toBe(2);
       expect(output).toContain('--no-such-option');
+    },
+    60_000
+  );
+
+  // #1852: drizzle-orm's error of a failed query quotes its SQL and values.
+  it.each([
+    [
+      'keys-create',
+      ['--purpose=token_signing', '--algorithm=ES384', '--realm=marked-value'],
+    ],
+    ['service-accounts', ['disable', '--name=marked-value']],
+    ['seed-oauth-clients', ['--manifest=seed.json', '--rotate']],
+  ])(
+    'prints no SQL and no value of a query the database refuses %s, and says what failed',
+    async (name, args) => {
+      writeFileSync(
+        join(out, 'seed.json'),
+        JSON.stringify({
+          realm: 'marked-value',
+          clients: [
+            {
+              client_id: 'svc',
+              name: 'Service',
+              grant_types: ['client_credentials'],
+            },
+          ],
+        })
+      );
+      const database = await startRefusingPostgres(
+        'permission denied for table realms'
+      );
+      try {
+        const { code, output } = await run(name, args, {
+          ...SETTINGS,
+          DATABASE_URL: database.url,
+          ML_DSA_BACKEND: 'typescript',
+        });
+
+        expect(code, output).toBe(1);
+        expect(output).toContain(
+          'the database refused a query: error: permission denied for table realms'
+        );
+        expect(database.refused.join('\n')).toMatch(/select .*"realms"/);
+        expect(output).not.toMatch(/select |Failed query|params:/i);
+        expect(output).not.toContain('marked-value');
+        expect(output).not.toMatch(/^\s+at /m);
+      } finally {
+        await database.close();
+      }
     },
     60_000
   );
