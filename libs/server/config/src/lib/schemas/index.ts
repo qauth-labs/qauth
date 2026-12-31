@@ -19,6 +19,10 @@ export {
   isPublishedSessionCookieSecret,
   PUBLISHED_SESSION_COOKIE_SECRETS,
 } from './auth';
+export {
+  type AuthorityTreeEnv,
+  authorityTreeEnvSchema,
+} from './authority-tree';
 export { type BaseEnv, baseEnvSchema } from './base';
 export {
   BOT_CHALLENGE_PROVIDERS,

@@ -256,6 +256,8 @@ function setEphemeralEnv(surface: FlagSurface): void {
       // operation (#525). DPoP at its default too.
       ADMIN_API_ENABLED: 'false',
       DPOP_ENABLED: 'false',
+      // No Authority Tree (#1660), off by default.
+      AUTHORITY_TREE_ENABLED: 'false',
       // No authorization challenge endpoint (#646), off by default.
       FIRST_PARTY_LOGIN_ENABLED: 'false',
     });
@@ -303,6 +305,8 @@ function setEphemeralEnv(surface: FlagSurface): void {
     // (#525). It takes only DPoP-bound tokens, so it needs DPoP on (#520).
     ADMIN_API_ENABLED: 'true',
     DPOP_ENABLED: 'true',
+    // The Authority Tree (#1660), which needs DPoP too.
+    AUTHORITY_TREE_ENABLED: 'true',
     // The authorization challenge endpoint (#646), a built experimental item:
     // on, as every one is here.
     FIRST_PARTY_LOGIN_ENABLED: 'true',

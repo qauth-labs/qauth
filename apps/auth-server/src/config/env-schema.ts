@@ -4,6 +4,7 @@ import {
   adminApiEnvSchema,
   assuranceEnvSchema,
   authEnvSchema,
+  authorityTreeEnvSchema,
   baseEnvSchema,
   botChallengeEnvSchema,
   ceremonyAppPeerProblems,
@@ -182,6 +183,9 @@ export const envSchema = z
     // DPoP (RFC 9449; ADR-014 §3, ADR-017 Decision 14, #479, #480):
     // DPOP_ENABLED, the one switch for DPoP-bound tokens.
     ...dpopEnvSchema.shape,
+    // The Authority Tree (ADR-014, #1660): AUTHORITY_TREE_ENABLED, off by
+    // default, the one switch of all of it. It needs DPOP_ENABLED: below.
+    ...authorityTreeEnvSchema.shape,
     // The Shared Signals Framework transmitter (ADR-018 §3, #410):
     // SSF_TRANSMITTER_ENABLED, off by default; each realm has its own switch too.
     ...ssfEnvSchema.shape,
@@ -355,6 +359,18 @@ export const envSchema = z
           });
         }
       }
+    }
+
+    // #1660 — a node of the Authority Tree is the key its tokens are bound to
+    // (ADR-014 §3), so the tree needs DPoP. Refused on every role: both keys
+    // are settings the whole deployment shares.
+    if (env.AUTHORITY_TREE_ENABLED && !env.DPOP_ENABLED) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['AUTHORITY_TREE_ENABLED'],
+        message:
+          'AUTHORITY_TREE_ENABLED=true needs DPOP_ENABLED=true (#1660): the tokens of an Authority Tree are bound to a DPoP key. Set DPOP_ENABLED=true on every node, or leave AUTHORITY_TREE_ENABLED off.',
+      });
     }
 
     // #982 — the ceremony app server's addresses and their cap are set
