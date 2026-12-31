@@ -560,7 +560,12 @@ describe('rewriteRecordLink — the real docs/adr and docs/security corpus, enum
     // 664 → 726 with the internal review before v0.4.0 (#1508): 59 external
     // links (the issue, 57 advisories and their list), two → ROUTE (ADR-018 and
     // the threat model) and one to SECURITY.md (→ BLOB).
-    expect(extractAllLinks()).toHaveLength(726);
+    //
+    // 726 → 731 with the 2026-12-31 watch-list amendment to ADR-014 (#1661):
+    // two external links in Related (the actor profile of the OAuth working
+    // group and the entity profiles draft), two anchors to the watch list (the
+    // note and Related) and the note's link to the spec pin log (→ BLOB).
+    expect(extractAllLinks()).toHaveLength(731);
   });
 
   it('every link falls into exactly one of the four outcomes, with none left unresolved', () => {
@@ -715,7 +720,9 @@ describe('rewriteRecordLink — the real docs/adr and docs/security corpus, enum
     // The 2026-12-28 note in ADR-022: 334 → 335 external (the PQC Operator
     // Runbook).
     // The internal review before v0.4.0 (#1508): 335 → 394 external.
-    expect(untouchedExternalOrAnchor).toBe(394 + 40);
+    // ADR-014's watch-list amendment (#1661): 394 → 396 external and 40 → 42
+    // anchors.
+    expect(untouchedExternalOrAnchor).toBe(396 + 42);
     //
     // The 2026-10-11 decisions on ADR-011: 228 → 229 route (net +1, see the total
     // above). External, anchors, blob and unresolved unchanged.
@@ -758,7 +765,9 @@ describe('rewriteRecordLink — the real docs/adr and docs/security corpus, enum
     // log, where the watched sources are).
     //
     // The internal review before v0.4.0 (#1508): 27 → 28 blob (SECURITY.md).
-    expect(rewrittenToBlob).toBe(28);
+    //
+    // ADR-014's watch-list amendment (#1661): 28 → 29 blob (the spec pin log).
+    expect(rewrittenToBlob).toBe(29);
     expect(leftUnresolved).toBe(0);
   });
 });
