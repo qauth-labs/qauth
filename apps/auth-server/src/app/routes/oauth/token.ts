@@ -161,7 +161,6 @@ import { countRefusedBody } from '../../helpers/refused-body';
 import { type RealmRow, requestRealm } from '../../helpers/request-realm';
 import {
   catalogOpens,
-  type ScopeCatalog,
   scopeCatalogOf,
   scopesTheCatalogOpens,
   withCatalogCeiling,
@@ -5121,7 +5120,8 @@ async function enforceRegisteredScopes(args: {
   client: OAuthClientLike;
   /** The scopes to be issued, as GATE 4a narrowed them. */
   scopes: readonly string[];
-  catalog: ScopeCatalog;
+  /** The realm's scope catalog. */
+  catalog: Parameters<typeof withCatalogCeiling>[1];
   /** The registered resources the issued token is for, each one in force. */
   resources?: readonly string[];
   /** The realm's registered resources that decide the request. */
