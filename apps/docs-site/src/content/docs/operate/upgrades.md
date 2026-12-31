@@ -4774,6 +4774,16 @@ after each configure. The log now gives the reason of a preset's checks, such as
 `(root): custom`. For a rule of the plugin's own it still says `custom`, since that text may hold a
 value.
 
+### Every answer carries the security headers
+
+From 0.4.2, the auth server also sets its
+[security headers](/operate/browser-security/#response-security-headers-issue-113)
+on the answers that had none, such as the `404` of an unknown path and the `421`
+of an unknown host ([#1854](https://github.com/qauth-labs/qauth/issues/1854)). A
+proxy that adds these headers to error answers itself now sends them twice,
+unless it replaces them, as nginx does with `proxy_hide_header` beside its
+`add_header`.
+
 ### Sign-in requests, first-party apps and wallets
 
 - A person who links an upstream account sees which account at the provider it is,
@@ -4897,16 +4907,6 @@ From 0.4.2, the errors of the auth server and the redirects of
 does not decode signs the person out instead of answering `500`
 ([#1847](https://github.com/qauth-labs/qauth/issues/1847)). You have nothing to
 do.
-
-### Every answer carries the security headers
-
-From 0.4.2, the auth server also sets its
-[security headers](/operate/browser-security/#response-security-headers-issue-113)
-on the answers that had none, such as the `404` of an unknown path and the `421`
-of an unknown host ([#1854](https://github.com/qauth-labs/qauth/issues/1854)). A
-proxy that adds these headers to error answers itself now sends them twice,
-unless it replaces them, as nginx does with `proxy_hide_header` beside its
-`add_header`.
 
 ### The auth-server image runs in production mode
 
