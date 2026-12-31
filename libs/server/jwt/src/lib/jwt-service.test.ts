@@ -292,6 +292,63 @@ describe('signAccessToken', () => {
     ).toBe(false);
   });
 
+  it('carries the Authority Tree as tree_id when the caller passes one, and round-trips it (#1679)', async () => {
+    const { privateKey, publicKey } = await generateEdDSAKeyPair();
+    const treeId = '6f1c2a7e-3b4d-4e5f-9a6b-7c8d9e0f1a2b';
+    const token = await signAccessToken(
+      { sub: 'user-1', clientId: 'root-agent', treeId },
+      privateKey,
+      'https://auth.example.com',
+      900
+    );
+
+    expect(decodeJwt(token)['tree_id']).toBe(treeId);
+    expect((await verifyAccessToken(token, publicKey)).treeId).toBe(treeId);
+  });
+
+  it('leaves tree_id out of a token in no tree (#1679)', async () => {
+    const { privateKey, publicKey } = await generateEdDSAKeyPair();
+    const token = await signAccessToken(
+      { sub: 'user-1', clientId: 'app-client' },
+      privateKey,
+      'https://auth.example.com',
+      900
+    );
+
+    expect(Object.hasOwn(decodeJwt(token), 'tree_id')).toBe(false);
+    expect(
+      Object.hasOwn(await verifyAccessToken(token, publicKey), 'treeId')
+    ).toBe(false);
+  });
+
+  it.each([
+    ['no UUID', 'a-tree'],
+    ['an empty string', ''],
+    ['a UUID with more after it', '6f1c2a7e-3b4d-4e5f-9a6b-7c8d9e0f1a2b '],
+    ['a list of UUIDs', ['6f1c2a7e-3b4d-4e5f-9a6b-7c8d9e0f1a2b']],
+    ['null', null],
+  ])(
+    'refuses a signed access token whose tree_id is %s (#1679)',
+    async (_case, treeId) => {
+      const { privateKey, publicKey } = await generateEdDSAKeyPair();
+      const token = await signAccessToken(
+        {
+          sub: 'user-1',
+          clientId: 'root-agent',
+          treeId: treeId as unknown as string,
+        },
+        privateKey,
+        'https://auth.example.com',
+        900
+      );
+
+      expect(decodeJwt(token)['tree_id']).toEqual(treeId);
+      await expect(verifyAccessToken(token, publicKey)).rejects.toThrow(
+        'malformed claims'
+      );
+    }
+  );
+
   it('carries the client’s declared name as client_name beside client_id, and round-trips it (#1148)', async () => {
     const { privateKey, publicKey } = await generateEdDSAKeyPair();
     const token = await signAccessToken(
