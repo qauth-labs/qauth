@@ -413,6 +413,23 @@ describe('KEK rotation: re-wrapping every stored key', () => {
     }
   );
 
+  it('names the development KEK also when the keys are under it already, as a move away from it with KEK forgotten asks', async () => {
+    const memory = memoryStore();
+    await memory.add(localProvider({}));
+
+    const refused = createKekRewrap({
+      store: memory.store,
+      kekProvider: localProvider({}),
+    }).rewrapAll({
+      from: REF_DEVELOPMENT,
+      to: REF_DEVELOPMENT,
+      approval: approval(),
+      onAudit: async () => undefined,
+    });
+
+    await expect(refused).rejects.toMatchObject({ reason: 'DEVELOPMENT_KEK' });
+  });
+
   it('never takes a reference of a key service for the development KEK', async () => {
     const w = await world(1);
     const service: KekProvider = {

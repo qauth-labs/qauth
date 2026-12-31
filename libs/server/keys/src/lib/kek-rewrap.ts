@@ -435,18 +435,18 @@ export function createKekRewrap<Tx>(
         'A KEK reference is 1 to 1024 characters of text without a control character'
       );
     }
-    if (from === to) {
-      throw new KekRewrapRefusedError(
-        'SAME_KEK_REF',
-        `The keys are wrapped under '${to}' already: a KEK rotation moves them to another KEK`
-      );
-    }
     // Outside production, a host with no KEK set wraps under the development
     // KEK, so a forgotten variable would move every key to a KEK anyone has.
     if (isDevelopmentKekRef(kekProvider, to)) {
       throw new KekRewrapRefusedError(
         'DEVELOPMENT_KEK',
         `'${to}' is the published development KEK: a key wrapped under it is as good as plaintext, so no key is moved to it. Set the new KEK as KEK (or KEK_PATH) on this node`
+      );
+    }
+    if (from === to) {
+      throw new KekRewrapRefusedError(
+        'SAME_KEK_REF',
+        `The keys are wrapped under '${to}' already: a KEK rotation moves them to another KEK`
       );
     }
     if (typeof input.onAudit !== 'function') {
