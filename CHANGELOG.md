@@ -411,13 +411,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `sub`. Nothing changes for an address that a token could carry before. The
   [OAuth flow guide](https://docs.qauth.dev/integrate/oauth-flow/#which-addresses-email-carries)
   has the rule.
-- **The BFF example limits its sign-in routes** ([#1871], ADR-018 §6). Anyone may
-  start a sign-in, and each start takes a place in the store of pending sign-ins.
-  The README of `@qauth-labs/node` asks for a limit, and the example had none. It
-  now takes ten requests a minute from one address on each of the two routes. An
-  app made from the example, or from the Fastify code of the README, should add
-  the same, and behind a proxy
-  [name that proxy](https://docs.qauth.dev/sdks/node/#sign-in) in `trustProxy`.
 - **The admin console says that an empty agent mode permits no agent scope**
   ([#1811], ADR-007 §2). A client's page said that an empty "Agent mode ceiling"
   sets no ceiling beyond the client's scopes, and called the empty choice "No
@@ -427,6 +420,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   field's default, in the review of a change before the save, and in the plan of
   a realm file's import. Only the text changed. An agent that needs an `agent:*`
   scope needs a mode that covers it.
+- **The BFF example limits its sign-in routes** ([#1871], ADR-018 §6). Anyone may
+  start a sign-in, and each start takes a place in the store of pending sign-ins.
+  The README of `@qauth-labs/node` asks for a limit, and the example had none. It
+  now takes ten requests a minute from one address on each of the two routes. An
+  app made from the example, or from the Fastify code of the README, should add
+  the same, and behind a proxy
+  [name that proxy](https://docs.qauth.dev/sdks/node/#sign-in) in `trustProxy`.
 - **An account that a sign-in plugin created may own an agent whichever process
   answers** ([#1656], ADR-015 Decision 8, ADR-020 §3). A process that serves
   only the `api` role loads no plugin, so it refused such an account with
