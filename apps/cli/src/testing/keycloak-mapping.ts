@@ -22,10 +22,6 @@ import {
 } from '../commands/migrate/keycloak/client-rules';
 import { BUILT_IN_CLIENTS } from '../commands/migrate/keycloak/clients';
 import {
-  BUILT_IN_FLOWS,
-  type FlowMember,
-} from '../commands/migrate/keycloak/flows';
-import {
   PROVIDER_CONFIG_PATTERN_RULES,
   PROVIDER_CONFIG_RULES,
   PROVIDER_RULES,
@@ -86,7 +82,7 @@ interface Case {
   readonly when: string;
   /** The realm of the export. */
   readonly realm: Readonly<Record<string, unknown>>;
-  /** The setting as the report names it, in the client's part or else the realm's, when that is not `setting`. */
+  /** The setting as the report names it, when that is not `setting`. */
   readonly element?: string;
 }
 
@@ -204,20 +200,6 @@ const secondFactor = (requirement: 'REQUIRED' | 'CONDITIONAL'): Members => ({
   ],
 });
 
-const OWN_FLOW = 'a flow of your own, whatever its name';
-/** The realm with a flow of its own for `member`, under the name of the built-in one. */
-const ownFlow = (member: FlowMember): Members => ({
-  [member]: BUILT_IN_FLOWS[member],
-  authenticationFlows: [
-    {
-      alias: BUILT_IN_FLOWS[member],
-      topLevel: true,
-      builtIn: false,
-      authenticationExecutions: [],
-    },
-  ],
-});
-
 const BRUTE_FORCE: Members = {
   bruteForceProtected: true,
   failureFactor: MAX_FAILED_LOGIN_ATTEMPTS,
@@ -296,17 +278,12 @@ const REALM_CASES: readonly Case[] = [
     'it asks some people for a second factor',
     secondFactor('CONDITIONAL')
   ),
-  ofRealm(
-    'browserFlow',
-    `${OWN_FLOW}, with none of Keycloak’s second factors`,
-    ownFlow('browserFlow')
-  ),
-  ofRealm('browserFlow', 'the export does not hold the flow', {
-    browserFlow: BUILT_IN_FLOWS.browserFlow,
+  ofRealm('browserFlow', 'a flow of your own, with no second factor', {
+    browserFlow: 'own',
+    authenticationFlows: [
+      { alias: 'own', topLevel: true, authenticationExecutions: [] },
+    ],
   }),
-  ...(Object.keys(BUILT_IN_FLOWS) as FlowMember[])
-    .filter((member) => member !== 'browserFlow')
-    .map((member) => ofRealm(member, OWN_FLOW, ownFlow(member))),
 ];
 
 const component = (type: string): string =>
@@ -534,26 +511,7 @@ const PROVIDER_CASES: readonly Case[] = [
   ),
 ];
 
-/** An address of an app that no file may hold, by what is in it. */
-const WITHHELD = {
-  credentials: 'https://me:an-example@orders.example.com/callback',
-  secret: `https://orders.example.com/callback?key=${String(CLIENT['secret'])}`,
-};
-
 const LIST_CASES: readonly Case[] = [
-  ...(
-    [
-      ['a user name or a password', WITHHELD.credentials],
-      ['a secret of the export', WITHHELD.secret],
-    ] as const
-  ).map(([what, uri]) =>
-    ofClient(
-      'clients',
-      `an address of an app with ${what}`,
-      { redirectUris: [uri] },
-      'clients["orders"].redirectUris[0]'
-    )
-  ),
   ofProvider('identityProviders', `the type is ${is('oidc', 'keycloak-oidc')}`),
   ofProvider(
     'identityProviders',
@@ -798,11 +756,6 @@ const CLIENT_CASES: readonly Case[] = [
   ofClient('protocol', is('saml'), { protocol: 'saml' }),
   ofClient('bearerOnly', is(true), { bearerOnly: true }),
   ofClient('enabled', is(false), { enabled: false }),
-  ofClient(
-    'id',
-    `the same as ${is('clientId')}, or the client has a ${is('registrationAccessToken')}`,
-    { id: CLIENT['clientId'] }
-  ),
   ofClient('name', '', { name: 'Orders' }),
   ofClient('name', 'not set', {}),
   ofClient('description', '', { description: 'Takes orders.' }),
@@ -853,12 +806,6 @@ const CLIENT_CASES: readonly Case[] = [
     'redirectUris',
     'one with a wildcard',
     { redirectUris: ['https://orders.example.com/*'] },
-    'redirectUris[0]'
-  ),
-  ofClient(
-    'redirectUris',
-    'one with a user name, a password or a secret of the export',
-    { redirectUris: [WITHHELD.credentials] },
     'redirectUris[0]'
   ),
   ofClient(
@@ -1036,7 +983,7 @@ async function caseOutcomes(cases: readonly Case[]): Promise<Outcome[]> {
       const lines: readonly ReportLine[] =
         realm['clients'] === undefined
           ? ofTheRealm
-          : [...clients.flatMap((client) => client.lines), ...ofTheRealm];
+          : clients.flatMap((client) => client.lines);
       const finding = lines.find((line) => line.element === element);
       if (finding === undefined) {
         throw new Error(

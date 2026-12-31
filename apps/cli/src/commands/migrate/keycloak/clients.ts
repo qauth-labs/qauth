@@ -16,7 +16,7 @@ import {
   type ReportLine,
 } from './report';
 import { isOff, Ledger, OFF } from './rules';
-import { registrableUri, resolvedUri, type UriProblem } from './uris';
+import { registrableUri, resolvedUri } from './uris';
 import {
   cut,
   filled,
@@ -102,11 +102,6 @@ export interface ConvertedClient {
   /** The lines of its members: what converts its scopes and mappers adds those. */
   readonly lines: Ledger;
   /**
-   * The lines the realm's part of the report has for it: what its own part
-   * leaves out, since that goes to the people who run the app.
-   */
-  readonly forRealm: readonly ReportLine[];
-  /**
    * Its part of the report, once every line is recorded. `more` are the lines
    * the rest of the realm has for it: its roles, the roles in its scope and its
    * service account's.
@@ -142,23 +137,6 @@ function builtInFinding(
       'Keycloak’s own client, with its roles and settings. QAuth has its own consoles.',
   };
 }
-
-/**
- * Whether `client` looks as if it registered itself (#1872). Keycloak gives a
- * client that names no `client_id` its own id as one, and an app that registers
- * through OpenID Connect names none unless it chooses to. Its admin API can make
- * the same. The token is in exports of other tools alone.
- */
-const looksSelfRegistered = (client: KeycloakClient): boolean =>
-  client.id === client.clientId ||
-  filled(client.registrationAccessToken) !== undefined;
-
-/** What the operator decides about such a client, as the line of its `id`. */
-const SELF_REGISTERED: Finding = {
-  status: 'needs-operator',
-  detail:
-    'The client looks as if it registered itself in Keycloak: its `id` is its client_id, or it has a `registrationAccessToken`. An import stores every client of realm.json as one you set up, so QAuth sends the error of a failed authorization request to its redirect URI with no page in between. Check its redirect URIs, or leave the client out of realm.json.',
-};
 
 /** Why `client` cannot be a client of the realm file at all, if it cannot. */
 function refusalOf(
@@ -243,9 +221,6 @@ function refusedClient(client: KeycloakClient, line: ReportLine): ReportLine[] {
       detail: `The client’s secret. ${SECRET_PLACE[secretState(client.secret)]} The client is not converted.`,
     });
   }
-  if (looksSelfRegistered(client)) {
-    lines.push({ element: 'id', ...SELF_REGISTERED });
-  }
   return lines;
 }
 
@@ -254,7 +229,6 @@ class ClientConversion {
   readonly #client: KeycloakClient;
   readonly #members = new Ledger();
   readonly #attributes = new Ledger();
-  readonly #forRealm: ReportLine[] = [];
   readonly #signsUsersIn: boolean;
   readonly #secrets: readonly string[];
 
@@ -277,31 +251,6 @@ class ClientConversion {
       finding,
       `${elementOf('attributes', name)}${suffix}`
     );
-  }
-
-  /**
-   * What the client's part says of its URI `value` at `element`, which QAuth
-   * cannot hold. The realm's part has the reason for one that no file may hold.
-   */
-  #refusedUri(element: string, value: string, problem: UriProblem): Finding {
-    const isWithheld = this.#withhold(element, problem);
-    return {
-      status: 'needs-operator',
-      // Not even a relative one, whose `rootUrl` is what no file may hold.
-      ...(isWithheld ? {} : { value }),
-      detail: problem.problem,
-    };
-  }
-
-  /** Whether the URI at `element` is one that no file may hold: then the realm's part gets its reason. */
-  #withhold(element: string, { withheld }: UriProblem): boolean {
-    if (withheld === undefined) return false;
-    this.#forRealm.push({
-      element: `${elementOf('clients', this.#client.clientId)}.${element}`,
-      status: 'needs-operator',
-      detail: withheld,
-    });
-    return true;
   }
 
   #identity(): Pick<ClientEntry, 'client_id' | 'name' | 'description'> {
@@ -479,7 +428,6 @@ class ClientConversion {
         value: type,
         detail: `The app’s key cannot be carried over: see ${'`'}${key.attribute}${'`'}.`,
       });
-      this.#withhold(elementOf('attributes', key.attribute), key);
       this.#attributeLine(key.attribute, {
         status: 'needs-operator',
         detail: key.problem,
@@ -512,9 +460,8 @@ class ClientConversion {
     if (uris.length === 0) this.#members.add('redirectUris', OFF);
     const kept: string[] = [];
     uris.forEach((uri, index) => {
-      const element = `redirectUris[${index}]`;
       const add = (finding: Finding) =>
-        this.#members.add('redirectUris', finding, element);
+        this.#members.add('redirectUris', finding, `redirectUris[${index}]`);
       if (uri.trim() === '') return add(OFF);
       if (!this.#signsUsersIn) {
         return add({
@@ -527,7 +474,11 @@ class ClientConversion {
         authorizationResponse: true,
       });
       if ('problem' in outcome) {
-        return add(this.#refusedUri(element, uri, outcome));
+        return add({
+          status: 'needs-operator',
+          value: uri,
+          detail: outcome.problem,
+        });
       }
       if (kept.includes(outcome.uri)) {
         return add({ status: 'dropped', value: uri, detail: 'Listed twice.' });
@@ -675,13 +626,11 @@ class ClientConversion {
         }
       );
       if ('problem' in outcome) {
-        return add(
-          this.#refusedUri(
-            `${elementOf('attributes', name)}${suffix}`,
-            entry,
-            outcome
-          )
-        );
+        return add({
+          status: 'needs-operator',
+          value: entry,
+          detail: outcome.problem,
+        });
       }
       kept.add(outcome.uri);
       return add({
@@ -710,13 +659,10 @@ class ClientConversion {
     } else {
       const outcome = resolvedUri(url, this.#client.rootUrl, this.#secrets);
       const problem =
-        'uri' in outcome ? backchannelLogoutUriProblem(outcome.uri) : undefined;
-      if ('problem' in outcome) {
-        this.#attributeLine(
-          urlName,
-          this.#refusedUri(elementOf('attributes', urlName), url, outcome)
-        );
-      } else if (problem === undefined) {
+        'problem' in outcome
+          ? outcome.problem
+          : backchannelLogoutUriProblem(outcome.uri);
+      if ('uri' in outcome && problem === undefined) {
         uri = outcome.uri;
         this.#attributeLine(urlName, {
           status: 'mapped',
@@ -729,7 +675,10 @@ class ClientConversion {
         this.#attributeLine(urlName, {
           status: 'needs-operator',
           value: url,
-          detail: `QAuth does not take this URL: it ${problem}. Without one, the app is not told of a logout.`,
+          detail:
+            'problem' in outcome
+              ? outcome.problem
+              : `QAuth does not take this URL: it ${problem}. Without one, the app is not told of a logout.`,
         });
       }
     }
@@ -820,10 +769,7 @@ class ClientConversion {
     }
   }
 
-  convert(): Pick<ConvertedClient, 'entry' | 'lines' | 'forRealm'> {
-    if (looksSelfRegistered(this.#client)) {
-      this.#members.add('id', SELF_REGISTERED);
-    }
+  convert(): Pick<ConvertedClient, 'entry' | 'lines'> {
     const identity = this.#identity();
     const authentication = this.#authentication();
     const redirectUris = this.#redirectUris();
@@ -873,7 +819,7 @@ class ClientConversion {
         (name) => elementOf('attributes', name)
       )
     );
-    return { entry, lines: this.#members, forRealm: this.#forRealm };
+    return { entry, lines: this.#members };
   }
 }
 
@@ -913,7 +859,6 @@ export function convertClient(
     builtIn,
     entry: undefined,
     lines: new Ledger(),
-    forRealm: [],
     report: (more) => ({
       client_id,
       converted: false,
@@ -928,16 +873,12 @@ export function convertClient(
   if (refusal !== undefined) {
     return outside(refusedClient(client, refusal), false);
   }
-  const { entry, lines, forRealm } = new ClientConversion(
-    client,
-    secrets
-  ).convert();
+  const { entry, lines } = new ClientConversion(client, secrets).convert();
   return {
     client,
     builtIn: false,
     entry,
     lines,
-    forRealm,
     report: (more) => {
       const settled = lines.settle(raw, clientRule);
       return {

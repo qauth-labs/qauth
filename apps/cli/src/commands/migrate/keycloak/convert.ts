@@ -181,10 +181,8 @@ export async function convertKeycloakRealm(
   );
   accountForElements(realm, ledger, clientLines, count, partial, secrets);
 
-  // The clients' lines are in their own part of the report, but for what only
-  // the operator should read, and the version is in its head.
+  // The clients' lines are in their own part of the report, and the version in its head.
   ledger.claim('clients');
-  for (const { forRealm } of clients) ledger.addAll('clients', forRealm);
   ledger.claim('keycloakVersion');
 
   // A scope is open to the clients in the file, and a mapper reads both.

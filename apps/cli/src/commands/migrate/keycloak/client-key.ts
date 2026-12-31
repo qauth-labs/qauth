@@ -12,7 +12,7 @@ import {
 } from '@qauth-labs/shared-validation';
 
 import type { KeycloakClient } from './export-model';
-import { resolvedUri, type UriProblem } from './uris';
+import { resolvedUri } from './uris';
 import { filled, holdsSecret, textsOf } from './values';
 
 /**
@@ -26,7 +26,7 @@ import { filled, holdsSecret, textsOf } from './values';
 export type ClientKey =
   | { readonly attribute: string; readonly jwks_uri: string }
   | { readonly attribute: string; readonly jwks: ClientJwkSet }
-  | ({ readonly attribute: string } & UriProblem);
+  | { readonly attribute: string; readonly problem: string };
 
 /** The key algorithms QAuth takes a signed JWT with, by the names Node gives them. */
 const KEY_TYPES: ReadonlySet<string> = new Set(['rsa', 'ec', 'ed25519']);
@@ -139,7 +139,7 @@ function fromUrl(
 ): ClientKey {
   const attribute = 'jwks.url';
   const resolved = resolvedUri(value, client.rootUrl, secrets);
-  if ('problem' in resolved) return { attribute, ...resolved };
+  if ('problem' in resolved) return { attribute, problem: resolved.problem };
   // The rule of a `jwks_uri` is the same: https, no user name, no fragment.
   const problem = backchannelLogoutUriProblem(resolved.uri);
   return problem === undefined
