@@ -356,6 +356,14 @@ describe('ADMIN_API_TRUST_PROXY names the proxy', () => {
     });
   });
 
+  it('keeps to one count for the proxy that forwards no bare address, such as one with its port', async () => {
+    const listener = await adminListener(ENVIRONMENT);
+    const caller = (call: number) => behindProxy(`${CLIENT}:${40_000 + call}`);
+    expect(await sendMadeUp(listener.admin, FIRST_COUNT + 1, caller)).toEqual(
+      ofOneAddress(FIRST_COUNT + 1)
+    );
+  });
+
   it('counts the calls to the OpenAPI document by client', async () => {
     const { admin } = await adminListener(ENVIRONMENT);
     const read = async (client: string) =>
