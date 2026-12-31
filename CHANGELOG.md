@@ -236,6 +236,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   changed the list meanwhile, an issuer they removed could come back, and one
   they added could go away. Now the page says that another admin changed the
   issuers, opens no review, and asks to be loaded again.
+- **A save that gets no answer says so** ([#1833]). When the admin console sent a
+  change and no answer came back, the change may have run or not. The review
+  says that now, under the changes, until the next save is sent; before, it
+  looked as if nothing had been saved. The same holds when the admin API gave
+  the console no answer it could read, which the console called a refusal. A new
+  client whose answer is lost or cannot be read is no longer called "not
+  created": the add-app wizard and the full form, in the admin console and in
+  the developer portal, say that the client may already exist and lead to the
+  client list.
 - **No cache keeps an error or a redirect of `/oauth/authorize`** ([#1847],
   ADR-013). `/.well-known/jwks.json` and the SSF configuration document allowed
   public caching before they read their keys. When that read failed, a shared
@@ -11122,6 +11131,7 @@ It adds migrations 0068 and 0069.
 [#700]: https://github.com/qauth-labs/qauth/issues/700
 [#701]: https://github.com/qauth-labs/qauth/issues/701
 [#702]: https://github.com/qauth-labs/qauth/issues/702
+[#1833]: https://github.com/qauth-labs/qauth/issues/1833
 [#703]: https://github.com/qauth-labs/qauth/issues/703
 [#704]: https://github.com/qauth-labs/qauth/issues/704
 [#705]: https://github.com/qauth-labs/qauth/issues/705

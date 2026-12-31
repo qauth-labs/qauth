@@ -76,7 +76,7 @@ nodes:
         createNotMade,
         deleted,
       ]
-    source: apps/admin-console/src/components/administration.tsx:551
+    source: apps/admin-console/src/components/administration.tsx:566
   rolesBody:
     type: text
     component: Text
@@ -91,7 +91,7 @@ nodes:
         createNotMade,
         deleted,
       ]
-    source: apps/admin-console/src/components/administration.tsx:554
+    source: apps/admin-console/src/components/administration.tsx:569
   # The deletion before this page load: a success alert that takes the focus.
   deletedNotice:
     type: status
@@ -205,7 +205,7 @@ nodes:
     role: heading
     text: { key: Roles.createReview }
     in: [reviewingCreate, savingRole, createNotMade]
-    source: apps/admin-console/src/components/administration.tsx:166
+    source: apps/admin-console/src/components/administration.tsx:180
   createEffect:
     type: text
     component: Text
@@ -627,14 +627,14 @@ nodes:
         notMade,
       ]
     frame: never
-    source: apps/admin-console/src/components/administration.tsx:160
+    source: apps/admin-console/src/components/administration.tsx:174
   reviewHeading:
     type: text
     component: Heading
     role: heading
     text: { oneOf: [Roles.updateReview, Roles.deleteReview] }
     in: [reviewing, steppingUp, notMade]
-    source: apps/admin-console/src/components/administration.tsx:166
+    source: apps/admin-console/src/components/administration.tsx:180
   # A rename's note, or what the deletion does. A change of the description alone has none.
   reviewNote:
     type: text
@@ -729,7 +729,7 @@ nodes:
     tone: warning
     text: { oneOf: [Roles.refusedChange, Roles.signedOut] }
     in: [createNotMade]
-    source: apps/admin-console/src/components/administration.tsx:179
+    source: apps/admin-console/src/components/administration.tsx:193
   # Why the change did not run: the approval closed, the admin API refused it, a fresh sign-in, or the session ended.
   notMadeAlert:
     type: alert
@@ -747,7 +747,7 @@ nodes:
           ],
       }
     in: [notMade]
-    source: apps/admin-console/src/components/administration.tsx:179
+    source: apps/admin-console/src/components/administration.tsx:193
 
 edges:
   - { labelledBy: [confirmDialog, confirmTitle] }

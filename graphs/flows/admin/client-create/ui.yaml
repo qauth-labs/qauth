@@ -33,7 +33,9 @@ samples:
 focus:
   # The block around the review, which holds this heading first.
   reviewing: reviewHeading
-  createUnread: [wizardError, failedAlert]
+  # In the wizard the heading of its review, in the full form the alert.
+  createUnread: [wizardReviewHeading, mayExistAlert]
+  leftUnanswered: [wizardReviewHeading, mayExistAlert]
 
 nodes:
   page:
@@ -47,10 +49,12 @@ nodes:
         reviewing,
         steppingUp,
         notMade,
+        notAnswered,
         wizardLeft,
         revealing,
         wizardCreated,
         createUnread,
+        leftUnanswered,
       ]
     source: apps/admin-console/src/routes/_signed-in/clients_.new.tsx:92
   backLink:
@@ -75,10 +79,12 @@ nodes:
         reviewing,
         steppingUp,
         notMade,
+        notAnswered,
         wizardLeft,
         revealing,
         wizardCreated,
         createUnread,
+        leftUnanswered,
       ]
     source: apps/admin-console/src/routes/_signed-in/clients_.new.tsx:104
   body:
@@ -93,10 +99,12 @@ nodes:
         reviewing,
         steppingUp,
         notMade,
+        notAnswered,
         wizardLeft,
         revealing,
         wizardCreated,
         createUnread,
+        leftUnanswered,
       ]
     source: apps/admin-console/src/routes/_signed-in/clients_.new.tsx:105
 
@@ -109,16 +117,23 @@ nodes:
     text: { key: ClientCreate.useAdvanced }
     emits: ADVANCED
     in: [wizardShown]
-    source: libs/ui/src/client-wizard/add-app-wizard.tsx:399
+    source: libs/ui/src/client-wizard/add-app-wizard.tsx:412
+  wizardReviewHeading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: ClientCreate.wizardReview }
+    when: wizard
+    in: [wizardLeft, createUnread, leftUnanswered]
+    source: libs/ui/src/client-wizard/add-app-wizard.tsx:813
   wizardError:
     type: alert
     component: Alert
     role: alert
     tone: danger
-    text: { oneOf: [ClientCreate.left, ClientCreate.unread] }
-    when: wizard
-    in: [wizardLeft, createUnread]
-    source: libs/ui/src/client-wizard/add-app-wizard.tsx:796
+    text: { key: ClientCreate.left }
+    in: [wizardLeft]
+    source: libs/ui/src/client-wizard/add-app-wizard.tsx:815
   wizardBack:
     type: action
     component: Button
@@ -128,7 +143,7 @@ nodes:
     text: { key: ClientCreate.wizardBack }
     emits: BACK
     in: [wizardLeft]
-    source: libs/ui/src/client-wizard/add-app-wizard.tsx:1331
+    source: libs/ui/src/client-wizard/add-app-wizard.tsx:1383
   createButton:
     type: action
     component: Button
@@ -138,16 +153,16 @@ nodes:
     text: { oneOf: [ClientCreate.create, ClientCreate.creating] }
     emits: CREATE
     when: wizard
-    in: [wizardShown, reviewing, steppingUp, notMade, wizardLeft]
-    disabledIn: [reviewing, steppingUp, notMade]
-    source: libs/ui/src/client-wizard/add-app-wizard.tsx:914
+    in: [wizardShown, reviewing, steppingUp, notMade, notAnswered, wizardLeft]
+    disabledIn: [reviewing, steppingUp, notMade, notAnswered]
+    source: libs/ui/src/client-wizard/add-app-wizard.tsx:947
   readyHeading:
     type: text
     component: Heading
     role: heading
     text: { key: ClientCreate.ready, params: { app: app } }
     in: [wizardCreated]
-    source: libs/ui/src/client-wizard/add-app-wizard.tsx:981
+    source: libs/ui/src/client-wizard/add-app-wizard.tsx:1016
   clientsLink:
     type: action
     component: LinkButton
@@ -155,7 +170,7 @@ nodes:
     name: { key: ClientCreate.backToClients }
     text: { key: ClientCreate.backToClients }
     in: [wizardCreated]
-    source: libs/ui/src/client-wizard/add-app-wizard.tsx:1046
+    source: libs/ui/src/client-wizard/add-app-wizard.tsx:1081
   openLink:
     type: action
     component: LinkButton
@@ -163,7 +178,31 @@ nodes:
     name: { key: ClientCreate.open, params: { app: app } }
     text: { key: ClientCreate.open, params: { app: app } }
     in: [wizardCreated]
-    source: libs/ui/src/client-wizard/add-app-wizard.tsx:1052
+    source: libs/ui/src/client-wizard/add-app-wizard.tsx:1087
+
+  # The client may exist: on the wizard's review, or over the full form, whose fields are then disabled.
+  mayExistAlert:
+    type: alert
+    component: Alert
+    role: alert
+    tone: warning
+    text: { key: ClientCreate.mayExist }
+    in: [createUnread, leftUnanswered]
+    source: libs/ui/src/client-wizard/add-app-wizard.tsx:820
+  mayExistReason:
+    type: text
+    component: Text
+    text: { oneOf: [ClientCreate.unread, ClientCreate.unanswered] }
+    in: [createUnread, leftUnanswered]
+    source: libs/ui/src/client-wizard/add-app-wizard.tsx:821
+  clientListLink:
+    type: action
+    component: LinkButton
+    role: link
+    name: { key: ClientCreate.clientList }
+    text: { key: ClientCreate.clientList }
+    in: [createUnread, leftUnanswered]
+    source: libs/ui/src/client-wizard/add-app-wizard.tsx:929
 
   # The full form.
   advancedHeading:
@@ -179,10 +218,12 @@ nodes:
         reviewing,
         steppingUp,
         notMade,
+        notAnswered,
         revealing,
         createUnread,
+        leftUnanswered,
       ]
-    source: apps/admin-console/src/routes/_signed-in/clients_.new.tsx:322
+    source: apps/admin-console/src/routes/_signed-in/clients_.new.tsx:366
   advancedBody:
     type: text
     component: Text
@@ -195,10 +236,12 @@ nodes:
         reviewing,
         steppingUp,
         notMade,
+        notAnswered,
         revealing,
         createUnread,
+        leftUnanswered,
       ]
-    source: apps/admin-console/src/routes/_signed-in/clients_.new.tsx:324
+    source: apps/admin-console/src/routes/_signed-in/clients_.new.tsx:368
   missingAlert:
     type: alert
     component: Alert
@@ -206,16 +249,7 @@ nodes:
     tone: danger
     text: { key: ClientCreate.missing }
     in: [advancedRefused]
-    source: apps/admin-console/src/routes/_signed-in/clients_.new.tsx:325
-  failedAlert:
-    type: alert
-    component: Alert
-    role: alert
-    tone: danger
-    text: { key: ClientCreate.unread }
-    when: advancedForm
-    in: [createUnread]
-    source: apps/admin-console/src/routes/_signed-in/clients_.new.tsx:328
+    source: apps/admin-console/src/routes/_signed-in/clients_.new.tsx:369
   nameField:
     type: field
     component: TextField
@@ -230,9 +264,19 @@ nodes:
         reviewing,
         steppingUp,
         notMade,
+        notAnswered,
         createUnread,
+        leftUnanswered,
       ]
-    disabledIn: [reviewing, steppingUp, notMade]
+    disabledIn:
+      [
+        reviewing,
+        steppingUp,
+        notMade,
+        notAnswered,
+        createUnread,
+        leftUnanswered,
+      ]
     source: apps/admin-console/src/components/clients.tsx:1692
   descriptionField:
     type: field
@@ -248,9 +292,19 @@ nodes:
         reviewing,
         steppingUp,
         notMade,
+        notAnswered,
         createUnread,
+        leftUnanswered,
       ]
-    disabledIn: [reviewing, steppingUp, notMade]
+    disabledIn:
+      [
+        reviewing,
+        steppingUp,
+        notMade,
+        notAnswered,
+        createUnread,
+        leftUnanswered,
+      ]
     source: apps/admin-console/src/components/clients.tsx:1705
   methodSelect:
     type: field
@@ -266,9 +320,19 @@ nodes:
         reviewing,
         steppingUp,
         notMade,
+        notAnswered,
         createUnread,
+        leftUnanswered,
       ]
-    disabledIn: [reviewing, steppingUp, notMade]
+    disabledIn:
+      [
+        reviewing,
+        steppingUp,
+        notMade,
+        notAnswered,
+        createUnread,
+        leftUnanswered,
+      ]
     source: apps/admin-console/src/components/clients.tsx:1717
   grantsLegend:
     type: text
@@ -282,7 +346,9 @@ nodes:
         reviewing,
         steppingUp,
         notMade,
+        notAnswered,
         createUnread,
+        leftUnanswered,
       ]
     source: apps/admin-console/src/components/clients.tsx:1765
   grantCheckbox:
@@ -298,9 +364,19 @@ nodes:
         reviewing,
         steppingUp,
         notMade,
+        notAnswered,
         createUnread,
+        leftUnanswered,
       ]
-    disabledIn: [reviewing, steppingUp, notMade]
+    disabledIn:
+      [
+        reviewing,
+        steppingUp,
+        notMade,
+        notAnswered,
+        createUnread,
+        leftUnanswered,
+      ]
     source: apps/admin-console/src/components/clients.tsx:1769
   redirectsField:
     type: field
@@ -316,9 +392,19 @@ nodes:
         reviewing,
         steppingUp,
         notMade,
+        notAnswered,
         createUnread,
+        leftUnanswered,
       ]
-    disabledIn: [reviewing, steppingUp, notMade]
+    disabledIn:
+      [
+        reviewing,
+        steppingUp,
+        notMade,
+        notAnswered,
+        createUnread,
+        leftUnanswered,
+      ]
     source: apps/admin-console/src/components/clients.tsx:1783
   scopesField:
     type: field
@@ -334,9 +420,19 @@ nodes:
         reviewing,
         steppingUp,
         notMade,
+        notAnswered,
         createUnread,
+        leftUnanswered,
       ]
-    disabledIn: [reviewing, steppingUp, notMade]
+    disabledIn:
+      [
+        reviewing,
+        steppingUp,
+        notMade,
+        notAnswered,
+        createUnread,
+        leftUnanswered,
+      ]
     source: apps/admin-console/src/components/clients.tsx:1795
   environmentSelect:
     type: field
@@ -351,9 +447,19 @@ nodes:
         reviewing,
         steppingUp,
         notMade,
+        notAnswered,
         createUnread,
+        leftUnanswered,
       ]
-    disabledIn: [reviewing, steppingUp, notMade]
+    disabledIn:
+      [
+        reviewing,
+        steppingUp,
+        notMade,
+        notAnswered,
+        createUnread,
+        leftUnanswered,
+      ]
     source: apps/admin-console/src/components/clients.tsx:1807
   reviewChange:
     type: action
@@ -371,10 +477,10 @@ nodes:
         reviewing,
         steppingUp,
         notMade,
-        createUnread,
+        notAnswered,
       ]
-    disabledIn: [reviewing, steppingUp, notMade]
-    source: apps/admin-console/src/routes/_signed-in/clients_.new.tsx:338
+    disabledIn: [reviewing, steppingUp, notMade, notAnswered]
+    source: apps/admin-console/src/routes/_signed-in/clients_.new.tsx:388
   wizardLink:
     type: action
     component: LinkButton
@@ -384,7 +490,7 @@ nodes:
     emits: WIZARD
     when: advancedForm
     in: [advancedShown, advancedRefused]
-    source: apps/admin-console/src/routes/_signed-in/clients_.new.tsx:341
+    source: apps/admin-console/src/routes/_signed-in/clients_.new.tsx:391
 
   # The review of the new client, then the step-up (flows/admin/settings-change/ui.yaml).
   reviewHeading:
@@ -392,20 +498,20 @@ nodes:
     component: Heading
     role: heading
     text: { key: ClientCreate.reviewHeading }
-    in: [reviewing, steppingUp, notMade]
-    source: apps/admin-console/src/components/administration.tsx:166
+    in: [reviewing, steppingUp, notMade, notAnswered]
+    source: apps/admin-console/src/components/administration.tsx:180
   reviewNote:
     type: text
     component: Text
     text: { key: ClientCreate.effect }
-    in: [reviewing, steppingUp, notMade]
-    source: apps/admin-console/src/components/client-review.tsx:72
+    in: [reviewing, steppingUp, notMade, notAnswered]
+    source: apps/admin-console/src/components/client-review.tsx:84
   changesTable:
     type: list
     component: List
     role: table
     name: { key: ClientCreate.changesCaption }
-    in: [reviewing, steppingUp, notMade]
+    in: [reviewing, steppingUp, notMade, notAnswered]
     source: libs/ui/src/interactive/diff-before-save.tsx:183
   saveButton:
     type: action
@@ -415,7 +521,7 @@ nodes:
     name: { key: ClientCreate.save }
     text: { key: ClientCreate.save }
     emits: SAVE
-    in: [reviewing, steppingUp, notMade]
+    in: [reviewing, steppingUp, notMade, notAnswered]
     disabledIn: [steppingUp]
     source: libs/ui/src/interactive/diff-before-save.tsx:287
   backButton:
@@ -427,7 +533,7 @@ nodes:
     text: { key: ClientCreate.backToEditing }
     emits: CANCEL
     whenGone: [createButton, reviewChange]
-    in: [reviewing, steppingUp, notMade]
+    in: [reviewing, steppingUp, notMade, notAnswered]
     disabledIn: [steppingUp]
     source: libs/ui/src/interactive/diff-before-save.tsx:279
   notMadeAlert:
@@ -446,7 +552,16 @@ nodes:
           ],
       }
     in: [notMade]
-    source: apps/admin-console/src/components/administration.tsx:179
+    source: apps/admin-console/src/components/administration.tsx:193
+  # Nobody can tell whether it ran: no answer came back, or none the console could read.
+  notAnsweredAlert:
+    type: alert
+    component: Alert
+    role: alert
+    tone: danger
+    text: { key: ClientCreate.lost }
+    in: [notAnswered]
+    source: apps/admin-console/src/components/administration.tsx:196
 
   # The new client's secret, once.
   revealDialog:
@@ -455,14 +570,14 @@ nodes:
     role: dialog
     name: { labelledBy: revealTitle }
     in: [revealing]
-    source: apps/admin-console/src/routes/_signed-in/clients_.new.tsx:348
+    source: apps/admin-console/src/routes/_signed-in/clients_.new.tsx:399
   revealTitle:
     type: text
     component: Heading
     role: heading
     text: { key: ClientCreate.created }
     in: [revealing]
-    source: apps/admin-console/src/routes/_signed-in/clients_.new.tsx:349
+    source: apps/admin-console/src/routes/_signed-in/clients_.new.tsx:400
   revealWarning:
     type: alert
     component: Alert
@@ -489,6 +604,10 @@ rules:
   - id: every-client-through-the-review
     rule: >-
       A client is created only through the console's review of every member it sets, and the step-up; leaving the
-      review creates nothing.
+      review before any save creates nothing.
+  - id: no-second-create-of-a-client-that-may-exist
+    rule: >-
+      Once the client may exist, because its answer could not be read or none came, the page offers no other create: it
+      says so and leads to the client list.
   - id: a-secret-is-shown-once
     rule: "A new client's secret is shown once, by the wizard's last step or a reveal Escape does not close."

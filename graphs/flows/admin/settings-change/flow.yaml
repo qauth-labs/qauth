@@ -196,16 +196,16 @@ states:
       A modal dialog labelled "Approve this change": the operation needs qauth:admin:security and a fresh passkey,
       whether a second admin's approval is recommended or mandatory, a warning when no other admin can approve now,
       and an optional note to the approvers of 500 characters at most, which the approval page quotes.
-    source: libs/ui/src/interactive/step-up-dialog.tsx:79
+    source: libs/ui/src/interactive/step-up-dialog.tsx:83
     on:
       START:
         target: filingApproval
         say: 'the admin presses Continue to approval, with the note or none'
-        source: libs/ui/src/interactive/step-up-dialog.tsx:118
+        source: libs/ui/src/interactive/step-up-dialog.tsx:122
       CLOSE:
         target: reviewing
         say: 'Cancel, Escape or the backdrop close the dialog: nothing was filed'
-        source: libs/ui/src/interactive/step-up-dialog.tsx:110
+        source: libs/ui/src/interactive/step-up-dialog.tsx:114
 
   filingApproval:
     title: File the approval through the step-up function
@@ -222,15 +222,15 @@ states:
       FAIL.refused:
         target: stepUpFailed
         say: 'the admin API or the function refuses the operation, with its code and trace id'
-        source: apps/admin-console/src/components/settings.tsx:97
+        source: apps/admin-console/src/components/settings.tsx:101
       FAIL.freshSignIn:
         target: signInAgain
         say: 'the sign-in is older than five minutes'
-        source: apps/admin-console/src/components/settings.tsx:103
+        source: apps/admin-console/src/components/settings.tsx:107
       FAIL.session:
         target: stepUpFailed
         say: 'the session ended'
-        source: apps/admin-console/src/components/settings.tsx:105
+        source: apps/admin-console/src/components/settings.tsx:109
       FAIL.unanswered:
         target: stepUpFailed
         say: 'the console stops answering: the approval may be filed or not'
@@ -242,29 +242,29 @@ states:
       The dialog says it waits for a second admin when the preview makes one mandatory, and for the admin's own
       approval otherwise, links the approval page in a new tab, and gives the focus to Close. The page's operation
       asks the step-up function again until the decision is in.
-    source: libs/ui/src/interactive/step-up-dialog.tsx:190
+    source: libs/ui/src/interactive/step-up-dialog.tsx:194
     invoke: { external: stepUpFunction }
     on:
       DONE:
         target: saved
         say: 'the approval is approved, and the function runs the change once'
-        source: apps/admin-console/src/components/settings.tsx:88
+        source: apps/admin-console/src/components/settings.tsx:92
       FAIL.closed:
         target: stepUpFailed
         say: 'the approval is declined, withdrawn, expired, used already or no longer fits'
-        source: apps/admin-console/src/components/settings.tsx:92
+        source: apps/admin-console/src/components/settings.tsx:96
       FAIL.refused:
         target: stepUpFailed
         say: 'the retry is refused'
-        source: apps/admin-console/src/components/settings.tsx:97
+        source: apps/admin-console/src/components/settings.tsx:101
       FAIL.freshSignIn:
         target: signInAgain
         say: 'the retry needs a sign-in of the last five minutes'
-        source: apps/admin-console/src/components/settings.tsx:103
+        source: apps/admin-console/src/components/settings.tsx:107
       FAIL.session:
         target: stepUpFailed
         say: 'the session ended meanwhile'
-        source: apps/admin-console/src/components/settings.tsx:105
+        source: apps/admin-console/src/components/settings.tsx:109
       FAIL.unanswered:
         target: stepUpFailed
         say: 'the console stops answering: the change may have run or not'
@@ -272,34 +272,34 @@ states:
       CLOSE:
         target: leftWaiting
         say: 'the admin closes the dialog: the approval stays filed on its page'
-        source: libs/ui/src/interactive/step-up-dialog.tsx:127
+        source: libs/ui/src/interactive/step-up-dialog.tsx:131
 
   stepUpFailed:
     title: Say the change was not made, or may not have been
     description: >-
-      An error alert in the dialog with the reason and the trace id when there is one. When the console stopped
-      answering, it says the change may have run or not and to reload the page. The note keeps what was typed, and
+      An error alert in the dialog, The change was not made, with the reason and the trace id when there is one. When
+      the console stopped answering, it says instead that the change may have been made, and to reload the page. The note keeps what was typed, and
       Try again files a new approval with it.
-    source: libs/ui/src/interactive/step-up-dialog.tsx:204
+    source: libs/ui/src/interactive/step-up-dialog.tsx:208
     on:
       START:
         target: filingApproval
         say: 'the admin presses Try again'
-        source: libs/ui/src/interactive/step-up-dialog.tsx:118
+        source: libs/ui/src/interactive/step-up-dialog.tsx:122
       CLOSE:
         target: reviewing
         say: 'Cancel, Escape or the backdrop close the dialog'
-        source: libs/ui/src/interactive/step-up-dialog.tsx:110
+        source: libs/ui/src/interactive/step-up-dialog.tsx:114
 
   signInAgain:
     title: Ask for a fresh sign-in
     description: 'A warning in the dialog with a link to sign in again; the note field is not shown, as the save starts over.'
-    source: libs/ui/src/interactive/step-up-dialog.tsx:214
+    source: libs/ui/src/interactive/step-up-dialog.tsx:225
     on:
       CLOSE:
         target: reviewing
         say: 'the admin closes the dialog'
-        source: libs/ui/src/interactive/step-up-dialog.tsx:127
+        source: libs/ui/src/interactive/step-up-dialog.tsx:131
 
   saved:
     type: final

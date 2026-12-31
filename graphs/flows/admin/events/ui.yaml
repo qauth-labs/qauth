@@ -149,7 +149,7 @@ nodes:
     tone: info
     text: { key: Events.refused }
     in: [events_page.refused]
-    source: apps/admin-console/src/components/administration.tsx:197
+    source: apps/admin-console/src/components/administration.tsx:212
   # With the admin API's trace id when it named the request.
   failedAlert:
     type: alert
@@ -158,7 +158,7 @@ nodes:
     tone: danger
     text: { oneOf: [Events.failedWithTrace, Events.failed] }
     in: [events_page.failed]
-    source: apps/admin-console/src/components/administration.tsx:200
+    source: apps/admin-console/src/components/administration.tsx:215
 
   # How long the realm keeps the category's events, and the oldest it holds.
   retentionDays:

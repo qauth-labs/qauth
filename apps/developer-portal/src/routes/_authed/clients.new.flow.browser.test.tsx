@@ -13,12 +13,16 @@ import { render } from 'vitest-browser-react';
  * server. After each step of the graph the page has to show the state the graph names.
  */
 
-const { createClientFn, navigate } = vi.hoisted(() => ({
+const { createClientFn, navigate, normalizeCreateInput } = vi.hoisted(() => ({
   createClientFn: vi.fn(),
+  normalizeCreateInput: vi.fn(),
   navigate: vi.fn(),
 }));
 
-vi.mock('../../server/actions/clients', () => ({ createClientFn }));
+vi.mock('../../server/actions/clients', () => ({
+  createClientFn,
+  normalizeCreateInput,
+}));
 vi.mock('../../server/actions/portal-issuer', () => ({
   portalIssuerFn: vi.fn(),
 }));
@@ -38,6 +42,7 @@ const NewClientPage = Route.options.component as NonNullable<
 
 const NAME = 'Billing dashboard';
 const SECRET = 'shown-once-3f9a';
+const MAY_EXIST = 'The client may already exist';
 
 const heading = (name: string) => page.getByRole('heading', { name });
 const button = (name: string) => page.getByRole('button', { name });
@@ -64,6 +69,7 @@ let answerCreate: {
 beforeEach(() => {
   followed = null;
   navigate.mockReset();
+  normalizeCreateInput.mockReset().mockImplementation((input) => input);
   createClientFn.mockReset().mockImplementation(
     () =>
       new Promise((resolve, reject) => {
@@ -91,8 +97,18 @@ async function enterValid() {
   }
 }
 
-const refuse = (code: string, message: string) =>
-  answerCreate.resolve({ ok: false, error: { code, message, status: 400 } });
+const refuse = (code: string, message: string, status = 400) =>
+  answerCreate.resolve({ ok: false, error: { code, message, status } });
+
+/** A create that got no answer: the portal's server says so, or the call to it fails. */
+const NO_ANSWER = {
+  'the portal says the network failed': () =>
+    refuse('NETWORK_ERROR', 'fetch failed', 0),
+  'a gateway gave up on it': () => refuse('UNKNOWN', 'HTTP 504', 504),
+  'the call to the portal fails': () =>
+    answerCreate.reject(new TypeError('Failed to fetch')),
+} as const;
+let unanswered: () => void;
 
 /** What each event of the graph is on the page. */
 const EVENTS: Readonly<Record<string, (given: WalkPath['given']) => unknown>> =
@@ -131,7 +147,7 @@ const EVENTS: Readonly<Record<string, (given: WalkPath['given']) => unknown>> =
     'FAIL.unauthenticated': () => refuse('UNAUTHENTICATED', 'signed out'),
     'FAIL.refused': () =>
       refuse('VALIDATION_ERROR', 'That scope is not allowed.'),
-    'FAIL.unreachable': () => answerCreate.reject(new Error('Failed to fetch')),
+    'FAIL.unanswered': () => unanswered(),
   };
 
 /** Nothing was created on a way out before the review. */
@@ -177,6 +193,21 @@ const STATES: Readonly<Record<string, () => Promise<void>>> = {
       .toBeVisible();
     await expect.element(button('Create client')).toBeEnabled();
   },
+  clientMayExist: async () => {
+    const alert = page.getByRole('alert');
+    await expect.element(alert.getByText(MAY_EXIST)).toBeVisible();
+    await expect
+      .element(alert)
+      .toMatchTextContent('No answer came back, so the client may have been');
+    await expect
+      .element(page.getByText('The client was not created'))
+      .not.toBeInTheDocument();
+    await expect.element(button('Create client')).not.toBeInTheDocument();
+    await expect.element(button('Back')).not.toBeInTheDocument();
+    await expect
+      .element(link('Go to the client list'))
+      .toHaveAttribute('href', '/clients');
+  },
   clientCreated: () =>
     expect.element(heading(`${NAME} is ready`)).toBeVisible(),
   signInRequired: () =>
@@ -195,6 +226,8 @@ interface Way {
   readonly ends: string;
   /** What only the last page of this walk shows. */
   readonly shows?: RegExp;
+  /** How the create of this walk gets no answer. */
+  readonly noAnswer?: () => void;
 }
 
 /** The details open from the first step, with what a new answer's own defaults leave open. */
@@ -326,14 +359,14 @@ const WAYS: readonly Way[] = [
     shows: new RegExp(SECRET),
   },
   {
-    what: 'a create the API refuses, then one that is not answered, then one that is',
+    what: 'a create the API refuses twice, then one that it answers',
     given: { answer: 'spa' },
     events: [
       ...TO_REVIEW,
       'CREATE',
       'FAIL.refused',
       'CREATE',
-      'FAIL.unreachable',
+      'FAIL.refused',
       'BACK',
       'CONTINUE',
       'CREATE',
@@ -342,6 +375,13 @@ const WAYS: readonly Way[] = [
     ends: 'clientCreated',
     shows: /A public client holds no secret/,
   },
+  ...Object.entries(NO_ANSWER).map(([how, noAnswer]) => ({
+    what: `a create that got no answer: ${how}`,
+    given: { answer: 'spa' },
+    events: [...TO_REVIEW, 'CREATE', 'FAIL.unanswered'],
+    ends: 'clientMayExist',
+    noAnswer,
+  })),
   {
     what: 'a create after the session ended',
     given: { answer: 'agent' },
@@ -360,8 +400,9 @@ const typeOf = (answer: unknown) =>
 
 // outside replay: a replay takes the shortest way to each end, and the wizard has many more
 describe('the add-app wizard, step by step', () => {
-  it.each(WAYS)('$what', ({ given, events, ends, shows }) =>
+  it.each(WAYS)('$what', ({ given, events, ends, shows, noAnswer }) =>
     walk({ given, events, ends }, async (path) => {
+      if (noAnswer !== undefined) unanswered = noAnswer;
       vi.spyOn(Route, 'useSearch').mockReturnValue({
         type: typeOf(path.given['answer']),
       } as never);
@@ -380,4 +421,57 @@ describe('the add-app wizard, step by step', () => {
       return { body: { outcome: ends } };
     })
   );
+});
+
+describe('the full form', () => {
+  /** The full form, filled in and sent. */
+  async function sendFullForm() {
+    vi.spyOn(Route, 'useSearch').mockReturnValue({ form: 'advanced' } as never);
+    await render(<NewClientPage />);
+    await userEvent.fill(textbox('Name'), NAME);
+    await userEvent.fill(
+      textbox('Redirect URIs'),
+      'https://app.example.com/callback'
+    );
+    await userEvent.click(button('Create client'));
+  }
+
+  it.each(Object.entries(NO_ANSWER))(
+    'says that the client may exist, and leads to the client list alone: %s',
+    async (_how, noAnswer) => {
+      await sendFullForm();
+      await expect.poll(() => createClientFn.mock.calls.length).toBe(1);
+      noAnswer();
+      const alert = page.getByRole('alert');
+      await expect.element(alert.getByText(MAY_EXIST)).toBeVisible();
+      await expect.element(alert).toHaveFocus();
+      await expect.element(button('Create client')).not.toBeInTheDocument();
+      await expect
+        .element(alert.getByRole('link', { name: 'Go to the client list' }))
+        .toHaveAttribute('href', '/clients');
+    }
+  );
+
+  it('says why the API refused the client, and takes it again', async () => {
+    await sendFullForm();
+    await expect.poll(() => createClientFn.mock.calls.length).toBe(1);
+    refuse('VALIDATION_ERROR', 'That scope is not allowed.');
+    await expect
+      .element(page.getByRole('alert'))
+      .toHaveTextContent('That scope is not allowed.');
+    await expect.element(button('Create client')).toBeEnabled();
+  });
+
+  it('says what the portal takes no client with, sends nothing and keeps the form', async () => {
+    normalizeCreateInput.mockImplementation(() => {
+      throw new Error('Name must be at most 255 characters.');
+    });
+    await sendFullForm();
+    await expect
+      .element(page.getByRole('alert'))
+      .toHaveTextContent('Name must be at most 255 characters.');
+    await expect.element(textbox('Name')).toHaveValue(NAME);
+    await expect.element(button('Create client')).toBeEnabled();
+    expect(createClientFn).not.toHaveBeenCalled();
+  });
 });

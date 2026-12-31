@@ -267,7 +267,11 @@ describe('admin.settings-change, on a page', () => {
         await asked(given);
         await expect
           .element(dialog.getByRole('alert'))
-          .toMatchTextContent('The change was not made.');
+          .toMatchTextContent(
+            why === 'The console stopped answering'
+              ? 'The change may have been made.'
+              : 'The change was not made.'
+          );
         await expect.element(dialog.getByRole('alert')).toMatchTextContent(why);
         await expect.element(note).toHaveValue(NOTE);
         await expect.element(note).not.toHaveAttribute('readonly');

@@ -85,7 +85,7 @@ nodes:
         createNotMade,
         deleted,
       ]
-    source: apps/admin-console/src/components/administration.tsx:551
+    source: apps/admin-console/src/components/administration.tsx:566
   groupsBody:
     type: text
     component: Text
@@ -100,7 +100,7 @@ nodes:
         createNotMade,
         deleted,
       ]
-    source: apps/admin-console/src/components/administration.tsx:554
+    source: apps/admin-console/src/components/administration.tsx:569
   # The deletion before this page load: a success alert that takes the focus.
   deletedNotice:
     type: status
@@ -218,7 +218,7 @@ nodes:
     role: heading
     text: { key: Groups.createReview }
     in: [reviewingCreate, steppingUpCreate, createNotMade]
-    source: apps/admin-console/src/components/administration.tsx:166
+    source: apps/admin-console/src/components/administration.tsx:180
   createEffect:
     type: text
     component: Text
@@ -801,7 +801,7 @@ nodes:
         notMade,
       ]
     frame: never
-    source: apps/admin-console/src/components/administration.tsx:160
+    source: apps/admin-console/src/components/administration.tsx:174
   reviewHeading:
     type: text
     component: Heading
@@ -819,7 +819,7 @@ nodes:
           ],
       }
     in: [reviewing, steppingUp, notMade]
-    source: apps/admin-console/src/components/administration.tsx:166
+    source: apps/admin-console/src/components/administration.tsx:180
   # What the change does, where the page says it: a change of the settings has a note only when it makes the group a
   # default one.
   reviewNote:
@@ -915,7 +915,7 @@ nodes:
           ],
       }
     in: [createNotMade, notMade]
-    source: apps/admin-console/src/components/administration.tsx:179
+    source: apps/admin-console/src/components/administration.tsx:193
 
 edges:
   - { labelledBy: [confirmDialog, confirmTitle] }

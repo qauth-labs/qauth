@@ -64,7 +64,7 @@ nodes:
       - clients_page.no_match
       - clients_page.refused
       - clients_page.failed
-    source: apps/admin-console/src/components/administration.tsx:551
+    source: apps/admin-console/src/components/administration.tsx:566
   body:
     type: text
     component: Text
@@ -83,7 +83,7 @@ nodes:
     tone: info
     text: { key: Clients.refused }
     in: [clients_page.refused]
-    source: apps/admin-console/src/components/administration.tsx:197
+    source: apps/admin-console/src/components/administration.tsx:212
   # With the admin API's trace id when it named the request.
   failedAlert:
     type: alert
@@ -92,7 +92,7 @@ nodes:
     tone: danger
     text: { oneOf: [Clients.failedWithTrace, Clients.failed] }
     in: [clients_page.failed]
-    source: apps/admin-console/src/components/administration.tsx:200
+    source: apps/admin-console/src/components/administration.tsx:215
   # The deletion before this page load: a success alert that takes the focus.
   deletedNotice:
     type: status
