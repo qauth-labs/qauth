@@ -13,18 +13,19 @@ recommended alerting.
 
 ## Overview
 
-| Capability               | Mechanism                                                         |
-| ------------------------ | ----------------------------------------------------------------- |
-| **Structured logging**   | pino (built into Fastify) with secret redaction                   |
-| **Request-id tracking**  | `genReqId` + `REQUEST_ID_HEADER`, echoed on responses             |
-| **Auth events**          | Every sign-in, sign-up and sign-out, in the event store           |
-| **Failed sign-ins**      | Per-account waits, send caps and round limits, counted in Redis   |
-| **Health and readiness** | `GET /health` (liveness) and `GET /ready` (per-role checks)       |
-| **Metrics**              | `GET /internal/metrics` on the internal listener, Prometheus text |
-| **Event export**         | Every event as an OpenTelemetry log record, off by default        |
-| **Background jobs**      | Periodic jobs, one node at a time under a Postgres advisory lock  |
-| **Event delivery**       | Each event to each delivery destination, at least once            |
-| **Alerting**             | Prometheus Alertmanager rules (see below)                         |
+| Capability                | Mechanism                                                         |
+| ------------------------- | ----------------------------------------------------------------- |
+| **Structured logging**    | pino (built into Fastify) with secret redaction                   |
+| **Request-id tracking**   | `genReqId` + `REQUEST_ID_HEADER`, echoed on responses             |
+| **Auth events**           | Every sign-in, sign-up and sign-out, in the event store           |
+| **Failed sign-ins**       | Per-account waits, send caps and round limits, counted in Redis   |
+| **Health and readiness**  | `GET /health` (liveness) and `GET /ready` (per-role checks)       |
+| **Internal certificates** | Log lines about refused certificates and unreadable TLS files     |
+| **Metrics**               | `GET /internal/metrics` on the internal listener, Prometheus text |
+| **Event export**          | Every event as an OpenTelemetry log record, off by default        |
+| **Background jobs**       | Periodic jobs, one node at a time under a Postgres advisory lock  |
+| **Event delivery**        | Each event to each delivery destination, at least once            |
+| **Alerting**              | Prometheus Alertmanager rules (see below)                         |
 
 ## Structured Logging
 
@@ -354,13 +355,14 @@ rather than in Redis, so the probes answer while Redis does not.
   Point a readiness probe, a load balancer's health check or a Compose
   `healthcheck` at it. The Compose file's `auth-server` service does.
 
-| Check           | Runs on               | Passes when                                                                                                                                                                                         |
-| --------------- | --------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `database`      | every role            | Postgres answers `SELECT 1`.                                                                                                                                                                        |
-| `config_digest` | every role            | This process is in the node list, so a booting node compares its settings with this one's: its last mark as seen is less than two minutes old, and a row it wrote back matches its release's nodes. |
-| `redis`         | `web`, `api`, `admin` | Redis answers `PING`. It still holds the rate limits and the single-use stores those roles use.                                                                                                     |
-| `kek`           | `signer`              | The KEK provider reports itself usable and unwraps one stored key for each KEK reference in use. A pass stands for 30 seconds and a failure for 5, as an unwrap may be a call to a KMS.             |
-| `outbox`        | `delivery`            | The event delivery queue can be read.                                                                                                                                                               |
+| Check                | Runs on                                                                                      | Passes when                                                                                                                                                                                         |
+| -------------------- | -------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `database`           | every role                                                                                   | Postgres answers `SELECT 1`.                                                                                                                                                                        |
+| `config_digest`      | every role                                                                                   | This process is in the node list, so a booting node compares its settings with this one's: its last mark as seen is less than two minutes old, and a row it wrote back matches its release's nodes. |
+| `redis`              | `web`, `api`, `admin`                                                                        | Redis answers `PING`. It still holds the rate limits and the single-use stores those roles use.                                                                                                     |
+| `kek`                | `signer`                                                                                     | The KEK provider reports itself usable and unwraps one stored key for each KEK reference in use. A pass stands for 30 seconds and a failure for 5, as an unwrap may be a call to a KMS.             |
+| `signer_certificate` | every process that calls the signer service, while `INTERNAL_TLS_DENIED_CERTIFICATES` is set | The signer service presents no certificate on that list. A signer that is down passes. A result stands for 5 seconds.                                                                               |
+| `outbox`             | `delivery`                                                                                   | The event delivery queue can be read.                                                                                                                                                               |
 
 A failed check gives a `reason`: `error` when the dependency refused or failed,
 `timeout` when it gave no answer within 2 seconds. The error itself goes to the
@@ -384,16 +386,39 @@ once the process restarts with the same values. Until the process could
 compare with the running nodes after it wrote its row back, the check fails
 too.
 
-The signer service is not a check of the processes that call it: while it is
-down they stay ready, so their JWKS, token verification, `/userinfo` and
+Whether the signer service is up is not a check of the processes that call it:
+while it is down they stay ready, so their JWKS, token verification, `/userinfo` and
 introspection keep serving, and what signs answers `503`
 ([The signer service](/operate/service-roles/#the-signer-service)). Watch
-`qauth_signer_refusals_total` and the signer client's log lines instead.
+`qauth_signer_refusals_total` and the signer client's log lines instead. A signer
+that presents a certificate you denied is another matter: `signer_certificate`
+fails until it presents another one
+([A leaked certificate](/operate/service-roles/#a-leaked-certificate)).
 
 > ℹ️ **Changed in 0.2.** `/health` used to check Postgres and Redis and answer
 > `503` when one was down. It is liveness now and always answers `200` while
 > the process serves: move a probe that should take a process out of rotation
 > to `/ready`.
+
+## Internal Certificates
+
+These lines are about the certificates of the
+[internal listener](/operate/service-roles/#the-internal-listener) and of the
+calls to the signer service. The lines of the listener carry
+`"listener": "internal"`, and those of the signer client
+`"component": "signer-client"`.
+
+| Line                                                                                                            | Level  | Meaning                                                                                                                                                                                              |
+| --------------------------------------------------------------------------------------------------------------- | ------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `Refused an internal request: INTERNAL_TLS_DENIED_CERTIFICATES lists the peer certificate`                      | `warn` | A listed certificate is still in use. `peer` is its fingerprint and `sans` its names. At most one line a minute per certificate; `suppressed` counts the refusals since the last one.                |
+| `A call to the signer service was not sent: INTERNAL_TLS_DENIED_CERTIFICATES lists the certificate it presents` | `warn` | Give the signer another certificate, or correct the list. Its `code` is `server_denied`.                                                                                                             |
+| `The internal TLS files cannot be read; …`                                                                      | `warn` | Three reads in a row failed, about 15 seconds. `err.message` names the setting and the file. The process goes on with the certificate it has, which expires. Written once, until the files are back. |
+| `The internal TLS files can be read again`                                                                      | `info` | The files are back.                                                                                                                                                                                  |
+
+Alert on `The internal TLS files cannot be read`: once the certificate in use has
+expired, the process reaches no other process and none reaches it. A process that
+has both the listener and the signer client reads the files for each, so it writes
+the last two lines twice.
 
 ## Metrics (`GET /internal/metrics`)
 
@@ -424,6 +449,7 @@ handles and the Node.js version), plus QAuth counters and gauges:
 | `qauth_session_last_seen_writes_total`             | counter | `result`                           | Conditional writes of a browser session's last-seen time.                |
 | `qauth_breached_password_checks_total`             | counter | `source`, `result`, `reason`       | Breach-list checks of a password: hits, misses and failed checks.        |
 | `qauth_signer_refusals_total`                      | counter | `role`, `operation`, `reason`      | Signer calls the signer service refused a peer.                          |
+| `qauth_internal_peer_refusals_total`               | counter | `reason`                           | Requests the internal listener refused a peer with no role.              |
 | `qauth_first_party_steps_total`                    | counter | `step`, `outcome`                  | Requests the authorization challenge endpoint answered (experimental).   |
 | `qauth_security_notices_total`                     | counter | `notice`, `result`                 | Security notices to the accounts' owners, by what became of each.        |
 | `qauth_egress_tls_key_exchanges_total`             | counter | `purpose`, `group`, `post_quantum` | Outbound TLS connections by the key exchange group they negotiated.      |
@@ -480,6 +506,14 @@ each list as **open** — a new call site can add a value without a schema chang
   calls running as one peer may). A rise of `not_allowed` means a
   process calls as another role than it serves: check that each certificate's
   SAN maps to its process's role in `INTERNAL_PEER_ROLES`.
+- `qauth_internal_peer_refusals_total` counts the requests that the internal
+  listener answered `403` because their peer has no role there. `reason` is
+  `unknown` (no SAN of the certificate is in `INTERNAL_PEER_ROLES`), `ambiguous`
+  (its SANs map to two roles), `denied` (`INTERNAL_TLS_DENIED_CERTIFICATES` lists
+  the certificate) or `no_certificate` (without the internal TLS files, a request
+  that does not come from a loopback address). A rise of `denied` means that
+  somebody still uses a certificate you denied: a process that did not get its new
+  one, or whoever has the leaked key.
 - `qauth_security_notices_total` counts the
   [security notices](/operate/security-notices/). `notice` is the notice's name
   in the account API's notification preferences, such as `password_changed` or
