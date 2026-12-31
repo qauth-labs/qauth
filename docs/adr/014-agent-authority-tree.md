@@ -182,8 +182,8 @@
 > shape of `act`, and some of its rules differ from that draft. The record now
 > says which rules QAuth follows:
 >
-> 1. The root names its own agent type in `act` (§3). The maintainer decided
->    this on 2026-12-29.
+> 1. The root names its own agent in `act` (§3). The maintainer decided this on
+>    2026-12-29.
 > 2. A child of the same type leaves `act` as it is, and an exchange by any
 >    other client adds an actor (§4, P1b).
 > 3. The actors in `act` and the spawns in the ledger are two counts, each at
@@ -770,26 +770,27 @@ requiring `sub` and admitting `iss` and `sub_profile`, so extension members are
 ignored rather than stripped (profile §3.4).
 
 **The root has an actor.** _Amended 2026-12-31 (#1662):_ the maintainer decided
-this on 2026-12-29. With the switch on, a token that the code grant issues to
-an agent type carries `act = { iss, sub, sub_profile }` of that agent type, and
-so does each refresh of it. The person's consent names that agent, and the
+this on 2026-12-29. With the switch on, a token that the code grant issues with
+a `tree_id` (§1) carries `act = { iss, sub, sub_profile }` of its own client,
+and so does each refresh of it. The person's consent names that agent, and the
 profile says that a code-grant token with such a basis "carries `act`" (its
 §6.5). Without it, the first agent would disappear from the chain at the first
 exchange. The refresh writes the same object again. The object follows from the
-client and the realm's issuer, so nothing new is stored. A refresh never adds,
-changes or drops the `act` of its grant: one that would is refused, as the
-profile's §6.5 wants. A refresh family with no `tree_id` (§1) keeps today's
-lifecycle here too: its code grant issued no `act`, so its refreshes carry
-none.
+client and the realm's issuer, so nothing new is stored. Whether a refresh
+writes it depends on the family's `tree_id` alone, never on the client's
+settings at that moment. The `tree_id` does not change in a family, so a
+refresh carries the `act` of its grant, as the profile's §6.5 wants. A refresh
+family with no `tree_id` keeps today's lifecycle here too: its code grant
+issued no `act`, so its refreshes carry none.
 
 - An agent's root token is then refused wherever a token with `act` is refused
   today (`family-token.ts`, `management-token.ts` and `ssf-receiver.ts` in
   `apps/auth-server/src/app/helpers/`, and `admin/pipeline.ts`), as ADR-015
   Decision 3 wants. The audit row of a root's request names the agent as the
   actor, not the person (`helpers/user-events.ts`).
-- An agent client without a mode is not an agent type, so this rule does not
-  cover its code grant. Its exchanges write the new shape too once the switch
-  is on.
+- An agent client without a mode is not an agent type, but its code grant gives
+  a `tree_id` too (§1). So the rule covers it, and its exchanges write the new
+  shape as well.
 
 **An `iss` no longer marks an administrator.** _Amended 2026-12-31 (#1662):_
 today `isAdminActChain` (`apps/auth-server/src/app/helpers/admin-act-chain.ts`)
@@ -933,10 +934,12 @@ sets the actor's `iss` and `sub` and how it proves the new presenter (profile
 
 A proof under the subject token's own key is a continuation, and a proof under
 any other key is a presenter rebind (profile §5.4, Table 7). A continuation is
-open only to the client that the subject token names in `client_id`. The same
-key from another client is `invalid_request`, since two agent types never share
-one node and no spawn assertion allowed the change. The profile's own shape for
-an OAuth client is its §5.2.1 — the child's RFC 7523 client assertion as
+open only to the client that the subject token names in `client_id`. In a tree,
+the same key from another client is `invalid_request`, since two agent types
+never share one node and no spawn assertion allowed the change. A subject token
+with no `tree_id` has no node. There such an exchange works as it does today,
+adds the client as an actor and starts a new tree (§1). The profile's own shape
+for an OAuth client is its §5.2.1 — the child's RFC 7523 client assertion as
 `actor_token` with `actor_token_type=urn:ietf:params:oauth:token-type:jwt`,
 which GATE 2 refuses today
 (`apps/auth-server/src/app/routes/oauth/token.ts:1366`) — the future
@@ -944,7 +947,11 @@ conformance path, **not adopted** for the reason the Alternatives table gives.
 
 **An `actor_token` brings no chain.** _Amended 2026-12-31 (#1662):_ with the
 switch on, an `actor_token` that has an `act` of its own is refused with
-`invalid_request` (profile §5.2 rule 1).
+`invalid_request` (profile §5.2 rule 1). One without an `act` is checked as it
+is today and never sets the actor, which is always the client that the exchange
+authenticated. This is a deviation: the profile's §5.2 rule 2 takes the new
+actor from the `sub` of the `actor_token`, and in a QAuth access token that is
+the person.
 
 **Errors.** _Amended 2026-12-31 (#1662):_ a refused exchange answers with the
 code of its reason:
@@ -1021,7 +1028,7 @@ inherited actor has one.
 **Two counts.** _Amended 2026-12-31 (#1662):_ `MAX_DELEGATION_DEPTH` counts the
 actors in `act`, as it does today. The ledger's `depth` counts the spawns from
 the root, which is 0. Both are at most 4, and a spawn over either count is
-`invalid_request`. The root of an agent type is the first actor (§3), so a
+`invalid_request`. The root's own agent is the first actor (§3), so a
 lead, a teammate, a process and a tool of four different types still fit. An
 exchange inside a tree that is not a narrow counts as a spawn. A narrow needs
 the subject token's own key, so an exchange of a tree's token that is bound to
@@ -2086,10 +2093,11 @@ RFC 9396 §6.1's "fewer permissions" — composition by analogy, not text.
 
 _Amended 2026-12-31 (#1662):_ **QAuth follows the actor profile and does not
 claim conformance to it.** QAuth takes the shape of `act` from
-draft-ietf-oauth-actor-profile-00, and the rules that §2, §3 and §4 state. §3
-names the three deviations: `act.sub` does not name the instance, an old actor
-without `iss` is copied as it is, and a verifier that has never heard of DPoP
-gets a bound leaf. In 1.0 QAuth does not advertise
+draft-ietf-oauth-actor-profile-00, and the rules that §2, §3 and §4 state. It
+deviates in four places: `act.sub` does not name the instance, an old actor
+without `iss` is copied as it is, a verifier that has never heard of DPoP gets
+a bound leaf (§3), and an `actor_token` never sets the actor (§4). In 1.0 QAuth
+does not advertise
 `actor_profile_token_exchange`, `actor_profile_required` or the `actor-profile`
 grant profile (`urn:ietf:params:oauth:grant-profile:actor-profile`).
 
