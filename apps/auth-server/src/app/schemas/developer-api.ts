@@ -1,3 +1,4 @@
+import { boundedArray } from '@qauth-labs/shared-validation';
 import { z } from 'zod';
 
 import {
@@ -10,7 +11,7 @@ import {
   responseTypeSchema,
   tokenEndpointAuthMethodSchema,
 } from './clients';
-import { boundedArray, exactUrl } from './common';
+import { exactUrl } from './common';
 
 /**
  * The representations of the developer API, `/developer/v1-rc.1` (#524), in
