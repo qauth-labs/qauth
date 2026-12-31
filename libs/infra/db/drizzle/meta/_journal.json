@@ -1016,6 +1016,13 @@
       "when": 1798708750385,
       "tag": "0144_wallet_follows_address",
       "breakpoints": true
+    },
+    {
+      "idx": 145,
+      "version": "7",
+      "when": 1798727450389,
+      "tag": "0145_client_list_columns_are_lists",
+      "breakpoints": true
     }
   ]
 }

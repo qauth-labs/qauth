@@ -1169,6 +1169,24 @@ export const oauthClients = pgTable(
       .where(
         sql`${t.backchannelLogoutUri} is not null and ${t.enabled} and not ${t.suspended}`
       ),
+    // The readers search these four with `.includes()`, which on a string would
+    // match a part of its text.
+    check(
+      'oauth_clients_redirect_uris_is_array',
+      sql`jsonb_typeof(${t.redirectUris}) = 'array'`
+    ),
+    check(
+      'oauth_clients_scopes_is_array',
+      sql`jsonb_typeof(${t.scopes}) = 'array'`
+    ),
+    check(
+      'oauth_clients_grant_types_is_array',
+      sql`jsonb_typeof(${t.grantTypes}) = 'array'`
+    ),
+    check(
+      'oauth_clients_response_types_is_array',
+      sql`jsonb_typeof(${t.responseTypes}) = 'array'`
+    ),
     check(
       'oauth_clients_audience_is_array',
       sql`${t.audience} IS NULL OR jsonb_typeof(${t.audience}) = 'array'`
