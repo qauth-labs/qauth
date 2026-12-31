@@ -324,19 +324,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   already can still be renamed. `db:seed-oauth-clients` does not change.
   **Upgrading:** correct such a file before you import it again. See the
   [upgrade guide](https://docs.qauth.dev/operate/upgrades/#a-realm-file-import-is-held-to-the-limits-of-the-single-operations).
-- **The admin and developer APIs count a list before they read it, and the admin
-  API stops an address that sends very many bad DPoP tokens** ([#1867], ADR-019
-  Decision 8). A request with thousands of wrong entries in a list or in an
+- **The admin and developer APIs count an object's members before they read them,
+  and the admin API stops an address that sends very many bad DPoP tokens**
+  ([#1867], ADR-019 Decision 8). A request with thousands of wrong members in an
   object, such as the consent texts of a scope, made one error for each, which
-  kept the server busy. Now one that is past its limit gets one error, and no
-  entry is read. An approval is filed with at most 32 members in `params` and 32 in
-  `query`, which had no limit. A few other objects of the admin API get one too,
-  and the OpenAPI documents publish the limits on objects as `maxProperties`. The
-  admin API also counts the refused calls with a DPoP token of each address: after
-  1,000 in a minute it answers `429` with `Retry-After` before it checks another
-  one, a valid one included. The existing limit of 100 refused calls stays, and still
-  lets a valid token through. **Upgrading:** nothing to do, unless a proxy of your
-  own stands in front of the admin listener: its callers share one address. See the
+  kept the server busy. Now an object past its limit gets one error, and none of
+  its members is read, as a list already did. An approval is filed with at most 32
+  members in `params` and 32 in `query`, which had no limit. A few other objects of
+  the admin API get one too, and the OpenAPI documents publish the limits on
+  objects as `maxProperties`. The admin API also counts the refused calls with a
+  DPoP token of each address: after 1,000 in a minute it answers `429` with
+  `Retry-After` before it checks another one, a valid one included. The limit of
+  100 refused calls stays, and still lets a valid token through. **Upgrading:**
+  callers behind a proxy share one address, so a proxy in front of the admin
+  listener has to limit each of its clients, or one of them can keep the admins
+  out. See the
   [upgrade guide](https://docs.qauth.dev/operate/upgrades/#the-admin-and-developer-apis-count-before-they-read).
 - **A person whose provider sends an unusual email address gets tokens that
   work** ([#1848], ADR-002). A sign-in through an upstream provider keeps the

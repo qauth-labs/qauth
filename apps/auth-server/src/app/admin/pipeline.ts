@@ -370,8 +370,9 @@ export interface AdminPipelineOptions {
    * The count, per client address, of the calls the token guard refuses that
    * present a DPoP token, clearly higher than {@link refusalsByAddress}. An
    * address past it has every call that presents a DPoP token refused before
-   * the guard, a valid one included: a made-up token costs a check of its
-   * own, so their number has an end.
+   * the guard, a valid one included, so the number of made-up tokens the
+   * guard checks has an end. The address is the TCP peer, so all callers
+   * behind a proxy share it: the proxy has to limit each of its clients.
    */
   readonly tokenRefusalsByAddress: AdminRateLimitCheck;
   /** The count of calls per token subject, checked right after the token guard. */
@@ -1920,7 +1921,7 @@ export async function adminPipeline(
   // A call with one is held to the second count alone, ten times as high: a
   // caller with a valid token is held back by the refusals of others at its
   // address only once they sent that many refused DPoP tokens, each of which
-  // cost the guard a full check.
+  // the guard had to check.
   fastify.addHook('onRequest', async (request, reply) => {
     const refusals = presentsDpopToken(request)
       ? tokenRefusalsByAddress

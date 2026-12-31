@@ -3,14 +3,18 @@ import { z } from 'zod';
 /**
  * COUNTED BEFORE PARSED: the lists and the free-form objects of a request.
  *
- * `z.array(element).max(max)` alone does not bound the work. Zod parses every
- * element first and runs the array's own checks afterwards, and each failing
- * element is an issue of its own, so the caller rather than the schema chooses
- * how many issues a request produces: a 1 MB body of two-byte elements yields
- * ~490 000, seconds of event-loop time before the error handler copies them
- * again. A `z.record` does the same with its members, and has no bound of its
- * own at all. {@link boundedArray} and {@link boundedRecord} look at the count
- * first: one that is over the bound is one issue, and no member is looked at.
+ * Zod parses every member of a `z.record` before it runs a check on the whole,
+ * and each failing member is an issue of its own, so the caller rather than the
+ * schema chooses how many issues a request produces: a 1 MB body yields
+ * ~120 000, a good part of a second of event-loop time before the error handler
+ * copies them again. A record has no bound of its own, and one written as a
+ * refinement runs too late. An array has `.max()`, which Zod 4.6 reads before
+ * the elements, but only while no other check stands before it: `.max()` after a
+ * `.refine()` is late again, and nothing says so.
+ *
+ * {@link boundedArray} and {@link boundedRecord} look at the count first, in
+ * whatever order the checks are written: a value over the bound is one issue,
+ * and no member is looked at.
  *
  * Every array and every object of free member names in a request schema goes
  * through one of them.

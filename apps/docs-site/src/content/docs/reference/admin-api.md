@@ -68,16 +68,24 @@ A refused call is one the token check answers 401: no token, a token that is not
 expired, or a DPoP proof that does not fit. A refused DPoP token counts in the first two. Past the
 first count alone it is still checked, and answered 429 instead of 401.
 
-The second count is there because each made-up DPoP token costs the server a full check. It is ten
-times as high as the first, so that the callers of one address do not hold each other back by
-accident: the admin console calls the API from one address for all its users, and their expired
-sessions stay far below it. The address is the one that connects to the listener. If you put a
-proxy in front of the listener, all callers behind it share their counts.
+The second count is there because the server has to check each made-up DPoP token. It is ten times
+as high as the first, so that the callers of one address do not hold each other back by accident:
+the admin console calls the API from one address for all its users, and their expired sessions stay
+far below it.
+
+:::caution[Behind a proxy, all callers share the counts]
+The address is the one that connects to the listener, which trusts no forwarded header. Behind a
+proxy, such as the one that ends TLS, every caller has the proxy's address. Anyone who can reach
+the proxy can then send 1,000 made-up tokens a minute, with no account, and keep every admin out
+for as long as they go on. Let only your admins' network and the admin console reach the proxy, and
+limit the requests of each client there.
+:::
 
 **A list or an object in a request** has a limit too, which the documents publish as `maxItems` or
 `maxProperties`. The server counts the members before it reads one, so a list or an object that is
 too long gets one error, which names it and none of its members. A filed approval names at most 32
-members in `params` and 32 in `query`.
+members in `params` and 32 in `query`. The lists of a [realm file](/reference/realm-file/) have no
+limit each: an import takes at most 5,000 entries in all.
 
 ## Realms
 

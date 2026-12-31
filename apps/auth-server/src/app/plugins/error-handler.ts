@@ -155,7 +155,7 @@ interface ValidationDetail {
  * Most validation issues returned or logged for one request.
  *
  * The request schemas bound how many issues a body can produce (`boundedArray`
- * in `schemas/common.ts`); this keeps the handler from depending on every
+ * of `@qauth-labs/shared-validation`); this keeps the handler from depending on every
  * schema getting that right. An uncapped list multiplies whatever count a
  * caller reaches: each issue is ~190 bytes of answer and, logged whole, ~750
  * bytes of log. A caller fixing its request needs the first few.

@@ -4,10 +4,10 @@ import { z } from 'zod';
 import { boundedArray, boundedRecord } from './bounded';
 
 /**
- * `z.array(element).max(n)` does not bound the work: Zod parses every element
- * first and runs the array's own checks afterwards, and each failing element is
- * a separate issue. A 1 MB body of two-byte elements made ~490 000 of them,
- * seconds of event-loop time on an unauthenticated route and a 93 MB answer.
+ * Each failing member is an issue of its own, so a bound that is checked after
+ * the members leaves their number to the caller. A 1 MB body of two-byte
+ * elements once made ~490 000 issues, seconds of event-loop time on an
+ * unauthenticated route and a 93 MB answer.
  */
 describe('boundedArray', () => {
   const element = vi.fn((value: string) => value.length > 0);
@@ -35,6 +35,16 @@ describe('boundedArray', () => {
       }),
     ]);
     expect(element).not.toHaveBeenCalled();
+  });
+
+  it('counts first whatever check is written before the bound, where `.max()` does not', () => {
+    const items = z.array(z.string().min(1)).refine(() => true);
+    expect(items.max(3).safeParse(oversized).error?.issues.length).toBe(
+      oversized.length + 1
+    );
+    expect(boundedArray(items, 3).safeParse(oversized).error?.issues).toEqual([
+      expect.objectContaining({ code: 'too_big' }),
+    ]);
   });
 
   it('says what `.max()` says of an oversized array', () => {

@@ -30,9 +30,8 @@ export const PAGE_CURSOR_MAX_LENGTH = 512;
  * whose `Number()` accepts `''`, `'0x10'` and `'1e2'`. A value above
  * {@link PAGE_LIMIT_MAX} fails validation (400 `validation_error`, pointer
  * `/limit`) rather than being clamped, so a client never mistakes a short page
- * for the end of the list. The default is a `.prefault()`, which Zod keeps in
- * the published JSON Schema of a preprocessed value (see `boundedArray` in
- * `schemas/common.ts`).
+ * for the end of the list. The default is a `.prefault()`: Zod leaves a
+ * `.default()` set on a preprocessed schema out of the input JSON Schema.
  */
 export const pageQuerySchema = z.object({
   limit: z

@@ -6,8 +6,8 @@
  * Boots the app and its admin listener with no database and no Redis, as
  * `route-surfaces.test.ts` boots the app, and reads the request schemas of the
  * routes as they register: an array or a record in one that is not a
- * `boundedArray` or a `boundedRecord` (`@qauth-labs/shared-validation`) lets a
- * caller choose how many issues a request makes. The realm policies are
+ * `boundedArray` or a `boundedRecord` (`@qauth-labs/shared-validation`) can
+ * let a caller choose how many issues a request makes. The realm policies are
  * checked too: a policy patch takes any value, and its merged document is
  * parsed with their schema.
  */
