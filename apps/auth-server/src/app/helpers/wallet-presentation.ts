@@ -22,10 +22,10 @@ import {
   warnOnInexactNumericBindingClaims,
 } from './wallet-account';
 import { createWalletAccountLookup } from './wallet-account-lookup';
+import { resolveRealmTrustRegistry } from './wallet-issuer-trust';
 import { readWalletPresentationStash } from './wallet-login-flow';
 import {
   hasCredentialStatusAuditContext,
-  resolveRealmTrustRegistry,
   resolveWalletVerificationSetup,
   runWithCredentialStatusAuditContext,
 } from './wallet-verification';
