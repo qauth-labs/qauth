@@ -683,11 +683,27 @@ change.
   tell which. It is read from the database at each scrape. A failed read shows
   `NaN` and logs a warning.
 
-Only the retention role may delete from `events`.
+The database holds these limits too. Where each role has a
+[database user of its own](/operate/topology/#one-user-per-role), no role may
+delete from `events` or write `event_chain_anchors`. The `delivery` role reads
+both and deletes through one function, `events_delete_expired`, which:
+
+- takes the days from the realm's row, and never fewer than 90 for admin events
+  and 1 for user events, also for a realm that no longer exists;
+- counts them from the database's clock, so a node whose clock runs ahead deletes
+  nothing early;
+- takes admin events only from the start of the chain, each linked to the one
+  before it, never the newest, and moves the anchor to the last one it deletes.
+
+The function cannot check an event's content against its hash, or whether every
+destination has finished it: the job does both before it calls the function.
+
 `eventRetentionGrantStatements()` in `@qauth-labs/infra-db` gives the database
-user that runs the job that grant, and the reads it needs. While a deployment
-runs every role as one database user, that user owns the tables and holds
-every grant.
+user that runs the job this function and the reads it needs. The function limits
+the `delivery` role, not the owner of the tables. While a deployment runs every
+role as one database user, that user is the owner and can delete any event, so
+keep the chain's head outside the database
+([Admin event chain](#admin-event-chain)).
 
 ### Approval retention
 

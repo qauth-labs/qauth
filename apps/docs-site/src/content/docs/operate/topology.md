@@ -244,7 +244,8 @@ What the grants give, from the map in
 | --------------------------- | --------------------------------------------------------------------------------------------------------------- |
 | `realm_keys`                | `signer` alone reads and writes it. `admin` reads the keys' metadata, never their material, through a function. |
 | `realm_public_keys`         | Every role reads it; only `signer` writes it.                                                                   |
-| `events`                    | `web`, `api` and `admin` only insert, and read their own rows through functions; `delivery` reads and prunes.   |
+| `events`                    | `web`, `api`, `admin` insert, and read their own rows by function. `delivery` reads, and prunes by function.    |
+| `event_chain_anchors`       | `delivery` reads it; no role writes it: the function that prunes `events` moves the anchor.                     |
 | `audit_logs`                | No role: it has no writer since #458.                                                                           |
 | `admin_grants`              | `web`, `api` and `admin` read it; no role writes it.                                                            |
 | `service_accounts`          | `web`, `api` and `admin` read it; no role writes it: the host's `service-accounts` command does.                |
@@ -252,6 +253,10 @@ What the grants give, from the map in
 | `realm_auth_method_plugins` | `admin` writes it and `web` reads it; `api` and `signer` read some columns, never the config or secrets.        |
 | `realm_session_revocations` | `admin` writes and reads the realm-wide sign-outs; `api` reads them before a device collects its tokens.        |
 | The outbox and its queue    | `delivery`, with only the columns of `realms`, `oauth_clients` and the stream subjects it reads.                |
+
+The function through which `delivery` prunes deletes only events whose retention
+has ended, and an admin event never before 90 days
+([Event retention](/operate/observability/#event-retention)).
 
 No role user holds `TRUNCATE`, `REFERENCES` or `TRIGGER`, owns a table, or can
 create one in the schema (a temporary table, which lasts as long as its own

@@ -159,6 +159,9 @@ more:
   where one lists a client with very many scopes or redirect URIs, or a resource
   with an `access_token_signing_alg`
   ([A realm-file import is held to the limits of the single operations](#a-realm-file-import-is-held-to-the-limits-of-the-single-operations));
+- to 0.4.2 too, one new grant of the `delivery` role and three to take back,
+  where you apply the roles' grants by hand
+  ([The `delivery` role deletes only events whose retention has ended](#the-delivery-role-deletes-only-events-whose-retention-has-ended));
 - migration 0011 in QAuth's history, at the end of this page.
 
 ## Upgrading from 0.1 to 0.2
@@ -5397,6 +5400,49 @@ in it: an older server's dry run does not name them. `db:seed-oauth-clients` on
 the host does not change
 ([The limits an import is held to](/reference/realm-file/#the-limits-an-import-is-held-to)).
 There is no migration.
+
+### The `delivery` role deletes only events whose retention has ended
+
+From 0.4.2, the retention job deletes events through a function of the database
+that applies the realm's retention itself
+([#1866](https://github.com/qauth-labs/qauth/issues/1866),
+[Event retention](/operate/observability/#event-retention)). Until then the
+`delivery` role's database user could delete any event, and move the point from
+which a realm's admin event chain is checked. Migration 0145 adds the function
+`events_delete_expired`. It is quick, and changes no table. What the job deletes
+stays the same.
+
+A deployment whose roles connect as the one user that owns the tables needs
+nothing, and sees no difference.
+
+**One whose migration runner grants the roles' users** (`DB_USER_*`) needs
+nothing either. The run takes the old rights away as it gives the new one, so
+until a `delivery` node runs the new version, it can delete no event. Its
+`event-retention` job then fails, once an hour, with `job run failed` and
+`permission denied for table events`. No event is lost, and delivery goes on.
+The first run on a new node deletes what has waited.
+
+**One that applies the grants by hand** gives the new right after the migration
+and before the new version starts:
+
+```sql
+GRANT EXECUTE ON FUNCTION "events_delete_expired"(uuid, text, bigint, xid8, bigint, integer, bigint[]) TO <delivery_role>;
+```
+
+Without it the job fails with `permission denied for function
+events_delete_expired`, and events stay past their retention. Once every
+`delivery` node runs the new version, take the old rights away:
+
+```sql
+REVOKE DELETE ON TABLE "events" FROM <delivery_role>;
+REVOKE INSERT, UPDATE ON TABLE "event_chain_anchors" FROM <delivery_role>;
+```
+
+Nothing checks this at boot, and the job works without this step. But until you
+run it, the role can still delete any event. `db:grants` does both steps at once. If a
+role of its own runs the job, with the statements of
+`eventRetentionGrantStatements`, apply those again: they give the function and take
+the old rights away.
 
 ## Upgrading within 1.x
 
