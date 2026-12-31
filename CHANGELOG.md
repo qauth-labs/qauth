@@ -66,7 +66,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   enough to make a token for all of them. Now every audience of the token must
   be an approved resource that asks for exactly its algorithm, and a QAuth API
   never is. When the registrations cannot be read, the token is refused. Hybrid
-  and classical tokens are checked as before.
+  and classical tokens are checked as before. Userinfo also refuses a token whose
+  client the realm does not hold when its `act` claim names an admin.
   **Upgrading:** QAuth issued no token that this refuses, except for a resource
   that changed since: once it gets another algorithm, or is disabled or deleted,
   its earlier ML-DSA access tokens are inactive. See the

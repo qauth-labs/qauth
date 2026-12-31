@@ -211,10 +211,15 @@ async function handleUserinfo(
             payload.clientId
           )) ?? undefined)
         : undefined;
+    // The check is given no `act`: it leaves an admin's act-chain token (#523)
+    // to the account API, the one API such a token is for. Here an `act` that
+    // names an admin excuses no token from the check of its client, or one
+    // forged with the realm's plain ML-DSA key could name a resource that asked
+    // for such tokens as its audience and its client (#1850).
     const clientRefusal = await tokenClientRefusal(
       fastify.repositories.oauthClients,
       realm.id,
-      payload,
+      { clientId: payload.clientId, iat: payload.iat },
       client
     );
     if (clientRefusal !== null) {

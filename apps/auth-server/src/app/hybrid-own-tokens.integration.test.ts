@@ -742,6 +742,25 @@ describe('the server checks the ML-DSA-87 half of its own tokens (#1187)', () =>
       expect(refused.statusCode, refused.body).toBe(401);
       const served = await userinfo(await issued(claims));
       expect(served.statusCode, served.body).toBe(200);
+
+      // Nor for a resource that asked for such tokens, named as the client too:
+      // no client has that name, whatever admin the token says is acting.
+      const { resource } = await register(
+        'https://own-token-userinfo.example.com'
+      );
+      const named = await userinfo(
+        await app().jwtUtils.signAccessToken(
+          await realm(),
+          {
+            ...claims,
+            clientId: resource,
+            aud: resource,
+            act: { sub: claims.sub, client_id: resource },
+          },
+          { algorithm: 'ML-DSA-65' }
+        )
+      );
+      expect(named.statusCode, named.body).toBe(401);
     }, 60_000);
 
     it('answers 401 at the admin API and the account API, and reads no registration for them', async () => {
