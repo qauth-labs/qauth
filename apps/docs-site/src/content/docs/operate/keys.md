@@ -1243,10 +1243,11 @@ shows the client's side.
 - The token is signed with the RS256 key the realm already has: no other key
   is made for it. The admin API refuses RS256 while the realm holds no active
   RS256 key (422, naming the key); create one first with
-  `pnpm nx run auth-server:keys:create --purpose=token_signing --algorithm=RS256`.
-  The seed (`db:seed-oauth-clients`) does not check the key, and neither does
-  the admin API's realm-file import, which takes the same entry in its
-  [`resources` section](/reference/realm-file/#resources).
+  `pnpm nx run auth-server:keys:create --realm=<realm> --purpose=token_signing --algorithm=RS256`.
+  So does its realm-file import, which takes the same entry in its
+  [`resources` section](/reference/realm-file/#resources), for a resource it
+  registers or whose algorithm it changes. The seed (`db:seed-oauth-clients`)
+  does not check the key.
 - Retire the realm's RS256 key, or let it go, and the token endpoint refuses
   every token for the resource with `server_error` (the event reason
   `access_token_signing_key_missing`): it never signs one with another key,

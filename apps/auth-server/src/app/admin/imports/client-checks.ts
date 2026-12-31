@@ -132,6 +132,64 @@ export function filePointerOf(pointer: string, index: number): string {
 }
 
 /**
+ * Where a problem of `entry`, the file's client at `index`, is in the file, by
+ * its pointer into the admin representation. The checks read a list as it is
+ * stored, each value once and in order: an item of one is counted here as the
+ * file lists it.
+ */
+export function filePointersOf(
+  entry: RealmFileClient,
+  index: number
+): (pointer: string) => string {
+  /** By member, the place in the file's list of each item of the stored one. */
+  const places = new Map<string, readonly (number | undefined)[]>();
+  const placesOf = (member: string): readonly (number | undefined)[] => {
+    const known = places.get(member);
+    if (known !== undefined) return known;
+    const listed = (entry as Record<string, unknown>)[member];
+    const stored = (
+      IMPORT_CLIENT_FIELDS[member as ImportClientFieldName] as
+        | ImportClientField
+        | undefined
+    )?.stored(entry);
+    const found: (number | undefined)[] = [];
+    if (Array.isArray(listed) && Array.isArray(stored)) {
+      const first = new Map<unknown, number>();
+      listed.forEach((value, place) => {
+        if (!first.has(value)) first.set(value, place);
+      });
+      found.push(...stored.map((value) => first.get(value)));
+    }
+    places.set(member, found);
+    return found;
+  };
+  return (pointer) => {
+    const at = filePointerOf(pointer, index);
+    const base = `/file/clients/${index}/`;
+    const [member, item, ...rest] = at.slice(base.length).split('/');
+    if (member === undefined || item === undefined) return at;
+    const place = placesOf(member)[Number(item)];
+    return place === undefined ? at : base + [member, place, ...rest].join('/');
+  };
+}
+
+/** The clients `plan` creates, and the members it changes of each client it changes, by `client_id`. */
+export function writtenClients(plan: Pick<ImportPlan, 'changes'>): {
+  readonly created: ReadonlySet<string>;
+  readonly changed: ReadonlyMap<string, readonly string[]>;
+} {
+  const created = new Set<string>();
+  const changed = new Map<string, string[]>();
+  for (const change of plan.changes) {
+    if (change.section !== 'clients' || change.key === null) continue;
+    if (change.op === 'create') created.add(change.key);
+    if (change.op !== 'update') continue;
+    changed.set(change.key, [...(changed.get(change.key) ?? []), change.path]);
+  }
+  return { created, changed };
+}
+
+/**
  * The context of the client checks once `plan` is applied: the realm's own,
  * with the sign-in policy the plan leaves it with (#1511). The policies are
  * applied first, so a client's sign-in policy is held to the file's.
@@ -232,14 +290,7 @@ export async function importedClientProblems(
   tx?: CheckTransaction
 ): Promise<UnprocessableField[]> {
   const entries = file.clients ?? [];
-  const changed = new Map<string, string[]>();
-  const created = new Set<string>();
-  for (const change of plan.changes) {
-    if (change.section !== 'clients' || change.key === null) continue;
-    if (change.op === 'create') created.add(change.key);
-    if (change.op !== 'update') continue;
-    changed.set(change.key, [...(changed.get(change.key) ?? []), change.path]);
-  }
+  const { created, changed } = writtenClients(plan);
   if (created.size === 0 && changed.size === 0) return [];
 
   const context = await importCheckContext(request, realm, plan);
@@ -280,9 +331,10 @@ export async function importedClientProblems(
     } else {
       continue;
     }
+    const pointerOf = filePointersOf(entry, index);
     for (const problem of found) {
       problems.push({
-        pointer: filePointerOf(problem.pointer, index),
+        pointer: pointerOf(problem.pointer),
         message: problem.message,
       });
     }

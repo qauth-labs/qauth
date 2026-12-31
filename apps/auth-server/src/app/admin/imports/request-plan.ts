@@ -205,6 +205,8 @@ export interface RequestPlan {
    * import of a file, as it is.
    */
   readonly refusal: (error: unknown) => unknown;
+  /** What a refusal of the file, or of the sandbox a promotion reads, is answered with. */
+  readonly refusedMessage: string;
 }
 
 /** What {@link planOfRequest} takes beside the request. */
@@ -335,7 +337,13 @@ async function promotionPlanOf(
         withheld: selection.withheld,
       })
     );
-    return { file: planned, state, plan, refusal };
+    return {
+      file: planned,
+      state,
+      plan,
+      refusal,
+      refusedMessage: PROMOTION_REFUSED_MESSAGE,
+    };
   } catch (error) {
     throw refusal(error);
   }
@@ -381,7 +389,13 @@ export async function planOfRequest(
         source: FILE_SOURCE,
       })
     );
-    return { file, state, plan, refusal: asItIs };
+    return {
+      file,
+      state,
+      plan,
+      refusal: asItIs,
+      refusedMessage: REALM_FILE_REFUSED_MESSAGE,
+    };
   } catch (error) {
     if (error instanceof ImportPlanError) {
       throw new UnprocessableContentError(

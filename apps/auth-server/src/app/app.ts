@@ -1257,6 +1257,25 @@ export async function app(fastify: FastifyInstance, opts: AppOptions) {
   // find its reason in the log.
   await fastify.register(requestIdPlugin);
 
+  // Security headers (#113, #1854): every answer, the server-rendered pages
+  // and the errors included, carries the CSP, HSTS, frame-options and related
+  // hardening headers.
+  //
+  // @fastify/helmet sets them in an `onRequest` hook: when a request arrives,
+  // not when its answer is sent. An `onRequest` hook that answers ends the
+  // chain, so this position IS load-bearing: behind the realm resolver below,
+  // its 421 would leave without them. It is not for the routes' sake. An
+  // `onRequest` hook of this scope reaches the routes of its children
+  // wherever it is registered, unlike the rate limiter's `onRoute` (#365).
+  //
+  // `main.ts` registers the plugin on the root server too, for the answers the
+  // root gives itself: the 404 of an unknown path, the refusals of the router
+  // and the Swagger UI. This scope then inherits the root's hooks and the
+  // plugin adds none here, so an answer gets each header once. It stays
+  // registered here so that the app never serves without the headers, on
+  // whatever server it is registered.
+  await fastify.register(securityHeadersPlugin);
+
   // Realm resolution by host (ADR-019 Decision 1, #486). Every request but a
   // `none` route's finds its realm through the host it names, or gets 421.
   // This position IS load-bearing, for the rate limiter's reason below: the
@@ -1477,22 +1496,6 @@ export async function app(fastify: FastifyInstance, opts: AppOptions) {
   // `config: { rateLimit: false }` exemption of /health and /ready, which
   // count in the process's memory instead (#500).
   await fastify.register(rateLimitPlugin);
-
-  // Security headers (issue #113): every response — including the
-  // server-rendered pages and error responses — carries the CSP,
-  // HSTS, frame-options and related hardening headers.
-  //
-  // Unlike the rate limiter above, this position is NOT load-bearing (#365) —
-  // but for a different reason than the symmetry suggests, and the distinction
-  // is the whole point. The plugin installs an `onSend` hook, and `addHook`
-  // for that class of hook recurses into already-created child scopes
-  // (`this[kChildren].forEach(child => _addHook.call(child, name, fn))` in
-  // Fastify's `_addHook`), so it does reach routes that loaded earlier.
-  // `onRoute` is explicitly routed past that recursion — which is exactly why
-  // the rate limiter above IS position-sensitive and this is not. Do not
-  // generalise "hooks are retroactive" from this comment; it holds per hook
-  // type, not per plugin.
-  await fastify.register(securityHeadersPlugin);
 
   // Observability (T3): the metrics registry (#123/#126). Its position is not
   // load-bearing either (#365): it only `decorate()`s the instance — its sole

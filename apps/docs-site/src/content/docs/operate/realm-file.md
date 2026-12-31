@@ -3,7 +3,7 @@ title: Realm files from the command line
 description: Export a realm as a realm file, see what a changed file would do, and import it with the qauth command line, from a laptop or from a CI job, as a service account of the admin API.
 sidebar:
   order: 16
-lastVerified: '2026-12-30'
+lastVerified: '2026-12-31'
 ---
 
 The `qauth` command line keeps a realm's configuration in a file you can
@@ -191,6 +191,22 @@ make the whole plan a security change.
 plan, naming its digest. When the realm changed between the two, nothing is
 applied (`plan_changed`): run the import again to plan against the realm as
 it stands. A plan with no change applies nothing.
+
+`diff` and `import` exit 1, and name each problem and its place in the file,
+when the file asks for something that the admin API would not store with a call
+of its own:
+
+- a client with more than 50 scopes or 50 redirect URIs, or with a scope that is
+  no scope token, such as one with a space in it;
+- a resource whose `access_token_signing_alg` the realm holds no active key of.
+  The message names the key and the command that makes it. Create the key
+  ([Keys](/operate/keys/#access-tokens-for-a-resource-that-verifies-rsa-only)),
+  wait a minute for every process to read it, and run the import again.
+
+Only what the import would write is checked, so a client that is past a limit
+already can still be renamed. The seed command on the host
+(`db:seed-oauth-clients`) reads the same file and checks neither
+([the limits](/reference/realm-file/#the-limits-an-import-is-held-to)).
 
 ### What only the realm has
 
@@ -442,7 +458,8 @@ says so. Keep the export and `users.jsonl` off your repository, and delete both
 when the migration is done.
 
 Then read what the import would change with `qauth realm diff`, and import the
-file as [any other](#from-a-laptop). An approval shows at most 50 lines, so the
+file as [any other](#from-a-laptop). A client with more than 50 redirect URIs or
+scopes is refused until you shorten its list. An approval shows at most 50 lines, so the
 import of a larger realm is refused until you make it in parts. Give each part a
 file of its own: the `policies` first, then the `clients`, then the `scopes`,
 then the `roles`, then the `groups`, then the `mappers`, then the

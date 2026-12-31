@@ -8,6 +8,7 @@ import {
   lt,
   lte,
   not,
+  notInArray,
   or,
   type SQL,
   sql,
@@ -259,6 +260,21 @@ export interface AdminApprovalsRepository {
     change: { readonly opHash: Buffer; readonly now: number },
     tx: DbClient
   ): Promise<AdminApproval | undefined>;
+
+  /**
+   * Take the row lock of every open approval of the realm (`pending` or
+   * `approved`) in `tx`, waiting for each transaction that holds one. The
+   * realm's deletion takes them before the realm's row (#1836): it deletes
+   * them with the realm, and an operation that consumed its approval may still
+   * need that row, so taken after it the two would wait for each other. Once
+   * this returns, every operation that held one has ended, and none of them is
+   * used before `tx` ends. One filed after this returned is not among them.
+   *
+   * It waits for one approval at a time and holds none of the others
+   * meanwhile: an operation that holds its own may need another's row too, as
+   * the deletion of an admin does, which deletes the approvals they asked for.
+   */
+  lockOpen(realmId: string, tx: DbClient): Promise<void>;
 
   /**
    * Mark `expired`, with a fresh random nonce, at most `limit` open approvals
@@ -698,6 +714,47 @@ export function createAdminApprovalsRepository(
           .returning();
         return record;
       });
+    },
+
+    async lockOpen(realmId, tx) {
+      if (!isAdminRecordId(realmId)) return;
+      const open = and(
+        eq(adminApprovals.realmId, realmId),
+        inArray(adminApprovals.status, [...ADMIN_APPROVAL_OPEN_STATUSES])
+      );
+      // Rolling back to the savepoint lets go of the rows locked since.
+      await tx.execute(sql`savepoint open_approvals`);
+      for (;;) {
+        // FOR UPDATE, what deleting a row takes, so the deletion upgrades no
+        // lock.
+        const locked = await tx
+          .select({ id: adminApprovals.id })
+          .from(adminApprovals)
+          .where(open)
+          .for('update', { skipLocked: true });
+        const [left] = await tx
+          .select({ id: adminApprovals.id })
+          .from(adminApprovals)
+          .where(
+            and(
+              open,
+              notInArray(
+                adminApprovals.id,
+                locked.map(({ id }) => id)
+              )
+            )
+          )
+          .limit(1);
+        if (left === undefined) break;
+        await tx.execute(sql`rollback to savepoint open_approvals`);
+        await tx
+          .select({ id: adminApprovals.id })
+          .from(adminApprovals)
+          .where(approvalRow(realmId, left.id))
+          .for('update');
+        await tx.execute(sql`rollback to savepoint open_approvals`);
+      }
+      await tx.execute(sql`release savepoint open_approvals`);
     },
 
     async expireLapsed(now, limit) {
