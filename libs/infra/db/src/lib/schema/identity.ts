@@ -68,7 +68,12 @@ export const userCredentials = pgTable(
      * gain new members without a schema migration.
      */
     providerType: text('provider_type').notNull(),
-    /** Method-specific subject identifier (email / DID / upstream `sub`). */
+    /**
+     * Method-specific subject identifier (email / DID / upstream `sub`). A
+     * wallet's is the address the account's password signs in with, and
+     * follows a change of it (migration 0144), or the digest of an issuer's
+     * claim (ADR-009).
+     */
     externalSub: text('external_sub').notNull(),
     /**
      * Method-specific JSONB payload. For `'password'`: `{ password_hash,

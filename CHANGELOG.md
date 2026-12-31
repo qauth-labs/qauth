@@ -178,6 +178,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   so. Every review takes the focus when it opens; on the admins, admin roles,
   approvals, service accounts, two-admin, users and realm settings pages it did
   not. After a logo is removed, the focus goes to its upload field.
+- **A linked wallet follows its account to a new address** ([#1853], ADR-009
+  §1). After a person or an admin changed the address an account signs in with,
+  its linked wallet signed in only under the old one, and the next owner of the
+  old address could not link a wallet of their own. The wallet's row now moves
+  with the address. A wallet that an issuer's claim names is not affected.
+  Migration 0144 moves the rows that earlier changes left behind, and what
+  writes a credential waits while it runs: read the
+  [upgrade note](https://docs.qauth.dev/operate/upgrades/#a-linked-wallet-follows-its-accounts-address).
+  Wallet sign-in is experimental, and off by default.
 - **Deleting or verifying an account through the admin API takes the account's
   `ETag`** ([#1835]). `users.delete` and `users.verify` ask for `If-Match`, and
   answered `412` to the `ETag` that `users.get` gave: only `*` worked. Send the
@@ -199,6 +208,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   ([#1840]), such as an issuer off the preset's origins, where it said
   `(root): custom`. The text of a plugin's own check stays out of the log, since
   it may hold a value.
+- **A person whose provider sends an unusual email address gets tokens that
+  work** ([#1848], ADR-002). A sign-in through an upstream provider keeps the
+  address as the provider sent it, for example with a letter outside ASCII before
+  the `@`, and QAuth put it into the access token. Its own check of a token takes
+  only a well-formed address, so userinfo, introspection, revocation and token
+  exchange refused every token of that person. Both sides now use one rule. An
+  address outside it stays on the account, and the access token, the ID token and
+  userinfo have neither `email` nor `email_verified`. An app that read such an
+  address from the ID token no longer gets it, and finds the person by `iss` and
+  `sub`. Nothing changes for an address that a token could carry before. The
+  [OAuth flow guide](https://docs.qauth.dev/integrate/oauth-flow/#which-addresses-email-carries)
+  has the rule.
 - **The admin console says that an empty agent mode permits no agent scope**
   ([#1811], ADR-007 §2). A client's page said that an empty "Agent mode ceiling"
   sets no ceiling beyond the client's scopes, and called the empty choice "No
@@ -10878,6 +10899,7 @@ It adds migrations 0068 and 0069.
 [#1847]: https://github.com/qauth-labs/qauth/issues/1847
 [#1543]: https://github.com/qauth-labs/qauth/issues/1543
 [#1838]: https://github.com/qauth-labs/qauth/issues/1838
+[#1853]: https://github.com/qauth-labs/qauth/issues/1853
 [#1547]: https://github.com/qauth-labs/qauth/issues/1547
 [#1844]: https://github.com/qauth-labs/qauth/issues/1844
 [#1549]: https://github.com/qauth-labs/qauth/issues/1549
@@ -10891,6 +10913,7 @@ It adds migrations 0068 and 0069.
 [#1659]: https://github.com/qauth-labs/qauth/issues/1659
 [#1811]: https://github.com/qauth-labs/qauth/issues/1811
 [#1837]: https://github.com/qauth-labs/qauth/issues/1837
+[#1848]: https://github.com/qauth-labs/qauth/issues/1848
 [#1843]: https://github.com/qauth-labs/qauth/issues/1843
 [#1850]: https://github.com/qauth-labs/qauth/issues/1850
 [#700]: https://github.com/qauth-labs/qauth/issues/700
