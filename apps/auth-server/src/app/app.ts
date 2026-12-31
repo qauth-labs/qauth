@@ -48,6 +48,8 @@ import { webhooksPlugin } from '@qauth-labs/fastify-plugin-webhooks';
 import {
   AUTH_SERVER_KEYS,
   configurationDigest,
+  databasePasswordWarnings,
+  passwordCostWarnings,
   passwordPolicyWarnings,
   resolveStatusListTrustAnchorPems,
   resolveVerifierCertificateChainPems,
@@ -861,6 +863,15 @@ export async function app(fastify: FastifyInstance, opts: AppOptions) {
   // only factor (#634, ADR-017 Decision 8): allowed down to 8, which the
   // environment schema enforces, and logged, since it seeds new realms.
   for (const warning of passwordPolicyWarnings(env)) {
+    fastify.log.warn({ variable: warning.variable }, warning.message);
+  }
+  // Two weak settings a running deployment may have (#1864), logged and never
+  // refused: a password hash cheaper than OWASP's minimum, and in production a
+  // database password that QAuth's example files published.
+  for (const warning of [
+    ...passwordCostWarnings(env),
+    ...databasePasswordWarnings(env),
+  ]) {
     fastify.log.warn({ variable: warning.variable }, warning.message);
   }
   // A SIGNING_ALGORITHM_MODE of before #1195 (ed25519, ed25519+ml-dsa-65),
