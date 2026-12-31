@@ -37,9 +37,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   an exchange makes of it carries the same one. A token exchanged from one without
   it starts a new tree. A refresh of such a grant issues no audience the approval
   did not: an audience added to the client since waits for the next approval, and
-  when none is left the refresh is `invalid_grant`. Turning the switch off ends
-  every tree at its next refresh. With the switch off, its default, no token
-  changes.
+  when none is left the refresh is `invalid_grant`. With the switch turned off
+  again, a refresh ends its tree for good. Change it on every node at once. With
+  the switch off, its default, no token changes.
   [Agent clients and the Authority Tree](https://docs.qauth.dev/operate/clients/#agent-clients-and-the-authority-tree)
   has the details.
 - **An SSF receiver without a public address polls for its events** ([#1659],

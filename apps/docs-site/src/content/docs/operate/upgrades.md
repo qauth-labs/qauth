@@ -4467,6 +4467,7 @@ minted in an [Authority Tree](/operate/clients/#agent-clients-and-the-authority-
 ([#1672](https://github.com/qauth-labs/qauth/issues/1672)), and two nullable columns to
 `refresh_tokens`, `tree_id` and `granted_aud`. Nothing writes the table yet, and the two columns are
 filled only with `AUTHORITY_TREE_ENABLED` on. The previous release keeps running on the new schema.
+It does not copy the two columns, so turn the switch on only once every node runs this release.
 
 The migration builds an index on `refresh_tokens`, which reads the table once. Until the
 migration run commits, every request that reads or writes a refresh token waits: code exchanges,

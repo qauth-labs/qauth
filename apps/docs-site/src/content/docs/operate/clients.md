@@ -74,6 +74,10 @@ It reads `clients.list` and changes nothing
   stop. No such rule is in this release yet: each part of the tree that needs
   one brings it.
 
+With `--exit-code` it exits 4 while a client has a line marked `!`. While the
+switch is off and there is such a client, each boot of a server that serves the
+token endpoint logs one warning with the number of them.
+
 **Leave the switch off until a release says that the tree is built.** Turned on
 now, it names each tree and nothing can end one by that name yet, and a later
 release's rules would stop a client without the warning that a boot gives while
@@ -81,12 +85,14 @@ the switch is off.
 
 Turned on, it does this so far:
 
-- Each time a person approves an agent, a tree starts. The access token carries
-  its `tree_id`, and so does every token a refresh or an exchange makes of it
+- Each time a person approves an agent on the consent screen, a tree starts. The
+  access token carries its `tree_id`, and so does every token a refresh or an
+  exchange makes of it. A device's approval starts none
   ([what an integrator sees](/integrate/agent-authorization/#the-tree_id-claim)).
 - A refresh of such a grant issues no audience that the approval did not. One
   you add to the client's `audience`, or with a token mapper, waits for the next
-  approval, and one you remove is gone at the next refresh. When none is left,
+  approval, and one you remove is gone at the next refresh, unless the client
+  named it itself with `resource`. When none is left,
   the refresh is refused with `invalid_grant`, and the same refresh token works
   again once the client has one back. That happens too to a client that had no
   `audience` when it was approved, whose tokens name the client itself, once you
@@ -95,13 +101,18 @@ Turned on, it does this so far:
   only since the approval, stay as they are: no `tree_id`, and an audience that
   follows the client's.
 
-Turned off again, every tree ends at its next refresh, with `invalid_grant`. It
-stays ended when you turn the switch on again: the person approves the agent
-anew.
+Turned off again, a tree ends when its agent next refreshes, with
+`invalid_grant`, and it stays ended when you turn the switch on again: the
+person approves the agent anew. A tree whose agent refreshed nothing in the
+meantime goes on once the switch is on again, and its access tokens work until
+they expire. So the switch does not end an agent's access at once:
+[suspending the client](#suspend-enable-and-delete) does.
 
-With `--exit-code` it exits 4 while a client has a line marked `!`. While the
-switch is off and there is such a client, each boot of a server that serves the
-token endpoint logs one warning with the number of them.
+**Change the switch on every node at once, once all of them run this release.** A
+node that has it off ends the trees it is asked to refresh, also while another
+has it on. A node of an earlier release takes a grant it refreshes out of its
+tree for good: the grant goes on with no `tree_id`, and with an audience that
+follows the client's.
 
 ## Change a client
 
