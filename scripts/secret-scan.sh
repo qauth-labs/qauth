@@ -7,7 +7,8 @@
 #
 # HEAD must be the pull request's test merge commit, which the CI job's
 # checkout step checks out: its first parent is the base branch, its second
-# the pull request's head. There are two scans:
+# the pull request's head. There are two scans, and a third where the pull
+# request has a merge of three or more commits (MERGES_OF_MANY below):
 #
 #   1. Every commit the head has and the base does not, one by one. A key that
 #      a later commit removed is still in the history, so it is found too. Of a
@@ -40,11 +41,10 @@ IMAGE=ghcr.io/gitleaks/gitleaks:v8.30.0@sha256:691af3c7c5a48b16f187ce3446d5f1948
 # that main brought. .gitleaksignore names a false positive by the line it was
 # added at, and main may have moved it since: the scan would then fail a pull
 # request over a line it never touched.
-#
-# In a file that had a conflict, gitleaks reports the path as `b/<file>`.
 MERGES=--diff-merges=remerge
 # git makes no merge of three or more commits again, and says so only in its
-# output. Those are read against their first parent.
+# output. Those are read against their first parent, with all that the other
+# parents brought.
 MERGES_OF_MANY='--diff-merges=first-parent --min-parents=3'
 
 # The exit status for a finding. gitleaks's own default is 1, which it also
@@ -76,27 +76,42 @@ adds_text() {
 
 # gitleaks <repository> <git log options>
 #
-# gitleaks exits 0 when git could not read the repository, so a run that read
-# no commit fails here, unless there was nothing to read.
+# gitleaks exits 0 when git could not read the repository, or stopped before the
+# last commit, and only logs the error. So a run that logged one fails here, and
+# so does one that read no commit, unless there was nothing to read.
 #
 # To make a merge again, git writes objects. The checkout is read-only, so they
 # go to a file system in memory, and git reads the checkout's own beside them.
+#
+# In a file that had a conflict in a merge, gitleaks reports the path as
+# `b/<file>`, which no line of .gitleaksignore names. So it also gets a copy of
+# the list with that prefix.
 gitleaks() {
-  local log status=0
+  local log ignored status=0
   log="$(mktemp)"
+  ignored="$(mktemp)"
+  if [ -f "$1/.gitleaksignore" ]; then
+    sed -n 's|^[^#].*|b/&|p' "$1/.gitleaksignore" > "$ignored"
+  fi
   docker run --rm --network none --user "$(container_user)" \
-    --volume "$1:/repo:ro" --workdir /repo --tmpfs /tmp:mode=1777 \
+    --volume "$1:/repo:ro" --volume "$ignored:/gitleaksignore:ro" \
+    --workdir /repo --tmpfs /tmp:mode=1777 \
     --env GIT_OBJECT_DIRECTORY=/tmp \
     --env GIT_ALTERNATE_OBJECT_DIRECTORIES=/repo/.git/objects "$IMAGE" \
-    git --redact --verbose --no-banner --no-color --exit-code="$FOUND" --log-opts="$2" \
+    git --redact --verbose --no-banner --no-color --exit-code="$FOUND" \
+    --gitleaks-ignore-path=/gitleaksignore --log-opts="$2" \
     > "$log" 2>&1 || status=$?
   cat "$log"
+  if [ "$status" -eq 0 ] && grep -q ' ERR ' "$log"; then
+    echo "::error::gitleaks did not read all of the commits '$2'" >&2
+    status=1
+  fi
   if [ "$status" -eq 0 ] && ! grep -Eq '(^|[^0-9])[1-9][0-9]* commits scanned' "$log" \
     && adds_text "$1" "$2"; then
     echo "::error::gitleaks read none of the commits '$2'" >&2
     status=1
   fi
-  rm -f "$log"
+  rm -f "$log" "$ignored"
   return "$status"
 }
 
@@ -178,7 +193,17 @@ make_pull_request() {
       add_key "$repository" "$key" 'merge main, and add a key'
       [ "$kind" = key-in-a-merge ] || remove_key "$repository"
       ;;
-    removed-key-in-a-conflict)
+    unreadable-commit)
+      add_key "$repository" "$key" 'add a key'
+      local blob
+      blob="$(test_git "$repository" rev-parse HEAD:key.pem)"
+      remove_key "$repository"
+      # git reads the newest commit first, so it stops after this one.
+      echo 'Still no secret.' >> "$repository/notes.txt"
+      test_git "$repository" commit --quiet --all --message='add to the notes'
+      rm -f "$repository/.git/objects/${blob:0:2}/${blob:2}"
+      ;;
+    removed-key-in-a-conflict | accepted-key-in-a-conflict)
       echo 'The line as the topic has it.' > "$repository/shared.txt"
       test_git "$repository" commit --quiet --all --message='change the line'
       test_git "$repository" switch --quiet main
@@ -189,9 +214,15 @@ make_pull_request() {
         fail "the merge of the test pull request '$kind' has no conflict"
       fi
       cp "$key" "$repository/shared.txt"
+      if [ "$kind" = accepted-key-in-a-conflict ]; then
+        echo 'shared.txt:private-key:1' > "$repository/.gitleaksignore"
+        test_git "$repository" add .gitleaksignore
+      fi
       test_git "$repository" commit --quiet --all --message='merge main, with a key'
-      echo 'The line of both.' > "$repository/shared.txt"
-      test_git "$repository" commit --quiet --all --message='remove the key'
+      if [ "$kind" = removed-key-in-a-conflict ]; then
+        echo 'The line of both.' > "$repository/shared.txt"
+        test_git "$repository" commit --quiet --all --message='remove the key'
+      fi
       ;;
     removed-key-in-a-merge-of-many)
       local branch
@@ -224,8 +255,9 @@ make_pull_request() {
   test_git "$repository" merge --quiet --no-ff --message='merge the pull request' topic
 }
 
-# A pull request with a test key is found, in any scan, and one without a key
-# of its own passes. The key is generated here, so no file of this repository
+# A pull request with a test key is found, in any scan, and one whose key is
+# accepted passes, as does one without a key. One that git cannot read to the
+# end fails, with gitleaks's own status for an error. The key is generated here, so no file of this repository
 # holds one.
 self_test() {
   WORK_DIR="$(mktemp -d)"
@@ -233,10 +265,12 @@ self_test() {
   openssl genrsa -out "$WORK_DIR/key.pem" 2048 2> /dev/null
 
   local kind expected status
-  for kind in clean removed-key key-in-a-merge removed-key-in-a-merge \
-    removed-key-in-a-conflict removed-key-in-a-merge-of-many accepted-key-of-main; do
+  for kind in clean removed-key unreadable-commit \
+    key-in-a-merge removed-key-in-a-merge removed-key-in-a-merge-of-many \
+    removed-key-in-a-conflict accepted-key-in-a-conflict accepted-key-of-main; do
     case "$kind" in
-      clean | accepted-key-of-main) expected=0 ;;
+      clean | accepted-key-*) expected=0 ;;
+      unreadable-commit) expected=1 ;;
       *) expected="$FOUND" ;;
     esac
     make_pull_request "$kind" "$WORK_DIR/$kind" "$WORK_DIR/key.pem"
