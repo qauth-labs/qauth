@@ -727,6 +727,11 @@ services:
       # Unset trusts no proxy. Bare form: omitted when unset (see the
       # auth-server's map).
       PORTAL_TRUST_PROXY:
+      # Strict-Transport-Security for this app's own host: the auth server's two
+      # settings, sent once the public URL above is https. Bare form: omitted
+      # when unset.
+      SECURITY_HSTS_ENABLED:
+      SECURITY_HSTS_MAX_AGE:
     # Bounded memory, and back up after a crash or an out-of-memory kill.
     mem_limit: 512m
     restart: unless-stopped
@@ -949,6 +954,11 @@ services:
       # X-Forwarded-* headers it believes. Single addresses only. Unset trusts
       # no proxy. Bare form: omitted when unset (see the auth-server's map).
       ACCOUNT_CONSOLE_TRUST_PROXY:
+      # Strict-Transport-Security for this app's own host: the auth server's two
+      # settings, sent once the public URL above is https. Bare form: omitted
+      # when unset.
+      SECURITY_HSTS_ENABLED:
+      SECURITY_HSTS_MAX_AGE:
     # Bounded memory, and back up after a crash or an out-of-memory kill.
     mem_limit: 256m
     restart: unless-stopped
@@ -1008,6 +1018,11 @@ services:
       # X-Forwarded-* headers it believes. Single addresses only. Unset trusts
       # no proxy. Bare form: omitted when unset (see the auth-server's map).
       ADMIN_CONSOLE_TRUST_PROXY:
+      # Strict-Transport-Security for this app's own host: the auth server's two
+      # settings, sent once the public URL above is https. Bare form: omitted
+      # when unset.
+      SECURITY_HSTS_ENABLED:
+      SECURITY_HSTS_MAX_AGE:
     # Bounded memory, and back up after a crash or an out-of-memory kill.
     mem_limit: 256m
     restart: unless-stopped
