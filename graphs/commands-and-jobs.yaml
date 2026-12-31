@@ -26,6 +26,8 @@ jobs: # SERVER_JOBS, apps/auth-server/src/app/jobs
     pending: 'a session past its end is marked expired or idle, and the apps it served hear of it'
   session-purge:
     noGraph: 'deletes the rows of sessions that ended long ago'
+  ssf-poll-set-expiry:
+    noGraph: 'one write, in batches, that deletes the SETs a receiver left for seven days and marks their deliveries failed'
   ssf-subject-sweep:
     pending: "a stream's user whose relation ended is only marked while a delivery is pending, then deleted"
   webhook-secret-overlap:
