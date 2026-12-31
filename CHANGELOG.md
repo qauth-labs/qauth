@@ -59,7 +59,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   "Undo my edits" the review opened all the same, with the discarded password, and
   a save stored it. Now the fields, Review and Undo are locked from the press of
   Review on, on every settings screen. When the password cannot be encrypted, the
-  page says so and can be edited again, with what was typed still there.
+  page says so and can be edited again, with what was typed still there. A new
+  password is reviewed only for the SMTP server the page shows: when another admin
+  changed the server since the page loaded, the page says so instead.
 - **The admin console never saves an old list of workload issuers** ([#1845],
   ADR-019 Decision 7). The service accounts page adds or removes a trusted issuer
   by saving the whole list, made from the one it loaded. When another admin had

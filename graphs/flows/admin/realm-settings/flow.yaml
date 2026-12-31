@@ -335,16 +335,17 @@ states:
     description: >-
       secrets.seal, a write the step-up function runs at once, encrypts the password for the member
       /mail/smtp/password of realms.policies.update in this realm. The preview's patch then carries the sealed value,
-      never the password. While it is on its way the form is locked: the settings, Review and Undo wait, and Review
-      shows it is busy, as while the preview is. So no edit is undone or made under a review on its way, and nothing is
-      sealed twice.
+      never the password, with the SMTP server the page shows (host, port, TLS and user): one that another admin changed
+      since the page loaded comes back as a changed setting, and the password is not reviewed for it. While the seal is
+      on its way the form is locked: the settings, Review and Undo wait, and Review shows it is busy, as while the
+      preview is. So no edit is undone or made under a review on its way, and nothing is sealed twice.
     source: apps/admin-console/src/components/realm-settings.tsx:523
     invoke: { external: stepUpFunction }
     on:
       DONE:
         target: previewing
         say: 'the function answers the sealed value'
-        source: apps/admin-console/src/components/realm-settings.tsx:557
+        source: apps/admin-console/src/components/realm-settings.tsx:560
       FAIL.refused:
         target: previewFailed
         say: 'the function or the admin API refuses the seal, or answers no sealed value'

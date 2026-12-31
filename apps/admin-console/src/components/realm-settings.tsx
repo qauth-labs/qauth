@@ -554,7 +554,20 @@ export function EmailScreen({ data, view }: PolicyScreenProps) {
       );
       return null;
     }
-    return { mail: { smtp: { password: { sealed: sealed.sealed } } } };
+    // With it goes the server the page shows, for which it was typed. Where another admin changed
+    // that server since the page loaded, the preview names the change, and nothing is reviewed:
+    // the password would go to a server the review does not show.
+    return {
+      mail: {
+        smtp: {
+          host: editor.value('mail.smtp.host'),
+          port: editor.value('mail.smtp.port'),
+          secure: editor.value('mail.smtp.secure'),
+          user: editor.value('mail.smtp.user'),
+          password: { sealed: sealed.sealed },
+        },
+      },
+    };
   };
 
   return (

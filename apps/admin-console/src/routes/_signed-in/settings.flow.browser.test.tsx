@@ -268,7 +268,7 @@ describe('admin.realm-settings, on the page', () => {
         // The patch has the sealed value, never the password.
         expect(body).not.toContain(PASSWORD);
         expect(body.includes('"sealed"')).toBe(now['password'] === 'new');
-        // And the edits the page shows, no more and no less.
+        // And the edit the page shows, where there is one.
         expect(body.includes(String(screenOf(now).next))).toBe(
           now['edit'] === 'valid'
         );

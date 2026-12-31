@@ -715,7 +715,7 @@ nodes:
         notMade,
         saved,
       ]
-    source: apps/admin-console/src/components/realm-settings.tsx:570
+    source: apps/admin-console/src/components/realm-settings.tsx:583
   senderSection:
     type: text
     component: Heading
@@ -734,7 +734,7 @@ nodes:
         notMade,
         saved,
       ]
-    source: apps/admin-console/src/components/realm-settings.tsx:571
+    source: apps/admin-console/src/components/realm-settings.tsx:584
   providerSelect:
     type: field
     component: Select
@@ -756,7 +756,7 @@ nodes:
       ]
     disabledIn:
       [sealingPassword, previewing, reviewing, saving, steppingUp, notMade]
-    source: apps/admin-console/src/components/realm-settings.tsx:577
+    source: apps/admin-console/src/components/realm-settings.tsx:590
   fromAddressField:
     type: field
     component: TextField
@@ -778,7 +778,7 @@ nodes:
       ]
     disabledIn:
       [sealingPassword, previewing, reviewing, saving, steppingUp, notMade]
-    source: apps/admin-console/src/components/realm-settings.tsx:595
+    source: apps/admin-console/src/components/realm-settings.tsx:608
   fromNameField:
     type: field
     component: TextField
@@ -800,7 +800,7 @@ nodes:
       ]
     disabledIn:
       [sealingPassword, previewing, reviewing, saving, steppingUp, notMade]
-    source: apps/admin-console/src/components/realm-settings.tsx:610
+    source: apps/admin-console/src/components/realm-settings.tsx:623
   smtpSection:
     type: text
     component: Heading
@@ -819,7 +819,7 @@ nodes:
         notMade,
         saved,
       ]
-    source: apps/admin-console/src/components/realm-settings.tsx:618
+    source: apps/admin-console/src/components/realm-settings.tsx:631
   smtpHostField:
     type: field
     component: TextField
@@ -841,7 +841,7 @@ nodes:
       ]
     disabledIn:
       [sealingPassword, previewing, reviewing, saving, steppingUp, notMade]
-    source: apps/admin-console/src/components/realm-settings.tsx:628
+    source: apps/admin-console/src/components/realm-settings.tsx:641
   # "No port" is ticked until the admin unticks it, and the field waits.
   smtpPortField:
     type: field
@@ -874,7 +874,7 @@ nodes:
         notMade,
         saved,
       ]
-    source: apps/admin-console/src/components/realm-settings.tsx:642
+    source: apps/admin-console/src/components/realm-settings.tsx:655
   smtpSecureBox:
     type: field
     component: Checkbox
@@ -896,7 +896,7 @@ nodes:
       ]
     disabledIn:
       [sealingPassword, previewing, reviewing, saving, steppingUp, notMade]
-    source: apps/admin-console/src/components/realm-settings.tsx:658
+    source: apps/admin-console/src/components/realm-settings.tsx:671
   smtpUserField:
     type: field
     component: TextField
@@ -918,7 +918,7 @@ nodes:
       ]
     disabledIn:
       [sealingPassword, previewing, reviewing, saving, steppingUp, notMade]
-    source: apps/admin-console/src/components/realm-settings.tsx:672
+    source: apps/admin-console/src/components/realm-settings.tsx:685
   # Write-only: always empty, and the row's mark says whether a password is set.
   smtpPasswordField:
     type: field
@@ -941,7 +941,7 @@ nodes:
       ]
     disabledIn:
       [sealingPassword, previewing, reviewing, saving, steppingUp, notMade]
-    source: apps/admin-console/src/components/realm-settings.tsx:688
+    source: apps/admin-console/src/components/realm-settings.tsx:701
   smtpPasswordKept:
     type: text
     component: Text
@@ -959,7 +959,7 @@ nodes:
         notMade,
         saved,
       ]
-    source: apps/admin-console/src/components/realm-settings.tsx:692
+    source: apps/admin-console/src/components/realm-settings.tsx:705
   smtpPasswordClearBox:
     type: field
     component: Checkbox
@@ -981,7 +981,7 @@ nodes:
       ]
     disabledIn:
       [sealingPassword, previewing, reviewing, saving, steppingUp, notMade]
-    source: apps/admin-console/src/components/realm-settings.tsx:708
+    source: apps/admin-console/src/components/realm-settings.tsx:721
 
   # The event retention screen.
   retentionSection:
