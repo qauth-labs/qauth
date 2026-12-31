@@ -32,6 +32,7 @@ import {
   type RealmFileIssue,
   safeParseRealmFile,
 } from '@qauth-labs/realm-file';
+import { authorityTreeEnvSchema } from '@qauth-labs/server-config';
 import Fastify from 'fastify';
 
 import { storedClientOf } from '../admin/imports/client-fields';
@@ -73,13 +74,13 @@ export const SEED_EXIT = Object.freeze({
    * was refused or (`--sync`) left needing a secret it does not hold.
    */
   failed: 1,
-  /** A usage error, no `DATABASE_URL`, or the system client under `clients`: nothing was read or written. */
+  /** A usage error, no `DATABASE_URL`, a malformed `AUTHORITY_TREE_ENABLED`, or the system client under `clients`: nothing was read or written. */
   usage: 2,
 });
 
 export const SEED_USAGE = `Usage: seed-oauth-clients --manifest=<path> [--rotate | --sync] [--dry-run]
                           [--secrets-file=<path>]
-       Set DATABASE_URL in the environment.
+       Set DATABASE_URL in the environment, and AUTHORITY_TREE_ENABLED as the auth server has it.
 
 Applies a realm file (urn:qauth:realm-file:v1-rc.0) to the realm it names, directly on the database.
 A seed manifest is a realm file: its policies and clients are applied through the realm-file import,
@@ -460,6 +461,16 @@ function reportRefusals(result: SeedResult, io: SeedIo): boolean {
         'sign_in_policy to the entry, or to drop it on purpose remove it in the admin console ' +
         'first:\n  ' +
         policyDropped.map((r) => r.clientId).join(', ') +
+        '\n'
+    );
+  }
+  // #1673: the auth server would refuse the agent type every time it asks.
+  const outsideTree = refused.filter((r) => r.kind === 'authority_tree');
+  if (outsideTree.length > 0) {
+    io.err(
+      'Refused, and left unchanged: AUTHORITY_TREE_ENABLED is on, and these entries are agent ' +
+        'types (is_agent with a max_agent_mode) that break its rules:\n  ' +
+        outsideTree.map((r) => `${r.clientId}: ${r.reason}`).join('\n  ') +
         '\n'
     );
   }
@@ -848,6 +859,14 @@ export async function runSeedProcess(
     return SEED_EXIT.usage;
   }
 
+  // The server's switch, as its environment schema reads it: this process
+  // holds the agent types it writes to the same rules (#1673).
+  const authorityTree = authorityTreeEnvSchema.safeParse(environ);
+  if (!authorityTree.success) {
+    io.err('AUTHORITY_TREE_ENABLED must be true or false.');
+    return SEED_EXIT.usage;
+  }
+
   let file: RealmFile;
   try {
     file = parseSeedFile(readJson(resolve(command.manifestPath)), environ);
@@ -933,6 +952,7 @@ export async function runSeedProcess(
         systemClientId:
           file.system_client?.client_id ?? systemClientIdOf(environ),
         isCimdClientId: isCimdClientIdShape,
+        authorityTreeEnabled: authorityTree.data.AUTHORITY_TREE_ENABLED,
         run,
       });
     } catch (error) {

@@ -524,6 +524,11 @@ describe('reportSeed', () => {
               kind: 'client_credentials_scopes_dropped',
               reason: '',
             },
+            {
+              clientId: 'worker',
+              kind: 'authority_tree',
+              reason: '/clients/2/grant_types: remove client_credentials',
+            },
           ],
         },
         createdClientSecrets: [],
@@ -536,6 +541,9 @@ describe('reportSeed', () => {
     expect(code).toBe(SEED_EXIT.failed);
     expect(err.join('\n')).toContain('dev-app (a client a developer owns)');
     expect(err.join('\n')).toContain('client_credentials_scopes');
+    expect(err.join('\n')).toMatch(
+      /AUTHORITY_TREE_ENABLED is on, .*\n {2}worker: \/clients\/2\/grant_types: remove client_credentials/
+    );
   });
 
   // ADR-017 questions 11 and 24: each deviation the file asks for is said, by name.
@@ -609,6 +617,19 @@ describe('runSeedProcess', () => {
     );
     expect(noDatabase.err).toEqual([
       'DATABASE_URL must be set in the environment.',
+    ]);
+
+    // The switch as the auth server reads it: nothing is guessed from a typo.
+    const badSwitch = captured();
+    expect(
+      await runSeedProcess(
+        ['a.json'],
+        { DATABASE_URL: 'postgres://h/db', AUTHORITY_TREE_ENABLED: 'yes' },
+        badSwitch.io
+      )
+    ).toBe(SEED_EXIT.usage);
+    expect(badSwitch.err).toEqual([
+      'AUTHORITY_TREE_ENABLED must be true or false.',
     ]);
 
     const missing = captured();

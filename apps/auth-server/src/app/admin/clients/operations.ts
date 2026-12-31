@@ -4,6 +4,8 @@ import {
 } from '@qauth-labs/fastify-plugin-realm-policy';
 import { InvalidClientError, NotFoundError } from '@qauth-labs/shared-errors';
 import {
+  AUTHORITY_TREE_SETTINGS,
+  authorityTreeReadiness,
   backchannelLogoutUriProblem,
   firstPartyPolicySchema,
   InvalidVerifiedDomainError,
@@ -195,6 +197,8 @@ export interface ClientCheckContext {
   readonly idTokenSigningAlgorithms: readonly string[];
   /** The realm's own sign-in policy, which a client's may only be stricter than (#1511). */
   readonly realmSignIn: RealmSignInSettings;
+  /** `AUTHORITY_TREE_ENABLED`: whether an agent type is held to the tree's rules (#1673). */
+  readonly authorityTreeEnabled: boolean;
 }
 
 /** The context of the checks, for the realm `realm` of the request. */
@@ -217,6 +221,7 @@ export async function clientCheckContext(
     idTokenSigningAlgorithms:
       await request.server.jwtUtils.getIdTokenSigningAlgorithms(realm),
     realmSignIn: request.server.policyStore.ofRealm(realm).policies.signIn,
+    authorityTreeEnabled: env.AUTHORITY_TREE_ENABLED,
   };
 }
 
@@ -446,6 +451,15 @@ export function clientSettingsProblems(
     firstPartyProblems(client).forEach(({ pointer, message }) =>
       refuse(pointer, message)
     );
+  }
+
+  // ADR-014 §1 and §4(e) (#1673): while the Authority Tree is on, no agent
+  // type is stored that it would refuse. The rules are the readiness report's.
+  if (context.authorityTreeEnabled && named(...AUTHORITY_TREE_SETTINGS)) {
+    for (const { field, message } of authorityTreeReadiness(client)?.problems ??
+      []) {
+      refuse(`/${field}`, message);
+    }
   }
 
   // ADR-019 Decision 6 (#593): only an operator-provisioned client takes one.
