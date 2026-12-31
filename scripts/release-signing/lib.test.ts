@@ -2,7 +2,7 @@
  * The jobs that sign a release (#1858) run no build: the rule on workflows
  * written here, then on the committed ones.
  */
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { describe, expect, it } from 'vitest';
@@ -14,11 +14,8 @@ import {
   signingProblems,
 } from './lib.mjs';
 
-const read = (name: string) =>
-  readFileSync(
-    join(import.meta.dirname, '../../.github/workflows', name),
-    'utf8'
-  );
+const WORKFLOWS = join(import.meta.dirname, '../../.github/workflows');
+const read = (name: string) => readFileSync(join(WORKFLOWS, name), 'utf8');
 
 const SIGNS = [
   '      - uses: actions/download-artifact@v8.0.2',
@@ -122,6 +119,17 @@ describe('a job with the signing identity', () => {
       'run: echo "$(make)"',
       'a script that cannot be read',
     ],
+    [
+      'another job’s value in a script',
+      'run: echo "${{ needs.build.outputs.x }}"',
+      'a script that cannot be read',
+    ],
+    [
+      'a program of its own on the path',
+      'run: echo "$PWD" >> "$GITHUB_PATH"',
+      'runs `echo "$PWD" >> "$GITHUB_PATH"`',
+    ],
+    ['a flow mapping of inputs', 'with: { a: b }', 'a `with` that cannot'],
     ['a folded script', 'run: >-', 'a script that cannot be read'],
     ['a quoted script', 'run: "make"', 'a script that cannot be read'],
     ['another shell', 'shell: python', 'a step with `shell`'],
@@ -138,8 +146,34 @@ describe('a job with the signing identity', () => {
     expect(problems({ steps })).toEqual([expect.stringContaining('`make`')]);
   });
 
+  it('is refused a cosign that is built from a branch', () => {
+    const cosign = (release: string) =>
+      problems({
+        steps: [
+          ...SIGNS,
+          '      - uses: sigstore/cosign-installer@v4.1.2',
+          '        with:',
+          `          cosign-release: ${release}`,
+        ],
+      });
+    expect(cosign('v3.1.3')).toEqual([]);
+    expect(cosign('main')).toEqual([
+      'the signing job sign installs cosign main, which is no release',
+    ]);
+  });
+
+  it.each([
+    ['a wide dash', ['      -   run: make']],
+    ['a dash of its own', ['      -', '        run: make']],
+  ])('is refused a step hidden behind %s', (_label, step) => {
+    expect(problems({ steps: [...SIGNS, ...step] })).toContain(
+      'the signing job sign has steps that cannot be read'
+    );
+  });
+
   it('is refused steps that are not written as the others are', () => {
     expect(problems({ steps: ['    - run: make'] })).toEqual([
+      'the line `- run: make` cannot be read',
       'the signing job sign has `- run: make`',
       'the signing job sign has steps that cannot be read',
     ]);
@@ -166,6 +200,40 @@ describe('a job with the signing identity', () => {
     expect(problems({ permissions })).toEqual([
       'the permissions of sign cannot be read',
     ]);
+  });
+
+  // Each is a job with the identity that builds, written so that its
+  // permissions are not found where the others have them.
+  it.each([
+    ['a quoted key', ["    'permissions':", '      id-token: write']],
+    ['a double-quoted key', ['    "permissions":', '      id-token: write']],
+    [
+      'a space before the colon',
+      ['    permissions :', '      id-token: write'],
+    ],
+    ['a merge key', ['    <<: *signer']],
+    ['a deeper indent', ['      permissions:', '        id-token: write']],
+  ])('cannot be a job that hides them behind %s', (_label, permissions) => {
+    const hidden = [
+      '  hidden:',
+      ...permissions,
+      '    steps:',
+      '      - run: make',
+    ].join('\n');
+    expect(
+      signingProblems('release-images.yml', `${workflow()}${hidden}\n`)
+    ).toContain(`the line \`${permissions[0].trim()}\` cannot be read`);
+  });
+
+  it.each([
+    '  hidden: { permissions: { id-token: write }, steps: [{ run: make }] }',
+    '  hidden: *signer',
+    "  'hidden':",
+    "'defaults': { run: { shell: python } }",
+  ])('cannot hide in the line `%s`', (line) => {
+    expect(
+      signingProblems('release-images.yml', `${workflow()}${line}\n`)
+    ).toEqual([`the line \`${line.trim()}\` cannot be read`]);
   });
 
   it('takes nothing from the workflow around it', () => {
@@ -243,6 +311,19 @@ describe('commandsOf', () => {
 });
 
 describe('the release workflows', () => {
+  it('are all the workflows that a tag starts', () => {
+    const started = readdirSync(WORKFLOWS)
+      .filter((name) => /\.ya?ml$/.test(name))
+      .filter((name) =>
+        /\btags\b/.test(
+          read(name)
+            .split(/^jobs:/m)[0]
+            .replace(/^\s*#.*$/gm, '')
+        )
+      );
+    expect(started.sort()).toEqual([...RELEASE_WORKFLOWS].sort());
+  });
+
   it.each(RELEASE_WORKFLOWS)(
     '%s signs only in jobs that build nothing',
     (name) => {

@@ -10,7 +10,7 @@ import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { jobsOf } from '../ci-gate/lib.mjs';
-import { neededJobs } from '../release-images/lib.mjs';
+import { jobCondition, neededJobs } from '../release-images/lib.mjs';
 import { RELEASE_WORKFLOWS, signingJobs } from '../release-signing/lib.mjs';
 
 const SCRIPT = join(import.meta.dirname, 'on-main.sh');
@@ -163,7 +163,15 @@ describe('the release workflows', () => {
         neededJobs(workflow, job).flatMap((one) => [one, ...waitsFor(one)]);
       const signing = signingJobs(workflow);
       expect(signing).not.toEqual([]);
-      for (const job of signing) expect(waitsFor(job)).toContain(first);
+      for (const job of signing) {
+        expect(waitsFor(job)).toContain(first);
+        // A condition with one of these runs a job after a failed one too.
+        for (const one of [job, ...waitsFor(job)]) {
+          expect(jobCondition(workflow, one)).not.toMatch(
+            /\b(?:always|cancelled|failure)\s*\(/
+          );
+        }
+      }
     }
   );
 });

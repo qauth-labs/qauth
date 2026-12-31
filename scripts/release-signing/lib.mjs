@@ -8,9 +8,10 @@
  * not on it.
  *
  * A workflow is read line by line, not parsed as YAML, in the one form the
- * release workflows are written in. A line of a signing job that cannot be read
- * that way is refused and not passed over, so another spelling (a flow mapping,
- * a quoted key, an anchor) cannot hide a step.
+ * release workflows are written in. The keys of the workflow and of every job,
+ * and every line of a signing job's steps, are refused where they cannot be
+ * read that way and not passed over, so another spelling (a flow mapping, a
+ * quoted key, an anchor, another indent) hides neither a job nor a step.
  */
 
 import { workflowReferences } from '../action-refs/lib.mjs';
@@ -35,7 +36,10 @@ const ACTIONS = [
 const COMMANDS = [
   /^set -euo pipefail$/,
   /^\[\[ .* \]\]$/,
-  /^(?:echo|exit)(?: |$)/,
+  /^exit \d+$/,
+  // To the log, an output or the summary: `$GITHUB_PATH` or `$GITHUB_ENV` could
+  // put another program in the place of the one that signs.
+  /^echo(?: [^>]*)?(?:>> "\$GITHUB_(?:OUTPUT|STEP_SUMMARY)")?$/,
   /^sha256sum --check /,
   /^cosign (?:sign|verify) /,
   /^gh attestation verify /,
@@ -52,7 +56,7 @@ const EXCEPTIONS = [
     actions: ['actions/setup-node'],
     commands: [
       /^npm install --global npm@\d+\.\d+\.\d+$/,
-      /^npm stage publish /,
+      /^npm stage publish \.\/\*\.tgz /,
     ],
   },
 ];
@@ -85,6 +89,9 @@ const STEP_KEYS = [
   'working-directory',
   'timeout-minutes',
 ];
+
+/** A version of cosign that is downloaded; the installer builds any other from its source. */
+const COSIGN_RELEASE = /^v\d+\.\d+\.\d+$/;
 
 const isBlank = (line) => /^\s*(?:#.*)?$/.test(line);
 const indentOf = (line) => /^ */.exec(line)[0].length;
@@ -147,9 +154,11 @@ function maySign(body) {
  * words before it (`if`, `then`, `!`).
  *
  * @returns {string[] | undefined} `undefined` when it holds what this cannot
- *   follow: a substitution inside a string, a here-document, an open quote
+ *   follow: a workflow expression, whose value becomes part of the script, a
+ *   substitution inside a string, a here-document, an open quote
  */
 export function commandsOf(script) {
+  if (script.includes('${{')) return undefined;
   const commands = [''];
   let quote = '';
   for (let index = 0; index < script.length; index += 1) {
@@ -211,6 +220,35 @@ function scriptOf({ rest, below }) {
   return undefined;
 }
 
+/**
+ * The lines of a workflow that hide what this module looks for: a key of the
+ * workflow or of a job, whatever job it is, that is not written plainly at its
+ * own depth.
+ */
+function unreadableLines(workflow) {
+  const lines = workflow.split(/\r?\n/).filter((line) => !isBlank(line));
+  const unreadable = lines.filter(
+    (line) => indentOf(line) < 2 && !/^[\w-]+:(?: |$)/.test(line)
+  );
+  const [, ...jobs] = (section(workflow, 'jobs') ?? []).filter(
+    (line) => !isBlank(line)
+  );
+  let depth = 0;
+  for (const line of jobs) {
+    const indent = indentOf(line);
+    const plain =
+      indent === 2
+        ? /^ {2}[\w-]+:$/.test(line)
+        : indent === 4
+          ? /^ {4}[\w-]+:(?: |$)/.test(line)
+          : // Deeper lines belong to a key of the job.
+            indent > 4 && depth >= 4;
+    if (!plain) unreadable.push(line);
+    depth = indent;
+  }
+  return unreadable;
+}
+
 /** What is wrong with one job that has the identity. */
 function jobProblems(workflow, name, body) {
   const exception = EXCEPTIONS.find(
@@ -227,9 +265,14 @@ function jobProblems(workflow, name, body) {
   }
 
   const [stepsKey, ...lines] = jobKey(body, 'steps') ?? [];
-  const steps = partsOf(lines, (line) => /^ {6}- \S/.test(line));
-  const first = lines.find((line) => !isBlank(line)) ?? '';
-  if (stepsKey !== '    steps:' || !/^ {6}- \S/.test(first))
+  const isStep = (line) => /^ {6}- \S/.test(line);
+  const steps = partsOf(lines, isStep);
+  const written = lines.filter((line) => !isBlank(line));
+  if (
+    stepsKey !== '    steps:' ||
+    !isStep(written[0] ?? '') ||
+    written.some((line) => indentOf(line) < 8 && !isStep(line))
+  )
     problems.push('has steps that cannot be read');
 
   for (const step of steps) {
@@ -241,6 +284,15 @@ function jobProblems(workflow, name, body) {
         const action = uses.replace(/@.*$/, '');
         if (problem !== null || !actions.includes(action))
           problems.push(`uses ${uses}`);
+      }
+      if (entry.key === 'with') {
+        if (entry.rest !== '')
+          problems.push('has a `with` that cannot be read');
+        for (const line of entry.below) {
+          const release = /cosign-release["']?\s*:\s*(.*)$/.exec(line)?.[1];
+          if (release !== undefined && !COSIGN_RELEASE.test(release))
+            problems.push(`installs cosign ${release}, which is no release`);
+        }
       }
       if (entry.key === 'run') {
         const ran = commandsOf(scriptOf(entry) ?? '"');
@@ -270,7 +322,9 @@ export const signingJobs = (workflow) =>
  * @returns {string[]} one line per problem; empty when they only sign
  */
 export function signingProblems(name, workflow) {
-  const problems = [];
+  const problems = unreadableLines(workflow).map(
+    (line) => `the line \`${line.trim()}\` cannot be read`
+  );
   // A job with no `permissions` of its own takes the workflow's.
   if (section(workflow, 'permissions')?.[0] !== 'permissions: {}')
     problems.push('the workflow itself must have `permissions: {}`');

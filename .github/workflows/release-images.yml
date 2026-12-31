@@ -329,7 +329,8 @@ jobs:
           name: sbom-${{ matrix.image }}
           path: sbom-${{ matrix.image }}.spdx.json
           if-no-files-found: error
-          retention-days: 7
+          # As long as the failed jobs of a run can be run again.
+          retention-days: 30
 
   # Signs each digest and attaches both attestations. It has the identity that
   # everyone verifies a release by, so it checks out nothing, builds nothing, and
