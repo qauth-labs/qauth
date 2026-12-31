@@ -74,7 +74,8 @@ export const authEnvSchema = z.object({
    *
    * At boot the auth server finds the realm of this name, or creates it, and
    * gives it `JWT_ISSUER` as its issuer and that URL's host as its primary
-   * host. In simple mode the default realm is also the operator realm.
+   * host. In simple mode the default realm is also the operator realm. The
+   * admin API refuses to delete the realm this names (#1836).
    */
   DEFAULT_REALM_NAME: z.string().min(1).default('master'),
 
@@ -471,6 +472,10 @@ export const authEnvSchema = z.object({
    * so a browser does not pin the dev host to HTTPS for a year. Production
    * MUST keep this true. HSTS is only honoured by browsers over HTTPS, so
    * leaving it on is harmless behind a TLS-terminating reverse proxy.
+   *
+   * The consoles and the developer portal read this setting and the next with
+   * the same checks (`parseHstsMaxAge` in each app's `server/settings.ts`,
+   * #1855): change them together.
    */
   SECURITY_HSTS_ENABLED: z
     .enum(['true', 'false'])

@@ -23,6 +23,7 @@ import { defined } from '@qauth-labs/shared-testing/defined';
 import { testPolicyStore } from '../../testing/realm-policies';
 import { supplyRequestRealm, testRealm } from '../../testing/request-realm';
 import type { CimdPolicy } from '../helpers/cimd-policy';
+import errorHandler from '../plugins/error-handler';
 import { ID_JAG_GRANT_PROFILE, JWT_BEARER_GRANT_TYPE } from '../schemas/oauth';
 import wellKnownRoutes from './well-known';
 
@@ -650,6 +651,78 @@ describe('GET /.well-known/jwks.json', () => {
       await app.close();
     }
   });
+});
+
+describe('a document whose keys cannot be read (#1847)', () => {
+  /** The two documents that read keys, and how long a cache may keep each. */
+  const DOCUMENTS = [
+    ['/.well-known/jwks.json', 'public, max-age=300'],
+    ['/.well-known/ssf-configuration', 'public, max-age=3600'],
+  ] as const;
+
+  /**
+   * The discovery routes for a realm that runs the SSF transmitter, whose keys
+   * `readKeys` gives.
+   */
+  async function buildKeysApp(
+    readKeys: () => Promise<{ keys: Record<string, unknown>[] }>,
+    withErrorHandler: boolean
+  ) {
+    mockEnv['HYBRID_SIGNING_ENABLED'] = true;
+    const app = Fastify({ logger: false });
+    if (withErrorHandler) await app.register(errorHandler);
+    app.decorate('repositories', {
+      realmScopes: { listByRealm: async () => [] },
+    } as unknown as never);
+    app.decorate('jwtUtils', { getJwks: readKeys } as unknown as never);
+    app.decorate('signer', { getJwks: readKeys } as unknown as never);
+    app.decorate('policyStore', testPolicyStore() as never);
+    app.decorate('ssf', {} as never);
+    supplyRequestRealm(
+      app,
+      testRealm({ id: 'realm-1', issuer: ISSUER, ssfTransmitterEnabled: true })
+    );
+    await app.register(wellKnownRoutes);
+    await app.ready();
+    return app;
+  }
+
+  it.each(DOCUMENTS)(
+    '%s answers an error no cache keeps, and is cached as before once they can',
+    async (url, cached) => {
+      const readKeys = vi
+        .fn(async () => ({ keys: [] as Record<string, unknown>[] }))
+        .mockRejectedValueOnce(new Error('the signer is away'));
+      const app = await buildKeysApp(readKeys, true);
+      try {
+        const failed = await app.inject({ method: 'GET', url });
+        expect(failed.statusCode, failed.body).toBe(500);
+        expect(failed.headers['cache-control']).toBe('no-store');
+
+        const served = await app.inject({ method: 'GET', url });
+        expect(served.statusCode, served.body).toBe(200);
+        expect(served.headers['cache-control']).toBe(cached);
+      } finally {
+        await app.close();
+      }
+    }
+  );
+
+  it.each(DOCUMENTS)(
+    '%s sets its public caching only once they are read, whatever handles the error',
+    async (url) => {
+      const app = await buildKeysApp(async () => {
+        throw new Error('the signer is away');
+      }, false);
+      try {
+        const failed = await app.inject({ method: 'GET', url });
+        expect(failed.statusCode, failed.body).toBe(500);
+        expect(failed.headers['cache-control']).toBeUndefined();
+      } finally {
+        await app.close();
+      }
+    }
+  );
 });
 
 /**

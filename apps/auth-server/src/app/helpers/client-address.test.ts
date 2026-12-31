@@ -202,6 +202,14 @@ describe('rate-limit key functions in the app', () => {
     'inspectDeveloperRateLimitKey',
   ]);
 
+  // The poll endpoint of an SSF stream counts each address by the shared
+  // function, and each receiver, known from its token, by its realm and client
+  // (#1659).
+  const SSF_POLL_KEY_FUNCTIONS = new Set([
+    'realmRateLimitKey',
+    'ssfPollReceiverKey',
+  ]);
+
   it('derive every key from realmRateLimitKey, or on the admin listener from its own key functions', () => {
     const appDir = resolveAppDir();
     const files = readdirSync(appDir, {
@@ -232,7 +240,9 @@ describe('rate-limit key functions in the app', () => {
                         ? ACCOUNT_KEY_FUNCTIONS
                         : file === join('helpers', 'upstream-sign-in.ts')
                           ? UPSTREAM_KEY_FUNCTIONS
-                          : PUBLIC_KEY_FUNCTIONS;
+                          : file === join('helpers', 'ssf-poll.ts')
+                            ? SSF_POLL_KEY_FUNCTIONS
+                            : PUBLIC_KEY_FUNCTIONS;
       for (const match of source.matchAll(/keyGenerator\s*:\s*([^,\n}]+)/g)) {
         keyGenerators += 1;
         if (!allowed.has(defined(match[1]).trim()))

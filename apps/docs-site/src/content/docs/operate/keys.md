@@ -3,7 +3,7 @@ title: Keys
 description: How QAuth keeps its keys in each realm's encrypted key store behind a KEK — what the store holds, how keys are imported, replaced and added with auth-server:keys:create, a provider-issued client-assertion key such as Sign in with Apple's, the rotation windows, and the JWKS rule for relying parties.
 sidebar:
   order: 2
-lastVerified: '2026-12-25'
+lastVerified: '2026-12-31'
 ---
 
 Every realm keeps its keys in its own encrypted key store in Postgres, one set
@@ -130,9 +130,13 @@ encrypted secrets, such as the mail password. The server cannot sign a token
 or a cookie any more, and `/ready` fails its `kek` check.
 
 **Without a KEK.** `NODE_ENV=production` refuses to start without one, and
-refuses the published development KEK. Outside production the server falls
-back to that development KEK and warns. It refuses to import a key variable
-under it in every environment: the development KEK would protect nothing.
+refuses the published development KEK. The auth-server image runs in production
+mode unless the container sets another `NODE_ENV`
+([since 0.4.2](/operate/upgrades/#the-auth-server-image-runs-in-production-mode)),
+and a run from source is in development mode unless you set it. Outside
+production the server falls back to that development KEK and warns. It refuses
+to import a key variable under it in every environment: the development KEK
+would protect nothing.
 
 **A previous KEK.** `KEK_PREVIOUS` (or `KEK_PREVIOUS_PATH`) holds the KEK in
 use before a change of KEK. Keys wrapped under it still open; every new key is
@@ -283,8 +287,10 @@ it has not seen, and nobody signs in again:
 - The next key is published **7 days** before it starts signing.
 - A retired key stays published **14 days** after the rotation, and never for
   less than the longest lifetime of a token it signed. An access token lives at
-  most a day (`ACCESS_TOKEN_LIFESPAN` is capped at 86400 seconds), so 14 days
-  covers every token.
+  most a day (`ACCESS_TOKEN_LIFESPAN` is capped at 86400 seconds), and a
+  Security Event Token waits up to seven days for a receiver that
+  [polls](/operate/ssf-transmitter/#poll-for-events), so 14 days covers every
+  token. An event signing key is kept for eight days at least.
 - A key rotates every **90 days**.
 - Both keys of a hybrid pair rotate together. The cookie key and the
   data-at-rest key rotate the same way: the new key signs or encrypts, and the
@@ -404,10 +410,10 @@ The rotation creates a key, which only a process that holds the KEK can seal.
 A process that runs the `admin` role without `signer` answers `keys.rotate`
 with `503`, changes nothing and leaves the approval unused
 ([below](#keys-in-the-admin-api-and-the-console)). There, and on any other
-deployment, `auth-server:keys:create --status next` on a signer host publishes
-a next key, and the scheduled rotation activates it when it is due: once the
-active key's period has run and the next key has been published for the whole
-window.
+deployment, `auth-server:keys:create --status next` on a signer host, run as the
+tables' owner ([below](#adding-a-key-auth-serverkeyscreate)), publishes a next
+key, and the scheduled rotation activates it when it is due: once the active
+key's period has run and the next key has been published for the whole window.
 
 A key that belongs to something else rotates with its owner, not here: a
 webhook's signing secret through `webhooks.rotateSecret`, and a provider
@@ -695,6 +701,27 @@ that already has an active key of that purpose and algorithm, exits `1` with a
 message on stderr. It takes the realm's advisory lock, so it does not race a
 booting node.
 
+The command records what it created, by the operating-system user that ran it,
+in the transaction that stores the keys
+([#1842](https://github.com/qauth-labs/qauth/issues/1842)):
+
+- an [`admin.change_applied`](/reference/events/#adminchange_applied-v1-rc0)
+  event for each key, with the operation `keys.create`, the actor
+  `operator_cli` and the key's `kid` as its target. A hybrid set gets one event
+  per key. Read them with `events.list` of the admin API or on the admin
+  console's events page;
+- a row in the realm's admin audit log, the table `admin_audit_log`: the
+  operation `keys.create`, the actor kind `host_operator`, and every key of the
+  run.
+
+Both name each key's `kid`, purpose, algorithm and status, and the scope of a
+scoped key, and never its private key, sealed or not. When the record cannot be
+written, the command stores no key and exits `1`. Its database user must be
+allowed to write the keys, the event log and the audit log: in a deployment that
+splits the roles, the owner's, not the signer's. A refused run records nothing.
+In a container the operating-system user is the container's, not the person who
+ran `docker compose exec`: keep who may do that on record where you manage it.
+
 A new active RS256 key signs the realm's ID tokens as soon as each process
 reads the realm's key list again, within a minute, and discovery lists `RS256`
 in `id_token_signing_alg_values_supported`. Leave `JWT_RS256_PRIVATE_KEY` unset
@@ -890,6 +917,10 @@ its version, so once the key service has rotated its key, `--from` names the
 old version, the command moves every key to the version the adapter wraps
 under now, and the old version can be retired in the key service once the
 command says it is safe.
+
+Production mode refuses the published development KEK as `KEK_PREVIOUS` too. To
+move a store away from it, run the command once with `NODE_ENV=development`
+([the steps](/operate/upgrades/#move-the-keys-away-from-the-development-kek)).
 
 ## A provider-issued client-assertion key
 
@@ -1212,10 +1243,11 @@ shows the client's side.
 - The token is signed with the RS256 key the realm already has: no other key
   is made for it. The admin API refuses RS256 while the realm holds no active
   RS256 key (422, naming the key); create one first with
-  `pnpm nx run auth-server:keys:create --purpose=token_signing --algorithm=RS256`.
-  The seed (`db:seed-oauth-clients`) does not check the key, and neither does
-  the admin API's realm-file import, which takes the same entry in its
-  [`resources` section](/reference/realm-file/#resources).
+  `pnpm nx run auth-server:keys:create --realm=<realm> --purpose=token_signing --algorithm=RS256`.
+  So does its realm-file import, which takes the same entry in its
+  [`resources` section](/reference/realm-file/#resources), for a resource it
+  registers or whose algorithm it changes. The seed (`db:seed-oauth-clients`)
+  does not check the key.
 - Retire the realm's RS256 key, or let it go, and the token endpoint refuses
   every token for the resource with `server_error` (the event reason
   `access_token_signing_key_missing`): it never signs one with another key,

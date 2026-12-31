@@ -29,7 +29,8 @@ export interface NewSsfStream {
   readonly audience: string;
   readonly eventsRequested: readonly string[];
   readonly deliveryMethod: SsfDeliveryMethod;
-  readonly endpointUrl: string;
+  /** Where to push; `null` for a poll stream. */
+  readonly endpointUrl: string | null;
   /** The `authorization_header`, already encrypted; `null` for none. */
   readonly authorizationHeader: string | null;
   readonly description: string | null;
@@ -41,7 +42,8 @@ export interface NewSsfStream {
 export interface SsfStreamChanges {
   readonly eventsRequested?: readonly string[];
   readonly deliveryMethod?: SsfDeliveryMethod;
-  readonly endpointUrl?: string;
+  /** Set with `deliveryMethod`; `null` for a poll stream. */
+  readonly endpointUrl?: string | null;
   /** Encrypted; `null` removes it. */
   readonly authorizationHeader?: string | null;
   readonly description?: string | null;
@@ -92,7 +94,10 @@ export interface SsfStreamForDelivery extends SsfStream {
 
 /** The deliveries of one stream, as its status endpoint reports them. */
 export interface SsfStreamDeliveryStatus {
-  /** Deliveries not finished yet: waiting for an attempt or a retry. */
+  /**
+   * Deliveries not finished yet: waiting for an attempt or a retry, or, on a
+   * poll stream, signed and not acknowledged.
+   */
   readonly pending: number;
   /** The stream's most recent failed attempt, if any. */
   readonly lastFailure?: {
@@ -128,7 +133,11 @@ export interface SsfStreamsRepository {
   find(key: SsfStreamKey): Promise<SsfStream | undefined>;
   /** Every stream the receiver has in the realm: one at most. */
   list(realmId: string, receiverClientId: string): Promise<SsfStream[]>;
-  /** Change the receiver-supplied members. `undefined` when there is no such stream. */
+  /**
+   * Change the receiver-supplied members. `undefined` when there is no such
+   * stream. A poll stream that changes to push gives the SETs nobody
+   * acknowledged back to the delivery queue, and they are pushed.
+   */
   update(
     key: SsfStreamKey,
     changes: SsfStreamChanges,
@@ -136,7 +145,11 @@ export interface SsfStreamsRepository {
   ): Promise<SsfStream | undefined>;
   /** Delete the stream with its subjects. `false` when there is no such stream. */
   remove(key: SsfStreamKey): Promise<boolean>;
-  /** Set the status and its reason. `undefined` when there is no such stream. */
+  /**
+   * Set the status and its reason. `undefined` when there is no such stream.
+   * `paused` gives the SETs that wait on a poll stream back to the delivery
+   * queue, which holds them; `disabled` deletes them.
+   */
   setStatus(
     key: SsfStreamKey,
     status: SsfStreamStatus,

@@ -208,6 +208,26 @@ describe(`${flowId}, the realm’s answer`, () => {
         flowAnswer(await createTestApp().fetch('/auth/callback?code=x&state=y'))
     ));
 
+  it('is taken only so many times a minute', () =>
+    walk(
+      {
+        given: { finishes: 'overLimit' },
+        events: ['CALLBACK'],
+        ends: 'too_many_requests.sign_in_finishes',
+      },
+      async () => {
+        const app = await createSignedInApp();
+        const callback = '/auth/callback?code=x&state=y';
+        for (let n = 0; n < 20; n += 1) await app.browser.fetch(callback);
+        // With a login cookie, an answer taken would make the console ask the realm.
+        app.browser.cookies.set(LOGIN_COOKIE, 'A'.repeat(43));
+        const asked = app.realm.requests.length;
+        const answer = await open(app, callback);
+        expect(app.realm.requests).toHaveLength(asked);
+        return answer;
+      }
+    ));
+
   it('is of no use to a browser that started nothing', () =>
     walk(
       {

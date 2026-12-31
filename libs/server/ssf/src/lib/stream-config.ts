@@ -14,6 +14,7 @@ import {
   SSF_PUSH_METHOD,
   SSF_STATUS_REASON_MAX,
 } from './constants';
+import { pollEndpoint } from './metadata';
 import { subjectIdentifierSchema } from './subjects';
 
 /**
@@ -48,14 +49,16 @@ export const deliveryRequestSchema = z
       .string()
       .min(1)
       .max(255)
-      .describe('The delivery method URI: `urn:ietf:rfc:8935` (push).'),
+      .describe(
+        'The delivery method URI: `urn:ietf:rfc:8935` (push) or `urn:ietf:rfc:8936` (poll).'
+      ),
     endpoint_url: z
       .string()
       .min(1)
       .max(SSF_ENDPOINT_URL_MAX)
       .optional()
       .describe(
-        'Where QAuth POSTs each SET: an `https` URL on a public address.'
+        'Push: where QAuth POSTs each SET, an `https` URL on a public address. Poll: QAuth sets it, so an update may only send back the one QAuth returned.'
       ),
     authorization_header: z
       .string()
@@ -63,10 +66,12 @@ export const deliveryRequestSchema = z
       .max(SSF_AUTHORIZATION_HEADER_MAX)
       .optional()
       .describe(
-        'The `Authorization` header QAuth sends with every push. Stored encrypted and never returned.'
+        'Push only: the `Authorization` header QAuth sends with every push. Stored encrypted and never returned.'
       ),
   })
-  .describe('How QAuth delivers the stream: push only.');
+  .describe(
+    'How QAuth delivers the stream. Without it, the method is poll (SSF 1.0 §8.1.1.1).'
+  );
 
 /**
  * The body of create (POST), update (PATCH) and replace (PUT). The members a
@@ -109,7 +114,10 @@ export const streamConfigRequestSchema = z
 
 export type StreamConfigRequest = z.infer<typeof streamConfigRequestSchema>;
 
-/** The `delivery` member QAuth returns: the method and the URL, never the authorization header. */
+/**
+ * The `delivery` member QAuth returns: the method and the URL, a poll stream's
+ * own address, never the authorization header.
+ */
 export const deliveryResponseSchema = z.object({
   method: z.string(),
   endpoint_url: z.string(),
@@ -138,7 +146,8 @@ export interface StoredStream {
   readonly audience: string;
   readonly eventsRequested: readonly string[];
   readonly deliveryMethod: string;
-  readonly endpointUrl: string;
+  /** A push stream's endpoint; `null` for poll. */
+  readonly endpointUrl: string | null;
   readonly description: string | null;
 }
 
@@ -178,7 +187,7 @@ export function streamConfiguration(
     ),
     delivery: {
       method: stream.deliveryMethod,
-      endpoint_url: stream.endpointUrl,
+      endpoint_url: stream.endpointUrl ?? pollEndpoint(issuer, stream.id),
     },
     min_verification_interval: SSF_MIN_VERIFICATION_INTERVAL,
     ...(stream.description === null ? {} : { description: stream.description }),
@@ -234,33 +243,50 @@ export function assertTransmitterMembers(
   }
 }
 
-/** The delivery a stream uses, checked: push, with an endpoint URL. */
-export interface CheckedDelivery {
-  readonly method: typeof SSF_PUSH_METHOD;
-  readonly endpointUrl: string;
-  readonly authorizationHeader: string | null;
-}
+/** The delivery a stream uses, checked: push with an endpoint URL, or poll. */
+export type CheckedDelivery =
+  | {
+      readonly method: typeof SSF_PUSH_METHOD;
+      readonly endpointUrl: string;
+      readonly authorizationHeader: string | null;
+    }
+  | { readonly method: typeof SSF_POLL_METHOD };
 
 /**
- * Check a requested `delivery`. Push only: SSF assumes poll when `delivery`
- * is absent (§8.1.1), and QAuth does not offer poll, so a stream without one
- * is refused too. Only the URL's form is checked here; the egress client
- * checks its addresses.
+ * Check a requested `delivery`; one left out is poll (§8.1.1.1). Only a push
+ * URL's form is checked here; the egress client checks its addresses.
  *
- * @throws SsfRequestError when the method is not push, or the URL is missing
- *   or not an absolute `https` URL
+ * QAuth sets a poll stream's address, so a request may not choose one. An
+ * update may send back the one QAuth returned (§8.1.1.3, §8.1.1.4).
+ *
+ * @param ownPollEndpoint - The stream's poll address, for an update; a stream
+ *   being created has none yet.
+ * @throws SsfRequestError when the method is unknown, a poll request names an
+ *   address or a header of its own, or a push URL is missing or not an
+ *   absolute `https` URL
  */
 export function checkDelivery(
-  delivery: StreamConfigRequest['delivery']
+  delivery: StreamConfigRequest['delivery'],
+  ownPollEndpoint?: string
 ): CheckedDelivery {
-  if (delivery === undefined || delivery.method === SSF_POLL_METHOD) {
-    throw new SsfRequestError(
-      'poll delivery is not offered: use push (urn:ietf:rfc:8935)'
-    );
+  if (delivery === undefined) return { method: SSF_POLL_METHOD };
+  if (delivery.method === SSF_POLL_METHOD) {
+    if (
+      delivery.endpoint_url !== undefined &&
+      delivery.endpoint_url !== ownPollEndpoint
+    ) {
+      throw new SsfRequestError(
+        'poll delivery takes no endpoint_url: the transmitter supplies it'
+      );
+    }
+    if (delivery.authorization_header !== undefined) {
+      throw new SsfRequestError('poll delivery takes no authorization_header');
+    }
+    return { method: SSF_POLL_METHOD };
   }
   if (delivery.method !== SSF_PUSH_METHOD) {
     throw new SsfRequestError(
-      'the delivery method is not supported: use push (urn:ietf:rfc:8935)'
+      'the delivery method is not supported: use push (urn:ietf:rfc:8935) or poll (urn:ietf:rfc:8936)'
     );
   }
   if (delivery.endpoint_url === undefined) {
@@ -325,7 +351,9 @@ export const streamStatusSchema = z.object({
       pending: z
         .number()
         .int()
-        .describe('Deliveries waiting for an attempt or a retry.'),
+        .describe(
+          'Deliveries waiting for an attempt or a retry and, on a poll stream, SETs waiting to be acknowledged.'
+        ),
       last_failure: z
         .object({
           event_id: z
@@ -335,7 +363,9 @@ export const streamStatusSchema = z.object({
           status_code: z.number().int().optional(),
           error: z
             .string()
-            .describe('Why it failed, such as `http_status` or `timeout`.'),
+            .describe(
+              'Why it failed, such as `http_status` or `timeout`; on a poll stream `set_<err>`, the error the receiver reported, or `not_acknowledged` after seven days.'
+            ),
           time: z
             .string()
             .describe('When the attempt was recorded (RFC 3339).'),
@@ -343,7 +373,9 @@ export const streamStatusSchema = z.object({
           next_attempt_at: z.string().optional(),
         })
         .optional()
-        .describe('The latest failed attempt of a delivery to this stream.'),
+        .describe(
+          'The latest failed attempt of a delivery to this stream, or the latest SET its receiver refused or never acknowledged.'
+        ),
     })
     .describe(
       'QAuth’s extension: how deliveries to this stream go, from the delivery history.'

@@ -8,6 +8,7 @@ import type {
   DeliveryRoute,
   DestinationTypeRule,
   RouteDestination,
+  SignedEventToken,
 } from '@qauth-labs/server-event-delivery';
 import {
   EVENT_TYPES,
@@ -25,9 +26,13 @@ import {
   SECEVENT_TYP,
   SSF_DELIVERY_KIND,
   SSF_EGRESS_PURPOSE,
+  SSF_POLL_METHOD,
+  SSF_POLL_SET_LIFETIME_MS,
+  SSF_POLL_SETS_MAX,
 } from './constants';
 import { eventTypesFor } from './event-types';
 import { type SetClaims, setClaims, verificationSetClaims } from './set';
+import { setErrorClass } from './set-errors';
 import {
   type EventSubject,
   ssfSessionSubjectOf,
@@ -55,7 +60,10 @@ export interface SsfDeliveryStream {
   readonly realmId: string;
   /** The SETs' `aud`. */
   readonly audience: string;
-  readonly endpointUrl: string;
+  /** `delivery.method`: push or poll. */
+  readonly deliveryMethod: string;
+  /** Where a push stream's SETs go; `null` for poll. */
+  readonly endpointUrl: string | null;
   /** The receiver's `Authorization` header, encrypted with the realm's `data_at_rest` key. */
   readonly authorizationHeader: string | null;
   readonly status: 'enabled' | 'paused' | 'disabled';
@@ -84,9 +92,36 @@ export interface SsfStreamSource {
   hasSubject(streamId: string, subject: EventSubject): Promise<boolean>;
 }
 
+/** Where the route keeps the SETs of poll streams: the `ssfPollSets` repository. */
+export interface SsfPollSetStore {
+  /** Whether at least `limit` SETs wait on the stream at `now`. */
+  isFull(streamId: string, limit: number, now: number): Promise<boolean>;
+  /** Keep a SET. `false` when the stream takes none any more: it was paused, changed or deleted. */
+  store(set: {
+    readonly streamId: string;
+    readonly jti: string;
+    readonly compactSet: string;
+    /** The detached signatures of a hybrid SET, else `null`. */
+    readonly pqcSignatures: SetSignatures | null;
+    readonly now: number;
+    readonly expiresAt: number;
+  }): Promise<boolean>;
+}
+
+/** A hybrid SET's detached signatures with their algorithms. */
+export interface SetSignatures {
+  readonly pqcSignature: string;
+  readonly pqcAlg: string;
+  readonly pqcHbsSignature?: string;
+  readonly pqcHbsAlg?: string;
+}
+
 /** Options of {@link createSsfDeliveryRoute}. */
 export interface SsfDeliveryRouteOptions {
   readonly streams: SsfStreamSource;
+  readonly pollSets: SsfPollSetStore;
+  /** Told that a SET is kept for a poll stream, so that a poll waiting here is answered at once. */
+  readonly onPollSet?: (streamId: string) => void;
   /** The SSRF-safe egress client: every push goes through it, and it checks the address again. */
   readonly egress: Pick<EgressClient, 'request'>;
   /** Caps of a push, over the route's own (no redirect, a 64 KiB answer). */
@@ -96,30 +131,14 @@ export interface SsfDeliveryRouteOptions {
 }
 
 /**
- * The error codes a receiver answers a pushed SET with (RFC 8935 §2.4, SSF
- * 1.0 §8.1.4.1). Each becomes the error class `set_<code>`. A `400` without
- * one of them, such as a proxy's error page, says nothing about the SET: it
- * is `http_status`, retried like any other status.
- */
-const SET_ERROR_CODES = new Set([
-  'invalid_request',
-  'invalid_key',
-  'invalid_issuer',
-  'invalid_audience',
-  'authentication_failed',
-  'access_denied',
-  'invalid_state',
-]);
-
-/**
- * The codes a receiver may stop giving without the SET changing: a key it had
- * not fetched yet, or credentials it had not set up. Those are retried; any
- * other refusal of the SET is final.
+ * The error classes of the codes a receiver may stop giving without the SET
+ * changing: a key it had not fetched yet, or credentials it had not set up.
+ * Those are retried; any other refusal of the SET is final.
  */
 const RETRIED_SET_ERRORS = new Set([
-  'invalid_key',
-  'authentication_failed',
-  'access_denied',
+  'set_invalid_key',
+  'set_authentication_failed',
+  'set_access_denied',
 ]);
 
 const DEFAULT_PUSH_LIMITS: Partial<EgressLimits> = {
@@ -230,6 +249,19 @@ function matchedSubjectOf(
   }
 }
 
+/** The detached signatures to keep beside a SET; `null` when it is not hybrid. */
+function signaturesOf(signed: SignedEventToken): SetSignatures | null {
+  const { pqcSignature, pqcAlg, pqcHbsSignature, pqcHbsAlg } = signed;
+  if (pqcSignature === undefined || pqcAlg === undefined) return null;
+  return {
+    pqcSignature,
+    pqcAlg,
+    ...(pqcHbsSignature === undefined || pqcHbsAlg === undefined
+      ? {}
+      : { pqcHbsSignature, pqcHbsAlg }),
+  };
+}
+
 /** A refusal no retry changes: the delivery ends `failed` at once. */
 const refused = (errorClass: string): DeliveryOutcome => ({
   ok: false,
@@ -237,16 +269,16 @@ const refused = (errorClass: string): DeliveryOutcome => ({
   retry: false,
 });
 
-/** The `err` code of a receiver's `400` answer (RFC 8935 §2.3), if it is a known one. */
-function setErrorCode(body: Buffer): string | undefined {
+/**
+ * The error class of the `err` of a receiver's `400` answer (RFC 8935 §2.3).
+ * A `400` without a known one, such as a proxy's error page, says nothing
+ * about the SET: it is `http_status`, retried like any other status.
+ */
+function refusalOf(body: Buffer): string | undefined {
   try {
     const parsed: unknown = JSON.parse(body.toString('utf8'));
-    const code =
-      parsed !== null && typeof parsed === 'object'
-        ? (parsed as { err?: unknown }).err
-        : undefined;
-    return typeof code === 'string' && SET_ERROR_CODES.has(code)
-      ? code
+    return parsed !== null && typeof parsed === 'object'
+      ? setErrorClass((parsed as { err?: unknown }).err)
       : undefined;
   } catch {
     return undefined;
@@ -254,9 +286,10 @@ function setErrorCode(body: Buffer): string | undefined {
 }
 
 /**
- * The Shared Signals Framework delivery route (SSF 1.0 §6.1.1, RFC 8935,
- * issue #410): push delivery of Security Event Tokens to receivers' streams,
- * run by the delivery role (ADR-019 Decision 8).
+ * The Shared Signals Framework delivery route (SSF 1.0 §6.1, issue #410):
+ * push delivery (RFC 8935) of Security Event Tokens to receivers' streams, and
+ * the signing of those a receiver polls for (RFC 8936, #1659), run by the
+ * delivery role (ADR-019 Decision 8).
  *
  * - **Destinations.** Every stream of an active receiver in a realm whose
  *   switch is on, `enabled` or `paused`. A stream receives the QAuth event
@@ -287,6 +320,12 @@ function setErrorCode(body: Buffer): string | undefined {
  *   the egress client, which checks the endpoint's addresses again at every
  *   attempt, with the receiver's `Authorization` header when it gave one,
  *   decrypted for the attempt. No redirect is followed.
+ * - **The poll stream.** Nothing is sent. The signed SET is kept for the
+ *   receiver, which gets it from the poll route on `api`: that role may not
+ *   sign a SET. The delivery is then done, and the SET waits
+ *   {@link SSF_POLL_SET_LIFETIME_MS} at most. A stream where
+ *   {@link SSF_POLL_SETS_MAX} wait already is held, as a paused one is, until
+ *   its receiver acknowledges some.
  * - **Outcomes.** A `2xx` delivers. A `400` with a known RFC 8935 `err` is
  *   the receiver refusing the SET: final, unless the `err` says something
  *   the receiver may fix (`invalid_key`, `authentication_failed`,
@@ -419,6 +458,37 @@ export function createSsfDeliveryRoute(
         return refused('event_not_offered');
       }
 
+      const { endpointUrl } = stream;
+      if (stream.deliveryMethod === SSF_POLL_METHOD || endpointUrl === null) {
+        if (
+          await options.pollSets.isFull(
+            stream.id,
+            SSF_POLL_SETS_MAX,
+            Date.now()
+          )
+        ) {
+          return { ok: false, hold: true };
+        }
+        const signed = await context.signer.signEventToken({
+          realmId: stream.realmId,
+          typ: SECEVENT_TYP,
+          claims,
+        });
+        const now = Date.now();
+        const kept = await options.pollSets.store({
+          streamId: stream.id,
+          jti: claims.jti,
+          compactSet: signed.token,
+          pqcSignatures: signaturesOf(signed),
+          now,
+          expiresAt: now + SSF_POLL_SET_LIFETIME_MS,
+        });
+        // Paused, changed or deleted while it was signed: the next look tells which.
+        if (!kept) return { ok: false, hold: true };
+        options.onPollSet?.(stream.id);
+        return { ok: true };
+      }
+
       const headers: Record<string, string> = {
         'content-type': SECEVENT_MEDIA_TYPE,
         accept: 'application/json',
@@ -446,7 +516,7 @@ export function createSsfDeliveryRoute(
       try {
         const response = await options.egress.request({
           method: 'POST',
-          url: stream.endpointUrl,
+          url: endpointUrl,
           headers,
           body: token,
           purpose: SSF_EGRESS_PURPOSE,
@@ -472,13 +542,13 @@ export function createSsfDeliveryRoute(
 
       if (status >= 200 && status < 300)
         return { ok: true, statusCode: status };
-      const code = status === 400 ? setErrorCode(body) : undefined;
-      if (code !== undefined) {
+      const refusal = status === 400 ? refusalOf(body) : undefined;
+      if (refusal !== undefined) {
         return {
           ok: false,
           statusCode: status,
-          errorClass: `set_${code}`,
-          retry: RETRIED_SET_ERRORS.has(code),
+          errorClass: refusal,
+          retry: RETRIED_SET_ERRORS.has(refusal),
         };
       }
       return { ok: false, statusCode: status, errorClass: 'http_status' };

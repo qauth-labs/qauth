@@ -521,9 +521,10 @@ export interface UserCredentialsRepository {
    * with (`users.identifiers.update`, #1323), through
    * `users_change_password_identifier` (migration 0100): the new address is
    * unconfirmed until its mailbox proves it, the old one's verification
-   * tokens stop and the account's set-up or reset link goes. `identifier` is
-   * normalized (lower case, trimmed). Only a person's account that holds no
-   * admin grant not revoked.
+   * tokens stop and the account's set-up or reset link goes. A wallet linked
+   * under the old address moves to the new one, unless another wallet row
+   * holds that (migration 0144). `identifier` is normalized (lower case,
+   * trimmed). Only a person's account that holds no admin grant not revoked.
    *
    * @returns the password credential's id, or `undefined` when nothing
    * changed: no such password, the same address, or an account the function
@@ -546,9 +547,10 @@ export interface UserCredentialsRepository {
    * #690), through `users_change_own_password_identifier` (migration 0119).
    * The password's `email_verified` and the self-reported `email` attribute
    * turn true with the new address, the old one's verification tokens stop
-   * and the account's set-up or reset link goes. `to` is normalized (lower
-   * case, trimmed). Only an enabled person's account, an admin's included
-   * (ADR-020 §4).
+   * and the account's set-up or reset link goes. A wallet linked under `from`
+   * moves to `to`, as in {@link changePasswordIdentifier}. `to` is normalized
+   * (lower case, trimmed). Only an enabled person's account, an admin's
+   * included (ADR-020 §4).
    *
    * @returns the password credential's id, or `undefined` when nothing
    * changed: no such password, one that no longer signs in with `from`, the

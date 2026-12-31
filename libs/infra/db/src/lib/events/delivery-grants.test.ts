@@ -41,6 +41,7 @@ describe('eventDeliveryGrantStatements', () => {
         'event_subject_id',
         'ended_at',
       ],
+      ssf_poll_sets: ['stream_id', 'expires_at'],
       webhook_subscriptions: [
         'id',
         'realm_id',
@@ -54,6 +55,10 @@ describe('eventDeliveryGrantStatements', () => {
     expect(EVENT_DELIVERY_COLUMNS['webhook_subscriptions']).not.toContain(
       'secret_ref'
     );
+    // Nor a SET it signed for a receiver to poll (#1659).
+    expect(EVENT_DELIVERY_COLUMNS['ssf_poll_sets']).not.toContain(
+      'compact_set'
+    );
     expect(eventDeliveryGrantStatements('qauth_delivery')).toEqual([
       'REVOKE ALL ON TABLE "events" FROM "qauth_delivery"',
       'REVOKE ALL ON TABLE "event_deliveries" FROM "qauth_delivery"',
@@ -63,6 +68,7 @@ describe('eventDeliveryGrantStatements', () => {
       'REVOKE ALL ON TABLE "realms" FROM "qauth_delivery"',
       'REVOKE ALL ON TABLE "oauth_clients" FROM "qauth_delivery"',
       'REVOKE ALL ON TABLE "ssf_stream_subjects" FROM "qauth_delivery"',
+      'REVOKE ALL ON TABLE "ssf_poll_sets" FROM "qauth_delivery"',
       'REVOKE ALL ON TABLE "webhook_subscriptions" FROM "qauth_delivery"',
       'GRANT SELECT ON TABLE "events" TO "qauth_delivery"',
       'GRANT SELECT, INSERT, UPDATE ON TABLE "event_deliveries" TO "qauth_delivery"',
@@ -72,8 +78,9 @@ describe('eventDeliveryGrantStatements', () => {
       'GRANT SELECT ("id", "ssf_transmitter_enabled", "issuer", "name") ON TABLE "realms" TO "qauth_delivery"',
       'GRANT SELECT ("id", "enabled", "suspended", "scopes", "realm_id", "client_id", "backchannel_logout_uri", "backchannel_logout_uri_source", "backchannel_logout_session_required", "id_token_signed_response_alg") ON TABLE "oauth_clients" TO "qauth_delivery"',
       'GRANT SELECT ("stream_id", "event_subject_type", "event_subject_id", "ended_at") ON TABLE "ssf_stream_subjects" TO "qauth_delivery"',
+      'GRANT SELECT ("stream_id", "expires_at") ON TABLE "ssf_poll_sets" TO "qauth_delivery"',
       'GRANT SELECT ("id", "realm_id", "url", "event_types", "categories", "enabled") ON TABLE "webhook_subscriptions" TO "qauth_delivery"',
-      'GRANT EXECUTE ON FUNCTION "events_admin_chain_head"(uuid), "events_own_row"(uuid), "webhook_subscriptions_record_delivery"(uuid, uuid, boolean, bigint, integer), "events_append_webhook_subscription_disabled"(uuid, uuid, varchar, varchar, bigint, varchar, varchar, jsonb, varchar, varchar, varchar, varchar, varchar, varchar, jsonb, smallint, bytea, bytea) TO "qauth_delivery"',
+      'GRANT EXECUTE ON FUNCTION "events_admin_chain_head"(uuid), "events_own_row"(uuid), "webhook_subscriptions_record_delivery"(uuid, uuid, boolean, bigint, integer), "events_append_webhook_subscription_disabled"(uuid, uuid, varchar, varchar, bigint, varchar, varchar, jsonb, varchar, varchar, varchar, varchar, varchar, varchar, jsonb, smallint, bytea, bytea), "ssf_poll_sets_store"(uuid, uuid, text, jsonb, bigint, bigint) TO "qauth_delivery"',
     ]);
   });
 

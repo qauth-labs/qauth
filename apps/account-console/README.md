@@ -472,6 +472,18 @@ console's own pages, with the check value:
   drops it and answers `cancelled`. An id that is unknown, expired, used, another person's or
   another browser's answers `closed`.
 
+`returnTo`, in each post, is the page's own path and query: where a sign-in the action waits for comes
+back to. An address of more than 512 characters, or with a character outside printable ASCII, is used
+without its query, and a value whose path is no path of the console (another site, `//host`, a
+backslash) is `/`.
+
+An action whose answer is shown once names the one page that shows it (`page`:
+`recoveryCodes.regenerate` and `totp.enrol`). The sign-in it waits for comes back to that page,
+whatever `returnTo` said, and a resume from any other page runs nothing and asks nothing: it answers
+`{ "kind": "openPage", "url": … }`, that page with the same `?resume=<id>`, which the shell follows. Its
+`confirm` carries the same address as `page`: on a page that could not load, so that nobody would see
+the answer, the shell links to it again and does not ask.
+
 A kept action, or a kept result, belongs to the console session that kept it. The sign-in callback
 moves it to the session that replaces that one in the same browser (`src/server/console-auth.ts`),
 so the resume finds it after the new sign-in; another session of the same person's never does. A
@@ -559,6 +571,8 @@ Every answer carries these headers (`src/server/headers.ts`), whichever rule gav
 | `Referrer-Policy`            | `no-referrer`                                                                                                                                                                                                                               |
 | `Cross-Origin-Opener-Policy` | `same-origin`                                                                                                                                                                                                                               |
 | `X-Content-Type-Options`     | `nosniff`                                                                                                                                                                                                                                   |
+| `X-Frame-Options`            | `DENY`                                                                                                                                                                                                                                      |
+| `Strict-Transport-Security`  | `max-age=31536000`, or the seconds of `SECURITY_HSTS_MAX_AGE`: only when `ACCOUNT_CONSOLE_URL` is `https` and names no loopback host                                                                                                        |
 
 `form-action` names the realm's origin when sign-in is set up and the realm is on another origin:
 Chromium and WebKit apply it to the redirects that follow a form submission too, and the sign-out
@@ -581,6 +595,8 @@ A request must arrive within 30 s, its headers within 15 s.
 | `ACCOUNT_CONSOLE_URL`             | sign-in           | The console's public origin, with no path. The client's redirect URI is `<origin>/auth/callback` and its post-logout redirect URI `<origin>/signed-out`, and a post must come from this origin.                                                                                 |
 | `ACCOUNT_CONSOLE_CLIENT_ID`       | `account-console` | The console's client id at the realm.                                                                                                                                                                                                                                           |
 | `ACCOUNT_CONSOLE_TRUST_PROXY`     | none              | The proxies whose `X-Forwarded-For`, `-Host` and `-Proto` srvx believes: single IP addresses, comma-separated. `true`, hop counts and ranges are refused.                                                                                                                       |
+| `SECURITY_HSTS_ENABLED`           | `true`            | `false` sends no `Strict-Transport-Security`. The auth server's own setting, as the next one is, with the same checks.                                                                                                                                                          |
+| `SECURITY_HSTS_MAX_AGE`           | `31536000`        | How long, in seconds, a browser keeps to `https` on the console's host after each visit: a whole number. With `0`, or a blank value, it forgets the rule.                                                                                                                       |
 | `PORT`, `HOST`                    | `3000`, every IP  | Where the server listens.                                                                                                                                                                                                                                                       |
 
 The three sign-in settings are given together or not at all. With none of them the console

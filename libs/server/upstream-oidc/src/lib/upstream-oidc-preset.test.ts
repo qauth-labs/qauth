@@ -521,6 +521,23 @@ describe('a sign-in through a preset (#951)', () => {
   });
 });
 
+/** The issues of the config error `parse` throws, none of which holds a value of `config`. */
+function configIssues(
+  method: AuthMethod<never>,
+  config: Readonly<Record<string, string>>
+): readonly string[] {
+  let error: unknown;
+  try {
+    parseAuthMethodConfig(method, config);
+  } catch (thrown) {
+    error = thrown;
+  }
+  assert.instanceOf(error, AuthMethodConfigError);
+  const text = `${error.message}\n${error.issues.join('\n')}`;
+  for (const value of Object.values(config)) expect(text).not.toContain(value);
+  return error.issues;
+}
+
 describe("the secret bound to the preset's provider (#951)", () => {
   const withDomain = z.strictObject({
     domain: z.string().min(1),
@@ -564,6 +581,10 @@ describe("the secret bound to the preset's provider (#951)", () => {
       return undefined;
     })();
     expect(refusal).toBeInstanceOf(AuthMethodConfigError);
+    // The reason is in the error, for the log of the sign-in (#1840).
+    expect((refusal as AuthMethodConfigError).issues).toEqual([
+      "(root): the provider config names its issuer off the preset's origins",
+    ]);
     expect(JSON.stringify(refusal)).not.toContain(CLIENT_SECRET);
     expect(String((refusal as Error).message)).not.toContain(CLIENT_SECRET);
   });
@@ -657,7 +678,9 @@ describe("the secret bound to the preset's provider (#951)", () => {
       ).toEqual([
         `the provider config carries the value of a secret member at ${at}, which would be sent in the clear`,
       ]);
-      expect(() => parseAuthMethodConfig(method, config)).not.toThrow(secret);
+      expect(configIssues(method as AuthMethod<never>, config)).toEqual([
+        `(root): the provider config carries the value of a secret member at ${at}, which would be sent in the clear`,
+      ]);
       // The same mapping without the secret in it parses.
       expect(
         parseAuthMethodConfig(presetWith(withDomain, fromDomain), config)
@@ -673,19 +696,34 @@ describe("the secret bound to the preset's provider (#951)", () => {
       clientAuthentication: { method: 'private_key_jwt' },
       scopes: ['email'],
     }));
-    expect(() =>
-      parseAuthMethodConfig(noOpenid, { clientId: CLIENT_ID })
-    ).toThrow(AuthMethodConfigError);
+    expect(
+      configIssues(noOpenid as AuthMethod<never>, { clientId: CLIENT_ID })
+    ).toEqual([
+      '(root): the provider config it makes does not parse at scopes: custom',
+    ]);
     const throwing = presetWith(schema, () => {
       throw new Error(`a mapping bug near ${CLIENT_SECRET}`);
     });
     // The mapping's own error, which may hold a value, is not passed on.
-    expect(() =>
-      parseAuthMethodConfig(throwing, { clientId: CLIENT_ID })
-    ).toThrow(AuthMethodConfigError);
-    expect(() =>
-      parseAuthMethodConfig(throwing, { clientId: CLIENT_ID })
-    ).not.toThrow(CLIENT_SECRET);
+    expect(
+      configIssues(throwing as AuthMethod<never>, { clientId: CLIENT_ID })
+    ).toEqual(['(root): upstreamConfig threw for the config']);
+  });
+
+  it("leaves the text of the preset's own refinement out of the error, which may hold a value (#1840)", () => {
+    const schema = z
+      .strictObject({ clientId: z.string() })
+      .superRefine(({ clientId }, context) => {
+        context.addIssue({ code: 'custom', message: `no client ${clientId}` });
+      });
+    const method = presetWith(schema, (config: z.output<typeof schema>) => ({
+      issuer: EXAMPLE_PRESET_ISSUER,
+      clientId: config.clientId,
+      clientAuthentication: { method: 'private_key_jwt' },
+    }));
+    expect(
+      configIssues(method as AuthMethod<never>, { clientId: CLIENT_ID })
+    ).toContain('(root): custom');
   });
 });
 

@@ -3,7 +3,7 @@ title: Browser Security Model
 description: The cookies, CSRF protection, and response security headers behind QAuth's browser sign-in.
 sidebar:
   order: 4
-lastVerified: '2026-12-24'
+lastVerified: '2026-12-31'
 ---
 
 A person signs in and consents on the ceremony app's pages under `/ui/*`, whose
@@ -95,10 +95,12 @@ session cookie. They carry no ambient-authority cookie, so CSRF does not apply.
 
 ## Response security headers (issue #113)
 
-`@fastify/helmet` applies the following to every response:
+The auth server sets these headers on every answer of its public listener and of
+the admin listener: a page, an API answer, a `404`, the `421` of a host that
+names no realm, and the refusal of a request it cannot read.
 
 - **Content-Security-Policy** (strict, nonce-based):
-  `default-src 'self'`, `script-src 'self'`, `style-src 'self' 'nonce-…'`,
+  `default-src 'self'`, `script-src 'self' 'nonce-…'`, `style-src 'self' 'nonce-…'`,
   `img-src 'self' data:`, `font-src 'self' data:`, `connect-src 'self'`,
   `form-action 'self'`, `object-src 'none'`, `frame-ancestors 'none'`,
   `base-uri 'self'`. The server-rendered pages link one stylesheet, the design
@@ -106,13 +108,27 @@ session cookie. They carry no ambient-authority cookie, so CSRF does not apply.
   `style-src 'self'` and `font-src 'self'` allow without a nonce. A fresh
   per-request nonce authorises the inline `<style>` a page adds for rules of its
   own, such as the wallet's return page; there is **no** `'unsafe-inline'` for
-  scripts, so an injected `<script>` is refused by the browser.
+  scripts, so an injected `<script>` is refused by the browser. The refusal of a
+  request that no route could take, such as a path that is not valid
+  percent-encoding, names no nonce: it is JSON, not a page. The realm and client
+  logos and the provider icons have a stricter policy of their own.
 - **Strict-Transport-Security**: `max-age=31536000; includeSubDomains; preload`
   (one year, preload-eligible). Gated by `SECURITY_HSTS_ENABLED` /
   `SECURITY_HSTS_MAX_AGE`; keep enabled in production behind TLS.
 - **X-Frame-Options**: `DENY` — clickjacking protection.
 - **X-Content-Type-Options**: `nosniff`.
 - **Referrer-Policy**: `no-referrer`.
+
+`@fastify/helmet` adds a few more with its defaults, such as
+`Cross-Origin-Opener-Policy: same-origin`. The admin console lists all of them on
+its security headers page.
+
+Two kinds of answer have none of these headers. The internal listener serves
+other processes, never a browser. And Node.js and Fastify write a few refusals
+themselves, such as the `503` of a server that is closing.
+
+A proxy in front of the auth server that adds one of these headers must replace
+the server's own, or the answer carries it twice.
 
 The ceremony app's pages under `/ui/` get their headers from the reverse proxy,
 which enforces them over whatever the app sends
@@ -121,13 +137,41 @@ realm's own origin only. Chromium and WebKit apply `form-action` to the redirect
 after a form post too, so a form post that ends at a client gets a page of the
 auth server that leads on, not a redirect.
 
+### The consoles and the developer portal
+
+The account console, the admin console and the developer portal each have a host
+of their own, and each sets its own headers on every answer, a redirect, a refusal
+and a static file included:
+
+- **Strict-Transport-Security**: `max-age=31536000`, one year. A browser that
+  opened the app over `https` keeps to `https` on that host for as long, on every
+  port. An app sends the header once its public URL (`ACCOUNT_CONSOLE_URL`,
+  `ADMIN_CONSOLE_URL`, `PORTAL_URL`) is `https` and names no loopback host, such
+  as `localhost`: a rule for `localhost` would stop every other program on that
+  machine that answers plain `http`. There is no `includeSubDomains` and no
+  `preload`, because an app speaks for its own host alone.
+- **X-Frame-Options**: `DENY`, beside `frame-ancestors 'none'` in the
+  Content-Security-Policy.
+
+`SECURITY_HSTS_ENABLED` and `SECURITY_HSTS_MAX_AGE` are the auth server's
+settings, and each app reads them from its own environment with the same defaults
+and checks. With `docker-compose.yml`, a value in `.env` reaches all four: to
+change one app alone, set it on that app's service, so that the sign-in host keeps
+its own. The [upgrade guide](/operate/upgrades/#the-consoles-and-the-portal-tell-browsers-to-use-https)
+says what to look for before the first answer with the header, and how to take the
+rule back.
+
 ### Swagger UI exception
 
-The strict CSP would break Swagger UI (it bundles inline scripts/styles), so the
-`/docs` prefix is served a relaxed CSP that permits `'unsafe-inline'` for its
-own scripts and styles.
+The strict CSP would break Swagger UI (it bundles inline scripts/styles), so its
+page and files under `/docs` are served a relaxed CSP that permits
+`'unsafe-inline'` for its own scripts and styles. It is off in production unless
+`ENABLE_SWAGGER=true`. Each client address may make `HEALTH_RATE_LIMIT_MAX`
+requests to it per `HEALTH_RATE_LIMIT_WINDOW` seconds, counted in the process's
+memory and apart from those to `/health` and `/ready`.
 
-No other page has a relaxed policy, whatever the environment of the client.
+Nothing else has a relaxed policy, whatever the environment of the client: a path
+under `/docs` that does not exist answers its `404` with the strict one.
 
 ## Related configuration
 
@@ -135,7 +179,7 @@ No other page has a relaxed policy, whatever the environment of the client.
 | ----------------------- | ---------- | -------------------------------------------------------------------------- |
 | `SESSION_COOKIE_SECURE` | `true`     | `Secure` flag on the session cookie.                                       |
 | `SESSION_COOKIE_TTL`    | `86400`    | Session lifetime (seconds), absolute from sign-in. Use does not extend it. |
-| `SECURITY_HSTS_ENABLED` | `true`     | Emit the HSTS header.                                                      |
+| `SECURITY_HSTS_ENABLED` | `true`     | Emit the HSTS header, in the auth server, both consoles and the portal.    |
 | `SECURITY_HSTS_MAX_AGE` | `31536000` | HSTS `max-age` (seconds).                                                  |
 
 ## See also

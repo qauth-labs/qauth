@@ -9,6 +9,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { createPortalHandler, MAX_REQUEST_BODY_BYTES } from './handler';
 import { contentSecurityPolicy } from './headers';
 import { answerNonce } from './request-nonce';
+import { type RawPortalSettings, readPortalSettings } from './settings';
 
 /**
  * The portal's handler behind srvx, as `node-entry.ts` serves it, over a
@@ -40,6 +41,7 @@ beforeAll(async () => {
     fetch: createPortalHandler({
       publicDir: dir,
       formTargets: [REALM],
+      hstsMaxAge: 31_536_000,
       newNonce: () => NONCE,
       log,
       render: (request) => {
@@ -94,6 +96,9 @@ describe('every answer of the portal', () => {
     expect(response.headers.get('cross-origin-opener-policy')).toBe(
       'same-origin'
     );
+    expect(response.headers.get('strict-transport-security')).toBe(
+      'max-age=31536000'
+    );
     await response.arrayBuffer();
   });
 
@@ -106,6 +111,9 @@ describe('every answer of the portal', () => {
     expect(response.status).toBe(413);
     expect(response.headers.get('content-security-policy')).toContain(
       "frame-ancestors 'none'"
+    );
+    expect(response.headers.get('strict-transport-security')).toBe(
+      'max-age=31536000'
     );
   });
 
@@ -127,6 +135,92 @@ describe('every answer of the portal', () => {
 
     expect(await (await get('/broken')).text()).not.toContain('secret');
     expect(log).toHaveBeenCalledWith('a request failed', expect.any(Error));
+  });
+});
+
+describe('Strict-Transport-Security (#1855)', () => {
+  /** The header on each kind of answer of a portal deployed with `changes`. */
+  async function sent(
+    changes: Partial<RawPortalSettings>
+  ): Promise<(string | null)[]> {
+    const settings = readPortalSettings(
+      {
+        issuer: REALM,
+        clientId: undefined,
+        clientKeyFile: '/run/secrets/client-key.json',
+        publicUrl: 'https://portal.example.com',
+        hstsEnabled: undefined,
+        hstsMaxAge: undefined,
+        ...changes,
+      },
+      () => JSON.stringify({ kty: 'EC', crv: 'P-256', d: 'd', alg: 'ES256' })
+    );
+    const handler = createPortalHandler({
+      publicDir: dir,
+      hstsMaxAge: settings?.hstsMaxAge,
+      log,
+      render: (request) => {
+        const { pathname } = new URL(request.url);
+        if (pathname === '/broken') throw new Error('no page');
+        return pathname === '/moved'
+          ? Response.redirect('https://id.example.com/start', 303)
+          : new Response('<p>page</p>');
+      },
+    });
+    const headers: (string | null)[] = [];
+    for (const [status, path, init] of [
+      [200, '/login'],
+      [303, '/moved'],
+      [500, '/broken'],
+      [200, '/assets/index-T3sTHa5h.js'],
+      [200, '/favicon.svg'],
+      [
+        413,
+        '/_serverFn/x',
+        {
+          method: 'POST',
+          headers: { 'content-length': String(MAX_REQUEST_BODY_BYTES + 1) },
+        },
+      ],
+    ] as const satisfies readonly (readonly [number, string, RequestInit?])[]) {
+      const response = await handler(
+        new Request(`https://portal.example.com${path}`, init)
+      );
+      expect(response.status, path).toBe(status);
+      headers.push(response.headers.get('strict-transport-security'));
+      await response.arrayBuffer();
+    }
+    return headers;
+  }
+
+  const onEvery = (value: string | null) => Array<typeof value>(6).fill(value);
+
+  it('is on every answer when the public URL is https, for its own host alone', async () => {
+    expect(await sent({})).toEqual(onEvery('max-age=31536000'));
+    expect(await sent({ hstsMaxAge: '300' })).toEqual(onEvery('max-age=300'));
+    // Browsers then forget the rule.
+    expect(await sent({ hstsMaxAge: '0' })).toEqual(onEvery('max-age=0'));
+  });
+
+  it.each(['http://localhost', 'http://127.0.0.1', 'https://localhost'])(
+    'is on no answer when the public URL is %s',
+    async (publicUrl) => {
+      expect(await sent({ publicUrl })).toEqual(onEvery(null));
+    }
+  );
+
+  it('is on no answer when the operator turns it off', async () => {
+    expect(await sent({ hstsEnabled: 'false' })).toEqual(onEvery(null));
+  });
+
+  it('is on no answer when the portal has no public URL yet', async () => {
+    expect(
+      await sent({
+        issuer: undefined,
+        clientKeyFile: undefined,
+        publicUrl: undefined,
+      })
+    ).toEqual(onEvery(null));
   });
 });
 

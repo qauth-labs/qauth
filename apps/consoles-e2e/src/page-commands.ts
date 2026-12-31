@@ -6,6 +6,33 @@ export interface PageStep {
   readonly commands: readonly string[];
 }
 
+/** A code block of a docs page. */
+export interface PageBlock {
+  /** The language after the opening fence, such as `sh`. */
+  readonly language: string;
+  /** The file the page names it (`title="…"`), or undefined. */
+  readonly title: string | undefined;
+  readonly text: string;
+}
+
+/** The code blocks of a docs page, in the page's order and as it shows them. */
+export function blocksOf(markdown: string): PageBlock[] {
+  return Array.from(
+    markdown.matchAll(/^```(\w+)(?: title="([^"]+)")?\n([^]*?)\n```$/gm),
+    ([, language = '', title, text = '']) => ({ language, title, text })
+  );
+}
+
+/** The commands of a docs page that run in the stack's containers. */
+export function stackCommandsOf(markdown: string): string[] {
+  return blocksOf(markdown)
+    .filter(
+      ({ language, text }) =>
+        language === 'sh' && /^docker compose exec /m.test(text)
+    )
+    .map(({ text }) => text);
+}
+
 /** A Markdown heading's level and text, or undefined for any other line. */
 function headingOf(
   line: string

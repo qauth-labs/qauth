@@ -403,12 +403,14 @@ function deleteRoute(fastify: FastifyInstance, remove: AdminOperation): void {
     },
     async (request, reply) => {
       const caller = requestAdminCaller(request);
+      const { stateVersion, entityVersion } = requestClassification(request);
       const outcome = await deleteAccountOfRealm(
         request,
         {
           realmId: caller.targetRealm.id,
           userId: request.params.accountId,
-          stateVersion: requestClassification(request).stateVersion,
+          stateVersion,
+          entityVersion,
           tx: adminTransaction(request),
           actor: adminEventActor(caller),
         },

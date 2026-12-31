@@ -975,11 +975,12 @@ jobs, and each job runs on one node at a time. The exception is a run that keeps
 going past its time limit (below): it can overlap the next node's run, which is
 why every job must be safe to repeat.
 
-| Job                 | Interval | Time limit | What it does                                                                                                                                                                                                                                      |
-| ------------------- | -------- | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `purge-expired`     | 1 hour   | 5 minutes  | Deletes expired authorization codes, email verification tokens and OID4VP requests, each refresh-token family whose every token has expired, and each CIMD client that obtained no token within a day of being stored and that nothing refers to. |
-| `approval-purge`    | 1 hour   | 5 minutes  | Deletes each closed approval for a security operation 90 days after it expired (see [Approval retention](#approval-retention)).                                                                                                                   |
-| `ssf-subject-sweep` | 1 hour   | 5 minutes  | Deletes each SSF user subject whose receiver is no longer related to the user, once every event about the user has reached the stream (see [SSF transmitter](/operate/ssf-transmitter/#register-a-receiver)).                                     |
+| Job                   | Interval | Time limit | What it does                                                                                                                                                                                                                                      |
+| --------------------- | -------- | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `purge-expired`       | 1 hour   | 5 minutes  | Deletes expired authorization codes, email verification tokens and OID4VP requests, each refresh-token family whose every token has expired, and each CIMD client that obtained no token within a day of being stored and that nothing refers to. |
+| `approval-purge`      | 1 hour   | 5 minutes  | Deletes each closed approval for a security operation 90 days after it expired (see [Approval retention](#approval-retention)).                                                                                                                   |
+| `ssf-subject-sweep`   | 1 hour   | 5 minutes  | Deletes each SSF user subject whose receiver is no longer related to the user, once every event about the user has reached the stream (see [SSF transmitter](/operate/ssf-transmitter/#register-a-receiver)).                                     |
+| `ssf-poll-set-expiry` | 1 hour   | 5 minutes  | Deletes each event of an SSF poll stream its receiver did not acknowledge within seven days, and logs a warning for each stream that lost any (see [SSF transmitter](/operate/ssf-transmitter/#poll-for-events)).                                 |
 
 How a run is placed:
 

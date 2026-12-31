@@ -5,6 +5,7 @@ import { describe, expect, vi } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
 
 import type { ShownUserProfile } from '../../../components/user-profile-settings';
+import { pressOn } from '../../../testing/review-focus';
 import {
   ask,
   button,
@@ -191,7 +192,7 @@ describe("a realm's profile fields", () => {
         await listIs('department', 'costCenter');
         await expect.element(button('Undo my edits')).toBeDisabled();
       },
-      REVIEW: () => userEvent.click(button('Review the change')),
+      REVIEW: () => pressOn(button('Review the change')),
       DONE: (at) =>
         at.answer({
           kind: 'preview',

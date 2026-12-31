@@ -3,6 +3,16 @@ import { join, relative } from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 
+import {
+  CLIENT_ID_VARIABLE,
+  CLIENT_KEY_FILE_VARIABLE,
+  HSTS_ENABLED_VARIABLE,
+  HSTS_MAX_AGE_VARIABLE,
+  ISSUER_VARIABLE,
+  PUBLIC_URL_VARIABLE,
+  TWIN_URL_VARIABLE,
+} from './server/settings';
+
 /**
  * One portal image serves any deployment (#1513): the server reads every
  * address at run time, and the build puts none of them into the browser's
@@ -31,15 +41,61 @@ function sourceFiles(dir = SOURCE_ROOT): string[] {
   });
 }
 
+/** How a read of one variable follows the environment object: `.NAME` or `['NAME']`. */
+const NAME = String.raw`(?:\??\.([A-Za-z_$][\w$]*)|\[\s*(['"])([^'"]+)\2\s*\])?`;
+
 /**
- * What `text` reads of `import.meta.env`, by name; `*` for a read with no name
- * (the whole object, or a computed key), which could be any variable.
+ * What `text` reads of `object`, by name; `*` for a read with no name (the
+ * whole object, or a computed key), which could be any variable.
  */
-export function buildTimeReads(text: string): string[] {
-  const read =
-    /import\.meta\.env(?:\??\.([A-Za-z_$][\w$]*)|\[\s*(['"])([^'"]+)\2\s*\])?/g;
+function readsOf(object: string, text: string): string[] {
+  const read = new RegExp(`${object.replaceAll('.', '\\.')}${NAME}`, 'g');
   return [...text.matchAll(read)].map((match) => match[1] ?? match[3] ?? '*');
 }
+
+/** What `text` reads of `import.meta.env`, at build time. */
+export const buildTimeReads = (text: string) =>
+  readsOf('import.meta.env', text);
+
+/** What `text` reads of `process.env`, at run time. */
+export const runTimeReads = (text: string) => readsOf('process.env', text);
+
+/** What the portal's server reads, by name; `PORT` and `HOST` are srvx's. */
+const EXPECTED = [
+  'AUTH_SERVER_URL',
+  'PORTAL_TRUST_PROXY',
+  ISSUER_VARIABLE,
+  CLIENT_ID_VARIABLE,
+  CLIENT_KEY_FILE_VARIABLE,
+  PUBLIC_URL_VARIABLE,
+  TWIN_URL_VARIABLE,
+  HSTS_ENABLED_VARIABLE,
+  HSTS_MAX_AGE_VARIABLE,
+];
+
+describe('what the developer portal reads from its environment', () => {
+  const reads = sourceFiles().flatMap((path) =>
+    runTimeReads(readFileSync(path, 'utf8')).map((name) => ({
+      file: relative(SOURCE_ROOT, path),
+      name,
+    }))
+  );
+
+  it('is its settings, each read by name', () => {
+    expect(
+      reads
+        .filter(({ name }) => name !== '*')
+        .map(({ name }) => name)
+        .sort()
+    ).toEqual([...EXPECTED].sort());
+  });
+
+  it('is handed on whole once: to refuse a setting that was removed', () => {
+    expect(reads.filter(({ name }) => name === '*')).toEqual([
+      { file: 'node-entry.ts', name: '*' },
+    ]);
+  });
+});
 
 describe('what the developer portal’s build takes from its environment', () => {
   it('is nothing: every variable is read at run time', () => {

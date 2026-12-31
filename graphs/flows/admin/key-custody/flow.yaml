@@ -186,12 +186,12 @@ states:
 
   checkingIfMatch:
     title: Check that the request names the state it was written against
-    source: apps/auth-server/src/app/plugins/admin-operations.ts:307
+    source: apps/auth-server/src/app/plugins/admin-operations.ts:312
     always:
       - guard: noIfMatch
         target: precondition_required.no_if_match
         say: 'no If-Match: the call is not classified and no key is read'
-        source: apps/auth-server/src/app/plugins/admin-operations.ts:311
+        source: apps/auth-server/src/app/plugins/admin-operations.ts:316
       - target: preauthorizing
         say: 'If-Match is present'
 
@@ -237,7 +237,7 @@ states:
       - guard: staleIfMatch
         target: precondition_failed.key_moved
         say: 'If-Match names another version than the key as it stands'
-        source: apps/auth-server/src/app/plugins/admin-operations.ts:339
+        source: apps/auth-server/src/app/plugins/admin-operations.ts:361
       - target: checkingApproval
         say: 'the key is classified at this version'
 
@@ -394,7 +394,7 @@ states:
   precondition_required.no_if_match:
     type: final
     title: Refuse a request that names no state
-    source: apps/auth-server/src/app/plugins/admin-operations.ts:311
+    source: apps/auth-server/src/app/plugins/admin-operations.ts:316
     response:
       status: 428
       body:
@@ -463,7 +463,7 @@ states:
   precondition_failed.key_moved:
     type: final
     title: Refuse a request written against another state of the key
-    source: apps/auth-server/src/app/plugins/admin-operations.ts:339
+    source: apps/auth-server/src/app/plugins/admin-operations.ts:361
     response:
       status: 412
       body:

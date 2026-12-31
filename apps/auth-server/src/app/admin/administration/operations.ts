@@ -32,10 +32,8 @@ import { ADMIN_SCOPE_LIST } from '../../helpers/admin-scopes';
 import { AdministrationConflictError } from '../../helpers/administration-errors';
 import { UnprocessableContentError } from '../../helpers/api-request-errors';
 import type { AdminCaller } from '../pipeline';
-import {
-  type DeletableAccount,
-  readMaskedCredentials,
-} from '../users/operations';
+import { readMaskedCredentials } from '../users/credential-states';
+import type { DeletableAccount } from '../users/operations';
 
 /**
  * THE ADMINISTRATION OF ADMINS IN THE ADMIN API (ADR-019 Decision 7, issue

@@ -13,7 +13,7 @@ import { z } from 'zod';
 import { rfc3339 } from '../../api-conventions/time';
 import { AccountAdministrationConflictError } from '../../helpers/account-administration-errors';
 import { profileRowsOf } from '../../helpers/user-profile';
-import { maskIdentifier } from './operations';
+import { maskIdentifier } from './credential-states';
 
 /**
  * THE ACCOUNTS AS THE ADMIN API SHOWS THEM (ADR-020 §3, issue #1322): the

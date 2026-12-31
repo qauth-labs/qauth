@@ -3,6 +3,7 @@ import {
   bigint,
   boolean,
   check,
+  index,
   jsonb,
   pgTable,
   primaryKey,
@@ -29,11 +30,11 @@ export const SSF_STREAM_STATUSES = ['enabled', 'paused', 'disabled'] as const;
 
 export type SsfStreamStatus = (typeof SSF_STREAM_STATUSES)[number];
 
-/**
- * The delivery methods a stream may use. Push (RFC 8935) only: poll (RFC
- * 8936) is a later issue.
- */
-export const SSF_DELIVERY_METHODS = ['urn:ietf:rfc:8935'] as const;
+/** The delivery methods a stream may use: push (RFC 8935) and poll (RFC 8936). */
+export const SSF_DELIVERY_METHODS = [
+  'urn:ietf:rfc:8935',
+  'urn:ietf:rfc:8936',
+] as const;
 
 export type SsfDeliveryMethod = (typeof SSF_DELIVERY_METHODS)[number];
 
@@ -53,6 +54,10 @@ const inList = (values: readonly string[]) =>
  * was created; SSF does not let it change. `authorization_header` is the value
  * the receiver asked QAuth to send with every push, encrypted with the realm's
  * `data_at_rest` key (`v1.<kid>.<iv>.<ciphertext>`), never in the clear.
+ *
+ * A push stream has the receiver's `endpoint_url`. A poll stream has none: its
+ * address is QAuth's own, built from the stream's id, and its signed SETs wait
+ * in {@link ssfPollSets}.
  */
 export const ssfStreams = pgTable(
   'ssf_streams',
@@ -79,8 +84,8 @@ export const ssfStreams = pgTable(
     deliveryMethod: varchar('delivery_method', { length: 64 })
       .$type<SsfDeliveryMethod>()
       .notNull(),
-    /** `delivery.endpoint_url`: where push delivery POSTs each SET. */
-    endpointUrl: varchar('endpoint_url', { length: 2048 }).notNull(),
+    /** `delivery.endpoint_url` of a push stream: where each SET is POSTed; `null` for poll. */
+    endpointUrl: varchar('endpoint_url', { length: 2048 }),
     /** `delivery.authorization_header`, encrypted; `null` when the receiver set none. */
     authorizationHeader: text('authorization_header'),
     /** `description`, cut to 1024 characters. */
@@ -110,6 +115,10 @@ export const ssfStreams = pgTable(
     ),
     check('ssf_streams_audience_not_empty', sql`${t.audience} <> ''`),
     check('ssf_streams_endpoint_url_not_empty', sql`${t.endpointUrl} <> ''`),
+    check(
+      'ssf_streams_endpoint_url_of_push',
+      sql`(${t.deliveryMethod} = 'urn:ietf:rfc:8935') = (${t.endpointUrl} is not null)`
+    ),
     check(
       'ssf_streams_events_requested_is_array',
       sql`jsonb_typeof(${t.eventsRequested}) = 'array'`
@@ -169,5 +178,49 @@ export const ssfStreamSubjects = pgTable(
       'ssf_stream_subjects_subject_is_object',
       sql`jsonb_typeof(${t.subject}) = 'object'`
     ),
+  ]
+);
+
+/** The detached post-quantum signatures of a stored SET, as the signature store keeps them. */
+export interface SsfPollSetSignatures {
+  readonly pqcSignature: string;
+  readonly pqcAlg: string;
+  readonly pqcHbsSignature?: string;
+  readonly pqcHbsAlg?: string;
+}
+
+/**
+ * The Security Event Tokens that wait for a poll stream's receiver (RFC 8936,
+ * #1659). The delivery role signs each one and stores it here; the receiver
+ * gets it with every poll until it acknowledges it, which deletes the row.
+ *
+ * `jti` is the event's id, a UUIDv7, so the primary key also gives a stream's
+ * SETs oldest event first. A row nobody acknowledges ends at `expires_at`. The
+ * row holds a hybrid SET's detached signatures, because the signature store
+ * keeps them for a day only: a poll writes them there again.
+ */
+export const ssfPollSets = pgTable(
+  'ssf_poll_sets',
+  {
+    streamId: uuid('stream_id')
+      .notNull()
+      .references(() => ssfStreams.id, { onDelete: 'cascade' }),
+    /** The SET's `jti`: the id of its event. */
+    jti: uuid('jti').notNull(),
+    /** The SET, a compact JWS. */
+    compactSet: text('compact_set').notNull(),
+    /** Its detached signatures; `null` for a SET that is not hybrid. */
+    pqcSignatures: jsonb('pqc_signatures').$type<SsfPollSetSignatures>(),
+    createdAt: bigint('created_at', { mode: 'number' })
+      .notNull()
+      .default(EPOCH_MS_NOW),
+    /** When it is given up, epoch ms. */
+    expiresAt: bigint('expires_at', { mode: 'number' }).notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.streamId, t.jti], name: 'ssf_poll_sets_pk' }),
+    check('ssf_poll_sets_compact_set_not_empty', sql`${t.compactSet} <> ''`),
+    // The expiry job's scan.
+    index('idx_ssf_poll_sets_expires_at').on(t.expiresAt),
   ]
 );

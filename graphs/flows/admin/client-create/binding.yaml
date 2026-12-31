@@ -57,6 +57,7 @@ states:
   left: { url: '{adminConsole}/clients' }
 
 nodes:
+  reviewHeading: { css: 'div:has(> [data-change])' } # the block that takes the focus holds the heading
   page: { role: main }
   advancedLink:
     {

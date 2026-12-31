@@ -226,7 +226,8 @@ branch first, or run the same command afterwards.
   added, and non-destructive (it drops or renames no table or column, narrows no column type
   and deletes no rows, [ADR-018 §5](./docs/adr/018-1-0-scope-and-stability.md)); a flow or a screen
   added or changed, with its graph. CI fails when an API operation or a page has no entry in
-  `graphs/claims.yaml`, and when code a graph cites changed and the graph did not. Where the graph is
+  `graphs/claims.yaml`, or a command or a background job none in `graphs/commands-and-jobs.yaml`,
+  and when code a graph cites changed and the graph did not. Where the graph is
   still right, the description says why: `Graph: unchanged — <reason>`
   ([`graphs`](./graphs/README.md#claims)).
 

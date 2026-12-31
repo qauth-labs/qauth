@@ -16,7 +16,15 @@ import {
 } from '@qauth-labs/shared-interaction-contract';
 import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import {
+  afterAll,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from 'vitest';
 
 import { signTestAccessToken } from '../testing/access-tokens';
 import {
@@ -332,6 +340,32 @@ describe('wallet federation E2E (oid4vp-1.0-base, real containers)', () => {
    * imported by a file that boots deployments with different environments.
    */
   const SESSION_COOKIE = '__Host-qauth_session';
+
+  /** An account API token of a sign-in `secondsAgo` old, as the code exchange mints it. */
+  async function accountToken(
+    app: FastifyInstance,
+    ids: { realmId: string },
+    userId: string,
+    secondsAgo = 5
+  ): Promise<string> {
+    const authTime = (Math.floor(Date.now() / 1000) - secondsAgo) * 1000;
+    const sid = await signedInSession(app, ids.realmId, userId, {
+      authTime,
+    });
+    return signTestAccessToken(
+      app,
+      { id: ids.realmId },
+      {
+        sub: userId,
+        clientId: CLIENT_ID,
+        aud: ACCOUNT_API_AUDIENCE,
+        scope: 'qauth:account:read qauth:account:write',
+        authTime,
+        amr: ['pwd'],
+        ...{ sid },
+      }
+    );
+  }
 
   /** The one refusal page the return leg renders, by its title. */
   const RETURN_REFUSAL_TITLE = 'Finish signing in where you started';
@@ -1296,32 +1330,6 @@ describe('wallet federation E2E (oid4vp-1.0-base, real containers)', () => {
         );
       }
 
-      /** An account API token of a sign-in `secondsAgo` old, as the code exchange mints it. */
-      async function accountToken(
-        app: FastifyInstance,
-        ids: { realmId: string },
-        userId: string,
-        secondsAgo = 5
-      ): Promise<string> {
-        const authTime = (Math.floor(Date.now() / 1000) - secondsAgo) * 1000;
-        const sid = await signedInSession(app, ids.realmId, userId, {
-          authTime,
-        });
-        return signTestAccessToken(
-          app,
-          { id: ids.realmId },
-          {
-            sub: userId,
-            clientId: CLIENT_ID,
-            aud: ACCOUNT_API_AUDIENCE,
-            scope: 'qauth:account:read qauth:account:write',
-            authTime,
-            amr: ['pwd'],
-            ...{ sid },
-          }
-        );
-      }
-
       async function wallets(
         app: FastifyInstance,
         method: 'GET' | 'DELETE',
@@ -1967,6 +1975,175 @@ describe('wallet federation E2E (oid4vp-1.0-base, real containers)', () => {
           expect(await sessionRowsOf(app, holderId)).toHaveLength(
             holderSessions + 1
           );
+        }
+      );
+    }, 180_000);
+  });
+
+  describe('an account whose address changes (#1853, ADR-009 §1)', () => {
+    /**
+     * A wallet's row holds the account's address, so it follows a change of
+     * the address, whoever makes it. What moves which row, and when none
+     * does, is held against the database by infra-db's
+     * `migration-0144.integration.test.ts`.
+     */
+    const OLD = 'before@example.com';
+    const NEW = 'after@example.com';
+
+    type AddressChange = (
+      app: FastifyInstance,
+      realmId: string,
+      userId: string
+    ) => Promise<void>;
+
+    /** The person's own, through the account API, with the code mailed to the new address. */
+    const byThePerson: AddressChange = async (app, realmId, userId) => {
+      const mailed = vi.spyOn(app.emailService, 'sendEngineMail');
+      const bearer = await accountToken(app, { realmId }, userId);
+      const post = (path: string, payload: Record<string, string>) =>
+        app.inject({
+          method: 'POST',
+          url: `${ACCOUNT_API_PREFIX}/${path}`,
+          headers: { authorization: `Bearer ${bearer}` },
+          payload,
+        });
+
+      const started = await post('address-change', {
+        use: 'sign_in',
+        address: NEW,
+      });
+      expect(started.statusCode, started.body).toBe(202);
+      const code = await vi.waitFor(
+        () => {
+          const mail = mailed.mock.calls.find(
+            ([, to, sent]) => to === NEW && sent.template === 'code'
+          )?.[2];
+          if (mail?.template !== 'code') throw new Error('no code yet');
+          return mail.code;
+        },
+        { timeout: 5_000, interval: 20 }
+      );
+      const confirmed = await post('address-change/confirm', { code });
+      expect(confirmed.statusCode, confirmed.body).toBe(200);
+    };
+
+    /**
+     * An admin's, by the call `users.identifiers.update` makes once it is
+     * approved, and then the proof of the new mailbox, which the realm's
+     * verified-account gate asks for before a sign-in completes.
+     */
+    const byAnAdmin: AddressChange = async (app, realmId, userId) => {
+      const { userCredentials } = app.repositories;
+      const passwordId = await app.db.transaction((tx) =>
+        userCredentials.changePasswordIdentifier(realmId, userId, NEW, tx)
+      );
+      if (passwordId === undefined)
+        throw new Error('the address did not change');
+      await userCredentials.setEmailVerified(passwordId);
+    };
+
+    /** How a wallet sign-in for `identifier` ends, and how many sessions it gave `userId`. */
+    async function signInFor(
+      app: FastifyInstance,
+      wallet: MockWallet,
+      identifier: string,
+      userId: string
+    ): Promise<{ status: string; sessions: number }> {
+      const before = (await sessionRowsOf(app, userId)).length;
+      const { status } = await signInWithWallet(app, wallet, identifier);
+      const after = (await sessionRowsOf(app, userId)).length;
+      return { status, sessions: after - before };
+    }
+
+    const SIGNED_IN = { status: 'complete', sessions: 1 };
+    const REFUSED = { status: 'rejected', sessions: 0 };
+
+    it.each([
+      { by: 'the person', change: byThePerson },
+      { by: 'an admin', change: byAnAdmin },
+    ])(
+      'signs the wallet in under the new address after a change by $by, and leaves the old one to its next owner',
+      async ({ change }) => {
+        const issuer = await createMockIssuer(TRUSTED_ISSUER, 'k1');
+        const { wallet } = await walletHolding(issuer);
+        const { wallet: nextWallet } = await walletHolding(issuer, {
+          claims: {
+            given_name: 'Nora',
+            family_name: 'Next',
+            email: 'nora@example.com',
+          },
+        });
+
+        await withDeployment(
+          walletEnabledEnv({
+            OID4VP_ISSUER_JWKS: issuerJwksConfig([issuer]),
+            OID4VP_TRUSTED_ISSUERS: JSON.stringify({
+              [REALM]: [TRUSTED_ISSUER],
+            }),
+          }),
+          async ({ app, ids }) => {
+            const userId = await linkedAccount(app, wallet, OLD);
+            await change(app, ids.realmId, userId);
+
+            expect(await signInFor(app, wallet, NEW, userId)).toEqual(
+              SIGNED_IN
+            );
+            expect(await signInFor(app, wallet, OLD, userId)).toEqual(REFUSED);
+
+            // Whoever gets the old address links a wallet of their own there.
+            const nextId = await linkedAccount(app, nextWallet, OLD);
+            expect(nextId).not.toBe(userId);
+            expect(await signInFor(app, nextWallet, OLD, nextId)).toEqual(
+              SIGNED_IN
+            );
+            expect(await signInFor(app, wallet, OLD, userId)).toEqual(REFUSED);
+            expect(await signInFor(app, wallet, NEW, userId)).toEqual(
+              SIGNED_IN
+            );
+          }
+        );
+      },
+      180_000
+    );
+
+    it('keeps the row of a wallet that an issuer’s claim names, which signs in under the new address', async () => {
+      const issuer = await createMockIssuer(TRUSTED_ISSUER, 'k1');
+      const { wallet } = await walletHolding(issuer, {
+        claims: {
+          given_name: 'Victor',
+          family_name: 'Vale',
+          personal_administrative_number: 'PAN-HOLDER',
+        },
+      });
+
+      await withDeployment(
+        walletEnabledEnv({
+          OID4VP_ISSUER_JWKS: issuerJwksConfig([issuer]),
+          OID4VP_TRUSTED_ISSUERS: JSON.stringify({ [REALM]: [TRUSTED_ISSUER] }),
+          OID4VP_SUBJECT_RESOLUTION: 'issuer-scoped-claim',
+          OID4VP_SUBJECT_CLAIM: 'personal_administrative_number',
+          OID4VP_SUBJECT_CLAIM_ISSUERS: TRUSTED_ISSUER,
+        }),
+        async ({ app, ids }) => {
+          const userId = await linkedAccount(app, wallet, OLD);
+          const walletRow = async () =>
+            (
+              await app.dbPool.query<{ external_sub: string }>(
+                "SELECT * FROM user_credentials WHERE user_id = $1 AND provider_type = 'wallet'",
+                [userId]
+              )
+            ).rows;
+          const linked = await walletRow();
+          expect(linked).toEqual([
+            expect.objectContaining({
+              external_sub: expect.stringMatching(/^isc1:/),
+            }),
+          ]);
+
+          await byThePerson(app, ids.realmId, userId);
+
+          expect(await walletRow()).toEqual(linked);
+          expect(await signInFor(app, wallet, NEW, userId)).toEqual(SIGNED_IN);
         }
       );
     }, 180_000);

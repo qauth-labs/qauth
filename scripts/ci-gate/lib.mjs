@@ -103,6 +103,8 @@ export const CHECKED_WITH_CODE = Object.freeze([
   'apps/docs-site/src/content/docs/reference/problem-types.md',
   'apps/docs-site/src/content/docs/reference/security-operations.md',
   'apps/docs-site/src/content/docs/reference/ssf-events.md',
+  'apps/docs-site/src/content/docs/sdks/admin.md',
+  'apps/docs-site/src/content/docs/sdks/resource-guard.md',
   'docs/spec-pin-log.md',
 ]);
 

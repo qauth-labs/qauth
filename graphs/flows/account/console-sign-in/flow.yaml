@@ -97,6 +97,12 @@ context:
     say:
       withinLimit: 'the browser address has started fewer than 20 sign-ins this minute'
       overLimit: 'it has started 20 (an IPv6 address counts by its /64)'
+  finishes:
+    values: [withinLimit, overLimit]
+    initial: any
+    say:
+      withinLimit: 'the browser address has finished fewer than 20 sign-ins this minute, whatever came of them'
+      overLimit: 'it has finished 20 (an IPv6 address counts by its /64)'
   returnTo:
     values: [ownPath, foreign]
     initial: any
@@ -180,6 +186,7 @@ context:
 guards:
   notSetUp: 'not setUp'
   tooManyStarts: "starts == 'overLimit'"
+  tooManyFinishes: "finishes == 'overLimit'"
   foreignReturnTo: "returnTo == 'foreign'"
   validMaxAge: "maxAge == 'whole'"
   noLoginCookie: "callback == 'noLoginCookie'"
@@ -236,6 +243,7 @@ main:
   given:
     setUp: true
     starts: withinLimit
+    finishes: withinLimit
     returnTo: ownPath
     maxAge: ignored
     callback: answered
@@ -248,7 +256,7 @@ states:
   browser:
     title: A browser at the account console
     description: 'Every request of this flow is the browser at the console: a page, the sign-in routes or the sign-out form.'
-    source: apps/account-console/src/server/handler.ts:347
+    source: apps/account-console/src/server/handler.ts:352
     on:
       SIGN_IN:
         target: startingSignIn
@@ -257,11 +265,11 @@ states:
           sign-in (?maxAge=<seconds>&returnTo=<page>), the passkeys page's Add a passkey
           (?action=setup_passkey&returnTo=<page>), the linked sign-ins page's Add a wallet or Link <provider>
           (?action=link_wallet or ?link=<provider>, &returnTo=<page>), or the address itself
-        source: apps/account-console/src/server/handler.ts:386
+        source: apps/account-console/src/server/handler.ts:391
       CALLBACK:
         target: takingCallback
         say: 'the browser comes to GET /auth/callback with an answer that this browser did not get from the realm just now'
-        source: apps/account-console/src/server/handler.ts:412
+        source: apps/account-console/src/server/handler.ts:417
       OPEN_PAGE:
         target: gatingPage
         say: 'the browser asks for a signed-in page of the console, such as /, /profile or /security'
@@ -269,7 +277,7 @@ states:
       SIGN_OUT:
         target: checkingSignOut
         say: "the person presses Sign out in the console's header: the form posts to POST /auth/logout"
-        source: apps/account-console/src/server/handler.ts:361
+        source: apps/account-console/src/server/handler.ts:366
       OPEN_SIGNED_OUT:
         target: showingSignedOut
         say: 'the browser asks for /signed-out'
@@ -289,11 +297,11 @@ states:
       - guard: notSetUp
         target: not_found.sign_in_not_set_up
         say: 'the console has no sign-in settings'
-        source: apps/account-console/src/server/handler.ts:387
+        source: apps/account-console/src/server/handler.ts:392
       - guard: tooManyStarts
         target: too_many_requests.sign_in_starts
         say: 'the browser started 20 sign-ins this minute: no pending login is kept, so none of the people is pushed out'
-        source: apps/account-console/src/server/handler.ts:389
+        source: apps/account-console/src/server/handler.ts:394
       - guard: foreignReturnTo
         target: sign_in_failed.return_to
         say: 'returnTo is no path of the console: the SDK refuses it, and the console logs the refusal'
@@ -356,7 +364,11 @@ states:
       - guard: notSetUp
         target: not_found.sign_in_not_set_up
         say: 'the console has no sign-in settings'
-        source: apps/account-console/src/server/handler.ts:387
+        source: apps/account-console/src/server/handler.ts:392
+      - guard: tooManyFinishes
+        target: too_many_requests.sign_in_finishes
+        say: 'the browser finished 20 sign-ins this minute: the realm is not asked, and the login cookie is not read'
+        source: apps/account-console/src/server/handler.ts:399
       - guard: noLoginCookie
         target: sign_in_failed.no_login_cookie
         say: 'no single login cookie names a sign-in'
@@ -525,24 +537,24 @@ states:
   checkingSignOut:
     title: Check the sign-out post
     description: "It must come from the console's own pages and carry the check value of the session it ends."
-    source: apps/account-console/src/server/handler.ts:469
+    source: apps/account-console/src/server/handler.ts:474
     always:
       - guard: notSetUp
         target: not_found.sign_in_not_set_up
         say: 'the console has no sign-in settings'
-        source: apps/account-console/src/server/handler.ts:475
+        source: apps/account-console/src/server/handler.ts:480
       - guard: foreignOrigin
         target: forbidden.foreign_origin
         say: "the post is not from the console's own pages"
-        source: apps/account-console/src/server/handler.ts:454
+        source: apps/account-console/src/server/handler.ts:459
       - guard: noSession
         target: signed_out.no_session
         say: 'no session to end'
-        source: apps/account-console/src/server/handler.ts:458
+        source: apps/account-console/src/server/handler.ts:463
       - guard: wrongCsrf
         target: forbidden.csrf
         say: "the form's check value is not the session's"
-        source: apps/account-console/src/server/handler.ts:460
+        source: apps/account-console/src/server/handler.ts:465
       - target: findingEndSession
         say: "the post is the person's own"
 
@@ -642,7 +654,7 @@ states:
     description: >-
       The page asked for, in the console's shell: the navigation by section, who is signed in, the sign-out form and
       the dark mode switch. What the section shows is its own flow's.
-    source: apps/account-console/src/server/handler.ts:420
+    source: apps/account-console/src/server/handler.ts:425
     response:
       status: 200
       headers:
@@ -870,7 +882,7 @@ states:
   signed_out.no_session:
     type: final
     title: Send a sign-out with no session to end to the signed-out page
-    source: apps/account-console/src/server/handler.ts:458
+    source: apps/account-console/src/server/handler.ts:463
     response:
       status: 303
       headers:
@@ -880,7 +892,7 @@ states:
   forbidden.foreign_origin:
     type: final
     title: Refuse a sign-out that is not from the console's own pages
-    source: apps/account-console/src/server/handler.ts:455
+    source: apps/account-console/src/server/handler.ts:460
     response:
       status: 403
       headers:
@@ -892,7 +904,7 @@ states:
   forbidden.csrf:
     type: final
     title: Refuse a sign-out without the session's check value
-    source: apps/account-console/src/server/handler.ts:463
+    source: apps/account-console/src/server/handler.ts:468
     response:
       status: 403
       headers:
@@ -903,7 +915,19 @@ states:
   too_many_requests.sign_in_starts:
     type: final
     title: Refuse a browser that started too many sign-ins
-    source: apps/account-console/src/server/handler.ts:393
+    source: apps/account-console/src/server/handler.ts:398
+    response:
+      status: 429
+      headers:
+        Content-Type: text/plain; charset=utf-8
+        Cache-Control: no-store
+        Retry-After: "the seconds until the browser's window ends"
+      body: 'Too many sign-ins. Try again in a minute.'
+
+  too_many_requests.sign_in_finishes:
+    type: final
+    title: Refuse a browser that finished too many sign-ins
+    source: apps/account-console/src/server/handler.ts:412
     response:
       status: 429
       headers:
@@ -915,7 +939,7 @@ states:
   not_found.sign_in_not_set_up:
     type: final
     title: Answer the sign-in routes as missing while the console has no sign-in settings
-    source: apps/account-console/src/server/handler.ts:388
+    source: apps/account-console/src/server/handler.ts:393
     response:
       status: 404
       headers:
@@ -1003,4 +1027,4 @@ assertions:
   - id: sign-out-only-from-the-console
     never: "state in ['signed_out.end_session', 'signed_out.no_end_session'] and (origin == 'foreign' or csrf == 'wrong')"
     say: "A session ends only by a post from the console's own pages with the session's check value"
-    source: apps/account-console/src/server/handler.ts:460
+    source: apps/account-console/src/server/handler.ts:465

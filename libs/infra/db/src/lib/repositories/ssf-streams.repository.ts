@@ -6,6 +6,7 @@ import { and, asc, eq, isNull, lte, or, type SQL, sql } from 'drizzle-orm';
 
 import type {
   Database,
+  DbTransaction,
   SsfStreamDeliveryStatus,
   SsfStreamDestination,
   SsfStreamForDelivery,
@@ -15,7 +16,7 @@ import type {
 import { oauthConsents } from '../schema/consents';
 import { oauthClients, realms, users } from '../schema/core';
 import { eventDeliveries } from '../schema/event-deliveries';
-import { ssfStreams, ssfStreamSubjects } from '../schema/ssf';
+import { ssfPollSets, ssfStreams, ssfStreamSubjects } from '../schema/ssf';
 import { refreshTokens } from '../schema/tokens';
 import { withLongStatement } from './long-statement';
 import { returnedRow } from './returned-row';
@@ -45,6 +46,23 @@ function ownedBy(key: SsfStreamKey) {
     eq(ssfStreams.id, key.streamId),
     eq(ssfStreams.realmId, key.realmId),
     eq(ssfStreams.receiverClientId, key.receiverClientId)
+  );
+}
+
+/** The delivery method of a push stream (`SSF_DELIVERY_METHODS`). */
+const PUSH_METHOD = 'urn:ietf:rfc:8935';
+
+/**
+ * Give the SETs that wait on the stream back to the delivery queue (migration
+ * 0143). They are signed again when they are sent, so none outlives its key.
+ */
+async function requeuePollSets(
+  tx: DbTransaction,
+  streamId: string,
+  now: number
+): Promise<void> {
+  await tx.execute(
+    sql`select ssf_poll_sets_requeue(${streamId}::uuid, ${now}::bigint)`
   );
 }
 
@@ -242,29 +260,34 @@ export function createSsfStreamsRepository(db: Database): SsfStreamsRepository {
 
     async update(key, changes, now) {
       if (!isKeyValid(key)) return undefined;
-      const [row] = await db
-        .update(ssfStreams)
-        .set({
-          ...(changes.eventsRequested === undefined
-            ? {}
-            : { eventsRequested: [...changes.eventsRequested] }),
-          ...(changes.deliveryMethod === undefined
-            ? {}
-            : { deliveryMethod: changes.deliveryMethod }),
-          ...(changes.endpointUrl === undefined
-            ? {}
-            : { endpointUrl: changes.endpointUrl }),
-          ...(changes.authorizationHeader === undefined
-            ? {}
-            : { authorizationHeader: changes.authorizationHeader }),
-          ...(changes.description === undefined
-            ? {}
-            : { description: changes.description }),
-          updatedAt: now,
-        })
-        .where(ownedBy(key))
-        .returning();
-      return row;
+      return db.transaction(async (tx) => {
+        const [row] = await tx
+          .update(ssfStreams)
+          .set({
+            ...(changes.eventsRequested === undefined
+              ? {}
+              : { eventsRequested: [...changes.eventsRequested] }),
+            ...(changes.deliveryMethod === undefined
+              ? {}
+              : { deliveryMethod: changes.deliveryMethod }),
+            ...(changes.endpointUrl === undefined
+              ? {}
+              : { endpointUrl: changes.endpointUrl }),
+            ...(changes.authorizationHeader === undefined
+              ? {}
+              : { authorizationHeader: changes.authorizationHeader }),
+            ...(changes.description === undefined
+              ? {}
+              : { description: changes.description }),
+            updatedAt: now,
+          })
+          .where(ownedBy(key))
+          .returning();
+        // A push stream has no poll address: what waits there is pushed.
+        if (row !== undefined && changes.deliveryMethod === PUSH_METHOD)
+          await requeuePollSets(tx, row.id, now);
+        return row;
+      });
     },
 
     async remove(key) {
@@ -275,12 +298,20 @@ export function createSsfStreamsRepository(db: Database): SsfStreamsRepository {
 
     async setStatus(key, status, reason, now) {
       if (!isKeyValid(key)) return undefined;
-      const [row] = await db
-        .update(ssfStreams)
-        .set({ status, statusReason: reason, updatedAt: now })
-        .where(ownedBy(key))
-        .returning();
-      return row;
+      return db.transaction(async (tx) => {
+        const [row] = await tx
+          .update(ssfStreams)
+          .set({ status, statusReason: reason, updatedAt: now })
+          .where(ownedBy(key))
+          .returning();
+        // The SETs of a poll stream wait as its other deliveries do: held while
+        // it is paused, and not at all while it is disabled.
+        if (row !== undefined && status === 'paused')
+          await requeuePollSets(tx, row.id, now);
+        if (row !== undefined && status === 'disabled')
+          await tx.delete(ssfPollSets).where(eq(ssfPollSets.streamId, row.id));
+        return row;
+      });
     },
 
     async addSubject(streamId, subject, maxSubjects) {
@@ -526,7 +557,12 @@ export function createSsfStreamsRepository(db: Database): SsfStreamsRepository {
       );
       const { pending } = returnedRow(
         await db
-          .select({ pending: sql<number>`count(*)::int` })
+          .select({
+            pending: sql<number>`(count(*) + (
+              select count(*) from ${ssfPollSets}
+              where ${ssfPollSets.streamId} = ${streamId} and ${ssfPollSets.expiresAt} > ${now}
+            ))::int`,
+          })
           .from(eventDeliveries)
           .where(and(ofStream, eq(eventDeliveries.status, 'pending'))),
         'ssfStreams: counting the pending deliveries'

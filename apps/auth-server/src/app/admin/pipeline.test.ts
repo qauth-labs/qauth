@@ -27,6 +27,7 @@ import {
   operationSchemaExtensions,
 } from '../helpers/admin-operations';
 import { ADMIN_SCOPE_LIST } from '../helpers/admin-scopes';
+import { canonicalRequest, opHashOf } from './approvals/canonical-request';
 import { adminHandlerRepositories } from './handler-scope';
 import {
   ADMIN_DPOP_IAT_WINDOW_SECONDS,
@@ -1875,6 +1876,8 @@ describe('the fresh sign-in of a security operation (#959)', () => {
     isOperator: false,
   };
   const USER = '018f2d6e-0000-7000-8000-000000000003';
+  /** What the call did in its transaction, in order, the lock before its approval first. */
+  let steps: string[] = [];
   const ROTATE = defineOperation({
     id: 'fixtureKeys.rotate',
     class: 'security',
@@ -1882,7 +1885,38 @@ describe('the fresh sign-in of a security operation (#959)', () => {
     permissions: ['realms.policies.security'],
     description: 'A security operation (fixture).',
     render: () => ({ title: 'Rotate' }),
+    lockFirst: async (_request, transaction) => {
+      steps.push(transaction === (TX as unknown) ? 'lock' : 'lock elsewhere');
+    },
   });
+  /** The transaction the stub database opens. */
+  const TX = Object.freeze({ fixture: 'transaction' });
+  /** The approval the stub store holds for the call, and whether it is used once the call has its lock. */
+  const APPROVAL_ID = '018f2d6e-0000-7000-8000-000000000004';
+  const NONCE = Buffer.alloc(32, 7);
+  let usedMeanwhile = false;
+  const APPROVAL = {
+    id: APPROVAL_ID,
+    status: 'approved',
+    nonce: NONCE,
+    opHash: opHashOf(
+      canonicalRequest({
+        operationId: ROTATE.id,
+        method: 'POST',
+        params: { realmId: TARGET.id },
+        query: {},
+        body: { retireAfterDays: 7 },
+        realmId: TARGET.id,
+        requester: { kind: 'human', realmId: OPERATOR.id, accountId: USER },
+      }),
+      NONCE
+    ),
+    approvals: [],
+    approvalsRequired: 1,
+    requesterRealmId: OPERATOR.id,
+    requesterId: USER,
+    expiresAt: Date.now() + 3_600_000,
+  };
   const SECURITY_REGISTRY = createAdminOperationRegistry(
     [ROTATE, READ] as AdminOperation[],
     {
@@ -1903,6 +1937,7 @@ describe('the fresh sign-in of a security operation (#959)', () => {
     revokedJti = undefined;
     deniedKid = undefined;
     denylistIsCurrent = true;
+    usedMeanwhile = false;
   });
 
   /**
@@ -1913,10 +1948,12 @@ describe('the fresh sign-in of a security operation (#959)', () => {
   async function call(
     claims: Record<string, unknown>,
     method: 'GET' | 'POST',
-    path: string
+    path: string,
+    headers: Record<string, string> = {}
   ): Promise<{ statusCode: number; code: unknown }> {
     rows = [];
     ran = [];
+    steps = [];
     const app = Fastify({ logger: false });
     instance = app;
     app.setValidatorCompiler(validatorCompiler);
@@ -1976,6 +2013,16 @@ describe('the fresh sign-in of a security operation (#959)', () => {
       },
       // A person's admin account: no service account (#522).
       serviceAccounts: { findByUser: async () => undefined },
+      adminApprovals: {
+        findById: async (_realmId: string, id: string) =>
+          id === APPROVAL_ID ? APPROVAL : undefined,
+        consume: async () => {
+          steps.push('consume');
+          return usedMeanwhile
+            ? undefined
+            : { ...APPROVAL, status: 'consumed' };
+        },
+      },
     } as never);
     app.decorate('redis', {
       exists: async (key: string) =>
@@ -1994,7 +2041,7 @@ describe('the fresh sign-in of a security operation (#959)', () => {
     } as never);
     app.decorate('db', {
       transaction: async (work: (transaction: unknown) => Promise<unknown>) =>
-        work({}),
+        work(TX),
     } as never);
     await app.register(adminPipeline, {
       registry: SECURITY_REGISTRY,
@@ -2013,6 +2060,7 @@ describe('the fresh sign-in of a security operation (#959)', () => {
           },
           async () => {
             ran.push(ROTATE.id);
+            steps.push('handler');
             return {};
           }
         );
@@ -2026,7 +2074,7 @@ describe('the fresh sign-in of a security operation (#959)', () => {
     const response = await app.inject({
       method,
       url: `/admin/v1-rc.0/realms/${TARGET.id}${path}`,
-      headers: { authorization: 'DPoP token' },
+      headers: { authorization: 'DPoP token', ...headers },
       ...(method === 'POST' ? { payload: { retireAfterDays: 7 } } : {}),
     });
     return {
@@ -2064,6 +2112,32 @@ describe('the fresh sign-in of a security operation (#959)', () => {
     expect(response).toEqual({ statusCode: 403, code: 'APPROVAL_REQUIRED' });
     expect(ran).toEqual([]);
     expect(rows).toEqual(['denied']);
+  });
+
+  // #1836: an approval's row is a lock too, so the operation's own comes first.
+  it("takes the operation's lock in its transaction before it consumes the approval, and none without one", async () => {
+    // The capability a security operation is issued names the token's key.
+    const fresh = { authTime: Date.now() - 30_000, cnf: { jkt: 'thumbprint' } };
+    const approved = { 'qauth-approval': APPROVAL_ID };
+    const response = await call(fresh, 'POST', '/keys/rotate', approved);
+    expect(response.statusCode).toBe(200);
+    expect(steps).toEqual(['lock', 'consume', 'handler']);
+    expect(rows).toEqual(['succeeded']);
+    await instance?.close();
+
+    // Used while the call waited for the lock: the refusal of a used approval.
+    usedMeanwhile = true;
+    expect(await call(fresh, 'POST', '/keys/rotate', approved)).toEqual({
+      statusCode: 403,
+      code: 'APPROVAL_REQUIRED',
+    });
+    expect(steps).toEqual(['lock', 'consume']);
+    expect(rows).toEqual(['denied']);
+    await instance?.close();
+
+    // Refused before its transaction, it takes no lock.
+    expect(await rotate(fresh)).toMatchObject({ statusCode: 403 });
+    expect(steps).toEqual([]);
   });
 
   // The token guard, a stub here, admitted the token: what follows is the

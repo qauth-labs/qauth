@@ -169,3 +169,7 @@ libs/server/keys/src/lib/environment-keys.test.ts:generic-api-key:364
 libs/server/keys/src/lib/environment-keys.test.ts:generic-api-key:645
 libs/server/keys/src/lib/environment-keys.test.ts:generic-api-key:672
 libs/shared/test-vectors/src/lib/keys.test.ts:generic-api-key:110
+
+# The made-up authenticator key of the account console's tests (#1838):
+# "TestSecret", twice, in base32. No server ever issued it.
+apps/account-console/src/components/authenticator-app.browser.test.tsx:generic-api-key:402

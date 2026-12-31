@@ -157,6 +157,8 @@ async function buildServer(
     // No registered protected resource (#1087): the client's list alone.
     protectedResources: { listForRequest: async () => [] },
     realmScopes: { listByRealm: async () => [] },
+    // No audience mapper (#703): the consent shows the client's own audience.
+    tokenMappers: { listForToken: async () => [] },
     oauthConsents: {
       findActive,
       // The locked re-read before the code insert sees what the first read saw.
@@ -333,6 +335,120 @@ describe('GET /oauth/authorize routing', () => {
   });
 });
 
+/** A browser signed in to the account whose consent, if any, the test's `findActive` gives. */
+async function signedInCookie(): Promise<string> {
+  const { cookie } = await sessions.signIn({
+    realmId: REALM.id,
+    userId: '0190a5c8-0000-7000-8000-000000000001',
+  });
+  return cookie;
+}
+
+describe('/oauth/authorize — no redirect is cached (#1847)', () => {
+  it.each([
+    [
+      'with a code',
+      { consented: true, signedIn: true, extra: '' },
+      /^https:\/\/example\.com\/cb\?code=/,
+    ],
+    [
+      'with an error',
+      { consented: false, signedIn: false, extra: '&prompt=none' },
+      /^https:\/\/example\.com\/cb\?error=login_required&/,
+    ],
+    [
+      'with the error of a request the schema refuses',
+      { consented: false, signedIn: false, extra: '&prompt=sometimes' },
+      /^https:\/\/example\.com\/cb\?error=invalid_request&/,
+    ],
+    [
+      'to the sign-in page',
+      { consented: false, signedIn: false, extra: '' },
+      /^\/ui\/interaction\/[\w-]{43}$/,
+    ],
+    [
+      'to the consent page',
+      { consented: false, signedIn: true, extra: '' },
+      /^\/ui\/interaction\/[\w-]{43}$/,
+    ],
+  ])(
+    'answers a redirect %s with Cache-Control: no-store',
+    async (_what, { consented, signedIn, extra }, location) => {
+      server = await buildServer({ errorHandler: true });
+      if (consented) {
+        (
+          server as unknown as {
+            repositories: {
+              oauthConsents: { findActive: ReturnType<typeof vi.fn> };
+            };
+          }
+        ).repositories.oauthConsents.findActive.mockResolvedValue({
+          scopes: ['email'],
+          revokedAt: null,
+        });
+      }
+
+      const response = await server.inject({
+        method: 'GET',
+        url: `/oauth/authorize?${QUERY}${extra}`,
+        headers: signedIn ? { cookie: await signedInCookie() } : {},
+      });
+
+      expect(response.statusCode, response.body).toBe(302);
+      expect(response.headers.location).toMatch(location);
+      expect(response.headers['cache-control']).toBe('no-store');
+    }
+  );
+
+  it('answers a redirect of the POST form with it too', async () => {
+    server = await buildServer({ errorHandler: true });
+    const response = await server.inject({
+      method: 'POST',
+      url: '/oauth/authorize',
+      headers: { 'content-type': 'application/json' },
+      payload: Object.fromEntries(new URLSearchParams(QUERY)),
+    });
+
+    await expectSignIn(response);
+    expect(response.headers['cache-control']).toBe('no-store');
+  });
+});
+
+describe('/oauth/authorize — a session cookie that is not percent-encoding (#1847)', () => {
+  const COOKIE = '__Host-qauth_session=%zz';
+
+  /** The answer takes the cookie from the browser, as it takes one with a wrong signature. */
+  function expectCleared(response: LightMyRequestResponse): void {
+    expect([response.headers['set-cookie']].flat()).toContain(
+      '__Host-qauth_session=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0'
+    );
+  }
+
+  it('sends the browser to sign in, and clears the cookie', async () => {
+    server = await buildServer({ errorHandler: true });
+    const response = await server.inject({
+      method: 'GET',
+      url: `/oauth/authorize?${QUERY}`,
+      headers: { cookie: COOKIE },
+    });
+
+    expect(await expectSignIn(response)).toMatchObject(HELD_REQUEST);
+    expectCleared(response);
+  });
+
+  it('answers prompt=none with login_required, and clears the cookie', async () => {
+    server = await buildServer({ errorHandler: true });
+    const response = await server.inject({
+      method: 'GET',
+      url: `/oauth/authorize?${QUERY}&prompt=none`,
+      headers: { cookie: COOKIE },
+    });
+
+    expect(clientError(response)).toMatchObject({ error: 'login_required' });
+    expectCleared(response);
+  });
+});
+
 describe('GET /oauth/authorize — a passkey set-up (qauth_action, #1108)', () => {
   const SET_UP = `${QUERY}&qauth_action=setup_passkey`;
 
@@ -448,14 +564,10 @@ describe('GET /oauth/authorize resource binding (RFC 8707)', () => {
       },
       revokedAt: null,
     });
-    const { cookie } = await sessions.signIn({
-      realmId: REALM.id,
-      userId: '0190a5c8-0000-7000-8000-000000000001',
-    });
     const response = await server.inject({
       method: 'GET',
       url,
-      headers: { cookie },
+      headers: { cookie: await signedInCookie() },
     });
     return {
       response,

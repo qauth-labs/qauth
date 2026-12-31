@@ -60,20 +60,16 @@ export function flowBindingOf(secret: string): string {
  * missing or unreadable cookie carries none.
  */
 export function readFlowSecrets(request: FastifyRequest): string[] {
-  let raw: string | undefined;
-  try {
-    raw = readCookie(request, FLOW_COOKIE_NAME);
-  } catch {
-    // `decodeURIComponent` throws on a malformed escape such as `%zz`: a
-    // cookie no QAuth answer set, read as no cookie rather than a 500.
-    return [];
-  }
-  return parseFlowSecrets(raw);
+  return parseFlowSecrets(readCookie(request, FLOW_COOKIE_NAME));
 }
 
-/** {@link readFlowSecrets} for a raw cookie value. */
+/**
+ * {@link readFlowSecrets} for a cookie value. One that holds a `%`, as one that
+ * did not decode does (`readCookie`, #1847), is no cookie of QAuth's: none of
+ * its entries counts, a well-formed one included.
+ */
 export function parseFlowSecrets(raw: string | undefined): string[] {
-  if (raw === undefined || raw.length === 0) return [];
+  if (raw === undefined || raw.length === 0 || raw.includes('%')) return [];
   const secrets: string[] = [];
   for (const entry of raw.split(SEPARATOR)) {
     if (FLOW_SECRET_PATTERN.test(entry) && !secrets.includes(entry))

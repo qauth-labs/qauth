@@ -8,6 +8,7 @@ import {
   configMemberAt,
   configSpellsMemberOf,
   MAX_AUTH_METHOD_SECRET_MEMBERS,
+  repeatedSecretMembers,
   withConfigMembers,
   withoutConfigMembers,
 } from './secret-members.js';
@@ -573,5 +574,82 @@ describe('config members by path', () => {
     const merged = withConfigMembers({}, new Map([['__proto__', 'x']]));
     expect(Object.getPrototypeOf(merged)).toBe(Object.prototype);
     expect(Object.hasOwn(merged, '__proto__')).toBe(true);
+  });
+});
+
+describe('a secret repeated in a plain member (#1840)', () => {
+  const SECRET = 'hunter2-client-secret';
+  const schema = JSON.parse(
+    JSON.stringify(
+      z.toJSONSchema(
+        z.object({
+          issuer: z.url(),
+          clientId: z.string(),
+          scopes: z.array(z.string()).optional(),
+          labels: z.record(z.string(), z.string()).optional(),
+          clientSecret: z.string().meta({ writeOnly: true }),
+          spare: z.string().meta({ writeOnly: true }).optional(),
+        }),
+        { io: 'input' }
+      )
+    )
+  ) as Record<string, unknown>;
+  const secrets = new Map([['clientSecret', SECRET]]);
+  const CONFIG = { issuer: 'https://idp.example', clientId: 'qauth' };
+
+  it('finds none in a config that repeats none', () => {
+    expect(repeatedSecretMembers(schema, CONFIG, secrets)).toEqual([]);
+    expect(repeatedSecretMembers(schema, CONFIG, new Map())).toEqual([]);
+    // A cleared secret has no value to repeat.
+    expect(
+      repeatedSecretMembers(schema, CONFIG, new Map([['clientSecret', '']]))
+    ).toEqual([]);
+  });
+
+  it.each<[string, Record<string, unknown>, string]>([
+    ['the whole member', { clientId: SECRET }, 'clientId'],
+    [
+      "a part of it, such as a URL's path",
+      { issuer: `https://idp.example/${SECRET}/v2` },
+      'issuer',
+    ],
+    ['an item of a list', { scopes: ['openid', SECRET] }, 'scopes.1'],
+    ['a value of a record', { labels: { a: SECRET } }, 'labels.a'],
+    ['a name of a record', { labels: { [`x-${SECRET}`]: 'a' } }, 'labels'],
+    ['a name at the root', { [SECRET]: { a: SECRET } }, '(root)'],
+  ])('finds it as %s, and names no value', (_case, change, at) => {
+    const found = repeatedSecretMembers(
+      schema,
+      { ...CONFIG, ...change },
+      secrets
+    );
+    expect(found).toEqual([{ member: at, secret: 'clientSecret' }]);
+    expect(JSON.stringify(found)).not.toContain(SECRET);
+  });
+
+  it('names each member once for each secret it repeats', () => {
+    expect(
+      repeatedSecretMembers(
+        schema,
+        { issuer: `https://idp.example/${SECRET}`, clientId: 'one-two' },
+        new Map([
+          ['clientSecret', SECRET],
+          ['spare', 'two'],
+        ])
+      )
+    ).toEqual([
+      { member: 'issuer', secret: 'clientSecret' },
+      { member: 'clientId', secret: 'spare' },
+    ]);
+  });
+
+  it('does not read a name the schema gives as a value', () => {
+    expect(
+      repeatedSecretMembers(
+        schema,
+        CONFIG,
+        new Map([['clientSecret', 'issuer']])
+      )
+    ).toEqual([]);
   });
 });

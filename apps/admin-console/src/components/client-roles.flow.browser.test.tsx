@@ -10,6 +10,7 @@ import {
   reviewSteps,
   role,
 } from '../testing/client-page';
+import { pressOn } from '../testing/review-focus';
 import { button, heading, press, says, saysNot } from '../testing/review-page';
 import { walkPage, type Way } from '../testing/walk-page';
 
@@ -58,7 +59,7 @@ const steps = {
     ...shared.events,
     CREATE: async () => {
       asked = en.t('admin.clients.roles.review');
-      await userEvent.click(reviewButtons.first());
+      await pressOn(reviewButtons.first());
     },
     TYPE: () => userEvent.fill(nameField, 'exporter'),
     REMOVE_ROLE: async () => {
@@ -67,7 +68,7 @@ const steps = {
     },
     ASSIGN_ROLE: async () => {
       asked = en.t('admin.clients.service-roles.assign-review');
-      await userEvent.click(reviewButtons.nth(1));
+      await pressOn(reviewButtons.nth(1));
     },
     OPEN_ROLE: () =>
       userEvent.click(page.getByRole('link', { name: OWN.name })),

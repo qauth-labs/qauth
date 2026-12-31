@@ -8,8 +8,10 @@ import { serve } from 'srvx';
 import { staticMiddleware } from 'srvx/static';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
+import { createConsoleAuth } from './console-auth';
 import { createConsoleHandler } from './handler';
 import { securityHeaders } from './headers';
+import { MIN_SESSION_SECRET_LENGTH, readConsoleSettings } from './settings';
 
 /**
  * The request handler behind srvx and its static middleware, as
@@ -19,6 +21,23 @@ import { securityHeaders } from './headers';
  * `Accept-Encoding`, is what curl, a health checker or a scanner sends.
  */
 const NONCE = 'c2VydmUtdGVzdC1ub25jZQ==';
+const ISSUER = 'https://id.example';
+/** A console deployed on an https host: its answers carry `Strict-Transport-Security` too. */
+const SETTINGS = readConsoleSettings(
+  {
+    sessionSecret: 's'.repeat(MIN_SESSION_SECRET_LENGTH),
+    issuer: ISSUER,
+    clientId: undefined,
+    clientKeyFile: '/run/secrets/client-key.json',
+    realmId: '0b9c4f6e-6c3e-4c84-9d0e-5f3b7d2a1c01',
+    publicUrl: 'https://admin.example',
+    adminApiUrl: 'https://admin-api.example',
+    hstsEnabled: undefined,
+    hstsMaxAge: undefined,
+  },
+  () => JSON.stringify({ kty: 'EC', crv: 'P-256', d: 'd', alg: 'ES256' })
+);
+const HEADERS = securityHeaders(NONCE, [ISSUER], 31_536_000);
 const STYLESHEET = `body{color:#123}\n${'.a{margin:0}\n'.repeat(4000)}`;
 const SCRIPT = `console.log(1);\n${'void 0;\n'.repeat(4000)}`;
 
@@ -48,6 +67,14 @@ beforeAll(async () => {
           headers: { 'content-type': 'text/html' },
         }),
       assets: (request, next) => hashedAssets(request, next),
+      ...(SETTINGS === undefined
+        ? {}
+        : {
+            auth: createConsoleAuth({
+              settings: SETTINGS,
+              log: () => undefined,
+            }),
+          }),
       log: () => undefined,
       newNonce: () => NONCE,
     }),
@@ -111,7 +138,7 @@ describe('a file of the client build, served by srvx', () => {
         expect(response.headers['cache-control']).toBe(
           'max-age=31536000, immutable'
         );
-        for (const [name, value] of Object.entries(securityHeaders(NONCE))) {
+        for (const [name, value] of Object.entries(HEADERS)) {
           expect(response.headers[name], name).toBe(value);
         }
         if (headers['accept-encoding'] === undefined)

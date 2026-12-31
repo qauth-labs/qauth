@@ -1,13 +1,9 @@
 import { createHash } from 'node:crypto';
 
 import { canonicalizeJson } from '@qauth-labs/fastify-plugin-db';
-import {
-  PASSWORD_PROVIDER_TYPE,
-  primaryIdentityKindOf,
-} from '@qauth-labs/fastify-plugin-federation';
 import { NotFoundError } from '@qauth-labs/shared-errors';
 import { isOperatorVerified } from '@qauth-labs/shared-validation';
-import type { FastifyInstance, FastifyRequest } from 'fastify';
+import type { FastifyRequest } from 'fastify';
 
 import { rfc3339 } from '../../api-conventions/time';
 import { AccountDeletionConflictError } from '../../helpers/account-deletion-errors';
@@ -19,6 +15,16 @@ import type {
   RenderedOperation,
   RenderInput,
 } from '../../helpers/admin-operations';
+import { accountStateVersion, readAccount } from './accounts';
+import {
+  type AccountCredentialState,
+  type CredentialProof,
+  credentialStateOf,
+  type DeletableCredentialState,
+  readMaskedCredentials,
+  type StateServer,
+  type Transaction,
+} from './credential-states';
 
 /**
  * THE ACCOUNT OPERATIONS OF THE ADMIN API (ADR-015 Decision 8, amended
@@ -71,6 +77,15 @@ import type {
  * person's, whatever kind it is. The approver tells the account by its id,
  * its creation time and its credentials, which holds for an account with no
  * identifier at all, such as one that signs in with a passkey alone.
+ *
+ * WHAT `If-Match` NAMES (#1835). The state each of the two binds its approval
+ * to is narrower than the account `users.get` answers, and has a version of
+ * its own, which no read answers. A call may name the account's `ETag`
+ * instead ({@link loadAccountEntityVersion}): it then runs only while the
+ * whole account is as it was read. That version is compared and nothing
+ * else: the account it is taken of, whole identifiers included, enters
+ * neither the state the approval binds nor what its approver is shown. It is
+ * taken only from a caller that may read the account.
  */
 
 /** The ids of the account operations. */
@@ -78,35 +93,6 @@ export const USER_OPERATION_IDS = Object.freeze({
   verify: 'users.verify',
   delete: 'users.delete',
 } as const);
-
-/**
- * What one credential of the account proves, by Decision 8's table:
- *
- * - `proved`: its kind's proof holds (a confirmed address, a passkey
- *   registered with user verification, a wallet presentation QAuth verified);
- * - `not_proved`: it does not;
- * - `provider`: an upstream identity the account counts as verified by (its
- *   `verified`: the provider vouched as it was created, or QAuth confirmed
- *   its address since), which counts while the realm's provider is marked to
- *   vouch for its accounts (ADR-020 §3); one whose `verified` does not hold
- *   is `not_proved`, as the sign-in reads it;
- * - `none`: a type with no proof of identity, such as TOTP.
- */
-export type CredentialProof = 'proved' | 'not_proved' | 'provider' | 'none';
-
-/** One credential of the account, as the approver is shown it. */
-export interface AccountCredentialState {
-  readonly id: string;
-  /** Its `provider_type`. */
-  readonly type: string;
-  /** Whether it is the account's primary identity: the credential that created it. */
-  readonly primary: boolean;
-  /** Whether it is disabled. */
-  readonly disabled: boolean;
-  readonly proof: CredentialProof;
-  /** The address a password credential answers to; `null` for any other type. */
-  readonly identifier: string | null;
-}
 
 /** The account `users.verify` acts on, as its `loadState` reads it. */
 export interface AccountVerificationState {
@@ -116,66 +102,6 @@ export interface AccountVerificationState {
   /** Its credentials in the realm, by id. */
   readonly credentials: readonly AccountCredentialState[];
 }
-
-/** A credential, as `user_credential_proofs` returns it: nothing secret. */
-type CredentialRow = Awaited<
-  ReturnType<
-    FastifyInstance['repositories']['userCredentials']['findProofsByUserId']
-  >
->[number];
-
-/**
- * What one credential proves, by its kind's row of Decision 8's table
- * (`decideVerifiedOwner` of federation), read off the keys of its data that
- * say so: a confirmed address, a passkey registered with user verification,
- * a wallet binding (made only after a presentation QAuth verified), an
- * upstream identity's own `verified`, so the approval binds it too. The
- * admin role reads no more of the data (migration 0070), so a row whose data
- * is malformed otherwise is shown by these keys alone; what the account's
- * standing is decided by is the full rule, wherever it is checked.
- */
-function proofOf(credential: CredentialRow): CredentialProof {
-  const kind = primaryIdentityKindOf({
-    providerType: credential.providerType,
-    credentialData: credential.proofData,
-  });
-  switch (kind) {
-    case 'password':
-      return credential.proofData.email_verified === true
-        ? 'proved'
-        : 'not_proved';
-    case 'passkey':
-      return credential.proofData.user_verified !== false
-        ? 'proved'
-        : 'not_proved';
-    case 'wallet':
-      return 'proved';
-    case 'upstream':
-      return credential.proofData.verified === true ? 'provider' : 'not_proved';
-    case 'other':
-      return 'none';
-  }
-}
-
-function credentialStateOf(credential: CredentialRow): AccountCredentialState {
-  return {
-    id: credential.id,
-    type: credential.providerType,
-    primary: credential.isPrimary,
-    disabled: credential.disabledAt !== null,
-    proof: proofOf(credential),
-    identifier:
-      credential.providerType === PASSWORD_PROVIDER_TYPE
-        ? credential.identifier
-        : null,
-  };
-}
-
-/** The repositories the state reads, with the transaction they read in. */
-type StateServer = Pick<FastifyInstance, 'repositories'>;
-type Transaction = Parameters<
-  FastifyInstance['repositories']['users']['findById']
->[2];
 
 /**
  * The account `userId` of the realm as `users.verify` meets it, read in `tx`
@@ -248,6 +174,45 @@ async function loadAccountVerificationState(
     userId,
     request.adminPipeline?.transaction
   );
+}
+
+/**
+ * The version of the account the path names, as its `ETag` holds it
+ * (`accountEntityTag`, which `users.get` answers): what `If-Match` of
+ * `users.verify` and `users.delete` may name beside the version their
+ * approval binds (#1835). `null` for an id the realm does not hold, whether
+ * it is unknown, deleted or another realm's: it has no `ETag`.
+ *
+ * `null` too for a caller that may not read the account (`users.read`, by
+ * its role and its token's scopes), before anything is read. Such a caller
+ * has no `ETag` from `users.get`, and the digest is taken of names and whole
+ * identifiers: a caller that holds `users.delete` alone, as `account-closer`
+ * does, is shown them masked at most, and could otherwise tell a right guess
+ * of them from a wrong one by the answer.
+ */
+async function loadAccountEntityVersion(
+  request: FastifyRequest,
+  input: ClassifyInput
+): Promise<string | null> {
+  const caller = request.adminPipeline?.authority;
+  if (caller === undefined) {
+    throw new Error("An account's ETag is read only behind the admin pipeline");
+  }
+  if (!caller.permissions.has('users.read')) return null;
+  const { userId } = (input.params ?? {}) as { userId?: unknown };
+  if (typeof userId !== 'string') return null;
+  try {
+    const { state } = await readAccount(
+      request.server,
+      caller.targetRealm.id,
+      userId,
+      request.adminPipeline?.transaction
+    );
+    return accountStateVersion(state);
+  } catch (error) {
+    if (error instanceof NotFoundError) return null;
+    throw error;
+  }
 }
 
 /** The most credentials one approval shows, under the display's cap of 50 lines. */
@@ -328,21 +293,6 @@ function renderVerification(input: RenderInput): RenderedOperation {
   return { title: 'Verify an account as the operator', fields };
 }
 
-/**
- * One credential of an account `users.delete` deletes, as its approver is
- * shown it: its identifier masked.
- */
-export interface DeletableCredentialState extends Omit<
-  AccountCredentialState,
-  'identifier'
-> {
-  /**
-   * The identifier the credential answers to, masked (`maskIdentifier`);
-   * `null` for a credential whose identifier the admin role does not read.
-   */
-  readonly maskedIdentifier: string | null;
-}
-
 /** The account `users.delete` deletes, as its `loadState` reads it. */
 export interface DeletableAccount {
   /** When the account was created, in milliseconds. */
@@ -350,55 +300,6 @@ export interface DeletableAccount {
   readonly enabled: boolean;
   /** Its credentials in the realm, by id, each with the proof it holds. */
   readonly credentials: readonly DeletableCredentialState[];
-}
-
-/** What a masked identifier shows in place of what it hides, whatever its length. */
-const MASK = '***';
-
-/**
- * An identifier, masked for an approval that outlives the account (#681):
- * its first code point, the mask and, for an identifier of five code points
- * or more, its last one. The same for every kind of identifier, an address,
- * a username or a number alike, and its length is not told.
- */
-export function maskIdentifier(identifier: string): string {
-  const points = Array.from(identifier);
-  if (points.length === 0) return MASK;
-  const first = points[0];
-  return points.length < 5
-    ? `${first}${MASK}`
-    : `${first}${MASK}${points[points.length - 1]}`;
-}
-
-function deletableCredentialOf(
-  credential: AccountCredentialState
-): DeletableCredentialState {
-  const { identifier, ...rest } = credential;
-  return {
-    ...rest,
-    maskedIdentifier: identifier === null ? null : maskIdentifier(identifier),
-  };
-}
-
-/**
- * The realm's credentials of the account, by id, each with the proof it holds
- * and its identifier masked: never a whole identifier. `users.delete` and
- * the administration of admins (#1320) show an approver these.
- */
-export async function readMaskedCredentials(
-  server: StateServer,
-  realmId: string,
-  userId: string,
-  tx?: Transaction
-): Promise<DeletableCredentialState[]> {
-  const rows = await server.repositories.userCredentials.findProofsByUserId(
-    realmId,
-    userId,
-    tx
-  );
-  return rows
-    .map((row) => deletableCredentialOf(credentialStateOf(row)))
-    .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
 }
 
 /**
@@ -590,6 +491,7 @@ export const USER_OPERATION_DEFINITIONS: readonly AdminOperationDefinition[] =
       loadState: loadAccountVerificationState,
       stateVersion: (state: unknown) =>
         accountVerificationStateVersion(state as AccountVerificationState),
+      loadEntityVersion: loadAccountEntityVersion,
       render: renderVerification,
     } as AdminOperationDefinition,
     {
@@ -606,6 +508,7 @@ export const USER_OPERATION_DEFINITIONS: readonly AdminOperationDefinition[] =
       loadState: loadAccountDeletionState,
       stateVersion: (state: unknown) =>
         accountDeletionStateVersion(state as AccountDeletionState),
+      loadEntityVersion: loadAccountEntityVersion,
       render: renderDeletion,
     } as AdminOperationDefinition,
   ]);

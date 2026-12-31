@@ -57,8 +57,8 @@ import {
   linkKindOf,
   refuseCredentialChange,
 } from './credential-operations';
+import { maskIdentifier } from './credential-states';
 import { mailAfterCommit } from './notice-mail';
-import { maskIdentifier } from './operations';
 
 export { mailAfterCommit };
 

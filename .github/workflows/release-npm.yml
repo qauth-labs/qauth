@@ -30,6 +30,9 @@
 # names, builds and runs the `qauth` command, builds the release body, notes
 # and status feed, and publishes nothing.
 #
+# Every run lists in its summary what the status feed changes for qauth.dev
+# since the latest release (scripts/site-status/compare.mts).
+#
 # npm's trusted publisher for each @qauth-labs SDK names this file:
 # release-npm.yml, environment npm.
 name: release-npm
@@ -130,6 +133,29 @@ jobs:
         env:
           VERSION: ${{ steps.plan.outputs.version }}
         run: node scripts/site-status/export.mts "$VERSION" "$RUNNER_TEMP/qauth-status.json"
+      # Information only, so nothing here fails the job: what goes wrong is said
+      # in the summary in place of the list. The feed is a public file of the
+      # release, read without a token. The two limits keep a server that asks
+      # for a long pause from using up the job's own time.
+      - name: List what is new for the site since the latest release
+        continue-on-error: true
+        timeout-minutes: 3
+        run: |
+          latest="$RUNNER_TEMP/latest-qauth-status.json"
+          url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/latest/download/qauth-status.json"
+          {
+            echo '## What is new for qauth.dev'
+            echo
+            if ! curl --fail --silent --show-error --location --max-time 30 --retry 2 --retry-max-time 60 --output "$latest" "$url"; then
+              echo "The status feed of the latest release could not be read, so there is no list: $url"
+            elif ! changes="$(node scripts/site-status/compare.mts "$latest" "$RUNNER_TEMP/qauth-status.json" 2>&1)"; then
+              echo "The status feed could not be compared with the latest release's, so there is no list: $changes"
+            else
+              echo "Compared with the latest release, $(jq -r .version "$latest"). The site does not build while it has no text for a feature of the feed (RELEASING.md)."
+              echo
+              echo "$changes"
+            fi
+          } | tee -a "$GITHUB_STEP_SUMMARY"
 
   pack:
     needs: plan

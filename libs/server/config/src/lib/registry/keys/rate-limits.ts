@@ -89,7 +89,7 @@ const RATE_LIMIT_ENTRIES: readonly ConfigKeyInput[] = [
   ...rateLimit(
     'HEALTH_RATE_LIMIT_MAX',
     'HEALTH_RATE_LIMIT_WINDOW',
-    "requests per client address to each of `/health` and `/ready`, counted in the process's memory",
+    "requests per client address to each of `/health` and `/ready`, and to the Swagger UI under `/docs`, counted in the process's memory",
     '1000',
     '60',
     'node'

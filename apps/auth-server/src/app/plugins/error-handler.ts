@@ -731,6 +731,11 @@ export default fp(async function (
         reply.header('Retry-After', String(error.retryAfterSeconds));
       }
 
+      // No error is cached (#1847), in either error format: it says what is
+      // wrong now, and a cache would go on saying it once it is not. This
+      // replaces the value a route set before it failed, a public one included.
+      reply.header('Cache-Control', 'no-store');
+
       // The OAuth protocol endpoints answer the body their specification
       // defines (RFC 6749 §5.2), and nothing QAuth adds to it (#513).
       const status = statusCode >= 400 ? statusCode : 500;

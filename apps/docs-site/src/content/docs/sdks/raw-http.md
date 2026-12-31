@@ -8,7 +8,7 @@ lastVerified: '2026-12-24'
 
 > **Stability:** the wire this page describes is QAuth's, and stable from QAuth 1.0 under
 > [ADR-018](/reference/records/adr/018-1-0-scope-and-stability/) §5. A Python `resource-guard`
-> comes next, and Go later; until then, any language works over HTTP.
+> comes in 1.x, and Go later; until then, any language works over HTTP.
 
 QAuth is a standard OAuth 2.1 and OpenID Connect server: use your language's certified OpenID
 Connect library, and follow the rules below, which are the ones QAuth's TypeScript SDKs build in.

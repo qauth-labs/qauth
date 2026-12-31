@@ -74,7 +74,7 @@ Every line below is `await`ed except where noted, so the order in the file is th
 | 7   | `emailPlugin`, `apps/auth-server/src/app/app.ts:526`                | Resend / SMTP / mock provider                         |
 | 8   | `jwtPlugin`, `apps/auth-server/src/app/app.ts:575`                  | Signing keys, JWKS, revocation callback               |
 | 9   | `rateLimitPlugin`, `apps/auth-server/src/app/app.ts:1007`           | `@fastify/rate-limit` wiring                          |
-| 10  | `securityHeadersPlugin`, `apps/auth-server/src/app/app.ts:1023`     | Helmet: CSP, HSTS, frame options                      |
+| 10  | `securityHeadersPlugin`, `apps/auth-server/src/app/app.ts`          | Helmet: CSP, HSTS, frame options                      |
 | 11  | `requestIdPlugin`, `apps/auth-server/src/app/app.ts:877`            | Echoes the request id back on the response            |
 | 12  | `metricsPlugin`, `apps/auth-server/src/app/app.ts:1030`             | Prometheus registry                                   |
 | 13  | `corsPlugin`, `apps/auth-server/src/app/app.ts:1219`                | Fail-closed in production when `CORS_ORIGIN` is unset |
@@ -101,7 +101,7 @@ position matters:
 | Content-type parsers (`formbody`)              | Per encapsulation context, as each child plugin is created                | **Must precede routes**                                      |
 | `onRoute` hooks (`@fastify/rate-limit`)        | Fire only for routes registered after the hook exists                     | **Must precede routes**                                      |
 | The error handler                              | Captured into each route's context when that route's plugin finishes load | **Must precede routes** — see [below](#the-error-handler)    |
-| Request/response hooks (`onRequest`, `onSend`) | Collected at Fastify's `preReady`, after every plugin has loaded          | Position does not change behaviour                           |
+| Request/response hooks (`onRequest`, `onSend`) | Collected at Fastify's `preReady`, after every plugin has loaded          | No effect; hooks run in the order they were added            |
 | Decorators (`fastify.repositories`)            | Resolved through the prototype chain at request time                      | Matters only for code that reads them at _registration_ time |
 
 Steps 1–8 are ordinary dependency ordering of the last kind: `rateLimitPlugin` reads
@@ -172,32 +172,30 @@ error, no warning, and no failing test: the endpoints simply answer every reques
 as being under the same "do not move" rule as `formbody`, even though it carries no comment saying
 so.
 
-### Security headers, request-id, metrics, CORS — the comments overstate this
+### Security headers must precede every hook that answers
 
-`securityHeadersPlugin` at `apps/auth-server/src/app/app.ts:1023` carries a comment saying to
-register before routes
+`@fastify/helmet` sets its headers in an `onRequest` hook, so when a request arrives, not when its
+answer is sent. Where the routes are does not matter: hooks are collected at `preReady`, after every
+plugin in the boot has loaded, so a hook reaches routes registered before it. What matters is the
+other `onRequest` hooks. They run in the order they were added, a parent's before its child's, and one
+that answers ends the chain. Two of them answer early:
 
-> so every response — including the server-rendered login/consent pages and error responses —
-> carries the CSP, HSTS, frame-options and related hardening headers.
+- `answerUnknownRouteBeforeBody`, on the root in `apps/auth-server/src/main.ts`, with the `404` of a
+  path no route serves;
+- the realm resolver, in `apps/auth-server/src/app/app.ts`, with the `421` of a host that names no
+  realm.
 
-and `apps/auth-server/src/app/app.ts:1025` says request-id propagation and the metrics registry
-"must be available before routes are loaded".
+So `main.ts` registers `securityHeadersPlugin` on the root before either, and the app inherits its
+hooks. `app.ts` registers it too, ahead of the resolver: where a parent has the plugin already, it
+adds nothing, so an answer gets each header once. The admin listener does the same in
+`createAdminServer` (`apps/auth-server/src/app/admin/listener.ts`). No hook runs for a refusal of the
+router or for a request that cannot be read; those answers set the headers themselves
+(`apps/auth-server/src/app/helpers/request-bounds.ts`).
 
-**Fastify does not require this.** `onRequest` / `onSend` hooks are collected at `preReady`, after
-every plugin in the boot has loaded, so a hook added to the parent instance applies to routes that
-were registered before it. All four of these plugins are `fastify-plugin`-wrapped — so whatever
-they add, hooks or decorators, lands on the app instance rather than in a private child scope — and
-moving any of them after the route sweep changes nothing observable: the CSP header is still set,
-`reply.cspNonce` is still populated on the pages the server draws, the request id is still echoed,
-and CORS still applies. (`metricsPlugin` adds no hook at all; it only decorates.)
+`requestIdPlugin` is ahead of the resolver for the same reason. `metricsPlugin` adds no hook at all,
+it only decorates, so its place does not matter.
 
-The intent behind the comments is sound and the current order is the right convention — a reader
-should not have to reason about hook collection to be confident the headers are global. But the
-comments describe a guarantee stronger than the framework gives, so **do not infer the converse**:
-"it is before the routes" is not evidence that something is safe to move, and it is not evidence
-that a plugin registered after routes is broken. Decide per extension point, using the table above.
-
-What genuinely matters about the security headers plugin is inside it, not around it:
+Two things inside the plugin matter as much:
 
 - **The nonce.** The server-rendered pages link the design system's stylesheet and fonts, which
   the auth server serves itself under `/assets/ui/` (`helpers/ui-assets.ts`): same-origin files
@@ -206,8 +204,9 @@ What genuinely matters about the security headers plugin is inside it, not aroun
   rather than weakening the policy with `'unsafe-inline'`. Add an inline `<style>` without the
   nonce and the browser refuses it.
 - **The `/docs` exception.** Swagger UI bundles its own inline scripts and cannot use the nonce,
-  so that one prefix is served a relaxed policy. The exception is scoped to the prefix; every
-  other route keeps the strict policy (`apps/auth-server/src/app/plugins/security-headers.ts`).
+  so its routes are served a relaxed policy. The exception goes by the route that answers, not by
+  the request's path; every other answer keeps the strict policy
+  (`apps/auth-server/src/app/plugins/security-headers.ts`).
 
 ## The route manifest
 

@@ -1,5 +1,4 @@
 import { jwsSigningInputDigest } from '@qauth-labs/core-crypto';
-import type { HybridSignedToken } from '@qauth-labs/fastify-plugin-jwt';
 import type { FastifyInstance } from 'fastify';
 
 import { REDIS_KEYS } from '../constants/redis-keys';
@@ -97,14 +96,15 @@ export function pqcSignatureKeysOf(
 }
 
 /**
- * Keep the detached signature of a hybrid token just signed under its digest,
- * for `ttlSeconds`, with the realm and the `exp` the reference endpoint serves
- * it under.
+ * Keep the detached signatures of a hybrid token under its digest, for
+ * `ttlSeconds`, with the realm and the `exp` the reference endpoint serves
+ * them under: when the token was just signed, or when one that waited, such as
+ * a poll stream's SET (#1659), is handed out.
  */
 export async function keepPqcSignature(
   fastify: FastifyInstance,
   realm: { readonly id: string },
-  hybrid: HybridSignedToken,
+  hybrid: StoredPqcSignature & { readonly token: string },
   exp: number,
   ttlSeconds: number
 ): Promise<void> {
@@ -124,6 +124,16 @@ export async function keepPqcSignature(
     REDIS_KEYS.PQC_SIGNATURE(jwsSigningInputDigest(hybrid.token)),
     ttlSeconds,
     JSON.stringify(entry)
+  );
+}
+
+/** The seconds the store still keeps the signatures of `token`; below 0 when it holds none. */
+export function pqcSignatureTtl(
+  fastify: FastifyInstance,
+  token: string
+): Promise<number> {
+  return fastify.redis.ttl(
+    REDIS_KEYS.PQC_SIGNATURE(jwsSigningInputDigest(token))
   );
 }
 

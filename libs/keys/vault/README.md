@@ -287,7 +287,7 @@ RUN NX_DAEMON=false NX_NO_CLOUD=true \
     pnpm nx run keys-vault:bundle --skip-nx-cache --exclude-task-dependencies
 
 # runner stage, after `COPY --from=builder ... /app/dist/apps/auth-server/ ./`
-COPY --from=builder --chown=nodejs:nodejs /app/dist/libs/keys/vault/ ./node_modules/@qauth-labs/keys-vault/
+COPY --from=builder /app/dist/libs/keys/vault/ ./node_modules/@qauth-labs/keys-vault/
 ```
 
 Then set `KEK_PROVIDER=vault` and the settings above. Without the package, `KEK_PROVIDER=vault`

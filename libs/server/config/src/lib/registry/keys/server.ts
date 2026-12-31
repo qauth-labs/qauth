@@ -12,9 +12,12 @@ export const SERVER_KEYS = defineKeys([
     role: 'deployment',
     digest: 'shared',
     owner: 'server',
-    default: 'development',
+    default: {
+      computed:
+        '`production` in the auth-server image; `development` from source',
+    },
     since: '0.1.0',
-    docs: 'The runtime mode, `development`, `test` or `production`; `production` turns on the strict boot checks, such as refusing the development session secret.',
+    docs: 'The runtime mode, `development`, `test` or `production`; `production`, which the auth-server image sets since 0.4.2, turns on the strict boot checks, such as refusing to start without a KEK or with the development session secret.',
   },
   {
     name: 'HOST',
@@ -64,7 +67,7 @@ export const SERVER_KEYS = defineKeys([
     owner: 'server',
     default: 'true',
     since: '0.1.0',
-    docs: 'Send the `Strict-Transport-Security` header; keep it on in production.',
+    docs: 'Send the `Strict-Transport-Security` header; keep it on in production; since 0.4.2 the account console, the admin console and the developer portal read the key too, and send the header for their own host when their public URL is `https` and names no loopback host.',
   },
   {
     name: 'SECURITY_HSTS_MAX_AGE',
@@ -74,7 +77,7 @@ export const SERVER_KEYS = defineKeys([
     owner: 'server',
     default: '31536000',
     since: '0.1.0',
-    docs: 'The `max-age`, in seconds, of the `Strict-Transport-Security` header.',
+    docs: 'The `max-age`, in seconds, of the `Strict-Transport-Security` header, which the two consoles and the developer portal read too since 0.4.2; with `0`, browsers forget the rule.',
   },
   {
     name: 'LOG_LEVEL',
@@ -124,7 +127,7 @@ export const SERVER_KEYS = defineKeys([
     owner: 'realms',
     default: 'master',
     since: '0.1.0',
-    docs: 'The name of the default realm, a single-realm setting with `JWT_ISSUER`: the server creates the realm at boot when it is missing, and in simple mode it is also the operator realm.',
+    docs: 'The name of the default realm, a single-realm setting with `JWT_ISSUER`: the server creates the realm at boot when it is missing, in simple mode it is also the operator realm, and the admin API refuses to delete it until both keys name another realm and the server is restarted.',
   },
   {
     name: 'DEFAULT_REALM_ENDPOINT_HOSTS',

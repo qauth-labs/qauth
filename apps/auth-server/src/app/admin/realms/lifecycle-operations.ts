@@ -1,4 +1,9 @@
-import { NotFoundError, SandboxPairingError } from '@qauth-labs/shared-errors';
+import {
+  NotFoundError,
+  pgErrorCodeOf,
+  SandboxPairingError,
+  TemporarilyUnavailableError,
+} from '@qauth-labs/shared-errors';
 import {
   InvalidRealmHostError,
   normaliseRealmHost,
@@ -7,6 +12,7 @@ import type { FastifyRequest } from 'fastify';
 
 import type {
   AdminOperationDefinition,
+  OperationTransaction,
   RenderedField,
   RenderedOperation,
   RenderInput,
@@ -107,25 +113,34 @@ type ReadTransaction = Parameters<RealmReads['findById']>[1];
 
 /**
  * The realm `realmId` as `realms.delete` meets it, once it is one a deletion
- * may take: never the operator realm (409), never a live realm whose sandbox
- * exists (409, `live_realm_has_sandbox`), which goes first, and never the
- * only realm beside the operator realm (409), which would leave the operator
- * realm alone as if it had never been split.
+ * may take: never the operator realm (409), never the default realm (409),
+ * which the server's next start would create again, never a live realm whose
+ * sandbox exists (409, `live_realm_has_sandbox`), which goes first, and never
+ * the only realm beside the operator realm (409), which would leave the
+ * operator realm alone as if it had never been split.
+ *
+ * `defaultRealmId` is the realm this server's start found or created
+ * (`fastify.defaultRealm`), or `null` when its start creates none.
  *
  * @throws NotFoundError when the realm is gone
  * @throws RealmLifecycleConflictError (`operator_realm`) for the operator
- *   realm, (`last_realm_beside_operator`) for the only realm beside it
+ *   realm, (`default_realm`) for the default realm,
+ *   (`last_realm_beside_operator`) for the only realm beside the operator realm
  * @throws SandboxPairingError (`live_realm_has_sandbox`) for a live realm
  *   whose sandbox exists
  */
 export async function readDeletionState(
   realms: RealmReads,
   realmId: string,
+  defaultRealmId: string | null,
   tx?: ReadTransaction
 ): Promise<RealmDeletionState> {
   const realm = await realms.findById(realmId, tx);
   if (realm === undefined) throw new NotFoundError('Realm', realmId);
   if (realm.isOperator) throw new RealmLifecycleConflictError('operator_realm');
+  if (realm.id === defaultRealmId) {
+    throw new RealmLifecycleConflictError('default_realm');
+  }
   if (
     realm.sandboxOfRealmId === null &&
     (await realms.findSandboxOf(realm.id, tx))
@@ -174,9 +189,59 @@ async function loadDeletionState(
   return readDeletionState(
     request.server.repositories.realms,
     caller.targetRealm.id,
+    request.server.defaultRealm.id,
     request.adminPipeline?.transaction
   );
 }
+
+/**
+ * Postgres gave up a wait for a lock: `lock_timeout` (DB_LOCK_TIMEOUT), or
+ * `statement_timeout` where that one is off or longer.
+ */
+const LOCK_WAIT_ENDED: ReadonlySet<string> = new Set(['55P03', '57014']);
+
+/** How long a caller waits before it asks again for a lock another change of a realm holds, in seconds. */
+const REALM_BUSY_RETRY_AFTER_SECONDS = 30;
+
+/**
+ * Take a lock that a running change of a realm may hold for longer than a
+ * request waits, as the deletion of a large realm does for minutes. A wait
+ * past the server's limit is 503 with `Retry-After`, and the call's approval
+ * stays as it was. It never waits longer than that limit: the call holds a
+ * connection of the pool that every realm's sign-ins share.
+ *
+ * @throws TemporarilyUnavailableError when the lock was not free in time
+ */
+export async function orRealmBusy<T>(
+  operationId: string,
+  take: () => Promise<T>
+): Promise<T> {
+  try {
+    return await take();
+  } catch (error) {
+    if (!LOCK_WAIT_ENDED.has(pgErrorCodeOf(error) ?? '')) throw error;
+    throw new TemporarilyUnavailableError(REALM_BUSY_RETRY_AFTER_SECONDS, {
+      reason: 'realm_change_in_progress',
+      operation: operationId,
+    });
+  }
+}
+
+/**
+ * The `lockFirst` of the operations that hold an approval of the realm they
+ * name and take the realm provisioning lock: `realms.delete`, and
+ * `realms.sandbox.create`, which the live realm's deletion may meet. A deletion
+ * holds that lock and waits for every approval of its realm, so each takes the
+ * lock before its approval (#1836). The next deletion of the realm then finds
+ * its approval gone with it. `realms.create` and `realms.operator.split` hold
+ * an approval of the operator realm, which is never deleted.
+ */
+const lockProvisioningFirst =
+  (operationId: string) =>
+  (request: FastifyRequest, tx: OperationTransaction): Promise<void> =>
+    orRealmBusy(operationId, () =>
+      request.server.repositories.realms.lockProvisioning(tx)
+    );
 
 /**
  * The host of an issuer, as an approver is shown it: the host the realm
@@ -393,11 +458,12 @@ export const REALM_LIFECYCLE_OPERATION_DEFINITIONS: readonly AdminOperationDefin
       effects: ['realm-lifecycle'],
       permissions: ['realms.security'],
       description:
-        'Delete a realm with everything in it, against the version If-Match names; never the operator realm, never a live realm whose sandbox exists, which goes first, and never the only realm beside the operator realm.',
+        'Delete a realm with everything in it, against the version If-Match names; never the operator realm, never the default realm, which the server creates at start when it is missing, never a live realm whose sandbox exists, which goes first, and never the only realm beside the operator realm.',
       loadState: loadDeletionState,
       stateVersion: (state: unknown) =>
         String((state as RealmDeletionState).version),
       render: renderRealmDelete,
+      lockFirst: lockProvisioningFirst(REALM_LIFECYCLE_OPERATION_IDS.delete),
     } as AdminOperationDefinition,
     {
       id: REALM_LIFECYCLE_OPERATION_IDS.addHost,
@@ -426,6 +492,9 @@ export const REALM_LIFECYCLE_OPERATION_DEFINITIONS: readonly AdminOperationDefin
       description:
         "Create the paired sandbox realm of a live realm, with its own name and issuer, whose host becomes its permanent issuer host, unique across every realm, the live realm's included; it gets the staging ceiling, the test mail transport and its own keys.",
       render: renderSandboxCreate,
+      lockFirst: lockProvisioningFirst(
+        REALM_LIFECYCLE_OPERATION_IDS.createSandbox
+      ),
     },
     {
       id: REALM_LIFECYCLE_OPERATION_IDS.getSandbox,

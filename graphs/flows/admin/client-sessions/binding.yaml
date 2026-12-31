@@ -41,6 +41,7 @@ states:
   signInAgain: { url: '{adminConsole}/clients' }
 
 nodes:
+  reviewHeading: { css: 'div:has(> [data-change])' } # the block that takes the focus holds the heading
   tabSection: { role: main }
   doneNotice: { css: '[data-outcome]' } # the block that takes the focus holds the message
   # Its words are the catalog's with the name in bold, which is an element of its own.

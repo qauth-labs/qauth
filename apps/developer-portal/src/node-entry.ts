@@ -19,6 +19,10 @@
  * (default `system`, the auth server's SYSTEM_CLIENT_ID). Without them the portal signs nobody in, and its sign-in
  * page says so. With them, the server checks the system client's row before it
  * listens (ADR-017 F0) and refuses to start on any other row shape.
+ *
+ * SECURITY_HSTS_ENABLED (default `true`) and SECURITY_HSTS_MAX_AGE (default one
+ * year, in seconds), the auth server's own settings: Strict-Transport-Security
+ * for the portal's host, sent when PORTAL_URL is https and no loopback name.
  */
 import { fileURLToPath } from 'node:url';
 
@@ -91,6 +95,7 @@ serve({
     publicDir,
     render: (request) => serverEntry.fetch(request),
     formTargets: realmOrigin === undefined ? [] : [realmOrigin],
+    hstsMaxAge: auth?.settings.hstsMaxAge,
     log: (message, error) =>
       portalLogger(
         'error',

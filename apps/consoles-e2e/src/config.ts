@@ -21,6 +21,15 @@ export const WORKSPACE_ROOT = fileURLToPath(
 export const CONSOLES_PAGE =
   'apps/docs-site/src/content/docs/operate/consoles.md';
 
+/**
+ * The SDK pages that have an operator send a file into the auth server's
+ * container (#1844), from the repository's root. The suite runs those commands
+ * too, on the stack the consoles page starts.
+ */
+export const RESOURCE_GUARD_PAGE =
+  'apps/docs-site/src/content/docs/sdks/resource-guard.md';
+export const ADMIN_SDK_PAGE = 'apps/docs-site/src/content/docs/sdks/admin.md';
+
 /** Where the suite writes what it did, from the repository's root. */
 export const RUN_RECORD = 'dist/consoles-e2e/run.log';
 
