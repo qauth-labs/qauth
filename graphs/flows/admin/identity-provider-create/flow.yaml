@@ -137,7 +137,7 @@ initial: opening
 states:
   opening:
     title: Open the form of a new provider
-    source: apps/admin-console/src/server/identity-providers.ts:224
+    source: apps/admin-console/src/server/identity-providers.ts:223
     always:
       - guard: realmFull
         target: noRoom

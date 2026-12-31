@@ -1,6 +1,8 @@
 import {
   decideVerifiedOwner,
   primaryIdentityKindOf,
+  UPSTREAM_OIDC_TYPE_PATTERN,
+  type UpstreamProviderSwitch,
   type VerifiedOwnerDecision,
 } from '@qauth-labs/fastify-plugin-federation';
 import { ForbiddenError } from '@qauth-labs/shared-errors';
@@ -52,10 +54,37 @@ export interface OwnerAccount {
 export type AgentOwnershipAction = 'client_registration';
 
 /**
- * Whether `account` is a verified owner, and if not, why. An AuthMethod
- * plugin's identity is vouched for only by a process that loaded the plugin
- * (one with the `web` role): elsewhere the catalog has no provider of its
- * type, and the identity proves nothing.
+ * The verified switch of the realm's upstream provider of `type`, while the
+ * realm has the provider on: a generic OpenID Connect provider's row, or the
+ * realm's state of the AuthMethod plugin of the type (#1656). Never from the
+ * plugins this process loaded: the `api` role, which registers clients, loads
+ * none.
+ */
+async function providerSwitchOf(
+  fastify: VerifiedOwnerServer,
+  realmId: string,
+  type: string
+): Promise<UpstreamProviderSwitch | undefined> {
+  if (UPSTREAM_OIDC_TYPE_PATTERN.test(type))
+    return upstreamProviderCatalog(fastify).describe(realmId, type);
+  return {
+    marksVerified:
+      await fastify.repositories.realmAuthMethodPlugins.vouchesForAccounts(
+        realmId,
+        type
+      ),
+  };
+}
+
+/**
+ * Whether `account` is a verified owner, and if not, why. It reads the
+ * database alone, so every process gives the same answer (#1656).
+ *
+ * An AuthMethod plugin removed from the deployment leaves the realm's state
+ * of it, and the accounts it created count while that state is on with its
+ * verified switch on: the stored switch is the realm's word on them, not
+ * whether the plugin can still sign anybody in. So does a state that signs
+ * nobody in because another package took over the plugin's id (#949).
  */
 export async function checkVerifiedOwner(
   fastify: VerifiedOwnerServer,
@@ -76,10 +105,7 @@ export async function checkVerifiedOwner(
     return decideVerifiedOwner(undefined, undefined, { operatorVerified });
   const provider =
     primaryIdentityKindOf(primary) === 'upstream'
-      ? await upstreamProviderCatalog(fastify).describe(
-          account.realmId,
-          primary.providerType
-        )
+      ? await providerSwitchOf(fastify, account.realmId, primary.providerType)
       : undefined;
   return decideVerifiedOwner(primary, provider, { operatorVerified });
 }

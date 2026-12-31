@@ -303,8 +303,8 @@ export class IntrospectionError extends Error {
   /** `503 Service Unavailable`: the authorization server, not the token, failed. */
   readonly statusCode = 503;
 
-  constructor(message: string) {
-    super(message);
+  constructor(message: string, options?: ErrorOptions) {
+    super(message, options);
     this.name = 'IntrospectionError';
     Object.setPrototypeOf(this, IntrospectionError.prototype);
     if (Error.captureStackTrace) {

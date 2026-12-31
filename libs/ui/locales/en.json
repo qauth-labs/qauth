@@ -5233,7 +5233,11 @@
   },
   "account.connected-apps.client-id": {
     "message": "App ID: <id></id>",
-    "description": "Under an unverified app, or one on a shared hosting address: the identifier the service knows it by, which tells it from another app of the same name or address. The page puts the ID between the <id> tags; keep the tags, with nothing between them."
+    "description": "Under an unverified app, one that publishes its details at its web address, and one on a shared hosting address: the identifier the service knows it by, which tells it from another app of the same name or address. For an app that publishes its details, it is the whole address of those details. The page puts the ID between the <id> tags; keep the tags, with nothing between them."
+  },
+  "account.connected-apps.client-id.after-host": {
+    "message": "{host} (App ID {id})",
+    "description": "An app the service verified, in one line, in what the page says after its access is removed, when its web address alone does not tell it from another app: one that publishes its details at that address, or one on a shared hosting address. {host} is the web address, such as notes.example.com. {id} is the identifier the service knows the app by, such as https://notes.example.com/client.json."
   },
   "account.connected-apps.new-client": {
     "message": "This app registered itself recently.",
@@ -5301,11 +5305,11 @@
   },
   "account.connected-apps.removed": {
     "message": "Access removed: {app}. Access it already holds works until it runs out.",
-    "description": "What the connected apps page says once an app's access is removed. {app} is the app's verified web address, such as notes.example.com, or \"Unverified app\"."
+    "description": "What the connected apps page says once an app's access is removed. {app} is the app in one line: its verified web address, such as notes.example.com, with its App ID when the list shows one, or \"Unverified app\" with its App ID."
   },
   "account.connected-apps.already-removed": {
     "message": "The access listed for {app} had already ended, so nothing was removed. If you allowed this app again since, reload this page to see it.",
-    "description": "What the connected apps page says when the entry the person removed was out of date: that access was gone before, on another page or by an administrator. The app may have been allowed again since, so do not say that it has no access. {app} is the app's verified web address, such as notes.example.com, or \"Unverified app\"."
+    "description": "What the connected apps page says when the entry the person removed was out of date: that access was gone before, on another page or by an administrator. The app may have been allowed again since, so do not say that it has no access. {app} is the app in one line: its verified web address, such as notes.example.com, with its App ID when the list shows one, or \"Unverified app\" with its App ID."
   },
   "account.error.not-found.title": {
     "message": "Page not found",

@@ -8,7 +8,8 @@
 # workspace package.json files stay at 0.0.0, so the tag is the only place a
 # version is decided. Each tarball is checked (file list, contents, manifest)
 # and installed into an empty project, where every entry point must import and
-# type-check. Then, in the `npm` environment, it is staged on npm through
+# type-check. The tagged commit has to be on `main`, or nothing is packed.
+# Then, in the `npm` environment, it is staged on npm through
 # trusted publishing (OIDC, no token); npm attaches provenance on its own. A
 # release candidate goes to the `next` dist-tag, a release to `latest`. A
 # staged version goes live only when a maintainer approves it on npmjs.com
@@ -94,9 +95,16 @@ jobs:
       dist-tag: ${{ steps.plan.outputs.dist-tag }}
       packages: ${{ steps.plan.outputs.packages }}
     steps:
+      # Every commit of every branch, without the files of any but this one: the
+      # check below asks where the commit is.
       - uses: actions/checkout@v7.0.1
         with:
+          filter: tree:0
+          fetch-depth: 0
           persist-credentials: false
+      - name: The tagged commit is on main
+        if: github.ref_type == 'tag'
+        run: bash scripts/release-commit/on-main.sh "$GITHUB_SHA"
       - uses: actions/setup-node@v7.1.0
         with:
           node-version: 26

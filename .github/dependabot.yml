@@ -22,6 +22,8 @@
 # lists the ones left behind:
 # - the images in .github/workflows (services, the Playwright container), and
 #   the Playwright image in apps/ui-checks/scripts;
+# - the BuildKit image of release-images.yml, whose exact version gets no newer
+#   digest, so that command does not show it either;
 # - the `# syntax=` lines of the Dockerfiles, which BuildKit does not obey
 #   where they stand, below other comments;
 # - scripts/upgrade-test/upgrade-test.sh, scripts/secret-scan.sh, the Vault

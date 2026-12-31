@@ -205,7 +205,13 @@ branch first, or run the same command afterwards.
   digest, `node:26-trixie-slim@sha256:…` (`docker buildx imagetools inspect <image>` prints the
   digest). Dependabot opens a pull request when a tag's digest moves; `.github/dependabot.yml` lists
   what it does not read. The test in `scripts/image-refs` fails on a `FROM` or an `image:` without a
-  digest, and CI's `actionlint` job on a workflow's `uses: docker://…` without one.
+  digest, and on a `docker/setup-buildx-action` step that does not name its BuildKit image that way
+  (`driver-opts: image=moby/buildkit:v…@sha256:…`). CI's `actionlint` job fails on a workflow's
+  `uses: docker://…` without a digest.
+- A job of a release workflow with `id-token: write` can sign in QAuth's name, so it checks out
+  nothing and builds nothing: hand it the file or the digest from the job that builds. The test in
+  `scripts/release-signing` lists the actions and the commands such a job may use, and fails on any
+  other.
 - After you change a `uses:` in a workflow, or add a workflow, run `gh actions-lock` (once per
   machine: `gh extension install github/gh-actions-lock`) and commit `actions.lock`, beside the
   workflows, with it. The file pins every action to the commit of the release the workflow names,

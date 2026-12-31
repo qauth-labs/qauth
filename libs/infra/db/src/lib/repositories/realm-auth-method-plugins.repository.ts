@@ -207,14 +207,29 @@ export interface RealmAuthMethodPluginsRepository {
    * `type`, on or off in the realm, or `undefined` when the realm holds no
    * state of the type. When states of two plugin ids name the type, it is on
    * only while it is on in each. It reads the realm id, the type and the
-   * switch alone, the only columns of the table the `api` role's database user
-   * may read.
+   * switch alone, which the `api` role's database user may read.
    */
   findVerifiedSwitch(
     realmId: string,
     type: string,
     tx?: DbClient
   ): Promise<boolean | undefined>;
+  /**
+   * Whether the realm's plugin state of the AuthMethod `type` vouches for the
+   * accounts the plugin created (#1656): the realm has the plugin on, and its
+   * verified switch (#714) is on. `false` when the realm holds no state of the
+   * type. When states of two plugin ids name the type, each must be on with
+   * its switch on: an admin cannot turn off the state of a plugin that is no
+   * longer installed, so turning off the one that is has to be enough. A state
+   * left off by a removed plugin therefore holds back its successor's accounts
+   * too. It reads the realm id, the type and the two switches alone, the only
+   * columns of the table the `api` role's database user may read.
+   */
+  vouchesForAccounts(
+    realmId: string,
+    type: string,
+    tx?: DbClient
+  ): Promise<boolean>;
 }
 
 const UUID_PATTERN =
@@ -232,6 +247,13 @@ const isKey = (realmId: string, pluginId: string) =>
   UUID_PATTERN.test(realmId) &&
   typeof pluginId === 'string' &&
   PLUGIN_ID_PATTERN.test(pluginId);
+
+/** The same for a read by AuthMethod type. */
+const isTypeKey = (realmId: string, type: string) =>
+  typeof realmId === 'string' &&
+  UUID_PATTERN.test(realmId) &&
+  typeof type === 'string' &&
+  PLUGIN_TYPE_PATTERN.test(type);
 
 /** A plain copy of a state's objects, so the caller's are never stored by reference. */
 const plain = <T>(value: T): T => structuredClone(value);
@@ -374,9 +396,7 @@ export function createRealmAuthMethodPluginsRepository(
     },
 
     async listAssertionClients(realmId, type, tx) {
-      if (typeof realmId !== 'string' || !UUID_PATTERN.test(realmId)) return [];
-      if (typeof type !== 'string' || !PLUGIN_TYPE_PATTERN.test(type))
-        return [];
+      if (!isTypeKey(realmId, type)) return [];
       const rows = await (tx ?? defaultDb)
         .select({
           clientId: realmAuthMethodPlugins.assertionClientId,
@@ -408,10 +428,7 @@ export function createRealmAuthMethodPluginsRepository(
     },
 
     async findVerifiedSwitch(realmId, type, tx) {
-      if (typeof realmId !== 'string' || !UUID_PATTERN.test(realmId))
-        return undefined;
-      if (typeof type !== 'string' || !PLUGIN_TYPE_PATTERN.test(type))
-        return undefined;
+      if (!isTypeKey(realmId, type)) return undefined;
       const rows = await (tx ?? defaultDb)
         .select({ marksVerified: realmAuthMethodPlugins.marksVerified })
         .from(realmAuthMethodPlugins)
@@ -424,6 +441,25 @@ export function createRealmAuthMethodPluginsRepository(
       return rows.length === 0
         ? undefined
         : rows.every((row) => row.marksVerified);
+    },
+
+    async vouchesForAccounts(realmId, type, tx) {
+      if (!isTypeKey(realmId, type)) return false;
+      const rows = await (tx ?? defaultDb)
+        .select({
+          enabled: realmAuthMethodPlugins.enabled,
+          marksVerified: realmAuthMethodPlugins.marksVerified,
+        })
+        .from(realmAuthMethodPlugins)
+        .where(
+          and(
+            eq(realmAuthMethodPlugins.realmId, realmId),
+            eq(realmAuthMethodPlugins.pluginType, type)
+          )
+        );
+      return (
+        rows.length > 0 && rows.every((row) => row.enabled && row.marksVerified)
+      );
     },
   };
 }

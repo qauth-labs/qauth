@@ -11,6 +11,10 @@ or `vX.Y.Z-rc.N` (a release candidate) starts two workflows:
 | `release-images.yml` | The images `auth-server`, `migration-runner`, `ceremony-app`, `account-console`, `admin-console` and `developer-portal`, signed                           | `release`   |
 | `release-npm.yml`    | Every SDK package in `libs/sdk/`, for example `@qauth-labs/resource-guard`, and the `qauth` command, one file attached to the release with its provenance | `npm`       |
 
+The same tag also runs `crypto-native.yml`, which builds the native ML-DSA
+binding on its own and attests it. It waits for no approval, and no other
+workflow waits for it.
+
 There are no per-package versions or tags. QAuth's version lives in its tags
 and in the `## [X.Y.Z]` sections of `CHANGELOG.md`; every `package.json` in the
 repository stays at `0.0.0`, and the npm workflow writes the tag's version into
@@ -22,6 +26,15 @@ Both workflows live in the repository's workflows directory. Neither publishes
 with a stored token: images are pushed with the run's own token and signed
 through its OIDC identity, npm accepts the packages through trusted publishing, and the
 `qauth` command's provenance is signed through the run's OIDC identity too.
+
+**A job that signs builds nothing.** A job with the run's OIDC identity
+(`id-token: write`) could sign anything in QAuth's name. So it checks out no
+code, runs no build and installs only the tools it signs with: it takes what
+another job built, by its digest. These are `sign` in `release-images.yml`,
+`cli-attest` in `release-npm.yml` and `attest` in `crypto-native.yml`. The one
+exception is `publish` in `release-npm.yml`, which installs the exact npm version
+that stages the packages. The unit test in `scripts/release-signing` holds
+every job of the three workflows to this, a new one too.
 
 The `qauth` command is a file on the release, not an npm package. It is one
 bundled program that Node runs alone, so a package would add only a second name
@@ -137,6 +150,18 @@ to protect and another trusted publisher to keep.
       release, whichever that is by then. Each has to end in a verdict, `Pass`
       or `Block`: that proves the token, the environment and the names.
 
+6. **Release tags.** Two tag rules in the repository settings (Settings → Rules →
+   Rulesets), both active for the tag pattern `v*`:
+   - `Release tags: only admins create`: "Restrict creations", with the
+     repository's administrators alone on the bypass list. Nobody else can
+     create a release tag, so nobody else can start a release.
+   - `Release tags: never moved or deleted`: "Restrict updates" and "Restrict
+     deletions", with nobody on the bypass list. No release tag moves, an
+     administrator's included, so a tag names the same commit for good.
+
+   These two are the gate. The workflows' own check of the commit (Release,
+   step 3) catches a mistake only, since the tagged commit could change it.
+
 ## Release
 
 1. On a branch, move the `## [Unreleased]` notes in `CHANGELOG.md` under
@@ -159,6 +184,11 @@ to protect and another trusted publisher to keep.
    Dependabot waits 7 days before it proposes a digest. Move an older one that
    has no pull request by hand, and look at Dependabot's log for the reason.
 
+   BuildKit, which builds the images, is named by one exact version, so that list
+   never shows it. Look at its
+   [releases](https://github.com/moby/buildkit/releases), and move the version
+   and the digest by hand, in both places of `release-images.yml`.
+
 2. List what is new for qauth.dev, on the commit you will tag:
 
    ```sh
@@ -174,27 +204,38 @@ to protect and another trusted publisher to keep.
    run of `release-npm` puts the same list in its summary.
 
 3. Tag the merge commit and push the tag:
+
    ```sh
    git tag -s vX.Y.Z <merge commit>
    git push origin vX.Y.Z
    ```
-4. Two runs start. Approve both environments:
-   - `release-images`: each image is built, pushed by digest, signed and
-     attested. The run summary lists the digests. Then, with no approval, the
-     run verifies every digest with the commands of the
+
+   Only an administrator of the repository can create the tag, and nobody can
+   move or delete it afterwards (One-time setup, step 6). The commit has to be
+   on `main`: the first job of each workflow refuses any other
+   (`scripts/release-commit/on-main.sh`), before anything is built or staged. A
+   refused tag stays, so release the right commit under the next version.
+
+4. Two runs wait for you. Approve both environments:
+   - `release-images`: the approval lets `publish` build each image and push it
+     by digest. With no further approval, `sbom` writes the SBOM of each pushed
+     digest, and `sign` signs the digest and attaches the provenance and the
+     SBOM. The run summary lists the signed digests. Then the run verifies every
+     digest with the commands of the
      [Published images](https://docs.qauth.dev/operate/images/) page, starts
      each browser app's image for two realm hosts, signs people in on the
      reference distributed deployment made of the published images alone, and,
      where the image scan is on (One-time setup, step 5), has ENOCSI scan every
      digest for known vulnerabilities. Only when all of that is green does it
-     set the tags. If a job fails, use "Re-run failed jobs": running every job
+     set the tags. If a job fails, use "Re-run failed jobs": a failed `sign`
+     signs the same digest again and builds nothing, while running every job
      again builds other digests, and a version that is already tagged is
      refused. For a failed `scan` job, see
      [below](#when-the-image-scan-stops-a-release).
    - `release-npm`: every SDK is packed at `X.Y.Z`, checked, installed into an
      empty project, and staged on npm with provenance. The `qauth` command is
-     built at `X.Y.Z`, run in a job with no checkout, and attested. The run
-     then leaves a draft release holding the SDK tarballs, their `.sha256`
+     built at `X.Y.Z`, run in a job with no checkout, and attested in another.
+     The run then leaves a draft release holding the SDK tarballs, their `.sha256`
      checksums, `qauth.cjs` with its `qauth.cjs.sha256`,
      `release-notes-X.Y.Z.md`: the CHANGELOG section in full (for a release
      candidate, the `Unreleased` section), and `qauth-status.json`: every

@@ -19,7 +19,7 @@ samples:
   name: Photo Printer
   clientId: dcr-1a2b3c4d5e6f
   scope: photos:read
-  app: notes.example.com
+  app: notes.example.com (App ID https://notes.example.com/oauth/client.json)
 
 scenarios:
   person:
@@ -89,7 +89,7 @@ nodes:
       text: Allowed on,
       within: { role: listitem, hasText: 'App ID: dcr-1a2b3c4d5e6f' },
     }
-  # The second app of the list is the one a walk removes: verified at its own host.
+  # The second app of the list is the one a walk removes: its details are published at its own host.
   appList: { css: '[data-connected-apps] > ul' } # each app of the list holds a list of its own
   unverifiedLead:
     {

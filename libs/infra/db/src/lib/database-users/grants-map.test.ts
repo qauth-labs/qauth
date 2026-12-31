@@ -204,11 +204,12 @@ describe('the grants map (#498)', () => {
     ]);
   });
 
-  it("lets api read a plugin's verified switch, and never its config or secrets", () => {
+  it('lets api read whether a plugin is on and its verified switch, and never its config or secrets (#1656)', () => {
     expect(privilegesOf('api', 'realm_auth_method_plugins')).toEqual([]);
     expect(COLUMN_GRANTS['realm_auth_method_plugins']?.api).toEqual([
       'realm_id',
       'plugin_type',
+      'enabled',
       'marks_verified',
     ]);
   });

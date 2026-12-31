@@ -50,19 +50,10 @@ nodes:
         sentAgain,
         historyRefused,
         historyFailed,
-        pageFailed,
       ]
     script: optional
     frame: never
     source: apps/admin-console/src/routes/_signed-in/webhooks_.$subscriptionId.tsx:199
-  # In place of the webhook, its tabs and the history.
-  failedHeading:
-    type: text
-    component: Heading
-    role: heading
-    text: { key: Deliveries.pageHeading }
-    in: [pageFailed]
-    source: apps/admin-console/src/routes/_signed-in/webhooks_.$subscriptionId.tsx:128
   webhookHeading:
     type: text
     component: Heading
@@ -247,7 +238,7 @@ nodes:
     role: alert
     tone: danger
     text: { key: Deliveries.failed }
-    in: [historyFailed, pageFailed]
+    in: [historyFailed]
     source: apps/admin-console/src/components/administration.tsx:201
   historyHeading:
     type: text

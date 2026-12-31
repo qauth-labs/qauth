@@ -249,6 +249,7 @@ What the grants give, from the map in
 | `admin_grants`              | `web`, `api` and `admin` read it; no role writes it.                                                            |
 | `service_accounts`          | `web`, `api` and `admin` read it; no role writes it: the host's `service-accounts` command does.                |
 | `realm_upstream_providers`  | `admin` writes it and `web` reads it; `api` reads all but `config`, which holds each provider's client.         |
+| `realm_auth_method_plugins` | `admin` writes it and `web` reads it; `api` and `signer` read some columns, never the config or secrets.        |
 | `realm_session_revocations` | `admin` writes and reads the realm-wide sign-outs; `api` reads them before a device collects its tokens.        |
 | The outbox and its queue    | `delivery`, with only the columns of `realms`, `oauth_clients` and the stream subjects it reads.                |
 
@@ -291,7 +292,7 @@ operator who grants by hand; the map gives each role these and more:
 ## The reverse proxy
 
 QAuth runs behind a reverse proxy, which terminates TLS and enforces the host
-and path rules. [Reverse proxy](/operate/reverse-proxy/) states the ten rules
+and path rules. [Reverse proxy](/operate/reverse-proxy/) states the rules
 and ships a reference nginx configuration. In short:
 
 - Send each realm's primary host to the auth server, with the realm host as
@@ -305,6 +306,8 @@ and ships a reference nginx configuration. In short:
   `X-Forwarded-Proto`, and set `TRUST_PROXY` on the auth server to the proxy's
   address.
 - Answer `404` on the public side for `/metrics` and `/internal/*`.
+- Limit how many requests one client can have open, and how long it may take to
+  send one.
 - Make the auth server reachable only through the proxy.
 - List the ceremony app server's egress addresses in `CEREMONY_APP_PEERS`,
   with `CEREMONY_APP_PEER_RATE_LIMIT`, when that server reads the current step

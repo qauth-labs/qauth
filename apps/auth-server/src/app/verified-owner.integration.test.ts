@@ -46,7 +46,9 @@ import { softPasskey } from '../testing/soft-passkey';
  * A passkey an unverified password account adds later does not make it a
  * verified owner; an account whose primary credential was removed is none.
  * An anonymous registration has no owner and is not checked, nor is a client
- * that is no agent.
+ * that is no agent. An account that an AuthMethod plugin created is covered by
+ * `database-users.integration.test.ts`, on a process with every role and on
+ * one that serves `api` alone (#1656).
  *
  * Locally the suite skips when no Docker daemon is reachable; on CI it fails
  * (`requireDockerOrSkip`).
