@@ -33,6 +33,7 @@ import {
   requestAdminCaller,
 } from '../pipeline';
 import { EVENT_OPERATION_IDS } from './operations';
+import { openEventCursor, sealEventCursor } from './sealed-cursor';
 
 /**
  * THE EVENT ROUTES OF THE ADMIN API (ADR-018 §3, ADR-019 Decisions 7 and 8,
@@ -50,7 +51,8 @@ import { EVENT_OPERATION_IDS } from './operations';
  *   `reference/events`: an admin event's diff with every secret masked, as it
  *   was written.
  * - `nextCursor` is never `null`, the one exception to the list shape of
- *   #506: a stream has no last page. The filters never move it.
+ *   #506: a stream has no last page. The filters never move it. It is the
+ *   store's position, sealed for the realm (`sealed-cursor.ts`, #1868).
  */
 
 /** The path of a realm's events, as the admin listener routes it. */
@@ -427,7 +429,8 @@ export const eventRoutes: FastifyPluginAsync = async (fastify) => {
         summary: 'Read the events of a realm',
         description:
           'Answers the realm’s events after the cursor, oldest first, in the order they can no longer change: an event whose transaction is still open is answered on a later call, never before a cursor already handed out. Read on with nextCursor, which is never null, also when no newer event exists yet. Delivery is at least once: an event keeps its id, so a reader drops one it has seen. A cursor that does not parse, or that another realm’s read answered, is refused (400 invalid_cursor). One older than an event retention has deleted is refused (410 cursor_expired): read again from earliest and accept the gap. The filters narrow a page and never move the cursor. One call looks at no more than 5000 events, so a filtered page may be short, or empty, while more events follow. User events are kept for less time than admin events, so an unfiltered read from earliest starts after the newest deleted user event; read with category=admin for the older admin events. No operation changes or deletes an event: the admin events are the realm’s append-only log. It needs events.read.',
-        'x-qauth-errors': [400, 401, 403, 404, 410],
+        // 503: the signer, which opens and seals the cursor, does not answer.
+        'x-qauth-errors': [400, 401, 403, 404, 410, 503],
         params: realmParams,
         querystring: eventQuerySchema,
         response: { 200: eventPageSchema },
@@ -436,13 +439,19 @@ export const eventRoutes: FastifyPluginAsync = async (fastify) => {
     async (request, reply) => {
       const realmId = requestAdminCaller(request).targetRealm.id;
       const { limit, cursor } = request.query;
-      const page = await readEventStream(
+      const from = await openEventCursor(request.server, realmId, cursor);
+      const { items, nextPosition } = await readEventStream(
         request.server.repositories.events,
-        { realmId, cursor, limit, filters: filtersOf(request.query) },
+        { realmId, from, limit, filters: filtersOf(request.query) },
         adminTransaction(request)
       );
+      const nextCursor = await sealEventCursor(
+        request.server,
+        realmId,
+        nextPosition
+      );
       reply.header('cache-control', 'no-store');
-      return page;
+      return { items, nextCursor };
     }
   );
 };

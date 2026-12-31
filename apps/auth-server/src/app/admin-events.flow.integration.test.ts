@@ -37,6 +37,7 @@ import {
 import { failOnce } from '../testing/flow-faults';
 import { httpAnswer } from '../testing/http-answer';
 import { API_FAMILY_AUDIENCES } from './api-conventions/families';
+import { createUnavailableSigner } from './helpers/unavailable-signer';
 
 /**
  * The admin API's half of `admin.events` (graphs/flows/admin/events) on the real server, with Postgres and Redis:
@@ -59,6 +60,7 @@ const GRANTED = {
   token: 'valid',
   caller: 'viewer',
   query: 'valid',
+  cursor: 'plain',
   typeCursor: 'issued',
 };
 const SIGNED_IN = 'urn:qauth:event:user.signed_in:v1-rc.0';
@@ -70,6 +72,7 @@ describe(`${flowId}, on the real server`, () => {
   let app: FastifyInstance;
   let admin: FastifyInstance;
   let realm: { readonly id: string; readonly issuer: string | null };
+  let signer: FastifyInstance['signer'];
 
   beforeAll(async () => {
     if (!(await requireDockerOrSkip())) return;
@@ -84,6 +87,7 @@ describe(`${flowId}, on the real server`, () => {
     );
     app = booted.app;
     admin = defined(booted.admin);
+    signer = admin.signer;
   }, 240_000);
 
   afterAll(async () => {
@@ -102,6 +106,7 @@ describe(`${flowId}, on the real server`, () => {
   afterEach(() => {
     vi.useRealTimers();
     vi.restoreAllMocks();
+    if (booted !== undefined) admin.signer = signer;
   });
 
   /** Another realm of the deployment, which `realm`'s admins hold nothing on. */
@@ -194,28 +199,52 @@ describe(`${flowId}, on the real server`, () => {
     });
   };
 
-  it('answers the events after the cursor, oldest first, with where to read on from', () =>
+  /** The cursor after the realm's first user event, as a read answers it. */
+  async function firstCursor(given: Given): Promise<string> {
+    const response = await read(given, { category: 'user', limit: '1' });
+    expect(response.statusCode, response.body).toBe(200);
+    return response.json<{ nextCursor: string }>().nextCursor;
+  }
+
+  it('answers the oldest events first, with where to read on from', () =>
     walk(
       {
         given: { ...GRANTED, operation: 'list' },
-        events: ['CALL', 'DONE'],
+        events: ['CALL', 'DONE', 'DONE'],
         ends: 'events_listed',
       },
       async ({ given }) => {
         const first = await signIn();
-        const second = await signIn();
+        await signIn();
         const answer = httpAnswer(
           await read(given, { category: 'user', limit: '1' })
         );
-        const { items, nextCursor } = answer.body;
-        expect(items.map(({ id }: { id: string }) => id)).toEqual([first]);
-        const next = await read(given, {
-          category: 'user',
-          cursor: nextCursor,
-        });
-        expect(
-          next.json<{ items: { id: string }[] }>().items.map(({ id }) => id)
-        ).toEqual([second]);
+        expect(answer.body.items.map(({ id }: { id: string }) => id)).toEqual([
+          first,
+        ]);
+        return answer;
+      }
+    ));
+
+  it('answers the events after a sealed cursor', () =>
+    walk(
+      {
+        given: { ...GRANTED, operation: 'list', cursor: 'sealed' },
+        events: ['CALL', 'DONE', 'DONE', 'DONE'],
+        ends: 'events_listed',
+      },
+      async ({ given }) => {
+        await signIn();
+        const second = await signIn();
+        const answer = httpAnswer(
+          await read(given, {
+            category: 'user',
+            cursor: await firstCursor(given),
+          })
+        );
+        expect(answer.body.items.map(({ id }: { id: string }) => id)).toEqual([
+          second,
+        ]);
         return answer;
       }
     ));
@@ -335,7 +364,24 @@ describe(`${flowId}, on the real server`, () => {
       }
     ));
 
-  it('refuses a cursor another realm’s read answered', () =>
+  it('refuses a sealed cursor that was changed', () =>
+    walk(
+      {
+        given: { ...GRANTED, operation: 'list', cursor: 'sealed' },
+        events: ['CALL', 'FAIL.refusedCursor'],
+        ends: 'invalid_cursor.not_this_realm',
+      },
+      async ({ given }) => {
+        await signIn();
+        const cursor = await firstCursor(given);
+        const other = cursor.at(-1) === 'A' ? 'B' : 'A';
+        return httpAnswer(
+          await read(given, { cursor: `${cursor.slice(0, -1)}${other}` })
+        );
+      }
+    ));
+
+  it('refuses another realm’s position, in the plain form of an earlier release', () =>
     walk(
       {
         given: { ...GRANTED, operation: 'list' },
@@ -358,16 +404,14 @@ describe(`${flowId}, on the real server`, () => {
   it('refuses a cursor older than an event the retention deleted', () =>
     walk(
       {
-        given: { ...GRANTED, operation: 'list' },
-        events: ['CALL', 'FAIL.expired'],
+        given: { ...GRANTED, operation: 'list', cursor: 'sealed' },
+        events: ['CALL', 'DONE', 'FAIL.expired'],
         ends: 'cursor_expired.retention_deleted',
       },
       async ({ given }) => {
         await signIn();
         const lost = await signIn();
-        const { nextCursor } = (
-          await read(given, { category: 'user', limit: '1' })
-        ).json<{ nextCursor: string }>();
+        const nextCursor = await firstCursor(given);
         // The mark the retention job leaves on the newest event it deletes.
         await app.dbPool.query(
           `INSERT INTO event_retention_marks (realm_id, category, xid, seq)
@@ -379,6 +423,54 @@ describe(`${flowId}, on the real server`, () => {
         );
       }
     ));
+
+  // The signer alone opens a cursor and seals the next one.
+  it.each([
+    ['open the cursor it is given', 'sealed', ['CALL', 'FAIL.unavailable']],
+    [
+      'seal the cursor to answer',
+      'plain',
+      ['CALL', 'DONE', 'FAIL.unavailable'],
+    ],
+  ] as const)(
+    'asks the reader to come back when no signer can %s',
+    (_what, cursor, events) =>
+      walk(
+        {
+          given: { ...GRANTED, operation: 'list', cursor },
+          events,
+          ends: 'service_unavailable.no_signer',
+        },
+        async ({ given }) => {
+          await signIn();
+          const query: Record<string, string> =
+            cursor === 'sealed' ? { cursor: await firstCursor(given) } : {};
+          admin.signer = createUnavailableSigner(undefined);
+          return httpAnswer(await read(given, query));
+        }
+      )
+  );
+
+  it.each([
+    ['open the cursor', 'sealed', ['CALL', 'FAIL.server']],
+    ['seal the next one', 'plain', ['CALL', 'DONE', 'FAIL.server']],
+  ] as const)('fails when the signer fails to %s', (_what, cursor, events) =>
+    walk(
+      {
+        given: { ...GRANTED, operation: 'list', cursor },
+        events,
+        ends: 'server_error.stream',
+      },
+      async ({ given }) => {
+        await signIn();
+        const query: Record<string, string> =
+          cursor === 'sealed' ? { cursor: await firstCursor(given) } : {};
+        const fails = () => Promise.reject(new Error('the signer failed'));
+        admin.signer = { ...signer, encrypt: fails, decrypt: fails };
+        return httpAnswer(await read(given, query));
+      }
+    )
+  );
 
   it.each([
     ['the stream', 'list', 'readStream', 'server_error.stream'],

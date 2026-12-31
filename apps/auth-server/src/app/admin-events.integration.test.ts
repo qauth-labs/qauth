@@ -41,8 +41,10 @@ import { API_FAMILY_AUDIENCES } from './api-conventions/families';
  * published JSON Schema validates, an admin event with its secret masked; a
  * transaction still open holds back what commits after it; a cursor that
  * does not parse or belongs to another realm is 400 `invalid_cursor`, one
- * older than what retention deleted 410 `cursor_expired`; a token for realm A
- * cannot read realm B; and each call leaves one audit row.
+ * older than what retention deleted 410 `cursor_expired`; a cursor shows none
+ * of the server's counters, and one in the plain form of an earlier release is
+ * still read (#1868); a token for realm A cannot read realm B; and each call
+ * leaves one audit row.
  *
  * The suite boots the real app with the admin listener and the server's own
  * operation registry, as `admin-realm-export.integration.test.ts` does; each
@@ -456,8 +458,92 @@ describe('the cursor-based event API (#539, real containers)', () => {
     }
   });
 
-  // Acceptance criteria of #539: an invalid cursor gives 400, an expired one
-  // 410, and a token of realm A cannot read realm B.
+  /** The number of each event's transaction and its own, which grow with the whole server. */
+  async function countersOf(realmId: string) {
+    const { rows } = await app().dbPool.query<{ xid: string; seq: string }>(
+      'SELECT xid::text, seq::text FROM events WHERE realm_id = $1 ORDER BY xid, seq',
+      [realmId]
+    );
+    return rows;
+  }
+
+  /** The event store's own text of a position, which releases before #1868 answered as the cursor. */
+  const plainCursor = (realmId: string, at: { xid: string; seq: string }) =>
+    Buffer.from(`p1:${realmId}:${at.xid}:${at.seq}`, 'utf8').toString(
+      'base64url'
+    );
+
+  /** A cursor's text, and each part of it as the bytes it spells: all a reader can decode. */
+  const decoded = (cursor: string) =>
+    [
+      cursor,
+      Buffer.from(cursor, 'base64url').toString('latin1'),
+      ...cursor
+        .split('.')
+        .map((part) => Buffer.from(part, 'base64url').toString('latin1')),
+    ].join('\n');
+
+  // Acceptance criteria of #1868: a cursor shows no counter of the server, and
+  // paging with it answers each event once, in the stream's order.
+  it('answers cursors that show no counter of the server, and pages with them in order, each event once', async () => {
+    const realm = await tenant('omicron');
+    const token = await viewerOf(realm.id);
+    // Counters of a server long in use: no such number turns up in a ciphertext by chance.
+    await app().dbPool.query(
+      `SELECT setval(pg_get_serial_sequence('events', 'seq'), 7300000000001)`
+    );
+    await writeUserEvents(realm.id, 5, 2);
+    const counters = await countersOf(realm.id);
+    expect(counters).toHaveLength(5);
+
+    const ids: string[] = [];
+    const cursors: string[] = [];
+    for (let cursor = 'earliest'; ids.length < 5;) {
+      const next = await page(realm.id, token, { cursor, limit: 1 });
+      expect(next.items).toHaveLength(1);
+      ids.push(...next.items.map((item) => item.id));
+      cursor = next.nextCursor;
+      cursors.push(cursor);
+    }
+    expect(ids).toEqual(await idsInStreamOrder(realm.id));
+
+    // An empty page's cursor, and `latest`'s, hold the server's newest transaction number.
+    for (const cursor of ['latest', cursors.at(-1) as string])
+      cursors.push((await page(realm.id, token, { cursor })).nextCursor);
+    for (const cursor of cursors) {
+      const shown = decoded(cursor);
+      for (const { xid, seq } of counters) {
+        expect(shown).not.toContain(seq);
+        // A young database's transaction number is short: looked for as the store writes it.
+        expect(shown).not.toContain(`:${xid}:`);
+      }
+      expect(shown).not.toContain(realm.id);
+      // One length for every position, so it does not say how large the numbers are.
+      expect(cursor).toHaveLength((cursors[0] as string).length);
+    }
+    expect(new Set(cursors).size).toBe(cursors.length);
+  });
+
+  // Acceptance criterion of #1868: a cursor a reader stored before the upgrade is read.
+  it('reads on from a cursor in the plain form of an earlier release, and answers a sealed one', async () => {
+    const realm = await tenant('pi');
+    const token = await viewerOf(realm.id);
+    await writeUserEvents(realm.id, 3, 1);
+    const [first] = await countersOf(realm.id);
+    const stored = plainCursor(realm.id, first as { xid: string; seq: string });
+
+    const next = await page(realm.id, token, { cursor: stored, limit: 1 });
+    const inOrder = await idsInStreamOrder(realm.id);
+    expect(next.items.map((item) => item.id)).toEqual(inOrder.slice(1, 2));
+    expect(next.nextCursor).toMatch(/^v1(\.[A-Za-z0-9_-]+){3}$/);
+    expect((await drain(realm.id, token, next.nextCursor, 10)).ids).toEqual(
+      inOrder.slice(2)
+    );
+  });
+
+  // Acceptance criteria of #539 and #1868: an invalid cursor gives 400, a
+  // changed one too, an expired one 410, and a token of realm A cannot read
+  // realm B.
   it('refuses a cursor that does not parse or belongs to another realm (400), and an expired one (410)', async () => {
     const realm = await tenant('zeta');
     const other = await tenant('eta');
@@ -474,11 +560,25 @@ describe('the cursor-based event API (#539, real containers)', () => {
     const othersCursor = (
       await page(other.id, otherToken, { cursor: 'latest' })
     ).nextCursor;
-    const crossed = await readEvents(realm.id, token, { cursor: othersCursor });
-    expect(crossed.statusCode, crossed.body).toBe(400);
-    expect(crossed.json()).toMatchObject({ code: 'invalid_cursor' });
+    const [theirs] = await countersOf(other.id);
+    const mine = (await page(realm.id, token, { limit: 1 })).nextCursor;
+    // The cursor itself reads on: what is refused is the change.
+    await page(realm.id, token, { cursor: mine });
+    const flipped = mine.at(-1) === 'A' ? 'B' : 'A';
+    for (const cursor of [
+      othersCursor,
+      plainCursor(other.id, theirs as { xid: string; seq: string }),
+      `${mine.slice(0, -1)}${flipped}`,
+      `${mine}A`,
+      mine.slice(0, -1),
+    ]) {
+      const crossed = await readEvents(realm.id, token, { cursor });
+      expect(crossed.statusCode, crossed.body).toBe(400);
+      expect(crossed.json()).toMatchObject({ code: 'invalid_cursor' });
+    }
 
-    // Retention deletes the realm's second event: a cursor before it is expired.
+    // Retention deletes the realm's second event: a cursor before it is
+    // expired, sealed or in the plain form of an earlier release.
     const opening = await page(realm.id, token, { limit: 1 });
     const [, lost] = await idsInStreamOrder(realm.id);
     await app().dbPool.query(
@@ -486,14 +586,18 @@ describe('the cursor-based event API (#539, real containers)', () => {
          SELECT realm_id, category, xid, seq FROM events WHERE id = $1`,
       [lost]
     );
-    const expired = await readEvents(realm.id, token, {
-      cursor: opening.nextCursor,
-    });
-    expect(expired.statusCode, expired.body).toBe(410);
-    expect(expired.json()).toMatchObject({
-      code: 'cursor_expired',
-      status: 410,
-    });
+    const [oldest] = await countersOf(realm.id);
+    for (const cursor of [
+      opening.nextCursor,
+      plainCursor(realm.id, oldest as { xid: string; seq: string }),
+    ]) {
+      const expired = await readEvents(realm.id, token, { cursor });
+      expect(expired.statusCode, expired.body).toBe(410);
+      expect(expired.json()).toMatchObject({
+        code: 'cursor_expired',
+        status: 410,
+      });
+    }
     // A read of admin events lost nothing, and earliest starts after the mark.
     expect(
       (

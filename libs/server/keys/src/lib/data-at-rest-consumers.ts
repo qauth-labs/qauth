@@ -69,7 +69,7 @@ export const DATA_AT_REST_CONSUMERS: readonly DataAtRestConsumer[] =
       {
         contextPrefix: ADMIN_SEALED_VALUE_CONTEXT_PREFIX,
         description:
-          'A secret member of an admin operation, sealed before the request is filed; a filed request has no fixed end.',
+          'A secret member of an admin operation, sealed before the request is filed, and the cursor of the events read; neither a filed request nor a cursor a reader stored has a fixed end.',
         longestLifetimeMs: null,
       },
       {

@@ -335,10 +335,10 @@ export function eventQueryOf(
  * asks for no more than the page still lacks, so the next page starts right
  * after its last event.
  *
- * The cursor of a read that reached the newest events still moves on every
- * call (every admin call writes an audit row, which moves the database's
- * horizon): an unchanged cursor alone never ends a page, so a page with no
- * event reads all {@link EVENT_READS_MAX} calls.
+ * The cursor of a read that reached the newest events is still another on
+ * every call (the admin API seals it afresh for each answer, #1868): an
+ * unchanged cursor alone never ends a page, so a page with no event reads
+ * all {@link EVENT_READS_MAX} calls.
  */
 export async function readEventPage(
   list: (query: EventListQuery) => Promise<{

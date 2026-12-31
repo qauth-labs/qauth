@@ -147,8 +147,10 @@ export const TOTP_SECRET_CONTEXT_PREFIX = 'totp-secret:';
  * `data_at_rest` key before the request is filed, so the approval that binds
  * the request never holds it in the clear. The `admin` role seals such a value
  * (`secrets.seal`) and opens it in the handler of the operation it was sealed
- * for, and encrypts and decrypts nothing else. The auth server builds its
- * contexts from this constant (`sealedValueContext`).
+ * for, and encrypts and decrypts nothing else but the cursor of the events
+ * read (`admin-sealed-value:events.list:cursor`, #1868), which that role alone
+ * answers and reads back. The auth server builds its contexts from this
+ * constant (`sealedValueContext`, `EVENT_CURSOR_CONTEXT`).
  */
 export const ADMIN_SEALED_VALUE_CONTEXT_PREFIX = 'admin-sealed-value:';
 const NOTHING_ELSE = {
@@ -229,7 +231,8 @@ const NOTHING_ELSE = {
  *   keys, and encrypts and decrypts only a value sealed
  *   for an admin operation's secret member
  *   ({@link ADMIN_SEALED_VALUE_CONTEXT_PREFIX}, #984): it seals one for a
- *   caller, and opens it in the handler of the operation it was sealed for. The
+ *   caller, and opens it in the handler of the operation it was sealed for;
+ *   and the cursor of the events read, under the same prefix (#1868). The
  *   key operations of the admin API (rotation and retirement, #544 and #551)
  *   add their own grants.
  * - Every role may read the realm's public keys, which hold no secret.
