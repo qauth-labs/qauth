@@ -31,6 +31,7 @@ import {
   adminEventActor,
   adminTransaction,
   recordAdminChange,
+  recordUnchanged,
   requestAdminCaller,
 } from '../pipeline';
 import { cutSignIns, endEverySession } from '../users/account-endings';
@@ -328,7 +329,7 @@ function createRoute(fastify: FastifyInstance, create: AdminOperation): void {
         tx
       );
       // Never the link: it is the answer's alone.
-      recordAdminChange(request, {
+      recordAdminChange(request, created.accountId, {
         change: {
           before: null,
           after: {
@@ -420,7 +421,7 @@ function deleteRoute(fastify: FastifyInstance, remove: AdminOperation): void {
         }
       );
       if (outcome.kind === 'deleted') {
-        recordAdminChange(request, {
+        recordAdminChange(request, outcome.userId, {
           change: {
             before: deletedAdminAudit(
               outcome.userId,
@@ -439,6 +440,8 @@ function deleteRoute(fastify: FastifyInstance, remove: AdminOperation): void {
           () => ({ template: 'account_deleted', by: 'admin' }),
           'the notice of a deleted admin account was not sent'
         );
+      } else {
+        recordUnchanged(request);
       }
       reply.code(204);
       return undefined;
@@ -650,24 +653,30 @@ function credentialsRoute(
         id,
         type,
       }));
-      recordAdminChange(request, {
-        change: {
-          before: {
-            accountId: state.accountId,
-            credentials,
-            recoveryCodes: state.recoveryCodes,
+      recordAdminChange(
+        request,
+        state.accountId,
+        {
+          change: {
+            before: {
+              accountId: state.accountId,
+              credentials,
+              recoveryCodes: state.recoveryCodes,
+            },
+            after: {
+              accountId: state.accountId,
+              credentials: credentials.filter(({ id }) => !removed.has(id)),
+              recoveryCodes: false,
+              ...(enrolment === undefined
+                ? {}
+                : { enrolment: { expiresAt: enrolment.expiresAt } }),
+            },
           },
-          after: {
-            accountId: state.accountId,
-            credentials: credentials.filter(({ id }) => !removed.has(id)),
-            recoveryCodes: false,
-            ...(enrolment === undefined
-              ? {}
-              : { enrolment: { expiresAt: enrolment.expiresAt } }),
-          },
-        },
-        annotations: {},
-      } as AdminChange);
+          annotations: {},
+        } as AdminChange,
+        // A session that ended has its own admin event, the credential none.
+        { ownEventsArePartial: true }
+      );
       reply.header('cache-control', 'no-store');
       return { admin, ...(enrolment === undefined ? {} : { enrolment }) };
     }
@@ -734,7 +743,7 @@ function grantRoute(fastify: FastifyInstance, grant: AdminOperation): void {
         state.account.id,
         tx
       );
-      recordAdminChange(request, {
+      recordAdminChange(request, state.account.id, {
         change: {
           before: null,
           after: {
@@ -818,13 +827,15 @@ function revokeRoute(fastify: FastifyInstance, revoke: AdminOperation): void {
           targetRealmId: state.grant.targetRealmId,
           createdAt: rfc3339(state.grant.createdAt),
         };
-        recordAdminChange(request, {
+        recordAdminChange(request, state.accountId, {
           change: {
             before,
             after: { ...before, revokedAt: rfc3339(revoked.revokedAt) },
           },
           annotations: {},
         } as AdminChange);
+      } else {
+        recordUnchanged(request);
       }
       reply.code(204);
       return undefined;

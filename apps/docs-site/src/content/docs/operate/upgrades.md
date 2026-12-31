@@ -146,6 +146,9 @@ more:
 - to 0.4.1, an SSF receiver that creates or replaces its stream without `delivery`, and,
   where you apply the roles' grants by hand, new grants of the `api` and `delivery` roles
   ([A stream without delivery is a poll stream](#a-stream-without-delivery-is-a-poll-stream));
+- to 0.4.2, a look at your webhook receivers and scripts that read admin events:
+  they get more of them
+  ([Every change through the admin API writes an admin event](#every-change-through-the-admin-api-writes-an-admin-event));
 - to 0.4.2, a look at your realm files, where a job runs
   `qauth realm diff --exit-code`
   ([The realm drift check counts what only the realm has](#the-realm-drift-check-counts-what-only-the-realm-has));
@@ -5155,6 +5158,32 @@ From 0.4.2, the errors of the auth server and the redirects of
 does not decode signs the person out instead of answering `500`
 ([#1847](https://github.com/qauth-labs/qauth/issues/1847)). You have nothing to
 do.
+
+### Every change through the admin API writes an admin event
+
+Until now most operations of the admin API wrote their change to the audit log and no
+[admin event](/reference/events/#admin-events): a webhook, an event stream or a script that reads
+`events.list` saw changes of token mappers, identity providers and the realm lifecycle, and few
+others. Each change now writes one
+([#1841](https://github.com/qauth-labs/qauth/issues/1841)). There is no migration, and no setting
+turns it off.
+
+- **Expect more events of the category `admin`.** A webhook subscription with that category, or
+  with the type `admin.change_applied`, gets one for each change of a scope, role, group, client,
+  resource server, webhook, plugin, admin role, admin, service account, account, logo or realm
+  policy, and one for each realm-file import. **Before the upgrade,** check that your receiver
+  takes them: tell them apart by `data.operation` and `data.target.type`, and pass over those you
+  do not know.
+- **The events you get today stay.** An operation that already wrote an admin event for its change,
+  such as `user.disabled`, writes no second one. When its event told only a part of the change,
+  `admin.change_applied` now stands beside it: a removed passkey, say, whose removal also ended a
+  session. A patch of a token mapper or of an identity provider's mapper that changes nothing no
+  longer writes an event with an empty diff, nor does an order of the providers that is the same.
+- **`data.omittedChanges` is new.** A change of more than 1,024 fields writes the first 1,024 and
+  this count of the rest. A reader that needs the whole change reads the admin audit log.
+- **Personal data.** An event shows an account's name and address masked, as the audit log does.
+  It is kept as long as the realm's other admin events (`retention.adminEventDays`, 365 days unless
+  set), so the event store grows with your admin activity.
 
 ### A linked wallet follows its account's address
 

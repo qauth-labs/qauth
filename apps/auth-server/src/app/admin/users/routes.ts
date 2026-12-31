@@ -22,6 +22,7 @@ import {
   adminEventActor,
   adminTransaction,
   recordAdminChange,
+  recordUnchanged,
   requestAdminCaller,
 } from '../pipeline';
 import { lockedAccount } from './account-changes';
@@ -306,7 +307,7 @@ function verificationRoute(
         { tx, realmId, userId, actor: adminEventActor(caller) }
       );
       const verification = accountVerificationOf(user);
-      recordAdminChange(request, {
+      recordAdminChange(request, userId, {
         change: {
           before: {
             userId,
@@ -368,7 +369,7 @@ function deletionRoute(fastify: FastifyInstance, remove: AdminOperation): void {
       // An id the realm does not hold changed nothing: its audit row records
       // the call, with no change.
       if (outcome.kind === 'deleted') {
-        recordAdminChange(request, {
+        recordAdminChange(request, outcome.userId, {
           change: {
             before: deletedAccountAudit(
               outcome.userId,
@@ -387,6 +388,8 @@ function deletionRoute(fastify: FastifyInstance, remove: AdminOperation): void {
           () => ({ template: 'account_deleted', by: 'admin' }),
           'the notice of a deleted account was not sent'
         );
+      } else {
+        recordUnchanged(request);
       }
       reply.code(204);
       return undefined;

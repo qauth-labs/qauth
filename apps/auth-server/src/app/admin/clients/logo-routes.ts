@@ -359,7 +359,7 @@ export async function clientLogoRoutes(
           operation: CLIENT_LOGO_OPERATION_IDS.put,
         });
       }
-      recordAdminChange(request, {
+      recordAdminChange(request, client.client_id, {
         change: {
           before:
             before === undefined ? null : auditedClientLogo(client, before),
@@ -406,7 +406,7 @@ export async function clientLogoRoutes(
         tx
       );
       if (deleted === undefined) throw new NotFoundError(LOGO_ENTITY, clientId);
-      recordAdminChange(request, {
+      recordAdminChange(request, client.client_id, {
         change: { before: auditedClientLogo(client, deleted), after: null },
         annotations: {},
       } as AdminChange);

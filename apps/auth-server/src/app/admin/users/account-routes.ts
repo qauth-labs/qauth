@@ -55,6 +55,7 @@ import {
   adminUserSchema,
   adminUsersOf,
   auditedAccount,
+  maskedChangesBetween,
   profileChangedBetween,
   readAccount,
 } from './accounts';
@@ -346,16 +347,21 @@ function answerChange(
   reply: FastifyReply,
   change: AccountChange
 ) {
-  recordAdminChange(request, {
-    change: {
-      before: auditedAccount(change.before.state),
-      after: auditedAccount(
-        change.after.state,
-        profileChangedBetween(change.before.state, change.after.state)
-      ),
-    },
-    annotations: {},
-  } as AdminChange);
+  recordAdminChange(
+    request,
+    change.before.state.userId,
+    {
+      change: {
+        before: auditedAccount(change.before.state),
+        after: auditedAccount(
+          change.after.state,
+          profileChangedBetween(change.before.state, change.after.state)
+        ),
+      },
+      annotations: {},
+    } as AdminChange,
+    { hidden: maskedChangesBetween(change.before.state, change.after.state) }
+  );
   reply.header('cache-control', 'no-store');
   // A disablement's time is stamped again when its transaction commits
   // (0044's deferred trigger), so the state read in the handler is not the
@@ -496,7 +502,7 @@ export function accountRoutes(fastify: FastifyInstance): void {
         tx,
       });
       const { user, state } = account;
-      recordAdminChange(request, {
+      recordAdminChange(request, user.id, {
         change: { before: null, after: auditedAccount(state) },
         annotations: {},
       } as AdminChange);

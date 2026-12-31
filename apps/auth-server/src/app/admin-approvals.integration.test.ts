@@ -69,6 +69,7 @@ async function fixtureAdminApi(
   const rotate = operations.defineOperation({
     id: 'fixtureKeys.rotate',
     class: 'security',
+    changes: 'fixture_account',
     effects: ['key-custody'],
     permissions: ['realms.policies.security'],
     description: 'Rotate a key of the realm (fixture).',
@@ -142,7 +143,7 @@ async function fixtureAdminApi(
           );
           if (steer.failAfterChange)
             throw new Error('the fixture failed after its change');
-          recordAdminChange(request, {
+          recordAdminChange(request, account.id, {
             change: { before: null, after: { id: account.id } },
             annotations: {},
           });

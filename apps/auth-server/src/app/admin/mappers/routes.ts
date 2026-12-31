@@ -28,7 +28,6 @@ import {
 import { UnprocessableContentError } from '../../helpers/api-request-errors';
 import { applyMappersFor } from '../../helpers/token-claims';
 import { requestClassification } from '../../plugins/admin-operations';
-import { emitAdminChangeEvent } from '../change-event';
 import { pathIdSchema } from '../path-id';
 import {
   ADMIN_SECURITY_SCHEME,
@@ -97,9 +96,6 @@ const MAPPER_LIST = 'admin.mappers';
 
 /** The unique index a second mapper of one name on a client or a scope meets. */
 const MAPPER_NAME_CONSTRAINT = 'token_mappers_attachment_name';
-
-/** What an admin event names a mapper as. */
-const MAPPER_TARGET_TYPE = 'token_mapper';
 
 const realmParams = z.object({ realmId: pathIdSchema });
 const mapperParams = z.object({
@@ -389,21 +385,14 @@ function refusedWrite(
   }
 }
 
-/** Record a change: its `admin.change_applied` event, then the call's audit row diff. */
-async function recordMapperChange(
+/** Record the change of a mapper, for its event and the call's audit row. */
+function recordMapperChange(
   request: FastifyRequest,
-  operationId: string,
   mapperId: string,
   before: AdminTokenMapper | null,
   after: AdminTokenMapper | null
-): Promise<void> {
-  await emitAdminChangeEvent(request, {
-    operation: operationId,
-    target: { type: MAPPER_TARGET_TYPE, id: mapperId },
-    before,
-    after,
-  });
-  recordAdminChange(request, {
+): void {
+  recordAdminChange(request, mapperId, {
     change: { before, after },
     annotations: {},
   } as AdminChange);
@@ -564,13 +553,7 @@ export const mapperRoutes: FastifyPluginAsync = async (fastify) => {
       );
       if (!result.ok) throw refusedWrite(result, operations.create.id);
       const created = adminTokenMapperOf(result.mapper, attachment.natural);
-      await recordMapperChange(
-        request,
-        operations.create.id,
-        created.id,
-        null,
-        created
-      );
+      recordMapperChange(request, created.id, null, created);
       reply
         .code(201)
         .header('etag', etagOf(created))
@@ -690,13 +673,7 @@ export const mapperRoutes: FastifyPluginAsync = async (fastify) => {
           scope: state.scope,
         } as MapperAttachment);
       }
-      await recordMapperChange(
-        request,
-        operations.update.id,
-        state.id,
-        state,
-        after
-      );
+      recordMapperChange(request, state.id, state, after);
       reply.header('etag', etagOf(after)).header('cache-control', 'no-store');
       return after;
     }
@@ -739,13 +716,7 @@ export const mapperRoutes: FastifyPluginAsync = async (fastify) => {
       );
       if (!removed)
         throw new PreconditionFailedError({ operation: operations.delete.id });
-      await recordMapperChange(
-        request,
-        operations.delete.id,
-        state.id,
-        state,
-        null
-      );
+      recordMapperChange(request, state.id, state, null);
       reply.code(204);
       return undefined;
     }

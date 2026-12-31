@@ -250,6 +250,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   delete it, first point `DEFAULT_REALM_NAME` and `JWT_ISSUER` at another realm
   and restart the server
   ([upgrade guide](https://docs.qauth.dev/operate/upgrades/#the-default-realm-is-not-deleted)).
+- **Every change through the admin API writes an admin event** ([#1841], ADR-020
+  §3), in the transaction of the change. Most operations wrote only their audit
+  row, so a webhook or an event reader missed changes of scopes, roles, groups,
+  clients, resource servers, webhooks, plugins, admin roles, service accounts,
+  logos, realm policies and more. Readers of admin events and webhooks get more
+  events; those of today stay as they are, but for one of a mapper's patch, or
+  of an order of the identity providers, that changes nothing. A change of more
+  than 1,024 fields no longer fails for its event: `data.omittedChanges` says
+  how many the diff leaves out.
+  [Upgrade guide](https://docs.qauth.dev/operate/upgrades/#every-change-through-the-admin-api-writes-an-admin-event).
 - **An SSF event names the admin who acted on a person's account** ([#1842],
   ADR-019 Decision 8). When an admin revokes a consent, removes a passkey or an
   authenticator app, or signs a person out with an act-chain token, the event a
@@ -11511,6 +11521,7 @@ It adds migrations 0068 and 0069.
 [#928]: https://github.com/qauth-labs/qauth/issues/928
 [#930]: https://github.com/qauth-labs/qauth/issues/930
 [#935]: https://github.com/qauth-labs/qauth/issues/935
+[#1841]: https://github.com/qauth-labs/qauth/issues/1841
 
 ## [0.1.3] - 2026-10-21
 

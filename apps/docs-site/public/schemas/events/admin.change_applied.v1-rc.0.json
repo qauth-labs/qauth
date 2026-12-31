@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://docs.qauth.dev/schemas/events/admin.change_applied.v1-rc.0.json",
   "title": "urn:qauth:event:admin.change_applied:v1-rc.0",
-  "description": "The admin.change_applied event, v1-rc.0. An administrator, a service account or an operator changed something in the realm through an admin operation. Emitted for every such change, in its transaction; no setting turns it off. The admin events of a realm form one hash chain.",
+  "description": "The admin.change_applied event, v1-rc.0. An administrator, a service account or an operator changed something in the realm through an admin operation. Emitted in the transaction of the change, unless the operation writes an admin event of its own for it, such as `user.disabled`; no setting turns it off. The admin events of a realm form one hash chain.",
   "type": "object",
   "properties": {
     "id": {
@@ -161,7 +161,7 @@
               "minLength": 1,
               "maxLength": 64,
               "pattern": "^[a-z][a-z0-9_]*$",
-              "description": "What kind of thing the operation changed, as a `snake_case` code such as `realm`, `client` or `webhook_subscription`. The set grows with the admin API."
+              "description": "What kind of thing the operation changed, as a `snake_case` code such as `realm`, `client` or `webhook_subscription`. An operation on a part of a thing, such as a client’s secret, names the thing. The set grows with the admin API."
             },
             "id": {
               "type": "string",
@@ -203,6 +203,12 @@
             "description": "One changed field."
           },
           "description": "What the operation changed in the target, field by field. Only changed fields are listed. A nested object is diffed member by member; any other value, an array included, is shown whole. Every secret value is `***`."
+        },
+        "omittedChanges": {
+          "description": "How many more fields the operation changed than `diff` lists: those past the 1024 it holds at most, and any whose name it cannot show. Absent when `diff` lists every one.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
         },
         "approvals": {
           "maxItems": 16,
