@@ -22,6 +22,12 @@ import {
 export const CLIENT_ASSERTION_TYPE =
   'urn:ietf:params:oauth:client-assertion-type:jwt-bearer';
 
+/**
+ * RFC 10070 §4's explicit type of a client assertion: what an agent type's
+ * must carry while the Authority Tree is on (#1673).
+ */
+export const CLIENT_AUTHENTICATION_TYP = 'client-authentication+jwt';
+
 /** A client's signing key: the private key, and the public JWK its `jwks` lists. */
 export interface ClientAssertionKey {
   readonly privateKey: CryptoKey;
@@ -53,6 +59,10 @@ export interface ClientAssertionClaims {
   readonly jti?: string;
   /** The lifetime, `exp - iat`, in seconds: 60 by default. */
   readonly lifetimeSeconds?: number;
+  /** The header's `typ`: none by default. */
+  readonly typ?: string;
+  /** Leave `iat` out; `exp` is still {@link lifetimeSeconds} from now. */
+  readonly withoutIssuedAt?: boolean;
   /** More claims, such as the `qauth_end_user_ip` of a first-party backend (#646). */
   readonly extra?: Readonly<Record<string, unknown>>;
 }
@@ -60,8 +70,8 @@ export interface ClientAssertionClaims {
 /**
  * A client assertion of `clientId`, signed with `key`, for the realm whose
  * issuer is `issuer` (the only audience the server accepts), with a fresh
- * `jti` and a minute of life. `claims` sets another `aud`, `jti` or
- * lifetime, or adds claims.
+ * `jti` and a minute of life. `claims` sets another `aud`, `jti`, `typ` or
+ * lifetime, leaves the `iat` out, or adds claims.
  */
 export async function signClientAssertion(
   key: ClientAssertionKey,
@@ -70,15 +80,19 @@ export async function signClientAssertion(
   claims: ClientAssertionClaims = {}
 ): Promise<string> {
   const now = Math.floor(Date.now() / 1000);
-  return new SignJWT({ ...claims.extra })
-    .setProtectedHeader({ alg: 'ES256', kid: key.jwk.kid ?? 'client-key-1' })
+  const jwt = new SignJWT({ ...claims.extra })
+    .setProtectedHeader({
+      alg: 'ES256',
+      kid: key.jwk.kid ?? 'client-key-1',
+      ...(claims.typ === undefined ? {} : { typ: claims.typ }),
+    })
     .setIssuer(clientId)
     .setSubject(clientId)
     .setAudience(claims.audience ?? issuer)
     .setJti(claims.jti ?? randomUUID())
-    .setIssuedAt(now)
-    .setExpirationTime(now + (claims.lifetimeSeconds ?? 60))
-    .sign(key.privateKey);
+    .setExpirationTime(now + (claims.lifetimeSeconds ?? 60));
+  if (claims.withoutIssuedAt !== true) jwt.setIssuedAt(now);
+  return jwt.sign(key.privateKey);
 }
 
 /**
