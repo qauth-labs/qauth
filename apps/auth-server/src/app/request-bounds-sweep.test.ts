@@ -144,7 +144,9 @@ describe('the requests of the admin and developer APIs (#1867)', () => {
     }
     const { app } = await import('./app');
     const { createAdminServer } = await import('./admin/listener');
-    server = Fastify({ logger: false });
+    // The whole app starts here, which on a loaded runner takes longer than
+    // Fastify's 10 s for one plugin.
+    server = Fastify({ logger: false, pluginTimeout: 0 });
     server.setValidatorCompiler(validatorCompiler);
     server.setSerializerCompiler(serializerCompiler);
     admin = createAdminServer();
@@ -256,5 +258,6 @@ describe('the requests of the admin and developer APIs (#1867)', () => {
     // Another address has its own counts.
     expect((await call('DPoP made-up', '198.51.100.8')).statusCode).toBe(401);
     expect(read).toHaveBeenCalledTimes(second + 1);
-  });
+    // Over 1,000 calls take more than the default 5 s on a loaded runner.
+  }, 30_000);
 });

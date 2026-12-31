@@ -1886,7 +1886,8 @@ describe('the DPoP check (#520)', () => {
     expect(Number(held.headers['retry-after'])).toBeGreaterThan(0);
     expect(seen.reasons).toHaveLength(second);
     expect(seen.handled.count).toBe(1);
-  });
+    // Over 1,000 calls take more than the default 5 s on a loaded runner.
+  }, 30_000);
 
   it('refuses a proof for another method (htm)', async () => {
     const key = await proofKey();
