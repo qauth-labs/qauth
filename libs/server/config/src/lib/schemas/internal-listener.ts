@@ -243,6 +243,75 @@ function parseInternalPeerRoles(
   return valid ? roles : z.NEVER;
 }
 
+/**
+ * The certificates no internal peer may present
+ * (`INTERNAL_TLS_DENIED_CERTIFICATES`), by SHA-256 fingerprint in the form
+ * {@link parseCertificateFingerprint} gives. Empty when the variable is unset.
+ */
+export type DeniedCertificates = ReadonlySet<string>;
+
+/** No certificate is denied: the value of an unset variable. */
+const NO_DENIED_CERTIFICATES: DeniedCertificates = new Set();
+
+/**
+ * What may stand before a fingerprint's digits: `sha256:`, as the server's
+ * log writes a peer, or `sha256 Fingerprint=`, as openssl prints one.
+ */
+const FINGERPRINT_LABEL = /^sha256(?::| fingerprint=)/i;
+
+/** The 32 bytes of a SHA-256 digest in hexadecimal, all of them separated by colons or none. */
+const SHA256_FINGERPRINT =
+  /^[0-9a-f]{2}(?:(?::[0-9a-f]{2}){31}|[0-9a-f]{62})$/i;
+
+/**
+ * Read a certificate's SHA-256 fingerprint as an operator writes it: as
+ * `openssl x509 -fingerprint -sha256` prints it or as the server's log names
+ * a peer, with or without colons, in either case.
+ *
+ * @returns the fingerprint as Node.js writes one
+ *   (`X509Certificate.fingerprint256`), upper case with a colon between two
+ *   bytes, or `undefined` for a value that is no SHA-256 fingerprint
+ */
+export function parseCertificateFingerprint(text: string): string | undefined {
+  const digits = text.replace(FINGERPRINT_LABEL, '');
+  if (!SHA256_FINGERPRINT.test(digits)) return undefined;
+  return digits
+    .replaceAll(':', '')
+    .toUpperCase()
+    .replace(/(..)(?=.)/g, '$1:');
+}
+
+/**
+ * Parse `INTERNAL_TLS_DENIED_CERTIFICATES`: fingerprints, comma-separated.
+ * Unset or blank is none. Refuses the boot, naming each entry that is no
+ * SHA-256 fingerprint: skipping one would leave a certificate its operator
+ * means to refuse in use.
+ */
+function parseDeniedCertificates(
+  raw: string | undefined,
+  ctx: z.RefinementCtx
+): DeniedCertificates {
+  if (raw === undefined || raw.trim() === '') return NO_DENIED_CERTIFICATES;
+  const denied = new Set<string>();
+  let valid = true;
+  for (const entry of raw.split(',').map((value) => value.trim())) {
+    const fingerprint = parseCertificateFingerprint(entry);
+    if (fingerprint !== undefined) {
+      denied.add(fingerprint);
+      continue;
+    }
+    ctx.addIssue({
+      code: 'custom',
+      message:
+        entry === ''
+          ? 'INTERNAL_TLS_DENIED_CERTIFICATES has an empty entry; list fingerprints separated by single commas'
+          : `INTERNAL_TLS_DENIED_CERTIFICATES entry ${JSON.stringify(entry)} is not a SHA-256 fingerprint: write its 64 hexadecimal digits, with a colon between every two or with none, as openssl x509 -noout -fingerprint -sha256 prints them`,
+    });
+    valid = false;
+  }
+  return valid ? denied : z.NEVER;
+}
+
 /** Blank is unset, as `${VAR:-}` in a Compose file expands to. */
 function blankAsUnset<T extends z.ZodType>(schema: T) {
   return z.preprocess(
@@ -279,6 +348,16 @@ export const internalListenerEnvSchema = z.object({
       .default('false')
       .transform((value) => value === 'true' || value === '1')
   ),
+  /**
+   * The certificates to refuse although the CA file issued them and they are
+   * still valid (#1859), such as one whose key may have leaked: SHA-256
+   * fingerprints, comma-separated. The internal listener gives such a peer no
+   * role, and the internal client calls no server that presents one.
+   */
+  INTERNAL_TLS_DENIED_CERTIFICATES: z
+    .string()
+    .optional()
+    .transform(parseDeniedCertificates),
   /**
    * The SAN the signer service's certificate must hold (#497), a DNS name or
    * a URI such as a SPIFFE ID, for a process that calls the signer at

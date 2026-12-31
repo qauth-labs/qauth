@@ -128,7 +128,9 @@ service roles the process runs.
 
 Readiness probe. Answers on any host and runs the checks the process's roles
 need: `database` and `config_digest` on every role, `redis` on `web`, `api` and
-`admin`, `kek` on `signer` and `outbox` on `delivery`.
+`admin`, `kek` on `signer` and `outbox` on `delivery`. A process that calls the
+signer service also has `signer_certificate` while
+`INTERNAL_TLS_DENIED_CERTIFICATES` is set.
 
 **`200 OK`** (every check passed):
 

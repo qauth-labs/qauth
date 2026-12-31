@@ -337,3 +337,72 @@ export function createTestCertificate(
 export function toPkcs8Pem(key: KeyObject): string {
   return key.export({ type: 'pkcs8', format: 'pem' }).toString();
 }
+
+/** The order of P-256, the curve of every test CA (`openssl ecparam -name prime256v1 -param_enc explicit`). */
+const P256_ORDER =
+  0xffffffff00000000ffffffffffffffffbce6faada7179e84f3b9cac2fc632551n;
+
+/** Where the content of the TLV at `offset` starts and ends. */
+function derContent(
+  bytes: Buffer,
+  offset: number
+): { readonly start: number; readonly end: number } {
+  const first = bytes.readUInt8(offset + 1);
+  const lengthBytes = first < 0x80 ? 0 : first & 0x7f;
+  const start = offset + 2 + lengthBytes;
+  const length =
+    lengthBytes === 0 ? first : bytes.readUIntBE(offset + 2, lengthBytes);
+  return { start, end: start + length };
+}
+
+/**
+ * What anyone who holds a certificate can do to it without a key: the same
+ * certificate with the CA's ECDSA signature `(r, s)` rewritten as `(r, n - s)`,
+ * which verifies as well and gives the certificate another fingerprint.
+ *
+ * @param order - the order of the CA key's curve
+ */
+export function rewriteSignature(
+  certificate: Pick<TestCertificate, 'der'>,
+  order = P256_ORDER
+): { readonly pem: string; readonly der: Buffer } {
+  const source = certificate.der;
+  const outer = derContent(source, 0);
+  const tbs = derContent(source, outer.start);
+  const algorithm = derContent(source, tbs.end);
+  const bitString = derContent(source, algorithm.end);
+  const signature = derContent(source, bitString.start + 1);
+  const r = derContent(source, signature.start);
+  const s = derContent(source, r.end);
+  const twin = order - BigInt(`0x${source.toString('hex', s.start, s.end)}`);
+  const digits = twin.toString(16);
+  const sBytes = Buffer.from(
+    digits.padStart(digits.length + (digits.length % 2), '0'),
+    'hex'
+  );
+  const rewritten = der(
+    TAG.SEQUENCE,
+    Buffer.concat([
+      source.subarray(outer.start, algorithm.end),
+      der(
+        TAG.BIT_STRING,
+        Buffer.concat([
+          Buffer.from([0x00]),
+          der(
+            TAG.SEQUENCE,
+            Buffer.concat([
+              source.subarray(signature.start, r.end),
+              der(
+                TAG.INTEGER,
+                sBytes.readUInt8(0) >= 0x80
+                  ? Buffer.concat([Buffer.from([0x00]), sBytes])
+                  : sBytes
+              ),
+            ])
+          ),
+        ])
+      ),
+    ])
+  );
+  return { pem: new X509Certificate(rewritten).toString(), der: rewritten };
+}

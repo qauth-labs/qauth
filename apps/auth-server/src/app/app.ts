@@ -158,6 +158,7 @@ import { rateLimitPlugin } from './plugins/rate-limit';
 import {
   readinessPlugin,
   registerRoleReadinessChecks,
+  SIGNER_CERTIFICATE_CHECK_REUSE_MS,
 } from './plugins/readiness';
 import { realmResolverPlugin } from './plugins/realm-resolver';
 import { requestIdPlugin } from './plugins/request-id';
@@ -1240,6 +1241,14 @@ export async function app(fastify: FastifyInstance, opts: AppOptions) {
       );
       fastify.addHook('onClose', async () => remote.close());
       fastify.decorate('signer', remote.signer);
+      if (remote.checkSignerCertificate !== undefined) {
+        fastify.readiness.register({
+          name: 'signer_certificate',
+          run: remote.checkSignerCertificate,
+          reuseSuccessMs: SIGNER_CERTIFICATE_CHECK_REUSE_MS,
+          reuseFailureMs: SIGNER_CERTIFICATE_CHECK_REUSE_MS,
+        });
+      }
     } else {
       fastify.decorate(
         'signer',
