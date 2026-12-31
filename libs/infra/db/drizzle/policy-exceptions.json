@@ -36,6 +36,12 @@
       "statement": "drop-constraint",
       "reason": "Widens authorization_codes_redirect_uri_issued_via and authorization_codes_browser_code_pkce with device_authorization: each CHECK is dropped and added again, in the same transaction, and accepts every row it accepted before. Every row the old release writes still passes.",
       "issue": "#659"
+    },
+    {
+      "migration": "0143_ssf_poll_delivery.sql",
+      "statement": "drop-constraint",
+      "reason": "Widens ssf_streams_delivery_method_known with urn:ietf:rfc:8936 (poll): the CHECK is dropped and added again, in the same transaction, with a superset of its values. Every method the old release writes still passes.",
+      "issue": "#1659"
     }
   ]
 }

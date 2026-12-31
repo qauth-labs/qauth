@@ -3,7 +3,7 @@ title: The AuthMethod contract
 description: The experimental plugin API for sign-in methods — what an AuthMethod adds to CredentialProvider, the upstream step it serves, what a method is handed, where its routes mount, the test kit that checks a method against the contract, and how to write a plugin in its own repository with @qauth-labs/plugin-sdk.
 sidebar:
   order: 6
-lastVerified: '2026-12-23'
+lastVerified: '2026-12-30'
 experimental: true
 ---
 
@@ -347,11 +347,39 @@ when they differ, naming the member: build the manifest in every release of the 
 member it does not compare is `configSchema`, since another version of Zod may write the same schema
 in other words. With an old one there, the admin API holds a config to the old schema.
 
+#### What a configure refuses
+
+A configure and an enable refuse with `400` what the manifest alone shows is wrong:
+
+- **A member that does not pass the JSON Schema**, by its path and Zod's code: `issuer: invalid_format`.
+- **A member the schema does not name**, in the object where it stands, as a strict object does:
+  `(root): unrecognized_keys`. The answer names the object, since the member's name came with the
+  request. A plain `z.object()` ignores such a member, so without this rule a mistyped one, or a
+  secret under a wrong name, would be stored and shown in the clear. A configure is refused for it
+  before an approval is filed, since an approval keeps the values it shows.
+  - In a union, any branch the object can be names its members. A branch whose constants differ, such
+    as another `method`, is none of them.
+  - An object the schema leaves open stays open: a `z.record()`, a `z.looseObject()`, one with a
+    `.catchall()`, and a `z.unknown()`.
+  - A member that only a `z.preprocess()` reads is not in the JSON Schema: name it in the schema, or
+    the configure is refused.
+  - A stored secret is no such member, so this rule does not refuse one kept from another branch. A
+    branch that is a strict object still does, as [above](#packaging-a-plugin).
+- **For a preset, a secret repeated in the clear**: another member that contains the value of a secret
+  member, such as a URL with the client secret in its path. The answer names the two members.
+
+A provider that is on when a rule is added stays on until somebody configures or enables it again.
+
 **What JSON Schema does not say.** A Zod refinement (`.refine()`, `.superRefine()`) and an option such
 as the `protocol` of `z.url()` are not in the JSON Schema, so the admin API stores a config that
 breaks one. Nobody signs in with it: the `web` process parses the config with the plugin's own schema
 at every use, and refuses it there. Put a rule an admin should hear about in the schema itself (a
 pattern, an enum, a length, a union) rather than in a refinement.
+
+The log of the sign-in names each failing member, with Zod's code: `(root): custom` for a refinement.
+The text of a plugin's own refinement is left out, because it may hold a value. The checks the server
+itself makes of a preset keep their text, which holds none:
+`(root): the provider config names its issuer off the preset's origins`.
 
 The JSON Schema describes the value as the admin sends it, before Zod changes it. So a schema that
 changes a value first and checks it then takes less at the admin API than on its own: `"5"` for a
@@ -436,9 +464,9 @@ the package and type installed under it, and this realm (a value sealed for anot
 member, plugin, package, type or realm is refused with `400`, so a secret sealed while one package
 was installed is never handed to another), and stores it sealed
 again under the plugin's own context, bound to the plugin, its package and type, and the member:
-what the approval bound is never what is stored. The whole config, secrets included, must pass the
-JSON Schema of the plugin's [manifest](#the-manifest), or the configure is refused with `400`, which
-names each failing member and no value; a plugin is
+what the approval bound is never what is stored. The whole config, secrets included, must pass
+[what the manifest says of it](#what-a-configure-refuses), or the configure is refused with `400`,
+which names each failing member and no value; a plugin is
 enabled only with a config that does. A secret member sent under `config`, however it is spelled,
 is refused. No response, audit row, event or log line holds a value: the representation says only
 which secret members hold one, and the audit row of a configure names the secrets it set or
@@ -672,7 +700,7 @@ export const upstreamOidcPreset = defineUpstreamOidcPreset({
   names the `https` origins its provider answers on (`origins`), every host its endpoints are on
   included, and the client calls no endpoint off them. A config whose issuer, or any endpoint set
   by hand, is on none of them is refused where the server parses it, at every use, so nobody signs
-  in with it. The configure does not see it, as it runs none of the preset's code. A discovery document that names an endpoint off them is refused at
+  in with it, and the log says why. The configure does not see it, as it runs none of the preset's code. A discovery document that names an endpoint off them is refused at
   the sign-in, before any call to it. Whatever a realm's admin sets, the secret goes to that
   provider's origins and to no other host. A provider whose host the admin chooses is a generic
   provider, not a preset.
@@ -686,7 +714,9 @@ export const upstreamOidcPreset = defineUpstreamOidcPreset({
   for the secret again as well.
 - **No secret elsewhere.** A config whose provider config carries a secret member's value anywhere
   but in the client secret (the client id, a scope, a URL) is refused: it would go out, and be
-  logged, in the clear.
+  logged, in the clear. A configure refuses it already where a plain member of the config holds the
+  value ([above](#what-a-configure-refuses)); one the preset's code puts there is refused at the
+  sign-in.
 - **No allowlisted address.** Every call goes out as a `remote_document` destination unless the
   preset's own config names its origin (the context's rule, [above](#what-a-method-is-handed)), so
   a preset whose config names no URL never reaches a private address the egress allowlist opens.

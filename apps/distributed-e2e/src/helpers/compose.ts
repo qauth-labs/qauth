@@ -56,10 +56,12 @@ export function runCommand(
     readonly cwd?: string;
     readonly timeoutMs?: number;
     readonly env?: Readonly<Record<string, string>>;
+    /** What the command reads on its standard input. */
+    readonly input?: string;
   } = {}
 ): Promise<CommandResult> {
   return new Promise((resolve) => {
-    execFile(
+    const child = execFile(
       command,
       args,
       {
@@ -86,6 +88,11 @@ export function runCommand(
         });
       }
     );
+    if (options.input !== undefined) {
+      // A command that ended without reading it all says so by its exit code.
+      child.stdin?.on('error', () => undefined);
+      child.stdin?.end(options.input);
+    }
   });
 }
 
@@ -286,7 +293,8 @@ export class Deployment {
   /** Run `docker compose` on this deployment, with the test overlays. */
   compose(
     args: readonly string[],
-    timeoutMs = 120_000
+    timeoutMs = 120_000,
+    input?: string
   ): Promise<CommandResult> {
     return runCommand(
       'docker',
@@ -306,7 +314,7 @@ export class Deployment {
         ]),
         ...args,
       ],
-      { timeoutMs }
+      { timeoutMs, input }
     );
   }
 
@@ -498,7 +506,9 @@ export class Deployment {
   /**
    * Provision the clients of this project's `seed/clients.json`, as an
    * operator does: the seed command of the auth-server image, with the
-   * database owner's credentials. The realm exists since the first boot.
+   * database owner's credentials. The realm exists since the first boot. The
+   * manifest goes in on standard input: the container is read-only but for its
+   * `/tmp`, and `docker compose cp` writes to neither.
    */
   private async seedClients(): Promise<void> {
     const password = /^QAUTH_DB_OWNER_PASSWORD=(.+)$/m.exec(
@@ -508,12 +518,12 @@ export class Deployment {
       throw new Error(`No QAUTH_DB_OWNER_PASSWORD in ${this.envFile}`);
     const manifest = '/tmp/distributed-e2e-clients.json';
     mustSucceed(
-      'docker compose cp of the seed manifest',
-      await this.compose([
-        'cp',
-        join(PROJECT_DIR, 'seed/clients.json'),
-        `api-1:${manifest}`,
-      ])
+      'writing the seed manifest',
+      await this.compose(
+        ['exec', '--no-TTY', 'api-1', 'sh', '-c', `cat > ${manifest}`],
+        undefined,
+        await readFile(join(PROJECT_DIR, 'seed/clients.json'), 'utf8')
+      )
     );
     mustSucceed(
       'seed-oauth-clients',

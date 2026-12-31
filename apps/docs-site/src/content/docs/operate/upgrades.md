@@ -137,9 +137,15 @@ more:
 - to the release that makes the ceremony app the only sign-in: without one,
   nobody can sign in with a browser
   ([The ceremony app is the only sign-in](#the-ceremony-app-is-the-only-sign-in-and-the-auth-server-serves-nothing-under-ui));
+- to 0.4.1, an SSF receiver that creates or replaces its stream without `delivery`, and,
+  where you apply the roles' grants by hand, new grants of the `api` and `delivery` roles
+  ([A stream without delivery is a poll stream](#a-stream-without-delivery-is-a-poll-stream));
 - to 0.4.2, a look at your realm files, where a job runs
   `qauth realm diff --exit-code`
   ([The realm drift check counts what only the realm has](#the-realm-drift-check-counts-what-only-the-realm-has));
+- to 0.4.2 too, a look at an image of your own and at your Compose override
+  files, where one of them writes into a QAuth container
+  ([The images' files belong to root, and Compose starts them read-only](#the-images-files-belong-to-root-and-compose-starts-them-read-only));
 - migration 0011 in QAuth's history, at the end of this page.
 
 ## Upgrading from 0.1 to 0.2
@@ -3749,7 +3755,7 @@ process: "it ships no qauth-plugin.json", with the contract version to install a
   new version takes the client id or the assertion issuer from another member: sign-in through it then
   fails, and the log says to configure it. So test a sign-in after the upgrade.
 - **A configure can accept a config the plugin then refuses.** It is checked against the JSON Schema
-  in the manifest. A rule the plugin has only in its code is applied at sign-in, which fails until the
+  in the manifest ([what it refuses](/extend/auth-method-contract/#what-a-configure-refuses)). A rule the plugin has only in its code is applied at sign-in, which fails until the
   config is right, so test a sign-in after each configure.
 - **A configure may ask for a stored secret again where it did not before**: when it writes out a
   member that decides where the secret goes and was left to its default, or sets a secret the plugin
@@ -4381,6 +4387,48 @@ A receiver that adds a user while nodes of both releases run may be answered by
 the previous one, which does not lift the mark. Have it add the user again once
 every node runs the new version.
 
+### A stream without delivery is a poll stream
+
+From 0.4.1 the [SSF transmitter](/operate/ssf-transmitter/) delivers a stream by
+push or by poll (RFC 8936). It matters only where `SSF_TRANSMITTER_ENABLED` is on, except the
+grants at the end of this section: the `api` role needs its own with the transmitter off too.
+
+- A `POST /ssf/stream` or a `PUT /ssf/stream` without `delivery` was refused with
+  `400`. Now it means poll, as SSF 1.0 §8.1.1.1 says. **Before the upgrade,** check that a
+  receiver that wants push names it in both: a `PUT` that leaves `delivery` out turns its push
+  stream into a poll stream, and nothing is pushed to it any more. A `PATCH` without `delivery`
+  changes nothing, as before.
+- Push streams go on as they are.
+- Create a poll stream only once every node runs the new release: an older node cannot deliver to
+  one, and its events end as failed. For the same reason, change a poll stream to push, or delete
+  it, before you go back to an older release.
+- A receiver may keep a poll open for 20 seconds. A proxy in front of QAuth must let a request stay
+  idle for longer ([Timeouts in front of QAuth](/operate/ssf-transmitter/#timeouts-in-front-of-qauth)).
+- A retired event signing key stays in `/ssf/jwks.json` for at least eight days instead of one, since a SET may
+  wait for a poll for seven. It shows where `KEY_RETIRED_RETENTION_DAYS` is below eight (the
+  default is 14), and for the old event key of a realm that moves to a hybrid key set.
+- Migration 0143 adds the table `ssf_poll_sets` and three functions, and lets
+  `ssf_streams.endpoint_url` be empty for a poll stream. It also replaces the function
+  `ssf_subject_events_pending`, which counts a SET that waits as well.
+
+A deployment whose roles connect as one database user needs no new grant, nor does one whose
+migration runner grants the roles' users (`DB_USER_*`). One that applies the grants by hand
+applies these after the migration and before the new version starts:
+
+```sql
+GRANT SELECT, DELETE ON TABLE "ssf_poll_sets" TO <api_role>;
+GRANT EXECUTE ON FUNCTION "ssf_poll_sets_fail"(uuid, uuid[], text[], bigint) TO <api_role>;
+GRANT EXECUTE ON FUNCTION "ssf_poll_sets_requeue"(uuid, bigint) TO <api_role>;
+GRANT SELECT ("stream_id", "expires_at") ON TABLE "ssf_poll_sets" TO <delivery_role>;
+GRANT EXECUTE ON FUNCTION "ssf_poll_sets_store"(uuid, uuid, text, jsonb, bigint, bigint) TO <delivery_role>;
+```
+
+Nothing checks the grants at boot. Without those of `api`, its hourly `ssf-poll-set-expiry` job
+fails with `permission denied`, also where the transmitter is off. Where it is on, every poll
+fails, and so do reading the status of any stream, a push stream included, and pausing or disabling
+one. Without those of `delivery`, no event reaches a poll stream: each delivery to one is retried,
+and ends as failed.
+
 ### The `admin` role needs two new grants for admin credentials
 
 Migration 0137 adds the functions `admin_enrolments_withdraw` and
@@ -4695,6 +4743,37 @@ a process with more hashing capacity (`UV_THREADPOOL_SIZE`).
   recovery codes. If you converted an export before and have not imported it,
   convert it again.
 
+### Plugin configurations are checked further when you save or enable them
+
+_Only for a deployment that lists packages in `AUTH_METHOD_PLUGINS`._
+
+From 0.4.2 on, the admin API refuses, with `400`, two faults of a sign-in plugin's configuration that
+it stored before ([#1840](https://github.com/qauth-labs/qauth/issues/1840)). It sees both without the plugin's
+code. `plugins.update`, `plugins.enable` and `upstreamProviders.enable` give the same answer:
+
+- **A member the plugin's schema does not name**, such as a mistyped one: `(root): unrecognized_keys`,
+  or the path of the object that holds it. A plugin ignores such a member, and QAuth stored, showed and
+  audited it in the clear. A configure is refused before its approval is filed.
+- **For an upstream provider preset, a plain member that contains the value of a secret one**, such as
+  an address with the client secret in it. The answer names both members. Sign-in through such a
+  provider failed already if the preset uses the member.
+
+**A provider that is on stays on**, also with such a configuration, until somebody saves it, or turns
+it off and on. No step is needed for the upgrade itself.
+
+**After the upgrade,** read each plugin's `config` with `plugins.get` and look for a member the plugin
+does not document. Configure the plugin again without it. If it held a secret, set a new one at the
+provider: the old one is in the audit log and in the approval of that configure. If sign-in needs the
+member, the plugin reads it without naming it in its schema: ask its author for a version that names
+it, and leave the provider on until then.
+
+**Some faults still show only at sign-in**, because only the plugin's code knows them: a rule it
+checks in code, and, for a preset, an issuer or an endpoint that is not the provider's. Test a sign-in
+after each configure. The log now gives the reason of a preset's checks, such as
+`(root): the provider config names its issuer off the preset's origins`, where it said
+`(root): custom`. For a rule of the plugin's own it still says `custom`, since that text may hold a
+value.
+
 ### Sign-in requests, first-party apps and wallets
 
 - A person who links an upstream account sees which account at the provider it is,
@@ -4788,6 +4867,38 @@ instead, the refusal names what the file still uses of an item it leaves out.
 `diff` applies nothing; `qauth realm import --prune` would delete them. There is
 no migration.
 
+### The images' files belong to root, and Compose starts them read-only
+
+From 0.4.2, the program below `/app` belongs to root in all six images, and the
+user that runs it, uid 1001, can only read it. The repository's Compose files
+also start every QAuth service with a read-only file system, `/tmp` in memory, no
+Linux capability and no way to gain one
+([#1844](https://github.com/qauth-labs/qauth/issues/1844),
+[What a QAuth container can do](/operate/docker/#what-a-qauth-container-can-do)).
+A deployment that starts the published images with a configuration of its own
+changes nothing, unless something of yours writes below `/app`. **Before the
+upgrade,** check these:
+
+- **You build an image on top of one of ours.** What it writes below `/app` as
+  the image's user now fails, whether a `RUN` step does it or the running
+  container. Put `USER root` before such a step and `USER nodejs` after it. Have
+  a running container write to `/tmp` or to a volume. A plugin or a KEK adapter
+  copied with `--chown=nodejs:nodejs` still loads; leave the flag out, so that
+  the server cannot change that code either.
+- **You copied `docker-compose.yml`.** Your copy works as before. To get the four
+  settings, take over the `x-qauth-least-privilege` block and the
+  `<<: *qauth-least-privilege` line of each QAuth service, and read the next
+  point.
+- **You run the repository's file with an override file, or a script of yours
+  uses its containers.** Look for three things. A secret or a config that a QAuth
+  service gets from `environment:` or `content:` stops `docker compose up`: give
+  it as a `file:` that uid 1001 alone can read. A path other than `/tmp` that
+  something writes to needs a volume. `docker compose cp` into a QAuth container
+  fails: send the file through `docker compose exec -T` instead.
+
+To give one service its writable file system back, set `read_only: false` for it
+in an override file. There is no migration.
+
 ### SSF events name the admin who acted on a person's account
 
 From 0.4.2, a SET about a change an admin made to another person's account has
@@ -4807,6 +4918,14 @@ receiver that reads `initiating_entity` of these events: one that acts only on
 `user` misses an admin's change afterwards. The stored events do not change, and
 an event recorded before the upgrade and sent after it has the new value
 ([Common members](/reference/ssf-events/#common-members)).
+
+### Errors and authorization redirects carry `no-store`
+
+From 0.4.2, the errors of the auth server and the redirects of
+`/oauth/authorize` carry `Cache-Control: no-store`, and a session cookie that
+does not decode signs the person out instead of answering `500`
+([#1847](https://github.com/qauth-labs/qauth/issues/1847)). You have nothing to
+do.
 
 ### The auth-server image runs in production mode
 

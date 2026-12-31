@@ -39,6 +39,7 @@ focus:
   reviewing: reviewBlock
   updated: doneNotice
   rotated: doneNotice
+  rotatedUnread: unreadAlert
 
 nodes:
   webhookPage:
@@ -58,7 +59,7 @@ nodes:
         webhookNotFound,
       ]
     frame: never
-    source: apps/admin-console/src/routes/_signed-in/webhooks_.$subscriptionId.tsx:99
+    source: apps/admin-console/src/routes/_signed-in/webhooks_.$subscriptionId.tsx:100
   backLink:
     type: action
     component: LinkButton
@@ -83,13 +84,13 @@ nodes:
     role: heading
     text: { key: Webhook.notFoundHeading }
     in: [webhookNotFound]
-    source: apps/admin-console/src/routes/_signed-in/webhooks_.$subscriptionId.tsx:116
+    source: apps/admin-console/src/routes/_signed-in/webhooks_.$subscriptionId.tsx:117
   notFoundBody:
     type: text
     component: Text
     text: { key: Webhook.notFoundBody, params: { realm: realm } }
     in: [webhookNotFound]
-    source: apps/admin-console/src/routes/_signed-in/webhooks_.$subscriptionId.tsx:117
+    source: apps/admin-console/src/routes/_signed-in/webhooks_.$subscriptionId.tsx:118
   webhookHeading:
     type: text
     component: Heading
@@ -108,7 +109,7 @@ nodes:
         updated,
         rotated,
       ]
-    source: apps/admin-console/src/routes/_signed-in/webhooks_.$subscriptionId.tsx:164
+    source: apps/admin-console/src/routes/_signed-in/webhooks_.$subscriptionId.tsx:165
   webhookBody:
     type: text
     component: Text
@@ -129,7 +130,7 @@ nodes:
         updated,
         rotated,
       ]
-    source: apps/admin-console/src/routes/_signed-in/webhooks_.$subscriptionId.tsx:166
+    source: apps/admin-console/src/routes/_signed-in/webhooks_.$subscriptionId.tsx:167
   # What the change before this page load did: a success alert that takes the focus.
   doneNotice:
     type: status
@@ -138,7 +139,7 @@ nodes:
     tone: success
     text: { oneOf: [Webhook.doneUpdated, Webhook.doneRotated] }
     in: [updated, rotated]
-    source: apps/admin-console/src/routes/_signed-in/webhooks_.$subscriptionId.tsx:620
+    source: apps/admin-console/src/routes/_signed-in/webhooks_.$subscriptionId.tsx:621
   # QAuth turned the webhook off after failures.
   failingNotice:
     type: alert
@@ -159,7 +160,7 @@ nodes:
         updated,
         rotated,
       ]
-    source: apps/admin-console/src/routes/_signed-in/webhooks_.$subscriptionId.tsx:174
+    source: apps/admin-console/src/routes/_signed-in/webhooks_.$subscriptionId.tsx:175
   settingsTab:
     type: action
     component: LinkButton
@@ -178,7 +179,7 @@ nodes:
         updated,
         rotated,
       ]
-    source: apps/admin-console/src/routes/_signed-in/webhooks_.$subscriptionId.tsx:145
+    source: apps/admin-console/src/routes/_signed-in/webhooks_.$subscriptionId.tsx:146
   deliveriesTab:
     type: action
     component: LinkButton
@@ -187,7 +188,7 @@ nodes:
     text: { key: Webhook.deliveriesTab }
     emits: OPEN_DELIVERIES
     in: [webhookShown]
-    source: apps/admin-console/src/routes/_signed-in/webhooks_.$subscriptionId.tsx:145
+    source: apps/admin-console/src/routes/_signed-in/webhooks_.$subscriptionId.tsx:146
   detailsHeading:
     type: text
     component: Heading
@@ -205,7 +206,7 @@ nodes:
         updated,
         rotated,
       ]
-    source: apps/admin-console/src/routes/_signed-in/webhooks_.$subscriptionId.tsx:238
+    source: apps/admin-console/src/routes/_signed-in/webhooks_.$subscriptionId.tsx:239
   stateValue:
     type: text
     component: Text
@@ -222,7 +223,7 @@ nodes:
         updated,
         rotated,
       ]
-    source: apps/admin-console/src/routes/_signed-in/webhooks_.$subscriptionId.tsx:243
+    source: apps/admin-console/src/routes/_signed-in/webhooks_.$subscriptionId.tsx:244
   lastValue:
     type: text
     component: Text
@@ -250,7 +251,7 @@ nodes:
         updated,
         rotated,
       ]
-    source: apps/admin-console/src/routes/_signed-in/webhooks_.$subscriptionId.tsx:265
+    source: apps/admin-console/src/routes/_signed-in/webhooks_.$subscriptionId.tsx:266
   failuresValue:
     type: text
     component: Text
@@ -271,7 +272,7 @@ nodes:
         updated,
         rotated,
       ]
-    source: apps/admin-console/src/routes/_signed-in/webhooks_.$subscriptionId.tsx:270
+    source: apps/admin-console/src/routes/_signed-in/webhooks_.$subscriptionId.tsx:271
   oldSecretValue:
     type: text
     component: Text
@@ -289,7 +290,7 @@ nodes:
         updated,
         rotated,
       ]
-    source: apps/admin-console/src/routes/_signed-in/webhooks_.$subscriptionId.tsx:281
+    source: apps/admin-console/src/routes/_signed-in/webhooks_.$subscriptionId.tsx:282
   # The webhook changed since the page loaded, or the admin API gave no version of it.
   movedNotice:
     type: alert
@@ -299,7 +300,7 @@ nodes:
     text: { key: Webhook.moved }
     when: moved
     in: [webhookShown, notMade]
-    source: apps/admin-console/src/routes/_signed-in/webhooks_.$subscriptionId.tsx:492
+    source: apps/admin-console/src/routes/_signed-in/webhooks_.$subscriptionId.tsx:493
   reloadLink:
     type: action
     component: LinkButton
@@ -309,7 +310,7 @@ nodes:
     emits: RELOAD
     when: moved
     in: [webhookShown, notMade]
-    source: apps/admin-console/src/routes/_signed-in/webhooks_.$subscriptionId.tsx:492
+    source: apps/admin-console/src/routes/_signed-in/webhooks_.$subscriptionId.tsx:493
   staleNotice:
     type: alert
     component: Alert
@@ -329,7 +330,7 @@ nodes:
         updated,
         rotated,
       ]
-    source: apps/admin-console/src/routes/_signed-in/webhooks_.$subscriptionId.tsx:496
+    source: apps/admin-console/src/routes/_signed-in/webhooks_.$subscriptionId.tsx:497
   unreadAlert:
     type: alert
     component: Alert
@@ -539,7 +540,7 @@ nodes:
         updated,
         rotated,
       ]
-    source: apps/admin-console/src/routes/_signed-in/webhooks_.$subscriptionId.tsx:518
+    source: apps/admin-console/src/routes/_signed-in/webhooks_.$subscriptionId.tsx:519
   testBody:
     type: text
     component: Text
@@ -556,7 +557,7 @@ nodes:
         updated,
         rotated,
       ]
-    source: apps/admin-console/src/routes/_signed-in/webhooks_.$subscriptionId.tsx:520
+    source: apps/admin-console/src/routes/_signed-in/webhooks_.$subscriptionId.tsx:521
   testButton:
     type: action
     component: Button
@@ -568,7 +569,7 @@ nodes:
     in: [webhookShown, reviewing, steppingUp, notMade]
     disabledIn: [reviewing, steppingUp, notMade]
     disabledWhen: "webhook != 'on' or moved"
-    source: apps/admin-console/src/routes/_signed-in/webhooks_.$subscriptionId.tsx:532
+    source: apps/admin-console/src/routes/_signed-in/webhooks_.$subscriptionId.tsx:533
   # The signing secret: replaced, never shown.
   rotateHeading:
     type: text
@@ -587,7 +588,7 @@ nodes:
         updated,
         rotated,
       ]
-    source: apps/admin-console/src/routes/_signed-in/webhooks_.$subscriptionId.tsx:541
+    source: apps/admin-console/src/routes/_signed-in/webhooks_.$subscriptionId.tsx:542
   rotateBody:
     type: text
     component: Text
@@ -604,7 +605,7 @@ nodes:
         updated,
         rotated,
       ]
-    source: apps/admin-console/src/routes/_signed-in/webhooks_.$subscriptionId.tsx:543
+    source: apps/admin-console/src/routes/_signed-in/webhooks_.$subscriptionId.tsx:544
   rotateRunning:
     type: alert
     component: Alert
@@ -624,7 +625,7 @@ nodes:
         updated,
         rotated,
       ]
-    source: apps/admin-console/src/routes/_signed-in/webhooks_.$subscriptionId.tsx:546
+    source: apps/admin-console/src/routes/_signed-in/webhooks_.$subscriptionId.tsx:547
   overlapSelect:
     type: field
     component: Select
@@ -643,7 +644,7 @@ nodes:
       }
     emits: CHOOSE
     in: [webhookShown]
-    source: apps/admin-console/src/routes/_signed-in/webhooks_.$subscriptionId.tsx:552
+    source: apps/admin-console/src/routes/_signed-in/webhooks_.$subscriptionId.tsx:553
   overlapHelp:
     type: text
     component: Text
@@ -660,7 +661,7 @@ nodes:
         updated,
         rotated,
       ]
-    source: apps/admin-console/src/routes/_signed-in/webhooks_.$subscriptionId.tsx:559
+    source: apps/admin-console/src/routes/_signed-in/webhooks_.$subscriptionId.tsx:560
   rotateButton:
     type: action
     component: Button
@@ -672,7 +673,7 @@ nodes:
     in: [webhookShown, reviewing, steppingUp, notMade]
     disabledIn: [reviewing, steppingUp, notMade]
     disabledWhen: moved
-    source: apps/admin-console/src/routes/_signed-in/webhooks_.$subscriptionId.tsx:568
+    source: apps/admin-console/src/routes/_signed-in/webhooks_.$subscriptionId.tsx:569
   deleteHeading:
     type: text
     component: Heading
@@ -690,7 +691,7 @@ nodes:
         updated,
         rotated,
       ]
-    source: apps/admin-console/src/routes/_signed-in/webhooks_.$subscriptionId.tsx:577
+    source: apps/admin-console/src/routes/_signed-in/webhooks_.$subscriptionId.tsx:578
   deleteBody:
     type: text
     component: Text
@@ -707,7 +708,7 @@ nodes:
         updated,
         rotated,
       ]
-    source: apps/admin-console/src/routes/_signed-in/webhooks_.$subscriptionId.tsx:579
+    source: apps/admin-console/src/routes/_signed-in/webhooks_.$subscriptionId.tsx:580
   deleteButton:
     type: action
     component: Button
@@ -719,7 +720,7 @@ nodes:
     emits: DELETE
     in: [webhookShown]
     disabledWhen: "version == 'none' or moved"
-    source: apps/admin-console/src/routes/_signed-in/webhooks_.$subscriptionId.tsx:587
+    source: apps/admin-console/src/routes/_signed-in/webhooks_.$subscriptionId.tsx:588
   # The same button under an open review, where it takes no focus back.
   deleteButtonOff:
     type: action
@@ -732,7 +733,7 @@ nodes:
     emits: DELETE
     in: [reviewing, steppingUp, notMade]
     disabledIn: [reviewing, steppingUp, notMade]
-    source: apps/admin-console/src/routes/_signed-in/webhooks_.$subscriptionId.tsx:587
+    source: apps/admin-console/src/routes/_signed-in/webhooks_.$subscriptionId.tsx:588
   deliveriesLink:
     type: action
     component: LinkButton
@@ -741,7 +742,7 @@ nodes:
     text: { key: Webhook.deliveriesOpen }
     emits: OPEN_DELIVERIES
     in: [webhookShown]
-    source: apps/admin-console/src/routes/_signed-in/webhooks_.$subscriptionId.tsx:592
+    source: apps/admin-console/src/routes/_signed-in/webhooks_.$subscriptionId.tsx:593
 
   # The typed confirmation.
   confirmDialog:
@@ -751,20 +752,20 @@ nodes:
     name: { labelledBy: confirmTitle }
     initialFocus: phraseField
     in: [confirmingDelete]
-    source: apps/admin-console/src/routes/_signed-in/webhooks_.$subscriptionId.tsx:597
+    source: apps/admin-console/src/routes/_signed-in/webhooks_.$subscriptionId.tsx:598
   confirmTitle:
     type: text
     component: Heading
     role: heading
     text: { key: Webhook.confirmTitle }
     in: [confirmingDelete]
-    source: apps/admin-console/src/routes/_signed-in/webhooks_.$subscriptionId.tsx:598
+    source: apps/admin-console/src/routes/_signed-in/webhooks_.$subscriptionId.tsx:599
   confirmBody:
     type: text
     component: Text
     text: { key: Webhook.deleteEffect }
     in: [confirmingDelete]
-    source: apps/admin-console/src/routes/_signed-in/webhooks_.$subscriptionId.tsx:605
+    source: apps/admin-console/src/routes/_signed-in/webhooks_.$subscriptionId.tsx:606
   phraseField:
     type: field
     component: TextField
@@ -803,7 +804,7 @@ nodes:
     component: Page
     in: [reviewing, steppingUp, notMade]
     frame: never
-    source: apps/admin-console/src/components/client-review.tsx:46
+    source: apps/admin-console/src/components/administration.tsx:160
   reviewHeading:
     type: text
     component: Heading
@@ -819,7 +820,7 @@ nodes:
           ],
       }
     in: [reviewing, steppingUp, notMade]
-    source: apps/admin-console/src/components/administration.tsx:150
+    source: apps/admin-console/src/components/administration.tsx:166
   # What the change does.
   reviewNote:
     type: text
@@ -838,7 +839,7 @@ nodes:
         params: { duration: duration },
       }
     in: [reviewing, steppingUp, notMade]
-    source: apps/admin-console/src/components/client-review.tsx:83
+    source: apps/admin-console/src/components/client-review.tsx:72
   changesTable:
     type: list
     component: List
@@ -857,6 +858,9 @@ nodes:
     in: [reviewing, steppingUp, notMade]
     disabledIn: [steppingUp]
     source: libs/ui/src/interactive/diff-before-save.tsx:287
+  # Several buttons open the review, and Back to editing gives the focus to the one that was pressed (graphs/README.md,
+  # "UI rules").
+  # Where a refusal said that the page is out of date, they are off, and that message takes it.
   backButton:
     type: action
     component: Button
@@ -865,6 +869,7 @@ nodes:
     name: { key: Webhook.backToEditing }
     text: { key: Webhook.backToEditing }
     emits: CANCEL
+    whenGone: movedNotice
     in: [reviewing, steppingUp, notMade]
     disabledIn: [steppingUp]
     source: libs/ui/src/interactive/diff-before-save.tsx:279
@@ -885,7 +890,7 @@ nodes:
           ],
       }
     in: [notMade]
-    source: apps/admin-console/src/components/administration.tsx:163
+    source: apps/admin-console/src/components/administration.tsx:179
   # The new signing secret, once: Escape and the backdrop do not close the dialog.
   secretDialog:
     type: page

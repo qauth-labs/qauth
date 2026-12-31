@@ -43,6 +43,7 @@ states:
       - click: { role: button, name: Continue to approval }
 
 nodes:
+  reviewHeading: { css: 'div:has(> [data-change])' } # the block that takes the focus holds the heading
   createdNotice: { css: '[data-outcome]' } # the block that takes the focus holds the message
   reviewButton:
     before:

@@ -18,6 +18,7 @@ import {
   describedChange,
   ListFailureNotice,
   NativeSelect,
+  OutOfDateNotice,
   type RefusedResult,
   ScreenHeading,
   useUtcTime,
@@ -488,10 +489,10 @@ function WebhookSettings({
     <>
       <WebhookDetails held={held} catalog={types} />
       {gone ? (
-        <Alert variant="warning">
+        <OutOfDateNotice>
           {t('admin.webhooks.moved')}{' '}
           <a href={page()}>{t('admin.users.moved-action')}</a>
-        </Alert>
+        </OutOfDateNotice>
       ) : etag === null ? (
         <Alert variant="warning">{t('admin.webhooks.stale')}</Alert>
       ) : null}

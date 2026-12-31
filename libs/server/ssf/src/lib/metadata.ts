@@ -1,4 +1,9 @@
-import { SSF_PATHS, SSF_PUSH_METHOD, SSF_SPEC_VERSION } from './constants';
+import {
+  SSF_PATHS,
+  SSF_POLL_METHOD,
+  SSF_PUSH_METHOD,
+  SSF_SPEC_VERSION,
+} from './constants';
 
 /**
  * Transmitter Configuration Metadata (SSF 1.0 §7.1), served at
@@ -64,10 +69,15 @@ export function issuerBase(issuer: string): string {
   return issuer.slice(0, end);
 }
 
+/** The address a poll stream's receiver polls: its own on the realm's issuer (SSF 1.0 §6.1.2). */
+export function pollEndpoint(issuer: string, streamId: string): string {
+  return `${issuerBase(issuer)}${SSF_PATHS.poll}/${streamId}`;
+}
+
 /**
  * The transmitter metadata of a realm.
  *
- * - Push delivery only (RFC 8935).
+ * - Push (RFC 8935) and poll (RFC 8936) delivery.
  * - Receivers authenticate with an OAuth 2.0 access token (`urn:ietf:rfc:6749`)
  *   that carries the `ssf:stream` scope.
  * - `default_subjects` is `NONE`: a stream receives events only about the
@@ -88,7 +98,7 @@ export function buildTransmitterMetadata(
     // The realm's issuer as stored: the signer writes the same value as `iss`.
     issuer,
     jwks_uri: `${base}${SSF_PATHS.jwks}`,
-    delivery_methods_supported: [SSF_PUSH_METHOD],
+    delivery_methods_supported: [SSF_PUSH_METHOD, SSF_POLL_METHOD],
     configuration_endpoint: `${base}${SSF_PATHS.stream}`,
     status_endpoint: `${base}${SSF_PATHS.status}`,
     add_subject_endpoint: `${base}${SSF_PATHS.addSubject}`,

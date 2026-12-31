@@ -10,7 +10,7 @@ import { useTranslator } from '@qauth-labs/ui/i18n';
 import { ConfirmDialog } from '@qauth-labs/ui/interactive';
 import { createFileRoute } from '@tanstack/react-router';
 import { createServerOnlyFn } from '@tanstack/react-start';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useState } from 'react';
 
 import {
   ChangeOutcome,
@@ -18,6 +18,7 @@ import {
   describedChange,
   type DescribedField,
   ListFailureNotice,
+  OutOfDateNotice,
   type ProposedChange,
   type RefusedResult,
   ScreenHeading,
@@ -144,10 +145,6 @@ function RoleScreen({
   const [review, setReview] = useState<RoleReview | null>(null);
   const [confirming, setConfirming] = useState(false);
   const [moved, setMoved] = useState(false);
-  const reviewRef = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (review !== null) reviewRef.current?.focus();
-  }, [review]);
   const versioned = etag !== null && !moved;
   const path = { realmId: data.realm.id, roleId: held.id };
 
@@ -240,28 +237,26 @@ function RoleScreen({
       />
       {data.done === null ? null : <RoleDoneNotice done={data.done} />}
       {moved ? (
-        <Alert variant="warning">
+        <OutOfDateNotice>
           {t('admin.realm-roles.moved')}{' '}
           <a href={usersHref(view, rolePath(held.id))}>
             {t('admin.users.moved-action')}
           </a>
-        </Alert>
+        </OutOfDateNotice>
       ) : etag === null ? (
         <Alert variant="warning">{t('admin.realm-roles.stale')}</Alert>
       ) : null}
       {review === null ? null : (
-        <div ref={reviewRef} tabIndex={-1} className="outline-none">
-          <ChangeReview
-            heading={review.heading}
-            change={review.change}
-            csrf={view.csrf}
-            onCancel={() => setReview(null)}
-            onDone={done}
-            onRefused={refused}
-          >
-            {review.note === undefined ? null : <Text>{review.note}</Text>}
-          </ChangeReview>
-        </div>
+        <ChangeReview
+          heading={review.heading}
+          change={review.change}
+          csrf={view.csrf}
+          onCancel={() => setReview(null)}
+          onDone={done}
+          onRefused={refused}
+        >
+          {review.note === undefined ? null : <Text>{review.note}</Text>}
+        </ChangeReview>
       )}
       <section
         aria-labelledby="role-details-heading"

@@ -289,7 +289,7 @@ RUN NX_DAEMON=false NX_NO_CLOUD=true \
     pnpm nx run keys-pkcs11:bundle --skip-nx-cache --exclude-task-dependencies
 
 # runner stage, after `COPY --from=builder ... /app/dist/apps/auth-server/ ./`
-COPY --from=builder --chown=nodejs:nodejs /app/dist/libs/keys/pkcs11/ ./node_modules/@qauth-labs/keys-pkcs11/
+COPY --from=builder /app/dist/libs/keys/pkcs11/ ./node_modules/@qauth-labs/keys-pkcs11/
 ```
 
 `scripts/build-binding.mjs` compiles the addon with the node-gyp inside Node's own npm, against

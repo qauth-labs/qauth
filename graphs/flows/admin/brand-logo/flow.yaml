@@ -213,52 +213,52 @@ states:
       A row for each scheme: its picture, loaded from the console's own origin with the logo's SHA-256 in its address,
       and its size, or that there is none; the file field; Remove, when there is a logo; the explanation and the docs
       link.
-    source: apps/admin-console/src/components/logo-field.tsx:191
+    source: apps/admin-console/src/components/logo-field.tsx:198
     on:
       CHOOSE_FILE:
         target: checkingFile
         say: 'the admin chooses a file in the field'
-        source: apps/admin-console/src/components/logo-field.tsx:241
+        source: apps/admin-console/src/components/logo-field.tsx:249
       REMOVE:
         target: confirmingRemoval
         guard: hasLogo
         say: 'the admin presses Remove'
-        source: apps/admin-console/src/components/logo-field.tsx:250
+        source: apps/admin-console/src/components/logo-field.tsx:258
 
   checkingFile:
     title: Check the file in the browser before anything is sent
-    source: apps/admin-console/src/components/logo-field.tsx:156
+    source: apps/admin-console/src/components/logo-field.tsx:163
     always:
       - guard: notPng
         target: fileRefused
         effect: [sayFileRefused]
         say: 'it is not image/png, or its first bytes are no PNG signature: nothing is sent'
-        source: apps/admin-console/src/components/logo-field.tsx:158
+        source: apps/admin-console/src/components/logo-field.tsx:165
       - guard: tooLarge
         target: fileRefused
         effect: [sayFileRefused]
         say: 'it is over 256 KiB: nothing is sent'
-        source: apps/admin-console/src/components/logo-field.tsx:160
+        source: apps/admin-console/src/components/logo-field.tsx:167
       - target: uploading
         effect: [sayNothing]
         say: 'a PNG of at most 256 KiB: the page sends it as base64'
-        source: apps/admin-console/src/components/logo-field.tsx:170
+        source: apps/admin-console/src/components/logo-field.tsx:177
 
   fileRefused:
     title: Say why the file cannot be a logo
     description: 'An error alert under the field, which the field names as its description. Nothing was sent.'
-    source: apps/admin-console/src/components/logo-field.tsx:267
+    source: apps/admin-console/src/components/logo-field.tsx:275
     on:
       CHOOSE_FILE:
         target: checkingFile
         effect: [chooseAgain]
         say: 'the admin chooses another file'
-        source: apps/admin-console/src/components/logo-field.tsx:241
+        source: apps/admin-console/src/components/logo-field.tsx:249
       REMOVE:
         target: confirmingRemoval
         guard: hasLogo
         say: 'the admin presses Remove'
-        source: apps/admin-console/src/components/logo-field.tsx:250
+        source: apps/admin-console/src/components/logo-field.tsx:258
 
   uploading:
     title: Upload the logo through the console's brand logo route
@@ -266,44 +266,44 @@ states:
       POST /actions/brand-logo with the session's check value: the route runs realms.brand.logos.put, a write the
       admin API answers at once, with If-Match naming the logo the page shows ("none" for none). The field and Remove
       wait, and a status says the logo is being saved.
-    source: apps/admin-console/src/components/logo-field.tsx:143
+    source: apps/admin-console/src/components/logo-field.tsx:150
     invoke: { external: brandLogoRoute }
     on:
       DONE:
         target: saved
         effect: [logoStored]
         say: 'the admin API stored the logo it re-encoded, and answers it'
-        source: apps/admin-console/src/components/logo-field.tsx:148
+        source: apps/admin-console/src/components/logo-field.tsx:155
       FAIL.imageRefused:
         target: notMade
         effect: [sayNotMade]
         say: 'the admin API refuses the image (422), and says why: not a PNG, malformed, or too large in pixels'
-        source: apps/admin-console/src/components/logo-field.tsx:58
+        source: apps/admin-console/src/components/logo-field.tsx:59
       FAIL.changed:
         target: notMade
         effect: [sayNotMade]
         say: 'another logo was stored or removed after the page loaded (412)'
-        source: apps/admin-console/src/components/logo-field.tsx:61
+        source: apps/admin-console/src/components/logo-field.tsx:62
       FAIL.tooLarge:
         target: notMade
         effect: [sayNotMade]
         say: 'the admin API finds the image over 256 KiB (413)'
-        source: apps/admin-console/src/components/logo-field.tsx:62
+        source: apps/admin-console/src/components/logo-field.tsx:63
       FAIL.refused:
         target: notMade
         effect: [sayNotMade]
         say: "the route or the admin API refuses it otherwise, with its code, or the admin's session ended"
-        source: apps/admin-console/src/components/logo-field.tsx:63
+        source: apps/admin-console/src/components/logo-field.tsx:64
       FAIL.unanswered:
         target: notMade
         effect: [sayNotMade]
         say: 'the console stops answering: the logo may have been stored or not'
-        source: apps/admin-console/src/components/logo-field.tsx:145
+        source: apps/admin-console/src/components/logo-field.tsx:152
 
   confirmingRemoval:
     title: Ask the admin to confirm the removal
     description: 'An alert dialog: the sign-in pages stop showing the logo at once.'
-    source: apps/admin-console/src/components/logo-field.tsx:282
+    source: apps/admin-console/src/components/logo-field.tsx:290
     on:
       CONFIRM:
         target: removing
@@ -326,42 +326,42 @@ states:
   removing:
     title: Remove the logo through the console's brand logo route
     description: 'POST /actions/brand-logo: the route runs realms.brand.logos.delete, a write the admin API answers at once.'
-    source: apps/admin-console/src/components/logo-field.tsx:288
+    source: apps/admin-console/src/components/logo-field.tsx:296
     invoke: { external: brandLogoRoute }
     on:
       DONE:
         target: removed
         effect: [logoRemoved]
         say: 'the admin API removed the logo'
-        source: apps/admin-console/src/components/logo-field.tsx:148
+        source: apps/admin-console/src/components/logo-field.tsx:155
       FAIL.refused:
         target: notMade
         effect: [sayNotMade]
         say: 'the route or the admin API refuses it, such as a logo another admin removed already (404)'
-        source: apps/admin-console/src/components/logo-field.tsx:63
+        source: apps/admin-console/src/components/logo-field.tsx:64
       FAIL.unanswered:
         target: notMade
         effect: [sayNotMade]
         say: 'the console stops answering: the logo may have been removed or not'
-        source: apps/admin-console/src/components/logo-field.tsx:145
+        source: apps/admin-console/src/components/logo-field.tsx:152
 
   notMade:
     title: Say the change was not made
     description: >-
       An error alert under the field: the admin API's reason for refusing the image, a logo changed meanwhile (reload),
       an image too large, a refusal with its code, a session that ended, or a console that stopped answering.
-    source: apps/admin-console/src/components/logo-field.tsx:267
+    source: apps/admin-console/src/components/logo-field.tsx:275
     on:
       CHOOSE_FILE:
         target: checkingFile
         effect: [chooseAgain]
         say: 'the admin chooses a file again'
-        source: apps/admin-console/src/components/logo-field.tsx:241
+        source: apps/admin-console/src/components/logo-field.tsx:249
       REMOVE:
         target: confirmingRemoval
         guard: hasLogo
         say: 'the admin presses Remove'
-        source: apps/admin-console/src/components/logo-field.tsx:250
+        source: apps/admin-console/src/components/logo-field.tsx:258
 
   # The outcome of a change.
 
@@ -369,7 +369,7 @@ states:
     type: final
     title: Say the logo was saved
     description: 'The row shows the new picture, at its new address, and its size.'
-    source: apps/admin-console/src/components/logo-field.tsx:260
+    source: apps/admin-console/src/components/logo-field.tsx:268
     response:
       body:
         outcome: 'saved: the row shows the logo as the admin API stored it'
@@ -378,7 +378,7 @@ states:
     type: final
     title: Say the logo was removed
     description: 'The row says there is no logo, and Remove goes.'
-    source: apps/admin-console/src/components/logo-field.tsx:260
+    source: apps/admin-console/src/components/logo-field.tsx:268
     response:
       body:
         outcome: 'removed: the row says the scheme has no logo'
@@ -596,7 +596,7 @@ assertions:
   - id: refused-file-never-sent
     never: "state in ['uploading'] and file != 'png'"
     say: 'A file that is not a PNG, or is over 256 KiB, is never sent'
-    source: apps/admin-console/src/components/logo-field.tsx:158
+    source: apps/admin-console/src/components/logo-field.tsx:165
   - id: nothing-removed-unconfirmed
     never: "state == 'removing' and stored == 'none'"
     say: 'Only a stored logo can be removed, and only once its removal is confirmed'

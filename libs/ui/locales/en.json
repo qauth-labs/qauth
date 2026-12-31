@@ -4087,6 +4087,10 @@
     "message": "That sign-in was already reported.",
     "description": "What the security log page says when the person reported a sign-in that was reported before, on another page or browser."
   },
+  "account.action.open-page": {
+    "message": "Nothing has changed yet. You finish this change on its own page.",
+    "description": "What a page says when the person comes back from signing in again to a page that cannot show the result of the change that is waiting, such as new recovery codes. The browser goes to the page that can at once. The link to continue by hand follows."
+  },
   "account.action.setting-up-passkey": {
     "message": "Taking you to sign in again and create your passkey…",
     "description": "What the passkeys page says while it sends the person to the account's sign-in page, which signs them in again and then asks their browser, phone or security key to create a passkey. The link to continue by hand follows."

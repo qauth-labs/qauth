@@ -7,6 +7,10 @@
  * A shell form left in such an image is not always a failed build: a
  * `HEALTHCHECK CMD node …` builds, and every container then reports unhealthy.
  * So the final stage of each is read here.
+ *
+ * The program of each image belongs to root, and the user who runs it can only
+ * read it (#1844). CI's smoke jobs check the same in the built images
+ * (`image-app-files.mjs`).
  */
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
@@ -64,6 +68,15 @@ function stagesOf(dockerfile: string): readonly Stage[] {
   return stages;
 }
 
+/** The instructions that give a file to another user than root, who could then change it. */
+function givenAway(instructions: readonly string[]): string[] {
+  return instructions.filter(
+    (line) =>
+      /^(COPY|ADD)\s(.*\s)?--chown=(?!(root|0)(:(root|0))?\s)/i.test(line) ||
+      /^RUN\b.*\bchown\b/i.test(line)
+  );
+}
+
 /** An image's name and tag, without the digest `scripts/image-refs` requires. */
 const tagOf = (image: string | undefined) => image?.replace(/@.*$/, '');
 
@@ -110,6 +123,41 @@ describe('the bases of the images (#1550)', () => {
     expect(instructions.filter((line) => /^USER\b/i.test(line)).at(-1)).toBe(
       'USER nodejs'
     );
+  });
+
+  it.each(Object.keys(RUNS_ON))(
+    '%s: its files belong to root, and every user may read them',
+    (app) => {
+      const stages = stagesOf(read(`apps/${app}/Dockerfile`));
+      const final = stages.at(-1)?.instructions ?? [];
+      expect(final.filter((line) => /^COPY\b/.test(line))).not.toEqual([]);
+      expect(givenAway(final)).toEqual([]);
+      // The files a build copies from the sources keep their mode, which a
+      // checkout made under a strict umask lets its owner alone read.
+      const build = stages[0]?.instructions.filter((line) =>
+        /^RUN\b.*\bpnpm nx (build|run)\b/.test(line)
+      );
+      expect(build?.at(-1)).toMatch(
+        new RegExp(`&& +chmod -R u=rwX,go=rX dist/apps/${app}$`)
+      );
+    }
+  );
+
+  it('finds a file given to another user, however it is given', () => {
+    const given = [
+      'COPY --from=builder --chown=nodejs:nodejs /app/dist/ ./',
+      'COPY --chown=1001 a b',
+      'COPY --chown=root:nodejs a b',
+      'ADD --chown=0:1001 a b',
+      'RUN mkdir /data && chown -R nodejs /data',
+    ];
+    const kept = [
+      'COPY --from=builder /app/dist/ ./',
+      'COPY --chown=root:root a b',
+      'COPY --chown=0 a b',
+      'RUN find / -xdev -type f -perm /6000',
+    ];
+    expect(givenAway([...given, ...kept])).toEqual(given);
   });
 
   it.each(

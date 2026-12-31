@@ -44,6 +44,7 @@ states:
     url: '{adminConsole}/webhooks'
 
 nodes:
+  reviewHeading: { css: 'div:has(> [data-change])' } # the block that takes the focus holds the heading
   secretValue: { text: '/^whsec_.{20,}$/' } # a new secret each time
   formPage: { role: main }
   reviewButton:

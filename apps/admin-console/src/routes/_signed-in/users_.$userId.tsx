@@ -13,7 +13,7 @@ import { type Translator, useTranslator } from '@qauth-labs/ui/i18n';
 import { ConfirmDialog } from '@qauth-labs/ui/interactive';
 import { createFileRoute } from '@tanstack/react-router';
 import { createServerOnlyFn } from '@tanstack/react-start';
-import { useCallback, useEffect, useId, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useState } from 'react';
 import { flushSync } from 'react-dom';
 
 import {
@@ -23,6 +23,7 @@ import {
   type DescribedField,
   type DoneResult,
   ListFailureNotice,
+  OutOfDateNotice,
   type RefusedResult,
   ScreenHeading,
   useUtcTime,
@@ -210,11 +211,6 @@ function UserScreen({
   const [copied, setCopied] = useState<AdminSchemas.AdminUserCopiedLink | null>(
     null
   );
-  // The review takes the focus when it opens: its button may be far below it, or in a dialog.
-  const reviewRef = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (review !== null) reviewRef.current?.focus();
-  }, [review]);
   // A copied link leaves the page with it: a page kept for Back (bfcache) holds no link.
   useEffect(() => {
     if (copied === null) return;
@@ -405,30 +401,28 @@ function UserScreen({
         <Alert variant="info">{t('admin.users.service-account.notice')}</Alert>
       ) : null}
       {moved ? (
-        <Alert variant="warning">
+        <OutOfDateNotice>
           {tab === 'roles' || tab === 'groups'
             ? t('admin.users.access-moved')
             : t('admin.users.moved')}{' '}
           <a href={userHref(view, account.id, tab)}>
             {t('admin.users.moved-action')}
           </a>
-        </Alert>
+        </OutOfDateNotice>
       ) : editable && !versioned ? (
         <Alert variant="warning">{t('admin.users.stale')}</Alert>
       ) : null}
       {review === null ? null : (
-        <div ref={reviewRef} tabIndex={-1} className="outline-none">
-          <ChangeReview
-            heading={review.heading}
-            change={review.change}
-            csrf={view.csrf}
-            onCancel={() => setReview(null)}
-            onDone={done}
-            onRefused={refused}
-          >
-            {review.note === undefined ? null : <Text>{review.note}</Text>}
-          </ChangeReview>
-        </div>
+        <ChangeReview
+          heading={review.heading}
+          change={review.change}
+          csrf={view.csrf}
+          onCancel={() => setReview(null)}
+          onDone={done}
+          onRefused={refused}
+        >
+          {review.note === undefined ? null : <Text>{review.note}</Text>}
+        </ChangeReview>
       )}
       {copied === null ? null : (
         <CopiedLink

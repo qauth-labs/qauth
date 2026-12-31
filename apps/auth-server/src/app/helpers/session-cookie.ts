@@ -433,8 +433,13 @@ function stripCookieWhitespace(pair: string): string {
 }
 
 /**
- * Parse the `Cookie` header and return the raw value of the given cookie
- * name, or undefined. Avoids adding @fastify/cookie just for read access.
+ * Parse the `Cookie` header and return the percent-decoded value of the given
+ * cookie name, or undefined. Avoids adding @fastify/cookie just for read access.
+ *
+ * A value that does not decode, such as `%zz`, is returned as it came (#1847).
+ * QAuth sets no such cookie, and the text verifies as none: no signed value and
+ * no flow cookie holds a `%`. So each reader treats it as it treats a cookie
+ * with a wrong signature, and the session cookie is cleared like one.
  */
 export function readCookie(
   request: FastifyRequest,
@@ -448,7 +453,12 @@ export function readCookie(
     if (eq === -1) continue;
     const k = trimmed.slice(0, eq);
     if (k !== name) continue;
-    return decodeURIComponent(trimmed.slice(eq + 1));
+    const value = trimmed.slice(eq + 1);
+    try {
+      return decodeURIComponent(value);
+    } catch {
+      return value;
+    }
   }
   return undefined;
 }
@@ -663,21 +673,11 @@ export async function readDeviceCookie(
   request: FastifyRequest,
   realmId: string
 ): Promise<string | null> {
-  let presented: string | undefined;
-  try {
-    presented = readCookie(request, DEVICE_COOKIE_NAME);
-  } catch (error) {
-    // A value whose percent-escapes do not decode is no device cookie: the
-    // browser is a new device, as with any other cookie that does not verify,
-    // and is not let skip the record and its "new device" entry.
-    if (error instanceof URIError) return null;
-    throw error;
-  }
   const payload = await verifyCookieValue(
     fastify,
     DEVICE_COOKIE_NAME,
     realmId,
-    presented
+    readCookie(request, DEVICE_COOKIE_NAME)
   );
   return payload !== null && DEVICE_ID_PATTERN.test(payload) ? payload : null;
 }

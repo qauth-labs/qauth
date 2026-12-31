@@ -99,7 +99,8 @@ import type { ServiceRole } from './service-roles';
  * of its own that `db:grants` gave exactly its roles' grants (#498): `api`
  * manages the streams and runs the subject sweep, which reads the event
  * store only through `ssf_subject_events_pending` (migration 0055), and
- * `delivery` fans the events out and pushes the SETs. Both hold the signer
+ * `delivery` fans the events out and pushes the SETs, or keeps those of a poll
+ * stream (#1659), which `api` hands out and never signs. Both hold the signer
  * too, on a user given the signer's grants as well, as nothing else signs a
  * token or a SET until the signer service ships (#497). A permission error
  * either logs fails the test.
@@ -309,6 +310,23 @@ describe.each<Deployment>(['one process', 'split roles'])(
       return owner;
     }
 
+    /** Split: boot a process with `roles` on its own database user. */
+    async function bootRole(roles: string, user: string): Promise<void> {
+      if (!infra || !jwt) throw new Error('infrastructure not started');
+      booted.push(
+        await bootAuthServer(
+          {
+            ...baseEnvironment(infra, jwt),
+            ...DEPLOYMENT_SETTINGS,
+            ...SIGNER_LISTENER,
+            SERVICE_ROLES: roles,
+            DATABASE_URL: databaseUrlAs(infra.postgres.connectionString, user),
+          },
+          { logStream: { write: (line) => void logLines.push(line) } }
+        )
+      );
+    }
+
     /**
      * Boot the server with the transmitter on; the database keeps earlier
      * tests' rows, so every id is new. Split, it boots `api` and `delivery`,
@@ -331,7 +349,13 @@ describe.each<Deployment>(['one process', 'split roles'])(
         ...(adminApi ? ADMIN_LISTENER_ENVIRONMENT : {}),
       };
       let processes: FastifyInstance[];
-      if (deployment === 'one process') {
+      if (deployment === 'split roles') {
+        // One at a time: each boot sets the process environment its app reads.
+        await bootRole('api,signer', API_SIGNER);
+        await bootRole('delivery,signer', DELIVERY_SIGNER);
+        processes = booted.map((server) => server.app);
+        owner = defined(fixture).app.dbPool;
+      } else {
         const server = await bootAuthServer(
           environment,
           adminApi ? { adminListener: async () => ({}) } : {}
@@ -339,29 +363,6 @@ describe.each<Deployment>(['one process', 'split roles'])(
         booted.push(server);
         processes = [server.app];
         owner = server.app.dbPool;
-      } else {
-        if (!fixture) throw new Error('no fixture');
-        const connectionString = infra.postgres.connectionString;
-        const log = { write: (line: string) => void logLines.push(line) };
-        // One at a time: each boot sets the process environment its app reads.
-        for (const [roles, user] of [
-          ['api,signer', API_SIGNER],
-          ['delivery,signer', DELIVERY_SIGNER],
-        ] as const) {
-          booted.push(
-            await bootAuthServer(
-              {
-                ...environment,
-                ...SIGNER_LISTENER,
-                SERVICE_ROLES: roles,
-                DATABASE_URL: databaseUrlAs(connectionString, user),
-              },
-              { logStream: log }
-            )
-          );
-        }
-        processes = booted.map((server) => server.app);
-        owner = fixture.app.dbPool;
       }
       const { rows } = await ownerPool().query<{ id: string }>(
         'UPDATE realms SET ssf_transmitter_enabled = true WHERE name = $1 RETURNING id::text AS id',
@@ -1564,6 +1565,105 @@ describe.each<Deployment>(['one process', 'split roles'])(
       },
       90_000
     );
+
+    it('signs a poll stream’s SETs on the delivery role alone, and hands them out and ends them on api (#1659)', async () => {
+      const { app, realmId } = await boot();
+      if (deployment === 'split roles') {
+        // Only `api` runs, which holds a signer here too.
+        await defined(booted.pop()).close();
+      }
+      const who = await newReceiver(app, realmId);
+      const created = await call(app, who, '/ssf/stream', {
+        events_requested: ALL_EVENTS,
+      });
+      expect(created.statusCode, created.body).toBe(201);
+      const streamId = created.json<{ stream_id: string }>().stream_id;
+      const poll = async (body: Record<string, unknown> = {}) => {
+        const answer = await call(app, who, `/ssf/poll/${streamId}`, body);
+        expect(answer.statusCode, answer.body).toBe(200);
+        return answer.json<{ sets: Record<string, string> }>().sets;
+      };
+      const verify = async () => {
+        await app.redis.del(`ssf:verification:${realmId}:${who.id}`);
+        const asked = await call(app, who, '/ssf/verify', {
+          stream_id: streamId,
+        });
+        expect(asked.statusCode, asked.body).toBe(204);
+      };
+
+      await verify();
+      if (deployment === 'split roles') {
+        // The event waits for the delivery role: `api` signs nothing for it.
+        await new Promise((resolve) => setTimeout(resolve, 2500));
+        expect(await poll({ returnImmediately: true })).toEqual({});
+        const { rows } = await ownerPool().query('SELECT 1 FROM ssf_poll_sets');
+        expect(rows).toEqual([]);
+        await bootRole('delivery,signer', DELIVERY_SIGNER);
+      }
+      const first = await poll();
+      const [[jti, token] = ['', '']] = Object.entries(first);
+      const keys = await app.inject({ method: 'GET', url: '/ssf/jwks.json' });
+      await jwtVerify(token, createLocalJWKSet(keys.json<JSONWebKeySet>()), {
+        issuer: ISSUER,
+        audience: who.clientId,
+        typ: 'secevent+jwt',
+      });
+
+      // Paused, refused, expired and acknowledged, each on api's own grants.
+      await vi.waitFor(
+        async () =>
+          expect(await deliveryOf(streamId, jti)).toMatchObject({
+            status: 'delivered',
+          }),
+        { timeout: 10_000, interval: 100 }
+      );
+      for (const status of ['paused', 'enabled']) {
+        const set = await call(app, who, '/ssf/status', {
+          stream_id: streamId,
+          status,
+        });
+        expect(set.statusCode, set.body).toBe(200);
+      }
+      // An attempt that saw the pause holds the delivery for 30 seconds,
+      // whenever it records that: bring it forward until the SET is back.
+      await vi.waitFor(
+        async () => {
+          await ownerPool().query(
+            `UPDATE event_deliveries SET next_attempt_at = 0
+             WHERE destination_id = $1 AND status = 'pending' AND locked_until IS NULL`,
+            [streamId]
+          );
+          expect(Object.keys(await poll({ returnImmediately: true }))).toEqual([
+            jti,
+          ]);
+        },
+        { timeout: 20_000, interval: 250 }
+      );
+      await vi.waitFor(
+        async () =>
+          expect(await deliveryOf(streamId, jti)).toMatchObject({
+            status: 'delivered',
+          }),
+        { timeout: 10_000, interval: 100 }
+      );
+      await poll({
+        setErrs: { [jti]: { err: 'invalid_key' } },
+        returnImmediately: true,
+      });
+      expect(await deliveryOf(streamId, jti)).toMatchObject({
+        status: 'failed',
+      });
+      await verify();
+      const [last = ''] = Object.keys(await poll());
+      expect(
+        await app.repositories.ssfPollSets.expire(
+          'not_acknowledged',
+          10,
+          Date.now()
+        )
+      ).toEqual([]);
+      expect(await poll({ ack: [last], returnImmediately: true })).toEqual({});
+    }, 60_000);
 
     // Decided 2026-10-31: a resource server relates to the users who hold a
     // live token for it, beside the users of its own client.

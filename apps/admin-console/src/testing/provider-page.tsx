@@ -9,6 +9,7 @@ import { render } from 'vitest-browser-react';
 
 import type { StepUpResult } from '../server/step-up';
 import { OPERATOR_VIEW } from './operator-view';
+import { expectReviewFocused, pressOn } from './review-focus';
 
 /**
  * TEST SUPPORT: a page of the identity providers, the real one in a browser, walked through its flow graph.
@@ -71,7 +72,7 @@ export const heading = (name: string) =>
 /** The field labelled `name`. */
 export const field = (name: string) =>
   page.getByLabelText(name, { exact: true });
-export const press = (name: string) => userEvent.click(button(name));
+export const press = (name: string) => pressOn(button(name));
 export const follow = (name: string) => userEvent.click(link(name));
 /** The page says `text`, wherever. */
 export const says = (text: string) =>
@@ -194,6 +195,7 @@ export function changeSteps(opened: () => OpenedPage) {
       await expect.element(dialog).not.toBeInTheDocument();
       await expect.element(heading(name)).toBeVisible();
       expect(review()?.getAttribute('data-change')).toBe(operation);
+      await expectReviewFocused();
       await expect
         .element(button(en.t('ui.diff-before-save.save')))
         .toBeEnabled();

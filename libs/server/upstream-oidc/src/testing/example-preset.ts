@@ -1,3 +1,7 @@
+import {
+  defineUpstreamOidcPreset,
+  type UpstreamOidcPresetOptions,
+} from '@qauth-labs/server-federation';
 import { z } from 'zod';
 
 import {
@@ -123,9 +127,9 @@ export function exampleTenantIssuer(tenant: string): string {
   return `${EXAMPLE_PRESET_ISSUER}/${tenant}`;
 }
 
-/** A fresh method of the tenant preset. */
-export function exampleTenantPresetMethod() {
-  return createUpstreamOidcPresetMethod({
+/** The tenant preset's options. */
+function exampleTenantPresetOptions(): UpstreamOidcPresetOptions<ExampleTenantPresetConfig> {
+  return {
     id: EXAMPLE_TENANT_PRESET_ID,
     type: EXAMPLE_TENANT_PRESET_TYPE,
     display: { name: 'Example Tenant IdP' },
@@ -152,12 +156,23 @@ export function exampleTenantPresetMethod() {
       };
     },
     secretDestinationMembers: ['tenant', 'tokenEndpoint'],
-  });
+  };
 }
 
-/** The tenant preset's package, as `import()` answers it. */
+/** A fresh method of the tenant preset. */
+export function exampleTenantPresetMethod() {
+  return createUpstreamOidcPresetMethod(exampleTenantPresetOptions());
+}
+
+/**
+ * The tenant preset's package, as `import()` answers it: its preset under
+ * `upstreamOidcPreset`, as a provider plugin exports one, so its manifest's
+ * kind is `upstream-oidc-preset` and the server builds the method.
+ */
 export function exampleTenantPresetPackage(): {
-  readonly authMethod: ReturnType<typeof exampleTenantPresetMethod>;
+  readonly upstreamOidcPreset: unknown;
 } {
-  return Object.freeze({ authMethod: exampleTenantPresetMethod() });
+  return Object.freeze({
+    upstreamOidcPreset: defineUpstreamOidcPreset(exampleTenantPresetOptions()),
+  });
 }

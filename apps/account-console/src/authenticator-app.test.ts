@@ -256,6 +256,31 @@ describe('setting up an authenticator app', () => {
     ).toBe(realm.totpEnrolmentOf(PERSON_SUBJECT));
   });
 
+  it('starts it on its own page alone, whatever page the sign-in was asked from (#1838)', async () => {
+    const { post, realm, browser } = await signedIn();
+    realm.ageSignIn(600);
+    const run = await post({
+      action: 'run',
+      name: 'totp.enrol',
+      returnTo: '/',
+    });
+    const url = urlOf(run.body);
+    const id = resumeIdOf(url);
+    const back = await browser.signIn(url);
+    expect(back.headers.get('location')).toBe(`${PATH}?resume=${id}`);
+
+    const resume = { action: 'resume', id, confirmed: true };
+    expect((await post({ ...resume, returnTo: '/' })).body).toEqual({
+      kind: 'openPage',
+      url: `${PATH}?resume=${id}`,
+    });
+    expect(realm.totpEnrolmentOf(PERSON_SUBJECT)).toBeUndefined();
+    expect((await post(resume)).body).toMatchObject({
+      kind: 'done',
+      name: 'totp.enrol',
+    });
+  });
+
   it('gives a stale sign-in the account API’s challenge on the start', async () => {
     const { post, realm } = await signedIn();
     realm.ageSignIn(600);

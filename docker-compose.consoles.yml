@@ -26,6 +26,14 @@
 # a crashed auth server, the consoles are left in the old namespace and turn
 # unhealthy: `docker compose restart account-console admin-console`.
 
+# Each console gets its key from .env, and Compose writes such a secret into the
+# container before it starts, which it refuses to do in a read-only one. So this
+# file takes `read_only` back for the two consoles. They keep the other settings
+# of docker-compose.yml's x-qauth-least-privilege, and their program belongs to
+# root, so they cannot change it. A secret from a file would keep `read_only`,
+# but Compose mounts that file with its owner and mode on this machine: the key
+# would have to be given to uid 1001, or be readable by everyone here.
+
 services:
   auth-server:
     # The consoles' ports, on this machine alone: a container in another's
@@ -41,6 +49,7 @@ services:
 
   account-console:
     network_mode: service:auth-server
+    read_only: !reset null # See the header.
     networks: !reset null
     ports: !reset []
     environment:
@@ -68,6 +77,7 @@ services:
 
   admin-console:
     network_mode: service:auth-server
+    read_only: !reset null # See the header.
     networks: !reset null
     ports: !reset []
     environment:

@@ -1510,14 +1510,17 @@ export async function app(fastify: FastifyInstance, opts: AppOptions) {
   // The Shared Signals Framework transmitter (ADR-018 §3, #410). Off by
   // default: `fastify.ssf` is null, no SSF route registers below, and the
   // delivery role gets no SSF route, so no SSF delivery row is ever written.
-  // On, it builds the push route over the stream repository and the egress
-  // client; the routes, the metadata and the deliveries then serve each realm
+  // On, it builds the delivery route over the stream repository and the egress
+  // client, and holds the polls that wait (#1659); the routes, the metadata and the deliveries then serve each realm
   // whose own switch is on.
   //
   // A process registers it when its roles serve the SSF routes (`api`) or
   // deliver (`delivery`, #495); `ssf` is the transmitter, or null.
   if (plugins.has('ssf')) {
-    await fastify.register(ssfPlugin, { enabled: env.SSF_TRANSMITTER_ENABLED });
+    await fastify.register(ssfPlugin, {
+      enabled: env.SSF_TRANSMITTER_ENABLED,
+      pollMaxWaiting: env.SSF_POLL_MAX_WAITING,
+    });
   }
   const ssf = plugins.has('ssf') ? fastify.ssf : null;
   // OpenID Connect Back-Channel Logout 1.0 (#624): a session revocation

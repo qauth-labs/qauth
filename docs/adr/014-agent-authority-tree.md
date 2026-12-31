@@ -159,6 +159,12 @@
 > revocation window, and QAuth's standard for resource servers: local
 > verification on reads, introspection cached at most 60 s and never past
 > `exp` on writes. No rule of this record changed.
+>
+> **Amended 2026-12-31 (#1669)** (before any code of the broker): the broker is
+> written in Rust (decision 5). The first broker runs on Linux only, on x86-64
+> and arm64, with a kernel that has `pidfd_open` and `SO_PEERPIDFD`. macOS and
+> Windows are not supported. The two fallbacks of §12 for a kernel without them
+> are not built. No other rule changed.
 
 ## Context
 
@@ -1410,6 +1416,20 @@ limit, not a default. Which nodes a harness can bind, and which it cannot, is
 in the [Harness adapter contract](#harness-adapter-contract), with the Claude
 Code adapter (read 2026-09-21) as its example.
 
+_Amended 2026-12-31 (#1669):_ The first broker supports one platform, and takes
+nothing in a pidfd's place:
+
+- **Supported platform.** Linux on x86-64 and arm64, with a kernel that has
+  `pidfd_open` and `SO_PEERPIDFD`. macOS and Windows are not supported.
+- **Checked at start.** The broker tries both calls when it starts, and refuses
+  to start without them. It does not read the kernel's version number, because
+  distributions backport. For information: `SO_PEERPIDFD` came with Linux 6.5.
+- **No fallback.** The two fallbacks above are not built: the pid plus its start
+  time, and the check that the peer still holds the connection's other end. So
+  every binding is a pidfd, a teammate's in the example adapter too, and the
+  broker takes a peer on its unix socket only as a pidfd. Both fallbacks stay in
+  this record as an option for a later version.
+
 **The broker places a new node; the caller does not.** A registration — of
 a session, a teammate, a spawner-started child or a by-type key — carries
 what only the harness knows. The broker decides the rest from what the
@@ -2458,6 +2478,24 @@ proceeds on that default until the maintainer decides otherwise. As of
    Default: `apps/qauth-broker` in the monorepo. _Decided 2026-10-09
    (maintainer):_ it lives in the QAuth monorepo. Its language is chosen
    separately. Its stable surface is its language-neutral protocol.
+
+   _Amended 2026-12-31 (#1669):_ the broker is written in Rust. This record
+   needs four things of the language (checked 2026-12-29):
+
+   | Need                                                     | Rust                                                               | Node.js                                             |
+   | -------------------------------------------------------- | ------------------------------------------------------------------ | --------------------------------------------------- |
+   | A peer's pidfd and uid, and `pidfd_open` (§12)           | Safe wrappers: `rustix` 1.1.7, and `nix` 0.32.0 for `SO_PEERPIDFD` | No API; needs a native addon                        |
+   | Pass a descriptor to another process, `SCM_RIGHTS` (§12) | A safe wrapper: `rustix`                                           | No API on a plain unix socket; needs a native addon |
+   | Keys in memory only, wiped when the node ends (§3)       | The crypto library wipes them; no garbage-collected copies         | Copies stay in the heap until they are collected    |
+   | A loopback listener on an ephemeral port (§1)            | The standard library                                               | The standard library                                |
+
+   A TypeScript broker would need a native addon for the first two rows. That
+   addon would be the part that decides who a caller is, so that part would be
+   Rust or C in either case. Every call in the table has a safe wrapper, so the
+   broker writes no `unsafe` code of its own, the rule that
+   `libs/core/crypto-native` keeps. Its keys and signatures come from
+   `qauth-core` (ADR-018 §6).
+
 6. **Same-type teammates** as one registered type (told apart by `cnf.jkt`
    and `parent_jti`) or a distinct type per role for a separate
    `max_agent_mode` cap? Default: one type. _Decided 2026-10-09

@@ -207,6 +207,9 @@ describe('resolveBrowserSession', () => {
       `${session.sid}.${mac}`,
       `${kid}.${payload}.${mac.startsWith('A') ? 'B' : 'A'}${mac.slice(1)}`,
       `unknown-kid.${payload}.${mac}`,
+      // Not percent-encoding (#1847).
+      '%zz',
+      `${kid}.%zz.${mac}`,
     ]) {
       const { reply, headers } = makeReply();
       await expect(

@@ -268,6 +268,14 @@ export const FEATURE_STATUS: FeatureStatus[] = [
     flag: { name: 'ADMIN_API_ENABLED', default: 'off' },
   },
   {
+    id: 'ssf-poll-delivery',
+    feature: 'Shared Signals poll delivery',
+    state: 'shipped',
+    summary:
+      'A receiver of the Shared Signals transmitter with no public address polls for its events (RFC 8936, #1659): a stream created without `delivery` is a poll stream, at an address QAuth sets. The delivery role signs each Security Event Token and keeps it, and the receiver gets it with every poll until it acknowledges it, for seven days at most. A poll with nothing to return waits up to 20 seconds for an event; `SSF_POLL_MAX_WAITING` bounds the polls that wait in one process, and one over it is answered at once.',
+    flag: { name: 'SSF_TRANSMITTER_ENABLED', default: 'off' },
+  },
+  {
     id: 'upstream-oidc-sign-in',
     feature: 'Upstream OpenID Connect sign-in',
     state: 'shipped',

@@ -7,10 +7,11 @@ lastVerified: '2026-12-30'
 ---
 
 QAuth can be an [OpenID Shared Signals Framework 1.0](https://openid.net/specs/openid-sharedsignals-framework-1_0-final.html)
-(SSF) transmitter. A receiver, such as a resource server, creates a stream at QAuth, and QAuth
-pushes Security Event Tokens (SETs, RFC 8417) to the receiver's endpoint (RFC 8935). The SETs come
-out of QAuth's event store and are sent by the delivery role, with its retries and its delivery
-history.
+(SSF) transmitter. A receiver, such as a resource server, creates a stream at QAuth, and gets
+Security Event Tokens (SETs, RFC 8417) in one of two ways: QAuth pushes them to the receiver's
+endpoint (RFC 8935), or the receiver [polls](#poll-for-events) QAuth for them (RFC 8936), which
+needs no public address. The SETs come out of QAuth's event store and are signed by the delivery
+role, with its retries and its delivery history.
 
 The transmitter is experimental and off by default. It sends QAuth's security events as CAEP 1.0,
 RISC 1.0 or QAuth-defined events: a sign-out as `session-revoked`, a withdrawn consent as
@@ -65,8 +66,8 @@ With both on, the realm:
   its event key leads a key set of its own, whose ML-DSA and SLH-DSA keys `/ssf/jwks.json` publishes
   beside it. The SET's header names them in `pqc_alg`, `pqc_kid` and `pqc_ver`, and a receiver
   fetches the detached signatures from the reference endpoint by the digest of the SET's signing
-  input, for 24 hours from each delivery attempt
-  ([PQC verifier guide](/operate/pqc-verifier-guide/)). The metadata names that endpoint as
+  input, for 24 hours from each push attempt, or for at least 12 hours from each poll that hands
+  the SET out ([PQC verifier guide](/operate/pqc-verifier-guide/)). The metadata names that endpoint as
   `pqc_signature_endpoint`, and the SETs' versions as `pqc_ver_values_supported`;
 - serves stream management under `/ssf/` (see the
   [API reference](/integrate/api-reference/#shared-signals-framework-transmitter)).
@@ -240,8 +241,8 @@ A token issued before keeps its scopes until it expires.
 
 ## Create a stream
 
-A receiver has one stream per realm; a second create answers `409`. Delivery is push only, to an
-`https` URL on a public address:
+A receiver has one stream per realm; a second create answers `409`. A push stream names an `https`
+URL on a public address:
 
 ```bash
 curl -s https://auth.example.com/ssf/stream \
@@ -269,8 +270,97 @@ curl -s https://auth.example.com/ssf/stream \
   `data_at_rest` key and never returns it. A `PATCH` whose `delivery` leaves it out and keeps the
   same `endpoint_url` keeps the stored header, so sending back what a read returned changes
   nothing; a new `endpoint_url` never gets the old header, and a `PUT` replaces it.
+- A request without `delivery` creates a poll stream, as SSF 1.0 §8.1.1.1 says, and so does one
+  whose `method` is `urn:ietf:rfc:8936`. QAuth sets the address of a poll stream and answers with
+  it as `endpoint_url`; a request that names another, or an `authorization_header`, is refused
+  with `400`. A `PUT` without `delivery` turns a push stream into a poll stream.
 - `events_delivered` in the answer is what QAuth will send: the requested events it supports.
   `events_supported` lists them all.
+
+## Poll for events
+
+A receiver that has no public address, such as a program on a laptop, asks for its events. Create
+the stream without `delivery`:
+
+```bash
+curl -s https://auth.example.com/ssf/stream \
+  -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
+  -d '{"events_requested": ["https://schemas.openid.net/secevent/caep/event-type/session-revoked"]}'
+```
+
+The answer's `delivery` holds the address to poll, which is the stream's own:
+
+```json
+{
+  "method": "urn:ietf:rfc:8936",
+  "endpoint_url": "https://auth.example.com/ssf/poll/<stream_id>"
+}
+```
+
+A poll takes the same access token as every request on `/ssf/`:
+
+```bash
+curl -s "https://auth.example.com/ssf/poll/$STREAM" \
+  -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
+  -d '{"ack": ["0199f2b4-2b3c-7d4e-9f5a-6b7c8d9e0f1a"]}'
+```
+
+```json
+{
+  "sets": { "0199f2b9-77a0-7c11-8e02-3d4e5f607182": "eyJ…" },
+  "moreAvailable": false
+}
+```
+
+Every member of the request is optional; `{}` is a poll with the defaults (RFC 8936 §2.2):
+
+| Member              | Meaning                                                                                                                                            |
+| ------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ack`               | The `jti` of each SET the receiver has. It is deleted and not given again. A `jti` QAuth does not know is ignored. At most 1,000.                  |
+| `setErrs`           | The SETs the receiver found invalid, by `jti`, each with an `err` code. They are deleted too, and the stream's status shows the last error.        |
+| `maxEvents`         | The most SETs to return. QAuth returns at most 100, also when it is left out. With `0` it returns none, and `moreAvailable` says whether any wait. |
+| `returnImmediately` | `true` answers at once. Otherwise a poll with nothing to return waits for an event, for up to 20 seconds, and then answers with no SET.            |
+
+- A SET is given again with every poll until the receiver acknowledges it, oldest event first. Keep
+  the SETs first, then acknowledge them, with the next poll or with one of its own. Drop a
+  duplicate by its `jti`: a poll whose answer was lost gives the same SETs again.
+- A SET nobody acknowledged is deleted after seven days. The server logs one line for the stream,
+  and the status shows `not_acknowledged`. A realm that keeps its user events for less than seven
+  days may have deleted the event by then: the log line alone says so.
+- A stream holds at most 10,000 SETs. Further deliveries wait in the queue, spending no attempt,
+  until the receiver acknowledges some; they are looked at every 30 seconds.
+- A paused stream gives none. What waited goes back to the queue, and is signed again and given
+  once the stream is enabled. A disabled stream drops what waits, and so does deleting it. A poll
+  stream that changes to push has what waited pushed. A SET whose event retention has already
+  deleted is the exception: it is given as it is, by poll alone, until its seven days end.
+
+### How many polls may wait
+
+Two polls may wait on one stream in a process. A third is answered `429` with `Retry-After`; one
+that finds a SET, or that asks for an answer at once, is not refused.
+
+A receiver that polls again as soon as it is answered holds one waiting poll all the time. One
+process lets `SSF_POLL_MAX_WAITING` polls wait, 200 unless set, and answers a poll over that at
+once, with what waits for it or with nothing. No receiver misses an event, but one that is answered
+early and asks again at once soon passes the limit below and gets `429`. A receiver should
+therefore pause for a second after an answer that holds no SET and came at once.
+
+Plan one `api` process for every 200 receivers, or raise the limit: 1,000 receivers need five
+processes at 200, or two at 500. A waiting poll holds an open connection and no database
+connection: a process asks the database once a second for all of them.
+
+A receiver may poll 300 times a minute, and one address 600 times for each realm. A receiver whose
+polls wait asks about three times a minute while nothing happens, so about 200 of them can share
+one address. A receiver that uses `returnImmediately` should pause between two polls.
+
+### Timeouts in front of QAuth
+
+A poll that waits is a request with no answer for up to 20 seconds. Every proxy or load balancer
+between the receiver and QAuth must let a request stay idle for longer than that, and so must the
+receiver's own HTTP client: 30 seconds is enough. nginx waits 60 seconds for an answer unless
+`proxy_read_timeout` says otherwise, so the [reference proxy](/operate/reverse-proxy/) needs no
+change. `REQUEST_TIMEOUT_MS` is no limit here: it bounds the time a request takes to arrive, not
+the time to its answer.
 
 ## Add subjects
 
@@ -311,7 +401,8 @@ curl -s https://auth.example.com/ssf/verify \
 ```
 
 QAuth answers `204`, records the request as a `ssf.stream.verification_requested` event, and the
-delivery role POSTs a SET to the stream's endpoint with `Content-Type: application/secevent+jwt`:
+delivery role POSTs a SET to the stream's endpoint with `Content-Type: application/secevent+jwt`,
+or keeps it for the next poll of a poll stream:
 
 ```json
 {
@@ -341,17 +432,17 @@ endpoint: an RFC 9457 problem document, `application/problem+json`, with a stabl
 `trace_id` the server logged the request under ([Problem types](/reference/problem-types/)).
 Branch on the status and `code`, never on `detail`:
 
-| Status | `code`                 | When                                                                                            |
-| ------ | ---------------------- | ----------------------------------------------------------------------------------------------- |
-| `400`  | `validation_error`     | The body or the query does not match the schema; `errors` names each field.                     |
-| `400`  | `bad_request`          | The protocol refuses the request: poll delivery, a refused `endpoint_url`, a mismatched member. |
-| `401`  | `unauthorized`         | The request carries no access token.                                                            |
-| `401`  | `invalid_access_token` | The token is not valid, not the receiver's own, or for another audience or realm.               |
-| `401`  | `access_token_expired` | The token has expired.                                                                          |
-| `403`  | `forbidden`            | The token lacks `ssf:stream`, or the receiver may not add the user it named as a subject.       |
-| `404`  | `not_found`            | No such stream for this receiver, or a realm that does not run the transmitter.                 |
-| `409`  | `conflict`             | The receiver already has a stream in the realm.                                                 |
-| `429`  | `too_many_requests`    | A verification within `min_verification_interval`; `Retry-After` says when to try again.        |
+| Status | `code`                 | When                                                                                                                                                  |
+| ------ | ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `400`  | `validation_error`     | The body or the query does not match the schema; `errors` names each field.                                                                           |
+| `400`  | `bad_request`          | The protocol refuses the request: an unknown delivery method, a refused `endpoint_url`, a mismatched member.                                          |
+| `401`  | `unauthorized`         | The request carries no access token.                                                                                                                  |
+| `401`  | `invalid_access_token` | The token is not valid, not the receiver's own, or for another audience or realm.                                                                     |
+| `401`  | `access_token_expired` | The token has expired.                                                                                                                                |
+| `403`  | `forbidden`            | The token lacks `ssf:stream`, or the receiver may not add the user it named as a subject.                                                             |
+| `404`  | `not_found`            | No such stream for this receiver, a poll of a push stream, or a realm that does not run the transmitter.                                              |
+| `409`  | `conflict`             | The receiver already has a stream in the realm.                                                                                                       |
+| `429`  | `too_many_requests`    | A verification within `min_verification_interval`, a third poll that would wait on a stream, or too many polls; `Retry-After` says when to try again. |
 
 A `401` for a token that was presented carries
 `WWW-Authenticate: Bearer realm="OAuth", error="invalid_token"`; one for a request with no token
@@ -397,6 +488,11 @@ address) and one it could not reach both read `destination_unreachable`, so the 
 tell a receiver which names resolve to private addresses. The delivery history and the server's
 log keep the exact class (`destination_blocked` or `network`).
 
+On a poll stream the delivery role's part is done once the SET is signed and kept. `pending` counts
+the SETs nobody has acknowledged yet too, and `last_failure` is the latest one the receiver
+refused, as `set_` and its `err` (`set_refused` for a code QAuth does not know), or
+`not_acknowledged`. Those have ended: their `state` is `failed`.
+
 `POST /ssf/status` sets the status. `paused` holds the stream's events, however long the pause.
 Holding spends no attempt and records no failure: the delivery role looks at a held delivery
 every 30 seconds, and sends it at the first look after the stream is `enabled` again. `disabled`
@@ -404,9 +500,10 @@ holds nothing. Deleting the stream ends its pending deliveries without sending t
 
 A held or retried delivery is sent as the stream is at that attempt, not as it was when the event
 was queued: an event the receiver no longer requests, or about a subject it has removed since,
-is not sent, and the delivery ends.
+is not sent, and the delivery ends. A SET that waits for a poll was signed already, and is given
+as it is.
 
-A held delivery is pending, so it holds back [event retention](/operate/observability/) as any
+A held delivery, one to a full poll stream included, is pending, so it holds back [event retention](/operate/observability/) as any
 pending delivery does: no event of the realm from the oldest held one on is deleted. Disable or
 delete a stream rather than leave it paused for good.
 
@@ -427,3 +524,10 @@ columns that say whether a stream may receive events: `eventDeliveryGrantStateme
 `@qauth-labs/infra-db` grants them. It cannot read a subject as the receiver sent it, which may be
 an email address or a phone number. It decrypts a receiver's `authorization_header` through the
 signer as the `delivery` caller, which may decrypt but never encrypt; it holds no key.
+
+The delivery role also signs the SETs of poll streams and stores them, through a database function
+that takes one only for an enabled poll stream. It cannot read one back.
+The `api` role answers the polls: it reads and deletes SETs and may not have one signed. The polls
+that may wait on one stream, and in all, are counted in each `api` process. An event reaches a
+poll that waits in another process than the one that signed it at that process's next look, a
+second later at most.

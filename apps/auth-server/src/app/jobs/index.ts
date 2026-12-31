@@ -61,6 +61,11 @@ import {
   SESSION_PURGE_ROLE,
 } from './session-purge';
 import {
+  createSsfPollSetExpiryJob,
+  SSF_POLL_SET_EXPIRY_JOB_NAME,
+  SSF_POLL_SET_EXPIRY_ROLE,
+} from './ssf-poll-set-expiry';
+import {
   createSsfSubjectSweepJob,
   SSF_SUBJECT_SWEEP_JOB_NAME,
   SSF_SUBJECT_SWEEP_ROLE,
@@ -83,6 +88,7 @@ export * from './purge-expired';
 export * from './realm-sign-out';
 export * from './session-expiry';
 export * from './session-purge';
+export * from './ssf-poll-set-expiry';
 export * from './ssf-subject-sweep';
 export * from './webhook-secret-overlap';
 
@@ -165,6 +171,13 @@ export const SERVER_JOBS: readonly ServerJobPlacement[] = [
     role: SSF_SUBJECT_SWEEP_ROLE,
     repositories: ['ssfStreams'],
     create: (fastify) => createSsfSubjectSweepJob(fastify.repositories),
+  },
+  {
+    // The SETs of poll streams nobody acknowledged in seven days (#1659).
+    name: SSF_POLL_SET_EXPIRY_JOB_NAME,
+    role: SSF_POLL_SET_EXPIRY_ROLE,
+    repositories: ['ssfPollSets'],
+    create: (fastify) => createSsfPollSetExpiryJob(fastify.repositories),
   },
   {
     // The approvals for security operations that expired unused (#901):
