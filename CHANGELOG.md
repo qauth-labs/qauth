@@ -182,10 +182,30 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   for reading the account, and is answered `412` without it. `If-Match: *` works
   as before, and an approval still holds only for the account as it stood when
   the approval was filed.
+- **A click on the real input of a checkbox or a switch turns it on or off**
+  ([#1849], ADR-020 §6). In `libs/ui` the input was one hidden pixel beside the
+  box it draws, so a browser test or another tool that clicked the input hit
+  something else. It now lies over its whole label, unseen. Nothing looks
+  different, and a press on the label works as before. The one page that shows
+  such a checkbox today is the account console's sessions page: a test of yours
+  that clicks the words "Stay signed in on this browser" finds the checkbox by
+  its role instead, since the input now covers them.
 - **The log says why a provider preset's configuration fails at sign-in**
   ([#1840]), such as an issuer off the preset's origins, where it said
   `(root): custom`. The text of a plugin's own check stays out of the log, since
   it may hold a value.
+- **A person whose provider sends an unusual email address gets tokens that
+  work** ([#1848], ADR-002). A sign-in through an upstream provider keeps the
+  address as the provider sent it, for example with a letter outside ASCII before
+  the `@`, and QAuth put it into the access token. Its own check of a token takes
+  only a well-formed address, so userinfo, introspection, revocation and token
+  exchange refused every token of that person. Both sides now use one rule. An
+  address outside it stays on the account, and the access token, the ID token and
+  userinfo have neither `email` nor `email_verified`. An app that read such an
+  address from the ID token no longer gets it, and finds the person by `iss` and
+  `sub`. Nothing changes for an address that a token could carry before. The
+  [OAuth flow guide](https://docs.qauth.dev/integrate/oauth-flow/#which-addresses-email-carries)
+  has the rule.
 - **The admin console says that an empty agent mode permits no agent scope**
   ([#1811], ADR-007 §2). A client's page said that an empty "Agent mode ceiling"
   sets no ceiling beyond the client's scopes, and called the empty choice "No
@@ -10870,6 +10890,7 @@ It adds migrations 0068 and 0069.
 [#1844]: https://github.com/qauth-labs/qauth/issues/1844
 [#1549]: https://github.com/qauth-labs/qauth/issues/1549
 [#1550]: https://github.com/qauth-labs/qauth/issues/1550
+[#1849]: https://github.com/qauth-labs/qauth/issues/1849
 [#1555]: https://github.com/qauth-labs/qauth/issues/1555
 [#1557]: https://github.com/qauth-labs/qauth/issues/1557
 [#1559]: https://github.com/qauth-labs/qauth/issues/1559
@@ -10878,6 +10899,7 @@ It adds migrations 0068 and 0069.
 [#1659]: https://github.com/qauth-labs/qauth/issues/1659
 [#1811]: https://github.com/qauth-labs/qauth/issues/1811
 [#1837]: https://github.com/qauth-labs/qauth/issues/1837
+[#1848]: https://github.com/qauth-labs/qauth/issues/1848
 [#1843]: https://github.com/qauth-labs/qauth/issues/1843
 [#700]: https://github.com/qauth-labs/qauth/issues/700
 [#701]: https://github.com/qauth-labs/qauth/issues/701
