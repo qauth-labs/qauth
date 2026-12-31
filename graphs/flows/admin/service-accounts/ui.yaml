@@ -199,7 +199,7 @@ nodes:
           ],
       }
     in: [issuerPreviewFailed, removalPreviewFailed]
-    source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:428
+    source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:429
 
   # The review: the change's diff, then the step-up (flows/admin/settings-change/ui.yaml).
 
@@ -277,14 +277,14 @@ nodes:
     role: heading
     text: { key: ServiceAccounts.createHeading }
     in: [editingAccount, entryRefused]
-    source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:734
+    source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:735
 
   createBody:
     type: text
     component: Text
     text: { key: ServiceAccounts.createBody }
     in: [editingAccount, entryRefused]
-    source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:736
+    source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:737
 
   nameField:
     type: field
@@ -293,7 +293,7 @@ nodes:
     text: { key: ServiceAccounts.name }
     value: { literal: '' }
     in: [editingAccount, entryRefused]
-    source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:739
+    source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:740
 
   clientIdField:
     type: field
@@ -302,7 +302,7 @@ nodes:
     text: { key: ServiceAccounts.clientId }
     value: { literal: '' }
     in: [editingAccount, entryRefused]
-    source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:756
+    source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:757
 
   keysSource:
     type: field
@@ -311,7 +311,7 @@ nodes:
     text: { key: ServiceAccounts.keysSource }
     value: { key: ServiceAccounts.sourceJwks }
     in: [editingAccount, entryRefused]
-    source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:770
+    source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:771
 
   # The key set, pasted; a file of 64 KiB at most may fill it. With a JWKS URL picked, a URL field takes its place.
 
@@ -322,7 +322,7 @@ nodes:
     text: { key: ServiceAccounts.keys }
     value: { literal: '' }
     in: [editingAccount, entryRefused]
-    source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:789
+    source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:790
 
   # Under the field that does not pass; a private key is refused here, and nothing is sent.
 
@@ -341,7 +341,7 @@ nodes:
           ServiceAccounts.uriInvalid,
         ]
     in: [entryRefused]
-    source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:693
+    source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:694
 
   accountReview:
     type: action
@@ -352,7 +352,7 @@ nodes:
     text: { key: ServiceAccounts.review }
     emits: REVIEW
     in: [editingAccount, entryRefused]
-    source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:833
+    source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:834
 
   accountCancel:
     type: action
@@ -363,7 +363,7 @@ nodes:
     text: { key: ServiceAccounts.cancel }
     emits: CANCEL
     in: [editingAccount, entryRefused]
-    source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:836
+    source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:837
 
   # A role for a service account: the grant form the admins page uses (flows/admin/admins/ui.yaml).
 
@@ -377,7 +377,7 @@ nodes:
         params: { serviceAccount: serviceAccount },
       }
     in: [choosingGrant]
-    source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:452
+    source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:453
 
   roleSelect:
     type: field
@@ -428,7 +428,7 @@ nodes:
     text: { key: ServiceAccounts.addIssuerHeading }
     in: [editingIssuer, issuerRefused, previewing, issuerPreviewFailed]
     when: addingIssuer
-    source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:1024
+    source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:1025
 
   issuerField:
     type: field
@@ -438,7 +438,7 @@ nodes:
     value: { literal: '' }
     in: [editingIssuer, issuerRefused, previewing, issuerPreviewFailed]
     when: addingIssuer
-    source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:1028
+    source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:1029
 
   audienceField:
     type: field
@@ -448,7 +448,7 @@ nodes:
     value: { literal: '' }
     in: [editingIssuer, issuerRefused, previewing, issuerPreviewFailed]
     when: addingIssuer
-    source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:1036
+    source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:1037
 
   subjectField:
     type: field
@@ -458,7 +458,7 @@ nodes:
     value: { literal: '' }
     in: [editingIssuer, issuerRefused, previewing, issuerPreviewFailed]
     when: addingIssuer
-    source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:1043
+    source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:1044
 
   actsAsSelect:
     type: field
@@ -472,7 +472,7 @@ nodes:
       }
     in: [editingIssuer, issuerRefused, previewing, issuerPreviewFailed]
     when: addingIssuer
-    source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:1048
+    source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:1049
 
   incompleteAlert:
     type: alert
@@ -481,7 +481,7 @@ nodes:
     tone: danger
     text: { key: ServiceAccounts.incomplete }
     in: [issuerRefused]
-    source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:1058
+    source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:1059
 
   issuerReview:
     type: action
@@ -494,7 +494,7 @@ nodes:
     in: [editingIssuer, issuerRefused, previewing, issuerPreviewFailed]
     when: addingIssuer
     disabledIn: [previewing]
-    source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:1063
+    source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:1064
 
   issuerCancel:
     type: action
@@ -507,7 +507,7 @@ nodes:
     in: [editingIssuer, issuerRefused, previewing, issuerPreviewFailed]
     when: addingIssuer
     disabledIn: [previewing]
-    source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:1066
+    source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:1067
 
   # The service accounts.
 
@@ -534,7 +534,7 @@ nodes:
       - toggled
       - deleted
       - issuersSaved
-    source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:481
+    source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:482
 
   createButton:
     type: action
@@ -553,7 +553,7 @@ nodes:
         deleted,
         issuersSaved,
       ]
-    source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:485
+    source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:486
 
   accountName:
     type: text
@@ -580,7 +580,7 @@ nodes:
       - toggled
       - deleted
       - issuersSaved
-    source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:511
+    source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:512
 
   accountClientId:
     type: text
@@ -606,7 +606,7 @@ nodes:
       - toggled
       - deleted
       - issuersSaved
-    source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:517
+    source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:518
 
   accountState:
     type: text
@@ -631,7 +631,7 @@ nodes:
       - toggled
       - deleted
       - issuersSaved
-    source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:523
+    source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:524
 
   accountCreated:
     type: text
@@ -656,7 +656,7 @@ nodes:
       - toggled
       - deleted
       - issuersSaved
-    source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:528
+    source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:529
 
   accountRoles:
     type: text
@@ -681,7 +681,7 @@ nodes:
       - toggled
       - deleted
       - issuersSaved
-    source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:533
+    source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:534
 
   # Disabled while another change is being made, or a preview is on its way.
 
@@ -724,7 +724,7 @@ nodes:
       - reviewing
       - steppingUp
       - notMade
-    source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:553
+    source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:554
 
   toggleButton:
     type: action
@@ -768,7 +768,7 @@ nodes:
       - reviewing
       - steppingUp
       - notMade
-    source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:571
+    source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:572
 
   deleteButton:
     type: action
@@ -809,7 +809,7 @@ nodes:
       - reviewing
       - steppingUp
       - notMade
-    source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:585
+    source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:586
 
   # The workload issuers.
 
@@ -836,7 +836,7 @@ nodes:
       - toggled
       - deleted
       - issuersSaved
-    source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:865
+    source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:866
 
   issuersBody:
     type: text
@@ -860,7 +860,7 @@ nodes:
       - toggled
       - deleted
       - issuersSaved
-    source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:867
+    source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:868
 
   issuersRefused:
     type: status
@@ -887,7 +887,7 @@ nodes:
       - deleted
       - issuersSaved
     when: 'not issuersReadable'
-    source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:869
+    source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:870
 
   addIssuerButton:
     type: action
@@ -907,7 +907,7 @@ nodes:
         issuersSaved,
       ]
     when: issuersReadable
-    source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:876
+    source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:877
 
   issuerUrl:
     type: text
@@ -934,7 +934,7 @@ nodes:
       - deleted
       - issuersSaved
     when: issuersReadable
-    source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:899
+    source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:900
 
   issuerAudience:
     type: text
@@ -961,7 +961,7 @@ nodes:
       - deleted
       - issuersSaved
     when: issuersReadable
-    source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:905
+    source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:906
 
   issuerSubject:
     type: text
@@ -988,7 +988,7 @@ nodes:
       - deleted
       - issuersSaved
     when: issuersReadable
-    source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:911
+    source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:912
 
   issuerActsAs:
     type: text
@@ -1018,7 +1018,7 @@ nodes:
       - deleted
       - issuersSaved
     when: issuersReadable
-    source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:917
+    source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:918
 
   removeIssuerButton:
     type: action
@@ -1063,7 +1063,7 @@ nodes:
       - reviewing
       - steppingUp
       - notMade
-    source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:939
+    source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:940
 
 rules:
   - id: operator-realm-only

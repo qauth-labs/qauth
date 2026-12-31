@@ -363,6 +363,7 @@ function ServiceAccountsScreen({
     heading: string
   ) => {
     setPreviewError(null);
+    setOutcome(null);
     const request = {
       path: { realmId },
       body: { admin: { workloadIssuers: [...next] } },

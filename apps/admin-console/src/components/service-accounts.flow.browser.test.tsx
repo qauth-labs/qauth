@@ -723,4 +723,28 @@ describe('a workload issuer changed after another admin changed the list', () =>
       expect(opened.posted.map(({ action }) => action)).toEqual(['preview']);
     }
   );
+
+  it('says no more that the last change was saved', async () => {
+    await openPage({ entry: 'valid', issuers: 'readable' });
+    await steps.events.ADD_ISSUER();
+    await steps.events.REVIEW();
+    await steps.states.previewing();
+    steps.events.DONE('previewing');
+    await steps.events.SAVE();
+    await steps.states.steppingUp();
+    steps.events.DONE('steppingUp');
+    await steps.states.issuersSaved();
+    await steps.events.REMOVE_ISSUER();
+    await expect
+      .poll(() => opened.posted.at(-1))
+      .toMatchObject({
+        action: 'preview',
+        request: { body: { admin: { workloadIssuers: [NEW_ISSUER] } } },
+      });
+    await saysNot(en.t('admin.service-accounts.issuers.saved'));
+    answerMoved([OTHER_ISSUER]);
+    await says(MOVED_ISSUERS);
+    await saysNot(en.t('admin.service-accounts.issuers.saved'));
+    await shared.noReview();
+  });
 });
