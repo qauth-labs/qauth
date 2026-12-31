@@ -292,7 +292,8 @@ changes nothing an anonymous caller can observe.
 `OID4VP_STATUS_LIST_TRUST_ANCHORS` and `OID4VP_STATUS_LIST_URI_ALLOWLIST`, set
 together, turn on the revocation check: a credential that names a status list is
 accepted only when the list says that it is valid. The list has to be signed under
-one of the anchors, by a certificate that names the host serving it.
+one of the anchors, by a certificate that names the host serving it, or the signer
+that `OID4VP_STATUS_LIST_SIGNERS` names for it.
 
 - **Choose an anchor that issues status signing certificates and no TLS
   certificates.** A TLS certificate of the list's host carries the same name, so

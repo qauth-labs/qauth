@@ -5006,8 +5006,10 @@ This is for you when `WALLET_FEDERATION_ENABLED` is on and
 From 0.4.2, the server fetches the status list of a wallet credential through the
 egress client, and holds the list's signing certificate to one more rule
 ([#1860](https://github.com/qauth-labs/qauth/issues/1860)). **Both can refuse a
-credential that was accepted before**, and with it the sign-in or the link.
-Before the upgrade, check each prefix of `OID4VP_STATUS_LIST_URI_ALLOWLIST`:
+credential that was accepted before**, and with it the sign-in or the link. The
+claims that such a credential left on an account lose their `verified` mark when
+the person next signs in with another credential, and get it back only when the
+person presents the first one again. Before the upgrade, check each prefix of `OID4VP_STATUS_LIST_URI_ALLOWLIST`:
 
 - **Does its host resolve to a private address?** Then the list is not fetched any
   more. To keep it, name the host in the file `EGRESS_ALLOWLIST_PATH` points to,
@@ -5041,12 +5043,22 @@ Before the upgrade, check each prefix of `OID4VP_STATUS_LIST_URI_ALLOWLIST`:
   ([Wallet federation](/operate/docker/#wallet-federation-oid4vp-t4)).
 
 After the upgrade, look in the log for `credential status check refused a
-credential`. The `reason` `endpoint-unavailable`, beside an `egress call blocked`
-line with the `purpose` `status_list` and the `reason` `address`, is the first
-case. `token-unverifiable` can be the second.
+credential`. The `reason` `endpoint-unavailable` comes with a line of the egress
+client with the `purpose` `status_list`, whose own `reason` says why: `address` is
+the first case, and `network` a name that DNS does not know. After five of them in
+a row the `reason` is `circuit-open` for 30 seconds. `token-unverifiable` can be
+the second case.
 
-A list that several realms use is now fetched once for each of them, not once for
-the server, since the egress allowlist can differ between them.
+Two things differ for a status host that many people's credentials name:
+
+- A list that several realms use is fetched once for each of them, not once for
+  the server, since the egress allowlist can differ between them.
+- The egress client makes two calls at a time to the hosts of one domain and lets
+  eight more wait, for each process. When more lists than that are fetched at the
+  same moment, the credentials of the rest are refused, and so are those whose
+  turn does not come within three seconds. The egress client then logs `busy` or
+  `timeout`, and the person can try again. A list is kept for up to five minutes,
+  so this takes many different lists on one slow host.
 
 ### The auth-server image runs in production mode
 
