@@ -4812,8 +4812,8 @@ an event recorded before the upgrade and sent after it has the new value
 
 ### Errors and authorization redirects carry `no-store`
 
-From 0.4.2, every error of the auth server and every redirect of
-`/oauth/authorize` carries `Cache-Control: no-store`, and a session cookie that
+From 0.4.2, the errors of the auth server and the redirects of
+`/oauth/authorize` carry `Cache-Control: no-store`, and a session cookie that
 does not decode signs the person out instead of answering `500`
 ([#1847](https://github.com/qauth-labs/qauth/issues/1847)). You have nothing to
 do.

@@ -94,10 +94,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   ADR-013). `/.well-known/jwks.json` and the SSF configuration document allowed
   public caching before they read their keys. When that read failed, a shared
   cache could go on answering the error for up to five minutes, or an hour, after
-  the server worked again. Now only the document itself may be cached. Every
-  error carries `Cache-Control: no-store`, the `404` of an unknown path and the
-  answers to a request the server cannot read included, and so does every
-  redirect of `/oauth/authorize`, such as the one with the code.
+  the server worked again. Now only the document itself may be cached. Errors
+  carry `Cache-Control: no-store`, the `404` of an unknown path and the answers
+  to a request the server cannot read included, and so does every redirect of
+  `/oauth/authorize`, such as the one with the code.
 - **A cookie that does not decode counts as no session** ([#1847]). A session
   cookie or a wallet cookie with broken percent-encoding, such as `%zz`, gave the
   browser a `500` on every page that read it, until the person deleted the
