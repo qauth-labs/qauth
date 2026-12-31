@@ -1,10 +1,21 @@
+import { AsyncResource } from 'node:async_hooks';
+
 import { stepUrn } from '@qauth-labs/shared-interaction-contract';
 import {
   requireDockerOrSkip,
   testPrimaryCredential,
 } from '@qauth-labs/shared-testing';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from 'vitest';
 
 import {
   ADMIN_LISTENER_ENVIRONMENT,
@@ -28,6 +39,7 @@ import {
   resetE2eState,
   startE2eInfrastructure,
 } from '../testing/e2e-harness';
+import { before } from '../testing/flow-faults';
 import { API_FAMILY_AUDIENCES } from './api-conventions/families';
 import { ADMIN_SCOPE_LIST } from './helpers/admin-scopes';
 
@@ -36,7 +48,9 @@ import { ADMIN_SCOPE_LIST } from './helpers/admin-scopes';
  * 2026-11-08), against a real Postgres and Redis: `users.verify` on the admin
  * listener, filed, approved and run, and the record the host's
  * `verify-account` command writes (`operator_cli`), each read back by the
- * sign-in gate of #1051 and the verified-owner check of #846.
+ * sign-in gate of #1051 and the verified-owner check of #846. A call may
+ * name the account's `ETag`, as `users.get` answers it (#1835): it then
+ * verifies the account only while it is as it was read.
  *
  * Each account is a password account whose address is unconfirmed. The
  * default realm requires verified accounts, so its correct password leads to
@@ -113,6 +127,10 @@ describe('users.verify and the host command (#1052, real containers)', () => {
     const { createTestApprovalFactor } =
       await import('../testing/approval-factor');
     test = createTestApprovalFactor();
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
   });
 
   function app(): FastifyInstance {
@@ -233,6 +251,22 @@ describe('users.verify and the host command (#1052, real containers)', () => {
         ? {}
         : { payload: payload as Record<string, unknown> }),
     });
+  }
+
+  /** The account's `ETag`, as `users.get` answers it now. */
+  async function etagOf(
+    realmId: string,
+    userId: string,
+    by: Admin
+  ): Promise<string> {
+    const read = await send(
+      'GET',
+      `/admin/v1-rc.0/realms/${realmId}/users/${userId}`,
+      by.token
+    );
+    expect(read.statusCode, read.body).toBe(200);
+    expect(read.headers.etag).toMatch(/^"[A-Za-z0-9_-]{43}"$/);
+    return String(read.headers.etag);
   }
 
   /** The verification call, naming the account's current state. */
@@ -511,14 +545,106 @@ describe('users.verify and the host command (#1052, real containers)', () => {
       realmId: realm.id,
       ...testPrimaryCredential(),
     });
-    const done = await verify(realm.id, userId, requester, {
-      'qauth-approval': approvalId,
-    });
-    expect(done.statusCode).toBe(403);
-    expect(done.json()).toMatchObject({ code: 'approval_required' });
+    // Nor does the account's new ETag make the approval one for it (#1835).
+    for (const ifMatch of ['*', await etagOf(realm.id, userId, requester)]) {
+      const done = await verify(realm.id, userId, requester, {
+        'if-match': ifMatch,
+        'qauth-approval': approvalId,
+      });
+      expect(done.statusCode, ifMatch).toBe(403);
+      expect(done.json()).toMatchObject({ code: 'approval_required' });
+    }
     expect(await operatorVerification(userId)).toMatchObject({
       operator_verified_at: null,
     });
+  });
+
+  // #1835: If-Match may name the ETag `users.get` answers.
+  it('verifies the account a call names by its ETag, and answers 412 to one read before the account changed', async () => {
+    const userId = await unconfirmedAccount('verify-etag@example.com');
+    const realm = await defaultRealm();
+    const requester = await adminWith(
+      'security-admin',
+      'qauth:admin:read qauth:admin:security'
+    );
+    const stale = await etagOf(realm.id, userId, requester);
+    // A name, which the approval does not bind: it stays good for the call.
+    const approval = {
+      'qauth-approval': await fileAndApprove(realm.id, userId, requester),
+    };
+    await app().repositories.users.update(realm.id, userId, {
+      firstName: 'Augusta',
+    });
+
+    const refused = await verify(realm.id, userId, requester, {
+      ...approval,
+      'if-match': stale,
+    });
+    expect(refused.statusCode, refused.body).toBe(412);
+    expect(refused.json()).toMatchObject({ code: 'precondition_failed' });
+    expect(await operatorVerification(userId)).toEqual({
+      operator_verified_at: null,
+      operator_verified_by: null,
+    });
+    expect(await verifiedEvents(realm.id)).toEqual([]);
+
+    // Read again, the account's ETag runs the same approved call.
+    const done = await verify(realm.id, userId, requester, {
+      ...approval,
+      'if-match': await etagOf(realm.id, userId, requester),
+    });
+    expect(done.statusCode, done.body).toBe(200);
+    expect(done.json()).toMatchObject({
+      userId,
+      verifiedBy: requester.userId,
+    });
+    expect(await verifiedEvents(realm.id)).toHaveLength(1);
+  });
+
+  it('answers 412 to the right ETag from a token that may not read the account', async () => {
+    const userId = await unconfirmedAccount('verify-etag-unread@example.com');
+    const realm = await defaultRealm();
+    const reader = await adminWith('security-admin');
+    const requester = await adminWith('security-admin', 'qauth:admin:security');
+    const refused = await verify(realm.id, userId, requester, {
+      'if-match': await etagOf(realm.id, userId, reader),
+    });
+    expect(refused.statusCode, refused.body).toBe(412);
+    // As every other value but `*`, which the call goes on with.
+    const any = await verify(realm.id, userId, requester);
+    expect(any.statusCode, any.body).toBe(403);
+    expect(any.json()).toMatchObject({ code: 'approval_required' });
+  });
+
+  it('answers 412 when the account a call named by its ETag changes right before the call locks it', async () => {
+    const userId = await unconfirmedAccount('verify-etag-race@example.com');
+    const realm = await defaultRealm();
+    const requester = await adminWith(
+      'security-admin',
+      'qauth:admin:read qauth:admin:security'
+    );
+    const headers = {
+      'if-match': await etagOf(realm.id, userId, requester),
+      'qauth-approval': await fileAndApprove(realm.id, userId, requester),
+    };
+    // Another request, so not in the async context of the call it interrupts
+    // (admin/handler-scope.ts).
+    const renamed = vi.fn(
+      AsyncResource.bind(() =>
+        app().repositories.users.update(realm.id, userId, {
+          firstName: 'Augusta',
+        })
+      )
+    );
+    before(admin().repositories.users, 'lockForChange', renamed);
+    const refused = await verify(realm.id, userId, requester, headers);
+    expect(renamed).toHaveBeenCalledOnce();
+    expect(refused.statusCode, refused.body).toBe(412);
+    expect(refused.json()).toMatchObject({ code: 'precondition_failed' });
+    expect(await operatorVerification(userId)).toMatchObject({
+      operator_verified_at: null,
+    });
+    expect(await verifiedEvents(realm.id)).toEqual([]);
   });
 
   it("lets the account the host's command verified sign in and own an agent, with its address unconfirmed", async () => {
