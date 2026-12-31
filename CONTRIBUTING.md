@@ -197,6 +197,10 @@ branch first, or run the same command afterwards.
   in `pnpm-workspace.yaml`: a direct update can leave a second, vulnerable copy that a transitive
   dependent pins. Accept one under `audit.ignore` only when no release fixes it, with a comment
   that says why and until when.
+- The same workflow checks the Rust lockfiles of `main` once a day, with `cargo audit` and
+  `cargo deny`, and keeps a second issue of the advisories and yanked crates it finds. A new
+  `Cargo.lock` gets a line in `scripts/dependency-audit/rust-lockfiles.txt` and a `deny.toml` beside
+  it. A PR that touches the native addon is checked by `crypto-native.yml`.
 - A container image in a Dockerfile, a Compose file or a workflow is written with its tag and its
   digest, `node:26-trixie-slim@sha256:…` (`docker buildx imagetools inspect <image>` prints the
   digest). Dependabot opens a pull request when a tag's digest moves; `.github/dependabot.yml` lists

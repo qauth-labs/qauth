@@ -407,18 +407,21 @@ export function ClientSettingRow({
   const { t } = useTranslator();
   const label = useClientFieldLabel();
   const summary = useClientFieldSummary();
-  // A sign-in setting the client leaves alone is the realm's, not none: "None" would read as no
-  // MFA, or no method.
-  const realms = field.startsWith('signInPolicy.')
+  // What an unset value is called where "None" would mislead. A sign-in setting the client leaves
+  // alone is the realm's: "None" would read as no MFA, or no method. An empty agent mode permits no
+  // agent:* scope: "None" would read as no ceiling.
+  const unset = field.startsWith('signInPolicy.')
     ? t('admin.clients.sign-in.default')
-    : undefined;
-  const shown = realms === undefined ? value : (value ?? realms);
+    : field === 'maxAgentMode'
+      ? t('admin.clients.agent-mode.none')
+      : undefined;
+  const shown = unset === undefined ? value : (value ?? unset);
   const setting: SettingMetadata = {
     path: field,
     summary: summary(field),
     docs: CLIENT_FIELD_DOCS[field],
     default:
-      realms ??
+      unset ??
       (Object.hasOwn(FIELD_DEFAULTS, field) ? FIELD_DEFAULTS[field] : value),
     secret: false,
   };
@@ -1931,26 +1934,37 @@ export function ClientKeysForm({
 
 /**
  * A change's preview as the review shows it: the admin API's, with the sign-in policy, which is
- * several settings in one field, in the words of `signInText`.
+ * several settings in one field, in the words of `signInText`, and an empty agent mode as
+ * `noAgentMode`, the form's own word for it.
  */
 export function clientPreviewOf(
   preview: AdminSchemas.AdminChangePreview,
-  signInText: (policy: unknown) => string
+  signInText: (policy: unknown) => string,
+  noAgentMode: string
 ): ChangePreviewData {
   return {
     class: preview.class,
     approvalRequired: preview.approvalRequired,
     twoAdmin: preview.twoAdmin,
     eligibleApprovers: preview.eligibleApprovers,
-    changes: preview.changes.map((change) =>
-      change.path === 'signInPolicy'
-        ? {
+    changes: preview.changes.map((change) => {
+      switch (change.path) {
+        case 'signInPolicy':
+          return {
             ...change,
             before: signInText(change.before),
             after: signInText(change.after),
-          }
-        : { ...change }
-    ),
+          };
+        case 'maxAgentMode':
+          return {
+            ...change,
+            before: change.before ?? noAgentMode,
+            after: change.after ?? noAgentMode,
+          };
+        default:
+          return { ...change };
+      }
+    }),
   };
 }
 
