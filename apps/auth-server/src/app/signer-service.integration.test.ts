@@ -1,4 +1,6 @@
 import { createHmac } from 'node:crypto';
+import type { IncomingMessage } from 'node:http';
+import type { TLSSocket } from 'node:tls';
 
 import { createRealmKey } from '@qauth-labs/fastify-plugin-signer';
 import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
@@ -26,6 +28,7 @@ import {
 import {
   createInternalPki,
   eventually,
+  fingerprintOf,
   type InternalPki,
   type IssuedCredentials,
   tlsExchange,
@@ -98,6 +101,7 @@ describe('the signer service over mutual TLS, between processes (#497)', () => {
   let dockerUp = false;
   let pki: InternalPki;
   let signerFiles: TlsFileDirectory;
+  let signerCredentials: IssuedCredentials;
   const peerFiles = new Map<Caller, TlsFileDirectory>();
   const peerCredentials = new Map<Caller, IssuedCredentials>();
   const booted: BootedAuthServer[] = [];
@@ -210,8 +214,8 @@ describe('the signer service over mutual TLS, between processes (#497)', () => {
     }
   }
 
-  function issueMachineToken() {
-    return app('api').inject({
+  function issueMachineToken(api: FastifyInstance = app('api')) {
+    return api.inject({
       method: 'POST',
       url: '/oauth/token',
       headers: FORM,
@@ -230,10 +234,8 @@ describe('the signer service over mutual TLS, between processes (#497)', () => {
     infra = await startE2eInfrastructure();
     jwt = await generateJwtPem();
     pki = createInternalPki();
-    signerFiles = writeTlsFiles(
-      pki.issue({ dnsNames: [SIGNER_SAN] }),
-      pki.caPem
-    );
+    signerCredentials = pki.issue({ dnsNames: [SIGNER_SAN] });
+    signerFiles = writeTlsFiles(signerCredentials, pki.caPem);
     for (const [caller, san] of Object.entries(PEERS) as [Caller, string][]) {
       const issued = pki.issue({ uris: [san] });
       peerCredentials.set(caller, issued);
@@ -431,6 +433,64 @@ describe('the signer service over mutual TLS, between processes (#497)', () => {
       client.close();
     }
   });
+
+  it('makes no call to a signer that presents a denied certificate, and is not ready (#1859)', async () => {
+    const listener = signer?.internal;
+    if (listener === undefined) throw new Error('the signer is not running');
+    // A certificate of its own, so its requests are told from those of the
+    // process beside it.
+    const issued = pki.issue({ uris: [PEERS.api] });
+    const files = writeTlsFiles(issued, pki.caPem);
+    const requests: unknown[] = [];
+    const onRequest = (request: IncomingMessage) => {
+      const peer = (request.socket as TLSSocket).getPeerX509Certificate();
+      if (peer?.fingerprint256 === fingerprintOf(issued.cert))
+        requests.push(request.url);
+    };
+    listener.server.on('request', onRequest);
+    let denying: BootedAuthServer | undefined;
+    try {
+      denying = await bootAuthServer(
+        {
+          ...callerEnvironment('api'),
+          INTERNAL_TLS_CERT_PATH: files.files.certPath,
+          INTERNAL_TLS_KEY_PATH: files.files.keyPath,
+          INTERNAL_TLS_DENIED_CERTIFICATES: fingerprintOf(
+            signerCredentials.cert
+          ),
+        },
+        { signerClient: {} }
+      );
+      const refused = await issueMachineToken(denying.app);
+      expect(refused.statusCode, refused.body).toBe(503);
+      expect(refused.json()).toMatchObject({
+        error: 'temporarily_unavailable',
+      });
+      const ready = await denying.app.inject({ method: 'GET', url: '/ready' });
+      expect(ready.statusCode, ready.body).toBe(503);
+      expect(ready.json()).toMatchObject({
+        code: 'service_unavailable',
+        detail: 'A readiness check failed: signer_certificate.',
+        checks: {
+          database: { status: 'ok' },
+          signer_certificate: { status: 'fail', reason: 'error' },
+        },
+      });
+      expect(requests).toEqual([]);
+    } finally {
+      listener.server.off('request', onRequest);
+      await denying?.close();
+      files.remove();
+    }
+
+    // The process beside it, with the setting unset, has no such check.
+    const ready = await app('api').inject({ method: 'GET', url: '/ready' });
+    expect(ready.statusCode, ready.body).toBe(200);
+    expect(ready.json<{ checks: object }>().checks).not.toHaveProperty(
+      'signer_certificate'
+    );
+    expect((await issueMachineToken()).statusCode).toBe(200);
+  }, 120_000);
 
   it('answers 503 to token issuance while the signer is stopped, keeps the JWKS, userinfo and introspection, and recovers when it is back', async () => {
     // A person signs in on web (its cookies signed with the cookie key from

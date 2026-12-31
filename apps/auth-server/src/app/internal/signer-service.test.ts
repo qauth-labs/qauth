@@ -10,7 +10,10 @@ import {
   createTestSigner,
   type TestSigner,
 } from '@qauth-labs/fastify-plugin-signer/src/testing/memory-signer';
-import { internalListenerEnvSchema } from '@qauth-labs/server-config';
+import {
+  type DeniedCertificates,
+  internalListenerEnvSchema,
+} from '@qauth-labs/server-config';
 import {
   PqcHbsSigningBusyError,
   TemporarilyUnavailableError,
@@ -34,6 +37,7 @@ vi.mock('../../config/env', () => ({
 
 import {
   createInternalPki,
+  fingerprintOf,
   type InternalPki,
   type IssuedCredentials,
   tlsExchange,
@@ -216,6 +220,25 @@ function remoteWith(
   issued: IssuedCredentials,
   limits: Parameters<typeof createAppRemoteSigner>[0]['limits'] = {}
 ): FastifyInstance['signer'] {
+  return remoteAppWith(issued, limits).signer;
+}
+
+/** The remote signer of `peer`'s process, whose INTERNAL_TLS_DENIED_CERTIFICATES lists `denied`. */
+function remoteAppOf(peer: PeerName, ...denied: string[]): AppRemoteSigner {
+  return remoteAppWith(
+    credentials.get(peer) as IssuedCredentials,
+    {},
+    internalListenerEnvSchema.parse({
+      INTERNAL_TLS_DENIED_CERTIFICATES: denied.join(','),
+    }).INTERNAL_TLS_DENIED_CERTIFICATES
+  );
+}
+
+function remoteAppWith(
+  issued: IssuedCredentials,
+  limits: Parameters<typeof createAppRemoteSigner>[0]['limits'],
+  deniedCertificates?: DeniedCertificates
+): AppRemoteSigner {
   const directory = writeTlsFiles(issued, pki.caPem);
   peerFiles.push(directory);
   const remote = createAppRemoteSigner(
@@ -225,13 +248,14 @@ function remoteWith(
       tls: {
         files: directory.files,
         material: readInternalTlsFiles(directory.files),
+        ...(deniedCertificates === undefined ? {} : { deniedCertificates }),
       },
       limits: { retryDelayMs: 0, ...limits },
     },
     { publishedKeys: test.signer, log: recordingLogger() }
   );
   remotes.push(remote);
-  return remote.signer;
+  return remote;
 }
 
 /** A raw client of the signer service, as `peer`. */
@@ -510,6 +534,57 @@ describe('the signer service over mutual TLS (#497)', () => {
     expect(
       logged.some((line) => line.includes('The signer service answers again'))
     ).toBe(true);
+  });
+
+  it('sends no call to a signer that presents a denied certificate, and says so to the readiness check (#1859)', async () => {
+    const signerCertificate = fingerprintOf(
+      readInternalTlsFiles(signerFiles.files).cert.toString()
+    );
+    const api = remoteAppOf('api', signerCertificate);
+    const others = remoteAppOf(
+      'api',
+      fingerprintOf((credentials.get('web') as IssuedCredentials).cert)
+    );
+    const requests = vi.fn();
+    listener.server.on('request', requests);
+    try {
+      expect(
+        await caught(api.signer.signJws('api', accessToken()))
+      ).toMatchObject({
+        name: 'TemporarilyUnavailableError',
+        details: { reason: 'signer_unreachable' },
+      });
+      await expect(api.checkSignerCertificate?.()).rejects.toMatchObject({
+        code: 'server_denied',
+      });
+      // The check of a signer it may call opens a connection and sends nothing.
+      await expect(others.checkSignerCertificate?.()).resolves.toBe(undefined);
+      expect(requests).not.toHaveBeenCalled();
+      expect(await others.signer.signJws('api', accessToken())).toMatch(/^ey/);
+      expect(requests).toHaveBeenCalledTimes(1);
+    } finally {
+      listener.server.off('request', requests);
+    }
+    expect(
+      logged.some(
+        (line) =>
+          line.includes(
+            'INTERNAL_TLS_DENIED_CERTIFICATES lists the certificate it presents'
+          ) && line.includes('"code":"server_denied"')
+      )
+    ).toBe(true);
+
+    // A signer that is down is no reason to leave rotation: the check passes.
+    await stopSigner();
+    try {
+      await expect(api.checkSignerCertificate?.()).resolves.toBe(undefined);
+    } finally {
+      await startSigner();
+    }
+  });
+
+  it('has no check of the signer certificate when no certificate is denied (#1859)', () => {
+    expect(remoteAppOf('api').checkSignerCertificate).toBe(undefined);
   });
 
   it('answers with no claim value, plaintext or key bytes, and logs none', async () => {
