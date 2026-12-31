@@ -34,8 +34,9 @@ import { useHydrated } from './sign-in-methods';
  *   screen does: its verified host, the registrable domain in bold, or
  *   "Unverified app". How it was verified, or that nothing was, comes next;
  *   then a warning on a shared hosting address, the name the app gave
- *   itself, marked as its own words, and a notice on a newly registered app.
- *   The page computes nothing about an app: the auth server's display rules
+ *   itself, marked as its own words, its id where its first line does not
+ *   tell it from another app, and a notice on a newly registered app. The
+ *   page computes nothing about an app: the auth server's display rules
  *   decide it. Under it, what the app may do and when the person allowed it.
  * - "Remove access" opens an alert dialog that asks first. It keeps the
  *   focus inside while it is open and gives it back to its button when it
@@ -143,11 +144,16 @@ function AppLead({ app }: { readonly app: ConnectedApp }) {
 /**
  * Whether the app's id is shown: its first line does not tell it from
  * another app. Anyone may register an unverified app under any name, a
- * genuine one's included, and a shared host has many tenants. A person who
- * removes one of two that look the same must see which.
+ * genuine one's included, a shared host has many tenants, and any host may
+ * publish the details of several apps, whose ids are the addresses of those
+ * details. A person who removes one of two that look the same must see which,
+ * so a published app shows its id on a host of the realm's allowlist too,
+ * where the consent screen shows the host alone (ADR-019 Decision 6).
  */
 const showsClientId = ({ verified }: ConnectedApp): boolean =>
-  verified === undefined || verified.sharedHosting;
+  verified === undefined ||
+  verified.how === 'published' ||
+  verified.sharedHosting;
 
 /** The ids of the lines that name an app beside its first one, for the elements about it. */
 interface DetailIds {
@@ -222,13 +228,18 @@ function AppDetails({
 
 /**
  * An app in one line of text, for what the page says after a removal: its
- * verified host, or that it is unverified, with the name it gave itself
- * marked as such, and its id, as another app may give the same name. A
- * declared name is never the line alone.
+ * verified host, with its id where the list shows it, or that it is
+ * unverified, with the name it gave itself marked as such, and its id, as
+ * another app may give the same name. A declared name is never the line alone.
  */
 export function appName(t: Translator['t'], app: ConnectedApp): string {
-  if (app.verified !== undefined) return app.verified.host;
   const id = plainText(app.clientId);
+  if (app.verified !== undefined) {
+    const { host } = app.verified;
+    return showsClientId(app)
+      ? t('account.connected-apps.client-id.after-host', { host, id })
+      : host;
+  }
   return app.declaredName === undefined
     ? t('account.connected-apps.unverified-nameless', { id })
     : t('account.connected-apps.unverified-named', {

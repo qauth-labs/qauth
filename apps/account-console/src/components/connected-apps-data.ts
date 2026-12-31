@@ -30,7 +30,7 @@ export interface VerifiedApp {
 export interface ConnectedApp {
   /** The consent's id, which its removal names. */
   readonly id: string;
-  /** The app's OAuth `client_id`. */
+  /** The app's OAuth `client_id`: for a published app, the whole address of its details. */
   readonly clientId: string;
   /** What the server verified about the app; absent for an unverified one. */
   readonly verified?: VerifiedApp;
