@@ -348,21 +348,6 @@ export {
   walletCredentialDataSchema,
 } from '@qauth-labs/server-federation';
 
-// The transport of the status checker (#1860). `server-federation` makes no
-// connection, and the app fetches a status list through its egress client: it
-// needs the seam's types, what to ask for, and the reader that holds every rule
-// about the response.
-export type {
-  StatusListFetch,
-  StatusListFetchRequest,
-  StatusListFetchResult,
-} from '@qauth-labs/server-federation';
-export {
-  MAX_STATUS_LIST_TOKEN_BYTES,
-  readStatusListResponse,
-  STATUS_LIST_TOKEN_MEDIA_TYPE,
-} from '@qauth-labs/server-federation';
-
 // OID4VP 1.0 transport surface (#233), re-exported for the same boundary reason
 // as the provider API above: the `direct_post` response route lives in
 // `apps/auth-server` (`scope:app`), which may not depend on `scope:server` libs
@@ -376,8 +361,8 @@ export type {
   CredentialFormat,
   CredentialFormatAdapter,
   CredentialRequestSpec,
-  // Credential revocation (#297/#378). The app holds one checker per realm and
-  // writes its audit events to the server logger,
+  // Credential revocation (#297/#378). The bootstrap holds the checker as a
+  // per-deployment singleton and writes its audit events to the server logger,
   // so it needs both the interface and the event shape; `scope:app` can reach
   // neither directly. The FACTORY is deliberately not re-exported — a checker
   // must be obtained through `createConfiguredCredentialStatusChecker`, which is

@@ -313,12 +313,6 @@ describe('egress lint guard (#481)', () => {
         '**/src/testing/**',
       ])
     );
-    // The wallet status-list fetch was an exception until it moved (#1860).
-    expect(
-      blocks[0]?.excludeFiles?.filter((path) =>
-        path.startsWith('libs/server/federation')
-      )
-    ).toEqual([]);
   });
 
   it('reports through the guard rule only', () => {

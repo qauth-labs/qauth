@@ -121,12 +121,9 @@ Other untrusted input:
   for them. It may open one only for a destination the operator or a realm
   admin set, such as the discovery URL of an ID-JAG or workload issuer, an
   upstream provider or a webhook, for the realms an entry names.
-  Token Status Lists named by a wallet credential go through the egress client
-  too, only under an operator allowlist of URI prefixes
-  (`libs/server/federation/src/status/status-list-uri.ts`). That allowlist is
-  the operator's, so an entry of the egress allowlist can open a private list
-  host for a realm; without one, a host that resolves to a private address is
-  not fetched, and the credential is refused.
+  Token Status Lists named by a wallet credential are fetched by
+  `libs/server/federation/src/status/`, only under an operator allowlist of
+  URI prefixes.
 - **Wallet presentations.** SD-JWT VCs, key-binding JWTs, key attestations and
   `x5c` chains, posted to `/oid4vp/response`.
 - **Tokens and assertions.** Access tokens on every protected route, refresh

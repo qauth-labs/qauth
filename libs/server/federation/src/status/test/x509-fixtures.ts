@@ -21,7 +21,7 @@ import {
  * So the tests build certificates from `node:crypto` primitives plus about a
  * hundred lines of DER. Only what the tests exercise is implemented: ECDSA
  * P-256 keys, `ecdsa-with-SHA256`, a single-CN name, a validity window,
- * `basicConstraints`, `keyUsage`, `extKeyUsage` and `dNSName` SANs. It is a TEST helper and
+ * `basicConstraints`, `keyUsage` and `dNSName` SANs. It is a TEST helper and
  * lives under `test/` (excluded from coverage) — it is not, and must not
  * become, a certificate-issuing utility.
  */
@@ -185,18 +185,6 @@ function keyUsageExtension(usages: readonly TestKeyUsage[]): Buffer {
   return extension('2.5.29.15', true, der(TAG.BIT_STRING, content));
 }
 
-/** `extKeyUsage` holding the given `KeyPurposeId`s (RFC 5280 §4.2.1.12). */
-function extendedKeyUsageExtension(
-  purposes: readonly string[],
-  critical: boolean
-): Buffer {
-  return extension(
-    '2.5.29.37',
-    critical,
-    der(TAG.SEQUENCE, Buffer.concat(purposes.map(derOid)))
-  );
-}
-
 /** `subjectAltName` holding `dNSName` entries (`[2] IMPLICIT IA5String`). */
 function subjectAltName(dnsNames: readonly string[]): Buffer {
   const names = dnsNames.map((name) =>
@@ -257,13 +245,6 @@ export interface CreateTestCertificateOptions {
    * permissible for every purpose.
    */
   readonly keyUsage?: readonly TestKeyUsage[];
-  /**
-   * The purposes of an `extKeyUsage` extension, as dotted OIDs. Omit for a
-   * certificate without the extension.
-   */
-  readonly extendedKeyUsage?: readonly string[];
-  /** Whether `extKeyUsage` is marked critical. Defaults to `false`. */
-  readonly extendedKeyUsageCritical?: boolean;
   /** `dNSName` SAN entries. */
   readonly dnsNames?: readonly string[];
   readonly notBefore?: Date;
@@ -303,14 +284,6 @@ export function createTestCertificate(
   }
   if (options.keyUsage !== undefined) {
     extensions.push(keyUsageExtension(options.keyUsage));
-  }
-  if (options.extendedKeyUsage !== undefined) {
-    extensions.push(
-      extendedKeyUsageExtension(
-        options.extendedKeyUsage,
-        options.extendedKeyUsageCritical === true
-      )
-    );
   }
   if (options.dnsNames !== undefined && options.dnsNames.length > 0) {
     extensions.push(subjectAltName(options.dnsNames));

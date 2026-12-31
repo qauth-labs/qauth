@@ -61,8 +61,7 @@ import type { FastifyPluginAsync } from 'fastify';
  * - `eventDelivery`: the delivery role's reader.
  * - `egress`: `fastify.egress`, the SSRF-safe client of the outbound calls a
  *   route makes for a configuration value or a request (CIMD documents,
- *   client and issuer JWKS, ID-JAG discovery, the status lists of wallet
- *   credentials; ADR-019 Decision 8, #481).
+ *   client and issuer JWKS, ID-JAG discovery; ADR-019 Decision 8, #481).
  * - `failureLadder`: `fastify.passwordAttempts`, the per-account failure
  *   ladder the account API's password change reserves on before the current
  *   password is read (#615, #1107, ADR-017 Decision 7).

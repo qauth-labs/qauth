@@ -1,10 +1,6 @@
 import type { X509Certificate } from 'node:crypto';
 
-import type {
-  ChainResolution,
-  LeafRule,
-  X509TrustAnchors,
-} from '../x509/anchored-chain';
+import type { ChainResolution, X509TrustAnchors } from '../x509/anchored-chain';
 import {
   createX509TrustAnchors,
   NO_X509_TRUST_ANCHORS,
@@ -37,24 +33,17 @@ import {
  * `keyUsage` is enforced on the leaf while `cA` deliberately is not). What stays
  * here is everything status-specific: the anchor set is a DIFFERENT set of
  * anchors from the wallet-provider anchors #308 uses, and
- * {@link certificateBindsIssuer} and {@link refuseTlsOnlyLeaf} are rules only the
- * status path needs.
+ * {@link certificateBindsIssuer} is a binding only the status path needs.
  *
- * What the shared module's "NOT checked" list means HERE: certificate
+ * Two things the shared module's "NOT checked" list means HERE. Certificate
  * revocation of the chain itself (CRL/OCSP), name constraints and policy OIDs
  * are unchecked, and the outer defence that makes that acceptable on this path
  * is that a status list URI must already be on the operator's allowlist before
- * any of this runs.
- *
- * ## The extended key usage: TLS alone is refused, nothing is required
- *
- * draft-14 §10 models the Status List Token signer as an END ENTITY and §11.3
- * recommends the Status Issuer's certificate carry a status-signing
- * `KeyPurposeId`, but that EKU's OID is still `TBD` in draft-14, so it cannot be
- * required yet. What can be refused is a certificate its CA issued for TLS and
- * nothing else. The SAN binding below asks for the name of the list's host, which
- * is the name a TLS certificate of that host has too: without this rule, whoever
- * runs that web server could sign the lists it serves.
+ * any of this runs. And the leaf's Extended Key Usage is not required: draft-14
+ * §10 models the Status List Token signer as an END ENTITY and §11.3 recommends
+ * the Status Issuer's certificate carry a status-signing `KeyPurposeId`, but
+ * that EKU's OID is still `TBD` in draft-14, so it cannot be required yet. The
+ * adjacent basic `keyUsage` constraint IS enforced, by the shared resolver.
  */
 
 /**
@@ -105,39 +94,12 @@ export function createStatusListTrustAnchors(
   return createX509TrustAnchors(pems, STATUS_LIST_ANCHOR_DESCRIPTOR);
 }
 
-/** The extended key usages of a TLS certificate (RFC 5280 §4.2.1.12). */
-const TLS_KEY_PURPOSES: ReadonlySet<string> = new Set([
-  '1.3.6.1.5.5.7.3.1', // id-kp-serverAuth
-  '1.3.6.1.5.5.7.3.2', // id-kp-clientAuth
-]);
-
-/**
- * Refuse a signing certificate whose extended key usage names only TLS server or
- * TLS client authentication (#1860).
- *
- * A certificate without the extension is not restricted and passes. So does one
- * for any purpose, or with another purpose beside these: which purpose is the
- * right one cannot be said while the draft's own has no OID.
- *
- * Node calls the extended key usage `keyUsage`. An extension OpenSSL cannot
- * parse reads as absent here, but such a certificate never gets this far: it
- * fails `checkIssued` in the chain check.
- */
-const refuseTlsOnlyLeaf: LeafRule = (leaf) => {
-  const purposes = leaf.keyUsage ?? [];
-  return purposes.length > 0 &&
-    purposes.every((purpose) => TLS_KEY_PURPOSES.has(purpose))
-    ? 'leaf-tls-only'
-    : undefined;
-};
-
 /**
  * Resolve the Status List Token's signing key from its `x5c` header (#297).
  *
  * Called with the UNVERIFIED protected header; see
  * {@link resolveAnchoredSigningCertificate} for the full contract and for every
- * check the chain is put through, to which this path adds
- * {@link refuseTlsOnlyLeaf}.
+ * check the chain is put through.
  *
  * @param x5c - the `x5c` member of the token's protected header, unverified.
  * @param anchors - the operator's configured STATUS-LIST anchors.
@@ -150,12 +112,7 @@ export function resolveStatusListSigningCertificate(
   anchors: StatusListTrustAnchors,
   now: Date
 ): ChainResolution {
-  return resolveAnchoredSigningCertificate(
-    x5c,
-    anchors,
-    now,
-    refuseTlsOnlyLeaf
-  );
+  return resolveAnchoredSigningCertificate(x5c, anchors, now);
 }
 
 /**

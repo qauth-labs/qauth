@@ -170,11 +170,10 @@ import {
   createStatusListTrustAnchors,
   createStatusListUriAllowlist,
   createStatusEndpointBreaker,
-  readStatusListResponse,
 } from '@qauth-labs/server-federation';
 
-// ONCE, never per request: the cache, the in-flight coalescing map and the
-// breaker are properties of THIS instance.
+// ONCE per process, never per request: the cache, the in-flight coalescing map
+// and the breaker are properties of THIS instance.
 const statusChecker = createCredentialStatusChecker({
   // x5c chains must terminate at one of these, and the anchor itself must NOT
   // appear in the chain (HAIP §6.1.1).
@@ -183,10 +182,6 @@ const statusChecker = createCredentialStatusChecker({
   uriAllowlist: createStatusListUriAllowlist([
     'https://issuer.example/statuslists',
   ]),
-  // The transport. This library makes no connection: the auth server passes one
-  // over its egress client. Without it every list counts as unavailable.
-  fetch: async ({ uri, timeoutMs }) =>
-    readStatusListResponse(await getThroughEgress(uri, timeoutMs)),
   breaker: createStatusEndpointBreaker(),
   // The ONLY place the fine-grained reason surfaces. Server-side log only: the
   // event carries the status list URI and index, which the wallet chose.
@@ -216,10 +211,7 @@ variables `OID4VP_STATUS_LIST_TRUST_ANCHORS` (or its `_PATH` sibling) and
 `OID4VP_STATUS_LIST_URI_ALLOWLIST` are turned into the checker above by
 `createConfiguredCredentialStatusChecker`
 (`@qauth-labs/fastify-plugin-federation`), which passes a real breaker and is
-called once per realm from `resolveWalletVerificationSetup`. One per realm,
-because the egress allowlist opens a private list host for the realms it names
-only: a list one realm could fetch, or a failure one realm met, never answers for
-another. Configuring exactly one of the
+called once from `resolveWalletVerificationSetup`. Configuring exactly one of the
 two fails the boot, and so does selecting a profile whose
 `requireCredentialStatus` is `true` with neither configured
 (`assertCredentialStatusProvisioned`) — a mandate nothing can satisfy must not
@@ -235,15 +227,10 @@ Verified lists are cached for `min(ttl, exp, maxCacheTtlSeconds)` (default
 ceiling 5 minutes), and concurrent lookups of the same URI are coalesced into
 one fetch, so a wallet login is not an outbound HTTP round-trip.
 
-The signing certificate must not be one for TLS alone: an extended key usage that
-names only server or client authentication is refused. Any other purpose passes,
-and none is required, since the draft's own purpose for status signing has no OID
-yet (draft-14 §10).
-
-Known limits, stated rather than implied: the address a permitted host resolves
-to is the transport's to check, as the auth server's egress client does, and so is
-following no redirect; the `x5c` chain is not checked for revocation (CRL/OCSP),
-name constraints or policy OIDs.
+Known limits, stated rather than implied: DNS rebinding against an allowlisted
+hostname is not defended here (supply your own `fetch` over an
+address-pinning agent); redirects are refused outright; the `x5c` chain is not
+checked for revocation (CRL/OCSP), name constraints or policy OIDs.
 
 ## WebAuthn — passkeys (#467)
 

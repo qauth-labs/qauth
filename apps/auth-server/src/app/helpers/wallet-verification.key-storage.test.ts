@@ -115,7 +115,7 @@ function makeFastify(): FastifyInstance {
 
 /** Ask the deployment's own gate what it establishes for one issuer. */
 function decisionFor(issuer: string) {
-  const setup = resolveWalletVerificationSetup(makeFastify(), 'realm-1');
+  const setup = resolveWalletVerificationSetup(makeFastify());
   if (setup === undefined)
     throw new Error('the deployment resolved no wallet setup');
 

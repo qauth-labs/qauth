@@ -20,8 +20,7 @@ import { summarizeConfiguredValue } from '../trust/configured-value';
  * NOT be self-signed. Duplicating a DER walk and a path-building loop so that
  * each caller could own a copy is exactly how one copy quietly stops enforcing
  * something the other still does, so there is one implementation and the
- * callers differ only in which ANCHOR SET they hand it and in the
- * {@link LeafRule} one of them adds.
+ * callers differ only in which ANCHOR SET they hand it.
  *
  * The anchor sets are emphatically NOT shared. A status issuer's CA and a wallet
  * provider's CA answer different questions, and an operator who configured one
@@ -52,10 +51,6 @@ import { summarizeConfiguredValue } from '../trust/configured-value';
  * requires the mark, and a marked one is refused). Each is a real gap and each is called out here
  * rather than left to be discovered: an operator's trust anchors are expected
  * to be a small, private, purpose-issued set.
- *
- * The extended key usage is not checked HERE either. Which purposes a signer may
- * have depends on what it signs, so a caller that has a rule about them passes it
- * in as a {@link LeafRule}; the status path does.
  *
  * ## The leaf: `keyUsage` is enforced, `cA` deliberately is not
  *
@@ -211,8 +206,7 @@ export type ChainRejectionReason =
   | 'anchor-in-chain'
   | 'no-path-to-anchor'
   | 'unsupported-leaf-key'
-  | 'leaf-not-signing-capable'
-  | 'leaf-tls-only';
+  | 'leaf-not-signing-capable';
 
 /** The result of resolving a signing certificate out of an `x5c` header. */
 export type ChainResolution =
@@ -224,14 +218,6 @@ export type ChainResolution =
       readonly publicKeyPem: string;
     }
   | { readonly outcome: 'rejected'; readonly reason: ChainRejectionReason };
-
-/**
- * What one kind of artifact asks of its signing certificate beyond the checks
- * every chain gets. Returns why the leaf is refused, or `undefined`.
- */
-export type LeafRule = (
-  leaf: X509Certificate
-) => ChainRejectionReason | undefined;
 
 /**
  * Strictly decode a standard-alphabet base64 `x5c` entry (RFC 7515 §4.1.6).
@@ -337,8 +323,8 @@ const BASIC_CONSTRAINTS_OID_DER = Buffer.from([0x06, 0x03, 0x55, 0x1d, 0x13]);
 /**
  * The extensions a certificate may mark critical, as complete DER OID elements.
  * `keyUsage` and `basicConstraints` are read here, and `subjectAltName` by the
- * callers that bind a name. `extKeyUsage` is known here and read by the caller's
- * {@link LeafRule}, when it has one.
+ * callers that bind a name. `extKeyUsage` is known and not enforced: the
+ * purpose of a status signer has no OID yet (draft-14 §10).
  */
 const KNOWN_CRITICAL_EXTENSION_OIDS: readonly Buffer[] = [
   KEY_USAGE_OID_DER,
@@ -696,15 +682,13 @@ function leafMaySign(leaf: X509Certificate): boolean {
  * @param x5c - the `x5c` member of the artifact's protected header, unverified.
  * @param anchors - the operator's configured anchors for THIS artifact kind.
  * @param now - reference time for every validity window.
- * @param leafRule - what THIS artifact kind also asks of the leaf, if anything.
  * @returns the resolved leaf and its PEM key, or a reason for refusal. Never
  * throws.
  */
 export function resolveAnchoredSigningCertificate(
   x5c: unknown,
   anchors: X509TrustAnchors,
-  now: Date,
-  leafRule?: LeafRule
+  now: Date
 ): ChainResolution {
   const chain = parseChain(x5c);
   if (chain === undefined)
@@ -766,9 +750,6 @@ export function resolveAnchoredSigningCertificate(
   if (!leafMaySign(leaf)) {
     return { outcome: 'rejected', reason: 'leaf-not-signing-capable' };
   }
-
-  const refusal = leafRule?.(leaf);
-  if (refusal !== undefined) return { outcome: 'rejected', reason: refusal };
 
   return {
     outcome: 'resolved',

@@ -212,9 +212,7 @@ against issuers who publish none has bought nothing.
       be revocation-checked at all.
 - [ ] Whose certificate signs the Status List Token, and does it chain to a CA
       you can obtain and put in `OID4VP_STATUS_LIST_TRUST_ANCHORS`? Note the
-      status issuer need not be the credential issuer. Does that CA issue TLS
-      certificates too, and what does the signer's extended key usage name? One
-      for TLS alone is refused.
+      status issuer need not be the credential issuer.
 - [ ] With both `OID4VP_STATUS_LIST_*` variables set, a live credential still
       signs in and the server log shows exactly one `credential status check`
       audit line per sign-in, with `cacheHit` `false` then `true`.

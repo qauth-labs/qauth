@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 
 import { InvalidCredentialsError } from '@qauth-labs/shared-errors';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
   fixtureValidationContext,
@@ -20,14 +20,16 @@ import { CREDENTIAL_STATUS_REJECTION_MESSAGE } from '../status/credential-status
 import { createStatusEndpointBreaker } from '../status/status-endpoint-breaker';
 import { createStatusListTrustAnchors } from '../status/status-list-chain';
 import {
-  readStatusListResponse,
+  createHttpsStatusListFetch,
   type StatusListFetch,
 } from '../status/status-list-fetch';
-import {
-  STATUS_LIST_TOKEN_MEDIA_TYPE,
-  STATUS_LIST_TOKEN_TYP,
-} from '../status/status-list-spec';
+import { STATUS_LIST_TOKEN_TYP } from '../status/status-list-spec';
 import { createStatusListUriAllowlist } from '../status/status-list-uri';
+import {
+  httpResponseBytes,
+  startTestStatusEndpoint,
+  type TestStatusEndpoint,
+} from '../status/test/status-endpoint-fixtures';
 import {
   encodeStatusList,
   signStatusListToken,
@@ -55,9 +57,9 @@ import type { PresentationValidationContext } from './validated-credential';
  * The checker is the shipping `createCredentialStatusChecker`, wired to real
  * anchors and a real URI allowlist. Only {@link StatusListFetch} is injected —
  * the network is the one part that has to be faked to express "the endpoint
- * 500s", and for the cases about a response even that goes through the shipping
- * `readStatusListResponse` so the media-type and status-code rules under test are
- * the ones a deployment runs.
+ * 500s", and for the transport-level cases even that goes through the shipping
+ * `createHttpsStatusListFetch` so the media-type and status-code rules under
+ * test are the ones a deployment runs.
  *
  * ## Two invariants this file exists to defend
  *
@@ -190,20 +192,23 @@ function statusHarness(
   };
 }
 
-/** A transport whose endpoint gives this answer, read as a deployment reads it. */
-function transportAnswered(answer: {
+const endpoints: TestStatusEndpoint[] = [];
+afterEach(async () => {
+  await Promise.all(endpoints.splice(0).map((endpoint) => endpoint.close()));
+});
+
+/** The shipping transport, dialling a loopback endpoint that gives this answer (or none). */
+async function transportAnswered(answer?: {
   status: number;
   body: string;
   contentType?: string;
-}): StatusListFetch {
-  return async () =>
-    readStatusListResponse({
-      status: answer.status,
-      headers: {
-        'content-type': answer.contentType ?? STATUS_LIST_TOKEN_MEDIA_TYPE,
-      },
-      body: Buffer.from(answer.body),
-    });
+}): Promise<StatusListFetch> {
+  const endpoint = await startTestStatusEndpoint((socket) => {
+    if (answer !== undefined)
+      socket.end(httpResponseBytes(answer.body, answer));
+  });
+  endpoints.push(endpoint);
+  return createHttpsStatusListFetch(endpoint.request);
 }
 
 /** Issue a credential carrying (or not carrying) a `status` claim. */
@@ -452,10 +457,13 @@ describe('#297 fail-closed — an endpoint that cannot answer refuses the login'
     );
   }
 
-  it('REFUSES when the fetch gets no answer', async () => {
-    // What a transport says of a timeout, a refused connection or an address its
-    // egress policy does not allow.
-    const error = await expectRefusedWith(async () => ({ outcome: 'failed' }));
+  it('REFUSES when the fetch times out', async () => {
+    // The shipping transport, dialling an endpoint that never answers. Only the
+    // budget is shortened, so that the test need not sit out the default one.
+    const fetchToken = await transportAnswered();
+    const error = await expectRefusedWith(({ uri }) =>
+      fetchToken({ uri, timeoutMs: 50 })
+    );
 
     expect(error).toBeInstanceOf(InvalidCredentialsError);
     expect((error as Error).message).toBe(CREDENTIAL_STATUS_REJECTION_MESSAGE);
@@ -463,7 +471,7 @@ describe('#297 fail-closed — an endpoint that cannot answer refuses the login'
 
   it('REFUSES when the endpoint 500s', async () => {
     const error = await expectRefusedWith(
-      transportAnswered({ status: 500, body: 'upstream on fire' })
+      await transportAnswered({ status: 500, body: 'upstream on fire' })
     );
 
     expect(error).toBeInstanceOf(InvalidCredentialsError);
@@ -475,7 +483,7 @@ describe('#297 fail-closed — an endpoint that cannot answer refuses the login'
     // reported as "unverifiable token", hiding a misconfiguration behind a
     // security refusal — but either way it is a refusal, never a pass.
     const error = await expectRefusedWith(
-      transportAnswered({
+      await transportAnswered({
         status: 200,
         body: statusListToken(),
         contentType: 'text/html',
@@ -539,7 +547,7 @@ describe('#297 fail-closed — an endpoint that cannot answer refuses the login'
 
   it('REFUSES while the circuit is OPEN, and stops dialling the dead endpoint', async () => {
     const { checker, fetches, audit } = statusHarness(
-      transportAnswered({ status: 503, body: 'unavailable' }),
+      await transportAnswered({ status: 503, body: 'unavailable' }),
       { realBreaker: true }
     );
     const issued = await issueWithStatus(statusClaim(IDX.live));

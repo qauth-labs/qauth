@@ -18,7 +18,6 @@ import { resolveStatusListTrustAnchorPems } from '@qauth-labs/server-config';
 import type { FastifyBaseLogger, FastifyInstance } from 'fastify';
 
 import { env } from '../../config/env';
-import { fetchStatusList } from './status-list-fetch';
 import { resolveWalletLoginCapability } from './wallet-login-request';
 
 /**
@@ -68,8 +67,8 @@ export interface WalletVerificationSetup {
   /** The configured issuer key backend (#234). */
   readonly resolveIssuerKey: IssuerKeyResolver;
   /**
-   * The realm's credential-revocation checker (#297), or `undefined` when no
-   * status checking is configured.
+   * The deployment's credential-revocation checker (#297), or `undefined` when
+   * no status checking is configured.
    *
    * REQUIRED-but-nullable rather than optional: a caller assembling this object
    * must state the answer, and typecheck — not a code review — is what enforces
@@ -141,18 +140,18 @@ function keyStorageAssuranceResolver():
 }
 
 /**
- * The server the status checkers log to and fetch through (#297, #1860).
+ * Where credential-status audit events are written (#297).
  *
- * A module-level indirection rather than an instance captured inside a checker's
- * closure, because the two have different lifetimes: a checker is built ONCE per
- * realm and process (it owns the verified-list cache, the in-flight coalescing
- * map and the endpoint breaker) while a `FastifyInstance` is not guaranteed to
- * be — tests build several. Capturing the first instance would send every later
- * audit record and status fetch to a closed one. Refreshed on each
- * {@link resolveWalletVerificationSetup} call, so both always go to the server
- * that is actually serving.
+ * A module-level indirection rather than a logger captured inside the checker's
+ * closure, because the two have different lifetimes: the checker is built ONCE
+ * per process (it owns the verified-list cache, the in-flight coalescing map and
+ * the endpoint breaker) while a `FastifyInstance` is not guaranteed to be —
+ * tests build several. Capturing the first instance's logger would send every
+ * later audit record to a closed one. Refreshed on each
+ * {@link resolveWalletVerificationSetup} call, so events always land on the
+ * logger of the server that is actually serving.
  */
-let servingInstance: FastifyInstance | undefined;
+let auditLogger: FastifyBaseLogger | undefined;
 
 /**
  * Write one status-check outcome to the SERVER log (#297, #378).
@@ -184,7 +183,7 @@ function recordCredentialStatusAudit(event: CredentialStatusAuditEvent): void {
   // `runWithCredentialStatusAuditContext`; fall back to the server logger, which
   // still records the event but cannot say which login produced it.
   const scope = credentialStatusAuditScope.getStore();
-  const log = scope?.log ?? servingInstance?.log;
+  const log = scope?.log ?? auditLogger;
   if (log === undefined) return;
 
   const record =
@@ -202,11 +201,11 @@ function recordCredentialStatusAudit(event: CredentialStatusAuditEvent): void {
  *
  * ## Why an async store rather than a parameter
  *
- * The audit sink is bound ONCE, when a realm's checker is constructed, because
- * the checker outlives the request: it owns the verified-list cache, the
+ * The audit sink is bound ONCE, when the checker is constructed, because the
+ * checker is a process-wide singleton that owns the verified-list cache, the
  * in-flight coalescing map and the endpoint breaker. There is therefore no
  * parameter path from a route to `onAudit` — the same lifetime mismatch that
- * made {@link servingInstance} a module-level indirection in the first place.
+ * made {@link auditLogger} a module-level indirection in the first place.
  * `AsyncLocalStorage` closes it without widening `CredentialStatusCheckOptions`,
  * so #297's checker keeps taking the `status` claim as `unknown` and keeps
  * testing standalone.
@@ -263,7 +262,7 @@ export function hasCredentialStatusAuditContext(): boolean {
 }
 
 /**
- * The credential status checker of each realm, by its id, built ONCE (#297).
+ * The credential status checker, built ONCE (#297).
  *
  * Memoized for a stronger reason than the issuer key resolver above: this object
  * OWNS state. The verified-list cache, the single-flight map that coalesces
@@ -272,64 +271,42 @@ export function hasCredentialStatusAuditContext(): boolean {
  * cold cache, a breaker that can never reach its threshold, and an outbound
  * round-trip — turning a defence into a latency tax and a thundering herd.
  *
- * ## One per realm, because the egress allowlist is
- *
- * An entry of the egress allowlist opens a private list host for the realms it
- * names (ADR-019 Decision 8). With one checker for all of them, a list that one
- * realm may fetch would answer for a realm that may not, and the refusals of the
- * second would open the circuit for the first. The discovery documents of ID-JAG
- * issuers are kept per realm for the same reason (`allowlisted-issuer-keys.ts`).
- * The cost is one fetch per realm of a list that several of them use.
- *
  * `undefined` is a legitimate memoized value ("this deployment configured no
- * status checking"), so presence in the map is what says it was built — `??=`
- * would re-run the factory on every call for exactly the deployments that
- * configured nothing. The map grows with the deployment's realms, never with
- * what a wallet sends.
+ * status checking"), so the built flag is separate from the value — `??=` would
+ * re-run the factory on every call for exactly the deployments that configured
+ * nothing.
  */
-const credentialStatusCheckers = new Map<
-  string,
-  CredentialStatusChecker | undefined
->();
+let cachedCredentialStatusChecker: CredentialStatusChecker | undefined;
+let credentialStatusCheckerBuilt = false;
 
-function credentialStatusChecker(
-  realmId: string
-): CredentialStatusChecker | undefined {
-  if (!credentialStatusCheckers.has(realmId)) {
+function credentialStatusChecker(): CredentialStatusChecker | undefined {
+  if (!credentialStatusCheckerBuilt) {
     // Throws on a half-configured or unparseable status configuration. The boot
     // already ran the same assertion (`assertCredentialStatusConfigUsable` in
     // `app.ts`), so reaching a throw here means configuration changed under a
     // running process; it surfaces as an operator error, never as a permissive
     // fallback.
-    credentialStatusCheckers.set(
-      realmId,
-      createConfiguredCredentialStatusChecker({
-        trustAnchorPems: resolveStatusListTrustAnchorPems(env),
-        uriAllowlist: env.OID4VP_STATUS_LIST_URI_ALLOWLIST,
-        // Which status issuer may sign a list served from another host
-        // (ANT-2026-3988N5GJ). Unset: the signer's certificate must name the
-        // list host.
-        ...(env.OID4VP_STATUS_LIST_SIGNERS === undefined
-          ? {}
-          : { signerDelegations: env.OID4VP_STATUS_LIST_SIGNERS }),
-        maxTokenAgeSeconds: env.OID4VP_STATUS_LIST_MAX_AGE,
-        fetch: async (request) =>
-          servingInstance === undefined
-            ? { outcome: 'failed' }
-            : fetchStatusList(servingInstance, realmId, request),
-        onAudit: recordCredentialStatusAudit,
-      })
-    );
+    cachedCredentialStatusChecker = createConfiguredCredentialStatusChecker({
+      trustAnchorPems: resolveStatusListTrustAnchorPems(env),
+      uriAllowlist: env.OID4VP_STATUS_LIST_URI_ALLOWLIST,
+      // Which status issuer may sign a list served from another host
+      // (ANT-2026-3988N5GJ). Unset: the signer's certificate must name the
+      // list host.
+      ...(env.OID4VP_STATUS_LIST_SIGNERS === undefined
+        ? {}
+        : { signerDelegations: env.OID4VP_STATUS_LIST_SIGNERS }),
+      maxTokenAgeSeconds: env.OID4VP_STATUS_LIST_MAX_AGE,
+      onAudit: recordCredentialStatusAudit,
+    });
+    credentialStatusCheckerBuilt = true;
   }
-  return credentialStatusCheckers.get(realmId);
+  return cachedCredentialStatusChecker;
 }
 
 /**
- * Resolve the deployment's wallet verification posture, for one realm.
+ * Resolve the deployment's wallet verification posture.
  *
- * @param fastify - server instance, for logging and for the status fetch.
- * @param realmId - the realm the presentation request was created in: the status
- * checker is that realm's.
+ * @param fastify - server instance, for logging.
  * @returns the setup, or `undefined` when wallet flows must not be served.
  * @throws InvalidConfigurationError when a subject-resolution strategy is
  * selected but half-configured, or when the status-list configuration is
@@ -337,13 +314,11 @@ function credentialStatusChecker(
  * degrade into "wallet sign-in is not available today".
  */
 export function resolveWalletVerificationSetup(
-  fastify: FastifyInstance,
-  realmId: string
+  fastify: FastifyInstance
 ): WalletVerificationSetup | undefined {
-  // Point the status checkers at THIS server before anything can fetch a list
-  // or emit an event. See {@link servingInstance} for why it is not captured
-  // once.
-  servingInstance = fastify;
+  // Point the status audit sink at THIS server's logger before anything can
+  // emit an event. See {@link auditLogger} for why it is not captured once.
+  auditLogger = fastify.log;
 
   const capability = resolveWalletLoginCapability(fastify);
   if (capability === undefined) return undefined;
@@ -367,7 +342,7 @@ export function resolveWalletVerificationSetup(
     profile: capability.profile,
     subjectResolution,
     resolveIssuerKey: issuerKeyResolver(),
-    credentialStatus: credentialStatusChecker(realmId),
+    credentialStatus: credentialStatusChecker(),
     // Built from the RESOLVED profile, never by object literal (#308/#379).
     // `keyStorageAssuranceResolver()` is `undefined` for a deployment that
     // recorded no attesting issuer, and `keyStorageAssuranceGateFor` then pairs

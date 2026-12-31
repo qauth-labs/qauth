@@ -7,9 +7,8 @@ It is SSRF-safe by construction. It has no switch that lets it reach a private a
 deployment allowlist can, for a destination the operator or an admin set, in a realm the entry
 names.
 
-> **Status:** the CIMD, client JWKS, ID-JAG issuer and wallet status list fetches of the auth server
-> (through `@qauth-labs/fastify-plugin-egress`, as `fastify.egress`) and the SSF push use it (#410,
-> #481, #1860).
+> **Status:** the CIMD, client JWKS and ID-JAG issuer fetches of the auth server (through
+> `@qauth-labs/fastify-plugin-egress`, as `fastify.egress`) and the SSF push use it (#410, #481).
 > The back-channel logout, webhook and upstream provider callers move onto it as they land.
 
 ## Usage

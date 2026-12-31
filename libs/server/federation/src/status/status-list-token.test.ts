@@ -112,27 +112,6 @@ describe('verifyStatusListToken (#297, draft-14 §5/§6)', () => {
     expect(result.statusList.expiresAtMs).toBe((nowSeconds - 60 + 600) * 1000);
   });
 
-  it('refuses a list signed with a TLS certificate, and takes one without the restriction (#1860)', async () => {
-    const signedWith = (extendedKeyUsage?: readonly string[]) => {
-      const certificate = createTestCertificate({
-        subject: 'status.issuer.example',
-        issuer: intermediate,
-        dnsNames: ['status.issuer.example'],
-        keys: signer.keys,
-        ...valid,
-        ...(extendedKeyUsage === undefined ? {} : { extendedKeyUsage }),
-      });
-      return verify(token({}, { x5c: [certificate.x5c, intermediate.x5c] }));
-    };
-
-    // id-kp-serverAuth, the purpose of a web server's certificate.
-    expect(await signedWith(['1.3.6.1.5.5.7.3.1'])).toEqual({
-      outcome: 'rejected',
-      reason: 'token-unverifiable',
-    });
-    expect((await signedWith()).outcome).toBe('verified');
-  });
-
   describe('how old a list may be', () => {
     const DAY = 86_400;
 

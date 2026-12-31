@@ -80,7 +80,7 @@ beforeEach(() => {
 
 describe('resolveWalletVerificationSetup — two distinguishable refusals (#238)', () => {
   it('resolves the profile, the strategy configuration and the key backend together', () => {
-    const setup = resolveWalletVerificationSetup(makeFastify(), 'realm-1');
+    const setup = resolveWalletVerificationSetup(makeFastify());
 
     expect(setup?.profile.id).toBe('oid4vp-1.0-base');
     expect(setup?.subjectResolution).toEqual({
@@ -94,8 +94,7 @@ describe('resolveWalletVerificationSetup — two distinguishable refusals (#238)
     // ADR-009 §1's default, arriving through the profile rather than a literal.
     envMock.OID4VP_SUBJECT_RESOLUTION = undefined;
     expect(
-      resolveWalletVerificationSetup(makeFastify(), 'realm-1')
-        ?.subjectResolution.strategy
+      resolveWalletVerificationSetup(makeFastify())?.subjectResolution.strategy
     ).toBe('asserted-lookup');
   });
 
@@ -120,9 +119,7 @@ describe('resolveWalletVerificationSetup — two distinguishable refusals (#238)
     ],
   ])('answers undefined when %s', (_label, mutate) => {
     mutate();
-    expect(
-      resolveWalletVerificationSetup(makeFastify(), 'realm-1')
-    ).toBeUndefined();
+    expect(resolveWalletVerificationSetup(makeFastify())).toBeUndefined();
   });
 
   it('THROWS when a strategy is selected with no entitlement check configured', () => {
@@ -130,23 +127,17 @@ describe('resolveWalletVerificationSetup — two distinguishable refusals (#238)
     // "this deployment does not do wallet flows". `asserted-lookup` without a
     // binding check is ADR-009 §1's total authentication bypass.
     envMock.OID4VP_SUBJECT_BINDING_CLAIMS = undefined;
-    expect(() =>
-      resolveWalletVerificationSetup(makeFastify(), 'realm-1')
-    ).toThrow();
+    expect(() => resolveWalletVerificationSetup(makeFastify())).toThrow();
   });
 
   it('THROWS when a strategy a deployment may not select is named', () => {
     // `session-binding` answers "link", not "log in" (ADR-009 §5).
     envMock.OID4VP_SUBJECT_RESOLUTION = 'session-binding';
-    expect(() =>
-      resolveWalletVerificationSetup(makeFastify(), 'realm-1')
-    ).toThrow();
+    expect(() => resolveWalletVerificationSetup(makeFastify())).toThrow();
   });
 
   it('answers undefined for an unrecognised strategy rather than falling back', () => {
     envMock.OID4VP_SUBJECT_RESOLUTION = 'asserted-lookupp';
-    expect(
-      resolveWalletVerificationSetup(makeFastify(), 'realm-1')
-    ).toBeUndefined();
+    expect(resolveWalletVerificationSetup(makeFastify())).toBeUndefined();
   });
 });

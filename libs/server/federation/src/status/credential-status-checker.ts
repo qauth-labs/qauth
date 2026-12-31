@@ -20,7 +20,7 @@ import {
   type StatusListTrustAnchors,
 } from './status-list-chain';
 import {
-  NO_STATUS_LIST_FETCH,
+  createHttpsStatusListFetch,
   type StatusListFetch,
   type StatusListFetchResult,
 } from './status-list-fetch';
@@ -163,10 +163,7 @@ export interface CredentialStatusCheckerConfig {
    * permitting nothing.
    */
   readonly uriAllowlist?: StatusListUriAllowlist;
-  /**
-   * Outbound transport. Defaults to one that fetches nothing, so every list then
-   * counts as unavailable: this library makes no connection of its own.
-   */
+  /** Outbound transport. Defaults to the platform HTTPS implementation. */
   readonly fetch?: StatusListFetch;
   /** Verified-list cache. Defaults to a bounded in-process cache. */
   readonly cache?: StatusListCache;
@@ -301,7 +298,8 @@ export function createCredentialStatusChecker(
     config.trustAnchors ?? NO_STATUS_LIST_TRUST_ANCHORS;
   const allowlist: StatusListUriAllowlist =
     config.uriAllowlist ?? DENY_ALL_STATUS_LIST_URI_ALLOWLIST;
-  const fetchToken: StatusListFetch = config.fetch ?? NO_STATUS_LIST_FETCH;
+  const fetchToken: StatusListFetch =
+    config.fetch ?? createHttpsStatusListFetch();
   const now = config.now ?? ((): number => Date.now());
   // The default cache is handed the SAME clock, so a deployment (or a test)
   // that injects one cannot end up with expiry decided by a different notion
