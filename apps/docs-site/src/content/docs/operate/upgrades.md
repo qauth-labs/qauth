@@ -5446,8 +5446,22 @@ WHERE client_id = '<client_id>'
 ```
 
 List only what the client needs. In a string, the server found every part of the
-text, so the client may have been allowed more than was meant. An empty list,
-`[]`, allows nothing.
+text, so the client may have been allowed more than was meant. With `[]` in
+`scopes`, a client still gets the scopes that a
+[registered resource](/operate/docker/#registering-a-protected-resources-scopes)
+opens to it.
+
+**Correct a `redirect_uris` that holds a string at once,** and do not wait for
+the upgrade. The server took a part of that text for a registered address: for
+`"https://app.example.com/cb"` also `https://app.example.co`, a host that
+somebody else can own. A sign-in may have sent its code there. After the
+correction, end everything the client holds: suspend it, then lift the
+suspension. Its users sign in again.
+
+```bash
+pnpm nx run infra-db:db:suspend-oauth-client -- '--realm=<realm>' '--client-id=<client_id>'
+pnpm nx run infra-db:db:suspend-oauth-client -- '--realm=<realm>' '--client-id=<client_id>' --lift
+```
 
 The migration locks `oauth_clients` while it checks every row, so a request that
 reads a client waits until the run commits. If the run fails with

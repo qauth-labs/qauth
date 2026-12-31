@@ -374,9 +374,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   object or a JSON `null` made it fail. QAuth writes only lists there, so only a
   row written by hand can hold another value. **Upgrading:** migration 0145 stops
   at such a row, names the client and the column, and changes nothing; the new
-  version does not start until the row is corrected. The
+  version does not start until the row is corrected. Correct a `redirect_uris`
+  that holds a string at once: a part of its text passed for a registered address.
+  The
   [upgrade guide](https://docs.qauth.dev/operate/upgrades/#a-clients-list-columns-hold-only-lists)
-  has the query that finds one before the upgrade, and the correction.
+  has the query that finds such rows, and the correction.
 
 ## [0.4.0] - 2026-12-30
 
