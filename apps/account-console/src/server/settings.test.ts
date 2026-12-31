@@ -8,6 +8,7 @@ import {
   checkSessionSecret,
   MIN_SESSION_SECRET_LENGTH,
   parseClientKey,
+  parseHstsMaxAge,
   parseTrustProxy,
   type RawConsoleSettings,
   readConsoleSettings,
@@ -57,6 +58,8 @@ const RAW: RawConsoleSettings = {
   clientId: undefined,
   clientKeyFile: '/run/secrets/account-console-key.json',
   publicUrl: 'https://account.example',
+  hstsEnabled: undefined,
+  hstsMaxAge: undefined,
 };
 
 const read = (
@@ -82,6 +85,7 @@ describe('readConsoleSettings', () => {
       clientId: 'account-console',
       clientKey: KEY,
       publicOrigin: 'https://account.example',
+      hstsMaxAge: 31_536_000,
       // The account API is on the realm's own origin, whatever path the issuer has.
       accountApiUrl: 'https://id.example/account/v1-rc.1',
     });
@@ -95,6 +99,8 @@ describe('readConsoleSettings', () => {
       clientId: undefined,
       clientKeyFile: ' ',
       publicUrl: '',
+      hstsEnabled: undefined,
+      hstsMaxAge: undefined,
     };
     expect(
       readConsoleSettings(none, () => {
@@ -105,10 +111,42 @@ describe('readConsoleSettings', () => {
     expect(() =>
       readConsoleSettings({ ...none, sessionSecret: undefined }, () => '')
     ).toThrow(/ACCOUNT_CONSOLE_SESSION_SECRET is not set/);
+    // So are the HSTS settings.
+    expect(() =>
+      readConsoleSettings({ ...none, hstsMaxAge: 'a year' }, () => '')
+    ).toThrow(/SECURITY_HSTS_MAX_AGE must be a whole number of seconds/);
     // Some of them without the others is a mistake.
     expect(() =>
       readConsoleSettings({ ...none, issuer: RAW.issuer }, () => '')
     ).toThrow(/ACCOUNT_CONSOLE_URL is not set/);
+  });
+
+  it('sends the HSTS rule for an https public URL, of no name of this machine', () => {
+    expect(read().hstsMaxAge).toBe(31_536_000);
+    expect(read({ hstsMaxAge: '300' }).hstsMaxAge).toBe(300);
+    expect(read({ hstsMaxAge: '0' }).hstsMaxAge).toBe(0);
+    // A name that only looks like one of this machine's.
+    for (const publicUrl of [
+      'https://account.example:8443',
+      'https://localhost.example',
+      'https://127.0.0.1.example',
+    ]) {
+      expect(read({ publicUrl }).hstsMaxAge, publicUrl).toBe(31_536_000);
+    }
+    for (const publicUrl of [
+      'http://localhost',
+      'http://127.0.0.1',
+      'https://localhost',
+      'https://localhost:8443',
+      'https://localhost.',
+      'https://account.localhost',
+      'https://127.0.0.1',
+      'https://127.0.0.2',
+      'https://[::1]',
+    ]) {
+      expect(read({ publicUrl }).hstsMaxAge, publicUrl).toBeUndefined();
+    }
+    expect(read({ hstsEnabled: 'false' }).hstsMaxAge).toBeUndefined();
   });
 
   it('takes plain http on this machine alone', () => {
@@ -291,5 +329,48 @@ describe('the client address and URL through srvx', () => {
     const seen = await seenThroughSrvx('127.0.0.1', forwarded);
     expect(seen.ip).toBe('203.0.113.9');
     expect(new URL(seen.url).host).toBe('attacker.example');
+  });
+});
+
+/**
+ * SECURITY_HSTS_ENABLED and SECURITY_HSTS_MAX_AGE are the auth server's own
+ * settings (#1855): what its schema takes and refuses
+ * (`libs/server/config/src/lib/schemas/auth.ts`), these take and refuse too.
+ */
+describe('parseHstsMaxAge', () => {
+  it('is a year when neither setting is given', () => {
+    expect(parseHstsMaxAge(undefined, undefined)).toBe(31_536_000);
+    expect(parseHstsMaxAge('true', undefined)).toBe(31_536_000);
+  });
+
+  it.each([
+    ['300', 300],
+    ['0', 0],
+    [' 60 ', 60],
+    // The auth server reads a blank as 0 too, and one .env gives it to both.
+    ['', 0],
+  ])('takes %j seconds', (raw, seconds) => {
+    expect(parseHstsMaxAge(undefined, raw)).toBe(seconds);
+  });
+
+  it.each(['1.5', '-1', '1y', 'one year', 'Infinity', '9007199254740992'])(
+    'refuses %j, naming the setting, with the header on or off',
+    (raw) => {
+      for (const enabled of [undefined, 'true', 'false']) {
+        expect(() => parseHstsMaxAge(enabled, raw)).toThrow(
+          /^SECURITY_HSTS_MAX_AGE must be a whole number of seconds/
+        );
+      }
+    }
+  );
+
+  it('is none when the header is turned off, with true and false alone', () => {
+    expect(parseHstsMaxAge('false', undefined)).toBeUndefined();
+    expect(parseHstsMaxAge('false', '300')).toBeUndefined();
+    for (const raw of ['', 'FALSE', '0', 'no']) {
+      expect(() => parseHstsMaxAge(raw, undefined)).toThrow(
+        /^SECURITY_HSTS_ENABLED must be true or false/
+      );
+    }
   });
 });

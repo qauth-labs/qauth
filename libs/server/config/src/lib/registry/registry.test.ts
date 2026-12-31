@@ -10,6 +10,7 @@ import {
   AUTH_SERVER_KEYS,
   CONFIG_KEY_REGISTRY,
   DEVELOPER_PORTAL_KEYS,
+  HSTS_KEYS,
   SERVER_CONFIG_KEYS,
 } from './keys';
 import { type ConfigKey, defineKeys } from './types';
@@ -172,7 +173,9 @@ describe('the registry covers every key, and only keys that exist', () => {
     const keys = portalKeys();
 
     expect(keys.size).toBeGreaterThan(0);
-    expect(findRegistryDrift(keys, DEVELOPER_PORTAL_KEYS)).toEqual({
+    expect(
+      findRegistryDrift(keys, [...DEVELOPER_PORTAL_KEYS, ...HSTS_KEYS])
+    ).toEqual({
       unregistered: [],
       orphaned: [],
     });

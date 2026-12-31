@@ -46,6 +46,7 @@ import {
   DEVICE_COOKIE_NAME,
   findWalletFlowBinder,
   generateDeviceId,
+  inspectSessionCookie,
   readCookie,
   readDeviceCookie,
   readSessionCookie,
@@ -765,6 +766,33 @@ describe('readCookie', () => {
     expect(readCookie(request, 'foo')).toBe('bar');
     expect(readCookie(request, 'missing')).toBeUndefined();
   });
+
+  it.each(['%zz', '%', '%E0%A4%A'])(
+    'returns %s, which does not decode, as it came: a value that verifies as no cookie (#1847)',
+    async (value) => {
+      const request = {
+        headers: {
+          cookie: `foo=a%20b; ${SESSION_COOKIE_NAME}=${value}; ${WALLET_FLOW_COOKIE_NAME}=${value}`,
+        },
+      } as never;
+      expect(readCookie(request, 'foo')).toBe('a b');
+      expect(readCookie(request, SESSION_COOKIE_NAME)).toBe(value);
+      expect(
+        await inspectSessionCookie(
+          fastify,
+          REALM_A,
+          readCookie(request, SESSION_COOKIE_NAME)
+        )
+      ).toEqual({ contents: null, clear: true });
+      expect(
+        await readWalletFlowBindings(
+          fastify,
+          REALM_A,
+          readCookie(request, WALLET_FLOW_COOKIE_NAME)
+        )
+      ).toEqual([]);
+    }
+  );
 
   it('does not read a name that only becomes a __Host- name after trim()', () => {
     // A browser applies the __Host- rules to names that START with the prefix,

@@ -64,7 +64,7 @@ nodes:
         providerNotFound,
       ]
     frame: never
-    source: apps/admin-console/src/routes/_signed-in/identity-providers_.$provider.tsx:110
+    source: apps/admin-console/src/routes/_signed-in/identity-providers_.$provider.tsx:111
   backLink:
     type: action
     component: LinkButton
@@ -93,13 +93,13 @@ nodes:
     role: heading
     text: { key: Provider.notFoundHeading }
     in: [providerNotFound]
-    source: apps/admin-console/src/routes/_signed-in/identity-providers_.$provider.tsx:122
+    source: apps/admin-console/src/routes/_signed-in/identity-providers_.$provider.tsx:123
   notFoundBody:
     type: text
     component: Text
     text: { key: Provider.notFoundBody, params: { realm: realm } }
     in: [providerNotFound]
-    source: apps/admin-console/src/routes/_signed-in/identity-providers_.$provider.tsx:123
+    source: apps/admin-console/src/routes/_signed-in/identity-providers_.$provider.tsx:124
   providerHeading:
     type: text
     component: Heading
@@ -118,7 +118,7 @@ nodes:
         turnedOn,
         turnedOff,
       ]
-    source: apps/admin-console/src/routes/_signed-in/identity-providers_.$provider.tsx:176
+    source: apps/admin-console/src/routes/_signed-in/identity-providers_.$provider.tsx:177
   providerBody:
     type: text
     component: Text
@@ -137,7 +137,7 @@ nodes:
         turnedOn,
         turnedOff,
       ]
-    source: apps/admin-console/src/routes/_signed-in/identity-providers_.$provider.tsx:180
+    source: apps/admin-console/src/routes/_signed-in/identity-providers_.$provider.tsx:181
   # What the change before this page load did: a success alert that takes the focus.
   doneNotice:
     type: status
@@ -150,7 +150,7 @@ nodes:
           [Provider.doneUpdated, Provider.doneEnabled, Provider.doneDisabled],
       }
     in: [updated, turnedOn, turnedOff]
-    source: apps/admin-console/src/routes/_signed-in/identity-providers_.$provider.tsx:184
+    source: apps/admin-console/src/routes/_signed-in/identity-providers_.$provider.tsx:185
   detailsHeading:
     type: text
     component: Heading
@@ -169,7 +169,7 @@ nodes:
         turnedOn,
         turnedOff,
       ]
-    source: apps/admin-console/src/routes/_signed-in/identity-providers_.$provider.tsx:259
+    source: apps/admin-console/src/routes/_signed-in/identity-providers_.$provider.tsx:260
   stateValue:
     type: text
     component: Text
@@ -196,7 +196,7 @@ nodes:
         turnedOn,
         turnedOff,
       ]
-    source: apps/admin-console/src/routes/_signed-in/identity-providers_.$provider.tsx:278
+    source: apps/admin-console/src/routes/_signed-in/identity-providers_.$provider.tsx:279
   # Whether a client secret is set, never its value.
   secretValue:
     type: text
@@ -216,7 +216,7 @@ nodes:
         turnedOn,
         turnedOff,
       ]
-    source: apps/admin-console/src/routes/_signed-in/identity-providers_.$provider.tsx:312
+    source: apps/admin-console/src/routes/_signed-in/identity-providers_.$provider.tsx:313
   linkedValue:
     type: text
     component: Text
@@ -233,7 +233,7 @@ nodes:
         turnedOn,
         turnedOff,
       ]
-    source: apps/admin-console/src/routes/_signed-in/identity-providers_.$provider.tsx:321
+    source: apps/admin-console/src/routes/_signed-in/identity-providers_.$provider.tsx:322
   # The count of the page loaded again after a change, once it ended every link or there was none.
   unlinkedValue:
     type: text
@@ -241,7 +241,7 @@ nodes:
     text: { key: Provider.unlinked }
     when: endsLinks or not linked
     in: [updated]
-    source: apps/admin-console/src/routes/_signed-in/identity-providers_.$provider.tsx:321
+    source: apps/admin-console/src/routes/_signed-in/identity-providers_.$provider.tsx:322
   # The address to register at the provider.
   redirectUri:
     type: list
@@ -262,7 +262,7 @@ nodes:
         turnedOn,
         turnedOff,
       ]
-    source: apps/admin-console/src/routes/_signed-in/identity-providers_.$provider.tsx:372
+    source: apps/admin-console/src/routes/_signed-in/identity-providers_.$provider.tsx:373
   redirectUriValue:
     type: text
     component: Text
@@ -281,7 +281,7 @@ nodes:
         turnedOn,
         turnedOff,
       ]
-    source: apps/admin-console/src/routes/_signed-in/identity-providers_.$provider.tsx:372
+    source: apps/admin-console/src/routes/_signed-in/identity-providers_.$provider.tsx:373
   copyButton:
     type: action
     component: Button
@@ -322,7 +322,7 @@ nodes:
         turnedOn,
         turnedOff,
       ]
-    source: apps/admin-console/src/routes/_signed-in/identity-providers_.$provider.tsx:186
+    source: apps/admin-console/src/routes/_signed-in/identity-providers_.$provider.tsx:187
   settingsTab:
     type: action
     component: LinkButton
@@ -343,7 +343,7 @@ nodes:
         turnedOn,
         turnedOff,
       ]
-    source: apps/admin-console/src/routes/_signed-in/identity-providers_.$provider.tsx:190
+    source: apps/admin-console/src/routes/_signed-in/identity-providers_.$provider.tsx:191
   mappersTab:
     type: action
     component: LinkButton
@@ -364,7 +364,7 @@ nodes:
         turnedOn,
         turnedOff,
       ]
-    source: apps/admin-console/src/routes/_signed-in/identity-providers_.$provider.tsx:190
+    source: apps/admin-console/src/routes/_signed-in/identity-providers_.$provider.tsx:191
   # The page holds no version of the provider: it changes nothing.
   staleNotice:
     type: alert
@@ -374,7 +374,7 @@ nodes:
     text: { key: Provider.stale }
     when: "version == 'none' and not moved"
     in: [providerShown]
-    source: apps/admin-console/src/routes/_signed-in/identity-providers_.$provider.tsx:590
+    source: apps/admin-console/src/routes/_signed-in/identity-providers_.$provider.tsx:591
   # The provider changed since the page loaded: a change was refused (412 or 404).
   movedNotice:
     type: alert
@@ -384,7 +384,7 @@ nodes:
     text: { key: Provider.moved }
     when: moved
     in: [providerShown, notMade]
-    source: apps/admin-console/src/routes/_signed-in/identity-providers_.$provider.tsx:584
+    source: apps/admin-console/src/routes/_signed-in/identity-providers_.$provider.tsx:585
   reloadLink:
     type: action
     component: LinkButton
@@ -394,7 +394,7 @@ nodes:
     emits: RELOAD
     when: moved
     in: [providerShown, notMade]
-    source: apps/admin-console/src/routes/_signed-in/identity-providers_.$provider.tsx:585
+    source: apps/admin-console/src/routes/_signed-in/identity-providers_.$provider.tsx:586
   # Why the client secret could not be sealed: nothing was sent.
   sealAlert:
     type: alert
@@ -413,7 +413,7 @@ nodes:
       }
     when: "formSays == 'notSealed'"
     in: [providerShown]
-    source: apps/admin-console/src/routes/_signed-in/identity-providers_.$provider.tsx:592
+    source: apps/admin-console/src/routes/_signed-in/identity-providers_.$provider.tsx:593
   formHeading:
     type: text
     component: Heading
@@ -776,7 +776,7 @@ nodes:
         turnedOn,
         turnedOff,
       ]
-    source: apps/admin-console/src/routes/_signed-in/identity-providers_.$provider.tsx:610
+    source: apps/admin-console/src/routes/_signed-in/identity-providers_.$provider.tsx:611
   switchHeading:
     type: text
     component: Heading
@@ -795,7 +795,7 @@ nodes:
         turnedOn,
         turnedOff,
       ]
-    source: apps/admin-console/src/routes/_signed-in/identity-providers_.$provider.tsx:620
+    source: apps/admin-console/src/routes/_signed-in/identity-providers_.$provider.tsx:621
   turnOffButton:
     type: action
     component: Button
@@ -808,7 +808,7 @@ nodes:
     in: [providerShown, sealing, reviewing, steppingUp, notMade]
     disabledIn: [sealing, reviewing, steppingUp, notMade]
     disabledWhen: "version == 'none' or moved"
-    source: apps/admin-console/src/routes/_signed-in/identity-providers_.$provider.tsx:634
+    source: apps/admin-console/src/routes/_signed-in/identity-providers_.$provider.tsx:635
   turnOnButton:
     type: action
     component: Button
@@ -821,7 +821,7 @@ nodes:
     in: [providerShown, sealing, reviewing, steppingUp, notMade]
     disabledIn: [sealing, reviewing, steppingUp, notMade]
     disabledWhen: "version == 'none' or moved"
-    source: apps/admin-console/src/routes/_signed-in/identity-providers_.$provider.tsx:634
+    source: apps/admin-console/src/routes/_signed-in/identity-providers_.$provider.tsx:635
   deleteHeading:
     type: text
     component: Heading
@@ -840,7 +840,7 @@ nodes:
         turnedOn,
         turnedOff,
       ]
-    source: apps/admin-console/src/routes/_signed-in/identity-providers_.$provider.tsx:645
+    source: apps/admin-console/src/routes/_signed-in/identity-providers_.$provider.tsx:646
   deleteBody:
     type: text
     component: Text
@@ -857,7 +857,7 @@ nodes:
         turnedOn,
         turnedOff,
       ]
-    source: apps/admin-console/src/routes/_signed-in/identity-providers_.$provider.tsx:647
+    source: apps/admin-console/src/routes/_signed-in/identity-providers_.$provider.tsx:648
   # Under an open review it is disabled too: the review takes the focus from the dialog, so it is not drawn there.
   deleteButton:
     type: action
@@ -871,7 +871,7 @@ nodes:
     in: [providerShown, sealing, steppingUp, notMade]
     disabledIn: [sealing, steppingUp, notMade]
     disabledWhen: "version == 'none' or moved"
-    source: apps/admin-console/src/routes/_signed-in/identity-providers_.$provider.tsx:659
+    source: apps/admin-console/src/routes/_signed-in/identity-providers_.$provider.tsx:660
 
   # The typed confirmation.
   confirmDialog:
@@ -881,20 +881,20 @@ nodes:
     name: { labelledBy: confirmTitle }
     initialFocus: phraseField
     in: [confirmingDelete]
-    source: apps/admin-console/src/routes/_signed-in/identity-providers_.$provider.tsx:664
+    source: apps/admin-console/src/routes/_signed-in/identity-providers_.$provider.tsx:665
   confirmTitle:
     type: text
     component: Heading
     role: heading
     text: { key: Provider.confirmTitle, params: { provider: provider } }
     in: [confirmingDelete]
-    source: apps/admin-console/src/routes/_signed-in/identity-providers_.$provider.tsx:665
+    source: apps/admin-console/src/routes/_signed-in/identity-providers_.$provider.tsx:666
   confirmBody:
     type: text
     component: Text
     text: { key: Provider.deleteEffect, params: { count: count } }
     in: [confirmingDelete]
-    source: apps/admin-console/src/routes/_signed-in/identity-providers_.$provider.tsx:673
+    source: apps/admin-console/src/routes/_signed-in/identity-providers_.$provider.tsx:674
   phraseField:
     type: field
     component: TextField
@@ -943,7 +943,7 @@ nodes:
         params: { provider: provider },
       }
     in: [reviewing, steppingUp, notMade]
-    source: apps/admin-console/src/components/administration.tsx:164
+    source: apps/admin-console/src/components/administration.tsx:180
   # What the change does.
   reviewNote:
     type: text
@@ -961,7 +961,7 @@ nodes:
         params: { count: count },
       }
     in: [reviewing, steppingUp, notMade]
-    source: apps/admin-console/src/components/client-review.tsx:96
+    source: apps/admin-console/src/components/client-review.tsx:84
   changesTable:
     type: list
     component: List
@@ -980,6 +980,9 @@ nodes:
     in: [reviewing, steppingUp, notMade]
     disabledIn: [steppingUp]
     source: libs/ui/src/interactive/diff-before-save.tsx:287
+  # Several buttons open the review, and Back to editing gives the focus to the one that was pressed (graphs/README.md,
+  # "UI rules").
+  # Where a refusal said that the page is out of date, they are off, and that message takes it.
   backButton:
     type: action
     component: Button
@@ -988,6 +991,7 @@ nodes:
     name: { key: Provider.backToEditing }
     text: { key: Provider.backToEditing }
     emits: CANCEL
+    whenGone: movedNotice
     in: [reviewing, steppingUp, notMade]
     disabledIn: [steppingUp]
     source: libs/ui/src/interactive/diff-before-save.tsx:279
@@ -1008,7 +1012,7 @@ nodes:
           ],
       }
     in: [notMade]
-    source: apps/admin-console/src/components/administration.tsx:177
+    source: apps/admin-console/src/components/administration.tsx:193
 
 edges:
   - { labelledBy: [confirmDialog, confirmTitle] }

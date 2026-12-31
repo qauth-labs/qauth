@@ -149,8 +149,9 @@ was deleted already, is unknown, or is another realm's account, answers
 call with no change. So a retry of a deletion that went through answers as
 the first call did.
 
-- Send `If-Match: *` on every attempt. A call that names the account's
-  `ETag` answers `412` once the account is gone.
+- Send `If-Match: *` on every attempt. `account-closer` cannot read an
+  account, so a call of it that names the account's `ETag` always answers
+  `412`.
 - A deadlock with a code exchange or a refresh of the same account in
   flight fails the call and changes nothing; its retry deletes the account.
 

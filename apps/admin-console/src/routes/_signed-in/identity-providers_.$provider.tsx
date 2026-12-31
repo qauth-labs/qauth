@@ -18,6 +18,7 @@ import {
   ChangeOutcome,
   describedChange,
   ListFailureNotice,
+  OutOfDateNotice,
   type RefusedResult,
   ScreenHeading,
   useUtcTime,
@@ -580,12 +581,12 @@ function ProviderSettings({
   return (
     <>
       {gone ? (
-        <Alert variant="warning">
+        <OutOfDateNotice>
           {t('admin.providers.moved')}{' '}
           <a href={usersHref(view, providerPath(held.provider))}>
             {t('admin.users.moved-action')}
           </a>
-        </Alert>
+        </OutOfDateNotice>
       ) : etag === null ? (
         <Alert variant="warning">{t('admin.providers.stale')}</Alert>
       ) : null}

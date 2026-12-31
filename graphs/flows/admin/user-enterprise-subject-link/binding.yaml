@@ -43,10 +43,6 @@ nodes:
   # The form and its review carry the same heading.
   formHeading:
     { role: heading, name: Link an enterprise subject, within: { role: form } }
-  reviewHeading: {
-      role: heading,
-      name: Link an enterprise subject,
-      within: { css: '[data-change]' }, # the review, by its operation
-    }
+  reviewHeading: { css: 'div:has(> [data-change])' } # the block that takes the focus holds the heading
   reviewButton: { role: button, name: Review the change, nth: 1 } # the address's form has one too
   doneNotice: { css: '[data-outcome]' } # the block that takes the focus holds the message

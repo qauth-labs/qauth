@@ -10,6 +10,7 @@ import {
   openClientPage,
   reviewSteps,
 } from '../testing/client-page';
+import { pressOn } from '../testing/review-focus';
 import { button, heading, says, saysNot } from '../testing/review-page';
 import { walkPage, type Way } from '../testing/walk-page';
 
@@ -164,7 +165,7 @@ function stepsOf(form: Form) {
       REVIEW: async () => {
         drafted.unchanged =
           drafted.passes && drafted.given['edit'] === 'unchanged';
-        await userEvent.click(reviewButton());
+        await pressOn(reviewButton());
       },
       TYPE: async () => {
         drafted.passes = true;

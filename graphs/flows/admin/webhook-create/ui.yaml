@@ -30,6 +30,11 @@ samples:
   reason: denied
   errorCode: unprocessable_content
 
+focus:
+  # The block around the review, which holds this heading first.
+  reviewing: reviewHeading
+  createdUnread: unreadAlert
+
 nodes:
   formPage:
     type: page
@@ -195,13 +200,13 @@ nodes:
     role: heading
     text: { key: NewWebhook.reviewHeading }
     in: [reviewing, steppingUp, notMade]
-    source: apps/admin-console/src/components/administration.tsx:164
+    source: apps/admin-console/src/components/administration.tsx:180
   reviewNote:
     type: text
     component: Text
     text: { key: NewWebhook.effect }
     in: [reviewing, steppingUp, notMade]
-    source: apps/admin-console/src/components/client-review.tsx:96
+    source: apps/admin-console/src/components/client-review.tsx:84
   changesTable:
     type: list
     component: List
@@ -228,6 +233,7 @@ nodes:
     name: { key: NewWebhook.backToEditing }
     text: { key: NewWebhook.backToEditing }
     emits: CANCEL
+    whenGone: reviewButton
     in: [reviewing, steppingUp, notMade]
     disabledIn: [steppingUp]
     source: libs/ui/src/interactive/diff-before-save.tsx:279
@@ -248,7 +254,7 @@ nodes:
           ],
       }
     in: [notMade]
-    source: apps/admin-console/src/components/administration.tsx:177
+    source: apps/admin-console/src/components/administration.tsx:193
   # The signing secret, once: Escape and the backdrop do not close the dialog.
   secretDialog:
     type: page

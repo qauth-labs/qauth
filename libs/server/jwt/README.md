@@ -209,7 +209,7 @@ Signs an access token with the given payload. The protected header carries `typ:
 - `payload: SignAccessTokenPayload` - Token payload containing:
   - `sub: string` - Subject (user ID, or the client ID for client_credentials)
   - `clientId: string` - OAuth client identifier, stamped as `client_id`
-  - `email?: string` - User email, only under the `email` scope
+  - `email?: string` - User email, only under the `email` scope. It must pass `emailSchema` of `@qauth-labs/shared-validation`: `verifyAccessToken` refuses a token with any other value
   - `email_verified?: boolean` - Email verification status, present when `email` is
   - `scope?: string` - Space-separated granted scopes
   - `aud?: string | string[]` - Audience; defaults to `clientId`

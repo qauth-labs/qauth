@@ -6,9 +6,9 @@
 #   permission check and approval gate (apps/auth-server/src/app/admin/pipeline.ts), the plugin routes
 #   (apps/auth-server/src/app/admin/plugins/routes.ts) and the plugin route mount's realm check
 #   (apps/auth-server/src/app/routes/upstream.ts).
-# - Configuring a plugin (`plugins.update`) is drawn as the precondition the enable checks, a config the plugin's own
-#   schema accepts; its secrets and their encryption are outside the view, as are the approval page and the factor
-#   (#512, #617, #623).
+# - Configuring a plugin (`plugins.update`) is drawn as the precondition the enable checks, a config that passes what
+#   the manifest says of it (#950, #1840), by the one check both share; its secrets and their encryption are outside
+#   the view, as are the approval page and the factor (#512, #617, #623).
 # - The state a realm holds belongs to the plugin that wrote it, its package and its type (#949): a state another
 #   package, or this one under another type, wrote is drawn as the precondition `stateOwner`; the deployment change
 #   that puts another package behind the plugin's id is outside the view.
@@ -25,7 +25,8 @@ summary: >-
   plugins.security, which only a token with qauth:admin:security uses, then that the plugin is installed and that
   If-Match names its state in the realm, then the approval the request names; the handler checks that the body names
   that state too, that the installed plugin wrote it, and that its config passes the JSON Schema of the plugin's
-  manifest, then turns it on. While it is on, the plugin's routes under /upstream/<type> answer on the realm host;
+  manifest, holds no member the schema does not name and, for an upstream provider preset, repeats no secret in a
+  plain member, then turns it on. While it is on, the plugin's routes under /upstream/<type> answer on the realm host;
   off, they answer the not_found document of a path no route serves. Disabling reads no state before its approval: its
   handler checks the plugin and the version. It does not check the config, and keeps it.
 
@@ -37,7 +38,9 @@ scope:
       the boot did not load is not installed, and the admin API answers 404 for it'
     - 'configuring the plugin (plugins.update, naming the version it replaces): its secret members, sealed first by
       secrets.seal for plugins.update and the member with the realm data_at_rest key and named apart from the plain
-      ones, so no approval holds a value in the clear, and the schema check of the whole config'
+      ones, so no approval holds a value in the clear, and the check of the whole config, which is the one drawn here'
+    - "what only the plugin's code refuses, such as a refinement of its schema or a preset's origins: the admin API
+      runs none of it, so such a config is turned on, and refused at each sign-in"
     - 'filing and giving the approval (approvals.create, the approval page, the factor), and the token guard and
       realm lookup of the admin pipeline, which run before every state drawn here'
     - 'an enable without If-Match (428), and one whose whole config is too large to show an approver (422)'
@@ -86,7 +89,7 @@ context:
     values: [valid, invalid]
     initial: any
     say:
-      valid: "the realm's config of the plugin, its secrets decrypted, passes the JSON Schema of the plugin's manifest"
+      valid: "the realm's config of the plugin, its secrets decrypted, passes the JSON Schema of the plugin's manifest, holds no member the schema does not name, and, for a preset, repeats no secret in a plain member"
       invalid: 'it does not, or the realm never configured the plugin'
   enabled: { values: [false, true], initial: false }
 
@@ -125,7 +128,7 @@ states:
     description: >-
       Every installed plugin starts off in every realm: a realm with no row for it has it off. Its config, if the
       realm set one, is kept.
-    source: apps/auth-server/src/app/admin/plugins/state.ts:41
+    source: apps/auth-server/src/app/admin/plugins/state.ts:43
     on:
       ENABLE:
         target: authorizingEnable
@@ -142,7 +145,7 @@ states:
       of class security, which a token uses only with qauth:admin:security. The realm's state of the plugin is read
       before the approval is asked for: the approver is shown the config the enable turns on. A security operation runs
       only with the approval its request names.
-    source: apps/auth-server/src/app/admin/plugins/operations.ts:189
+    source: apps/auth-server/src/app/admin/plugins/operations.ts:211
     always:
       - guard: roleLacksPermission
         target: forbidden.no_permission
@@ -155,11 +158,11 @@ states:
       - guard: pluginUnknown
         target: not_found.plugin_unknown
         say: 'the path names no installed plugin'
-        source: apps/auth-server/src/app/admin/plugins/operations.ts:88
+        source: apps/auth-server/src/app/admin/plugins/operations.ts:94
       - guard: stateMoved
         target: precondition_failed.state_moved
         say: 'If-Match names another version: the state moved since the caller read it'
-        source: apps/auth-server/src/app/plugins/admin-operations.ts:338
+        source: apps/auth-server/src/app/plugins/admin-operations.ts:346
       - guard: noApproval
         target: approval_required.no_approval
         say: 'no approval for exactly this request: the operation never runs'
@@ -169,28 +172,28 @@ states:
 
   enabling:
     title: Check the version the body names, who wrote the state and its config, and turn it on
-    source: apps/auth-server/src/app/admin/plugins/routes.ts:1009
+    source: apps/auth-server/src/app/admin/plugins/routes.ts:1011
     always:
       - guard: bodyMoved
         target: precondition_failed.state_moved
         say: 'the body, which the approval binds, names another version than the state has, whatever If-Match says'
-        source: apps/auth-server/src/app/admin/plugins/routes.ts:1030
+        source: apps/auth-server/src/app/admin/plugins/routes.ts:1032
       - guard: stateOfAnotherPlugin
         target: bad_request.state_of_another_plugin
         say: "the realm's state was written by another package or under another type: a configure writes it again for this plugin first"
-        source: apps/auth-server/src/app/admin/plugins/state.ts:169
+        source: apps/auth-server/src/app/admin/plugins/state.ts:219
       - guard: configInvalid
         target: bad_request.config_invalid
-        say: "the realm's config does not pass the JSON Schema of the plugin's manifest: a plugin is on only with a config it accepts"
-        source: apps/auth-server/src/app/admin/plugins/state.ts:175
+        say: "the realm's config does not pass the JSON Schema of the plugin's manifest, holds a member the schema does not name, or, for a preset, repeats a secret in a plain member: a plugin is on only with a config its manifest accepts"
+        source: apps/auth-server/src/app/admin/plugins/state.ts:225
       - target: pluginOn
         effect: [turnOn]
         say: 'the row is written enabled, conditional on its version, and the audit row records the change'
-        source: apps/auth-server/src/app/admin/plugins/routes.ts:1034
+        source: apps/auth-server/src/app/admin/plugins/routes.ts:1036
 
   pluginOn:
     title: The plugin is on in the realm
-    source: apps/auth-server/src/app/admin/plugins/routes.ts:1034
+    source: apps/auth-server/src/app/admin/plugins/routes.ts:1036
     on:
       ROUTE_REQUEST:
         target: bad_request.no_pending_sign_in
@@ -207,7 +210,7 @@ states:
       plugins.disable changes which upstream credentials sign users in too: a security operation with credential-path
       and the same permission, so a token with qauth:admin:write cannot switch a sign-in method off either. It reads no
       state before its handler: an approver is shown the plugin and the version alone.
-    source: apps/auth-server/src/app/admin/plugins/operations.ts:207
+    source: apps/auth-server/src/app/admin/plugins/operations.ts:229
     always:
       - guard: roleLacksPermission
         target: forbidden.no_permission
@@ -226,24 +229,24 @@ states:
 
   disabling:
     title: Check the plugin and its state, and turn it off
-    source: apps/auth-server/src/app/admin/plugins/routes.ts:1045
+    source: apps/auth-server/src/app/admin/plugins/routes.ts:1047
     always:
       - guard: pluginUnknown
         target: not_found.plugin_unknown
         say: 'the path names no installed plugin'
-        source: apps/auth-server/src/app/admin/plugins/routes.ts:643
+        source: apps/auth-server/src/app/admin/plugins/routes.ts:645
       - guard: anyMoved
         target: precondition_failed.state_moved
         say: 'the body, or If-Match where the request has one, names another version than the state has'
-        source: apps/auth-server/src/app/admin/plugins/routes.ts:1064
+        source: apps/auth-server/src/app/admin/plugins/routes.ts:1066
       - target: pluginOffAgain
         effect: [turnOff]
         say: 'the row is written off, its config kept, conditional on its version'
-        source: apps/auth-server/src/app/admin/plugins/routes.ts:1071
+        source: apps/auth-server/src/app/admin/plugins/routes.ts:1073
 
   pluginOffAgain:
     title: The plugin is off again, its config kept
-    source: apps/auth-server/src/app/admin/plugins/routes.ts:1071
+    source: apps/auth-server/src/app/admin/plugins/routes.ts:1073
     on:
       ROUTE_REQUEST:
         target: not_found.plugin_off
@@ -324,7 +327,7 @@ states:
   not_found.plugin_unknown:
     type: final
     title: Refuse a plugin the deployment did not load
-    source: apps/auth-server/src/app/admin/plugins/routes.ts:643
+    source: apps/auth-server/src/app/admin/plugins/routes.ts:645
     response:
       status: 404
       body:
@@ -335,7 +338,7 @@ states:
   precondition_failed.state_moved:
     type: final
     title: Refuse a request written against another state
-    source: apps/auth-server/src/app/admin/plugins/routes.ts:652
+    source: apps/auth-server/src/app/admin/plugins/routes.ts:654
     response:
       status: 412
       body:
@@ -350,7 +353,7 @@ states:
       The problem names why the state is not this plugin's (package_changed, type_changed or package_unrecorded),
       as plugins.get does. A configure under the installed plugin, with its secrets sealed again, writes the state
       for it, off; an approved enable then turns it on.
-    source: apps/auth-server/src/app/admin/plugins/state.ts:169
+    source: apps/auth-server/src/app/admin/plugins/state.ts:219
     response:
       status: 400
       body:
@@ -360,9 +363,15 @@ states:
 
   bad_request.config_invalid:
     type: final
-    title: Refuse to enable a plugin whose config its schema refuses
-    description: The problem names each failing member and the schema's code, never a value.
-    source: apps/auth-server/src/app/admin/plugins/state.ts:97
+    title: Refuse to enable a plugin whose config its manifest refuses
+    description: >-
+      The problem names each failing member and the schema's code, never a value. For a member the schema does not name,
+      in the object where it stands, it names the object (unrecognized_keys): the member's name came with a request. An
+      object the schema leaves open (a record, a loose object) takes any member. For a preset, a plain member that
+      contains the value of a secret member is refused too, and the problem names the two members. A configure
+      (plugins.update) runs the same check and answers the same; it refuses a member the schema does not name before
+      its approval is filed too, since an approval keeps the values it shows.
+    source: apps/auth-server/src/app/admin/plugins/state.ts:135
     response:
       status: 400
       body:
@@ -376,7 +385,7 @@ assertions:
   - id: write-scope-never-enables
     never: "state == 'pluginOn' and scopeLacksSecurity"
     say: 'A token that carries qauth:admin:write but not qauth:admin:security never turns a plugin on'
-    source: apps/auth-server/src/app/admin/plugins/operations.ts:192
+    source: apps/auth-server/src/app/admin/plugins/operations.ts:214
   - id: no-enable-without-approval
     never: "state == 'pluginOn' and noApproval"
     say: 'A plugin is turned on only by a request an approval was given for'
@@ -384,11 +393,11 @@ assertions:
   - id: no-enable-of-another-plugins-state
     never: 'enabled and stateOfAnotherPlugin'
     say: 'A plugin is never turned on over a realm state another package, or another type, wrote'
-    source: apps/auth-server/src/app/admin/plugins/state.ts:169
+    source: apps/auth-server/src/app/admin/plugins/state.ts:219
   - id: no-enable-with-a-refused-config
     never: 'enabled and configInvalid'
-    say: 'A plugin is on only with a config the JSON Schema of its manifest accepts'
-    source: apps/auth-server/src/app/admin/plugins/state.ts:175
+    say: 'A plugin is turned on only with a config its manifest accepts'
+    source: apps/auth-server/src/app/admin/plugins/state.ts:225
   - id: an-off-plugin-runs-nothing
     never: "state == 'bad_request.no_pending_sign_in' and not enabled"
     say: "A plugin's route reaches the plugin only while the realm has it on"
@@ -396,4 +405,4 @@ assertions:
   - id: a-refused-disable-leaves-it-on
     never: "state == 'pluginOffAgain' and (roleLacksPermission or scopeLacksSecurity or noApproval)"
     say: 'Only an authorized, approved request turns a plugin off'
-    source: apps/auth-server/src/app/admin/plugins/operations.ts:210
+    source: apps/auth-server/src/app/admin/plugins/operations.ts:232

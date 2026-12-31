@@ -10,13 +10,14 @@ import { type Translator, useTranslator } from '@qauth-labs/ui/i18n';
 import { ConfirmDialog } from '@qauth-labs/ui/interactive';
 import { createFileRoute } from '@tanstack/react-router';
 import { createServerOnlyFn } from '@tanstack/react-start';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useState } from 'react';
 
 import {
   ChangeOutcome,
   ChangeReview,
   describedChange,
   ListFailureNotice,
+  OutOfDateNotice,
   type ProposedChange,
   type RefusedResult,
   ScreenHeading,
@@ -175,10 +176,6 @@ function ScopeScreen({
   const [moved, setMoved] = useState(false);
   const [previewing, setPreviewing] = useState(false);
   const [previewError, setPreviewError] = useState<string | null>(null);
-  const reviewRef = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (review !== null) reviewRef.current?.focus();
-  }, [review]);
   const versioned = etag !== null && !moved;
   const busy = review !== null || previewing;
   const path = { realmId: data.realm.id, scopeId: held.id };
@@ -295,12 +292,12 @@ function ScopeScreen({
       />
       {data.done === null ? null : <ScopeDoneNotice done={data.done} />}
       {moved ? (
-        <Alert variant="warning">
+        <OutOfDateNotice>
           {t('admin.scopes.moved')}{' '}
           <a href={usersHref(view, scopePath(held.id))}>
             {t('admin.users.moved-action')}
           </a>
-        </Alert>
+        </OutOfDateNotice>
       ) : etag === null ? (
         <Alert variant="warning">{t('admin.scopes.stale')}</Alert>
       ) : null}
@@ -308,18 +305,16 @@ function ScopeScreen({
         <Alert variant="error">{previewError}</Alert>
       )}
       {review === null ? null : (
-        <div ref={reviewRef} tabIndex={-1} className="outline-none">
-          <ChangeReview
-            heading={review.heading}
-            change={review.change}
-            csrf={view.csrf}
-            onCancel={() => setReview(null)}
-            onDone={done}
-            onRefused={refused}
-          >
-            <Text>{review.note}</Text>
-          </ChangeReview>
-        </div>
+        <ChangeReview
+          heading={review.heading}
+          change={review.change}
+          csrf={view.csrf}
+          onCancel={() => setReview(null)}
+          onDone={done}
+          onRefused={refused}
+        >
+          <Text>{review.note}</Text>
+        </ChangeReview>
       )}
       <section
         aria-labelledby="scope-details-heading"

@@ -175,6 +175,8 @@ const ROUTES_ADDED_SINCE: readonly string[] = [
   'POST /developer/v1-rc.1/clients/:clientId/secrets',
   'POST /developer/v1-rc.1/clients/:clientId/regenerate-secret',
   'POST /developer/v1-rc.1/clients/:clientId/sessions/revoke-all',
+  // A receiver's poll for the events of its SSF stream (#1659).
+  'POST /ssf/poll/:stream_id',
   // Readiness, beside the liveness of /health (#500).
   'GET /ready',
   // The Interaction API's step read, personal read, answer and cancel (#616).

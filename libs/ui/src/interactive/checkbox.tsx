@@ -8,10 +8,11 @@ export type CheckboxProps = ToggleProps;
 
 /**
  * A checkbox on React Aria Components (ADR-020 §6). It renders a real `<input type="checkbox">`,
- * so it posts with its form, and ticks from its label, with JavaScript off. The input is hidden
- * by the stylesheet's `sr-only` rule (`interactive.css`), never by an inline style or
- * `display: none`, and the box draws its state from the input's own `:checked`,
- * `:focus-visible`, `:disabled` and `aria-invalid`, never from a data attribute JavaScript sets.
+ * so it posts with its form, and ticks from its label, with JavaScript off. The stylesheet
+ * (`interactive.css`) lays the input over the whole label, unseen but never by `display: none`,
+ * so a click on the label or on the input itself reaches the input. The box draws its state from
+ * the input's own `:checked`, `:focus-visible`, `:disabled` and `aria-invalid`, never from a data
+ * attribute JavaScript sets.
  *
  * **Role:** `checkbox`, named by its label; the description and the error are its description.
  *
@@ -28,7 +29,7 @@ export function Checkbox(props: CheckboxProps) {
       data-qauth-control="checkbox"
       className={cn('flex flex-col gap-1', props.className)}
     >
-      <CheckboxButton className="group/toggle text-foreground relative inline-flex w-fit cursor-pointer items-start gap-2 text-sm has-[:disabled]:cursor-not-allowed has-[:disabled]:opacity-50">
+      <CheckboxButton className="group/toggle text-foreground inline-flex w-fit cursor-pointer items-start gap-2 text-sm has-[:disabled]:cursor-not-allowed has-[:disabled]:opacity-50">
         <span
           aria-hidden="true"
           data-slot="indicator"

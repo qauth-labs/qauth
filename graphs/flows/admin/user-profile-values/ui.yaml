@@ -43,13 +43,18 @@ samples:
   profile.changes:
     - label: Start date
 
+focus:
+  # The block around the review, which holds this heading first.
+  reviewing: reviewHeading
+  accountMoved: movedNotice
+
 nodes:
   accountPage:
     type: page
     component: Page
     in: [accountShown, reviewing, saving, notMade, accountMoved]
     frame: never
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:130
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:131
 
   # The profile form, on a person's account.
   profileHeading:
@@ -59,7 +64,7 @@ nodes:
     text: { key: UserProfileValues.heading }
     when: "kind == 'person'"
     in: [accountShown, reviewing, saving, notMade, accountMoved]
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:856
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:850
   # The second when the realm has a profile field.
   profileBody:
     type: text
@@ -67,7 +72,7 @@ nodes:
     text: { oneOf: [UserProfileValues.body, UserProfileValues.bodySchema] }
     when: "kind == 'person'"
     in: [accountShown, reviewing, saving, notMade, accountMoved]
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:859
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:853
   firstNameField:
     type: field
     component: TextField
@@ -79,7 +84,7 @@ nodes:
     in: [accountShown, reviewing, saving, notMade, accountMoved]
     disabledIn: [reviewing, saving, notMade, accountMoved]
     disabledWhen: 'not changeable'
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:877
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:871
   lastNameField:
     type: field
     component: TextField
@@ -91,7 +96,7 @@ nodes:
     in: [accountShown, reviewing, saving, notMade, accountMoved]
     disabledIn: [reviewing, saving, notMade, accountMoved]
     disabledWhen: 'not changeable'
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:891
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:885
 
   # A field an admin edits: its control, disabled while a review is open.
   adminValueField:
@@ -173,7 +178,7 @@ nodes:
     in: [accountShown, reviewing, saving, notMade, accountMoved]
     disabledIn: [reviewing, saving, notMade, accountMoved]
     disabledWhen: 'not reviewable'
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:913
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:907
 
   # The review: the change's diff, then the save (flows/admin/settings-change/ui.yaml).
   reviewHeading:
@@ -182,7 +187,7 @@ nodes:
     role: heading
     text: { key: UserProfileValues.reviewHeading }
     in: [reviewing, saving, notMade]
-    source: apps/admin-console/src/components/administration.tsx:164
+    source: apps/admin-console/src/components/administration.tsx:180
   changesTable:
     type: list
     component: List
@@ -197,7 +202,8 @@ nodes:
     text: { key: UserProfileValues.changeLabel, params: { label: row.label } }
     repeat: profile.changes
     in: [reviewing, saving, notMade]
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:306
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:302
+  # The console that stops answering leaves the review as it was, with the focus on the button pressed.
   saveButton:
     type: action
     component: Button
@@ -206,6 +212,7 @@ nodes:
     name: { key: UserProfileValues.save }
     text: { key: UserProfileValues.save }
     emits: SAVE
+    whenStays: saveButton
     in: [reviewing, saving, notMade]
     disabledIn: [saving]
     source: libs/ui/src/interactive/diff-before-save.tsx:287
@@ -217,6 +224,7 @@ nodes:
     name: { key: UserProfileValues.back }
     text: { key: UserProfileValues.back }
     emits: CANCEL
+    whenGone: reviewButton
     in: [reviewing, saving, notMade]
     disabledIn: [saving]
     source: libs/ui/src/interactive/diff-before-save.tsx:279
@@ -228,7 +236,7 @@ nodes:
     tone: warning
     text: { oneOf: [UserProfileValues.refusedChange, UserProfileValues.lost] }
     in: [notMade]
-    source: apps/admin-console/src/components/administration.tsx:177
+    source: apps/admin-console/src/components/administration.tsx:193
   # The account changed since the page loaded (412): the review closed, and the page says so.
   movedNotice:
     type: alert
@@ -237,7 +245,7 @@ nodes:
     tone: warning
     text: { key: UserProfileValues.moved }
     in: [accountMoved]
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:408
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:404
   reloadLink:
     type: action
     component: LinkButton
@@ -246,7 +254,7 @@ nodes:
     text: { key: UserProfileValues.reload }
     emits: RELOAD
     in: [accountMoved]
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:412
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:408
 
 rules:
   - id: same-check-as-the-server

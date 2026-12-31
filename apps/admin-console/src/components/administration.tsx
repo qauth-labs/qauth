@@ -12,6 +12,11 @@ import { type ReactNode, useEffect, useId, useRef, useState } from 'react';
 import type { ListFailure, SecurityMap } from '../server/administration';
 import type { ConsoleView } from '../server/console-data';
 import type { OperationRequestInput, StepUpResult } from '../server/step-up';
+import {
+  type ReviewEnd,
+  useFocusWhenLost,
+  useReviewFocus,
+} from './review-focus';
 import { useStepUpState } from './settings';
 import { ApprovalNotice, StepUpOutcome, useSecurityOperation } from './step-up';
 
@@ -105,6 +110,9 @@ export type RefusedResult = Extract<StepUpResult, { readonly kind: 'refused' }>;
  *
  * A save that got no answer may have run or not: the review says so under the
  * diff, also once the dialog is closed, until the next save is sent.
+ *
+ * The review takes the focus when it opens and gives it back when it closes (`review-focus.ts`), so
+ * no page moves the focus for it.
  */
 export function ChangeReview({
   heading,
@@ -130,6 +138,8 @@ export function ChangeReview({
 }) {
   const headingId = useId();
   const { t } = useTranslator();
+  const end = useRef<ReviewEnd>('closed');
+  const block = useReviewFocus(change, end);
   const { state, run, reset } = useSecurityOperation(csrf);
   const stepUpState = useStepUpState(state);
   const result = state.kind === 'finished' ? state.result : undefined;
@@ -140,6 +150,7 @@ export function ChangeReview({
   useEffect(() => {
     if (result?.kind === 'done' && !reported.current) {
       reported.current = true;
+      end.current = 'saved';
       onDone(result);
     }
   }, [result, onDone]);
@@ -155,30 +166,36 @@ export function ChangeReview({
       onUnanswered?.();
     });
   };
+  const leave = () => {
+    end.current = 'left';
+    onCancel();
+  };
   return (
-    <section
-      aria-labelledby={headingId}
-      data-change={change.operation}
-      className="rounded-surface border-border flex flex-col gap-4 border p-4"
-    >
-      <Heading level={2} id={headingId}>
-        {heading}
-      </Heading>
-      {children}
-      <DiffBeforeSave
-        preview={change.preview}
-        labelOf={(path) => change.labels[path]}
-        onSave={() => start()}
-        onCancel={onCancel}
-        saving={state.kind === 'running' || waiting !== undefined}
-        stepUp={{ state: stepUpState, onStart: start, onOpen: reset }}
-      />
-      {waiting === undefined ? null : <ApprovalNotice approval={waiting} />}
-      {result !== undefined && result.kind !== 'done' ? (
-        <StepUpOutcome result={result} />
-      ) : null}
-      {lost ? <Alert variant="error">{t('admin.step-up.lost')}</Alert> : null}
-    </section>
+    <div ref={block} tabIndex={-1} className="outline-none">
+      <section
+        aria-labelledby={headingId}
+        data-change={change.operation}
+        className="rounded-surface border-border flex flex-col gap-4 border p-4"
+      >
+        <Heading level={2} id={headingId}>
+          {heading}
+        </Heading>
+        {children}
+        <DiffBeforeSave
+          preview={change.preview}
+          labelOf={(path) => change.labels[path]}
+          onSave={() => start()}
+          onCancel={leave}
+          saving={state.kind === 'running' || waiting !== undefined}
+          stepUp={{ state: stepUpState, onStart: start, onOpen: reset }}
+        />
+        {waiting === undefined ? null : <ApprovalNotice approval={waiting} />}
+        {result !== undefined && result.kind !== 'done' ? (
+          <StepUpOutcome result={result} />
+        ) : null}
+        {lost ? <Alert variant="error">{t('admin.step-up.lost')}</Alert> : null}
+      </section>
+    </div>
   );
 }
 
@@ -505,6 +522,29 @@ export function ChangeOutcome({ children }: { readonly children: ReactNode }) {
     <div ref={ref} tabIndex={-1} data-outcome className="outline-none">
       <Alert variant="success">{children}</Alert>
     </div>
+  );
+}
+
+/**
+ * The page's word that what it shows changed since it loaded, with the link that loads it again. It
+ * takes the focus when it appears, or once the review a refusal left open is closed.
+ */
+export function OutOfDateNotice({
+  children,
+}: {
+  readonly children: ReactNode;
+}) {
+  const ref = useFocusWhenLost();
+  return (
+    <Alert
+      ref={ref}
+      variant="warning"
+      tabIndex={-1}
+      data-out-of-date
+      className="outline-none"
+    >
+      {children}
+    </Alert>
   );
 }
 

@@ -11,6 +11,12 @@ services:
     # The dev containers also run Nx and the build tooling; the production
     # memory limit in docker-compose.yml does not apply here.
     mem_limit: !reset null
+    # Compose Watch writes the changed sources into the container, and Nx its
+    # cache and its output: none of x-qauth-least-privilege applies here.
+    read_only: !reset null
+    tmpfs: !reset []
+    cap_drop: !reset []
+    security_opt: !reset []
     environment:
       # Fix for Prisma/NX finding schema in monorepo structure inside container
       NX_DAEMON: 'false'
@@ -65,6 +71,12 @@ services:
     # The dev containers also run Nx and the Vite dev server; the production
     # memory limit in docker-compose.yml does not apply here.
     mem_limit: !reset null
+    # Compose Watch writes the changed sources into the container, and Nx its
+    # cache and its output: none of x-qauth-least-privilege applies here.
+    read_only: !reset null
+    tmpfs: !reset []
+    cap_drop: !reset []
+    security_opt: !reset []
     environment:
       # Fix for NX finding config in monorepo structure inside container
       NX_DAEMON: 'false'
@@ -129,6 +141,12 @@ services:
     # The dev containers also run Nx and the Vite dev server; the production
     # memory limit in docker-compose.yml does not apply here.
     mem_limit: !reset null
+    # Compose Watch writes the changed sources into the container, and Nx its
+    # cache and its output: none of x-qauth-least-privilege applies here.
+    read_only: !reset null
+    tmpfs: !reset []
+    cap_drop: !reset []
+    security_opt: !reset []
     environment:
       NODE_ENV: development
       # Fix for NX finding config in monorepo structure inside container

@@ -56,6 +56,15 @@ export const SERVER_CONFIG_KEYS: readonly ConfigKey[] = [
 ];
 
 /**
+ * The server's keys that the account console, the admin console and the
+ * developer portal read too, each from its own environment, with the same
+ * defaults and the same checks (#1855). They have one entry, the server's.
+ */
+export const HSTS_KEYS: readonly ConfigKey[] = SERVER_KEYS.filter((key) =>
+  ['SECURITY_HSTS_ENABLED', 'SECURITY_HSTS_MAX_AGE'].includes(key.name)
+);
+
+/**
  * Every configuration key QAuth reads, with its tier, role, default and
  * meaning (ADR-018 §5).
  *

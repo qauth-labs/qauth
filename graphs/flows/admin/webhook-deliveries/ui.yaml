@@ -33,6 +33,8 @@ samples:
   errorCode: conflict
 
 focus:
+  # The block around the review, which holds this heading first.
+  reviewing: reviewHeading
   sentAgain: doneNotice
 
 nodes:
@@ -52,7 +54,7 @@ nodes:
       ]
     script: optional
     frame: never
-    source: apps/admin-console/src/routes/_signed-in/webhooks_.$subscriptionId.tsx:198
+    source: apps/admin-console/src/routes/_signed-in/webhooks_.$subscriptionId.tsx:199
   # In place of the webhook, its tabs and the history.
   failedHeading:
     type: text
@@ -60,7 +62,7 @@ nodes:
     role: heading
     text: { key: Deliveries.pageHeading }
     in: [pageFailed]
-    source: apps/admin-console/src/routes/_signed-in/webhooks_.$subscriptionId.tsx:127
+    source: apps/admin-console/src/routes/_signed-in/webhooks_.$subscriptionId.tsx:128
   webhookHeading:
     type: text
     component: Heading
@@ -77,7 +79,7 @@ nodes:
         historyRefused,
         historyFailed,
       ]
-    source: apps/admin-console/src/routes/_signed-in/webhooks_.$subscriptionId.tsx:164
+    source: apps/admin-console/src/routes/_signed-in/webhooks_.$subscriptionId.tsx:165
   settingsTab:
     type: action
     component: LinkButton
@@ -86,7 +88,7 @@ nodes:
     text: { key: Deliveries.settingsTab }
     emits: NAVIGATE
     in: [historyShown]
-    source: apps/admin-console/src/routes/_signed-in/webhooks_.$subscriptionId.tsx:145
+    source: apps/admin-console/src/routes/_signed-in/webhooks_.$subscriptionId.tsx:146
   deliveriesTab:
     type: action
     component: LinkButton
@@ -103,7 +105,7 @@ nodes:
         historyRefused,
         historyFailed,
       ]
-    source: apps/admin-console/src/routes/_signed-in/webhooks_.$subscriptionId.tsx:145
+    source: apps/admin-console/src/routes/_signed-in/webhooks_.$subscriptionId.tsx:146
   # The redelivery before this page load: a success alert that takes the focus.
   doneNotice:
     type: status
@@ -238,7 +240,7 @@ nodes:
     tone: info
     text: { key: Deliveries.refused }
     in: [historyRefused]
-    source: apps/admin-console/src/components/administration.tsx:195
+    source: apps/admin-console/src/components/administration.tsx:212
   failedAlert:
     type: alert
     component: Alert
@@ -246,7 +248,7 @@ nodes:
     tone: danger
     text: { key: Deliveries.failed }
     in: [historyFailed, pageFailed]
-    source: apps/admin-console/src/components/administration.tsx:199
+    source: apps/admin-console/src/components/administration.tsx:216
   historyHeading:
     type: text
     component: Heading
@@ -419,13 +421,13 @@ nodes:
     role: heading
     text: { key: Deliveries.reviewHeading }
     in: [reviewing, steppingUp, notMade]
-    source: apps/admin-console/src/components/administration.tsx:164
+    source: apps/admin-console/src/components/administration.tsx:180
   reviewNote:
     type: text
     component: Text
     text: { key: Deliveries.effect }
     in: [reviewing, steppingUp, notMade]
-    source: apps/admin-console/src/components/client-review.tsx:96
+    source: apps/admin-console/src/components/client-review.tsx:84
   changesTable:
     type: list
     component: List
@@ -452,6 +454,7 @@ nodes:
     name: { key: Deliveries.backToEditing }
     text: { key: Deliveries.backToEditing }
     emits: CANCEL
+    whenGone: sendAgainButton
     in: [reviewing, steppingUp, notMade]
     disabledIn: [steppingUp]
     source: libs/ui/src/interactive/diff-before-save.tsx:279
@@ -472,7 +475,7 @@ nodes:
           ],
       }
     in: [notMade]
-    source: apps/admin-console/src/components/administration.tsx:177
+    source: apps/admin-console/src/components/administration.tsx:193
 
 rules:
   - id: a-failure-says-why

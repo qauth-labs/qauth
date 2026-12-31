@@ -48,6 +48,7 @@ import {
   NativeCheckbox,
   type NativeOption,
   NativeSelect,
+  OutOfDateNotice,
   type RefusedResult,
 } from './administration';
 import { type AskedReview, useAskedReview } from './client-review';
@@ -776,10 +777,10 @@ function ShownMappers({
       </Text>
       {panel.done === null ? null : <MappersDoneNotice done={panel.done} />}
       {moved ? (
-        <Alert variant="warning">
+        <OutOfDateNotice>
           {t('admin.mappers.moved')}{' '}
           <a href={hrefOf()}>{t('admin.users.moved-action')}</a>
-        </Alert>
+        </OutOfDateNotice>
       ) : null}
       {review.element}
       {mappers.length === 0 ? (

@@ -3,6 +3,7 @@ import { redirect } from '@tanstack/react-router';
 
 import {
   type ConsoleRecoveryCodes,
+  RECOVERY_CODES_PATH,
   RECOVERY_CODES_REGENERATE_ACTION,
   type RecoveryCodeSet,
   recoveryCodeSetOf,
@@ -30,7 +31,8 @@ export { RECOVERY_CODES_REGENERATE_ACTION };
  *   act-chain token, refuses an account with no passkey and no app
  *   (`conflict`), and sends the "recovery codes regenerated" notice. The
  *   action takes no input, so the runner keeps nothing while the sign-in is
- *   on its way, and the shell's resume answers the new set to the page. The
+ *   on its way, and the shell's resume answers the new set to the page: this
+ *   one alone, the only page that shows it (`page`, #1838). The
  *   console keeps no code: the set goes to the page in the action's answer,
  *   which no cache keeps (`handler.ts`), and nowhere else.
  */
@@ -81,4 +83,5 @@ export const RECOVERY_CODES_REGENERATE: AccountAction = {
     }
     return set;
   },
+  page: RECOVERY_CODES_PATH,
 };

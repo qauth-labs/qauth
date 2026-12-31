@@ -72,10 +72,12 @@ export function run(
     readonly cwd?: string;
     readonly env?: Readonly<Record<string, string>>;
     readonly timeoutMs?: number;
+    /** What the command reads on its standard input. */
+    readonly input?: string;
   } = {}
 ): Promise<CommandResult> {
   return new Promise((resolve) => {
-    execFile(
+    const child = execFile(
       command,
       args,
       {
@@ -101,6 +103,11 @@ export function run(
         });
       }
     );
+    if (options.input !== undefined) {
+      // A command that ended without reading it all says so by its exit code.
+      child.stdin?.on('error', () => undefined);
+      child.stdin?.end(options.input);
+    }
   });
 }
 
@@ -200,7 +207,8 @@ export class Stack {
 
   private compose(
     args: readonly string[],
-    timeoutMs?: number
+    timeoutMs?: number,
+    input?: string
   ): Promise<CommandResult> {
     return run(
       'docker',
@@ -214,22 +222,42 @@ export class Stack {
         'examples/compose.examples.yml',
         ...args,
       ],
-      { env: this.env, ...(timeoutMs === undefined ? {} : { timeoutMs }) }
+      {
+        env: this.env,
+        ...(timeoutMs === undefined ? {} : { timeoutMs }),
+        ...(input === undefined ? {} : { input }),
+      }
     );
   }
 
   private async must(
     label: string,
     args: readonly string[],
-    timeoutMs?: number
+    timeoutMs?: number,
+    input?: string
   ): Promise<string> {
-    const result = await this.compose(args, timeoutMs);
+    const result = await this.compose(args, timeoutMs, input);
     if (result.code !== 0) {
       throw new Error(
         `${label} failed (${result.code}):\n${result.stderr}\n${result.stdout}`
       );
     }
     return result.stdout;
+  }
+
+  /**
+   * Write a file into the auth server's `/tmp`, as the README does: the rest of
+   * the container is read-only, and `docker compose cp` writes to neither.
+   */
+  private async writeTemporary(name: string, content: string): Promise<string> {
+    const path = `/tmp/${name}`;
+    await this.must(
+      `writing ${path}`,
+      ['exec', '-T', 'auth-server', 'sh', '-c', `cat > ${path}`],
+      undefined,
+      content
+    );
+    return path;
   }
 
   /** The last lines each service logged, for a failure's report. */
@@ -340,35 +368,29 @@ export class Stack {
       urls.apiUrl,
       urls.bffUrl
     );
-    const manifestFile = join(this.workDir, 'clients.json');
-    await writeFile(manifestFile, manifest, { mode: 0o644 });
-    await this.must('docker compose cp (manifest)', [
-      'cp',
-      manifestFile,
-      'auth-server:/tmp/examples-clients.json',
-    ]);
+    const manifestPath = await this.writeTemporary(
+      'examples-clients.json',
+      manifest
+    );
     const seeded = await this.must('the seed command', [
       'exec',
       '-T',
       'auth-server',
       'node',
       'seed-oauth-clients.js',
-      '--manifest=/tmp/examples-clients.json',
+      `--manifest=${manifestPath}`,
     ]);
 
     // The service account: a key pair made here, its public half to QAuth.
     const { privateJwk, publicJwks } = await makeKeyPair();
-    const jwksFile = join(this.workDir, 'service-account-jwks.json');
     const privateKeyFile = join(this.workDir, 'service-account.jwk');
-    await writeFile(jwksFile, JSON.stringify(publicJwks), { mode: 0o644 });
     await writeFile(privateKeyFile, JSON.stringify(privateJwk), {
       mode: 0o600,
     });
-    await this.must('docker compose cp (JWKS)', [
-      'cp',
-      jwksFile,
-      'auth-server:/tmp/examples-admin-ci-jwks.json',
-    ]);
+    const jwksPath = await this.writeTemporary(
+      'examples-admin-ci-jwks.json',
+      JSON.stringify(publicJwks)
+    );
     const serviceAccountId = 'examples-admin-ci';
     await this.must('the service-accounts command', [
       'exec',
@@ -382,7 +404,7 @@ export class Stack {
       '--client-id',
       serviceAccountId,
       '--jwks',
-      '/tmp/examples-admin-ci-jwks.json',
+      jwksPath,
       '--grant',
       'viewer@master',
     ]);

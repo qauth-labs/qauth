@@ -12,6 +12,11 @@ import { render } from 'vitest-browser-react';
 import type { ConsoleView } from '../server/console-data';
 import type { SearchAnswer } from '../server/search';
 import type { PreviewResult, StepUpResult } from '../server/step-up';
+import {
+  expectOutOfDateFocused,
+  expectReviewFocused,
+  pressOn,
+} from './review-focus';
 
 /**
  * WHAT THE WALKS OF THE ACCOUNTS' PAGES AND THE SEARCH BOX SHARE (`*.flow.browser.test.tsx`): the signed-in
@@ -141,7 +146,7 @@ export const ask = (named: string | RegExp | Locator) => async () => {
     typeof named === 'string' || named instanceof RegExp
       ? button(named)
       : named;
-  await userEvent.click(opener);
+  await pressOn(opener);
 };
 
 /** The step-up dialog, which Save opens for a security operation. */
@@ -166,7 +171,7 @@ export const REVIEW_EVENTS: Steps = {
   /** Cancel in the dialog, which gives the focus back to its opener, or Back to editing in the review. */
   CANCEL: async () => {
     if (alertdialog().query() === null) {
-      await userEvent.click(button('Back to editing'));
+      await pressOn(button('Back to editing'));
       return;
     }
     await userEvent.click(
@@ -182,8 +187,10 @@ export const REVIEW_EVENTS: Steps = {
     at.answer({ kind: 'refused', status: 409, code: 'conflict' }),
   'FAIL.refused': (at) =>
     at.answer({ kind: 'refused', status: 409, code: 'conflict' }),
-  'FAIL.moved': (at) =>
-    at.answer({ kind: 'refused', status: 412, code: 'precondition_failed' }),
+  'FAIL.moved': async (at) => {
+    at.answer({ kind: 'refused', status: 412, code: 'precondition_failed' });
+    await expectOutOfDateFocused();
+  },
   'FAIL.unanswered': (at) => {
     said = LOST;
     at.drop();
@@ -221,6 +228,7 @@ export const REVIEW_STATES: Steps = {
     expect(alertdialog().elements()).toHaveLength(1);
   },
   reviewing: async () => {
+    await expectReviewFocused();
     await expect.element(button('Save changes')).toBeEnabled();
     await expect.element(button('Back to editing')).toBeEnabled();
     await expect

@@ -18,10 +18,12 @@
         "{workspaceRoot}/tsconfig.base.json",
         "{workspaceRoot}/vitest.config.mts",
         "{workspaceRoot}/scripts/console-clients.mjs",
-        "{workspaceRoot}/apps/docs-site/src/content/docs/operate/consoles.md"
+        "{workspaceRoot}/apps/docs-site/src/content/docs/operate/consoles.md",
+        "{workspaceRoot}/apps/docs-site/src/content/docs/sdks/admin.md",
+        "{workspaceRoot}/apps/docs-site/src/content/docs/sdks/resource-guard.md"
       ],
       "metadata": {
-        "description": "The project's own unit tests, without Docker: its configuration, the reader of the docs page's commands on the page itself, and scripts/console-clients.mjs, whose manifest must parse as a seed manifest and register the account console as the migration runner does. The page and the script are inputs because the tests read them."
+        "description": "The project's own unit tests, without Docker: its configuration, the reader of the docs pages' commands on the pages themselves, and scripts/console-clients.mjs, whose manifest must parse as a seed manifest and register the account console as the migration runner does. The pages and the script are inputs because the tests read them."
       }
     },
     "test-integration": {
@@ -31,6 +33,8 @@
       "inputs": [
         "{projectRoot}/**/*",
         "{workspaceRoot}/apps/docs-site/src/content/docs/operate/consoles.md",
+        "{workspaceRoot}/apps/docs-site/src/content/docs/sdks/admin.md",
+        "{workspaceRoot}/apps/docs-site/src/content/docs/sdks/resource-guard.md",
         "{workspaceRoot}/scripts/console-clients.mjs",
         "{workspaceRoot}/docker-compose.yml",
         "{workspaceRoot}/docker-compose.consoles.yml",
@@ -48,11 +52,14 @@
         "{workspaceRoot}/apps/auth-server/src/config/**/*",
         "{workspaceRoot}/apps/auth-server/src/break-glass.ts",
         "{workspaceRoot}/apps/auth-server/src/seed-oauth-clients.ts",
+        "{workspaceRoot}/apps/auth-server/src/service-accounts.ts",
         "{workspaceRoot}/apps/auth-server/src/app/admin/listener.ts",
         "{workspaceRoot}/apps/auth-server/src/app/admin/pipeline.ts",
         "{workspaceRoot}/apps/auth-server/src/app/helpers/admin-enrolment.ts",
         "{workspaceRoot}/apps/auth-server/src/app/helpers/authorization-*.ts",
         "{workspaceRoot}/apps/auth-server/src/app/helpers/interaction*.ts",
+        "{workspaceRoot}/apps/auth-server/src/app/helpers/seed-oauth-clients-command.ts",
+        "{workspaceRoot}/apps/auth-server/src/app/helpers/service-accounts-command.ts",
         "{workspaceRoot}/apps/auth-server/src/app/routes/auth/admin-enrolment.ts",
         "{workspaceRoot}/apps/auth-server/src/app/routes/interaction-*.ts",
         "{workspaceRoot}/apps/auth-server/src/app/routes/oauth/authorize.ts",
@@ -72,7 +79,7 @@
         "forwardAllArgs": true
       },
       "metadata": {
-        "description": "Follow the docs page operate/consoles on a copy of the checkout (#1601): run the commands of its walkthrough as the page shows them, check that the auth server gets the switches of .env and that no published port reaches the admin API, enrol the first admin from the printed link, and sign in to the admin console and the account console with the passkey, in headless Chromium with a virtual authenticator. Builds docker-compose.yml's images from the checkout. Needs Docker with Compose 2.24.4 or later, openssl, the ports 3000 to 3004, 5432 and 6379, and the browser of the pinned Playwright (`pnpm exec playwright install chromium-headless-shell`), which the run installs itself on CI. CI's `integration` job runs it when a change reaches its inputs. See apps/consoles-e2e/README.md."
+        "description": "Follow the docs page operate/consoles on a copy of the checkout (#1601): run the commands of its walkthrough as the page shows them, check that the auth server gets the switches of .env and that no published port reaches the admin API, enrol the first admin from the printed link, and sign in to the admin console and the account console with the passkey, in headless Chromium with a virtual authenticator. Then run, on the same stack, the commands of sdks/resource-guard and sdks/admin that send a file into the auth server's container (#1844). Builds docker-compose.yml's images from the checkout. Needs Docker with Compose 2.24.4 or later, openssl, the ports 3000 to 3004, 5432 and 6379, and the browser of the pinned Playwright (`pnpm exec playwright install chromium-headless-shell`), which the run installs itself on CI. CI's `integration` job runs it when a change reaches its inputs. See apps/consoles-e2e/README.md."
       }
     }
   }

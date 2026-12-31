@@ -6,6 +6,8 @@ import {
   changeMemberLines,
   countsLine,
   needsLine,
+  noChangeLine,
+  onlyInRealmLines,
   sectionsOf,
   sourceLine,
   withheldLines,
@@ -41,7 +43,7 @@ export function renderPlan(plan: ImportPlan): string {
   if (plan.effects.length > 0)
     lines.push(`Effects: ${plan.effects.join(', ')}`);
   if (plan.changes.length === 0) {
-    lines.push('', 'No change: the file matches the realm.');
+    lines.push('', noChangeLine(plan));
   } else {
     lines.push(countsLine(plan));
     for (const [section, changes] of sectionsOf(plan)) {
@@ -52,6 +54,14 @@ export function renderPlan(plan: ImportPlan): string {
           lines.push(`      ${member}`);
       }
     }
+  }
+  const onlyInRealm = onlyInRealmLines(plan);
+  if (onlyInRealm.length > 0) {
+    lines.push(
+      '',
+      `Only in the realm: the file leaves these out, and they stay (${onlyInRealm.length})`
+    );
+    for (const line of onlyInRealm) lines.push(`  ${line}`);
   }
   const withheld = withheldLines(plan);
   if (withheld.length > 0) {

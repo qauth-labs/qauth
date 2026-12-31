@@ -3,7 +3,7 @@ title: Published images
 description: The container images each QAuth release publishes, how to run them by digest, how to verify their signature, provenance and SBOM before you do, and how to build your own image with an AuthMethod plugin added.
 sidebar:
   order: 9
-lastVerified: '2026-12-30'
+lastVerified: '2026-12-31'
 ---
 
 Each QAuth release from 0.4.0 on publishes six container images, built once
@@ -66,6 +66,12 @@ Both are Debian 13 with glibc, and every image runs as uid 1001 and gid 1001,
 named `nodejs`. The auth server keeps a shell because operators run its commands
 in the container, and an image of your own on top of it can `RUN` what it needs.
 
+The program below `/app` belongs to root in every image. The user that runs it
+can read it and change nothing, so a fault in the process cannot change the code
+it runs. The program needs no other privilege either: start it as
+[the Compose files do](/operate/docker/#what-a-qauth-container-can-do), with a
+read-only file system and no Linux capability.
+
 The others hold Node, the program and the C library, with no shell and no
 package manager. In one of them:
 
@@ -77,9 +83,36 @@ package manager. In one of them:
   the image's entrypoint. The migration runner's is its arguments, such as
   `--check`.
 - An image built on top of one can `COPY` files in, and cannot `RUN` anything.
+  Leave out `--chown`, so that the files belong to root like the rest.
 
 Releases up to 0.3.1 are built on Alpine:
 [what changes for a deployment](/operate/upgrades/#the-images-are-built-on-debian-not-alpine).
+
+## The mode the images run in
+
+Every image that runs a server sets `NODE_ENV=production`, so a container that
+says nothing else runs in production mode. The `auth-server` image sets it since
+0.4.2 ([#1843](https://github.com/qauth-labs/qauth/issues/1843)): give a
+container of an earlier release the variable yourself. The migration runner
+reads no `NODE_ENV`, and the ceremony app, the consoles and the portal have no
+setting that depends on it.
+
+On the auth server, these settings do:
+
+| Setting                                                      | In production mode                                                                                                                                                                                                                                                        |
+| ------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `KEK` / `KEK_PATH`, and `KEK_PREVIOUS` / `KEK_PREVIOUS_PATH` | A process that holds the signer does not start without a KEK, and refuses the published development KEK in each of them ([Keys](/operate/keys/#the-kek)). In development mode, it uses the development KEK when none is set, and warns                                    |
+| `SESSION_COOKIE_SECRET`                                      | The server does not start with a value that QAuth's examples published                                                                                                                                                                                                    |
+| `ADMIN_API_BASE_URL`                                         | Where the admin API runs, it must be an `https` URL, unless it and `ADMIN_API_HOST` both name loopback                                                                                                                                                                    |
+| `CORS_ORIGIN`                                                | Unset allows no browser origin. In development mode, unset allows every origin                                                                                                                                                                                            |
+| `ENABLE_SWAGGER`                                             | Unset is off, and `/docs` answers `404`. In development mode, unset is on                                                                                                                                                                                                 |
+| A realm's `mail.provider`                                    | A realm on `mock` counts as one that cannot send mail: the sign-in pages offer no password reset and refuse an account whose address is not verified, and an admin can mail no invitation and no sign-in link. Each boot warns about the realm, and the log shows no mail |
+| `LOG_PRETTY`                                                 | No effect: the log is JSON. Leave it unset in the image: in development mode the server does not start with it, since the image holds no pretty printer                                                                                                                   |
+
+For a trial that holds no real accounts, `NODE_ENV=development` runs the image
+in development mode. Never use it for a server that others can reach: without a
+KEK, its keys are wrapped with one that anyone can read, and its log shows the
+address and the start of the text of each mail to a realm on `mock`.
 
 ## Tags and digests
 
@@ -265,10 +298,13 @@ COPY plugins/package.json plugins/package-lock.json ./
 RUN npm ci --omit=dev --omit=peer --install-strategy=nested --ignore-scripts
 
 FROM ${QAUTH_IMAGE}
-COPY --from=plugin --chown=nodejs:nodejs \
+COPY --from=plugin \
   /plugin/node_modules/@example/qauth-plugin-corp-sso \
   /app/node_modules/@example/qauth-plugin-corp-sso
 ```
+
+The plugin's files belong to root, as the server's own do: the server reads them
+and cannot change them.
 
 The build stage is Debian 13 with glibc, as the server's image is. Keep it so: a dependency with a
 native addon installed on Alpine does not load in the server.

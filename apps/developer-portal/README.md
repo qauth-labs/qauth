@@ -42,15 +42,17 @@ most, and end sooner if the realm stops refreshing them.
 
 ## Environment variables
 
-| Variable                 | Required | Default  | Description                                                                                     |
-| ------------------------ | -------- | -------- | ----------------------------------------------------------------------------------------------- |
-| `AUTH_SERVER_URL`        | Yes      | —        | Base URL the **server** uses to reach auth-server (e.g. `http://localhost:3000`)                |
-| `PORTAL_ISSUER`          | Sign-in  | —        | The issuer of the realm the system client is in: `https`, or `http` on a loopback host          |
-| `PORTAL_CLIENT_KEY_FILE` | Sign-in  | —        | File holding the system client's private JWK, with its `alg`                                    |
-| `PORTAL_URL`             | Sign-in  | —        | The portal's public origin: callback `<origin>/auth/callback`, sign-out return `<origin>/login` |
-| `PORTAL_CLIENT_ID`       | No       | `system` | The system client's `client_id`: the auth server's `SYSTEM_CLIENT_ID`                           |
-| `PORTAL_TRUST_PROXY`     | No       | —        | Proxy in front of the portal allowed to report the client address; single IPs, comma-separated  |
-| `PORTAL_TWIN_URL`        | No       | —        | Origin of the other realm's portal of a sandbox pair, which the flow test console links to      |
+| Variable                 | Required | Default    | Description                                                                                       |
+| ------------------------ | -------- | ---------- | ------------------------------------------------------------------------------------------------- |
+| `AUTH_SERVER_URL`        | Yes      | —          | Base URL the **server** uses to reach auth-server (e.g. `http://localhost:3000`)                  |
+| `PORTAL_ISSUER`          | Sign-in  | —          | The issuer of the realm the system client is in: `https`, or `http` on a loopback host            |
+| `PORTAL_CLIENT_KEY_FILE` | Sign-in  | —          | File holding the system client's private JWK, with its `alg`                                      |
+| `PORTAL_URL`             | Sign-in  | —          | The portal's public origin: callback `<origin>/auth/callback`, sign-out return `<origin>/login`   |
+| `PORTAL_CLIENT_ID`       | No       | `system`   | The system client's `client_id`: the auth server's `SYSTEM_CLIENT_ID`                             |
+| `PORTAL_TRUST_PROXY`     | No       | —          | Proxy in front of the portal allowed to report the client address; single IPs, comma-separated    |
+| `PORTAL_TWIN_URL`        | No       | —          | Origin of the other realm's portal of a sandbox pair, which the flow test console links to        |
+| `SECURITY_HSTS_ENABLED`  | No       | `true`     | `false` sends no `Strict-Transport-Security` for the portal's host; the auth server's own setting |
+| `SECURITY_HSTS_MAX_AGE`  | No       | `31536000` | The `max-age` of that header, in whole seconds; the auth server's own setting                     |
 
 The three sign-in variables go together, all or none. With none, the portal
 starts with sign-in not set up, and its sign-in page says so. With them, it
@@ -84,7 +86,7 @@ All server-only code lives under `src/server/`:
 - `config.ts` — reads `AUTH_SERVER_URL` (a missing one stops the server at startup)
 - `settings.ts` — the sign-in settings and the client key file
 - `portal-auth.ts` — sign-in, callback, sign-out and the server-side session (`@qauth-labs/node`)
-- `handler.ts`, `headers.ts`, `request-nonce.ts` — answers every request with the portal's security headers: a `Content-Security-Policy` with a nonce for the page's own inline scripts, `frame-ancestors 'none'`, `nosniff` and no referrer to other sites
+- `handler.ts`, `headers.ts`, `request-nonce.ts` — answers every request with the portal's security headers: a `Content-Security-Policy` with a nonce for the page's own inline scripts, `frame-ancestors 'none'`, `nosniff`, no referrer to other sites and, once `PORTAL_URL` is `https` and names no loopback host, `Strict-Transport-Security`
 - `startup-check.ts` — the system client's row check before the server listens
 - `sign-in-routes.ts` — answers `/auth/login`, `/auth/callback` and `/auth/logout` (`src/routes/auth/`), and `/register`
 - `sign-in-limit.ts`, `ip-address.ts` — the per-address limit on starting a sign-in

@@ -3,7 +3,7 @@ title: Realm files from the command line
 description: Export a realm as a realm file, see what a changed file would do, and import it with the qauth command line, from a laptop or from a CI job, as a service account of the admin API.
 sidebar:
   order: 16
-lastVerified: '2026-12-24'
+lastVerified: '2026-12-31'
 ---
 
 The `qauth` command line keeps a realm's configuration in a file you can
@@ -180,12 +180,73 @@ make the whole plan a security change.
 - `--prune` plans deleting what the realm has and the file leaves out;
   without it nothing is deleted.
 - `--json` prints the plan exactly as the admin API answers it.
-- `--exit-code` exits 4 when the plan is not empty.
+- `--exit-code` exits 4 when the realm differs from the file: when the plan has
+  a change, or when the realm has an item that the file leaves out
+  ([below](#what-only-the-realm-has)).
+- `--partial` says that the file describes only a part of the realm. With
+  `--exit-code`, an item that the file leaves out is still printed and no longer
+  counted. A change counts as before.
 
 `import` runs the same dry run, prints the plan, then applies exactly that
 plan, naming its digest. When the realm changed between the two, nothing is
 applied (`plan_changed`): run the import again to plan against the realm as
 it stands. A plan with no change applies nothing.
+
+`diff` and `import` exit 1, and name each problem and its place in the file,
+when the file asks for something that the admin API would not store with a call
+of its own:
+
+- a client with more than 50 scopes or 50 redirect URIs, or with a scope that is
+  no scope token, such as one with a space in it;
+- a resource whose `access_token_signing_alg` the realm holds no active key of.
+  The message names the key and the command that makes it. Create the key
+  ([Keys](/operate/keys/#access-tokens-for-a-resource-that-verifies-rsa-only)),
+  wait a minute for every process to read it, and run the import again.
+
+Only what the import would write is checked, so a client that is past a limit
+already can still be renamed. The seed command on the host
+(`db:seed-oauth-clients`) reads the same file and checks neither
+([the limits](/reference/realm-file/#the-limits-an-import-is-held-to)).
+
+### What only the realm has
+
+A client that somebody added by hand is in the realm and not in the file. An
+import without `--prune` leaves it there, so it is no change of the plan. `diff`
+and `import` name every such item under a heading of its own, by its section and
+its key:
+
+```text
+No change, but the realm has items that the file leaves out.
+
+Only in the realm: the file leaves these out, and they stay (1)
+  clients: reports
+```
+
+These are exactly the items that `--prune` would delete. With `--prune` each is
+a change of the plan, and the list is not there.
+
+- A section that the file does not have says nothing about the realm: a file with
+  no `clients` names no client.
+- The roles and mappers of a client that is named are not named themselves, since
+  they would go with it.
+
+**A green check says nothing about what no realm file describes.** `diff` never
+names:
+
+- a client that a developer owns, that registered itself or that a metadata
+  document describes (CIMD), the system client, and a client that no operator
+  provisioned, such as a row written to the database by hand;
+- the client of a [service account](/operate/service-accounts/);
+- a resource server that a developer registered;
+- an identity provider whose stored settings this release cannot read.
+
+Nor does it see a changed text of a system scope, such as `openid`, that the file
+leaves out: list the scope in the file to check it. The realm's admin audit log
+has every change that somebody made through the admin API.
+
+`diff --exit-code` counts these items since 0.4.2, and needs a server that
+reports them. Against an older server it says on standard error that the server
+does not, and counts the changes alone.
 
 ### When the import needs an approval
 
@@ -397,7 +458,8 @@ says so. Keep the export and `users.jsonl` off your repository, and delete both
 when the migration is done.
 
 Then read what the import would change with `qauth realm diff`, and import the
-file as [any other](#from-a-laptop). An approval shows at most 50 lines, so the
+file as [any other](#from-a-laptop). A client with more than 50 redirect URIs or
+scopes is refused until you shorten its list. An approval shows at most 50 lines, so the
 import of a larger realm is refused until you make it in parts. Give each part a
 file of its own: the `policies` first, then the `clients`, then the `scopes`,
 then the `roles`, then the `groups`, then the `mappers`, then the
@@ -582,14 +644,14 @@ with a token of Keycloak.
 
 ## Exit codes
 
-| Code | Meaning                                                                                                                      |
-| ---- | ---------------------------------------------------------------------------------------------------------------------------- |
-| 0    | Done: the export written, the plan shown, the import or the split applied.                                                   |
-| 1    | An error: refused by the server, unreachable, declined or expired approval; for `cimd validate`, a finding that is an error. |
-| 2    | A usage error: a missing or malformed flag. The command's usage follows.                                                     |
-| 3    | An approval is needed: its URL is printed, and nothing was applied.                                                          |
-| 4    | `diff --exit-code` found changes: the realm differs from the file.                                                           |
-| 5    | `migrate keycloak --strict` wrote its files, and the report has an `unsupported` or a `needs-operator` line.                 |
+| Code | Meaning                                                                                                                                                          |
+| ---- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 0    | Done: the export written, the plan shown, the import or the split applied.                                                                                       |
+| 1    | An error: refused by the server, unreachable, declined or expired approval; for `cimd validate`, a finding that is an error.                                     |
+| 2    | A usage error: a missing or malformed flag. The command's usage follows.                                                                                         |
+| 3    | An approval is needed: its URL is printed, and nothing was applied.                                                                                              |
+| 4    | `diff --exit-code`: the realm differs from the file. The plan has a change, or the realm has an item that the file leaves out, which `--partial` does not count. |
+| 5    | `migrate keycloak --strict` wrote its files, and the report has an `unsupported` or a `needs-operator` line.                                                     |
 
 ## In a CI job
 
@@ -618,11 +680,26 @@ once:
   `qauth realm import --realm <id> --file <file> --wait`, which waits for
   the approval when the plan needs one;
 - on a schedule: `qauth realm diff --realm <id> --file <file> --exit-code`,
-  which fails the job with exit code 4 when the realm drifted from the file.
+  which fails the job with exit code 4 when the realm drifted from the file: an
+  item of the file has another value in the realm or is not there, or the realm
+  has an item that the file leaves out
+  ([what it does not see](#what-only-the-realm-has)).
+
+When the check fails for an item that only the realm has, the job's log names it.
+Find out who added it and why. **If it does not belong in the realm, delete it
+there.** If it does, do one of these:
+
+- put the item in the file: `qauth realm export` writes its entry;
+- leave its whole section out of the file. The check then sees nothing of that
+  section, neither a new item nor a changed value;
+- pass `--partial`, if the file describes only a part of the realm on purpose.
+  The check then no longer fails for an item that somebody adds by hand.
 
 **Example, GitHub Actions:** the realm file is `acme.realm.json` in a
 repository `acme/realms`. A push to `main` that changes it imports it, then
-checks it; an hourly run only checks it. The job `cli` downloads the CLI from
+checks it; an hourly run only checks it. The import deletes nothing, so the check
+after it fails too while the realm has an item that the file leaves out. The job
+`cli` downloads the CLI from
 its release, checks who built it and cannot ask for a workload token; the job
 `realm` can, and runs only the CLI and the platform's own steps. Each step
 asks for its own workload token:
@@ -643,8 +720,9 @@ env:
   QAUTH_ADMIN_URL: https://admin.internal.example.com
   QAUTH_ISSUER: https://auth.example.com
   REALM_ID: 0190f1d2-6a3b-7c4d-8e5f-a6b7c8d9e0f1
-  # The release your server runs, 0.4.0 or later.
-  QAUTH_VERSION: 0.4.0
+  # The release your server runs, 0.4.2 or later: in an earlier one the check
+  # does not count what only the realm has.
+  QAUTH_VERSION: 0.4.2
 
 jobs:
   cli:

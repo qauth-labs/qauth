@@ -24,7 +24,9 @@ import {
   useResumedRefusal,
 } from './account-action';
 import { ACCOUNT_DELETION_PATH } from './account-deletion-data';
+import { AUTHENTICATOR_APP_PATH } from './authenticator-app-data';
 import { headTranslator, pageTitle, sectionName } from './console-shell';
+import { RECOVERY_CODES_PATH } from './recovery-codes-data';
 import { sectionIntro } from './section';
 import {
   PASSWORD_CHANGE_ACTION,
@@ -74,8 +76,8 @@ export type MethodPageId =
 /** Where each method's own page is. */
 export const METHOD_PATHS: Readonly<Record<MethodPageId, string>> = {
   passkeys: '/security/passkeys',
-  'authenticator-app': '/security/authenticator-app',
-  'recovery-codes': '/security/recovery-codes',
+  'authenticator-app': AUTHENTICATOR_APP_PATH,
+  'recovery-codes': RECOVERY_CODES_PATH,
   'linked-sign-ins': '/security/linked-sign-ins',
 };
 

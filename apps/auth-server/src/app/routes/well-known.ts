@@ -221,10 +221,13 @@ export default async function (fastify: FastifyInstance) {
       // #246, ADR-005). A classical verifier that does not understand
       // `AKP` simply ignores that entry — mixed-key clients pick the key they
       // need by `kid` and `kty`.
+      //
+      // Read before the cache header is set, as the discovery documents are
+      // built: a read that fails answers an error no cache keeps (#1847).
+      const jwks = await fastify.jwtUtils.getJwks(requestRealm(request));
       reply
         .header('Cache-Control', JWKS_CACHE_CONTROL)
         .header('Content-Type', 'application/jwk-set+json; charset=utf-8');
-      const jwks = await fastify.jwtUtils.getJwks(requestRealm(request));
       return reply.send(jwks);
     }
   );
@@ -250,9 +253,6 @@ export default async function (fastify: FastifyInstance) {
       },
       async (request, reply) => {
         if (!realmRunsTransmitter(request)) throw new SsfNotFoundError();
-        reply
-          .header('Cache-Control', DISCOVERY_CACHE_CONTROL)
-          .header('Content-Type', 'application/json; charset=utf-8');
         // The realm's issuer from its row (ADR-019 Decision 1, #490), as the
         // other discovery documents build their URLs. While the deployment
         // signs hybrid tokens, the reference endpoint of their post-quantum
@@ -262,8 +262,14 @@ export default async function (fastify: FastifyInstance) {
         // the SSF JWKS, whose event keys sign them.
         const realm = requestRealm(request);
         const issuer = realmIssuer(realm);
+        // As above: the cache header only on a document that was built.
+        const sendDocument = (document: object) =>
+          reply
+            .header('Cache-Control', DISCOVERY_CACHE_CONTROL)
+            .header('Content-Type', 'application/json; charset=utf-8')
+            .send(document);
         if (!env.HYBRID_SIGNING_ENABLED)
-          return reply.send(buildTransmitterMetadata(issuer));
+          return sendDocument(buildTransmitterMetadata(issuer));
         const eventKeys = await fastify.signer.getJwks(
           'api',
           realm.id,
@@ -273,7 +279,7 @@ export default async function (fastify: FastifyInstance) {
           (key) =>
             typeof key['alg'] === 'string' && isSlhDsaAlgorithm(key['alg'])
         );
-        return reply.send(
+        return sendDocument(
           buildTransmitterMetadata(issuer, {
             pqcSignatureEndpoint: `${resolveIssuerIdentifier(issuer)}${PQC_SIGNATURE_ENDPOINT_PATH}`,
             pqcVersionsSupported: hashBasedKeyPublished

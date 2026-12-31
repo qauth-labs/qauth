@@ -24,6 +24,8 @@ samples:
   errorCode: mail_unavailable
 
 focus:
+  # The block around the review, which holds this heading first.
+  reviewing: reviewHeading
   invitedMailed: outcome
   invitedWithoutMail: outcome
 
@@ -56,7 +58,7 @@ nodes:
       - notMade
       - invitedMailed
       - invitedWithoutMail
-    source: apps/admin-console/src/components/administration.tsx:526
+    source: apps/admin-console/src/components/administration.tsx:566
 
   # Shown while no form and no review is open.
   inviteButton:
@@ -173,7 +175,7 @@ nodes:
     role: heading
     text: { key: UserInvite.reviewHeading }
     in: [reviewing, saving, notMade]
-    source: apps/admin-console/src/components/administration.tsx:164
+    source: apps/admin-console/src/components/administration.tsx:180
   changesTable:
     type: list
     component: List
@@ -200,6 +202,7 @@ nodes:
     name: { key: UserInvite.back }
     text: { key: UserInvite.back }
     emits: CANCEL
+    whenGone: reviewButton
     in: [reviewing, saving, notMade]
     disabledIn: [saving]
     source: libs/ui/src/interactive/diff-before-save.tsx:279
@@ -211,7 +214,7 @@ nodes:
     tone: warning
     text: { oneOf: [UserInvite.refusedChange, UserInvite.signedOut] }
     in: [notMade]
-    source: apps/admin-console/src/components/administration.tsx:177
+    source: apps/admin-console/src/components/administration.tsx:193
 
 rules:
   - id: no-password-set-by-an-admin

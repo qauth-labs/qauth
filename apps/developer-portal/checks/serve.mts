@@ -1184,7 +1184,7 @@ const front = createServer((request, response) => {
 // closes an idle one after some seconds, and a request sent before the engine
 // hears of it is lost, so these stay open for longer than a walk takes.
 const IDLE_LIMIT = 10 * 60_000;
-for (const server of [realmServer, closedRealmServer, front])
+for (const server of [realmServer, closedRealmServer, api, front])
   server.keepAliveTimeout = IDLE_LIMIT;
 
 realmServer.listen(REALM_PORT, HOST);

@@ -7,6 +7,7 @@ import { getJsonObject } from '../../helpers/http';
 const { baseUrl, ssfTransmitter } = wireConfig();
 
 const PUSH = 'urn:ietf:rfc:8935';
+const POLL = 'urn:ietf:rfc:8936';
 
 /** `application/jwk-set+json` (RFC 7517 §8.5), with or without parameters. */
 const JWK_SET_CONTENT_TYPE = /^application\/jwk-set\+json\b/i;
@@ -50,7 +51,9 @@ describe('SSF 1.0 §7 — the transmitter metadata', () => {
       const { body } = await getJsonObject(url);
       expect(body['issuer']).toBe(baseUrl);
       expect(body['spec_version']).toBe('1_0');
-      expect(body['delivery_methods_supported']).toContain(PUSH);
+      expect(body['delivery_methods_supported']).toEqual(
+        expect.arrayContaining([PUSH, POLL])
+      );
       expect(['ALL', 'NONE']).toContain(body['default_subjects']);
     }
   );

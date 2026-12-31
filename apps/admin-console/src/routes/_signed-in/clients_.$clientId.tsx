@@ -26,6 +26,7 @@ import {
   ChangeOutcome,
   describedChange,
   ListFailureNotice,
+  OutOfDateNotice,
   type RefusedResult,
   ScreenHeading,
   useUtcTime,
@@ -344,7 +345,7 @@ function ClientScreen({
       {data.done === null ? null : <ClientDoneNotice done={data.done} />}
       {cimd ? <CimdNotice document={held.metadataDocument as string} /> : null}
       {moved ? (
-        <Alert variant="warning">
+        <OutOfDateNotice>
           {t('admin.clients.moved')}{' '}
           <a
             href={usersHref(
@@ -355,7 +356,7 @@ function ClientScreen({
           >
             {t('admin.users.moved-action')}
           </a>
-        </Alert>
+        </OutOfDateNotice>
       ) : etag === null ? (
         <Alert variant="warning">{t('admin.clients.stale')}</Alert>
       ) : null}

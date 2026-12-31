@@ -14,7 +14,10 @@ Chromium, whose virtual authenticator is the device that holds the passkey. It c
 - the printed link enrols the first admin's passkey;
 - that passkey signs the admin in to the admin console, whose overview shows the operator realm as
   the admin API returned it;
-- the same account signs in to the account console, and stays signed in to the admin console.
+- the same account signs in to the account console, and stays signed in to the admin console;
+- on the same stack, the commands of the SDK pages that send a file into the auth server's container
+  work as shown (#1844): [the resource guard](https://docs.qauth.dev/sdks/resource-guard/) registers
+  its client, and [the admin SDK](https://docs.qauth.dev/sdks/admin/) creates its service account.
 
 So a command, a setting or a button that stops working fails here, and so does a page that no longer
 says what to do. Edit the page's commands as you would edit a script.
@@ -34,7 +37,8 @@ removes at the end with its volumes. `QAUTH_E2E_KEEP=1` leaves it running and pr
 
 Without Docker the suite skips, and on CI it fails. CI's `integration` job runs it on its first
 shard, when a pull request changes a file among the target's inputs (`project.json`), and prints what
-the run did: the suite records it in `dist/consoles-e2e/run.log`.
+the run did, with the output of the SDK pages' commands: the suite records it in
+`dist/consoles-e2e/run.log`.
 
 `pnpm nx test consoles-e2e` runs the project's unit tests, which need no Docker: the reader of the
-page's commands, on the page itself, and `scripts/console-clients.mjs`.
+pages' commands, on the pages themselves, and `scripts/console-clients.mjs`.

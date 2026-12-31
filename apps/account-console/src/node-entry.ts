@@ -23,6 +23,10 @@
  *   set up, and the signed-out page says so.
  * - `ACCOUNT_CONSOLE_TRUST_PROXY`: the proxies whose `X-Forwarded-*` headers
  *   srvx believes (default: none).
+ * - `SECURITY_HSTS_ENABLED` (default `true`) and `SECURITY_HSTS_MAX_AGE`
+ *   (default one year, in seconds), the auth server's own settings:
+ *   `Strict-Transport-Security` for the console's host, sent when
+ *   `ACCOUNT_CONSOLE_URL` is https and no loopback name.
  * - `PORT` (default 3000) and `HOST` (default: every interface), read by srvx.
  *
  * An invalid setting stops the server here, before it listens.
@@ -53,6 +57,8 @@ try {
       clientId: process.env['ACCOUNT_CONSOLE_CLIENT_ID'],
       clientKeyFile: process.env['ACCOUNT_CONSOLE_CLIENT_KEY_FILE'],
       publicUrl: process.env['ACCOUNT_CONSOLE_URL'],
+      hstsEnabled: process.env['SECURITY_HSTS_ENABLED'],
+      hstsMaxAge: process.env['SECURITY_HSTS_MAX_AGE'],
     },
     (path) => readFileSync(path, 'utf8')
   );

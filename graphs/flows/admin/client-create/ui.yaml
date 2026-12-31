@@ -30,6 +30,13 @@ samples:
   reason: denied
   errorCode: bad_request
 
+focus:
+  # The block around the review, which holds this heading first.
+  reviewing: reviewHeading
+  # In the wizard the heading of its review, in the full form the alert.
+  createUnread: [wizardReviewHeading, mayExistAlert]
+  leftUnanswered: [wizardReviewHeading, mayExistAlert]
+
 nodes:
   page:
     type: page
@@ -111,6 +118,14 @@ nodes:
     emits: ADVANCED
     in: [wizardShown]
     source: libs/ui/src/client-wizard/add-app-wizard.tsx:412
+  wizardReviewHeading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: ClientCreate.wizardReview }
+    when: wizard
+    in: [wizardLeft, createUnread, leftUnanswered]
+    source: libs/ui/src/client-wizard/add-app-wizard.tsx:813
   wizardError:
     type: alert
     component: Alert
@@ -484,13 +499,13 @@ nodes:
     role: heading
     text: { key: ClientCreate.reviewHeading }
     in: [reviewing, steppingUp, notMade, notAnswered]
-    source: apps/admin-console/src/components/administration.tsx:164
+    source: apps/admin-console/src/components/administration.tsx:180
   reviewNote:
     type: text
     component: Text
     text: { key: ClientCreate.effect }
     in: [reviewing, steppingUp, notMade, notAnswered]
-    source: apps/admin-console/src/components/client-review.tsx:96
+    source: apps/admin-console/src/components/client-review.tsx:84
   changesTable:
     type: list
     component: List
@@ -517,6 +532,7 @@ nodes:
     name: { key: ClientCreate.backToEditing }
     text: { key: ClientCreate.backToEditing }
     emits: CANCEL
+    whenGone: [createButton, reviewChange]
     in: [reviewing, steppingUp, notMade, notAnswered]
     disabledIn: [steppingUp]
     source: libs/ui/src/interactive/diff-before-save.tsx:279
@@ -536,7 +552,7 @@ nodes:
           ],
       }
     in: [notMade]
-    source: apps/admin-console/src/components/administration.tsx:177
+    source: apps/admin-console/src/components/administration.tsx:193
   # Nobody can tell whether it ran: no answer came back, or none the console could read.
   notAnsweredAlert:
     type: alert
@@ -545,7 +561,7 @@ nodes:
     tone: danger
     text: { key: ClientCreate.lost }
     in: [notAnswered]
-    source: apps/admin-console/src/components/administration.tsx:180
+    source: apps/admin-console/src/components/administration.tsx:196
 
   # The new client's secret, once.
   revealDialog:

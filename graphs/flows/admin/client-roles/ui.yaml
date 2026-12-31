@@ -29,6 +29,8 @@ samples:
   reason: denied
 
 focus:
+  # The block around the review, which holds this heading first.
+  reviewing: reviewHeading
   roleCreated: doneNotice
   serviceRoleAssigned: doneNotice
   serviceRoleRemoved: doneNotice
@@ -50,7 +52,7 @@ nodes:
         serviceRoleRemoved,
       ]
     frame: never
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:462
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:463
   # What the change before this page load did: a success alert that takes the focus.
   doneNotice:
     type: status
@@ -67,7 +69,7 @@ nodes:
           ],
       }
     in: [roleCreated, serviceRoleAssigned, serviceRoleRemoved]
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:1244
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:1245
   # What the service account held moved before a change ran (412).
   movedNotice:
     type: alert
@@ -77,7 +79,7 @@ nodes:
     text: { key: ClientRoles.moved }
     when: wasMoved
     in: [rolesShown, createRefused, reviewing, savingRole, steppingUp, notMade]
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:343
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:344
   reloadLink:
     type: action
     component: LinkButton
@@ -87,7 +89,7 @@ nodes:
     emits: RELOAD
     when: wasMoved
     in: [rolesShown, createRefused, notMade]
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:345
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:346
   heading:
     type: text
     component: Heading
@@ -105,7 +107,7 @@ nodes:
         serviceRoleAssigned,
         serviceRoleRemoved,
       ]
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:957
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:958
   body:
     type: text
     component: Text
@@ -122,14 +124,14 @@ nodes:
         serviceRoleAssigned,
         serviceRoleRemoved,
       ]
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:960
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:961
   noneText:
     type: text
     component: Text
     text: { key: ClientRoles.none }
     when: "roles == 'none'"
     in: [rolesShown, createRefused, reviewing, savingRole, steppingUp, notMade]
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:967
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:968
   roleLink:
     type: action
     component: LinkButton
@@ -139,7 +141,7 @@ nodes:
     emits: OPEN_ROLE
     when: "roles == 'some'"
     in: [rolesShown]
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:972
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:973
 
   # The new client role's form, for a client an operator manages.
   newHeading:
@@ -149,7 +151,7 @@ nodes:
     text: { key: ClientRoles.newHeading }
     when: managed
     in: [rolesShown, createRefused, reviewing, savingRole, steppingUp, notMade]
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:996
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:997
   missingAlert:
     type: alert
     component: Alert
@@ -158,7 +160,7 @@ nodes:
     text: { key: ClientRoles.required }
     when: nameMissed
     in: [createRefused, reviewing, steppingUp, notMade]
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:999
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:1000
   nameField:
     type: field
     component: TextField
@@ -168,7 +170,7 @@ nodes:
     when: managed
     in: [rolesShown, createRefused, reviewing, savingRole, steppingUp, notMade]
     disabledIn: [reviewing, savingRole, steppingUp, notMade]
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:1008
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:1009
   descriptionField:
     type: field
     component: TextField
@@ -178,7 +180,7 @@ nodes:
     when: managed
     in: [rolesShown, createRefused, reviewing, savingRole, steppingUp, notMade]
     disabledIn: [reviewing, savingRole, steppingUp, notMade]
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:1020
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:1021
   createButton:
     type: action
     component: Button
@@ -190,14 +192,14 @@ nodes:
     when: managed
     in: [rolesShown, createRefused, reviewing, savingRole, steppingUp, notMade]
     disabledIn: [reviewing, savingRole, steppingUp, notMade]
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:1029
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:1030
   notManagedNote:
     type: text
     component: Text
     text: { key: ClientRoles.notManaged }
     when: 'not managed'
     in: [rolesShown]
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:1036
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:1037
 
   # The roles the client holds as itself (#1511).
   serviceHeading:
@@ -334,7 +336,7 @@ nodes:
           ],
       }
     in: [reviewing, savingRole, steppingUp, notMade]
-    source: apps/admin-console/src/components/administration.tsx:164
+    source: apps/admin-console/src/components/administration.tsx:180
   reviewNote:
     type: text
     component: Text
@@ -348,7 +350,7 @@ nodes:
           ],
       }
     in: [reviewing, savingRole, steppingUp, notMade]
-    source: apps/admin-console/src/components/client-review.tsx:96
+    source: apps/admin-console/src/components/client-review.tsx:84
   changesTable:
     type: list
     component: List
@@ -367,6 +369,8 @@ nodes:
     in: [reviewing, savingRole, steppingUp, notMade]
     disabledIn: [savingRole, steppingUp]
     source: libs/ui/src/interactive/diff-before-save.tsx:287
+  # Several buttons open the review, and Back to editing gives the focus to the one that was pressed (graphs/README.md,
+  # "UI rules").
   backButton:
     type: action
     component: Button
@@ -394,7 +398,7 @@ nodes:
           ],
       }
     in: [notMade]
-    source: apps/admin-console/src/components/administration.tsx:177
+    source: apps/admin-console/src/components/administration.tsx:193
 
 rules:
   - id: a-role-gives-nothing-until-assigned

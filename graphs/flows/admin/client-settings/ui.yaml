@@ -45,7 +45,10 @@ samples:
   max: '300'
 
 focus:
+  # The block around the review, which holds this heading first.
+  reviewing: reviewHeading
   updated: doneNotice
+  clientMoved: movedNotice
 
 nodes:
   clientPage:
@@ -66,7 +69,7 @@ nodes:
         clientNotFound,
       ]
     frame: never
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:134
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:135
   # The way back to the list.
   backLink:
     type: action
@@ -89,20 +92,20 @@ nodes:
         updated,
         clientNotFound,
       ]
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:136
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:137
   notFoundHeading:
     type: text
     component: Heading
     role: heading
     text: { key: ClientSettings.notFoundHeading }
     in: [clientNotFound]
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:149
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:150
   notFoundBody:
     type: text
     component: Text
     text: { key: ClientSettings.notFoundBody, params: { realm: realm } }
     in: [clientNotFound]
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:150
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:151
   clientHeading:
     type: text
     component: Heading
@@ -121,7 +124,7 @@ nodes:
         clientMoved,
         updated,
       ]
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:337
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:338
   clientBody:
     type: text
     component: Text
@@ -139,7 +142,7 @@ nodes:
         clientMoved,
         updated,
       ]
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:338
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:339
   # What the change before this page load did: a success alert that takes the focus.
   doneNotice:
     type: status
@@ -148,7 +151,7 @@ nodes:
     tone: success
     text: { key: ClientSettings.doneUpdated }
     in: [updated]
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:1226
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:1227
   # A client registered from its metadata document: read-only, with a link to its document when it is https.
   cimdNotice:
     type: status
@@ -177,7 +180,7 @@ nodes:
     text: { key: ClientSettings.stale }
     when: "version == 'none'"
     in: [clientShown]
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:356
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:357
   # The client changed since the page loaded: a preview read another version, or a save was refused (412).
   movedNotice:
     type: alert
@@ -187,7 +190,7 @@ nodes:
     text: { key: ClientSettings.moved }
     when: wasMoved
     in: [reviewing, saving, steppingUp, notMade, clientMoved]
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:343
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:344
   reloadLink:
     type: action
     component: LinkButton
@@ -197,7 +200,7 @@ nodes:
     emits: RELOAD
     when: wasMoved
     in: [notMade, clientMoved]
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:345
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:346
   # Why the preview could not be had.
   previewAlert:
     type: alert
@@ -214,7 +217,7 @@ nodes:
           ],
       }
     in: [previewFailed]
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:358
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:359
   factsHeading:
     type: text
     component: Heading
@@ -233,7 +236,7 @@ nodes:
         clientMoved,
         updated,
       ]
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:376
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:377
   # The tabs: a navigation landmark of links, the current one marked.
   tabs:
     type: list
@@ -253,7 +256,7 @@ nodes:
         clientMoved,
         updated,
       ]
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:439
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:440
 
   # The tab's form, of which the Settings tab has two: disabled while a preview or a review is open, while the page holds no current version, and for a
   # client registered from its document.
@@ -520,13 +523,13 @@ nodes:
     role: heading
     text: { key: ClientSettings.reviewHeading }
     in: [reviewing, saving, steppingUp, notMade]
-    source: apps/admin-console/src/components/administration.tsx:164
+    source: apps/admin-console/src/components/administration.tsx:180
   reviewNote:
     type: text
     component: Text
     text: { key: ClientSettings.reviewNote }
     in: [reviewing, saving, steppingUp, notMade]
-    source: apps/admin-console/src/components/client-review.tsx:96
+    source: apps/admin-console/src/components/client-review.tsx:84
   changesTable:
     type: list
     component: List
@@ -553,6 +556,7 @@ nodes:
     name: { key: ClientSettings.backToEditing }
     text: { key: ClientSettings.backToEditing }
     emits: CANCEL
+    whenGone: [movedNotice, reviewButton]
     in: [reviewing, saving, steppingUp, notMade]
     disabledIn: [saving, steppingUp]
     source: libs/ui/src/interactive/diff-before-save.tsx:279
@@ -574,7 +578,7 @@ nodes:
       }
     when: 'not saveUnanswered'
     in: [notMade]
-    source: apps/admin-console/src/components/administration.tsx:177
+    source: apps/admin-console/src/components/administration.tsx:193
   # Nobody can tell whether it ran: the console stopped answering the save.
   unansweredAlert:
     type: alert
@@ -584,7 +588,7 @@ nodes:
     text: { key: ClientSettings.lost }
     when: saveUnanswered
     in: [notMade]
-    source: apps/admin-console/src/components/administration.tsx:180
+    source: apps/admin-console/src/components/administration.tsx:196
 
 rules:
   - id: a-change-is-the-admin-apis-diff

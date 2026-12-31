@@ -39,6 +39,7 @@ states:
     url: '{adminConsole}/users?realm=7d1e2f3a-4b5c-4d6e-8f70-81a2b3c4d5e6'
 
 nodes:
+  reviewHeading: { css: 'div:has(> [data-change])' } # the block that takes the focus holds the heading
   accountPage: { role: main }
   personValue: { text: she/her, within: { role: main } } # Annie Easley's pronouns
   # The realm's other field an admin edits, Department, is a choice, so a select.

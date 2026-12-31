@@ -191,6 +191,8 @@ describe('default realm boot step on a real Postgres', () => {
         isOperator: true,
         enabled: true,
       });
+      // Kept for the requests, which never find a realm by its name (#1836).
+      expect(node.app.defaultRealm.id).toBe(realm?.id);
       expect(await hostsOf(realm?.id ?? '')).toEqual([
         { host: 'auth.example.com', kind: 'primary' },
       ]);
@@ -221,7 +223,7 @@ describe('default realm boot step on a real Postgres', () => {
       });
       const before = await snapshot();
 
-      await bootNode();
+      const node = await bootNode();
 
       expect(await snapshot()).toEqual(before);
       expect(await realms().findByName('master')).toMatchObject({
@@ -229,6 +231,7 @@ describe('default realm boot step on a real Postgres', () => {
         issuer: ISSUER,
         isOperator: true,
       });
+      expect(node.app.defaultRealm.id).toBe(bare.id);
       expect(await hostsOf(bare.id)).toEqual([
         { host: 'auth.example.com', kind: 'primary' },
       ]);

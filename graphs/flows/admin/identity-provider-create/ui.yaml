@@ -285,14 +285,14 @@ nodes:
     role: heading
     text: { key: NewProvider.reviewHeading }
     in: [reviewing, steppingUp, notMade]
-    source: apps/admin-console/src/components/administration.tsx:164
+    source: apps/admin-console/src/components/administration.tsx:180
   # What the change does.
   reviewNote:
     type: text
     component: Text
     text: { key: NewProvider.effect }
     in: [reviewing, steppingUp, notMade]
-    source: apps/admin-console/src/components/client-review.tsx:96
+    source: apps/admin-console/src/components/client-review.tsx:84
   changesTable:
     type: list
     component: List
@@ -319,6 +319,7 @@ nodes:
     name: { key: NewProvider.backToEditing }
     text: { key: NewProvider.backToEditing }
     emits: CANCEL
+    whenGone: reviewButton
     in: [reviewing, steppingUp, notMade]
     disabledIn: [steppingUp]
     source: libs/ui/src/interactive/diff-before-save.tsx:279
@@ -339,7 +340,7 @@ nodes:
           ],
       }
     in: [notMade]
-    source: apps/admin-console/src/components/administration.tsx:177
+    source: apps/admin-console/src/components/administration.tsx:193
 
 rules:
   - id: the-secret-is-write-only

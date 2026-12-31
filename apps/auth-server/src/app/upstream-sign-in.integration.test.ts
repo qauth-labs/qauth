@@ -32,11 +32,18 @@ import {
 } from 'vitest';
 
 import {
+  clientAssertionFields,
+  type ClientAssertionKey,
+  clientAssertionKey,
+  clientJwks,
+} from '../testing/client-assertion';
+import {
   baseEnvironment,
   bootAuthServer,
   type BootedAuthServer,
   CookieJar,
   decodeHtmlEntities,
+  decodeJwtClaims,
   E2E_PASSWORD,
   E2E_REALM_NAME,
   type E2eInfrastructure,
@@ -87,6 +94,8 @@ import { runUserImport } from '../testing/user-import';
  * - the provider's claim mappers (#713) store the claims they name under the
  *   provider's source, unverified, at every sign-in, and no query that finds
  *   an account takes one of their values;
+ * - an address the provider sent that no token may carry is kept on the
+ *   account, and the tokens of the sign-in work without it (#1848);
  * - a new account of a realm with a user profile schema is asked for the
  *   required details the provider did not send, before the client (#1506);
  * - a hidden provider is listed nowhere and reachable by `qauth_upstream`;
@@ -107,16 +116,6 @@ const ORIGIN = 'https://auth.example.com';
 /** An operator-flagged first-party client (`web_redirect`): its codes need no consent screen. */
 const CLIENT_ID = 'portal';
 const REDIRECT_URI = 'https://portal.example.com/auth/callback';
-/** A public key the client authenticates with; no test here reaches the token endpoint. */
-const CLIENT_JWKS = {
-  keys: [
-    {
-      kty: 'OKP',
-      crv: 'Ed25519',
-      x: '11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo',
-    },
-  ],
-};
 const STATE = 'upstream-state';
 
 /** The listed provider, and a hidden one only `qauth_upstream` reaches. */
@@ -202,11 +201,14 @@ describe('the upstream sign-in flow and new accounts (#639, real containers)', (
   let jwt: PemKeyPair | undefined;
   let fixture: LocalHttpsFixture | undefined;
   let provider: FakeProvider;
+  /** The key the client authenticates with (`private_key_jwt`). */
+  let clientKey: ClientAssertionKey;
   let dockerUp = false;
 
   beforeAll(async () => {
     dockerUp = await requireDockerOrSkip();
     if (!dockerUp) return;
+    clientKey = await clientAssertionKey();
     infra = await startE2eInfrastructure();
     jwt = await generateJwtPem();
     // The provider lives at the fixture's origin: it is started first.
@@ -353,7 +355,7 @@ describe('the upstream sign-in flow and new accounts (#639, real containers)', (
       clientId: CLIENT_ID,
       clientSecretHash: 'unused',
       tokenEndpointAuthMethod: 'private_key_jwt',
-      jwks: CLIENT_JWKS,
+      jwks: clientJwks(clientKey),
       name: 'Developer Portal',
       redirectUris: [REDIRECT_URI],
       scopes: ['openid', 'email'],
@@ -484,13 +486,18 @@ describe('the upstream sign-in flow and new accounts (#639, real containers)', (
     return { interactionId, providerRequest };
   }
 
-  /** Route the client's request to `type` with `qauth_upstream`, up to the waiting page. */
+  /** Route the client's request, with `extra` parameters, to `type` with `qauth_upstream`, up to the waiting page. */
   async function startProvider(
     app: FastifyInstance,
     jar: CookieJar,
-    type = TYPE
+    type = TYPE,
+    extra: Record<string, string> = {}
   ): Promise<Started> {
-    const routed = await get(app, jar, authorizeUrl({ qauth_upstream: type }));
+    const routed = await get(
+      app,
+      jar,
+      authorizeUrl({ qauth_upstream: type, ...extra })
+    );
     return waitingPage(app, jar, routed, type);
   }
 
@@ -508,14 +515,15 @@ describe('the upstream sign-in flow and new accounts (#639, real containers)', (
     );
   }
 
-  /** Start `type`, sign `person` in at the provider, and come back to the callback. */
+  /** Start `type` for a request with `extra` parameters, sign `person` in at the provider, and come back to the callback. */
   async function signInAtProvider(
     app: FastifyInstance,
     jar: CookieJar,
     person: FakeSignIn = PERSON,
-    type = TYPE
+    type = TYPE,
+    extra: Record<string, string> = {}
   ): Promise<LightMyRequestResponse> {
-    const started = await startProvider(app, jar, type);
+    const started = await startProvider(app, jar, type, extra);
     const answer = provider.authorize(started.providerRequest, person);
     expect(answer['error']).toBeUndefined();
     return callbackAt(app, jar, type, answer);
@@ -958,6 +966,107 @@ describe('the upstream sign-in flow and new accounts (#639, real containers)', (
         // The next sign-in through the provider asks nothing.
         const second = new CookieJar();
         codeAtCallback(second, await signInAtProvider(app, second));
+      });
+    });
+
+    describe('an address no token may carry (#1848)', () => {
+      /** A letter outside ASCII before the `@`, in an address the provider vouches for. */
+      const UNUSUAL_EMAIL = 'jürgen@example.com';
+      const UNUSUAL_PERSON: FakeSignIn = {
+        sub: 'corp-user-1848',
+        claims: {
+          email: UNUSUAL_EMAIL,
+          email_verified: true,
+          name: 'Jürgen Example',
+        },
+      };
+
+      /** A form post of the client to `url`, authenticated with its key. */
+      async function asClient(
+        app: FastifyInstance,
+        url: string,
+        form: Record<string, string>
+      ): Promise<LightMyRequestResponse> {
+        const response = await app.inject({
+          method: 'POST',
+          url,
+          headers: { 'content-type': 'application/x-www-form-urlencoded' },
+          payload: new URLSearchParams({
+            client_id: CLIENT_ID,
+            ...(await clientAssertionFields(clientKey, CLIENT_ID, ORIGIN)),
+            ...form,
+          }).toString(),
+        });
+        expect(response.statusCode, withServerLog(response.body)).toBe(200);
+        return response;
+      }
+
+      it('is kept on the account and left out of the tokens, which userinfo, introspection and revocation accept', async () => {
+        const app = server.app();
+        const jar = new CookieJar();
+        const pkce = pkcePair();
+        const code = codeAt(
+          await createAtChoice(
+            app,
+            jar,
+            await signInAtProvider(app, jar, UNUSUAL_PERSON, TYPE, {
+              code_challenge: pkce.challenge,
+            })
+          )
+        );
+        const { userId } = await credentialOf(
+          app,
+          server.realmId(),
+          TYPE,
+          UNUSUAL_PERSON.sub
+        );
+        // As the provider sent it, and verified as the provider said.
+        expect(await attributesOf(app, userId)).toContainEqual({
+          key: 'email',
+          value: UNUSUAL_EMAIL,
+          verified: true,
+        });
+
+        const tokens = (
+          await asClient(app, '/oauth/token', {
+            grant_type: 'authorization_code',
+            code,
+            redirect_uri: REDIRECT_URI,
+            code_verifier: pkce.verifier,
+          })
+        ).json<{ access_token: string; id_token: string }>();
+        const accessClaims = decodeJwtClaims(tokens.access_token);
+        // The scope was granted: only the address keeps the claims out.
+        expect(accessClaims).toMatchObject({
+          sub: userId,
+          scope: 'openid email',
+        });
+        const idClaims = decodeJwtClaims(tokens.id_token);
+        expect(idClaims).toMatchObject({ sub: userId });
+        for (const claims of [accessClaims, idClaims]) {
+          expect(claims).not.toHaveProperty('email');
+          expect(claims).not.toHaveProperty('email_verified');
+        }
+
+        const userinfo = await app.inject({
+          method: 'GET',
+          url: '/oauth/userinfo',
+          headers: { authorization: `Bearer ${tokens.access_token}` },
+        });
+        expect(userinfo.statusCode, withServerLog(userinfo.body)).toBe(200);
+        expect(userinfo.json()).toEqual({ sub: userId });
+
+        const token = tokens.access_token;
+        expect(
+          (await asClient(app, '/oauth/introspect', { token })).json()
+        ).toMatchObject({ active: true, sub: userId });
+        await asClient(app, '/oauth/revoke', {
+          token,
+          token_type_hint: 'access_token',
+        });
+        expect(
+          (await asClient(app, '/oauth/introspect', { token })).json()
+        ).toEqual({ active: false });
       });
     });
 

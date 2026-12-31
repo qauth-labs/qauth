@@ -395,6 +395,7 @@ describe('the classification per request (#508)', () => {
         permissions: ['realms.read'],
         failedClosed: null,
         stateVersion: null,
+        entityVersion: null,
         bodyDigest: null,
       },
     ]);
@@ -476,6 +477,7 @@ describe('the classification per request (#508)', () => {
         permissions: ['realms.policies.write', 'realms.policies.security'],
         failedClosed: 'threw',
         stateVersion: 'v2',
+        entityVersion: null,
         bodyDigest: null,
       },
     ]);
@@ -503,6 +505,7 @@ describe('the classification per request (#508)', () => {
       permissions: ['realms.read'],
       failedClosed: null,
       stateVersion: null,
+      entityVersion: null,
       bodyDigest: null,
     });
 
@@ -584,6 +587,7 @@ describe('the classification per request (#508)', () => {
       permissions: ['realms.policies.security'],
       failedClosed: null,
       stateVersion: 'v2',
+      entityVersion: null,
       bodyDigest: null,
     };
     expect(response.json()).toEqual({ class: 'security' });
@@ -961,6 +965,124 @@ describe('the state version, If-Match and the authorization stage (#508)', () =>
     }
     expect(seen).toEqual([]);
     expect(authorize).not.toHaveBeenCalled();
+  });
+
+  // #1835: the state an approval binds is not always the resource its read answers.
+  describe('an operation that also gives the version of the resource itself', () => {
+    /** The route of an operation whose state is `v2` and whose resource is at `entity`. */
+    async function entityListener(
+      entity: () => Promise<string | null>,
+      preauthorize?: () => void
+    ) {
+      const seen: OperationClassification[] = [];
+      const classified: unknown[] = [];
+      const loadEntityVersion = vi.fn(entity);
+      const operation = defineOperation<{ minScore: number }>({
+        ...PATCH_OPERATION,
+        classify: (_request, state) => {
+          classified.push(state);
+          return WRITE;
+        },
+        loadEntityVersion,
+      });
+      app = Fastify({ logger: false });
+      await app.register(adminOperationsPlugin, {
+        registry: createOperationRegistry([operation] as AdminOperation[], {
+          reserved: [],
+        }),
+        authorize: ALLOW,
+        ...(preauthorize === undefined ? {} : { preauthorize }),
+      });
+      app.patch(
+        '/admin/v1-rc.0/widgets/policies',
+        {
+          config: { operation: operation.id },
+          schema: schemaOf(operation as AdminOperation),
+        },
+        async (request) => {
+          seen.push(requestClassification(request));
+          return { ok: true };
+        }
+      );
+      return { instance: app, seen, classified, loadEntityVersion };
+    }
+
+    it('takes that version in If-Match, and hands it to the handler beside the state’s', async () => {
+      const { instance, seen, classified } = await entityListener(
+        async () => 'e9'
+      );
+      for (const ifMatch of ['"e9"', '"e8", "e9"']) {
+        const response = await patch(instance, { 'if-match': ifMatch });
+        expect(response.statusCode, ifMatch).toBe(200);
+      }
+      expect(
+        seen.map(({ stateVersion, entityVersion }) => [
+          stateVersion,
+          entityVersion,
+        ])
+      ).toEqual([
+        ['v2', 'e9'],
+        ['v2', 'e9'],
+      ]);
+      // It never enters the state the request is classified against.
+      expect(classified).toEqual([{ minScore: 2 }, { minScore: 2 }]);
+    });
+
+    it('does not read it for a request that names * or the version of the state', async () => {
+      const { instance, seen, loadEntityVersion } = await entityListener(
+        async () => 'e9'
+      );
+      for (const ifMatch of ['*', '"v2"', '"v2", "e9"']) {
+        const response = await patch(instance, { 'if-match': ifMatch });
+        expect(response.statusCode, ifMatch).toBe(200);
+      }
+      expect(seen.map(({ entityVersion }) => entityVersion)).toEqual([
+        null,
+        null,
+        null,
+      ]);
+      expect(loadEntityVersion).not.toHaveBeenCalled();
+    });
+
+    it('answers 412 when If-Match names neither, or there is no resource to have one', async () => {
+      let entity: string | null = 'e9';
+      const { instance, seen } = await entityListener(async () => entity);
+      for (const ifMatch of ['"e8"', 'W/"e9"', 'e9', '"null"']) {
+        expect(
+          (await patch(instance, { 'if-match': ifMatch })).statusCode,
+          ifMatch
+        ).toBe(412);
+      }
+      entity = null;
+      for (const ifMatch of ['"e9"', '"null"', '""']) {
+        expect(
+          (await patch(instance, { 'if-match': ifMatch })).statusCode,
+          ifMatch
+        ).toBe(412);
+      }
+      expect(seen).toEqual([]);
+    });
+
+    it('runs nothing when that version cannot be read', async () => {
+      const { instance, seen } = await entityListener(async () => {
+        throw new Error('the database is away');
+      });
+      const response = await patch(instance, { 'if-match': '"e9"' });
+      expect(response.statusCode).toBe(500);
+      expect(seen).toEqual([]);
+    });
+
+    it('reads it only after the pre-authorization', async () => {
+      const { instance, loadEntityVersion } = await entityListener(
+        async () => 'e9',
+        () => {
+          throw Object.assign(new Error('forbidden'), { statusCode: 403 });
+        }
+      );
+      const response = await patch(instance, { 'if-match': '"e9"' });
+      expect(response.statusCode).toBe(403);
+      expect(loadEntityVersion).not.toHaveBeenCalled();
+    });
   });
 
   it('authorizes every classified request before the handler, and a refusal runs nothing', async () => {

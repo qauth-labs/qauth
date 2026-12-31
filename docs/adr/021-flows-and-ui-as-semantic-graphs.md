@@ -286,6 +286,7 @@ graphs/
   fixtures/              the seed data a replay starts from
   kits/                  delurio kits that draw the state pages with QAuth's own components
   claims.yaml            which API operations and UI routes each graph covers
+  commands-and-jobs.yaml which commands, background jobs and deliveries each graph covers
 ```
 
 The graphs are neither prose nor TypeScript. `docs/` holds text for readers, and `libs/` holds Nx

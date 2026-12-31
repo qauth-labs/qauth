@@ -5,6 +5,7 @@
   "ClientCreate.heading": "Add a client",
   "ClientCreate.body": "A new OAuth client of {realm}. Say what you are building, and the setup picks the settings.",
   "ClientCreate.useAdvanced": "Use the full form",
+  "ClientCreate.wizardReview": "Review your client",
   "ClientCreate.left": "The client was not created: the review was left.",
   "ClientCreate.unread": "The change was made, but the page could not read its answer. Load the client list to see where it stands.",
   "ClientCreate.mayExist": "The client may already exist",

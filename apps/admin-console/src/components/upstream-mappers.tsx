@@ -11,7 +11,7 @@ import {
   type UpstreamClaimMapper,
   type UpstreamClaimMapperProblem,
 } from '@qauth-labs/shared-claim-mappers';
-import { Alert, Button, Heading, KeyValueList, Text } from '@qauth-labs/ui';
+import { Button, Heading, KeyValueList, Text } from '@qauth-labs/ui';
 import { useTranslator } from '@qauth-labs/ui/i18n';
 import { ConfirmDialog } from '@qauth-labs/ui/interactive';
 import { type FormEvent, useEffect, useId, useRef, useState } from 'react';
@@ -27,6 +27,7 @@ import {
   type DescribedField,
   ListFailureNotice,
   NativeSelect,
+  OutOfDateNotice,
   type RefusedResult,
 } from './administration';
 import { type AskedReview, useAskedReview } from './client-review';
@@ -273,10 +274,10 @@ function ShownMappers({
       </Heading>
       <Text>{t('admin.providers.mappers.body')}</Text>
       {moved ? (
-        <Alert variant="warning">
+        <OutOfDateNotice>
           {t('admin.mappers.moved')}{' '}
           <a href={hrefOf()}>{t('admin.users.moved-action')}</a>
-        </Alert>
+        </OutOfDateNotice>
       ) : null}
       {review.element}
       {mappers.length === 0 ? (

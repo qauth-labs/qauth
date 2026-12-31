@@ -79,45 +79,45 @@ initial: idle
 states:
   idle:
     title: Wait for a post of a language
-    source: apps/account-console/src/server/handler.ts:363
+    source: apps/account-console/src/server/handler.ts:368
     on:
       CHOOSE:
         target: checkingChoice
         say: 'the person presses a language of the picker: the form posts it with the check value'
-        source: apps/account-console/src/server/handler.ts:363
+        source: apps/account-console/src/server/handler.ts:368
 
   checkingChoice:
     title: Check the post and the language it names
-    source: apps/account-console/src/server/handler.ts:482
+    source: apps/account-console/src/server/handler.ts:487
     always:
       - guard: oneLanguage
         target: not_found
         say: 'there is nothing to choose'
-        source: apps/account-console/src/server/handler.ts:488
+        source: apps/account-console/src/server/handler.ts:493
       - guard: foreignOrigin
         target: forbidden.foreign_origin
         say: "the post is not from the console's own pages"
-        source: apps/account-console/src/server/handler.ts:454
+        source: apps/account-console/src/server/handler.ts:459
       - guard: noSession
         target: signed_out
         say: 'nobody is signed in to keep a choice for'
-        source: apps/account-console/src/server/handler.ts:458
+        source: apps/account-console/src/server/handler.ts:463
       - guard: wrongCsrf
         target: forbidden.csrf
         say: "the form's check value is not the session's"
-        source: apps/account-console/src/server/handler.ts:460
+        source: apps/account-console/src/server/handler.ts:465
       - guard: unknownLanguage
         target: unknown_language
         say: 'the console has no such language installed'
-        source: apps/account-console/src/server/handler.ts:494
+        source: apps/account-console/src/server/handler.ts:499
       - target: language_kept
         say: 'the server keeps the language for the person, in place of an earlier choice'
-        source: apps/account-console/src/server/handler.ts:496
+        source: apps/account-console/src/server/handler.ts:501
 
   language_kept:
     type: final
     title: Show the profile section again, in the chosen language
-    source: apps/account-console/src/server/handler.ts:497
+    source: apps/account-console/src/server/handler.ts:502
     response:
       status: 303
       headers:
@@ -127,7 +127,7 @@ states:
   not_found:
     type: final
     title: Answer the not-found page
-    source: apps/account-console/src/server/handler.ts:488
+    source: apps/account-console/src/server/handler.ts:493
     response:
       status: 404
       headers:
@@ -138,7 +138,7 @@ states:
   forbidden.foreign_origin:
     type: final
     title: Refuse a post that is not from the console's own pages
-    source: apps/account-console/src/server/handler.ts:454
+    source: apps/account-console/src/server/handler.ts:459
     response:
       status: 403
       headers:
@@ -150,7 +150,7 @@ states:
   forbidden.csrf:
     type: final
     title: Refuse a post without the session's check value
-    source: apps/account-console/src/server/handler.ts:460
+    source: apps/account-console/src/server/handler.ts:465
     response:
       status: 403
       headers:
@@ -161,7 +161,7 @@ states:
   unknown_language:
     type: final
     title: Refuse a language the console does not have
-    source: apps/account-console/src/server/handler.ts:494
+    source: apps/account-console/src/server/handler.ts:499
     response:
       status: 400
       headers:
@@ -172,7 +172,7 @@ states:
   signed_out:
     type: final
     title: Send a browser with no session to the signed-out page
-    source: apps/account-console/src/server/handler.ts:458
+    source: apps/account-console/src/server/handler.ts:463
     response:
       status: 303
       headers:
@@ -183,4 +183,4 @@ assertions:
   - id: language-kept-only-from-the-console
     never: "state == 'language_kept' and (origin == 'foreign' or csrf == 'wrong' or session == 'none')"
     say: "A language is kept only by a post from the console's own pages, with the check value of a live session"
-    source: apps/account-console/src/server/handler.ts:446
+    source: apps/account-console/src/server/handler.ts:451

@@ -209,7 +209,7 @@ nodes:
     role: heading
     text: { key: Realms.formHeading }
     in: [creating, entryRefused, refusedOnField, splitAsked]
-    source: apps/admin-console/src/routes/_signed-in/realms_.new.tsx:168
+    source: apps/admin-console/src/routes/_signed-in/realms_.new.tsx:163
   # What the admin is told before saving.
   beforePermanent:
     type: text
@@ -296,13 +296,13 @@ nodes:
     role: heading
     text: { key: Realms.reviewHeading }
     in: [reviewing, creatingRealm, notCreated]
-    source: apps/admin-console/src/components/administration.tsx:164
+    source: apps/admin-console/src/components/administration.tsx:180
   reviewNote:
     type: text
     component: Text
     text: { key: Realms.effect }
     in: [reviewing, creatingRealm, notCreated]
-    source: apps/admin-console/src/routes/_signed-in/realms_.new.tsx:210
+    source: apps/admin-console/src/routes/_signed-in/realms_.new.tsx:204
   changesTable:
     type: list
     component: List
@@ -329,6 +329,7 @@ nodes:
     name: { key: Realms.backToEditing }
     text: { key: Realms.backToEditing }
     emits: CANCEL
+    whenGone: reviewButton
     in: [reviewing, creatingRealm, notCreated]
     disabledIn: [creatingRealm]
     source: libs/ui/src/interactive/diff-before-save.tsx:279
@@ -348,7 +349,7 @@ nodes:
           ],
       }
     in: [notCreated]
-    source: apps/admin-console/src/components/administration.tsx:177
+    source: apps/admin-console/src/components/administration.tsx:193
 
   # The outcome, on the new realm's page: a success alert that takes the focus.
   createdNotice:
@@ -358,7 +359,7 @@ nodes:
     tone: success
     text: { key: Realms.doneCreated }
     in: [created]
-    source: apps/admin-console/src/routes/_signed-in/realms_.$realmId.tsx:641
+    source: apps/admin-console/src/routes/_signed-in/realms_.$realmId.tsx:636
   # An admin of another realm.
   notTheirsNote:
     type: status
@@ -370,6 +371,8 @@ nodes:
     source: apps/admin-console/src/components/realms.tsx:85
 
 focus:
+  # The block around the review, which holds this heading first.
+  reviewing: reviewHeading
   created: createdNotice
 
 rules:

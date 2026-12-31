@@ -2,6 +2,7 @@ import { SessionError } from '@qauth-labs/node';
 import { redirect } from '@tanstack/react-router';
 
 import {
+  AUTHENTICATOR_APP_PATH,
   authenticatorAppOf,
   type ConsoleAuthenticatorApp,
   PREVIEW_TOTP_SECRET,
@@ -136,7 +137,8 @@ function setUpOf(enrollment: unknown): TotpSetUp {
  * sign-in is too old for it; the account API asks for the account's
  * strongest factor itself. The action takes no input, so the runner keeps
  * nothing of the person's while the sign-in is on its way, and the shell's
- * resume answers the set-up to the page.
+ * resume answers the set-up to the page, on `/security/authenticator-app`
+ * alone: no other page shows the key (`page`, #1838).
  */
 export const TOTP_ENROL: AccountAction = {
   async run(api, _input, { signIn }) {
@@ -150,6 +152,7 @@ export const TOTP_ENROL: AccountAction = {
     const { data } = await api.call('POST', '/totp/enrollment');
     return setUpOf(data);
   },
+  page: AUTHENTICATOR_APP_PATH,
 };
 
 /**

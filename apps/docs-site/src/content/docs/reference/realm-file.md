@@ -3,7 +3,7 @@ title: Realm file
 description: The declarative realm file, format urn:qauth:realm-file:v1-rc.0. Its top-level keys and sections, the natural keys an import matches by, what a file never holds, and the rules by which the format grows within version 1.
 sidebar:
   order: 9
-lastVerified: '2026-12-24'
+lastVerified: '2026-12-31'
 ---
 
 A realm file describes one realm's configuration as a JSON document: its
@@ -325,7 +325,9 @@ Each entry is a seed-manifest client, with its OAuth metadata names
 manifest's rules between fields hold here too: `jwks` or `jwks_uri` but not both,
 a key set for `private_key_jwt`, and the rest. A key set, `jwks`, holds `keys`
 and nothing else. An `id_token_signed_response_alg` the target realm does not
-sign ID tokens with is refused, as the admin API refuses it.
+sign ID tokens with is refused, as the admin API refuses it. The format sets no
+bound on how many scopes or redirect URIs a client lists; an import through the
+admin API does ([the limits](#the-limits-an-import-is-held-to)).
 
 Three fields are the realm file's own:
 
@@ -380,7 +382,10 @@ when its access tokens are not the realm's own algorithm
 its `name`, what the consoles call it, and its `status` (#605): `approved`,
 the only status in force, or `pending`, `rejected` or `disabled`, in which it
 binds no scope and no token names it. An entry without a `name` has none, and
-one without a `status` is approved: the export leaves both out then.
+one without a `status` is approved: the export leaves both out then. An import
+through the admin API refuses an `access_token_signing_alg` the realm holds no
+active key of ([the limits](#the-limits-an-import-is-held-to)); the seed does not
+check the key.
 
 The section describes the resources the operator registers. A resource
 server a developer registered through the developer API is never in a file,
@@ -712,6 +717,18 @@ nothing.
   every account linked to it**, as `upstreamProviders.delete` does: the plan's
   `warnings` say how many. The mappers of a provider the file lists are the
   file's whether or not the import prunes.
+- **What only the realm has**: `onlyInRealm` lists each item that the realm has
+  and the file leaves out, in the sections the file has, by its `section` and its
+  `key`. They are exactly the items the same import would delete with
+  `prune: true`; when the import prunes, the list is empty and each is a change.
+  The import leaves them as they are, so they are not in `changes`, and the
+  `digest` does not cover them. A user name and password of a URL in a `key` show
+  as `***`. An item no realm file describes is never listed, such as a client a
+  developer owns, one that registered itself or a service account's
+  ([the whole list](/operate/realm-file/#what-only-the-realm-has)), and neither is
+  a system scope, whose text stays as it is. A [promotion](#promoting-a-sandbox)
+  lists no item that it would withhold from deletion, since that item describes
+  the live realm's environment.
 - **A scope's direction**: a scope added or removed loosens, and so does a
   change of its text, which is what users consent to; `sensitive` turned
   on tightens and turned off loosens; `clients` loosens when it opens the
@@ -768,8 +785,38 @@ nothing.
   - names the alias of a provider whose stored settings this release cannot
     read. No import changes or deletes that one.
 
+  A file past [the limits](#the-limits-an-import-is-held-to) of the single
+  operations is refused too.
+
 No plan holds a secret: a secret policy field shows only `set` or `not set`,
 and a URL the realm stores with a user name or password shows them as `***`.
+
+### The limits an import is held to
+
+An import is held to two limits of the admin API's own calls. The dry run and the
+apply both answer 422 for a file past one, with every such problem in one answer,
+each at its place in the file, such as `/file/clients/0/scopes/3`:
+
+- **The values of a client** are held to the rules of `clients.create`: at most
+  50 `scopes`, `client_credentials_scopes`, `redirect_uris` and
+  `post_logout_redirect_uris` each, a scope of at most 255 characters that is a
+  scope token (printable ASCII with no space, `"` or `\`), a URI of at most 2048.
+  A value that a list repeats counts once. A list that is too long is named
+  alone, without the entries in it.
+- **The key of a resource**: the realm must hold an active key of its
+  `access_token_signing_alg`, as `resourceServers.create` needs it. Without one
+  the token endpoint would refuse every token for the resource. The message names
+  the key and the `keys:create` command that makes it. The apply checks the key
+  again in its transaction, since it may have been retired after the dry run or
+  the approval.
+
+Only what the import writes is checked: a client it creates, the members it
+changes of a client the realm holds, a resource it registers, and one whose
+algorithm it changes. A client that holds 60 scopes from before can still be
+renamed by a file that lists them all.
+
+The format has none of these limits, and the seed command reads it on the host:
+`db:seed-oauth-clients` takes a file past them, as before.
 
 ## Applying an import
 
@@ -804,7 +851,7 @@ the same digest, quoted.
   than 1000 characters) is refused (422), and is applied in smaller files.
 - **The clients it leaves** are checked as `clients.create` and
   `clients.update` check theirs; a refusal (422) points at the file's
-  client and member. A member no admin operation writes yet (`audience`,
+  client and member, and at the item of a list where the file has it. A member no admin operation writes yet (`audience`,
   `id_jag_targets`, `webauthn_allowed_origins`, `hosted_flows`,
   `registration_challenge`, `management_api_access`) is not changed through
   the admin API either:
@@ -884,8 +931,8 @@ against the live realm (ADR-019 Decision 11, ADR-020 §4). A body names
   the plan is made again from the sandbox as it stands, each change
   authorized as its single operation, a security change approved against
   the digest. A refusal of the sandbox's file points under `/source`, a
-  client named by its `client_id`; an index within a client's list counts
-  in the list as the plan would write it.
+  client named by its `client_id` and a resource by its indicator; an index
+  within a client's list counts in the list as the plan would write it.
 
 ## How the format grows
 

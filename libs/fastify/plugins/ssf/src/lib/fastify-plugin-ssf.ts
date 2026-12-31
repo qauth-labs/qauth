@@ -9,6 +9,7 @@ import {
   createSsfDeliveryRoute,
   SSF_EGRESS_PURPOSE,
   ssfEventsSupported,
+  SsfPollWaits,
   SsfRequestError,
 } from '@qauth-labs/server-ssf';
 import type { FastifyInstance, FastifyPluginOptions } from 'fastify';
@@ -22,6 +23,8 @@ export interface SsfTransmitter {
   readonly deliveryRoute: DeliveryRoute;
   /** `events_supported`: the SSF events the transmitter can send. */
   readonly eventsSupported: readonly string[];
+  /** The polls that wait in this process for a SET (RFC 8936, #1659). */
+  readonly polls: Pick<SsfPollWaits, 'take'>;
   /**
    * Check a stream's `endpoint_url` when a receiver registers it: the egress
    * client resolves it and checks every address, sending nothing. The push
@@ -36,6 +39,8 @@ export interface SsfTransmitter {
 export interface SsfPluginOptions extends FastifyPluginOptions {
   /** `SSF_TRANSMITTER_ENABLED`. Off: `fastify.ssf` is `null` and nothing else happens. */
   enabled: boolean;
+  /** `SSF_POLL_MAX_WAITING`: how many polls may wait in this process. */
+  pollMaxWaiting: number;
   /**
    * The egress client. One is created with the server's logger unless set;
    * only a test that stands up its own network sets it.
@@ -54,14 +59,18 @@ declare module 'fastify' {
  * The Shared Signals Framework transmitter's wiring (issue #410).
  *
  * With `enabled` off it decorates `fastify.ssf` with `null` and creates
- * nothing: no egress client, no route. On, it builds the push delivery route
- * over the `ssfStreams` repository and the egress client, for the app to hand
- * to the delivery role and the retention job. Register it after the database
- * plugin.
+ * nothing: no egress client, no route. On, it builds the delivery route over
+ * the `ssfStreams` and `ssfPollSets` repositories and the egress client, for
+ * the app to hand to the delivery role and the retention job, and the polls
+ * that wait, which end when the server begins to close. Register it after the
+ * database plugin.
  *
  * @example
  * ```typescript
- * await fastify.register(ssfPlugin, { enabled: env.SSF_TRANSMITTER_ENABLED });
+ * await fastify.register(ssfPlugin, {
+ *   enabled: env.SSF_TRANSMITTER_ENABLED,
+ *   pollMaxWaiting: env.SSF_POLL_MAX_WAITING,
+ * });
  * const routes = fastify.ssf ? [fastify.ssf.deliveryRoute] : [];
  * ```
  */
@@ -74,8 +83,23 @@ export const ssfPlugin = fp<SsfPluginOptions>(
     const egress =
       options.egress ?? createEgressClient({ logger: fastify.log });
     const streams = fastify.repositories.ssfStreams;
+    const pollSets = fastify.repositories.ssfPollSets;
+    const polls = new SsfPollWaits({
+      streamsWithSets: (streamIds) =>
+        pollSets.streamsWithSets(streamIds, Date.now()),
+      maxWaiting: options.pollMaxWaiting,
+      log: fastify.log,
+    });
+    // Before the server waits for its requests in flight, a poll among them.
+    fastify.addHook('preClose', async () => polls.close());
     const transmitter: SsfTransmitter = Object.freeze({
-      deliveryRoute: createSsfDeliveryRoute({ streams, egress }),
+      deliveryRoute: createSsfDeliveryRoute({
+        streams,
+        pollSets,
+        egress,
+        onPollSet: (streamId) => polls.wake(streamId),
+      }),
+      polls,
       eventsSupported: Object.freeze(ssfEventsSupported()),
       async checkEndpoint(url: string) {
         try {

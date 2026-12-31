@@ -16,6 +16,7 @@ import {
   ChangeOutcome,
   describedChange,
   ListFailureNotice,
+  OutOfDateNotice,
   type RefusedResult,
   ScreenHeading,
 } from '../../components/administration';
@@ -241,12 +242,12 @@ function ProviderOrder({
       {movable ? <Text>{t('admin.providers.order.help')}</Text> : null}
       {data.more ? <Text>{t('admin.providers.more')}</Text> : null}
       {stale ? (
-        <Alert variant="warning">
+        <OutOfDateNotice>
           {t('admin.providers.order.stale')}{' '}
           <a href={usersHref(view, '/identity-providers')}>
             {t('admin.users.moved-action')}
           </a>
-        </Alert>
+        </OutOfDateNotice>
       ) : null}
       {review.element}
       <ol

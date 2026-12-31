@@ -138,7 +138,8 @@ describe('admin.settings-change, on a page', () => {
     },
     events: {
       SAVE: () => press('Save changes'),
-      CANCEL: () => press('Back to editing'),
+      // The diff alone, on a page of the test's own: the review around it is `administration.tsx`'s.
+      CANCEL: () => userEvent.click(button('Back to editing')),
       START: async () => {
         await userEvent.fill(note, NOTE);
         await press(/^(Continue to approval|Try again)$/);

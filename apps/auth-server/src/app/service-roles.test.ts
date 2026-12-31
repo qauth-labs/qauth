@@ -258,6 +258,7 @@ describe('what each role loads (the boot-time list)', () => {
       'eventDeliveries',
       'eventRetention',
       'ssfStreams',
+      'ssfPollSets',
       'backchannelLogoutClients',
       'webhookDestinations',
       'realmPublicKeys',
@@ -279,6 +280,7 @@ describe('what each role loads (the boot-time list)', () => {
       'eventDeliveries',
       'eventRetention',
       'ssfStreams',
+      'ssfPollSets',
     ] as const) {
       expect(web).not.toContain(name);
     }
@@ -348,13 +350,14 @@ describe('what each role loads (the boot-time list)', () => {
 });
 
 describe('the jobs of each role', () => {
-  it('places purge-expired and the SSF subject sweep on api, event retention on delivery, the approval expiry, the approval purge and the realm sign-out on admin, the interaction sweep and the session expiry and purge on web, and the key rotation and the webhook secret overlap on signer', () => {
+  it('places purge-expired, the SSF subject sweep and the expiry of poll streams’ SETs on api, event retention on delivery, the approval expiry, the approval purge and the realm sign-out on admin, the interaction sweep and the session expiry and purge on web, and the key rotation and the webhook secret overlap on signer', () => {
     expect(
       Object.fromEntries(SERVER_JOBS.map((job) => [job.name, job.role]))
     ).toEqual({
       'purge-expired': 'api',
       'event-retention': 'delivery',
       'ssf-subject-sweep': 'api',
+      'ssf-poll-set-expiry': 'api',
       'approval-expiry': 'admin',
       'approval-purge': 'admin',
       'realm-sign-out': 'admin',
@@ -448,6 +451,7 @@ describe('the jobs of each role', () => {
     expect(serverJobs(fastify, {}, ['api']).map((job) => job.name)).toEqual([
       'purge-expired',
       'ssf-subject-sweep',
+      'ssf-poll-set-expiry',
     ]);
     expect(() => serverJobs(fastify, {}, ['delivery'])).toThrow(
       'read eventRetention'

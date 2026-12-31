@@ -1,11 +1,5 @@
 import { Text } from '@qauth-labs/ui';
-import {
-  type ReactNode,
-  useCallback,
-  useEffect,
-  useRef,
-  useState,
-} from 'react';
+import { type ReactNode, useCallback, useRef, useState } from 'react';
 
 import {
   ChangeReview,
@@ -33,9 +27,8 @@ export interface LeftReview {
  * secret and session panels' changes, call the page and wait for what it answers. `ask` shows the
  * change's review, its diff and, for a security operation, the step-up; it settles with the admin
  * API's answer once the change ran, or with a {@link LeftReview} when the admin leaves the review,
- * which says whether a save of it may have run all the same. The review takes the focus when it
- * opens. A refusal stays in the review, which the admin leaves; `onRefused` hears
- * of it too, so a page can say its client moved on.
+ * which says whether a save of it may have run all the same. A refusal stays in the review, which
+ * the admin leaves; `onRefused` hears of it too, so a page can say its client moved on.
  */
 export function useAskedReview(
   csrf: string,
@@ -51,10 +44,6 @@ export function useAskedReview(
   } | null>(null);
   // Whether a save of the open review may have run: true from then on, whatever a later save answers.
   const unanswered = useRef(false);
-  const ref = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (asked !== null) ref.current?.focus();
-  }, [asked]);
 
   const ask = useCallback((review: AskedReview) => {
     const left = { kind: 'left', mayHaveRun: unanswered.current } as const;
@@ -78,24 +67,22 @@ export function useAskedReview(
 
   const element =
     asked === null ? null : (
-      <div ref={ref} tabIndex={-1} className="outline-none">
-        <ChangeReview
-          heading={asked.review.heading}
-          change={asked.review.change}
-          csrf={csrf}
-          onCancel={() => {
-            asked.settle({ kind: 'left', mayHaveRun: unanswered.current });
-            setAsked(null);
-          }}
-          onDone={done}
-          onUnanswered={() => {
-            unanswered.current = true;
-          }}
-          {...(onRefused === undefined ? {} : { onRefused })}
-        >
-          <Text>{asked.review.note}</Text>
-        </ChangeReview>
-      </div>
+      <ChangeReview
+        heading={asked.review.heading}
+        change={asked.review.change}
+        csrf={csrf}
+        onCancel={() => {
+          asked.settle({ kind: 'left', mayHaveRun: unanswered.current });
+          setAsked(null);
+        }}
+        onDone={done}
+        onUnanswered={() => {
+          unanswered.current = true;
+        }}
+        {...(onRefused === undefined ? {} : { onRefused })}
+      >
+        <Text>{asked.review.note}</Text>
+      </ChangeReview>
     );
 
   return { ask, open: asked !== null, element };

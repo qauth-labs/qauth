@@ -15,6 +15,8 @@
 # - The workload issuers are the realm's `admin.workloadIssuers` policy, changed with realms.policies.update. Their
 #   diff is the admin API's own (realms.policies.preview, through the step-up function's preview), and the save names
 #   the ETag the preview read: a realm changed since is refused, never overwritten.
+# - They are saved as one list, made from the one the page shows. So the page compares that list with the stored one the
+#   preview read: where another admin changed it since the page loaded, the page says so and opens no review (#1845).
 # - The admin API and the step-up function are `external` effects: serviceAccounts.*, adminGrants.create and the
 #   policies' operations (#1320, #589) and their checks are the API's; the step-up is flows/admin/console-step-up.
 # - Exits are the page as it answers: its loader's answers are HTTP answers named
@@ -166,12 +168,12 @@ initial: idle
 states:
   idle:
     title: Wait for the service accounts page to open
-    source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:76
+    source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:77
     on:
       OPEN_PAGE:
         target: choosingCall
         say: "a signed-in admin opens the console's /service-accounts"
-        source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:77
+        source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:78
 
   choosingCall:
     title: Decide whether to ask for the service accounts
@@ -218,38 +220,38 @@ states:
       the admin's role does not let them see them), with Grant a role, Disable or Enable, and Delete; Create a service
       account. Then the workload issuers: a card for each, its issuer, audience, subject and the account it acts as,
       with Remove; Add a workload issuer; or the notice that the admin's role does not let them read the policies.
-    source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:138
+    source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:139
     on:
       CREATE:
         target: editingAccount
         effect: [chooseCreate]
         say: 'the admin presses Create a service account'
-        source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:473
+        source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:486
       GRANT:
         target: choosingGrant
         effect: [chooseGrant]
         say: "the admin presses an account's Grant a role"
-        source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:541
+        source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:554
       TOGGLE:
         target: reviewing
         effect: [chooseToggle]
         say: "the admin presses an account's Disable, or a disabled one's Enable"
-        source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:559
+        source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:572
       DELETE:
         target: reviewing
         effect: [chooseDelete]
         say: "the admin presses an account's Delete"
-        source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:573
+        source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:586
       ADD_ISSUER:
         target: editingIssuer
         effect: [chooseAddIssuer]
         say: 'the admin presses Add a workload issuer'
-        source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:589
+        source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:602
       REMOVE_ISSUER:
         target: previewing
         effect: [chooseRemoveIssuer]
         say: "the admin presses a workload issuer's Remove"
-        source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:927
+        source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:940
 
   # A new service account.
 
@@ -258,49 +260,49 @@ states:
     description: >-
       Its name, with its rule; the client_id of its client; where its public keys come from: a key set given here,
       pasted or chosen as a file of 64 KiB at most, or a JWKS URL.
-    source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:614
+    source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:627
     on:
       REVIEW:
         target: checkingAccount
         say: 'the admin presses Review the change'
-        source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:821
+        source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:834
       CANCEL:
         target: listing
         say: 'the admin presses Cancel: nothing is sent'
-        source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:824
+        source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:837
 
   checkingAccount:
     title: Check the new service account in the page
     description: >-
       Before anything is sent: the name, the client_id, and the key set, read as JSON, which must hold keys and no
       private member; a JWKS URL must be https.
-    source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:648
+    source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:661
     always:
       - guard: privateKeyGiven
         target: entryRefused
         say: 'the key set holds a private key: nothing is sent, and the field says to give the public keys only'
-        source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:662
+        source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:675
       - guard: entryNotValid
         target: entryRefused
         say: 'a field does not pass'
-        source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:682
+        source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:695
       - target: reviewing
         say: 'it passes'
-        source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:683
+        source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:696
 
   entryRefused:
     title: Say what the new service account lacks
     description: 'Each field that does not pass says why, under it, and is marked invalid.'
-    source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:681
+    source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:694
     on:
       REVIEW:
         target: checkingAccount
         say: 'the admin corrects it and presses Review the change again'
-        source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:821
+        source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:834
       CANCEL:
         target: listing
         say: 'the admin presses Cancel'
-        source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:824
+        source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:837
 
   # A role for a service account.
 
@@ -309,16 +311,16 @@ states:
     description: >-
       The grant form the admins page uses: a built-in or custom role, and where it applies. The grant is made on the
       service account's own account (its userId).
-    source: apps/admin-console/src/components/administration.tsx:394
+    source: apps/admin-console/src/components/administration.tsx:411
     on:
       REVIEW:
         target: reviewing
         say: 'the admin presses Review the change'
-        source: apps/admin-console/src/components/administration.tsx:487
+        source: apps/admin-console/src/components/administration.tsx:504
       CANCEL:
         target: listing
         say: 'the admin presses Cancel'
-        source: apps/admin-console/src/components/administration.tsx:490
+        source: apps/admin-console/src/components/administration.tsx:507
 
   # The workload issuers.
 
@@ -327,41 +329,41 @@ states:
     description: >-
       The token's issuer, an https URL; the audience the CI job asks its token for; the subject it matches, exactly or
       as a prefix of at least two segments ending in : or / and then *; and the service account it acts as.
-    source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:944
+    source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:957
     on:
       REVIEW:
         target: checkingIssuer
         say: 'the admin presses Review the change'
-        source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:1051
+        source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:1064
       CANCEL:
         target: listing
         say: 'the admin presses Cancel'
-        source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:1054
+        source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:1067
 
   checkingIssuer:
     title: Check every field is given
-    source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:968
+    source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:981
     always:
       - guard: entryNotValid
         target: issuerRefused
         say: 'a field is empty'
-        source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:975
+        source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:988
       - target: previewing
         say: 'every field is given: the page asks for the preview of the list with the new entry'
-        source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:979
+        source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:992
 
   issuerRefused:
     title: Ask for every field
-    source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:975
+    source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:988
     on:
       REVIEW:
         target: checkingIssuer
         say: 'the admin fills them in and presses Review the change again'
-        source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:1051
+        source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:1064
       CANCEL:
         target: listing
         say: 'the admin presses Cancel'
-        source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:1054
+        source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:1067
 
   previewing:
     title: Ask the step-up function for the change's preview
@@ -369,36 +371,43 @@ states:
       The workload issuers as they would be, as a change of the realm's policies: the function asks the admin API's
       realms.policies.preview, which changes nothing and answers the diff with the policies' ETag. While it is on its
       way, the page's other buttons wait, and the form's Review shows it is busy.
-    source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:370
+    source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:372
     invoke: { external: stepUpFunction }
     on:
       DONE:
         target: reviewing
         say: "the function answers the admin API's preview"
-        source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:393
+        source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:395
       FAIL.refused:
         target: choosingPreviewFailure
         say: 'the function or the admin API refuses the preview, with its code'
-        source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:389
+        source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:391
       FAIL.session:
         target: choosingPreviewFailure
         say: 'the session ended'
-        source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:381
+        source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:383
       FAIL.unanswered:
         target: choosingPreviewFailure
         say: 'the console stops answering'
-        source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:377
+        source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:379
       FAIL.freshSignIn:
         target: signInAgain
         say: 'the sign-in is older than five minutes'
-        source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:385
+        source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:387
+      FAIL.moved:
+        target: choosingPreviewFailure
+        say: >-
+          the preview read a list another admin changed after the page loaded, or found nothing to change, as the
+          stored list is already the one asked for
+        source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:403
 
   choosingPreviewFailure:
     title: Say the preview could not be had
     description: >-
-      An error alert above the lists: the refusal with its code, the session that ended, or the console that stopped
-      answering. Nothing changed.
-    source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:416
+      An error alert above the lists: the refusal with its code, the session that ended, the console that stopped
+      answering, or a list another admin changed since the page loaded, which the page does not review against the
+      one it shows: it asks the admin to load the page again. Nothing changed.
+    source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:429
     always:
       - guard: addingIssuer
         target: issuerPreviewFailed
@@ -408,51 +417,51 @@ states:
 
   issuerPreviewFailed:
     title: Keep the new workload issuer's form under the alert
-    source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:416
+    source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:429
     on:
       REVIEW:
         target: checkingIssuer
         say: 'the admin presses Review the change again'
-        source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:1051
+        source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:1064
       CANCEL:
         target: removalPreviewFailed
         say: 'the admin presses Cancel: the form closes, and the alert stays above the lists until the next change'
-        source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:1054
+        source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:1067
 
   removalPreviewFailed:
     title: Keep the lists under the alert
-    source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:416
+    source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:429
     on:
       CREATE:
         target: editingAccount
         effect: [chooseCreate]
         say: 'the admin presses Create a service account'
-        source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:473
+        source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:486
       GRANT:
         target: choosingGrant
         effect: [chooseGrant]
         say: "the admin presses an account's Grant a role"
-        source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:541
+        source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:554
       TOGGLE:
         target: reviewing
         effect: [chooseToggle]
         say: "the admin presses an account's Disable or Enable"
-        source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:559
+        source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:572
       DELETE:
         target: reviewing
         effect: [chooseDelete]
         say: "the admin presses an account's Delete"
-        source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:573
+        source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:586
       ADD_ISSUER:
         target: editingIssuer
         effect: [chooseAddIssuer]
         say: 'the admin presses Add a workload issuer'
-        source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:589
+        source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:602
       REMOVE_ISSUER:
         target: previewing
         effect: [chooseRemoveIssuer]
         say: "the admin presses a workload issuer's Remove again"
-        source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:927
+        source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:940
 
   # Every change: its diff, then the step-up.
 
@@ -463,80 +472,80 @@ states:
       URL. Granting: the account's roles before and after. Disabling or enabling: its state. Deleting: the account.
       The workload issuers: the admin API's own preview, its row the list before and after, and the save names the
       ETag the preview read. Each is a security operation, so the page says it needs the step-up.
-    source: apps/admin-console/src/components/administration.tsx:109
+    source: apps/admin-console/src/components/administration.tsx:117
     on:
       SAVE:
         target: steppingUp
         say: 'the admin presses Save changes: the step-up dialog opens, and its Continue files the approval'
-        source: apps/admin-console/src/components/administration.tsx:171
+        source: apps/admin-console/src/components/administration.tsx:187
       CANCEL:
         target: listing
         say: 'the admin presses Back to editing: nothing is sent'
-        source: apps/admin-console/src/components/administration.tsx:172
+        source: apps/admin-console/src/components/administration.tsx:188
 
   steppingUp:
     title: Run the change through the step-up
     description: >-
       The page's security operation posts the change to the console's step-up function, which files its approval; the
       admin approves it with a passkey on the approval page, and the change runs once.
-    source: apps/admin-console/src/components/administration.tsx:152
+    source: apps/admin-console/src/components/administration.tsx:163
     invoke: { external: stepUpFunction }
     on:
       DONE:
         target: choosingOutcome
         say: "the change ran: the step-up function answers the admin API's answer"
-        source: apps/admin-console/src/components/administration.tsx:143
+        source: apps/admin-console/src/components/administration.tsx:154
       FAIL.notRun:
         target: notMade
         say: >-
           the approval closed, the admin API refused the change (a realm's policies changed since the preview answer
           412), the sign-in is older than five minutes, or the session ended
-        source: apps/admin-console/src/components/administration.tsx:177
+        source: apps/admin-console/src/components/administration.tsx:193
 
   notMade:
     title: Say the change was not made
     description: 'Under the diff, what the step-up answered. Nothing changed, and the diff stays.'
-    source: apps/admin-console/src/components/administration.tsx:177
+    source: apps/admin-console/src/components/administration.tsx:193
     on:
       SAVE:
         target: steppingUp
         say: 'the admin presses Save changes again'
-        source: apps/admin-console/src/components/administration.tsx:171
+        source: apps/admin-console/src/components/administration.tsx:187
       CANCEL:
         target: listing
         say: 'the admin goes back'
-        source: apps/admin-console/src/components/administration.tsx:172
+        source: apps/admin-console/src/components/administration.tsx:188
 
   choosingOutcome:
     title: Say what the change did
-    source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:168
+    source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:169
     always:
       - guard: creating
         target: created
         say: 'a service account was created'
-        source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:226
+        source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:227
       - guard: granting
         target: granted
         say: 'a role was granted'
-        source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:270
+        source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:271
       - guard: toggling
         target: toggled
         say: 'an account was disabled or enabled'
-        source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:312
+        source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:313
       - guard: deleting
         target: deleted
         say: 'an account was deleted'
-        source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:348
+        source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:349
       - target: issuersSaved
         say: 'the workload issuers were saved'
-        source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:406
+        source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:419
 
   # The outcomes of a change, which take the focus.
 
   created:
     type: final
     title: Say the service account was created
-    source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:226
+    source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:227
     response:
       body:
         {
@@ -546,28 +555,28 @@ states:
   granted:
     type: final
     title: Say the role was granted
-    source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:270
+    source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:271
     response:
       body: { outcome: "granted: the account's card shows the role" }
 
   toggled:
     type: final
     title: Say the account was disabled or enabled
-    source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:312
+    source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:313
     response:
       body: { outcome: "toggled: the account's card shows its new state" }
 
   deleted:
     type: final
     title: Say the account was deleted
-    source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:348
+    source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:349
     response:
       body: { outcome: 'deleted: the list no longer shows the account' }
 
   issuersSaved:
     type: final
     title: Say the workload issuers were saved
-    source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:406
+    source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:419
     response:
       body: { outcome: 'saved: the workload issuers show the list as saved' }
 
@@ -575,7 +584,7 @@ states:
     type: final
     title: Go to a fresh sign-in
     description: "The page goes to the console's sign-in with ?fresh, which comes back to this page (flows/admin/console-sign-in)."
-    source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:386
+    source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:388
     response:
       body:
         {
@@ -587,7 +596,7 @@ states:
   service_accounts_page.operator_only:
     type: final
     title: Tell an admin service accounts live in the operator realm
-    source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:113
+    source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:114
     response:
       status: 200
       headers:
@@ -598,7 +607,7 @@ states:
   service_accounts_page.refused:
     type: final
     title: Tell an admin their role does not let them see the service accounts
-    source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:117
+    source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:118
     response:
       status: 200
       headers:
@@ -609,7 +618,7 @@ states:
   service_accounts_page.failed:
     type: final
     title: Say the service accounts could not be read
-    source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:117
+    source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:118
     response:
       status: 200
       headers:
@@ -635,8 +644,8 @@ assertions:
   - id: private-keys-never-sent
     never: "state in ['reviewing', 'steppingUp'] and change == 'create' and entry != 'valid'"
     say: 'A key set that holds a private key, or any entry the page refuses, is never sent'
-    source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:682
+    source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:695
   - id: issuers-previewed-when-complete
     never: "state in ['previewing', 'reviewing'] and change == 'addIssuer' and entry != 'valid'"
     say: 'A workload issuer with an empty field is never previewed nor saved'
-    source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:975
+    source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:988

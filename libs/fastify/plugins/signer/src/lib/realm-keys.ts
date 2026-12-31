@@ -603,6 +603,30 @@ export interface CreateRealmKeyInput {
   readonly companion?: string;
 }
 
+/** What {@link createRealmKey} stored, as its `onCreated` step reads it. */
+export interface CreatedRealmKeys {
+  readonly realmId: string;
+  /**
+   * The stored keys, the requested one first. A webhook key carries its
+   * `secret` here: a record of the creation names its members one by one, and
+   * never that one.
+   */
+  readonly keys: readonly CreatedKey[];
+}
+
+/** Options of {@link createRealmKey}. */
+export interface CreateRealmKeyOptions {
+  /**
+   * Runs once the keys are stored, inside their transaction (`tx`), so what
+   * it writes commits with them, and a throw stores no key: the operator
+   * command records the creation here (#1842).
+   */
+  readonly onCreated?: (
+    created: CreatedRealmKeys,
+    tx: DbClient
+  ) => Promise<void>;
+}
+
 /**
  * Create one key for a realm, as an operator does with
  * `auth-server:keys:create` on a host that holds the KEK: for example an
@@ -620,10 +644,12 @@ export interface CreateRealmKeyInput {
  *   the deployment does not create (see `createKeyFactory`)
  * @throws ActiveKeyConflictError when the realm already has an active key of
  *   the purpose and algorithm: create the new one as `next`
+ * @throws whatever `options.onCreated` throws, with no key stored
  */
 export async function createRealmKey(
   deps: CreateRealmKeyDependencies,
-  input: CreateRealmKeyInput
+  input: CreateRealmKeyInput,
+  options: CreateRealmKeyOptions = {}
 ): Promise<readonly CreatedKey[]> {
   const { purpose } = input;
   if (!isKeyPurpose(purpose)) {
@@ -655,7 +681,7 @@ export async function createRealmKey(
     });
     return await store.transaction(async (tx) => {
       await store.lockRealm(realm.id, tx);
-      return factory.createKey({
+      const keys = await factory.createKey({
         realmId: realm.id,
         purpose,
         ...(algorithm === undefined ? {} : { algorithm }),
@@ -664,6 +690,8 @@ export async function createRealmKey(
         ...(companion === undefined ? {} : { companion }),
         tx,
       });
+      await options.onCreated?.({ realmId: realm.id, keys }, tx);
+      return keys;
     });
   } finally {
     await kekProvider.close?.();

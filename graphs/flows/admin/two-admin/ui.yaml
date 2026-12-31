@@ -40,6 +40,8 @@ samples:
     - operation: realms.legacyExport
 
 focus:
+  # The block around the review, which holds this heading first.
+  reviewing: reviewHeading
   saved: outcome
 
 nodes:
@@ -73,7 +75,7 @@ nodes:
       - saved
       - two_admin_page.refused
       - two_admin_page.failed
-    source: apps/admin-console/src/components/administration.tsx:526
+    source: apps/admin-console/src/components/administration.tsx:566
   body:
     type: text
     component: Text
@@ -96,7 +98,7 @@ nodes:
     tone: info
     text: { key: TwoAdmin.refused }
     in: [two_admin_page.refused]
-    source: apps/admin-console/src/components/administration.tsx:195
+    source: apps/admin-console/src/components/administration.tsx:212
   # With the admin API's trace id when it named the request.
   failedAlert:
     type: alert
@@ -105,7 +107,7 @@ nodes:
     tone: danger
     text: { oneOf: [TwoAdmin.failedWithTrace, TwoAdmin.failed] }
     in: [two_admin_page.failed]
-    source: apps/admin-console/src/components/administration.tsx:198
+    source: apps/admin-console/src/components/administration.tsx:215
 
   # The approvers' warning: fewer than two admins may approve now, or the console cannot count them.
   approversWarning:
@@ -215,7 +217,7 @@ nodes:
     role: heading
     text: { key: TwoAdmin.reviewHeading }
     in: [reviewing, steppingUp, notMade]
-    source: apps/admin-console/src/components/administration.tsx:164
+    source: apps/admin-console/src/components/administration.tsx:180
   changesTable:
     type: list
     component: List
@@ -242,6 +244,7 @@ nodes:
     name: { key: TwoAdmin.back }
     text: { key: TwoAdmin.back }
     emits: CANCEL
+    whenGone: reviewButton
     in: [reviewing, steppingUp, notMade]
     disabledIn: [steppingUp]
     source: libs/ui/src/interactive/diff-before-save.tsx:279
@@ -262,7 +265,7 @@ nodes:
           ],
       }
     in: [notMade]
-    source: apps/admin-console/src/components/administration.tsx:177
+    source: apps/admin-console/src/components/administration.tsx:193
 
   # The setting's row: its label, the set as saved, its explanation and its docs.
   settingLabel:

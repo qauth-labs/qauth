@@ -52,6 +52,8 @@ samples:
       requester: 3c4d5e6f-7a8b-4c9d-8e0f-1a2b3c4d5e6f
 
 focus:
+  # The block around the review, which holds this heading first.
+  reviewing: reviewHeading
   withdrawn: outcome
 
 nodes:
@@ -81,7 +83,7 @@ nodes:
       - withdrawn
       - approvals_page.refused
       - approvals_page.failed
-    source: apps/admin-console/src/components/administration.tsx:526
+    source: apps/admin-console/src/components/administration.tsx:566
   body:
     type: text
     component: Text
@@ -102,7 +104,7 @@ nodes:
     tone: info
     text: { key: Approvals.refused }
     in: [approvals_page.refused]
-    source: apps/admin-console/src/components/administration.tsx:195
+    source: apps/admin-console/src/components/administration.tsx:212
   # With the admin API's trace id when it named the request.
   failedAlert:
     type: alert
@@ -111,7 +113,7 @@ nodes:
     tone: danger
     text: { oneOf: [Approvals.failedWithTrace, Approvals.failed] }
     in: [approvals_page.failed]
-    source: apps/admin-console/src/components/administration.tsx:198
+    source: apps/admin-console/src/components/administration.tsx:215
 
   # The approvers' warning: fewer than two admins may approve now, or the console cannot count them.
   approversWarning:
@@ -201,7 +203,7 @@ nodes:
     role: heading
     text: { key: Approvals.cancelReview }
     in: [reviewing, steppingUp, notMade]
-    source: apps/admin-console/src/components/administration.tsx:164
+    source: apps/admin-console/src/components/administration.tsx:180
   reviewBody:
     type: text
     component: Text
@@ -234,6 +236,7 @@ nodes:
     name: { key: Approvals.back }
     text: { key: Approvals.back }
     emits: CANCEL
+    whenGone: withdrawButton
     in: [reviewing, steppingUp, notMade]
     disabledIn: [steppingUp]
     source: libs/ui/src/interactive/diff-before-save.tsx:279
@@ -249,7 +252,7 @@ nodes:
           [Approvals.refusedChange, Approvals.signInAgain, Approvals.signedOut],
       }
     in: [notMade]
-    source: apps/admin-console/src/components/administration.tsx:177
+    source: apps/admin-console/src/components/administration.tsx:193
 
   # The list of the tab.
   listHeading:

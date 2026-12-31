@@ -274,7 +274,11 @@ const steps = {
       await idle();
     },
     saved: () => done(en.t('admin.brand.logo.saved')),
-    removed: () => done(en.t('admin.brand.logo.removed')),
+    removed: async () => {
+      await done(en.t('admin.brand.logo.removed'));
+      // Its button is gone: the focus is on the field that takes the scheme's next logo.
+      await expect.element(input()).toHaveFocus();
+    },
   },
 };
 

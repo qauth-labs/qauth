@@ -7,32 +7,160 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **An SSF receiver without a public address polls for its events** ([#1659],
+  RFC 8936, ADR-014 §6). A poll stream has an address of QAuth's own,
+  `/ssf/poll/{stream_id}`. Each event is given with every poll until the
+  receiver acknowledges it, for seven days at most, and a poll with nothing to
+  return waits up to 20 seconds. `SSF_POLL_MAX_WAITING`, 200 by default, bounds
+  the polls that wait in one process.
+  [Poll for events](https://docs.qauth.dev/operate/ssf-transmitter/#poll-for-events)
+  says how many processes a number of receivers needs. Migration 0143 adds the
+  table of the waiting events. Where you apply the roles' grants by hand, apply
+  [the new ones](https://docs.qauth.dev/operate/upgrades/#a-stream-without-delivery-is-a-poll-stream)
+  before the new version starts, also with the transmitter off.
+
 ### Changed
 
+- **An SSF stream created or replaced without `delivery` is a poll stream**
+  ([#1659]), as SSF 1.0 says. Such a request was refused before. A `PUT` that
+  leaves `delivery` out turns a push stream into a poll stream: read the
+  [upgrade note](https://docs.qauth.dev/operate/upgrades/#a-stream-without-delivery-is-a-poll-stream).
+- **A retired event signing key stays published for at least eight days**
+  ([#1659]) instead of one, since a Security Event Token may wait a week for its
+  receiver. The default retention, 14 days, is unchanged.
 - **CI replays the protocol flows on the job's own machine** ([#568], ADR-021
   §3). `@delurio/cli` moves from 0.32.0 to 0.32.1, whose `delurio replay --here`
   also walks a flow with no screen. The `wire-suite` job uses it, so no replay
   waits for a place at delur.io any more. Only the state gallery still runs there.
+- **`auth-server:keys:create` records each key it creates** ([#1842], ADR-019
+  Decision 7): an `admin.change_applied` event per key and a row in the realm's
+  admin audit log, by the operating-system user, in the transaction that stores
+  the keys. It stores no key it cannot record, so where the roles have database
+  users of their own, run it as the tables' owner, not as the signer
+  ([upgrade guide](https://docs.qauth.dev/operate/upgrades/)).
+- **Breaking: the auth-server image runs in production mode by default**
+  ([#1843], ADR-019 Decision 9). It set no `NODE_ENV`, so a container started
+  without the variable ran in development mode: without a KEK the server started
+  all the same, and wrapped its keys with the development KEK that this
+  repository publishes. The image now sets `NODE_ENV=production`, as the other
+  server images did already. QAuth's Compose files set the variable themselves,
+  so nothing changes there, nor for a run from source.
+  **Upgrading:** a container that sets neither `NODE_ENV` nor a KEK does not start
+  any more, and its error names `KEK`. For a trial, set `NODE_ENV=development`.
+  Otherwise make a KEK and move the stored keys to it once. One that sets a KEK
+  and no `NODE_ENV` starts, but allows no browser origin unless `CORS_ORIGIN`
+  lists it, among other changes. The
+  [upgrade guide](https://docs.qauth.dev/operate/upgrades/#the-auth-server-image-runs-in-production-mode)
+  has the steps and the whole list.
+- **The consoles and the developer portal tell browsers to use `https`**
+  ([#1855], ADR-019 Decision 5, ADR-020 §5). Each has a host of its own, and the
+  auth server's header covers only its own host and the hosts below it. They now
+  send
+  `Strict-Transport-Security: max-age=31536000` on every answer when their public
+  URL is `https` and names no loopback host, without `includeSubDomains` and
+  `preload`. `SECURITY_HSTS_ENABLED` and `SECURITY_HSTS_MAX_AGE`, the auth
+  server's settings, hold for them too, and `docker-compose.yml` passes both on.
+  The two consoles also send `X-Frame-Options: DENY`. **Upgrading:** browsers
+  remember the header. One that opened a console over `https` does not open that
+  host over plain `http`, on any port, for a year or for the time you set. Before
+  you upgrade, look for plain `http` on the same host name, and for a proxy that
+  adds the header itself. The
+  [upgrade guide](https://docs.qauth.dev/operate/upgrades/#the-consoles-and-the-portal-tell-browsers-to-use-https)
+  says how to start with a short time and how to take the rule back.
 - **CI checks the Rust advisories every day** ([#1812]). The crates of the
   native post-quantum addon were checked when a change touched it, at a release
   and by hand, so an advisory published in between went unseen. Now the daily
   dependency audit runs `cargo audit` and `cargo deny` on `main` too, and keeps
   one issue of the advisories and yanked crates it finds.
+- **The images' programs cannot change themselves, and Compose takes away what
+  they do not need** ([#1844], ADR-019 Decision 8). In five of the six images the
+  program belonged to the user that runs it, so a fault in the process could
+  change the code it runs. It belongs to root now, as the migration runner's did.
+  `docker-compose.yml` and the reference distributed deployment start each QAuth
+  service with a read-only file system, `/tmp` in memory, no Linux capability and
+  no way to gain one. With `docker-compose.consoles.yml` the two consoles keep a
+  writable file system, because Compose puts no key from `.env` into a read-only
+  container. **Upgrading:** an image of your own that writes below `/app`, when
+  it is built or when it runs, now fails. With the repository's Compose file,
+  `docker compose cp` into a QAuth container fails too, and so does a secret
+  that your override file takes from a variable. A `docker-compose.yml` you
+  copied works as before, without the new settings. See the
+  [upgrade guide](https://docs.qauth.dev/operate/upgrades/#the-images-files-belong-to-root-and-compose-starts-them-read-only)
+  and, for another orchestrator,
+  [What a QAuth container can do](https://docs.qauth.dev/operate/docker/#what-a-qauth-container-can-do).
+- **A release says what qauth.dev has to add, and its site job is green only
+  once the site shows it** ([#1837], ADR-018 §2). `release-npm` lists in its
+  summary the features that are new, gone or changed since the latest release,
+  and `RELEASING.md` gives the command for the same list before the tag.
+  `site-rebuild` waits up to 20 minutes for the site to name the new release,
+  and otherwise fails and says which one the site still shows.
 - **The docs name the versions of QAuth's provider plugins that run on 0.4**:
   `0.2.0` of each. [Published images](https://docs.qauth.dev/operate/images/#qauths-provider-plugins),
   the preset page and the upgrade guide say so.
+- **The admin API refuses two more faults of a sign-in plugin's configuration**
+  ([#1840]), with `400`, when it is saved and when the plugin is enabled: a member
+  the plugin's schema does not name, and, for an upstream provider preset, a
+  member that contains the value of a secret one. Both were stored and shown in
+  the clear. A provider that is on stays on until somebody saves or enables it
+  again. The plugin SDK's test kits find the first in a scenario's config. The
+  [upgrade guide](https://docs.qauth.dev/operate/upgrades/#plugin-configurations-are-checked-further-when-you-save-or-enable-them)
+  says what to look for.
 
 ### Fixed
 
-- **The admin console says that an empty agent mode permits no agent scope**
-  ([#1811], ADR-007 §2). A client's page said that an empty "Agent mode ceiling"
-  sets no ceiling beyond the client's scopes, and called the empty choice "No
-  ceiling". The server does the opposite, and always did: it refuses such a
-  client every `agent:*` scope. The page now says so, and that the client's other
-  scopes are not limited. The empty choice reads "No agent mode", also as the
-  field's default, in the review of a change before the save, and in the plan of
-  a realm file's import. Only the text changed. An agent that needs an `agent:*`
-  scope needs a mode that covers it.
+- **New recovery codes are shown after a new sign-in, whatever the page's
+  address was** ([#1838], ADR-020 §1). When the account console asked for a new
+  sign-in first and the page's address was long or had an unusual character, the
+  person came back to the overview page: the new codes were made, the old ones
+  stopped working, and nobody saw the new ones. The sign-in now comes back to
+  the page that shows the codes, and no other page makes them. The key of an
+  authenticator app's set-up is kept to its page in the same way.
+- **Every answer of the auth server carries the security headers** ([#1854],
+  ADR-020 §3). The `404` of an unknown path, the `400` and `414` of a path the
+  router refuses, the `421` of a host that names no realm, the answer to a
+  request that cannot be read and the Swagger UI had no
+  `Content-Security-Policy`, `Strict-Transport-Security`,
+  `X-Content-Type-Options`, `X-Frame-Options` or `Referrer-Policy`, and nor did
+  the same answers of the admin listener. The Swagger UI under `/docs`, off in
+  production by default, now gets the relaxed policy meant for it, and a rate
+  limit per client address: `HEALTH_RATE_LIMIT_MAX` requests per
+  `HEALTH_RATE_LIMIT_WINDOW` seconds, counted in the process's memory. A proxy
+  that adds these headers to error answers itself now sends them twice, unless it
+  replaces them.
+- **Breaking: the realm drift check also counts what only the realm has**
+  ([#1839], ADR-019 Decision 11). `qauth realm diff --exit-code` said that the
+  file matches the realm, and exited 0, while the realm held a client that
+  somebody had added by hand. It now exits 4 for every item that the realm has
+  and the file leaves out, in the sections the file has. The plan of an import
+  names these items in the new member `onlyInRealm` of `AdminImportPlan`, by
+  section and key, and its text lists them under a heading of their own, in
+  `qauth realm import` too. They are what the same import would delete with
+  `prune: true`; without it they stay, and the plan's digest does not cover them.
+  The new flag `--partial` prints them and does not count them, for a file that
+  describes only a part of the realm. Against a server that does not send the
+  member, `--exit-code` says so on standard error and counts the changes alone.
+  **Upgrading:** a scheduled check that is green today turns red when the realm
+  holds an item its file lacks. Delete an item that does not belong in the realm.
+  For one that does, put it in the file, leave its whole section out, or pass
+  `--partial`. See the
+  [upgrade guide](https://docs.qauth.dev/operate/upgrades/#the-realm-drift-check-counts-what-only-the-realm-has).
+- **The admin console never reviews an SMTP password the admin discarded**
+  ([#1845], ADR-020 §5). On a realm's email settings, "Review the change" first
+  has a new password encrypted. The page could still be edited meanwhile: after
+  "Undo my edits" the review opened all the same, with the discarded password, and
+  a save stored it. Now the fields, Review and Undo are locked from the press of
+  Review on, on every settings screen. When the password cannot be encrypted, the
+  page says so and can be edited again, with what was typed still there. A new
+  password is reviewed only for the SMTP server the page shows: when another admin
+  changed the server since the page loaded, the page says so instead.
+- **The admin console never saves an old list of workload issuers** ([#1845],
+  ADR-019 Decision 7). The service accounts page adds or removes a trusted issuer
+  by saving the whole list, made from the one it loaded. When another admin had
+  changed the list meanwhile, an issuer they removed could come back, and one
+  they added could go away. Now the page says that another admin changed the
+  issuers, opens no review, and asks to be loaded again.
 - **A save that gets no answer says so** ([#1833]). When the admin console sent a
   change and no answer came back, the change may have run or not. The review
   says that now, under the changes, until the next save is sent; before, it
@@ -42,6 +170,113 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   created": the add-app wizard and the full form, in the admin console and in
   the developer portal, say that the client may already exist and lead to the
   client list.
+- **No cache keeps an error or a redirect of `/oauth/authorize`** ([#1847],
+  ADR-013). `/.well-known/jwks.json` and the SSF configuration document allowed
+  public caching before they read their keys. When that read failed, a shared
+  cache could go on answering the error for up to five minutes, or an hour, after
+  the server worked again. Now only the document itself may be cached. Errors
+  carry `Cache-Control: no-store`, the `404` of an unknown path and the answers
+  to a request the server cannot read included, and so does every redirect of
+  `/oauth/authorize`, such as the one with the code.
+- **A cookie that does not decode counts as no session** ([#1847]). A session
+  cookie or a wallet cookie with broken percent-encoding, such as `%zz`, gave the
+  browser a `500` on every page that read it, until the person deleted the
+  cookie. It is now treated like one with a wrong signature: the person is signed
+  out, and the session cookie is cleared.
+- **The second of two deletions of a realm is refused** ([#1836], ADR-019
+  Decision 7). When two approved `realms.delete` calls of one realm ran at the
+  same time, each could wait for the other in the database, and one answered
+  `500`. Now one deletes the realm and the other answers `403`
+  `approval_required`. A deletion also waits for an approved operation of the
+  realm that is running, its sandbox's creation among them, where the two could
+  end the same way. A deletion or a sandbox's creation that waits longer than
+  `DB_LOCK_TIMEOUT` for another change of a realm answers `503` with
+  `Retry-After`, not `500`, and its approval can still be used.
+- **The realm the server creates at start is not deleted** ([#1836], ADR-019
+  Decision 1). `realms.delete` of the realm that `DEFAULT_REALM_NAME` names now
+  answers `409`, before an approval can be filed. Once the operator realm was
+  split from it, it could be deleted, and the next start created it again, empty
+  and with new keys, or did not start when another realm had taken its host. To
+  delete it, first point `DEFAULT_REALM_NAME` and `JWT_ISSUER` at another realm
+  and restart the server
+  ([upgrade guide](https://docs.qauth.dev/operate/upgrades/#the-default-realm-is-not-deleted)).
+- **An SSF event names the admin who acted on a person's account** ([#1842],
+  ADR-019 Decision 8). When an admin revokes a consent, removes a passkey or an
+  authenticator app, or signs a person out with an act-chain token, the event a
+  receiver gets has the `initiating_entity` `admin`. It said `user`. A receiver
+  that reads the member sees the changed value.
+- **The admin console gives the keyboard focus back when a review closes**
+  ([#1846], ADR-020 §5). After "Back to editing" the focus fell to the start of
+  the page, so a person who uses a keyboard or a screen reader began again from
+  the top. It now goes to the button that opened the review, or to the heading of
+  its section where that button is gone or disabled. When the console closes a
+  review because the page is out of date, the focus goes to the message that says
+  so. Every review takes the focus when it opens; on the admins, admin roles,
+  approvals, service accounts, two-admin, users and realm settings pages it did
+  not. After a logo is removed, the focus goes to its upload field.
+- **A linked wallet follows its account to a new address** ([#1853], ADR-009
+  §1). After a person or an admin changed the address an account signs in with,
+  its linked wallet signed in only under the old one, and the next owner of the
+  old address could not link a wallet of their own. The wallet's row now moves
+  with the address. A wallet that an issuer's claim names is not affected.
+  Migration 0144 moves the rows that earlier changes left behind, and what
+  writes a credential waits while it runs: read the
+  [upgrade note](https://docs.qauth.dev/operate/upgrades/#a-linked-wallet-follows-its-accounts-address).
+  Wallet sign-in is experimental, and off by default.
+- **Deleting or verifying an account through the admin API takes the account's
+  `ETag`** ([#1835]). `users.delete` and `users.verify` ask for `If-Match`, and
+  answered `412` to the `ETag` that `users.get` gave: only `*` worked. Send the
+  `ETag` now to act on the account only as you read it. Once the account
+  changed, the call answers `412` and changes nothing; so does a deletion once
+  the account is gone. The caller needs `users.read` with `qauth:admin:read`, as
+  for reading the account, and is answered `412` without it. `If-Match: *` works
+  as before, and an approval still holds only for the account as it stood when
+  the approval was filed.
+- **A click on the real input of a checkbox or a switch turns it on or off**
+  ([#1849], ADR-020 §6). In `libs/ui` the input was one hidden pixel beside the
+  box it draws, so a browser test or another tool that clicked the input hit
+  something else. It now lies over its whole label, unseen. Nothing looks
+  different, and a press on the label works as before. The one page that shows
+  such a checkbox today is the account console's sessions page: a test of yours
+  that clicks the words "Stay signed in on this browser" finds the checkbox by
+  its role instead, since the input now covers them.
+- **The log says why a provider preset's configuration fails at sign-in**
+  ([#1840]), such as an issuer off the preset's origins, where it said
+  `(root): custom`. The text of a plugin's own check stays out of the log, since
+  it may hold a value.
+- **A realm-file import stores nothing that the single operations refuse**
+  ([#1851], ADR-019 Decision 11). An import through the admin API could create a
+  client with more than 50 scopes or redirect URIs, or with a space in a scope,
+  which no request can name. It could also register a resource server whose
+  access token algorithm the realm has no active key of: the token endpoint then
+  answered `server_error` for each of its tokens. The dry run and the apply now
+  answer `422` to both, a promotion from a sandbox included. They name every
+  problem at its place in the file, and for a missing key the command that makes
+  it. Only what the import writes is checked, so a client that is past a limit
+  already can still be renamed. `db:seed-oauth-clients` does not change.
+  **Upgrading:** correct such a file before you import it again. See the
+  [upgrade guide](https://docs.qauth.dev/operate/upgrades/#a-realm-file-import-is-held-to-the-limits-of-the-single-operations).
+- **A person whose provider sends an unusual email address gets tokens that
+  work** ([#1848], ADR-002). A sign-in through an upstream provider keeps the
+  address as the provider sent it, for example with a letter outside ASCII before
+  the `@`, and QAuth put it into the access token. Its own check of a token takes
+  only a well-formed address, so userinfo, introspection, revocation and token
+  exchange refused every token of that person. Both sides now use one rule. An
+  address outside it stays on the account, and the access token, the ID token and
+  userinfo have neither `email` nor `email_verified`. An app that read such an
+  address from the ID token no longer gets it, and finds the person by `iss` and
+  `sub`. Nothing changes for an address that a token could carry before. The
+  [OAuth flow guide](https://docs.qauth.dev/integrate/oauth-flow/#which-addresses-email-carries)
+  has the rule.
+- **The admin console says that an empty agent mode permits no agent scope**
+  ([#1811], ADR-007 §2). A client's page said that an empty "Agent mode ceiling"
+  sets no ceiling beyond the client's scopes, and called the empty choice "No
+  ceiling". The server does the opposite, and always did: it refuses such a
+  client every `agent:*` scope. The page now says so, and that the client's other
+  scopes are not limited. The empty choice reads "No agent mode", also as the
+  field's default, in the review of a change before the save, and in the plan of
+  a realm file's import. Only the text changed. An agent that needs an `agent:*`
+  scope needs a mode that covers it.
 
 ## [0.4.0] - 2026-12-30
 
@@ -10706,18 +10941,35 @@ It adds migrations 0068 and 0069.
 [#1511]: https://github.com/qauth-labs/qauth/issues/1511
 [#1512]: https://github.com/qauth-labs/qauth/issues/1512
 [#1513]: https://github.com/qauth-labs/qauth/issues/1513
+[#1846]: https://github.com/qauth-labs/qauth/issues/1846
+[#1842]: https://github.com/qauth-labs/qauth/issues/1842
+[#1851]: https://github.com/qauth-labs/qauth/issues/1851
+[#1845]: https://github.com/qauth-labs/qauth/issues/1845
+[#1847]: https://github.com/qauth-labs/qauth/issues/1847
+[#1854]: https://github.com/qauth-labs/qauth/issues/1854
 [#1543]: https://github.com/qauth-labs/qauth/issues/1543
+[#1838]: https://github.com/qauth-labs/qauth/issues/1838
+[#1853]: https://github.com/qauth-labs/qauth/issues/1853
 [#1547]: https://github.com/qauth-labs/qauth/issues/1547
+[#1844]: https://github.com/qauth-labs/qauth/issues/1844
 [#1549]: https://github.com/qauth-labs/qauth/issues/1549
 [#1550]: https://github.com/qauth-labs/qauth/issues/1550
+[#1849]: https://github.com/qauth-labs/qauth/issues/1849
 [#1555]: https://github.com/qauth-labs/qauth/issues/1555
 [#1557]: https://github.com/qauth-labs/qauth/issues/1557
+[#1855]: https://github.com/qauth-labs/qauth/issues/1855
 [#1559]: https://github.com/qauth-labs/qauth/issues/1559
+[#1835]: https://github.com/qauth-labs/qauth/issues/1835
 [#1560]: https://github.com/qauth-labs/qauth/issues/1560
+[#1659]: https://github.com/qauth-labs/qauth/issues/1659
 [#1811]: https://github.com/qauth-labs/qauth/issues/1811
+[#1837]: https://github.com/qauth-labs/qauth/issues/1837
+[#1848]: https://github.com/qauth-labs/qauth/issues/1848
+[#1843]: https://github.com/qauth-labs/qauth/issues/1843
 [#700]: https://github.com/qauth-labs/qauth/issues/700
 [#701]: https://github.com/qauth-labs/qauth/issues/701
 [#702]: https://github.com/qauth-labs/qauth/issues/702
+[#1833]: https://github.com/qauth-labs/qauth/issues/1833
 [#703]: https://github.com/qauth-labs/qauth/issues/703
 [#704]: https://github.com/qauth-labs/qauth/issues/704
 [#705]: https://github.com/qauth-labs/qauth/issues/705
@@ -10776,6 +11028,7 @@ It adds migrations 0068 and 0069.
 [#969]: https://github.com/qauth-labs/qauth/issues/969
 [#982]: https://github.com/qauth-labs/qauth/issues/982
 [#984]: https://github.com/qauth-labs/qauth/issues/984
+[#1840]: https://github.com/qauth-labs/qauth/issues/1840
 [#1009]: https://github.com/qauth-labs/qauth/issues/1009
 [#1012]: https://github.com/qauth-labs/qauth/issues/1012
 [#1021]: https://github.com/qauth-labs/qauth/issues/1021
@@ -10864,6 +11117,7 @@ It adds migrations 0068 and 0069.
 [#1338]: https://github.com/qauth-labs/qauth/issues/1338
 [#1374]: https://github.com/qauth-labs/qauth/issues/1374
 [#1402]: https://github.com/qauth-labs/qauth/issues/1402
+[#1836]: https://github.com/qauth-labs/qauth/issues/1836
 [#1369]: https://github.com/qauth-labs/qauth/issues/1369
 
 ### Deprecated
@@ -11560,7 +11814,7 @@ token carries; see Changed.
 [#1603]: https://github.com/qauth-labs/qauth/issues/1603
 [#1633]: https://github.com/qauth-labs/qauth/issues/1633
 [#1812]: https://github.com/qauth-labs/qauth/issues/1812
-[#1833]: https://github.com/qauth-labs/qauth/issues/1833
+[#1839]: https://github.com/qauth-labs/qauth/issues/1839
 
 - **Schema**: migration 0012 drops the vestigial
   `users.email_verified`/`email_verified_at` columns kept out of 0011's

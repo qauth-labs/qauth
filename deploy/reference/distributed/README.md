@@ -36,6 +36,9 @@ a process of its own, with its own Postgres user and its own certificate, behind
   over `qauth-edge`, under the realm's host, which is a network alias of both web nodes. The auth
   server serves no `/ui/*` path itself. A web node's port stays unpublished: a node reached
   directly is outside the proxy's rules.
+- **Nothing a process does not need.** Every service that runs a QAuth image has a read-only file
+  system but for `/tmp`, no Linux capability and no way to gain one (`x-qauth-least-privilege` in
+  `docker-compose.yml`).
 - **Two networks.** The proxy and the ceremony app are on `qauth-edge` with the web and api nodes
   only. Postgres, Redis and the signer are on `qauth-internal`, which neither of them joins.
 

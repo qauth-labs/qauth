@@ -103,11 +103,15 @@ export interface SignedEventToken {
    * when the token is hybrid (ADR-022 §5, #1235).
    */
   readonly pqcSignature?: string;
+  /** The algorithm of `pqcSignature`, present with it. */
+  readonly pqcAlg?: string;
   /**
    * Its detached SLH-DSA signature, base64url without padding: present when
    * the token's set has an SLH-DSA key (ADR-022, the 2026-12-05 amendment).
    */
   readonly pqcHbsSignature?: string;
+  /** The algorithm of `pqcHbsSignature`, present with it. */
+  readonly pqcHbsAlg?: string;
 }
 
 /**

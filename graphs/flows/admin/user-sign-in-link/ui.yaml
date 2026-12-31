@@ -33,9 +33,13 @@ samples:
   errorCode: conflict
 
 focus:
+  # The block around the review, which holds this heading first.
+  reviewingSend: reviewHeading
+  reviewingCopy: reviewHeading
   linkShown: copiedNotice
   linkSent: doneNotice
   linkCopied: doneNotice
+  accountMoved: movedNotice
 
 nodes:
   accountPage:
@@ -55,7 +59,7 @@ nodes:
       - linkSent
       - linkCopied
     frame: never
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:130
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:131
   # The way back to the list.
   backLink:
     type: action
@@ -77,7 +81,7 @@ nodes:
       - accountMoved
       - linkSent
       - linkCopied
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:133
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:134
   # What the change before this page load did: a success alert that takes the focus.
   doneNotice:
     type: status
@@ -86,7 +90,7 @@ nodes:
     tone: success
     text: { oneOf: [UserSignInLink.doneSent, UserSignInLink.doneCopied] }
     in: [linkSent, linkCopied]
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:403
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:399
   serviceAccountNotice:
     type: status
     component: Status
@@ -95,7 +99,7 @@ nodes:
     text: { key: UserSignInLink.serviceAccount }
     when: "kind == 'serviceAccount'"
     in: [tabShown]
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:405
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:401
 
   # The copied link, shown once.
   copiedNotice:
@@ -363,7 +367,7 @@ nodes:
         steppingUp,
         copyNotMade,
       ]
-    source: apps/admin-console/src/components/administration.tsx:164
+    source: apps/admin-console/src/components/administration.tsx:180
   reviewNote:
     type: text
     component: Text
@@ -385,7 +389,7 @@ nodes:
         steppingUp,
         copyNotMade,
       ]
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:429
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:424
   changesTable:
     type: list
     component: List
@@ -420,6 +424,7 @@ nodes:
       ]
     disabledIn: [sending, steppingUp]
     source: libs/ui/src/interactive/diff-before-save.tsx:287
+  # Back to editing gives the focus to the button that opened the review, by the change it is of.
   backButton:
     type: action
     component: Button
@@ -428,16 +433,21 @@ nodes:
     name: { key: UserSignInLink.backToEditing }
     text: { key: UserSignInLink.backToEditing }
     emits: CANCEL
-    in:
-      [
-        reviewingSend,
-        sending,
-        sendNotMade,
-        reviewingCopy,
-        steppingUp,
-        copyNotMade,
-      ]
-    disabledIn: [sending, steppingUp]
+    whenGone: sendButton
+    in: [reviewingSend, sending, sendNotMade]
+    disabledIn: [sending]
+    source: libs/ui/src/interactive/diff-before-save.tsx:279
+  backToCopyButton:
+    type: action
+    component: Button
+    role: button
+    intent: dismiss
+    name: { key: UserSignInLink.backToEditing }
+    text: { key: UserSignInLink.backToEditing }
+    emits: CANCEL
+    whenGone: copyButton
+    in: [reviewingCopy, steppingUp, copyNotMade]
+    disabledIn: [steppingUp]
     source: libs/ui/src/interactive/diff-before-save.tsx:279
   # Why the link was not sent or copied: the approval closed, the admin API refused it, a fresh sign-in, or the
   # session ended.
@@ -457,7 +467,7 @@ nodes:
           ],
       }
     in: [sendNotMade, copyNotMade]
-    source: apps/admin-console/src/components/administration.tsx:177
+    source: apps/admin-console/src/components/administration.tsx:193
   # The account changed since the page loaded (412): the review closed, and the page says so.
   movedNotice:
     type: alert
@@ -466,7 +476,7 @@ nodes:
     tone: warning
     text: { key: UserSignInLink.moved }
     in: [accountMoved]
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:408
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:404
   reloadLink:
     type: action
     component: LinkButton
@@ -475,7 +485,7 @@ nodes:
     text: { key: UserSignInLink.reload }
     emits: RELOAD
     in: [accountMoved]
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:412
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:408
 
 rules:
   - id: one-address-alone

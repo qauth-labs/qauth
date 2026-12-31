@@ -8,8 +8,8 @@ export type SwitchProps = ToggleProps;
 
 /**
  * An on/off switch on React Aria Components (ADR-020 §6): a real `<input type="checkbox"
- * role="switch">`, so it posts with its form and turns from its label with JavaScript off. Like
- * the checkbox, the input is hidden by the stylesheet's `sr-only` rule, and the track and thumb
+ * role="switch">`, so it posts with its form and turns from its label with JavaScript off. As for
+ * the checkbox, the stylesheet lays the input over the whole label, unseen, and the track and thumb
  * draw the input's own `:checked`, `:focus-visible`, `:disabled` and `aria-invalid`. The thumb
  * moves, so the state never rests on colour alone.
  *
@@ -30,7 +30,7 @@ export function Switch(props: SwitchProps) {
       data-qauth-control="switch"
       className={cn('flex flex-col gap-1', props.className)}
     >
-      <SwitchButton className="group/toggle text-foreground relative inline-flex w-fit cursor-pointer items-center gap-2 text-sm has-[:disabled]:cursor-not-allowed has-[:disabled]:opacity-50">
+      <SwitchButton className="group/toggle text-foreground inline-flex w-fit cursor-pointer items-center gap-2 text-sm has-[:disabled]:cursor-not-allowed has-[:disabled]:opacity-50">
         <span
           aria-hidden="true"
           data-slot="indicator"

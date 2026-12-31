@@ -54,6 +54,7 @@ states:
   signInAgain: { url: '{adminConsole}/service-accounts' }
 
 nodes:
+  reviewHeading: { css: 'div:has(> [data-change])' } # the block that takes the focus holds the heading
   serviceAccountsPage: { role: main }
   outcome: { css: '[data-outcome]' } # the block that takes the focus holds the message
   accountName: { role: heading, name: nightly-backup }

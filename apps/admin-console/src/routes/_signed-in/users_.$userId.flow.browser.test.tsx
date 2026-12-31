@@ -7,6 +7,7 @@ import { describe, expect, vi } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
 
 import type { UserTab, UserView } from '../../server/users';
+import { pressOn } from '../../testing/review-focus';
 import {
   ask,
   button,
@@ -260,7 +261,7 @@ describe("an account's new address", () => {
     'user-address',
     () => graceOn('credentials'),
     {
-      REVIEW: () => userEvent.click(button('Review the change').first()),
+      REVIEW: () => pressOn(button('Review the change').first()),
       TYPE: () => fillIn('New address', ADDRESSES['new'] ?? ''),
     },
     {
@@ -414,7 +415,7 @@ describe('an enterprise subject to link', () => {
     'user-enterprise-subject-link',
     () => graceOn('credentials'),
     {
-      REVIEW: () => userEvent.click(button('Review the change').last()),
+      REVIEW: () => pressOn(button('Review the change').last()),
       TYPE_ISSUER: () => fillIn('Issuer', ISSUER),
       TYPE_SUBJECT: () => fillIn('Subject', SUBJECTS['valid'] ?? ''),
     },
@@ -480,8 +481,8 @@ describe('a set-up or reset link', () => {
     'user-sign-in-link',
     () => graceOn('credentials'),
     {
-      SEND: () => userEvent.click(button('Mail a link')),
-      COPY: () => userEvent.click(button('Copy a one-time link')),
+      SEND: () => pressOn(button('Mail a link')),
+      COPY: () => pressOn(button('Copy a one-time link')),
       TYPE: () => userEvent.fill(minutes(), '30'),
       DONE: (at, given) =>
         at.answer({
@@ -665,10 +666,10 @@ describe("an account's roles and groups", () => {
         },
       }),
     {
-      REMOVE_ROLE: () => userEvent.click(button('Remove support')),
-      ASSIGN_ROLE: () => userEvent.click(button('Review the change')),
-      LEAVE_GROUP: () => userEvent.click(button('Leave Support')),
-      JOIN_GROUP: () => userEvent.click(button('Review the change')),
+      REMOVE_ROLE: () => pressOn(button('Remove support')),
+      ASSIGN_ROLE: () => pressOn(button('Review the change')),
+      LEAVE_GROUP: () => pressOn(button('Leave Support')),
+      JOIN_GROUP: () => pressOn(button('Review the change')),
     },
     {
       rolesShown: shows('Roles it holds'),
@@ -876,7 +877,7 @@ describe("the actions an account's next sign-in asks for", () => {
         ]),
       }),
     {
-      ADD: () => userEvent.click(button('Review the change')),
+      ADD: () => pressOn(button('Review the change')),
       CLEAR: ask('Clear the required action Choose a new password'),
     },
     { tabShown: shows('Require an action') },
@@ -935,7 +936,7 @@ describe("an account's name and profile values", () => {
     {
       TYPE: (_at, _given, { change }) =>
         fillIn('Department', change === 'refused' ? 'R' : 'Research'),
-      REVIEW: () => userEvent.click(button('Review the change')),
+      REVIEW: () => pressOn(button('Review the change')),
     },
     {
       accountShown: async () => {

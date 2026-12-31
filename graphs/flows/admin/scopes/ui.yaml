@@ -42,6 +42,7 @@ focus:
   created: doneNotice
   updated: doneNotice
   deleted: deletedNotice
+  scopeMoved: movedNotice
 
 nodes:
   # The scope catalog page.
@@ -75,7 +76,7 @@ nodes:
         createNotMade,
         deleted,
       ]
-    source: apps/admin-console/src/components/administration.tsx:526
+    source: apps/admin-console/src/components/administration.tsx:566
   scopesBody:
     type: text
     component: Text
@@ -90,7 +91,7 @@ nodes:
         createNotMade,
         deleted,
       ]
-    source: apps/admin-console/src/components/administration.tsx:529
+    source: apps/admin-console/src/components/administration.tsx:569
   # The removal before this page load: a success alert that takes the focus.
   deletedNotice:
     type: status
@@ -99,7 +100,7 @@ nodes:
     tone: success
     text: { key: Scopes.doneDeleted }
     in: [deleted]
-    source: apps/admin-console/src/routes/_signed-in/scopes.tsx:153
+    source: apps/admin-console/src/routes/_signed-in/scopes.tsx:148
   # Shown while no form and no review is open.
   newScopeButton:
     type: action
@@ -109,7 +110,7 @@ nodes:
     text: { key: Scopes.open }
     emits: CREATE
     in: [listShown, deleted]
-    source: apps/admin-console/src/routes/_signed-in/scopes.tsx:184
+    source: apps/admin-console/src/routes/_signed-in/scopes.tsx:175
   listHeading:
     type: text
     component: Heading
@@ -125,7 +126,7 @@ nodes:
         createNotMade,
         deleted,
       ]
-    source: apps/admin-console/src/routes/_signed-in/scopes.tsx:216
+    source: apps/admin-console/src/routes/_signed-in/scopes.tsx:207
   scopeLink:
     type: action
     component: LinkButton
@@ -134,7 +135,7 @@ nodes:
     text: { key: Scopes.scopeValue, params: { scope: scope } }
     emits: OPEN_SCOPE
     in: [listShown]
-    source: apps/admin-console/src/routes/_signed-in/scopes.tsx:233
+    source: apps/admin-console/src/routes/_signed-in/scopes.tsx:224
 
   # The new scope's form.
   createHeading:
@@ -252,13 +253,13 @@ nodes:
     role: heading
     text: { key: Scopes.createReview }
     in: [reviewingCreate, savingScope, createNotMade]
-    source: apps/admin-console/src/components/administration.tsx:164
+    source: apps/admin-console/src/components/administration.tsx:180
   createEffect:
     type: text
     component: Text
     text: { key: Scopes.createEffect }
     in: [reviewingCreate, savingScope, createNotMade]
-    source: apps/admin-console/src/routes/_signed-in/scopes.tsx:166
+    source: apps/admin-console/src/routes/_signed-in/scopes.tsx:158
 
   # A scope's page.
   scopePage:
@@ -280,7 +281,7 @@ nodes:
         scopeNotFound,
       ]
     frame: never
-    source: apps/admin-console/src/routes/_signed-in/scopes_.$scopeId.tsx:95
+    source: apps/admin-console/src/routes/_signed-in/scopes_.$scopeId.tsx:96
   # The way back to the list.
   backLink:
     type: action
@@ -304,20 +305,20 @@ nodes:
         updated,
         scopeNotFound,
       ]
-    source: apps/admin-console/src/routes/_signed-in/scopes_.$scopeId.tsx:98
+    source: apps/admin-console/src/routes/_signed-in/scopes_.$scopeId.tsx:99
   notFoundHeading:
     type: text
     component: Heading
     role: heading
     text: { key: Scopes.notFoundHeading }
     in: [scopeNotFound]
-    source: apps/admin-console/src/routes/_signed-in/scopes_.$scopeId.tsx:111
+    source: apps/admin-console/src/routes/_signed-in/scopes_.$scopeId.tsx:112
   notFoundBody:
     type: text
     component: Text
     text: { key: Scopes.notFoundBody, params: { realm: realm } }
     in: [scopeNotFound]
-    source: apps/admin-console/src/routes/_signed-in/scopes_.$scopeId.tsx:112
+    source: apps/admin-console/src/routes/_signed-in/scopes_.$scopeId.tsx:113
   scopeHeading:
     type: text
     component: Heading
@@ -337,7 +338,7 @@ nodes:
         created,
         updated,
       ]
-    source: apps/admin-console/src/routes/_signed-in/scopes_.$scopeId.tsx:289
+    source: apps/admin-console/src/routes/_signed-in/scopes_.$scopeId.tsx:286
   scopeBody:
     type: text
     component: Text
@@ -357,7 +358,7 @@ nodes:
         created,
         updated,
       ]
-    source: apps/admin-console/src/routes/_signed-in/scopes_.$scopeId.tsx:290
+    source: apps/admin-console/src/routes/_signed-in/scopes_.$scopeId.tsx:287
   # What the change before this page load did: a success alert that takes the focus.
   doneNotice:
     type: status
@@ -366,7 +367,7 @@ nodes:
     tone: success
     text: { oneOf: [Scopes.doneCreated, Scopes.doneUpdated] }
     in: [created, updated]
-    source: apps/admin-console/src/routes/_signed-in/scopes_.$scopeId.tsx:296
+    source: apps/admin-console/src/routes/_signed-in/scopes_.$scopeId.tsx:293
   # The page holds no version of the scope: it changes nothing.
   staleNotice:
     type: alert
@@ -376,7 +377,7 @@ nodes:
     text: { key: Scopes.stale }
     when: "version == 'none'"
     in: [scopeShown]
-    source: apps/admin-console/src/routes/_signed-in/scopes_.$scopeId.tsx:305
+    source: apps/admin-console/src/routes/_signed-in/scopes_.$scopeId.tsx:302
   # The scope changed since the page loaded: a preview read another version, or a save was refused (412).
   movedNotice:
     type: alert
@@ -385,7 +386,7 @@ nodes:
     tone: warning
     text: { key: Scopes.moved }
     in: [scopeMoved]
-    source: apps/admin-console/src/routes/_signed-in/scopes_.$scopeId.tsx:298
+    source: apps/admin-console/src/routes/_signed-in/scopes_.$scopeId.tsx:295
   reloadLink:
     type: action
     component: LinkButton
@@ -394,7 +395,7 @@ nodes:
     text: { key: Scopes.reload }
     emits: RELOAD
     in: [scopeMoved]
-    source: apps/admin-console/src/routes/_signed-in/scopes_.$scopeId.tsx:300
+    source: apps/admin-console/src/routes/_signed-in/scopes_.$scopeId.tsx:297
   # Why the preview could not be had.
   previewAlert:
     type: alert
@@ -403,7 +404,7 @@ nodes:
     tone: danger
     text: { oneOf: [Scopes.lost, Scopes.signedOut, Scopes.previewRefused] }
     in: [previewFailed]
-    source: apps/admin-console/src/routes/_signed-in/scopes_.$scopeId.tsx:307
+    source: apps/admin-console/src/routes/_signed-in/scopes_.$scopeId.tsx:304
   detailsHeading:
     type: text
     component: Heading
@@ -423,7 +424,7 @@ nodes:
         created,
         updated,
       ]
-    source: apps/admin-console/src/routes/_signed-in/scopes_.$scopeId.tsx:328
+    source: apps/admin-console/src/routes/_signed-in/scopes_.$scopeId.tsx:323
   # Each consent text, by language, as plain text.
   textValue:
     type: text
@@ -443,7 +444,7 @@ nodes:
         created,
         updated,
       ]
-    source: apps/admin-console/src/routes/_signed-in/scopes_.$scopeId.tsx:361
+    source: apps/admin-console/src/routes/_signed-in/scopes_.$scopeId.tsx:356
 
   # The scope form: disabled while a preview or a review is open, and while the page holds no current version. A
   # system scope's changes its consent texts alone.
@@ -664,7 +665,7 @@ nodes:
         created,
         updated,
       ]
-    source: apps/admin-console/src/routes/_signed-in/scopes_.$scopeId.tsx:440
+    source: apps/admin-console/src/routes/_signed-in/scopes_.$scopeId.tsx:435
   deleteBody:
     type: text
     component: Text
@@ -684,7 +685,7 @@ nodes:
         created,
         updated,
       ]
-    source: apps/admin-console/src/routes/_signed-in/scopes_.$scopeId.tsx:443
+    source: apps/admin-console/src/routes/_signed-in/scopes_.$scopeId.tsx:438
   deleteButton:
     type: action
     component: Button
@@ -705,7 +706,7 @@ nodes:
         updated,
       ]
     disabledWhen: "version == 'none'"
-    source: apps/admin-console/src/routes/_signed-in/scopes_.$scopeId.tsx:445
+    source: apps/admin-console/src/routes/_signed-in/scopes_.$scopeId.tsx:440
   # The same button under an open review, where it takes no focus back.
   deleteButtonOff:
     type: action
@@ -719,7 +720,7 @@ nodes:
     when: 'not system'
     in: [previewing, reviewing, steppingUp, notMade, scopeMoved]
     disabledIn: [previewing, reviewing, steppingUp, notMade, scopeMoved]
-    source: apps/admin-console/src/routes/_signed-in/scopes_.$scopeId.tsx:445
+    source: apps/admin-console/src/routes/_signed-in/scopes_.$scopeId.tsx:440
 
   # The typed confirmation.
   confirmDialog:
@@ -736,13 +737,13 @@ nodes:
     role: heading
     text: { key: Scopes.confirmTitle, params: { scope: scope } }
     in: [confirmingDelete]
-    source: apps/admin-console/src/routes/_signed-in/scopes_.$scopeId.tsx:474
+    source: apps/admin-console/src/routes/_signed-in/scopes_.$scopeId.tsx:469
   confirmBody:
     type: text
     component: Text
     text: { key: Scopes.deleteBody }
     in: [confirmingDelete]
-    source: apps/admin-console/src/routes/_signed-in/scopes_.$scopeId.tsx:480
+    source: apps/admin-console/src/routes/_signed-in/scopes_.$scopeId.tsx:475
   phraseField:
     type: field
     component: TextField
@@ -790,21 +791,21 @@ nodes:
         notMade,
       ]
     frame: never
-    source: apps/admin-console/src/routes/_signed-in/scopes_.$scopeId.tsx:311
+    source: apps/admin-console/src/components/administration.tsx:174
   reviewHeading:
     type: text
     component: Heading
     role: heading
     text: { oneOf: [Scopes.updateReview, Scopes.deleteReview] }
     in: [reviewing, steppingUp, notMade]
-    source: apps/admin-console/src/components/administration.tsx:164
+    source: apps/admin-console/src/components/administration.tsx:180
   # What the change does, or what the removal does.
   reviewNote:
     type: text
     component: Text
     text: { oneOf: [Scopes.updateEffect, Scopes.deleteBody] }
     in: [reviewing, steppingUp, notMade]
-    source: apps/admin-console/src/routes/_signed-in/scopes_.$scopeId.tsx:320
+    source: apps/admin-console/src/routes/_signed-in/scopes_.$scopeId.tsx:316
 
   # What both reviews share: the diff and its two buttons.
   changesTable:
@@ -841,6 +842,7 @@ nodes:
       ]
     disabledIn: [savingScope, steppingUp]
     source: libs/ui/src/interactive/diff-before-save.tsx:287
+  # Back to editing gives the focus to the button that opened the review, by the change it is of.
   backButton:
     type: action
     component: Button
@@ -849,6 +851,29 @@ nodes:
     name: { key: Scopes.backToEditing }
     text: { key: Scopes.backToEditing }
     emits: CANCEL
+    whenGone: [createReviewButton, updateReviewButton]
+    when: 'not deleting'
+    in:
+      [
+        reviewingCreate,
+        savingScope,
+        createNotMade,
+        reviewing,
+        steppingUp,
+        notMade,
+      ]
+    disabledIn: [savingScope, steppingUp]
+    source: libs/ui/src/interactive/diff-before-save.tsx:279
+  backToDeleteButton:
+    type: action
+    component: Button
+    role: button
+    intent: dismiss
+    name: { key: Scopes.backToEditing }
+    text: { key: Scopes.backToEditing }
+    emits: CANCEL
+    whenGone: deleteButton
+    when: deleting
     in:
       [
         reviewingCreate,
@@ -877,7 +902,7 @@ nodes:
           ],
       }
     in: [createNotMade, notMade]
-    source: apps/admin-console/src/components/administration.tsx:177
+    source: apps/admin-console/src/components/administration.tsx:193
 
 edges:
   - { labelledBy: [confirmDialog, confirmTitle] }
