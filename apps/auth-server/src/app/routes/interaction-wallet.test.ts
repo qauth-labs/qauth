@@ -1283,6 +1283,11 @@ describe('wallet sign-in: refusals neither enumerate nor leak (#236)', () => {
       ({ browser }: Presentation) =>
         void browser.cookies.delete(WALLET_FLOW_COOKIE_NAME),
     ],
+    [
+      'the binder is not percent-encoding (#1847)',
+      ({ browser }: Presentation) =>
+        void browser.cookies.set(WALLET_FLOW_COOKIE_NAME, '%zz'),
+    ],
   ])('says the request expired when %s', async (_label, change) => {
     const started = await startSignIn('other');
     wallet(started.flow);
@@ -1604,6 +1609,16 @@ describe('the return leg (#405, ADR-013)', () => {
     expect(eventTypes()).toEqual([]);
   });
 
+  it('refuses a browser whose binder is not percent-encoding, as one with none (#1847)', async () => {
+    const { browser, flow } = await startSignIn('this');
+    wallet(flow);
+    browser.cookies.set(WALLET_FLOW_COOKIE_NAME, '%zz');
+    const landed = await browser.follow(responseCode(flow));
+    expect(landed.statusCode).toBe(200);
+    expect(landed.body).toBe(REFUSAL_PAGE);
+    expect(sessions.service.create).not.toHaveBeenCalled();
+  });
+
   it('refuses a browser that holds the binder but no longer the interaction', async () => {
     const { browser, flow } = await startSignIn('this');
     wallet(flow);
@@ -1688,6 +1703,16 @@ describe('wallet link: signed in, or nothing (ADR-009 §5)', () => {
       result: 'redirect',
       location: `${ORIGIN}${WALLET_LINK_START_PATH}`,
     });
+  });
+
+  it('sends a browser whose session cookie is not percent-encoding to the same sign-in, and clears the cookie (#1847)', async () => {
+    const browser = new Browser();
+    browser.cookies.set(SESSION_COOKIE_NAME, '%zz');
+    const opened = await browser.get(WALLET_LINK_START_PATH);
+    expect(opened.statusCode, opened.body).toBe(303);
+    expect(browser.cookies.has(SESSION_COOKIE_NAME)).toBe(false);
+    const id = String(opened.headers['location']).split('/').at(-1) as string;
+    expect((await browser.read(id)).step).toBe(IDENTIFIER);
   });
 
   it('ends that sign-in, when cancelled, on the page that says so, not back in the link', async () => {

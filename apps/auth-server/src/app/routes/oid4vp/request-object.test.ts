@@ -244,6 +244,7 @@ describe('every miss is the same miss', () => {
     expect(reply.statusCode).toBe(404);
     expect(reply.body).toBeUndefined();
     expect(reply.headers['Content-Type']).toBeUndefined();
+    expect(reply.headers['Cache-Control']).toBe('no-store');
   });
 
   it('answers an unreachable store the same way', async () => {
@@ -260,6 +261,8 @@ describe('every miss is the same miss', () => {
 
     expect(reply.statusCode).toBe(404);
     expect(reply.body).toBeUndefined();
+    // The request may be there once the store is back (#1847).
+    expect(reply.headers['Cache-Control']).toBe('no-store');
   });
 
   it('logs the miss server-side without echoing the handle to the wire', async () => {
@@ -340,6 +343,7 @@ describe('through real Fastify serialization', () => {
       });
 
       expect(response.statusCode).toBe(404);
+      expect(response.headers['cache-control']).toBe('no-store');
       expect(response.body).toBe('');
     } finally {
       await app.close();
@@ -398,6 +402,7 @@ describe('through real Fastify serialization', () => {
       });
 
       expect(response.statusCode).toBe(404);
+      expect(response.headers['cache-control']).toBe('no-store');
       expect(response.body).toBe('');
     } finally {
       await app.close();
