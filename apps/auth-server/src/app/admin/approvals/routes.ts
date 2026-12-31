@@ -747,7 +747,7 @@ export const approvalRoutes: FastifyPluginAsync = async (fastify) => {
         },
         adminTransaction(request)
       );
-      recordAdminChange(request, {
+      recordAdminChange(request, approval.id, {
         change: { before: null, after: approvalSummary(approval) },
         annotations: {},
       });
@@ -1020,7 +1020,7 @@ export const approvalRoutes: FastifyPluginAsync = async (fastify) => {
         }
         throw new ApprovalStateError();
       }
-      recordAdminChange(request, {
+      recordAdminChange(request, approval.id, {
         change: {
           before: approvalSummary(approval),
           after: approvalSummary(cancelled),

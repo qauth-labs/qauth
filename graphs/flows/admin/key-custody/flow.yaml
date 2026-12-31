@@ -177,12 +177,12 @@ states:
         target: checkingIfMatch
         effect: [askRotation]
         say: 'an admin sends POST /admin/v1-rc.0/realms/:realmId/keys/:kid/rotate'
-        source: apps/auth-server/src/app/admin/keys/routes.ts:326
+        source: apps/auth-server/src/app/admin/keys/routes.ts:327
       RETIRE:
         target: checkingIfMatch
         effect: [askRetirement]
         say: 'an admin sends POST /admin/v1-rc.0/realms/:realmId/keys/:kid/retire'
-        source: apps/auth-server/src/app/admin/keys/routes.ts:397
+        source: apps/auth-server/src/app/admin/keys/routes.ts:400
 
   checkingIfMatch:
     title: Check that the request names the state it was written against
@@ -201,16 +201,16 @@ states:
       Both operations are security operations with the effect key-custody, and need keys.security, a permission of
       class security, which a token uses only with qauth:admin:security. A caller that holds none is refused before
       the key is read.
-    source: apps/auth-server/src/app/admin/pipeline.ts:966
+    source: apps/auth-server/src/app/admin/pipeline.ts:1004
     always:
       - guard: roleLacksPermission
         target: forbidden.no_permission
         say: 'the role lacks the permission: no token would pass, and the challenge names no scope'
-        source: apps/auth-server/src/app/admin/pipeline.ts:985
+        source: apps/auth-server/src/app/admin/pipeline.ts:1023
       - guard: scopeLacksSecurity
         target: insufficient_scope.no_security_scope
         say: 'only the token withholds the permission: qauth:admin:write is refused'
-        source: apps/auth-server/src/app/admin/pipeline.ts:985
+        source: apps/auth-server/src/app/admin/pipeline.ts:1023
       - target: readingKey
         say: 'the caller holds the permission, and its token the scope'
 
@@ -247,12 +247,12 @@ states:
       A security operation runs only with the approval its request names, filed for exactly this key at this version.
       Where the realm's admin.twoAdminMandatoryOperations lists the operation, two admins give it; for a retirement,
       also where it lists keys.rotate or a bulk sign-out.
-    source: apps/auth-server/src/app/admin/pipeline.ts:1167
+    source: apps/auth-server/src/app/admin/pipeline.ts:1205
     always:
       - guard: noApproval
         target: approval_required.no_approval
         say: 'no approval for exactly this request: the operation never runs'
-        source: apps/auth-server/src/app/admin/pipeline.ts:1167
+        source: apps/auth-server/src/app/admin/pipeline.ts:1205
       - target: findingSigner
         say: "the approval holds, and the call's transaction consumes it"
 
@@ -261,19 +261,19 @@ states:
     description: >-
       A rotation and a retirement seal a new private key under the KEK, which ADR-019 Decision 9 keeps with the signer
       role. The admin role holds no private key and reaches none.
-    source: apps/auth-server/src/app/admin/keys/routes.ts:191
+    source: apps/auth-server/src/app/admin/keys/routes.ts:192
     always:
       - guard: noSigner
         target: service_unavailable.no_signer
         say: 'the process runs no signer: the transaction rolls back, so the approval stays unused'
-        source: apps/auth-server/src/app/admin/keys/routes.ts:197
+        source: apps/auth-server/src/app/admin/keys/routes.ts:198
       - guard: rotating
         target: rotatingKey
         say: 'the call is a rotation'
-        source: apps/auth-server/src/app/admin/keys/routes.ts:353
+        source: apps/auth-server/src/app/admin/keys/routes.ts:354
       - target: retiringKey
         say: 'the call is a retirement'
-        source: apps/auth-server/src/app/admin/keys/routes.ts:424
+        source: apps/auth-server/src/app/admin/keys/routes.ts:427
 
   rotatingKey:
     title: Publish the next key, or keep the one that waits
@@ -282,7 +282,7 @@ states:
       this rotation, and the keys are read again. Every active key of the purpose rotates with the one named, both
       keys of a hybrid set and each algorithm. A key created is published at once and recorded as key.next_created
       with the admin as its actor.
-    source: apps/auth-server/src/app/admin/keys/routes.ts:353
+    source: apps/auth-server/src/app/admin/keys/routes.ts:354
     invoke: { external: keyLibrary }
     on:
       DONE:
@@ -290,15 +290,15 @@ states:
           target: rotated.waiting
           effect: [keepNext]
           say: 'a next key waits already: it is answered, and no second one is made'
-          source: apps/auth-server/src/app/admin/keys/routes.ts:384
+          source: apps/auth-server/src/app/admin/keys/routes.ts:385
         - target: rotated
           effect: [publishNext]
           say: 'the next key is created and published'
-          source: apps/auth-server/src/app/admin/keys/routes.ts:384
+          source: apps/auth-server/src/app/admin/keys/routes.ts:385
       FAIL.moved:
         target: precondition_failed.key_moved
         say: "the keys moved between the approval's check and the lock"
-        source: apps/auth-server/src/app/admin/keys/routes.ts:230
+        source: apps/auth-server/src/app/admin/keys/routes.ts:231
       FAIL.server:
         target: internal_error.key_store
         say: 'the database fails: the transaction rolls back, with the approval'
@@ -310,7 +310,7 @@ states:
       and leave the JWKS, a new key signs at once in place of an active one, one key.emergency_retired is recorded per
       key, and, where the key ever signed, the refresh tokens and unredeemed codes used since it began to are revoked
       and a sign-out of the realm's sessions used since then starts.
-    source: apps/auth-server/src/app/admin/keys/routes.ts:424
+    source: apps/auth-server/src/app/admin/keys/routes.ts:427
     invoke: { external: keyLibrary }
     on:
       DONE:
@@ -318,16 +318,16 @@ states:
           target: retired.never_signed
           effect: [takeOut]
           say: 'the key never signed: no session ends'
-          source: apps/auth-server/src/app/admin/keys/routes.ts:456
+          source: apps/auth-server/src/app/admin/keys/routes.ts:451
         - target: retired
           effect: [takeOut, signOut]
           starts: { flow: admin.realm-sign-out-run }
           say: 'the call commits; every node refuses the key within seconds, and the sessions end after the answer'
-          source: apps/auth-server/src/app/admin/keys/routes.ts:500
+          source: apps/auth-server/src/app/admin/keys/routes.ts:507
       FAIL.moved:
         target: precondition_failed.key_moved
         say: "the keys moved between the approval's check and the lock"
-        source: apps/auth-server/src/app/admin/keys/routes.ts:230
+        source: apps/auth-server/src/app/admin/keys/routes.ts:231
       FAIL.server:
         target: internal_error.key_store
         say: 'the database fails: the transaction rolls back, with the approval'
@@ -340,7 +340,7 @@ states:
     description: >-
       The next key is in the JWKS now. The active key goes on signing until the next one has been published for
       KEY_PREPUBLISH_DAYS, and no token or session ends.
-    source: apps/auth-server/src/app/admin/keys/routes.ts:392
+    source: apps/auth-server/src/app/admin/keys/routes.ts:395
     response:
       status: 200
       headers: { Cache-Control: no-store }
@@ -351,7 +351,7 @@ states:
   rotated.waiting:
     type: final
     title: Answer the next key that waits already
-    source: apps/auth-server/src/app/admin/keys/routes.ts:392
+    source: apps/auth-server/src/app/admin/keys/routes.ts:395
     response:
       status: 200
       headers: { Cache-Control: no-store }
@@ -366,7 +366,7 @@ states:
       Every node drops the keys from its JWKS and refuses every token they signed within seconds, whatever its expiry.
       The answer's sessionRevocation is the sign-out of the sessions used since the key began to sign, whose progress
       realms.sessionRevocations.get reads.
-    source: apps/auth-server/src/app/admin/keys/routes.ts:508
+    source: apps/auth-server/src/app/admin/keys/routes.ts:515
     response:
       status: 200
       headers: { Cache-Control: no-store }
@@ -380,7 +380,7 @@ states:
   retired.never_signed:
     type: final
     title: Answer the keys that went, with no session to end
-    source: apps/auth-server/src/app/admin/keys/routes.ts:508
+    source: apps/auth-server/src/app/admin/keys/routes.ts:515
     response:
       status: 200
       headers: { Cache-Control: no-store }
@@ -405,7 +405,7 @@ states:
   forbidden.no_permission:
     type: final
     title: Refuse a caller whose role lacks the permission
-    source: apps/auth-server/src/app/admin/pipeline.ts:985
+    source: apps/auth-server/src/app/admin/pipeline.ts:1023
     response:
       status: 403
       body:
@@ -419,7 +419,7 @@ states:
     description: >-
       The challenge is in the DPoP scheme the admin token comes under, with error="insufficient_scope" and
       scope="qauth:admin:security".
-    source: apps/auth-server/src/app/admin/pipeline.ts:985
+    source: apps/auth-server/src/app/admin/pipeline.ts:1023
     response:
       status: 403
       body:
@@ -474,7 +474,7 @@ states:
   approval_required.no_approval:
     type: final
     title: Refuse a security operation without its approval
-    source: apps/auth-server/src/app/admin/pipeline.ts:1167
+    source: apps/auth-server/src/app/admin/pipeline.ts:1205
     response:
       status: 403
       body:
@@ -488,7 +488,7 @@ states:
     description: >-
       The same call to a node that runs the signer too takes the same approval. Where no node runs both roles, the
       schedule rotates the keys and auth-server:keys:retire on the signer's host retires one.
-    source: apps/auth-server/src/app/admin/keys/routes.ts:197
+    source: apps/auth-server/src/app/admin/keys/routes.ts:198
     response:
       status: 503
       headers: { Retry-After: '60' }
@@ -500,7 +500,7 @@ states:
   internal_error.key_store:
     type: final
     title: Fail with nothing changed
-    source: apps/auth-server/src/app/admin/keys/routes.ts:210
+    source: apps/auth-server/src/app/admin/keys/routes.ts:211
     response:
       status: 500
       body:
@@ -512,19 +512,19 @@ assertions:
   - id: write-scope-changes-no-key
     never: '(nextPublished or retired) and scopeLacksSecurity'
     say: 'A token that carries qauth:admin:write but not qauth:admin:security never rotates nor retires a key'
-    source: apps/auth-server/src/app/admin/keys/operations.ts:228
+    source: apps/auth-server/src/app/admin/keys/operations.ts:229
   - id: no-key-change-without-approval
     never: '(nextPublished or retired) and noApproval'
     say: 'A key is rotated or retired only by a request an approval was given for'
-    source: apps/auth-server/src/app/admin/pipeline.ts:1167
+    source: apps/auth-server/src/app/admin/pipeline.ts:1205
   - id: the-admin-role-alone-changes-no-key
     never: '(nextPublished or retired) and noSigner'
     say: 'A process of the admin role without the signer creates and retires no key, as it holds no private key'
-    source: apps/auth-server/src/app/admin/keys/routes.ts:191
+    source: apps/auth-server/src/app/admin/keys/routes.ts:192
   - id: an-approval-is-kept-when-no-signer-answers
     never: "state == 'service_unavailable.no_signer' and approvalUsed"
     say: 'An approval is not used up by a process that cannot run what it approves'
-    source: apps/auth-server/src/app/admin/keys/routes.ts:191
+    source: apps/auth-server/src/app/admin/keys/routes.ts:192
   - id: a-rotation-ends-nothing
     never: "operation == 'rotate' and (retired or signOutStarted)"
     say: 'A rotation retires no key and signs nobody out'
@@ -532,11 +532,11 @@ assertions:
   - id: a-second-rotation-makes-no-second-key
     never: 'nextPublished and nextWaits'
     say: 'A rotation makes no key while a next one waits'
-    source: apps/auth-server/src/app/admin/keys/routes.ts:384
+    source: apps/auth-server/src/app/admin/keys/routes.ts:385
   - id: a-key-that-signed-is-retired-with-its-sessions
     never: "retired and signed == 'yes' and not signOutStarted and state == 'retired'"
     say: 'Retiring a key that signed signs out what was used since it began to'
-    source: apps/auth-server/src/app/admin/keys/routes.ts:457
+    source: apps/auth-server/src/app/admin/keys/routes.ts:452
   - id: only-a-token-key-is-retired
     never: "retired and key not in ['activeToken', 'otherToken']"
     say: 'An emergency retirement takes out a token-signing key alone, and once'

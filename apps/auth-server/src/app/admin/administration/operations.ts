@@ -1871,6 +1871,7 @@ export const ADMINISTRATION_OPERATION_DEFINITIONS: readonly AdminOperationDefini
     {
       id: IDS.createAdmin,
       class: 'security',
+      changes: 'admin',
       effects: [...ADMINISTRATION],
       permissions: ['admins.security'],
       selfProtecting: true,
@@ -1883,6 +1884,7 @@ export const ADMINISTRATION_OPERATION_DEFINITIONS: readonly AdminOperationDefini
     {
       id: IDS.deleteAdmin,
       class: 'security',
+      changes: 'admin',
       effects: [...ADMINISTRATION],
       permissions: ['admins.security'],
       description:
@@ -1894,6 +1896,7 @@ export const ADMINISTRATION_OPERATION_DEFINITIONS: readonly AdminOperationDefini
     {
       id: IDS.updateAdminCredentials,
       class: 'security',
+      changes: 'admin',
       effects: ['administration', 'credential-path'],
       permissions: ['admins.security'],
       selfProtecting: true,
@@ -1906,6 +1909,7 @@ export const ADMINISTRATION_OPERATION_DEFINITIONS: readonly AdminOperationDefini
     {
       id: IDS.createGrant,
       class: 'security',
+      changes: 'admin',
       effects: [...ADMINISTRATION],
       permissions: ['admins.security'],
       selfProtecting: true,
@@ -1918,6 +1922,7 @@ export const ADMINISTRATION_OPERATION_DEFINITIONS: readonly AdminOperationDefini
     {
       id: IDS.deleteGrant,
       class: 'security',
+      changes: 'admin',
       effects: [...ADMINISTRATION],
       permissions: ['admins.security'],
       selfProtecting: true,
@@ -1938,6 +1943,7 @@ export const ADMINISTRATION_OPERATION_DEFINITIONS: readonly AdminOperationDefini
     {
       id: IDS.createRole,
       class: 'security',
+      changes: 'admin_role',
       effects: [...ADMINISTRATION],
       permissions: ['adminRoles.security'],
       description:
@@ -1947,6 +1953,7 @@ export const ADMINISTRATION_OPERATION_DEFINITIONS: readonly AdminOperationDefini
     {
       id: IDS.updateRole,
       class: 'security',
+      changes: 'admin_role',
       effects: [...ADMINISTRATION],
       permissions: ['adminRoles.security'],
       selfProtecting: true,
@@ -1959,6 +1966,7 @@ export const ADMINISTRATION_OPERATION_DEFINITIONS: readonly AdminOperationDefini
     {
       id: IDS.deleteRole,
       class: 'security',
+      changes: 'admin_role',
       effects: [...ADMINISTRATION],
       permissions: ['adminRoles.security'],
       selfProtecting: true,
@@ -1979,6 +1987,7 @@ export const ADMINISTRATION_OPERATION_DEFINITIONS: readonly AdminOperationDefini
     {
       id: IDS.createServiceAccount,
       class: 'security',
+      changes: 'service_account',
       effects: [...ADMINISTRATION],
       permissions: ['serviceAccounts.security'],
       description:
@@ -1988,6 +1997,7 @@ export const ADMINISTRATION_OPERATION_DEFINITIONS: readonly AdminOperationDefini
     {
       id: IDS.deleteServiceAccount,
       class: 'security',
+      changes: 'service_account',
       effects: [...ADMINISTRATION],
       permissions: ['serviceAccounts.security'],
       description:
@@ -2002,6 +2012,7 @@ export const ADMINISTRATION_OPERATION_DEFINITIONS: readonly AdminOperationDefini
     {
       id: IDS.disableServiceAccount,
       class: 'security',
+      changes: 'service_account',
       effects: [...ADMINISTRATION],
       permissions: ['serviceAccounts.security'],
       description:
@@ -2016,6 +2027,7 @@ export const ADMINISTRATION_OPERATION_DEFINITIONS: readonly AdminOperationDefini
     {
       id: IDS.enableServiceAccount,
       class: 'security',
+      changes: 'service_account',
       effects: [...ADMINISTRATION],
       permissions: ['serviceAccounts.security'],
       description: 'Enable a disabled service account again.',

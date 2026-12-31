@@ -23,6 +23,7 @@ import {
   createAdminOperationRegistry,
   createOperationRegistry,
   defineOperation,
+  type OperationRegistry,
   operationSchemaExtensions,
 } from '../helpers/admin-operations';
 import { ADMIN_SCOPE_LIST } from '../helpers/admin-scopes';
@@ -35,6 +36,7 @@ import {
   DEFAULT_ADMIN_RATE_LIMIT,
 } from '../plugins/admin-operations';
 import { canonicalRequest, opHashOf } from './approvals/canonical-request';
+import { adminHandlerRepositories } from './handler-scope';
 import {
   ADMIN_DPOP_IAT_WINDOW_SECONDS,
   AdminCallsInFlight,
@@ -45,6 +47,7 @@ import {
   adminTransaction,
   afterAdminCommit,
   recordAdminChange,
+  recordUnchanged,
   requestAdminCaller,
 } from './pipeline';
 import { SEALED_VALUE_SCHEMA } from './secrets/secret-members';
@@ -91,7 +94,8 @@ async function boot(
   counts: {
     readonly refusals?: AdminRateLimitCheck;
     readonly tokenRefusals?: AdminRateLimitCheck;
-  } = {}
+  } = {},
+  registry: OperationRegistry = REGISTRY
 ): Promise<void> {
   const app = Fastify({ logger: false });
   instance = app;
@@ -99,7 +103,7 @@ async function boot(
   app.setSerializerCompiler(serializerCompiler);
   await listener?.(app);
   await app.register(adminPipeline, {
-    registry: REGISTRY,
+    registry,
     refusalsByAddress: counts.refusals ?? UNCOUNTED,
     tokenRefusalsByAddress: counts.tokenRefusals ?? UNCOUNTED,
     callsBySubject: UNCOUNTED,
@@ -1060,7 +1064,7 @@ describe('the calls that owe an audit row', () => {
 /**
  * Calls the pipeline admits, end to end through a bare listener whose
  * database, token verification and repositories are stubs: an operator-realm
- * viewer with a grant on one realm, and a transaction that is a plain object.
+ * editor with a grant on one realm, and a transaction that is a plain object.
  * A stage that refused every call would fail here, not only in the suite
  * against real containers.
  */
@@ -1083,18 +1087,33 @@ describe('a call the pipeline admits', () => {
 
   /** The rows the stub audit log received, with the transaction each came in. */
   let rows: { outcome: string; transaction: unknown }[] = [];
+  /** What the stubs were asked to write, events and audit rows, in order. */
+  let written: { store: 'event' | 'audit'; entry: Record<string, unknown> }[] =
+    [];
+  /** How each transaction of the call ended, in order. */
+  let transactions: ('committed' | 'rolled back')[] = [];
 
   /** Boot the stubbed listener with `routes` behind the pipeline, and call `path` on it. */
   async function admit(
     routes: (scope: FastifyInstance) => void,
-    path = ''
+    path = '',
+    call: {
+      readonly method?: 'GET' | 'POST';
+      readonly registry?: OperationRegistry;
+      readonly transaction?: object;
+      /** Whether the audit log refuses a `succeeded` row. */
+      readonly refuseSucceeded?: boolean;
+    } = {}
   ): Promise<{
     statusCode: number;
     body: string;
     headers: Record<string, unknown>;
   }> {
     rows = [];
-    await boot(routes, async (app) => {
+    written = [];
+    transactions = [];
+    const { method = 'GET', registry, transaction: opened = TX } = call;
+    const listener = async (app: FastifyInstance) => {
       app.decorate('jwtUtils', {
         extractCredentialFromHeader: () => ({ scheme: 'DPoP', token: 'token' }),
         decodeTokenUnsafe: () => ({ iss: ISSUER }),
@@ -1108,7 +1127,9 @@ describe('a call the pipeline admits', () => {
         scope: ADMIN_SCOPE_LIST.join(' '),
         clientId: 'admin-console',
       })) as never);
-      app.decorate('repositories', {
+      // The token of a call that may change something is looked up again.
+      app.decorate('redis', { exists: async () => 0 } as never);
+      const repositories = {
         realms: {
           findByIssuer: async (issuer: string) =>
             issuer === ISSUER ? OPERATOR : undefined,
@@ -1133,7 +1154,7 @@ describe('a call the pipeline admits', () => {
             {
               grant: {
                 id: 'grant-1',
-                builtInRole: 'viewer',
+                builtInRole: 'editor',
                 roleId: null,
                 targetRealmId: TARGET.id,
               },
@@ -1146,21 +1167,52 @@ describe('a call the pipeline admits', () => {
             transaction: unknown,
             entry: { outcome: string }
           ) => {
+            if (call.refuseSucceeded === true && entry.outcome === 'succeeded')
+              throw new Error('the audit row cannot be written');
             rows.push({ outcome: entry.outcome, transaction });
+            written.push({ store: 'audit', entry });
+          },
+        },
+        events: {
+          emit: async (_tx: unknown, entry: Record<string, unknown>) => {
+            written.push({ store: 'event', entry });
+            return 'event-1';
+          },
+          emitAdminEvent: async (
+            _tx: unknown,
+            entry: Record<string, unknown>
+          ) => {
+            written.push({ store: 'event', entry });
+            return 'event-2';
           },
         },
         // A person's admin account: no service account (#522).
         serviceAccounts: { findByUser: async () => undefined },
-      } as never);
+      };
+      app.decorate(
+        'repositories',
+        adminHandlerRepositories(repositories as never)
+      );
       app.decorate('db', {
-        transaction: async (work: (transaction: unknown) => Promise<unknown>) =>
-          work(TX),
+        transaction: async (
+          work: (transaction: unknown) => Promise<unknown>
+        ) => {
+          try {
+            const result = await work(opened);
+            transactions.push('committed');
+            return result;
+          } catch (error) {
+            transactions.push('rolled back');
+            throw error;
+          }
+        },
       } as never);
-    });
+    };
+    await boot(routes, listener, {}, registry);
     const app = instance;
     if (app === undefined) throw new Error('not booted');
     const response = await app.inject({
-      method: 'GET',
+      method,
       url: `/admin/v1-rc.0/realms/${TARGET.id}${path}`,
       headers: { authorization: 'DPoP token' },
     });
@@ -1296,7 +1348,7 @@ describe('a call the pipeline admits', () => {
           },
         },
         async (request) => {
-          recordAdminChange(request, {
+          recordAdminChange(request, 'x', {
             change: { before: null, after: { id: 'x' } },
             annotations: {},
           });
@@ -1359,6 +1411,190 @@ describe('a call the pipeline admits', () => {
     expect(response.statusCode).toBe(500);
     expect(rows.map((row) => row.outcome)).toEqual(['failed']);
     expect(ran).toBe(0);
+  });
+
+  describe('the event of what a call changed (#1841)', () => {
+    const UPDATE = defineOperation({
+      id: 'fixtureThings.update',
+      class: 'write',
+      effects: [],
+      permissions: ['realms.policies.write'],
+      changes: 'fixture_thing',
+      description: 'Change a thing (fixture).',
+    });
+    /** One whose definition does not say what it changes. */
+    const UNDECLARED = defineOperation({
+      id: 'fixtureThings.replace',
+      class: 'write',
+      effects: [],
+      permissions: ['realms.policies.write'],
+      description: 'Change a thing, undeclared (fixture).',
+    });
+    const CHANGES = createOperationRegistry(
+      [READ, UPDATE, UNDECLARED] as AdminOperation[],
+      { reserved: [] }
+    );
+    const SUSPENDED = 'urn:qauth:event:client.suspended:v1-rc.0';
+    const UPDATED = 'urn:qauth:event:client.updated:v1-rc.0';
+
+    /** Call the fixture operation, whose handler is `handler`. */
+    const change = async (
+      handler: (request: FastifyRequest) => unknown,
+      { operation = UPDATE as AdminOperation, refuseSucceeded = false } = {}
+    ) => {
+      await instance?.close();
+      return admit(
+        (scope) => {
+          scope.post(
+            '/admin/v1-rc.0/realms/:realmId/things',
+            {
+              config: { operation: operation.id },
+              schema: operationSchemaExtensions(operation),
+            },
+            async (request) => {
+              await handler(request);
+              return { ok: true };
+            }
+          );
+        },
+        '/things',
+        {
+          method: 'POST',
+          registry: CHANGES,
+          transaction: {},
+          refuseSucceeded,
+        }
+      );
+    };
+
+    /** An event of a type of its own, written as a handler's helpers write one. */
+    const emitOwn = (request: FastifyRequest, type: string) =>
+      request.server.repositories.events.emit(adminTransaction(request), {
+        type,
+      } as never);
+
+    /** What was written, each by its store and what names it. */
+    const writes = () =>
+      written.map(({ store, entry }) => [
+        store,
+        entry['type'] ?? entry['operation'] ?? entry['outcome'],
+      ]);
+
+    const recorded = {
+      change: {
+        before: { name: 'a', secret: 'old' },
+        after: { name: 'b', secret: 'new' },
+      },
+      annotations: { secret: 'secret' as const },
+    };
+
+    it('writes admin.change_applied from the recorded change, before the audit row, in the transaction', async () => {
+      const response = await change((request) =>
+        recordAdminChange(request, 'thing-1', recorded)
+      );
+      expect(response.statusCode).toBe(200);
+      expect(writes()).toEqual([
+        ['event', 'fixtureThings.update'],
+        ['audit', 'succeeded'],
+      ]);
+      expect(written[0]?.entry).toMatchObject({
+        realm: TARGET.id,
+        actor: { type: 'user', id: USER },
+        target: { type: 'fixture_thing', id: 'thing-1' },
+        ...recorded.change,
+        secretFields: [['secret']],
+        approvals: [],
+      });
+      expect(written[1]?.entry).toMatchObject({ diff: recorded });
+      expect(transactions).toEqual(['committed']);
+    });
+
+    it('writes none for a call that changed nothing, whether it says so or its sides agree', async () => {
+      await change((request) =>
+        recordAdminChange(request, 'thing-1', {
+          change: { before: { name: 'a' }, after: { name: 'a' } },
+          annotations: {},
+        })
+      );
+      expect(writes()).toEqual([['audit', 'succeeded']]);
+
+      const response = await change((request) => recordUnchanged(request));
+      expect(response.statusCode).toBe(200);
+      expect(writes()).toEqual([['audit', 'succeeded']]);
+
+      // The audit row still shows what the call was asked.
+      await change((request) => {
+        recordAdminChange(request, 'thing-1', recorded);
+        recordUnchanged(request);
+      });
+      expect(writes()).toEqual([['audit', 'succeeded']]);
+      expect(written[0]?.entry).toMatchObject({ diff: recorded });
+    });
+
+    it('fails a call whose handler recorded neither a change nor that it made none, and rolls it back', async () => {
+      const response = await change(() => undefined);
+      expect(response.statusCode).toBe(500);
+      expect(transactions).toEqual(['rolled back', 'committed']);
+      expect(writes()).toEqual([['audit', 'failed']]);
+    });
+
+    it('fails a call that recorded a change its definition does not name the kind of', async () => {
+      const response = await change(
+        (request) => recordAdminChange(request, 'thing-1', recorded),
+        { operation: UNDECLARED }
+      );
+      expect(response.statusCode).toBe(500);
+      expect(transactions).toEqual(['rolled back', 'committed']);
+      expect(writes()).toEqual([['audit', 'failed']]);
+    });
+
+    it('writes no second one when the handler wrote an event of the category admin itself', async () => {
+      await change(async (request) => {
+        await emitOwn(request, SUSPENDED);
+        recordAdminChange(request, 'thing-1', recorded);
+      });
+      expect(writes()).toEqual([
+        ['event', SUSPENDED],
+        ['audit', 'succeeded'],
+      ]);
+    });
+
+    it('writes one beside an event of the category user, and beside an admin event of a part of the change', async () => {
+      for (const [type, notes] of [
+        [UPDATED, {}],
+        [SUSPENDED, { ownEventsArePartial: true }],
+      ] as const) {
+        await change(async (request) => {
+          await emitOwn(request, type);
+          recordAdminChange(request, 'thing-1', recorded, notes);
+        });
+        expect(writes()).toEqual([
+          ['event', type],
+          ['event', 'fixtureThings.update'],
+          ['audit', 'succeeded'],
+        ]);
+      }
+    });
+
+    it('rolls the event back with the change when the call fails after it', async () => {
+      const response = await change(
+        (request) => recordAdminChange(request, 'thing-1', recorded),
+        { refuseSucceeded: true }
+      );
+      expect(response.statusCode).toBe(500);
+      expect(writes()).toEqual([
+        ['event', 'fixtureThings.update'],
+        ['audit', 'failed'],
+      ]);
+      // The event's transaction, then that of the `failed` row.
+      expect(transactions).toEqual(['rolled back', 'committed']);
+    });
+
+    it('refuses to record outside the handler of an admin route', () => {
+      expect(() => recordUnchanged({} as FastifyRequest)).toThrow(
+        'An admin change is recorded only inside the handler of an admin route'
+      );
+    });
   });
 
   it('refuses an effect asked for outside the handler of an admin route', () => {

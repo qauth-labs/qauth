@@ -56,6 +56,13 @@ export const KEK_CHECK_REUSE_MS = 30_000;
  */
 export const KEK_CHECK_FAILURE_REUSE_MS = 5_000;
 
+/**
+ * How long a result of the `signer_certificate` check stands (#1859): each
+ * run opens a TLS connection to the signer service, which any caller of
+ * `/ready` could otherwise have a process do per request.
+ */
+export const SIGNER_CERTIFICATE_CHECK_REUSE_MS = 5_000;
+
 /** The parts of the app the role checks read. */
 export type RoleReadinessSource = Pick<
   FastifyInstance,

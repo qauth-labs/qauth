@@ -336,7 +336,7 @@ export const groupRoutes: FastifyPluginAsync = async (fastify) => {
       if (row === undefined)
         throw new UniqueConstraintError(GROUP_NAME_CONSTRAINT);
       const group = adminGroupOf(row, []);
-      recordAdminChange(request, {
+      recordAdminChange(request, row.id, {
         change: { before: null, after: group },
         annotations: {},
       } as AdminChange);
@@ -412,7 +412,7 @@ export const groupRoutes: FastifyPluginAsync = async (fastify) => {
         }
         after = await readGroup(request.server, realmId, updated.id, tx);
       }
-      recordAdminChange(request, {
+      recordAdminChange(request, before.id, {
         change: { before: auditJson(before), after: auditJson(after) },
         annotations: {},
       } as AdminChange);
@@ -463,7 +463,7 @@ export const groupRoutes: FastifyPluginAsync = async (fastify) => {
       );
       if (!removed)
         throw new PreconditionFailedError({ operation: operations.delete.id });
-      recordAdminChange(request, {
+      recordAdminChange(request, group.id, {
         change: { before: auditJson(before), after: null },
         annotations: {},
       } as AdminChange);
@@ -522,7 +522,7 @@ export const groupRoutes: FastifyPluginAsync = async (fastify) => {
           tx
         );
     const after = { ...before, carried: assign };
-    recordAdminChange(request, {
+    recordAdminChange(request, before.group.id, {
       change: { before: auditJson(before), after: auditJson(after) },
       annotations: {},
     } as AdminChange);
@@ -682,7 +682,7 @@ export const groupRoutes: FastifyPluginAsync = async (fastify) => {
           tx
         );
     const after = { ...before, member: add };
-    recordAdminChange(request, {
+    recordAdminChange(request, before.group.id, {
       change: { before: auditJson(before), after: auditJson(after) },
       annotations: {},
     } as AdminChange);

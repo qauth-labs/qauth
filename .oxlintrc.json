@@ -719,10 +719,8 @@
     // global `fetch`, the connecting exports of `node:http`, `node:https`,
     // `node:http2`, `node:net` and `node:tls`, and `undici`.
     //
-    // `excludeFiles`: the egress library itself; tests and their fixtures, which
-    // stand up and call local servers; and the wallet status-list fetcher,
-    // whose operator URI-prefix allowlist predates the egress client and which
-    // moves onto it separately. The typed Interaction API client
+    // `excludeFiles`: the egress library itself, and tests and their fixtures,
+    // which stand up and call local servers. The typed Interaction API client
     // (`libs/shared/interaction-client`) runs in the browser and calls the auth
     // server's own origin, so it is not server code. The plugin SDK
     // (`libs/sdk/plugin-sdk`, #1009) is in: the server runs its engine checks
@@ -759,7 +757,6 @@
         "**/src/testing/**",
         "**/test/**",
         "libs/shared/testing/**",
-        "libs/server/federation/src/status/status-list-fetch.ts",
         "libs/shared/interaction-client/**",
         "apps/auth-server/src/app/internal/client.ts"
       ],

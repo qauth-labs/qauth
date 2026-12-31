@@ -337,6 +337,7 @@ export const CREDENTIAL_OPERATION_DEFINITIONS: readonly AdminOperationDefinition
     {
       id: CREDENTIAL_OPERATION_IDS.sendLink,
       class: 'write',
+      changes: 'user',
       effects: [],
       permissions: ['users.write'],
       description:
@@ -345,6 +346,7 @@ export const CREDENTIAL_OPERATION_DEFINITIONS: readonly AdminOperationDefinition
     {
       id: CREDENTIAL_OPERATION_IDS.copyLink,
       class: 'security',
+      changes: 'user',
       effects: ['credential-path'],
       permissions: ['users.security'],
       description:
@@ -357,6 +359,7 @@ export const CREDENTIAL_OPERATION_DEFINITIONS: readonly AdminOperationDefinition
     {
       id: CREDENTIAL_OPERATION_IDS.updateIdentifier,
       class: 'security',
+      changes: 'user',
       effects: ['credential-path'],
       permissions: ['users.security'],
       description:
@@ -369,6 +372,7 @@ export const CREDENTIAL_OPERATION_DEFINITIONS: readonly AdminOperationDefinition
     {
       id: CREDENTIAL_OPERATION_IDS.deletePasskey,
       class: 'security',
+      changes: 'user',
       effects: ['credential-path'],
       permissions: ['users.security'],
       description:
@@ -385,6 +389,7 @@ export const CREDENTIAL_OPERATION_DEFINITIONS: readonly AdminOperationDefinition
     {
       id: CREDENTIAL_OPERATION_IDS.deleteTotp,
       class: 'security',
+      changes: 'user',
       effects: ['credential-path'],
       permissions: ['users.security'],
       description:
@@ -401,6 +406,7 @@ export const CREDENTIAL_OPERATION_DEFINITIONS: readonly AdminOperationDefinition
     {
       id: CREDENTIAL_OPERATION_IDS.deleteRecoveryCodes,
       class: 'security',
+      changes: 'user',
       effects: ['credential-path'],
       permissions: ['users.security'],
       description:
@@ -413,6 +419,7 @@ export const CREDENTIAL_OPERATION_DEFINITIONS: readonly AdminOperationDefinition
     {
       id: CREDENTIAL_OPERATION_IDS.deleteLinkedAccount,
       class: 'security',
+      changes: 'user',
       effects: ['credential-path'],
       permissions: ['users.security'],
       description:

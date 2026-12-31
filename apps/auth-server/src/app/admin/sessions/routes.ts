@@ -187,7 +187,7 @@ export async function realmSessionRoutes(
       );
       run(request, started);
       const answer = adminRealmSessionRevocationOf(started);
-      recordAdminChange(request, {
+      recordAdminChange(request, realmId, {
         change: {
           before: null,
           after: {

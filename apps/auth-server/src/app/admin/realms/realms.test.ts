@@ -4,6 +4,7 @@ import {
   toRealmPoliciesRepresentation,
 } from '@qauth-labs/fastify-plugin-realm-policy';
 import { MAX_FAILED_LOGIN_LOCKOUT_SECONDS } from '@qauth-labs/server-config';
+import { shortenedAdminDiff } from '@qauth-labs/shared-events';
 import type { FastifyRequest } from 'fastify';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -20,6 +21,7 @@ import {
 } from '../../helpers/admin-operations';
 import { ADMIN_SCOPES } from '../../helpers/admin-scopes';
 import { UnprocessableContentError } from '../../helpers/api-request-errors';
+import { changeEventSides } from '../applied-change';
 import { fitsLine } from '../clients/approval-lines';
 import type { AdminRateLimitCheck } from '../pipeline';
 import { policyChangeLines } from './approval-lines';
@@ -32,6 +34,7 @@ import {
 } from './operations';
 import {
   auditedChange,
+  changedPolicies,
   policyPatchBodySchema,
   realmResource,
   realmSchema,
@@ -885,6 +888,55 @@ describe('the audit record of a policy change (#517)', () => {
         },
       },
       annotations: { 'policies.mail.smtp.password': 'secret' },
+    });
+  });
+});
+
+describe('the event of a policy change (#1841)', () => {
+  const change = {
+    realmId: REALM,
+    version: 4,
+    before: {} as never,
+    after: {} as never,
+    diff: {
+      changes: [
+        {
+          path: 'password.minScore',
+          before: 2,
+          after: 1,
+          class: 'security',
+          effects: ['credential-path'],
+          secret: false,
+        },
+        {
+          // Set before and set again: only that it moved can be told.
+          path: 'mail.smtp.password',
+          before: true,
+          after: true,
+          class: 'security',
+          effects: ['credential-path'],
+          secret: true,
+        },
+      ],
+    } as never,
+  };
+
+  it('lists each changed policy at its own path, a secret that was set again included, and shows no secret', () => {
+    const sides = changeEventSides({
+      change: auditedChange(change),
+      fields: changedPolicies(change),
+    });
+    expect(
+      shortenedAdminDiff(sides.before, sides.after, {
+        secretFields: sides.secretFields,
+      })
+    ).toEqual({
+      changes: [
+        { path: '/policies/mail.smtp.password', before: '***', after: '***' },
+        { path: '/policies/password.minScore', before: 2, after: 1 },
+        { path: '/policiesVersion', before: 4, after: 5 },
+      ],
+      omitted: 0,
     });
   });
 });

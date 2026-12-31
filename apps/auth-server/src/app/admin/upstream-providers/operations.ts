@@ -438,6 +438,7 @@ export const UPSTREAM_MAPPER_OPERATION_DEFINITIONS: readonly AdminOperationDefin
     {
       id: UPSTREAM_MAPPER_OPERATION_IDS.create,
       class: 'security',
+      changes: 'upstream_provider_mapper',
       effects: ['credential-path'],
       permissions: ['upstreamProviders.mappers.security'],
       description:
@@ -447,6 +448,7 @@ export const UPSTREAM_MAPPER_OPERATION_DEFINITIONS: readonly AdminOperationDefin
     {
       id: UPSTREAM_MAPPER_OPERATION_IDS.update,
       class: 'security',
+      changes: 'upstream_provider_mapper',
       effects: ['credential-path'],
       permissions: ['upstreamProviders.mappers.security'],
       description:
@@ -458,6 +460,7 @@ export const UPSTREAM_MAPPER_OPERATION_DEFINITIONS: readonly AdminOperationDefin
     {
       id: UPSTREAM_MAPPER_OPERATION_IDS.delete,
       class: 'security',
+      changes: 'upstream_provider_mapper',
       effects: ['credential-path'],
       permissions: ['upstreamProviders.mappers.security'],
       description:

@@ -1703,6 +1703,112 @@ describe('error-handler plugin (#513)', { timeout: 30_000 }, () => {
       expect(logged).not.toContain('"/grant_types/20"');
       expect(logged.length).toBeLessThan(8192);
     });
+
+    describe('the length of each text (#1863)', () => {
+      /** Longer than any answer or log line may be. */
+      const LONG_NAME = 'n'.repeat(100_000);
+
+      /**
+       * Send `payload` to a route validated by the Zod compiler production
+       * uses, and return the answer with what the server logged of it.
+       */
+      async function refuse(
+        payload: Record<string, unknown>,
+        route: { config?: { errorFormat: 'oauth' } } = {}
+      ) {
+        const lines: string[] = [];
+        const stream = new Writable({
+          write(chunk, _enc, cb) {
+            lines.push(chunk.toString());
+            cb();
+          },
+        });
+        const app = Fastify({
+          logger: { level: 'warn', stream },
+          logController: new LogController({ disableRequestLogging: true }),
+        });
+        app.setValidatorCompiler(validatorCompiler);
+        app.setSerializerCompiler(serializerCompiler);
+        await app.register(errorHandler);
+        app.post(
+          '/strict',
+          {
+            ...route,
+            schema: {
+              body: z.strictObject({
+                method: z.enum(['none', 'client_secret_basic']).optional(),
+                labels: z.record(z.string(), z.number()).optional(),
+              }),
+            },
+          },
+          async () => ({ ok: true })
+        );
+        const response = await app.inject({
+          method: 'POST',
+          url: '/strict',
+          payload,
+        });
+        await app.close();
+        expect(response.statusCode).toBe(400);
+        return { response, logged: lines.join('') };
+      }
+
+      it('cuts a message that quotes an unknown member with a very long name, and still says what is wrong', async () => {
+        const { response, logged } = await refuse({ [LONG_NAME]: 1 });
+
+        const errors = bodyOf(response)['errors'] as {
+          pointer: string;
+          message: string;
+        }[];
+        expect(errors).toHaveLength(1);
+        expect(errors[0]?.message).toMatch(/^Unrecognized key: "n+$/);
+        expect(errors[0]?.message).toHaveLength(500);
+        expect(response.body.length).toBeLessThan(4096);
+        expect(logged).toContain('Unrecognized key');
+        expect(logged.length).toBeLessThan(4096);
+      });
+
+      it('cuts a pointer that names a member of a map with a very long name', async () => {
+        const { response, logged } = await refuse({
+          labels: { [LONG_NAME]: 'one' },
+        });
+
+        const errors = bodyOf(response)['errors'] as {
+          pointer: string;
+          message: string;
+        }[];
+        expect(errors).toHaveLength(1);
+        expect(errors[0]?.pointer).toMatch(/^\/labels\/n+$/);
+        expect(errors[0]?.pointer).toHaveLength(500);
+        expect(errors[0]?.message).toBe(
+          'Invalid input: expected number, received string'
+        );
+        expect(response.body.length).toBeLessThan(4096);
+        expect(logged.length).toBeLessThan(4096);
+      });
+
+      it('keeps an OAuth error_description and its log line short too', async () => {
+        const { response, logged } = await refuse({ [LONG_NAME]: 1 }, OAUTH);
+
+        const body = bodyOf(response);
+        expect(body['error']).toBe('invalid_request');
+        expect(body['error_description']).toMatch(/Unrecognized key/);
+        expect(response.body.length).toBeLessThan(1024);
+        expect(logged.length).toBeLessThan(4096);
+      });
+
+      it('still lists the allowed values of a wrong enum value', async () => {
+        const { response } = await refuse({ method: 'private_key_jwt' });
+
+        expect(bodyOf(response)['errors']).toEqual([
+          {
+            pointer: '/method',
+            message:
+              'Invalid option: expected one of "none"|"client_secret_basic"',
+          },
+        ]);
+      });
+    });
   });
 
   /**

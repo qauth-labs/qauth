@@ -81,8 +81,8 @@ const STORABLE_TRACE_ID = /^[\x21-\x7e]{1,128}$/;
 
 /**
  * The trace id of the call's audit row: the request's id, which on the public
- * listener is the caller's `X-Request-Id` when it sends one, or `null` when
- * the column could not hold it. Never a reason for the row to fail.
+ * listener is the caller's `X-Request-Id` when the server takes it, or `null`
+ * when the column could not hold it. Never a reason for the row to fail.
  */
 function traceIdOf(request: FastifyRequest): string | null {
   return STORABLE_TRACE_ID.test(request.id) ? request.id : null;

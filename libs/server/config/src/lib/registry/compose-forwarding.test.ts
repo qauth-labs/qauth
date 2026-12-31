@@ -228,4 +228,30 @@ describe('the check of the forwarded environment', () => {
       environmentOf('auth-server', `${compose}\n`.replace('BARE:', '- BARE'))
     ).toThrow('cannot read the variable');
   });
+
+  it('takes INTERNAL_TLS_DENIED_CERTIFICATES from .env in the distributed deployment, for every process (#1859)', () => {
+    const compose = readFileSync(
+      join(
+        resolve(__dirname, '../../../../../..'),
+        'deploy/reference/distributed/docker-compose.yml'
+      ),
+      'utf8'
+    );
+    // The map every QAuth process merges, which the signer, web and api start with.
+    const shared =
+      /^x-qauth-shared-environment: &qauth-shared-environment\n((?: {2}.*\n)+)/m.exec(
+        compose
+      )?.[1] ?? '';
+    expect(shared).toContain(
+      '  INTERNAL_TLS_DENIED_CERTIFICATES: ${INTERNAL_TLS_DENIED_CERTIFICATES:-}\n'
+    );
+    for (const service of ['signer', 'web-1', 'api-1']) {
+      expect(compose, service).toMatch(
+        new RegExp(
+          `^ {2}${service}:\\n(?: {4}.*\\n)*? {4}environment:.*\\n {6}<<: .*\\*qauth-shared-environment\\b`,
+          'm'
+        )
+      );
+    }
+  });
 });

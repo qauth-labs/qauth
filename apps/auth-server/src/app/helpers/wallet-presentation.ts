@@ -22,10 +22,10 @@ import {
   warnOnInexactNumericBindingClaims,
 } from './wallet-account';
 import { createWalletAccountLookup } from './wallet-account-lookup';
+import { resolveRealmTrustRegistry } from './wallet-issuer-trust';
 import { readWalletPresentationStash } from './wallet-login-flow';
 import {
   hasCredentialStatusAuditContext,
-  resolveRealmTrustRegistry,
   resolveWalletVerificationSetup,
   runWithCredentialStatusAuditContext,
 } from './wallet-verification';
@@ -262,7 +262,7 @@ async function verifyPresentedCredential(
 ): Promise<ValidatedCredential | null> {
   let setup;
   try {
-    setup = resolveWalletVerificationSetup(fastify);
+    setup = resolveWalletVerificationSetup(fastify, request.realmId);
   } catch (error) {
     // Half-configured (a strategy selected with no binding claims, say). An
     // OPERATOR error, logged loudly — but surfaced as a refusal rather than a
@@ -324,7 +324,7 @@ async function verifyPresentedCredential(
         dcqlQuery,
         resolveIssuerKey: setup.resolveIssuerKey,
         trustRegistry,
-        // Credential revocation (#297/#378). The per-deployment singleton, not a
+        // Credential revocation (#297/#378). The realm's one checker, not a
         // per-request object: it owns the verified-list cache, the in-flight
         // coalescing map and the endpoint breaker. Its refusals are reported
         // through its own `onAudit` sink rather than `onRefusal` below — see
@@ -469,7 +469,7 @@ export async function resolveWalletPresentation(
   const credential = await verifyPresentedCredential(fastify, input);
   if (credential === null) return { status: 'rejected' };
 
-  const setup = resolveWalletVerificationSetup(fastify);
+  const setup = resolveWalletVerificationSetup(fastify, input.realmId);
   if (setup === undefined) return { status: 'rejected' };
 
   try {
@@ -626,7 +626,7 @@ export async function linkWalletPresentation(
   const credential = await verifyPresentedCredential(fastify, input);
   if (credential === null) return { status: 'rejected' };
 
-  const setup = resolveWalletVerificationSetup(fastify);
+  const setup = resolveWalletVerificationSetup(fastify, input.realmId);
   if (setup === undefined) return { status: 'rejected' };
 
   // The identifier the account already owns, read from the account rather than

@@ -23,6 +23,7 @@ import {
   adminTransaction,
   afterAdminCommit,
   recordAdminChange,
+  recordUnchanged,
   requestAdminCaller,
 } from '../pipeline';
 import { GROUP_ENTITY } from '../roles-groups/operations';
@@ -260,7 +261,7 @@ export function requiredActionRoutes(fastify: FastifyInstance): void {
       if (row === undefined)
         throw new Error('The required action was not written');
       const entry = adminRequiredActionOf(row);
-      recordAdminChange(request, {
+      recordAdminChange(request, userId, {
         change: {
           before: changed ? null : { userId, ...entry },
           after: { userId, ...entry },
@@ -331,7 +332,7 @@ export function requiredActionRoutes(fastify: FastifyInstance): void {
         }
         throw new NotFoundError('RequiredAction', action);
       }
-      recordAdminChange(request, {
+      recordAdminChange(request, userId, {
         change: {
           before: { userId, ...adminRequiredActionOf(row) },
           after: null,
@@ -425,7 +426,7 @@ export function requiredActionRoutes(fastify: FastifyInstance): void {
         action,
         members: answer.total,
       };
-      recordAdminChange(request, {
+      recordAdminChange(request, group.id, {
         change: {
           before:
             running === undefined ? null : { ...summary, state: running.state },
@@ -437,6 +438,8 @@ export function requiredActionRoutes(fastify: FastifyInstance): void {
         },
         annotations: {},
       } as AdminChange);
+      // The job already runs, and the call only answers it.
+      if (!run) recordUnchanged(request);
       reply.code(202);
       reply.header('location', jobLocation(realmId, group.id, answer.id));
       reply.header('cache-control', 'no-store');

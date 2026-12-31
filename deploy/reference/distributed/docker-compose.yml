@@ -44,6 +44,9 @@ x-qauth-shared-environment: &qauth-shared-environment
   DEFAULT_REALM_NAME: master
   # Only the proxy's forwarded headers are believed.
   TRUST_PROXY: ${QAUTH_NETWORK_PREFIX:-10.231.90}.20
+  # Internal certificates to refuse before they expire, by SHA-256 fingerprint
+  # (Decision 8, #1859): set it in .env when a role's key may have leaked.
+  INTERNAL_TLS_DENIED_CERTIFICATES: ${INTERNAL_TLS_DENIED_CERTIFICATES:-}
   # The ceremony app reads each step for every browser: its reads count per
   # interaction, not against the one address they come from.
   CEREMONY_APP_PEERS: ${QAUTH_NETWORK_PREFIX:-10.231.90}.21
