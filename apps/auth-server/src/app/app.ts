@@ -1613,8 +1613,9 @@ export async function app(fastify: FastifyInstance, opts: AppOptions) {
     });
   }
 
-  // Background jobs (ADR-019 Decision 8): purge-expired and the SSF subject
-  // sweep (#540) on `api`, the session expiry and purge (#550) on `web`,
+  // Background jobs (ADR-019 Decision 8): purge-expired, the SSF subject
+  // sweep (#540) and the purge of the agent token ledger (#1672) on `api`, the
+  // session expiry and purge (#550) on `web`,
   // which mark lapsed sessions and keep ended ones for
   // SESSION_RETENTION_DAYS, the approval expiry (#901) and purge (#903) on
   // `admin`, and event retention (#536) on `delivery`, which reads the
@@ -1636,6 +1637,7 @@ export async function app(fastify: FastifyInstance, opts: AppOptions) {
       adminEventRetentionDays: env.EVENT_RETENTION_ADMIN_DAYS,
     },
     sessionRetentionDays: env.SESSION_RETENTION_DAYS,
+    agentLedgerRetentionDays: env.AGENT_LEDGER_RETENTION_DAYS,
     sessionCookieTtlSeconds: env.SESSION_COOKIE_TTL,
     sessionLastSeenIntervalSeconds: env.SESSION_LAST_SEEN_INTERVAL,
     ...(rotationTestDayMs === undefined

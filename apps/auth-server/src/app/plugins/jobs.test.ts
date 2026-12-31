@@ -128,6 +128,7 @@ describe('jobs plugin', () => {
   it('hands every setting of its own to the server’s jobs', async () => {
     const settings = {
       sessionRetentionDays: 30,
+      agentLedgerRetentionDays: 90,
       sessionCookieTtlSeconds: 86_400,
       sessionLastSeenIntervalSeconds: 3_600,
       keyRotationIntervalMs: 1_000,

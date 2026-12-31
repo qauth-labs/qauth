@@ -71,6 +71,9 @@ export const jobsPlugin = fp<JobsPluginOptions>(
             ...(options.sessionRetentionDays === undefined
               ? {}
               : { sessionRetentionDays: options.sessionRetentionDays }),
+            ...(options.agentLedgerRetentionDays === undefined
+              ? {}
+              : { agentLedgerRetentionDays: options.agentLedgerRetentionDays }),
             ...(options.sessionCookieTtlSeconds === undefined
               ? {}
               : { sessionCookieTtlSeconds: options.sessionCookieTtlSeconds }),

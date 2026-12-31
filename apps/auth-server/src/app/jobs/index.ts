@@ -6,6 +6,12 @@ import {
 import type { FastifyInstance } from 'fastify';
 
 import {
+  AGENT_LEDGER_PURGE_JOB_NAME,
+  AGENT_LEDGER_PURGE_ROLE,
+  createAgentLedgerPurgeJob,
+  DEFAULT_AGENT_LEDGER_RETENTION_DAYS,
+} from './agent-ledger-purge';
+import {
   APPROVAL_EXPIRY_JOB_NAME,
   APPROVAL_EXPIRY_ROLE,
   createApprovalExpiryJob,
@@ -78,6 +84,7 @@ import {
 } from './webhook-secret-overlap';
 
 export * from './advisory-lock';
+export * from './agent-ledger-purge';
 export * from './approval-expiry';
 export * from './approval-purge';
 export * from './event-retention';
@@ -111,6 +118,11 @@ export interface ServerJobSettings {
    * ended session's row. Defaults to 30.
    */
   readonly sessionRetentionDays?: number;
+  /**
+   * `AGENT_LEDGER_RETENTION_DAYS` (#1672): how long the agent ledger purge
+   * keeps the row of an expired token. Defaults to 90.
+   */
+  readonly agentLedgerRetentionDays?: number;
   /**
    * `SESSION_COOKIE_TTL` (#542): the key rotation keeps a retired cookie key
    * at least as long as a browser session of a realm without its own
@@ -178,6 +190,17 @@ export const SERVER_JOBS: readonly ServerJobPlacement[] = [
     role: SSF_POLL_SET_EXPIRY_ROLE,
     repositories: ['ssfPollSets'],
     create: (fastify) => createSsfPollSetExpiryJob(fastify.repositories),
+  },
+  {
+    // The agent token ledger past its retention (#1672).
+    name: AGENT_LEDGER_PURGE_JOB_NAME,
+    role: AGENT_LEDGER_PURGE_ROLE,
+    repositories: ['agentTokenLedger'],
+    create: (fastify, settings) =>
+      createAgentLedgerPurgeJob(
+        fastify.repositories,
+        settings.agentLedgerRetentionDays ?? DEFAULT_AGENT_LEDGER_RETENTION_DAYS
+      ),
   },
   {
     // The approvals for security operations that expired unused (#901):
