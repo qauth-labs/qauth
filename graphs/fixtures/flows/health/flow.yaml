@@ -33,12 +33,12 @@ initial: idle
 states:
   idle:
     title: Wait for a request
-    source: apps/auth-server/src/main.ts:110
+    source: apps/auth-server/src/main.ts:115
     on:
       ASK: { target: routing, say: 'a caller sends a GET' }
   routing:
     title: Find the route of the path
-    source: apps/auth-server/src/main.ts:110
+    source: apps/auth-server/src/main.ts:115
     always:
       - guard: path == 'health'
         target: alive
@@ -59,7 +59,7 @@ states:
   not_found.route:
     type: final
     title: Refuse a path no route serves
-    source: apps/auth-server/src/main.ts:110
+    source: apps/auth-server/src/main.ts:115
     response:
       status: 404
       headers:
