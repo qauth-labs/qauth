@@ -24,7 +24,7 @@ import {
   type KekRotationRecord,
   type WrappedDekChange,
 } from './kek-rewrap';
-import { computeKekRef } from './kek-sources';
+import { computeKekRef, DEV_KEK_DEFAULT } from './kek-sources';
 import type { WrappedSignerKey } from './signer-key-store';
 
 const REALM = '0190d7a2-6f4e-7c1a-9b3e-5a8d2c4f6e01';
@@ -36,6 +36,7 @@ const REF_A = computeKekRef(Buffer.from(KEK_A, 'base64'));
 const REF_B = computeKekRef(Buffer.from(KEK_B, 'base64'));
 const KEK_C = testKek(0xc3);
 const REF_C = computeKekRef(Buffer.from(KEK_C, 'base64'));
+const REF_DEVELOPMENT = computeKekRef(Buffer.from(DEV_KEK_DEFAULT, 'base64'));
 
 /** The transaction handle of the memory store. */
 interface Tx {
@@ -364,6 +365,92 @@ describe('KEK rotation: re-wrapping every stored key', () => {
     expect(error).toMatchObject({ reason, code: 'KEK_REWRAP_REFUSED' });
     expect(given.consume).not.toHaveBeenCalled();
     expect(w.writes).toEqual([]);
+  });
+
+  it.each([
+    ['no KEK set', { KEK_PREVIOUS: KEK_A }],
+    [
+      'the development KEK set as KEK',
+      { KEK: DEV_KEK_DEFAULT, KEK_PREVIOUS: KEK_A },
+    ],
+    [
+      'another KEK, asked to move to the development KEK',
+      { KEK: KEK_B, KEK_PREVIOUS: KEK_A },
+    ],
+  ])(
+    'never moves a key to the published development KEK, on a node with %s (#1852)',
+    async (_name, env) => {
+      const w = await world(2);
+      const given = approval();
+      const rewrap = createKekRewrap({
+        store: w.store,
+        kekProvider: localProvider(env),
+      });
+
+      const error = await rewrap
+        .rewrapAll({
+          from: REF_A,
+          to: REF_DEVELOPMENT,
+          approval: given,
+          onAudit: w.onAudit,
+        })
+        .catch((caught: unknown) => caught);
+
+      expect(error).toBeInstanceOf(KekRewrapRefusedError);
+      expect(error).toMatchObject({
+        reason: 'DEVELOPMENT_KEK',
+        statusCode: 409,
+        message: expect.stringContaining('Set the new KEK as KEK'),
+      });
+      expect(given.consume).not.toHaveBeenCalled();
+      expect(w.onAudit).not.toHaveBeenCalled();
+      expect(w.transactions).toEqual([]);
+      expect(w.writes).toEqual([]);
+      // Counting changes nothing, so it still works there.
+      await expect(rewrap.census()).resolves.toMatchObject([
+        { kekRef: REF_A, rows: 2, opens: true },
+      ]);
+    }
+  );
+
+  it('never takes a reference of a key service for the development KEK', async () => {
+    const w = await world(1);
+    const service: KekProvider = {
+      ...localProvider({ KEK: DEV_KEK_DEFAULT, KEK_PREVIOUS: KEK_A }),
+      name: 'cloud-kms',
+    };
+
+    const report = await createKekRewrap({
+      store: w.store,
+      kekProvider: service,
+    }).rewrapAll({
+      from: REF_A,
+      to: REF_DEVELOPMENT,
+      approval: approval(),
+      onAudit: w.onAudit,
+    });
+
+    expect(report.complete).toBe(true);
+  });
+
+  it('moves the keys away from the development KEK', async () => {
+    const memory = memoryStore();
+    await memory.add(localProvider({}));
+
+    const report = await createKekRewrap({
+      store: memory.store,
+      kekProvider: localProvider({
+        KEK: KEK_B,
+        KEK_PREVIOUS: DEV_KEK_DEFAULT,
+      }),
+    }).rewrapAll({
+      from: REF_DEVELOPMENT,
+      to: REF_B,
+      approval: approval(),
+      onAudit: async () => undefined,
+    });
+
+    expect(report).toMatchObject({ rewrapped: 1, complete: true });
   });
 
   it('refuses a source KEK the node does not hold, with the approval unused', async () => {
