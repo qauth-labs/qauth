@@ -46,8 +46,8 @@ function realToday(): string {
 
 function table(rows: string): string {
   return [
-    '| Spec | Pinned revision | Pin basis | Last verified | Re-check by | Verdict | Consumers |',
-    '| --- | --- | --- | --- | --- | --- | --- |',
+    '| Spec | Pinned revision | Expires | Pin basis | Last verified | Re-check by | Verdict | Consumers |',
+    '| --- | --- | --- | --- | --- | --- | --- | --- |',
     rows,
   ].join('\n');
 }
@@ -73,13 +73,24 @@ describe('parseSpecPinTable', () => {
     // bill — see the real-tree non-vacuity assertion below.
     expect(parseSpecPinTable('# Just prose\n\nNo table here.')).toEqual([]);
   });
+
+  it('returns nothing when the pin table has no Expires column (#1661)', () => {
+    // Without the column the expiry comparison would check nothing, silently.
+    expect(
+      parseSpecPinTable(
+        table(
+          '| ID-JAG | `-04` | — | `latest` | `2026-08-06` | `2026-11-22` | Current | `package.json` |'
+        ).replace('Expires', 'Until')
+      )
+    ).toEqual([]);
+  });
 });
 
 describe('findStaleSpecPins — the gate', () => {
   it('FAILS on a past Re-check by date', () => {
     const rows = parseSpecPinTable(
       table(
-        '| ID-JAG | `-04` | `latest` | `2026-08-06` | `2026-08-30` | Current | `package.json` |'
+        '| ID-JAG | `-04` | — | `latest` | `2026-08-06` | `2026-08-30` | Current | `package.json` |'
       )
     );
     const violations = findStaleSpecPins(rows, REPO_ROOT, TODAY);
@@ -91,7 +102,7 @@ describe('findStaleSpecPins — the gate', () => {
   it('PASSES on a future Re-check by date — the mutation pair', () => {
     const rows = parseSpecPinTable(
       table(
-        '| ID-JAG | `-04` | `latest` | `2026-08-06` | `2026-11-22` | Current | `package.json` |'
+        '| ID-JAG | `-04` | — | `latest` | `2026-08-06` | `2026-11-22` | Current | `package.json` |'
       )
     );
     expect(findStaleSpecPins(rows, REPO_ROOT, TODAY)).toEqual([]);
@@ -100,7 +111,7 @@ describe('findStaleSpecPins — the gate', () => {
   it('treats the due date itself as still in date, not overdue', () => {
     const rows = parseSpecPinTable(
       table(
-        `| ID-JAG | \`-04\` | \`latest\` | \`2026-08-06\` | \`${TODAY}\` | Current | \`package.json\` |`
+        `| ID-JAG | \`-04\` | — | \`latest\` | \`2026-08-06\` | \`${TODAY}\` | Current | \`package.json\` |`
       )
     );
     expect(findStaleSpecPins(rows, REPO_ROOT, TODAY)).toEqual([]);
@@ -109,7 +120,7 @@ describe('findStaleSpecPins — the gate', () => {
   it('FAILS on a consumer path that no longer exists', () => {
     const rows = parseSpecPinTable(
       table(
-        '| ID-JAG | `-04` | `latest` | `2026-08-06` | `2026-11-22` | Current | `libs/gone/away.ts` |'
+        '| ID-JAG | `-04` | — | `latest` | `2026-08-06` | `2026-11-22` | Current | `libs/gone/away.ts` |'
       )
     );
     const violations = findStaleSpecPins(rows, REPO_ROOT, TODAY);
@@ -122,7 +133,7 @@ describe('findStaleSpecPins — the gate', () => {
   it('FAILS on a row with no consumers at all', () => {
     const rows = parseSpecPinTable(
       table(
-        '| Orphan | `-01` | `latest` | `2026-08-06` | `2026-11-22` | Current |  |'
+        '| Orphan | `-01` | — | `latest` | `2026-08-06` | `2026-11-22` | Current |  |'
       )
     );
     expect(findStaleSpecPins(rows, REPO_ROOT, TODAY)[0]?.reason).toContain(
@@ -136,7 +147,7 @@ describe('findStaleSpecPins — the gate', () => {
     // one. A row that opts out of the vocabulary opts out of that protection.
     const rows = parseSpecPinTable(
       table(
-        '| ID-JAG | `-04` | `current-ish` | `2026-08-06` | `2026-11-22` | Current | `package.json` |'
+        '| ID-JAG | `-04` | — | `current-ish` | `2026-08-06` | `2026-11-22` | Current | `package.json` |'
       )
     );
     expect(findStaleSpecPins(rows, REPO_ROOT, TODAY)[0]?.reason).toContain(
@@ -147,7 +158,7 @@ describe('findStaleSpecPins — the gate', () => {
   it('FAILS on a malformed date rather than reading it as "not yet due"', () => {
     const rows = parseSpecPinTable(
       table(
-        '| ID-JAG | `-04` | `latest` | `soon` | `whenever` | Current | `package.json` |'
+        '| ID-JAG | `-04` | — | `latest` | `soon` | `whenever` | Current | `package.json` |'
       )
     );
     const reasons = findStaleSpecPins(rows, REPO_ROOT, TODAY).map(
@@ -162,10 +173,63 @@ describe('findStaleSpecPins — the gate', () => {
     ).toBe(true);
   });
 
+  it('FAILS on a `latest` row re-checked after its revision expires (#1661)', () => {
+    const rows = parseSpecPinTable(
+      table(
+        '| Txn | `-11` | 2027-01-31 | `latest` | `2026-08-31` | `2027-02-28` | Current | `package.json` |'
+      )
+    );
+    const violations = findStaleSpecPins(rows, REPO_ROOT, TODAY);
+
+    expect(violations).toHaveLength(1);
+    expect(violations[0]?.spec).toBe('Txn');
+    expect(violations[0]?.reason).toContain(
+      '"Re-check by" 2027-02-28 is later than "Expires" 2027-01-31'
+    );
+  });
+
+  it('PASSES on a `latest` row re-checked on the day its revision expires — the mutation pair', () => {
+    const rows = parseSpecPinTable(
+      table(
+        '| Txn | `-11` | 2027-01-31 | `latest` | `2026-08-31` | `2027-01-31` | Current | `package.json` |'
+      )
+    );
+    expect(findStaleSpecPins(rows, REPO_ROOT, TODAY)).toEqual([]);
+  });
+
+  it.each(['derived', 'deliberate'])(
+    'PASSES on a `%s` row re-checked after its revision expires',
+    (basis) => {
+      // The document that names the revision keeps it alive (ID-JAG `-04`).
+      const rows = parseSpecPinTable(
+        table(
+          `| ID-JAG | \`-04\` | 2026-11-22 | \`${basis}\` | \`2026-08-06\` | \`2027-02-28\` | Current | \`package.json\` |`
+        )
+      );
+      expect(findStaleSpecPins(rows, REPO_ROOT, TODAY)).toEqual([]);
+    }
+  );
+
+  it.each([
+    '—',
+    'expired 2026-05-10',
+    'not yet posted',
+    'none: RFC Ed Queue',
+    '2026-11-22, no successor',
+  ])('compares `Expires` only when it is a bare date, not "%s"', (expires) => {
+    const rows = parseSpecPinTable(
+      table(
+        `| ID-JAG | \`-04\` | ${expires} | \`latest\` | \`2026-08-06\` | \`2027-02-28\` | Current | \`package.json\` |`
+      )
+    );
+    expect(rows[0]?.expires).toBe(expires);
+    expect(findStaleSpecPins(rows, REPO_ROOT, TODAY)).toEqual([]);
+  });
+
   it('names the line, so a failure points at the row to edit', () => {
     const rows = parseSpecPinTable(
       table(
-        '| ID-JAG | `-04` | `latest` | `2026-08-06` | `2026-08-01` | Current | `package.json` |'
+        '| ID-JAG | `-04` | — | `latest` | `2026-08-06` | `2026-08-01` | Current | `package.json` |'
       )
     );
     expect(findStaleSpecPins(rows, REPO_ROOT, TODAY)[0]?.line).toBe(3);
@@ -188,7 +252,7 @@ describe('docs/spec-pin-log.md — real tree', () => {
     expect(findStaleSpecPins(rows, REPO_ROOT, realToday())).toEqual([]);
   });
 
-  it('stays in date through 2027-01-28, the day before the next fuse (#465, #466, #666)', () => {
+  it('stays in date through 2027-01-28, the day before the next fuse (#465, #466, #666, #1661)', () => {
     // The rfc7523bis row used to fall due on 2026-10-30, the date Datatracker
     // computes for `-11`; it left the RFC Editor queue as RFC 10070, and the
     // 2026-12-03 pass took the row out. The ID-JAG row is `derived` (#466), so
@@ -196,6 +260,8 @@ describe('docs/spec-pin-log.md — real tree', () => {
     // is 2027-01-29, the monthly re-check of four rows: security-topics-update
     // `-03` and the FiPA draft `-04` (#666), which expire on 2027-01-07 and
     // 2027-01-02 with no successor, and the two watched lattice rows (#1190).
+    // Of ADR-014's watch list (#1661) only transaction tokens `-11` falls due
+    // before the quarterly pass, on its expiry of 2027-01-31, two days later.
     // The quarterly pass follows on 2027-02-28. A row added later that falls
     // due sooner fails here first; then move this date to the day before that
     // row's `Re-check by`.
@@ -203,6 +269,20 @@ describe('docs/spec-pin-log.md — real tree', () => {
 
     expect(rows.length).toBeGreaterThanOrEqual(8);
     expect(findStaleSpecPins(rows, REPO_ROOT, '2027-01-28')).toEqual([]);
+  });
+
+  it('reads the real Expires column: a `latest` row moved past its expiry is refused (#1661)', () => {
+    // Non-vacuity for the comparison: the log passes above because its dates
+    // are right, not because the column stopped parsing.
+    const expiring = parseSpecPinTable(readFileSync(LOG_PATH, 'utf8')).filter(
+      (row) => row.basis === 'latest' && /^\d{4}-\d{2}-\d{2}$/.test(row.expires)
+    );
+    expect(expiring.length).toBeGreaterThanOrEqual(1);
+
+    const moved = expiring.map((row) => ({ ...row, recheckBy: '9999-12-31' }));
+    expect(
+      findStaleSpecPins(moved, REPO_ROOT, TODAY).map((v) => v.spec)
+    ).toEqual(expiring.map((row) => row.spec));
   });
 
   it('pins ID-JAG on a DERIVED basis and re-checks it at the quarterly pass (#466)', () => {

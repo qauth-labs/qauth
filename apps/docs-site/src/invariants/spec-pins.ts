@@ -10,10 +10,12 @@ import { join } from 'node:path';
  * trusts it. So this is a hard failure, never a warning, and the log says so in
  * its own header.
  *
- * Two things are checkable without a network:
+ * Three things are checkable without a network:
  *
  *   1. A `Re-check by` date that has passed. The whole point of the column.
- *   2. A `Consumers` path that no longer exists. A pin nothing consumes is a
+ *   2. A `latest` row whose `Re-check by` is later than its `Expires` (#1661):
+ *      the pinned revision would lapse with nothing flagged.
+ *   3. A `Consumers` path that no longer exists. A pin nothing consumes is a
  *      pin nobody will notice going stale — and a moved file is the ordinary
  *      way that happens.
  *
@@ -28,6 +30,8 @@ export type PinBasis = 'derived' | 'latest' | 'deliberate';
 export interface SpecPinRow {
   spec: string;
   revision: string;
+  /** An ISO date, or a note such as `—` or `expired 2026-05-10`. */
+  expires: string;
   basis: string;
   lastVerified: string;
   recheckBy: string;
@@ -49,6 +53,15 @@ const VALID_BASES: readonly string[] = ['derived', 'latest', 'deliberate'];
 function parseDate(cell: string): string | null {
   const match = cell.match(/(\d{4})-(\d{2})-(\d{2})/);
   return match ? match[0] : null;
+}
+
+/**
+ * A cell that is an ISO date and nothing else. `Expires` also holds notes, some
+ * with a date in them (`expired 2026-05-10`, `2027-01-02, no successor`); those
+ * are not dates to compare with.
+ */
+function parseBareDate(cell: string): string | null {
+  return /^\d{4}-\d{2}-\d{2}$/.test(cell) ? cell : null;
 }
 
 function stripCode(cell: string): string {
@@ -85,6 +98,7 @@ export function parseSpecPinTable(markdown: string): SpecPinRow[] {
   const at = {
     spec: indexOf('spec'),
     revision: indexOf('pinned revision'),
+    expires: indexOf('expires'),
     basis: indexOf('pin basis'),
     lastVerified: indexOf('last verified'),
     recheckBy: indexOf('re-check by'),
@@ -104,6 +118,7 @@ export function parseSpecPinTable(markdown: string): SpecPinRow[] {
     rows.push({
       spec: stripCode(cell(at.spec)),
       revision: stripCode(cell(at.revision)),
+      expires: stripCode(cell(at.expires)),
       basis: stripCode(cell(at.basis)),
       lastVerified: stripCode(cell(at.lastVerified)),
       recheckBy: stripCode(cell(at.recheckBy)),
@@ -157,6 +172,17 @@ export function findStaleSpecPins(
         spec: row.spec,
         line: row.line,
         reason: `re-check was due ${recheck} — run the pass and update this row (see the Method section)`,
+      });
+    }
+
+    // Only `latest`: the document that names a `derived` or `deliberate`
+    // revision keeps it alive past its expiry.
+    const expires = parseBareDate(row.expires);
+    if (row.basis === 'latest' && recheck && expires && recheck > expires) {
+      violations.push({
+        spec: row.spec,
+        line: row.line,
+        reason: `"Re-check by" ${recheck} is later than "Expires" ${expires} — re-check a \`latest\` row by the day its revision expires (see "How \`Re-check by\` is set")`,
       });
     }
 
