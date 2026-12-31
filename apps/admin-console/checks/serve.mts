@@ -532,6 +532,12 @@ const front = createServer((request, response) => {
   request.pipe(upstream);
 });
 
+// A replay's engine may be far away and keeps its connections between walks. Node
+// closes an idle one after some seconds, and a request sent before the engine
+// hears of it is lost, so these stay open for longer than a walk takes.
+const IDLE_LIMIT = 10 * 60_000;
+for (const server of [realmServer, front]) server.keepAliveTimeout = IDLE_LIMIT;
+
 realmServer.listen(REALM_PORT, HOST);
 front.listen(FRONT_PORT, HOST);
 
