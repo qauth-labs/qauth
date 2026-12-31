@@ -32,6 +32,7 @@ import {
   askSsf,
   newPollReceiver,
   newPollStream,
+  placesAsked,
   type PollReceiver,
   runTransmitter,
   SSF_ISSUER,
@@ -216,9 +217,10 @@ describe('SSF poll delivery (real containers)', () => {
 
   it('answers a poll that waits within two seconds after an event', async () => {
     const stream = await receiver();
+    const place = placesAsked(app, 1);
     const waiting = stream.poll();
     // It waits before the event is asked for.
-    await new Promise((resolve) => setTimeout(resolve, 1500));
+    expect(await place).toEqual(['wait']);
     await stream.event();
     const asked = Date.now();
 
@@ -494,8 +496,9 @@ describe('SSF poll delivery (real containers)', () => {
     const other = await receiver();
     await other.event();
     const [jti = ''] = await waitForSets(app, other.streamId, 1);
+    const places = placesAsked(app, 2);
     const waiting = [holder.poll(), holder.poll()];
-    await new Promise((resolve) => setTimeout(resolve, 1000));
+    expect(await places).toEqual(['wait', 'wait']);
 
     const asked = Date.now();
     expect(Object.keys(answerOf(await other.poll()).sets)).toEqual([jti]);

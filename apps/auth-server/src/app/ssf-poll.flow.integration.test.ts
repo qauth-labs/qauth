@@ -29,6 +29,7 @@ import {
   askSsf,
   newPollReceiver,
   newPollStream,
+  placesAsked,
   runTransmitter,
   SSF_ISSUER,
   waitForSets,
@@ -98,17 +99,6 @@ describe(`${id}, a receiver polls its stream`, () => {
     return { ...stream, jti };
   }
 
-  /** Resolves once `count` more polls have read the stream's SETs: they wait. */
-  function readings(count: number): Promise<void> {
-    const read = vi.spyOn(app.repositories.ssfPollSets, 'read');
-    return vi
-      .waitFor(() => expect(read).toHaveBeenCalledTimes(count), {
-        timeout: 10_000,
-        interval: 20,
-      })
-      .finally(() => read.mockRestore());
-  }
-
   it('hands out what waits', () =>
     walk({ events: ['POLL'], ends: 'answered.sets' }, async () => {
       const stream = await receiverWithSet();
@@ -161,9 +151,9 @@ describe(`${id}, a receiver polls its stream`, () => {
       },
       async () => {
         const stream = await receiver();
-        const first = readings(1);
+        const place = placesAsked(app, 1);
         const waiting = stream.poll();
-        await first;
+        expect(await place).toEqual(['wait']);
         // The SET that wakes it is gone when it reads again.
         const read = vi
           .spyOn(app.repositories.ssfPollSets, 'read')
@@ -204,7 +194,7 @@ describe(`${id}, a receiver polls its stream`, () => {
         const stream = await receiver();
         await app.listen({ port: 0, host: '127.0.0.1' });
         const { port } = app.server.address() as AddressInfo;
-        const reading = readings(2);
+        const places = placesAsked(app, 2);
         // Both places of the stream, one of them a real connection's.
         const connection = httpRequest({
           port,
@@ -220,7 +210,7 @@ describe(`${id}, a receiver polls its stream`, () => {
         connection.on('error', () => undefined);
         connection.end('{}');
         const other = stream.poll();
-        await reading;
+        expect(await places).toEqual(['wait', 'wait']);
         expect((await stream.poll()).statusCode).toBe(429);
 
         connection.destroy();
@@ -229,16 +219,9 @@ describe(`${id}, a receiver polls its stream`, () => {
         let third: ReturnType<typeof stream.poll> | undefined;
         await vi.waitFor(
           async () => {
-            const next = readings(1);
+            const place = placesAsked(app, 1);
             third = stream.poll();
-            await next;
-            const outcome = await Promise.race([
-              third.then((answer) => answer.statusCode),
-              new Promise((resolve) =>
-                setTimeout(() => resolve('waits'), 1000)
-              ),
-            ]);
-            expect(outcome).toBe('waits');
+            expect(await place).toEqual(['wait']);
           },
           { timeout: 10_000, interval: 100 }
         );
@@ -257,9 +240,9 @@ describe(`${id}, a receiver polls its stream`, () => {
       },
       async () => {
         const stream = await receiver();
-        const reading = readings(2);
+        const places = placesAsked(app, 2);
         const two = [stream.poll(), stream.poll()];
-        await reading;
+        expect(await places).toEqual(['wait', 'wait']);
         const third = await stream.poll();
         await stream.event();
         for (const answer of await Promise.all(two))
@@ -417,9 +400,9 @@ describe(`${id}, a receiver polls its stream`, () => {
       },
       async () => {
         const stream = await receiver();
-        const reading = readings(1);
+        const place = placesAsked(app, 1);
         const waiting = stream.poll();
-        await reading;
+        expect(await place).toEqual(['wait']);
         await server?.close();
         server = undefined;
         return httpAnswer(await waiting);

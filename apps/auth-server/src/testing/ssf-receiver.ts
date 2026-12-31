@@ -120,6 +120,29 @@ export async function askForEvent(
   expect(response.statusCode, response.body).toBe(204);
 }
 
+/**
+ * Resolves once `count` more polls have asked for a place to wait, with what
+ * each was told. Call it before the polls: a `wait` holds its place from then
+ * on. That a poll has read the stream's SETs is not enough, since it asks for
+ * its place only once the read returns.
+ */
+export async function placesAsked(
+  app: Pick<FastifyInstance, 'ssf'>,
+  count: number
+): Promise<string[]> {
+  if (app.ssf === null) throw new Error('the transmitter is off');
+  const take = vi.spyOn(app.ssf.polls, 'take');
+  try {
+    await vi.waitFor(() => expect(take).toHaveBeenCalledTimes(count), {
+      timeout: 10_000,
+      interval: 20,
+    });
+    return take.mock.results.map(({ value }) => value.kind);
+  } finally {
+    take.mockRestore();
+  }
+}
+
 /** The `jti` of each SET that waits on the stream, oldest event first. */
 export async function waitingSets(
   app: Pick<FastifyInstance, 'dbPool'>,
