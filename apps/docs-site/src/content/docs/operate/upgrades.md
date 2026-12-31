@@ -4743,6 +4743,29 @@ a process with more hashing capacity (`UV_THREADPOOL_SIZE`).
   recovery codes. If you converted an export before and have not imported it,
   convert it again.
 
+### Another issuer's unknown post-quantum algorithms count
+
+An issuer can name, in `pqc_algs` on its classical key, the post-quantum
+algorithms that sign beside it. From 0.4.2, QAuth refuses a token of such an
+issuer without an ML-DSA signature when the list names any algorithm, also one
+that QAuth does not know, such as `["SLH-DSA-SHA2-256f"]`, and without the
+hash-based signature when a name is an SLH-DSA one
+([#1852](https://github.com/qauth-labs/qauth/issues/1852)). Until then it left
+unknown names out, and accepted the token on its classical signature. It holds
+for ID-JAG assertions and for the ID tokens of upstream providers. QAuth's own
+tokens and `@qauth-labs/resource-guard` do not change.
+
+**Before the upgrade,** look at the JWKS of each issuer in
+`ID_JAG_TRUSTED_ISSUERS` and of each upstream provider. You have nothing to do
+where no key has `pqc_algs`, a member of QAuth's own that other issuers rarely
+have, or where the lists name only `ML-DSA-65`, `ML-DSA-87` and
+`SLH-DSA-SHA2-128f`, the algorithms QAuth checks. Where a list names another
+one, a token passes after the upgrade only with a valid ML-DSA-65 or ML-DSA-87
+signature, and for an SLH-DSA name with a valid SLH-DSA-SHA2-128f one too. A
+token without them is refused, and people cannot sign in with that issuer. Ask it
+to sign with the algorithms QAuth checks, or to take the member off its key
+([QAuth as a verifier](/operate/pqc-verifier-guide/#the-other-tokens-id-tokens-logout-tokens-id-jag-assertions-and-sets)).
+
 ### Plugin configurations are checked further when you save or enable them
 
 _Only for a deployment that lists packages in `AUTH_METHOD_PLUGINS`._
@@ -4897,29 +4920,6 @@ From 0.4.2, the errors of the auth server and the redirects of
 does not decode signs the person out instead of answering `500`
 ([#1847](https://github.com/qauth-labs/qauth/issues/1847)). You have nothing to
 do.
-
-### Another issuer's unknown post-quantum algorithms count
-
-An issuer can name, in `pqc_algs` on its classical key, the post-quantum
-algorithms that sign beside it. From 0.4.2, QAuth refuses a token of such an
-issuer without an ML-DSA signature when the list names any algorithm, also one
-that QAuth does not know, such as `["SLH-DSA-SHA2-256f"]`, and without the
-hash-based signature when a name is an SLH-DSA one
-([#1852](https://github.com/qauth-labs/qauth/issues/1852)). Until then it left
-unknown names out, and accepted the token on its classical signature. It holds
-for ID-JAG assertions and for the ID tokens of upstream providers. QAuth's own
-tokens and `@qauth-labs/resource-guard` do not change.
-
-**Before the upgrade,** look at the JWKS of each issuer in
-`ID_JAG_TRUSTED_ISSUERS` and of each upstream provider. You have nothing to do
-where no key has `pqc_algs`, a member of QAuth's own that other issuers rarely
-have, or where the lists name only `ML-DSA-65`, `ML-DSA-87` and
-`SLH-DSA-SHA2-128f`, the algorithms QAuth checks. Where a list names another
-one, a token passes after the upgrade only with a valid ML-DSA-65 or ML-DSA-87
-signature, and for an SLH-DSA name with a valid SLH-DSA-SHA2-128f one too. A
-token without them is refused, and people cannot sign in with that issuer. Ask it
-to sign with the algorithms QAuth checks, or to take the member off its key
-([QAuth as a verifier](/operate/pqc-verifier-guide/#the-other-tokens-id-tokens-logout-tokens-id-jag-assertions-and-sets)).
 
 ### The auth-server image runs in production mode
 
