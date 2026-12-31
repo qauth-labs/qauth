@@ -24,16 +24,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- **Every change through the admin API writes an admin event** ([#1841], ADR-020
-  §3), in the transaction of the change. Most operations wrote only their audit
-  row, so a webhook or an event reader missed changes of scopes, roles, groups,
-  clients, resource servers, webhooks, plugins, admin roles, service accounts,
-  logos, realm policies and more. Readers of admin events and webhooks get more
-  events; those of today stay as they are, but for one of a mapper's patch, or
-  of an order of the identity providers, that changes nothing. A change of more
-  than 1,024 fields no longer fails for its event: `data.omittedChanges` says
-  how many the diff leaves out.
-  [Upgrade guide](https://docs.qauth.dev/operate/upgrades/#every-change-through-the-admin-api-writes-an-admin-event).
 - **Breaking: the realm drift check also counts what only the realm has**
   ([#1839], ADR-019 Decision 11). `qauth realm diff --exit-code` said that the
   file matches the realm, and exited 0, while the realm held a client that
@@ -51,6 +41,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   For one that does, put it in the file, leave its whole section out, or pass
   `--partial`. See the
   [upgrade guide](https://docs.qauth.dev/operate/upgrades/#the-realm-drift-check-counts-what-only-the-realm-has).
+- **Every change through the admin API writes an admin event** ([#1841], ADR-020
+  §3), in the transaction of the change. Most operations wrote only their audit
+  row, so a webhook or an event reader missed changes of scopes, roles, groups,
+  clients, resource servers, webhooks, plugins, admin roles, service accounts,
+  logos, realm policies and more. Readers of admin events and webhooks get more
+  events; those of today stay as they are, but for one of a mapper's patch, or
+  of an order of the identity providers, that changes nothing. A change of more
+  than 1,024 fields no longer fails for its event: `data.omittedChanges` says
+  how many the diff leaves out.
+  [Upgrade guide](https://docs.qauth.dev/operate/upgrades/#every-change-through-the-admin-api-writes-an-admin-event).
 - **The admin console says that an empty agent mode permits no agent scope**
   ([#1811], ADR-007 §2). A client's page said that an empty "Agent mode ceiling"
   sets no ceiling beyond the client's scopes, and called the empty choice "No
@@ -11162,6 +11162,7 @@ It adds migrations 0068 and 0069.
 [#928]: https://github.com/qauth-labs/qauth/issues/928
 [#930]: https://github.com/qauth-labs/qauth/issues/930
 [#935]: https://github.com/qauth-labs/qauth/issues/935
+[#1841]: https://github.com/qauth-labs/qauth/issues/1841
 
 ## [0.1.3] - 2026-10-21
 
@@ -11579,7 +11580,6 @@ token carries; see Changed.
 [#1633]: https://github.com/qauth-labs/qauth/issues/1633
 [#1812]: https://github.com/qauth-labs/qauth/issues/1812
 [#1839]: https://github.com/qauth-labs/qauth/issues/1839
-[#1841]: https://github.com/qauth-labs/qauth/issues/1841
 
 - **Schema**: migration 0012 drops the vestigial
   `users.email_verified`/`email_verified_at` columns kept out of 0011's
