@@ -33,6 +33,8 @@ import {
   type ImportSectionDiff,
   promotionPath,
   promotionPathSegments,
+  type RealmOnlyItem,
+  realmOnlyItems,
 } from './section';
 
 /**
@@ -146,6 +148,20 @@ function serviceAccountRoleIssues({
   );
 }
 
+/** The clients the operator manages that the file's `clients` leaves out. */
+function clientsOnlyInRealm({
+  state,
+  file,
+}: Pick<ImportSectionContext, 'state' | 'file'>): RealmOnlyItem[] {
+  if (file.clients === undefined) return [];
+  return realmOnlyItems(
+    state.clients,
+    file.clients,
+    (entry) => entry.client_id,
+    (entry) => isEnvironmentBoundClient(storedClientOf(entry))
+  );
+}
+
 function diffClientSection(context: ImportSectionContext): ImportSectionDiff {
   const { state, file, prune } = context;
   if (file.clients === undefined) return { changes: [] };
@@ -182,7 +198,8 @@ function diffClientSection(context: ImportSectionContext): ImportSectionDiff {
     file.clients.map((entry) => [entry.client_id, storedClientOf(entry)])
   );
   const keys = [
-    ...new Set([...wanted.keys(), ...(prune ? current.keys() : [])]),
+    ...wanted.keys(),
+    ...(prune ? clientsOnlyInRealm(context).map(({ key }) => key) : []),
   ].sort(byCodeUnit);
   const changes: ImportChangeDraft[] = [];
   for (const key of keys) {
@@ -386,6 +403,7 @@ export const CLIENTS_SECTION = defineSection({
   schema: () => realmFileClientSchema,
   naturalKey: 'client_id',
   diff: diffClientSection,
+  onlyInRealm: clientsOnlyInRealm,
   // Every client the operator manages, as the state lists it: through the
   // format's schema already, and never with a secret (`./state.ts`).
   export: (state) => state.clients.map((entry) => structuredClone(entry)),

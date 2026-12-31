@@ -23232,7 +23232,7 @@
       "post": {
         "operationId": "realms.imports.plan",
         "summary": "Plan the import of a realm file",
-        "description": "A dry run: answers every change importing the file would make to the realm's policies, to the clients the operator manages, to the resources the operator registers, to its scope catalog, to its roles and groups, to its token mappers, and to its generic OpenID Connect identity providers, without applying it. Each change names its section, its item (a client's client_id, a role's name, a client role's as <client_id>/<name>, a group's name, a token mapper's attachment and name, as client:<client_id>/<name> or scope:<scope>/<name>, or an identity provider's alias) and its field, the value before and after, whether it tightens, loosens or neither (an unknown direction counts as loosening), and the class, effects, permissions and scopes of the single operation it equals: a policy change as realms.policies.update judges it, a client's field as clients.update does, creating or deleting a client is a security change, as clients.create and clients.delete are, giving a client a role it holds as itself or taking one is a security change, as clients.serviceAccountRoles.assign and .remove are, creating a role is a write, as roles.create is, and every other change of a role, every change of a group, of a token mapper and of an identity provider is a security change, as mappers.create, mappers.update, mappers.delete and the upstreamProviders operations are. A role whose client the file neither holds nor creates, or whose client the import deletes, a group or a client carrying a role the realm will not hold, a role added to a client without the client_credentials grant, and a token mapper whose client or scope the realm will not hold, whose definition the mapper language refuses against the resources the realm registers and approves once the file is applied, or that leaves a client or a scope with more mappers than one holds, are refused (422). The plan's class is the strictest of its changes, and its digest, over the realm, the base policies version, the prune flag and the changes, is what the approval of the import binds to. An identity provider the file creates has no client secret, and one it sends to another issuer or token endpoint loses the stored one: secretsToSet names it. While accounts are linked to a provider, a file that changes its issuer, its key set or token endpoint set by hand, or whether its endpoints are set by hand is refused (422): upstreamProviders.update unlinks them. A mapper of a provider that names no field of the user profile schema once the file is applied, and more providers than a realm holds, are refused too. A client, role, group, mapper or identity provider the file leaves out stays unless prune is true; a deleted provider ends the link of every account linked to it, and the plan warns how many; a client the import deletes takes its roles and mappers with it, and a scope its mappers. A realm file never names an account: the members of a group and the roles an account holds stay as they are. secretsToSet names the secrets the file's choices need and the realm lacks, such as mail.smtp.password once the file selects smtp: they are set on the realm, never by an import. A file the format refuses (422, each member at fault under /file), one holding a section this release does not import (cimd_clients, system_client), one naming a resource server a developer registered (#605), one naming a client no realm file manages (a developer's, a self-registered or CIMD client, the system client, a service account's), and one that would create a client under the system client's client_id or a CIMD client_id are refused. It needs realms.import.plan, and realms.read, clients.read, resourceServers.read, scopes.read, roles.read, groups.read, mappers.read, upstreamProviders.read and upstreamProviders.mappers.read, since the plan shows the realm's policies, clients, resources, scopes, roles, groups, mappers and identity providers as they stand; a change of a resource is a security change, as resourceServers.create, update and delete are, and a resource the file registers is approved; it applies nothing and shows no secret. A realm with more than 10000 clients is refused (422). Instead of a file, source may name the realm's paired sandbox: a promotion (ADR-019 Decision 11). The sandbox's realm file, as realms.export answers it, is planned against this realm, and every value that describes the sandbox's environment is withheld unless source.select names it: the environment ceiling, the mail transport and sender, the CIMD trust list, the CI issuers, a client's environment and back-channel logout URI, a client created or deleted whole that describes its environment, each redirect URI that uses http or a loopback host, an identity provider created or deleted whole, and the issuer, client id and endpoints of one both realms hold. The plan lists each withheld value in withheld with its reason, the realm keeps its own value for it (a pruning promotion deletes nothing it names), and a change that promotes a selected one is marked selected. source.realmId must be this realm's paired sandbox (422 otherwise), and the caller needs realms.export on the sandbox (403 otherwise). No secret is read from the sandbox, so none is copied: secretsToSet names this realm's own. A refusal of the sandbox's file points under /source, a client named by its client_id; an index within a client's list counts in the list as the plan would write it. Only an operator-realm admin promotes: a realm-local admin acts on its own realm alone, never on its sandbox.",
+        "description": "A dry run: answers every change importing the file would make to the realm's policies, to the clients the operator manages, to the resources the operator registers, to its scope catalog, to its roles and groups, to its token mappers, and to its generic OpenID Connect identity providers, without applying it. Each change names its section, its item (a client's client_id, a role's name, a client role's as <client_id>/<name>, a group's name, a token mapper's attachment and name, as client:<client_id>/<name> or scope:<scope>/<name>, or an identity provider's alias) and its field, the value before and after, whether it tightens, loosens or neither (an unknown direction counts as loosening), and the class, effects, permissions and scopes of the single operation it equals: a policy change as realms.policies.update judges it, a client's field as clients.update does, creating or deleting a client is a security change, as clients.create and clients.delete are, giving a client a role it holds as itself or taking one is a security change, as clients.serviceAccountRoles.assign and .remove are, creating a role is a write, as roles.create is, and every other change of a role, every change of a group, of a token mapper and of an identity provider is a security change, as mappers.create, mappers.update, mappers.delete and the upstreamProviders operations are. A role whose client the file neither holds nor creates, or whose client the import deletes, a group or a client carrying a role the realm will not hold, a role added to a client without the client_credentials grant, and a token mapper whose client or scope the realm will not hold, whose definition the mapper language refuses against the resources the realm registers and approves once the file is applied, or that leaves a client or a scope with more mappers than one holds, are refused (422). The plan's class is the strictest of its changes, and its digest, over the realm, the base policies version, the prune flag and the changes, is what the approval of the import binds to. An identity provider the file creates has no client secret, and one it sends to another issuer or token endpoint loses the stored one: secretsToSet names it. While accounts are linked to a provider, a file that changes its issuer, its key set or token endpoint set by hand, or whether its endpoints are set by hand is refused (422): upstreamProviders.update unlinks them. A mapper of a provider that names no field of the user profile schema once the file is applied, and more providers than a realm holds, are refused too. A client, resource, scope, role, group, mapper or identity provider the file leaves out stays unless prune is true, and onlyInRealm then names it, so a check of the realm against its file sees it although it is no change; a deleted provider ends the link of every account linked to it, and the plan warns how many; a client the import deletes takes its roles and mappers with it, and a scope its mappers. A realm file never names an account: the members of a group and the roles an account holds stay as they are. secretsToSet names the secrets the file's choices need and the realm lacks, such as mail.smtp.password once the file selects smtp: they are set on the realm, never by an import. A file the format refuses (422, each member at fault under /file), one holding a section this release does not import (cimd_clients, system_client), one naming a resource server a developer registered (#605), one naming a client no realm file manages (a developer's, a self-registered or CIMD client, the system client, a service account's), and one that would create a client under the system client's client_id or a CIMD client_id are refused. It needs realms.import.plan, and realms.read, clients.read, resourceServers.read, scopes.read, roles.read, groups.read, mappers.read, upstreamProviders.read and upstreamProviders.mappers.read, since the plan shows the realm's policies, clients, resources, scopes, roles, groups, mappers and identity providers as they stand; a change of a resource is a security change, as resourceServers.create, update and delete are, and a resource the file registers is approved; it applies nothing and shows no secret. A realm with more than 10000 clients is refused (422). Instead of a file, source may name the realm's paired sandbox: a promotion (ADR-019 Decision 11). The sandbox's realm file, as realms.export answers it, is planned against this realm, and every value that describes the sandbox's environment is withheld unless source.select names it: the environment ceiling, the mail transport and sender, the CIMD trust list, the CI issuers, a client's environment and back-channel logout URI, a client created or deleted whole that describes its environment, each redirect URI that uses http or a loopback host, an identity provider created or deleted whole, and the issuer, client id and endpoints of one both realms hold. The plan lists each withheld value in withheld with its reason, the realm keeps its own value for it (a pruning promotion deletes nothing it names), and a change that promotes a selected one is marked selected. source.realmId must be this realm's paired sandbox (422 otherwise), and the caller needs realms.export on the sandbox (403 otherwise). No secret is read from the sandbox, so none is copied: secretsToSet names this realm's own. A refusal of the sandbox's file points under /source, a client named by its client_id; an index within a client's list counts in the list as the plan would write it. Only an operator-realm admin promotes: a realm-local admin acts on its own realm alone, never on its sandbox.",
         "requestBody": {
           "required": true,
           "content": {
@@ -35820,7 +35820,29 @@
             "items": {
               "$ref": "#/components/schemas/AdminImportChange"
             },
-            "description": "Every change, section by section in the order of the realm file, each section in its own order; empty when the file matches the realm."
+            "description": "Every change, section by section in the order of the realm file, each section in its own order; empty when the import would change nothing. onlyInRealm says whether the realm has more than the file."
+          },
+          "onlyInRealm": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "section": {
+                  "type": "string",
+                  "description": "The section of the realm file, as a change's."
+                },
+                "key": {
+                  "type": "string",
+                  "description": "The item's natural key in that section, as a change's; the user name and password of a URL in it show as ***."
+                }
+              },
+              "required": [
+                "section",
+                "key"
+              ],
+              "additionalProperties": false
+            },
+            "description": "The items the realm has and the file leaves out, in the sections the file has: exactly those the same import would delete with prune true, by section in the order of the realm file and then by key. The import changes none of them and the digest does not cover them. Empty when the import prunes, since each is then a change. A role or a mapper of a client that is listed is not listed itself, nor is a mapper of such a scope. An item no realm file describes is never listed: a client a developer owns, one that registered itself, a CIMD client, the system client, the client of a service account, a client no operator provisioned, a resource server a developer registered, and an identity provider whose stored settings this release cannot read. Nor is a system scope, which no import removes. A promotion lists no item whose deletion it would withhold because it describes the environment."
           },
           "withheld": {
             "type": "array",
@@ -35859,6 +35881,7 @@
           "secretsToSet",
           "warnings",
           "changes",
+          "onlyInRealm",
           "withheld"
         ],
         "additionalProperties": false
@@ -38652,7 +38675,29 @@
             "items": {
               "$ref": "#/components/schemas/AdminImportChange"
             },
-            "description": "Every change, section by section in the order of the realm file, each section in its own order; empty when the file matches the realm."
+            "description": "Every change, section by section in the order of the realm file, each section in its own order; empty when the import would change nothing. onlyInRealm says whether the realm has more than the file."
+          },
+          "onlyInRealm": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "section": {
+                  "type": "string",
+                  "description": "The section of the realm file, as a change's."
+                },
+                "key": {
+                  "type": "string",
+                  "description": "The item's natural key in that section, as a change's; the user name and password of a URL in it show as ***."
+                }
+              },
+              "required": [
+                "section",
+                "key"
+              ],
+              "additionalProperties": false
+            },
+            "description": "The items the realm has and the file leaves out, in the sections the file has: exactly those the same import would delete with prune true, by section in the order of the realm file and then by key. The import changes none of them and the digest does not cover them. Empty when the import prunes, since each is then a change. A role or a mapper of a client that is listed is not listed itself, nor is a mapper of such a scope. An item no realm file describes is never listed: a client a developer owns, one that registered itself, a CIMD client, the system client, the client of a service account, a client no operator provisioned, a resource server a developer registered, and an identity provider whose stored settings this release cannot read. Nor is a system scope, which no import removes. A promotion lists no item whose deletion it would withhold because it describes the environment."
           },
           "withheld": {
             "type": "array",
@@ -38720,6 +38765,7 @@
           "secretsToSet",
           "warnings",
           "changes",
+          "onlyInRealm",
           "withheld",
           "createdClientSecrets"
         ],

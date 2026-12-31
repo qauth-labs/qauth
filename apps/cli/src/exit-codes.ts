@@ -15,7 +15,11 @@ export const EXIT = Object.freeze({
    * with `--approval <id>`, or run it with `--wait`.
    */
   approvalRequired: 3,
-  /** `realm diff --exit-code`: the plan is not empty. */
+  /**
+   * `realm diff --exit-code`: the realm differs from the file. The plan has a
+   * change, or the realm has an item the file leaves out, which `--partial`
+   * does not count.
+   */
   changesPending: 4,
   /**
    * `migrate … --strict`: the files were written, and something of the export
