@@ -1,11 +1,10 @@
-import { hasUrlCredentials } from '@qauth-labs/realm-file';
 import {
   redirectUriProblem,
   type RedirectUriProblemOptions,
   type RedirectUriRule,
 } from '@qauth-labs/shared-validation';
 
-import { filled, holdsOneOf } from './values';
+import { filled, holdsCredentials, holdsOneOf } from './values';
 
 /**
  * The URIs of a client (#1337), as Keycloak reads them and as QAuth takes
@@ -27,52 +26,59 @@ export interface UriProblem {
   readonly withheld?: string;
 }
 
-/** A URI that no file may hold, for the reason `withheld`. */
-const withheldUri = (withheld: string): UriProblem => ({
-  problem:
-    'The value was withheld, because no file may hold it. The realm’s part of the report says why, to whoever runs the migration.',
-  withheld,
-});
-
 /** A property Keycloak replaces when it reads a URL, such as `${authBaseUrl}`. */
 const PLACEHOLDER = '${';
 
 /**
  * `uri` as Keycloak resolves it (`RedirectUtils`, `ResolveRelative`): one that
- * starts with `/` is appended to `rootUrl`, as text. One that holds one of
- * `secrets`, those of the export, is not carried over.
+ * starts with `/` is appended to `rootUrl`, as text. Without one it stays as it is.
  */
+const resolve = (uri: string, rootUrl: string | null | undefined): string =>
+  uri.startsWith('/') ? `${filled(rootUrl) ?? ''}${uri}` : uri;
+
+/**
+ * Why no file may hold `resolved`, if none may: it holds a user name or a
+ * password, or one of `secrets`, those of the export. This comes before every
+ * other reason, since the report withholds such a value in any case.
+ */
+function withheldProblem(
+  resolved: string,
+  secrets: readonly string[]
+): UriProblem | undefined {
+  const withheld = holdsCredentials(resolved)
+    ? 'This address, or the `rootUrl` before it, has a user name or a password, which no file may hold. The client’s part of the report says only that it was withheld. Give the client an address without them in Keycloak and convert again.'
+    : holdsOneOf(resolved, secrets)
+      ? 'This address, or the `rootUrl` before it, holds a secret of the export, which goes in no file. The client’s part of the report says only that it was withheld. Change the secret in Keycloak, or take it out of the address, and convert again.'
+      : undefined;
+  return withheld === undefined
+    ? undefined
+    : {
+        problem:
+          'The value was withheld, because no file may hold it. The realm’s part of the report says why, to whoever runs the migration.',
+        withheld,
+      };
+}
+
+/** `uri` as Keycloak resolves it, or why it is not carried over. */
 export function resolvedUri(
   uri: string,
   rootUrl: string | null | undefined,
   secrets: readonly string[]
 ): UriOutcome {
-  let resolved = uri;
-  if (uri.startsWith('/')) {
-    const root = filled(rootUrl);
-    if (root === undefined) {
-      return {
-        problem:
-          'A relative URI of a client with no `rootUrl`, so it points at Keycloak itself. Give the full URI.',
-      };
-    }
-    resolved = `${root}${uri}`;
+  const resolved = resolve(uri, rootUrl);
+  const withheld = withheldProblem(resolved, secrets);
+  if (withheld !== undefined) return withheld;
+  if (uri.startsWith('/') && filled(rootUrl) === undefined) {
+    return {
+      problem:
+        'A relative URI of a client with no `rootUrl`, so it points at Keycloak itself. Give the full URI.',
+    };
   }
   if (resolved.includes(PLACEHOLDER)) {
     return {
       problem:
         'It holds a property only Keycloak can fill in, such as `${authBaseUrl}`. Give the full URI.',
     };
-  }
-  if (hasUrlCredentials(resolved)) {
-    return withheldUri(
-      'This address, or the `rootUrl` before it, has a user name or a password, which no file may hold. The client’s part of the report says only that it was withheld. Give the client an address without them in Keycloak and convert again.'
-    );
-  }
-  if (holdsOneOf(resolved, secrets)) {
-    return withheldUri(
-      'This address, or the `rootUrl` before it, holds a secret of the export, which goes in no file. The client’s part of the report says only that it was withheld. Change the secret in Keycloak, or take it out of the address, and convert again.'
-    );
   }
   return { uri: resolved };
 }
@@ -101,6 +107,8 @@ export function registrableUri(
   secrets: readonly string[],
   options: RedirectUriProblemOptions
 ): UriOutcome {
+  const withheld = withheldProblem(resolve(uri, rootUrl), secrets);
+  if (withheld !== undefined) return withheld;
   if (uri.includes('*')) {
     return {
       problem:

@@ -341,7 +341,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   an import stores it as one you set up: check its redirect URIs, or leave it out of
   `realm.json`. An address of an app that holds a password or a secret of the export
   now has the same words in the app's part, and the reason is in the realm's part
-  alone. With `--strict`, the new lines count. The
+  alone. One with such a URL inside it, in its query for example, went into
+  `realm.json` with the password: it stays out now. With `--strict`, the new lines
+  count. The
   [migration guide](https://docs.qauth.dev/operate/keycloak-migration/#3-read-the-report-and-set-the-secrets)
   says how to find an app that no line names.
 - **A click on the real input of a checkbox or a switch turns it on or off**

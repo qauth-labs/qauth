@@ -912,13 +912,18 @@ describe('an address of a client that no file may hold (#1872)', () => {
   );
 
   it('is a relative one too, when `rootUrl` is what no file may hold', async () => {
-    for (const [rootUrl, reason] of [
-      ['https://user:pw-in-clear@app.example', 'a user name or a password'],
-      [`https://app.example/${SECRET}`, 'a secret of the export'],
+    for (const [rootUrl, uri, reason] of [
+      [
+        'https://user:pw-in-clear@app.example',
+        '/cb',
+        'a user name or a password',
+      ],
+      [`https://app.example/${SECRET}`, '/cb', 'a secret of the export'],
+      [`https://app.example/${SECRET}`, '/*', 'a secret of the export'],
     ] as const) {
       const result = await convertApp({
         rootUrl,
-        redirectUris: ['https://app.example/ok', '/cb'],
+        redirectUris: ['https://app.example/ok', uri],
       });
       const line = clientLine(result, 'app', 'redirectUris[1]');
       expect(line?.detail).toContain('The value was withheld');
@@ -926,6 +931,34 @@ describe('an address of a client that no file may hold (#1872)', () => {
       expect(
         realmLine(result, 'clients["app"].redirectUris[1]')?.detail
       ).toContain(reason);
+    }
+  });
+
+  it.each([
+    ['a wildcard', `https://app.example/${SECRET}/*`],
+    ['a wildcard, and a password', 'https://user:pw-in-clear@app.example/*'],
+    ['a property of Keycloak’s', `\${authBaseUrl}/cb?key=${SECRET}`],
+    [
+      'a URL with a password in it',
+      'https://app.example/cb?next=https://user:pw-in-clear@other.example/',
+    ],
+  ])('is withheld first of all when it has %s', async (_, uri) => {
+    const result = await convertApp({
+      redirectUris: ['https://app.example/ok', uri],
+      attributes: { [POST_LOGOUT]: uri, [BACK_CHANNEL]: uri },
+    });
+    const elements = [
+      'redirectUris[1]',
+      `attributes["${POST_LOGOUT}"]`,
+      `attributes["${BACK_CHANNEL}"]`,
+    ];
+    for (const element of elements) {
+      const line = clientLine(result, 'app', element);
+      expect(line?.detail).toContain('The value was withheld');
+      expect(line).not.toHaveProperty('value');
+      expect(realmLine(result, `clients["app"].${element}`)?.status).toBe(
+        'needs-operator'
+      );
     }
   });
 
@@ -1277,6 +1310,12 @@ describe('the report', () => {
     ]) {
       expect(realmLine(result, element), element).toBeDefined();
     }
+  });
+
+  it('says to give an app’s owner that client’s part alone (#1872)', async () => {
+    expect(renderReportMarkdown((await convert({})).report)).toContain(
+      'Give the owner of an app the part of that client alone'
+    );
   });
 
   it('says to import the file without --prune, since it leaves out what was not converted', async () => {
