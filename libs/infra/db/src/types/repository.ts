@@ -1310,10 +1310,11 @@ export interface OAuthClientsRepository extends RealmScopedRepository<
   ): Promise<NativeBackendClient[]>;
 
   /**
-   * The agent clients (`is_agent`), for the boot warning that counts those
-   * the Authority Tree would stop (ADR-014; #1660): every realm's, those with
-   * a `max_agent_mode` first, then in id order, at most `limit` of them, with
-   * the settings `authorityTreeReadiness` reads. Never called with a value from a request.
+   * The agent clients (`is_agent`), for the boot warnings about those that
+   * break the Authority Tree's rules (ADR-014; #1660, #1673): every realm's,
+   * those with a `max_agent_mode` first, then in id order, at most `limit` of
+   * them, with what names a client and the settings `authorityTreeReadiness`
+   * reads. Never called with a value from a request.
    */
   findAgentClients(
     limit: number,
@@ -1323,8 +1324,14 @@ export interface OAuthClientsRepository extends RealmScopedRepository<
 
 /** The settings of an agent client {@link OAuthClientsRepository.findAgentClients} found. */
 export interface AgentClientSettings {
+  realmName: string;
+  clientId: string;
   isAgent: boolean;
   maxAgentMode: OAuthClient['maxAgentMode'];
+  tokenEndpointAuthMethod: OAuthClient['tokenEndpointAuthMethod'];
+  jwks: OAuthClient['jwks'];
+  jwksUri: OAuthClient['jwksUri'];
+  grantTypes: OAuthClient['grantTypes'];
 }
 
 /**

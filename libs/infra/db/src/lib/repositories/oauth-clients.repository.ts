@@ -1081,7 +1081,7 @@ export function createOAuthClientsRepository(
 
     /**
      * The settings of the agent clients that the Authority Tree's rules read
-     * (ADR-014; #1660), every realm's, at most `limit` clients: those with a
+     * (ADR-014; #1660, #1673), every realm's, at most `limit` clients: those with a
      * mode first. Only an operator or an admin sets one, so clients that
      * registered themselves never push such a client past the limit.
      */
@@ -1091,10 +1091,17 @@ export function createOAuthClientsRepository(
     ): Promise<AgentClientSettings[]> {
       return (tx ?? defaultDb)
         .select({
+          realmName: realms.name,
+          clientId: oauthClients.clientId,
           isAgent: oauthClients.isAgent,
           maxAgentMode: oauthClients.maxAgentMode,
+          tokenEndpointAuthMethod: oauthClients.tokenEndpointAuthMethod,
+          jwks: oauthClients.jwks,
+          jwksUri: oauthClients.jwksUri,
+          grantTypes: oauthClients.grantTypes,
         })
         .from(oauthClients)
+        .innerJoin(realms, eq(realms.id, oauthClients.realmId))
         .where(eq(oauthClients.isAgent, true))
         .orderBy(
           sql`${oauthClients.maxAgentMode} is null`,

@@ -21,8 +21,8 @@ import { adminClientOf, READ_SCOPE, REALM_FLAGS, realmPath } from './shared';
  * before AUTHORITY_TREE_ENABLED is turned on. It reads the realm's clients
  * through the admin API (`clients.list`), registered ones too, and names its
  * agent types, its agent clients without a mode, and what the switch would
- * stop, by the rules the server applies
- * (`authorityTreeReadiness`). It only reads, whatever the switch says.
+ * stop, by the rules the server applies (`authorityTreeReadiness`, #1673).
+ * It only reads, whatever the switch says.
  */
 
 const FLAGS = Object.freeze({
@@ -44,6 +44,9 @@ interface AgentClient extends AuthorityTreeReadiness {
   readonly mode: string | null;
 }
 
+const isStringOrNull = (value: unknown): boolean =>
+  value === null || typeof value === 'string';
+
 /** Whether `value` is a client as the admin API lists one. */
 function isListedClient(value: unknown): value is ListedClient {
   if (typeof value !== 'object' || value === null) return false;
@@ -51,8 +54,12 @@ function isListedClient(value: unknown): value is ListedClient {
   return (
     typeof client['client_id'] === 'string' &&
     typeof client['isAgent'] === 'boolean' &&
-    (client['maxAgentMode'] === null ||
-      typeof client['maxAgentMode'] === 'string')
+    isStringOrNull(client['maxAgentMode']) &&
+    typeof client['tokenEndpointAuthMethod'] === 'string' &&
+    typeof client['jwks'] === 'object' &&
+    isStringOrNull(client['jwksUri']) &&
+    Array.isArray(client['grantTypes']) &&
+    client['grantTypes'].every((grant) => typeof grant === 'string')
   );
 }
 
@@ -116,28 +123,21 @@ function section(
 }
 
 /** What the report ends with: how many clients the switch would stop. */
-function conclusion(stopped: number, rules: number): string {
-  if (rules === 0) {
-    return 'This release checks none of their settings yet: they are the clients AUTHORITY_TREE_ENABLED is about.';
-  }
+function conclusion(stopped: number): string {
   return stopped === 0
     ? 'AUTHORITY_TREE_ENABLED=true would stop none of them.'
     : `AUTHORITY_TREE_ENABLED=true would stop ${stopped} of them: mend each line marked ! first.`;
 }
 
 /** The report's text. */
-function renderReport(
-  realmId: string,
-  agents: readonly AgentClient[],
-  rules: number
-): string {
+function renderReport(realmId: string, agents: readonly AgentClient[]): string {
   if (agents.length === 0) return `Realm ${realmId} has no agent client.\n`;
   return [
     `Agent clients of realm ${realmId}`,
     '',
     ...section('agent-type', agents),
     ...section('agent-without-mode', agents),
-    conclusion(agents.filter(hasProblem).length, rules),
+    conclusion(agents.filter(hasProblem).length),
     '',
   ].join('\n');
 }
@@ -186,7 +186,7 @@ export function checkAuthorityTreeCommandWith(
       agents.sort((a, b) =>
         a.clientId < b.clientId ? -1 : a.clientId > b.clientId ? 1 : 0
       );
-      runtime.stdout(renderReport(realmId, agents, rules.length));
+      runtime.stdout(renderReport(realmId, agents));
       return switchFlag(values, 'exit-code') && agents.some(hasProblem)
         ? EXIT.changesPending
         : EXIT.ok;
