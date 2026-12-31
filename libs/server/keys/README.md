@@ -675,15 +675,15 @@ was made for. Pass the row it belongs to as `context`, so a ciphertext copied to
 A role whose `encrypt` or `decrypt` grant is a list of prefixes uses only contexts that start with
 one of them. The contexts in use:
 
-| Context                         | What it seals                                                                                            | Encrypts     | Decrypts     |
-| ------------------------------- | -------------------------------------------------------------------------------------------------------- | ------------ | ------------ |
-| `delivery:…`                    | An event destination's credentials.                                                                      | `api`        | `delivery`   |
-| `realm_secrets:mail.…`          | A realm's mail transport secret.                                                                         | `api`        | `api`, `web` |
-| `upstream-oidc:client-secret:…` | An upstream provider's client secret.                                                                    | `api`        | `api`, `web` |
-| `auth-method-plugin:…`          | An authentication-method plugin's secret.                                                                | `api`        | `api`, `web` |
-| `oid4vp-response-key:<kid>`     | An OID4VP request's ephemeral response-decryption key, until the wallet answers.                         | `web`        | `api`        |
-| `totp-secret:<realm>:<user>`    | An account's TOTP secret, which a code is checked against (#653).                                        | `api`, `web` | `api`, `web` |
-| `recovery-codes:<realm>:<user>` | The codes of an account's new recovery-code set, in the interaction record until they are shown (#1869). | `web`        | `web`        |
+| Context                         | What it seals                                                                    | Encrypts     | Decrypts     |
+| ------------------------------- | -------------------------------------------------------------------------------- | ------------ | ------------ |
+| `delivery:…`                    | An event destination's credentials.                                              | `api`        | `delivery`   |
+| `realm_secrets:mail.…`          | A realm's mail transport secret.                                                 | `api`        | `api`, `web` |
+| `upstream-oidc:client-secret:…` | An upstream provider's client secret.                                            | `api`        | `api`, `web` |
+| `auth-method-plugin:…`          | An authentication-method plugin's secret.                                        | `api`        | `api`, `web` |
+| `oid4vp-response-key:<kid>`     | An OID4VP request's ephemeral response-decryption key, until the wallet answers. | `web`        | `api`        |
+| `totp-secret:<realm>:<user>`    | An account's TOTP secret, which a code is checked against (#653).                | `api`, `web` | `api`, `web` |
+| `recovery-codes:<realm>:<user>` | The codes of an account's new recovery-code set, until they are shown (#1869).   | `web`        | `web`        |
 
 ## Testing
 
