@@ -13,9 +13,26 @@ import { filled, holdsOneOf } from './values';
  */
 
 /** A URI QAuth can hold, or why there is none. */
-export type UriOutcome =
-  | { readonly uri: string }
-  | { readonly problem: string };
+export type UriOutcome = { readonly uri: string } | UriProblem;
+
+/** Why QAuth cannot hold a URI. */
+export interface UriProblem {
+  /** The reason, for the client's part of the report. */
+  readonly problem: string;
+  /**
+   * Set for a URI that no file may hold: the reason, for the realm's part.
+   * `problem` then says only that the value was withheld, since the client's
+   * part goes to the people who run the app (#1872).
+   */
+  readonly withheld?: string;
+}
+
+/** A URI that no file may hold, for the reason `withheld`. */
+const withheldUri = (withheld: string): UriProblem => ({
+  problem:
+    'The value was withheld, because no file may hold it. The realm’s part of the report says why, to whoever runs the migration.',
+  withheld,
+});
 
 /** A property Keycloak replaces when it reads a URL, such as `${authBaseUrl}`. */
 const PLACEHOLDER = '${';
@@ -48,16 +65,14 @@ export function resolvedUri(
     };
   }
   if (hasUrlCredentials(resolved)) {
-    return {
-      problem:
-        'It carries a user name or a password, which no realm file may hold. Give the URI without them.',
-    };
+    return withheldUri(
+      'This address, or the `rootUrl` before it, has a user name or a password, which no file may hold. The client’s part of the report says only that it was withheld. Give the client an address without them in Keycloak and convert again.'
+    );
   }
   if (holdsOneOf(resolved, secrets)) {
-    return {
-      problem:
-        'It holds a secret of the export, which goes in no file. Give the client another secret in Keycloak, or a URI without it.',
-    };
+    return withheldUri(
+      'This address, or the `rootUrl` before it, holds a secret of the export, which goes in no file. The client’s part of the report says only that it was withheld. Change the secret in Keycloak, or take it out of the address, and convert again.'
+    );
   }
   return { uri: resolved };
 }

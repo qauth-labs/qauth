@@ -1,11 +1,13 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  clientLine,
   convertRealm as convert,
   realmLine,
 } from '../../../testing/keycloak-realm';
 import { clientAttributeRule, clientRule } from './client-rules';
 import type { Conversion } from './convert';
+import { BUILT_IN_FLOWS } from './flows';
 import { realmRule } from './realm-rules';
 import { codeSpan, renderReportMarkdown, type ReportLine } from './report';
 import type { RuleLookup } from './rules';
@@ -442,13 +444,100 @@ describe('the second factor of the browser sign-in', () => {
       authenticationExecutions: [within('a', 'REQUIRED')],
     };
     const missing = await convert({ browserFlow: 'browser' });
-    expect(realmLine(missing, 'browserFlow')?.status).toBe('needs-operator');
+    expect(realmLine(missing, 'browserFlow')).toEqual({
+      element: 'browserFlow',
+      status: 'needs-operator',
+      value: 'browser',
+      target: 'policies.signIn.mfa',
+      detail:
+        'The export does not say which steps it has. If it asks for a second factor, set `signIn.mfa` to `required` before the import: realm.json sets `signIn.mfa` to `off`.',
+    });
     const looping = await convert({
       browserFlow: 'a',
       authenticationFlows: [loop],
     });
     expect(realmLine(looping, 'browserFlow')?.status).toBe('needs-operator');
   });
+
+  it('is the operator’s to check in a flow of their own that has the built-in name (#1872)', async () => {
+    const withSms = (builtIn: boolean) => ({
+      browserFlow: 'browser',
+      authenticationFlows: [
+        {
+          alias: 'browser',
+          topLevel: true,
+          builtIn,
+          authenticationExecutions: [
+            step('auth-username-password-form', 'REQUIRED'),
+            step('sms-code', 'REQUIRED'),
+          ],
+        },
+      ],
+    });
+    expect(
+      realmLine(await convert(withSms(false)), 'browserFlow')
+    ).toMatchObject({
+      status: 'needs-operator',
+      value: 'browser',
+      target: 'policies.signIn.mfa',
+      detail: expect.stringMatching(
+        /^A flow of your own, .*a step of another provider may be one\. If so, set `signIn\.mfa` to `required`/
+      ),
+    });
+    expect(
+      realmLine(await convert(withSms(true)), 'browserFlow')
+    ).toMatchObject({ status: 'dropped' });
+  });
+
+  it('is said of Keycloak’s own flow without a word of a flow of your own', async () => {
+    const result = await convert({
+      browserFlow: 'browser',
+      authenticationFlows: flows('REQUIRED', [
+        step('auth-otp-form', 'REQUIRED'),
+      ]),
+    });
+    expect(realmLine(result, 'browserFlow')?.detail).toBe(
+      'It asks everyone for a second factor. realm.json sets `signIn.mfa` to `off`, so a password alone would sign a person in: set it to `required` before the import.'
+    );
+  });
+});
+
+describe('a flow of the realm that has the built-in name (#1872)', () => {
+  it.each(
+    Object.entries(BUILT_IN_FLOWS).filter(
+      ([member]) => member !== 'browserFlow'
+    )
+  )(
+    'is Keycloak’s own as %s, unless the export marks it',
+    async (member, alias) => {
+      const lineWith = async (authenticationFlows?: object[]) =>
+        realmLine(
+          await convert({
+            [member]: alias,
+            ...(authenticationFlows === undefined
+              ? {}
+              : { authenticationFlows }),
+          }),
+          member
+        );
+      const own = {
+        status: 'needs-operator',
+        detail: expect.stringContaining('A flow of your own'),
+      };
+      const builtIn = {
+        status: 'dropped',
+        detail: expect.stringContaining('Keycloak’s own flow'),
+      };
+      expect(await lineWith([{ alias, builtIn: false }])).toMatchObject(own);
+      expect(await lineWith([{ alias, builtIn: true }])).toMatchObject(builtIn);
+      expect(await lineWith([{ alias }])).toMatchObject(builtIn);
+      expect(await lineWith()).toMatchObject(builtIn);
+      // Another flow of the realm's own says nothing of this one.
+      expect(
+        await lineWith([{ alias: 'other', builtIn: false }])
+      ).toMatchObject(builtIn);
+    }
+  );
 });
 
 describe('a secret where none belongs', () => {
@@ -736,6 +825,199 @@ describe('the redirect URIs of a client', () => {
       response_types: [],
     });
     expect(line('standardFlowEnabled')?.status).toBe('needs-operator');
+  });
+});
+
+describe('an address of a client that no file may hold (#1872)', () => {
+  const SECRET = 'mail-pw-in-clear-42';
+  const CREDENTIALS = 'https://user:pw-in-clear@app.example/cb';
+  const WITH_SECRET = `https://app.example/cb?key=${SECRET}`;
+  const POST_LOGOUT = 'post.logout.redirect.uris';
+  const BACK_CHANNEL = 'backchannel.logout.url';
+
+  /** The client `app` in a realm with a secret of its own, which is not the client's. */
+  async function convertApp(members: Record<string, unknown>) {
+    const result = await convert({
+      smtpServer: { host: 'smtp.example.com', password: SECRET },
+      clients: [
+        {
+          clientId: 'app',
+          publicClient: true,
+          redirectUris: ['https://app.example/ok'],
+          ...members,
+        },
+      ],
+    });
+    const text = JSON.stringify([result.file, result.report]);
+    expect(text).not.toContain(SECRET);
+    expect(text).not.toContain('pw-in-clear');
+    return result;
+  }
+
+  it.each([
+    [
+      'redirectUris[0]',
+      (uri: string) => ({ redirectUris: [uri, 'https://app.example/ok'] }),
+    ],
+    [
+      `attributes["${POST_LOGOUT}"]`,
+      (uri: string) => ({ attributes: { [POST_LOGOUT]: uri } }),
+    ],
+    [
+      `attributes["${POST_LOGOUT}"][1]`,
+      (uri: string) => ({ attributes: { [POST_LOGOUT]: `+##${uri}` } }),
+    ],
+    [
+      `attributes["${BACK_CHANNEL}"]`,
+      (uri: string) => ({ attributes: { [BACK_CHANNEL]: uri } }),
+    ],
+    [
+      'attributes["jwks.url"]',
+      (uri: string) => ({
+        publicClient: false,
+        clientAuthenticatorType: 'client-jwt',
+        attributes: { 'use.jwks.url': 'true', 'jwks.url': uri },
+      }),
+    ],
+  ])(
+    'has one line in the client’s part at %s, and its reason in the realm’s',
+    async (element, members) => {
+      const credentials = await convertApp(members(CREDENTIALS));
+      const secret = await convertApp(members(WITH_SECRET));
+
+      const line = clientLine(credentials, 'app', element);
+      expect(line).toEqual({
+        element,
+        status: 'needs-operator',
+        detail: expect.stringContaining('The value was withheld'),
+      });
+      expect(clientLine(secret, 'app', element)).toEqual(line);
+
+      for (const [result, reason] of [
+        [credentials, 'has a user name or a password'],
+        [secret, 'holds a secret of the export'],
+      ] as const) {
+        const lines = result.report.realm.filter((entry) =>
+          entry.element.startsWith('clients[')
+        );
+        expect(lines).toEqual([
+          {
+            element: `clients["app"].${element}`,
+            status: 'needs-operator',
+            detail: expect.stringContaining(reason),
+          },
+        ]);
+      }
+    }
+  );
+
+  it('is a relative one too, when `rootUrl` is what no file may hold', async () => {
+    for (const [rootUrl, reason] of [
+      ['https://user:pw-in-clear@app.example', 'a user name or a password'],
+      [`https://app.example/${SECRET}`, 'a secret of the export'],
+    ] as const) {
+      const result = await convertApp({
+        rootUrl,
+        redirectUris: ['https://app.example/ok', '/cb'],
+      });
+      const line = clientLine(result, 'app', 'redirectUris[1]');
+      expect(line?.detail).toContain('The value was withheld');
+      expect(line).not.toHaveProperty('value');
+      expect(
+        realmLine(result, 'clients["app"].redirectUris[1]')?.detail
+      ).toContain(reason);
+    }
+  });
+
+  it('adds nothing to the realm’s part for an address refused for another reason', async () => {
+    const result = await convertApp({
+      redirectUris: ['https://app.example/ok', 'https://app.example/*'],
+    });
+    expect(clientLine(result, 'app', 'redirectUris[1]')).toMatchObject({
+      value: 'https://app.example/*',
+    });
+    expect(
+      result.report.realm.filter(({ element }) =>
+        element.startsWith('clients[')
+      )
+    ).toEqual([]);
+  });
+});
+
+describe('a client that looks as if it registered itself (#1872)', () => {
+  const ID = '5b0c1f0e-2f2c-4a55-9d0e-6b8f1f1f7a11';
+  const LOOKS = 'looks as if it registered itself';
+
+  it('is the operator’s to check when its id is its client_id', async () => {
+    const { entry, client, line } = await convertClient({
+      id: ID,
+      clientId: ID,
+    });
+    expect(line('id')).toMatchObject({
+      status: 'needs-operator',
+      detail: expect.stringContaining(LOOKS),
+    });
+    // The operator decides: the client is in the file until they take it out.
+    expect(entry?.client_id).toBe(ID);
+    expect(client.converted).toBe(true);
+  });
+
+  it('is not one with another id, or with none', async () => {
+    for (const members of [{ id: ID }, { id: null }, {}]) {
+      const { client, line } = await convertClient(members);
+      expect(JSON.stringify(client)).not.toContain(LOOKS);
+      if ('id' in members) expect(line('id')?.status).toBe('dropped');
+    }
+  });
+
+  it('is one with a registration access token too, which stays in the export', async () => {
+    const token = 'registration-token-in-clear';
+    const { entry, client, line } = await convertClient({
+      id: ID,
+      registrationAccessToken: token,
+    });
+    expect(line('id')).toMatchObject({
+      status: 'needs-operator',
+      detail: expect.stringContaining(LOOKS),
+    });
+    expect(line('registrationAccessToken')).toMatchObject({
+      status: 'dropped',
+      detail: expect.stringContaining('It stays in the export'),
+    });
+    expect(JSON.stringify([entry, client])).not.toContain(token);
+
+    const none = await convertClient({ id: ID, registrationAccessToken: '' });
+    expect(none.line('id')?.status).toBe('dropped');
+  });
+
+  it('has the line once, also when it is not converted', async () => {
+    for (const members of [
+      { registrationAccessToken: 'registration-token-in-clear' },
+      { protocol: 'saml' },
+      { redirectUris: ['https://app.example/*'] },
+    ]) {
+      const { client } = await convertClient({
+        id: ID,
+        clientId: ID,
+        ...members,
+      });
+      expect(
+        client.lines.filter(({ detail }) => detail.includes(LOOKS))
+      ).toHaveLength(1);
+    }
+  });
+
+  it('is never one of Keycloak’s own', async () => {
+    const { client } = await convertClient({
+      id: 'account',
+      clientId: 'account',
+      registrationAccessToken: 'registration-token-in-clear',
+    });
+    expect(client.lines).toHaveLength(1);
+    expect(client.lines[0]).toMatchObject({
+      element: 'clientId',
+      status: 'dropped',
+    });
   });
 });
 
