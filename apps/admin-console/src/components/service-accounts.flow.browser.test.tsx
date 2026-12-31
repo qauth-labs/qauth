@@ -351,7 +351,9 @@ const outcome = async (words: string) => {
   await expect
     .poll(() => document.querySelector('[data-outcome]')?.textContent)
     .toBe(words);
-  expect(document.activeElement).toBe(document.querySelector('[data-outcome]'));
+  await expect
+    .poll(() => document.activeElement?.matches('[data-outcome]'))
+    .toBe(true);
 };
 
 const steps = {
