@@ -262,6 +262,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   a verified domain still shows no App ID, unless the domain is on shared hosting.
   The message after the removal of an app on shared hosting, which named the host
   alone, now names the App ID too.
+- **New recovery codes wait encrypted, and Redis forgets expired access tokens**
+  ([#1869], ADR-017 Decisions 8 and 10). The codes of a new set waited in Redis
+  in clear until the page or the download showed them. They now wait encrypted
+  with the realm's `data_at_rest` key, for that account alone, and are shown once
+  as before. Also, the list of access tokens that QAuth keeps for each
+  authorization code, device code and refresh token family, to revoke them on a
+  replay, never lost an entry while its family was in use. It now loses the
+  expired ones whenever a new token joins it. **Upgrading:** where the `signer`
+  role runs on nodes of its own, upgrade those first: see the
+  [upgrade note](https://docs.qauth.dev/operate/upgrades/#new-recovery-codes-wait-encrypted).
 - **A linked wallet follows its account to a new address** ([#1853], ADR-009
   §1). After a person or an admin changed the address an account signs in with,
   its linked wallet signed in only under the old one, and the next owner of the
@@ -11036,6 +11046,7 @@ It adds migrations 0068 and 0069.
 [#1853]: https://github.com/qauth-labs/qauth/issues/1853
 [#1547]: https://github.com/qauth-labs/qauth/issues/1547
 [#1856]: https://github.com/qauth-labs/qauth/issues/1856
+[#1869]: https://github.com/qauth-labs/qauth/issues/1869
 [#1844]: https://github.com/qauth-labs/qauth/issues/1844
 [#1549]: https://github.com/qauth-labs/qauth/issues/1549
 [#1550]: https://github.com/qauth-labs/qauth/issues/1550
