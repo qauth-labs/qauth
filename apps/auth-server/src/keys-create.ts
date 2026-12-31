@@ -27,13 +27,13 @@ import { bootMlDsaBackend } from '@qauth-labs/fastify-plugin-signer';
 import Fastify from 'fastify';
 
 import { hostOperator } from './app/helpers/break-glass-host';
+import { describeCommandError } from './app/helpers/command-error';
 import {
   createRecordedRealmKey,
   keysCreateDependencies,
   KeysCreateUsageError,
   parseKeysCreateArguments,
 } from './app/helpers/keys-create';
-import { describeKeysRetireError } from './app/helpers/keys-retire';
 import { env } from './config/env';
 
 async function main(): Promise<void> {
@@ -94,8 +94,6 @@ main().catch((error: unknown) => {
     process.exitCode = 2;
     return;
   }
-  // A failed query's message carries its parameters, a sealed key among them:
-  // only the database's own error is printed.
-  process.stderr.write(`keys:create: ${describeKeysRetireError(error)}\n`);
+  process.stderr.write(`keys:create: ${describeCommandError(error)}\n`);
   process.exitCode = 1;
 });
