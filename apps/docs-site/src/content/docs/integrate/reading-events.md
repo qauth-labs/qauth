@@ -3,7 +3,7 @@ title: Reading events
 description: Read a realm's events from the admin API with a cursor — the loop a reader runs, where to start, the filters, and what an expired cursor means.
 sidebar:
   order: 9
-lastVerified: '2026-12-03'
+lastVerified: '2026-12-31'
 ---
 
 The event API reads a realm's [events](/reference/events/) in order and lets a reader carry on from
@@ -45,7 +45,7 @@ route may change in a minor release.
       "data": { "method": "password" }
     }
   ],
-  "nextCursor": "cDE6MDE5MmYxYzQtMTExMS03MDAwLTgwMDAtMDAwMDAwMDAwMDAxOjg4MTI6MQ"
+  "nextCursor": "v1.qLPyA52nLTfV9OlxcldN_A.sQN233ohL0b5uC9v.FTnhNCArXn4EQqIucwLwo7pq…"
 }
 ```
 
@@ -56,7 +56,10 @@ route may change in a minor release.
 - `nextCursor` is where to read on from. It is never `null`, unlike the cursor of a list
   ([API conventions → Paging](/reference/api-conventions/#paging)): a stream has no last page, so
   a page with no event still answers a cursor to come back to.
-- The cursor is opaque. Store it as it is; never build or change one.
+- The cursor is opaque. Store it as it is; never build or change one. The server encrypts it with a
+  key of the realm, so it tells nothing about the server, and its text is new on every answer: two
+  cursors that differ may name the same place. It is about 240 characters long (shortened above) and
+  never longer than 512, so give it that much room where you store it.
 
 ## The loop
 
@@ -147,13 +150,18 @@ retention job deletes the oldest events.
 
 ## Refusals
 
-| Status | Code                | Means                                                                                    | Then                                             |
-| ------ | ------------------- | ---------------------------------------------------------------------------------------- | ------------------------------------------------ |
-| 400    | `invalid_cursor`    | The cursor does not parse, or another realm's read answered it.                          | Start from `earliest` or `latest`.               |
-| 400    | `validation_error`  | A query parameter is out of range, such as a `limit` above 200 or an unknown `category`. | Fix the request.                                 |
-| 404    | `not_found`         | No realm with this id that the caller holds a grant on.                                  | Check the realm id and the grant.                |
-| 410    | `cursor_expired`    | Retention has deleted an event after the cursor, of a category the read covers.          | Start again from `earliest`, and accept the gap. |
-| 429    | `too_many_requests` | The caller's 100 calls a minute are spent.                                               | Wait for `Retry-After`.                          |
+| Status | Code                  | Means                                                                                               | Then                                                    |
+| ------ | --------------------- | --------------------------------------------------------------------------------------------------- | ------------------------------------------------------- |
+| 400    | `invalid_cursor`      | The cursor does not parse, was changed, or another realm's read answered it.                        | Start from `earliest` or `latest`.                      |
+| 400    | `validation_error`    | A query parameter is out of range, such as a `limit` above 200 or an unknown `category`.            | Fix the request.                                        |
+| 404    | `not_found`           | No realm with this id that the caller holds a grant on.                                             | Check the realm id and the grant.                       |
+| 410    | `cursor_expired`      | Retention has deleted an event after the cursor, of a category the read covers.                     | Start again from `earliest`, and accept the gap.        |
+| 429    | `too_many_requests`   | The caller's 100 calls a minute are spent.                                                          | Wait for `Retry-After`.                                 |
+| 503    | `service_unavailable` | The [signer](/operate/service-roles/#the-signer-service), which seals the cursors, does not answer. | Keep the cursor, wait for `Retry-After` and read again. |
+
+While a deployment is upgraded to 0.4.2, one of its older nodes may answer 400 `invalid_cursor` to a
+cursor a newer one answered: [the upgrade guide](/operate/upgrades/#the-event-apis-cursor-is-sealed)
+says what a reader does then.
 
 Retention keeps user events and admin events for as long as the realm's policy says, each category
 on its own ([Observability → Event retention](/operate/observability/#event-retention)). A reader that falls further behind than

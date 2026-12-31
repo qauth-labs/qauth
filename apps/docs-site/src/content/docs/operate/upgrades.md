@@ -159,6 +159,9 @@ more:
   where one lists a client with very many scopes or redirect URIs, or a resource
   with an `access_token_signing_alg`
   ([A realm-file import is held to the limits of the single operations](#a-realm-file-import-is-held-to-the-limits-of-the-single-operations));
+- to 0.4.2 too, a look at what reads your events through the admin API: how much
+  room it has for a cursor, and what it does while old and new nodes answer it
+  ([The event API's cursor is sealed](#the-event-apis-cursor-is-sealed));
 - migration 0011 in QAuth's history, at the end of this page.
 
 ## Upgrading from 0.1 to 0.2
@@ -5397,6 +5400,49 @@ in it: an older server's dry run does not name them. `db:seed-oauth-clients` on
 the host does not change
 ([The limits an import is held to](/reference/realm-file/#the-limits-an-import-is-held-to)).
 There is no migration.
+
+### The event API's cursor is sealed
+
+_Only for a deployment whose events something reads through the admin API
+(`events.list`, [Reading events](/integrate/reading-events/)), such as a SIEM._
+
+The `nextCursor` of `events.list` was plain base64url text. Whoever decoded it
+read two counters of the whole server, which grow with the activity of every
+realm. From 0.4.2 on, the cursor is encrypted with the realm's `data_at_rest` key
+([#1868](https://github.com/qauth-labs/qauth/issues/1868)). The order of the
+events, the filters and what a cursor means stay the same. A cursor that a reader
+stored before the upgrade still works, and the page it gets answers a new one.
+There is no migration and no setting, and the signer nodes and the others may be
+upgraded in any order. Before the upgrade, look at three things:
+
+- **The room for a cursor.** A new one has about 240 characters, and never more
+  than 512; an old one had 107 at most. A reader that keeps it in a shorter
+  database column cannot store it.
+- **A rolling upgrade.** A node of the previous release does not read a new
+  cursor. It answers `400 invalid_cursor`, as for a wrong one. A reader that then
+  starts again from `earliest` reads every event once more, and one that starts
+  from `latest` misses some. So stop the readers until every node that serves the
+  admin API runs the new release, or have them keep the cursor and try it again.
+  The same holds after a return to the previous release: there a reader needs a
+  cursor from before the upgrade.
+- **The key of a realm made outside the admin API.** The default realm gets a
+  `data_at_rest` key at start, and a realm that the admin API creates gets one with
+  it. For a realm without one, `events.list` now answers `500`. This finds them:
+
+  ```sql
+  SELECT r.name FROM realms r
+  WHERE NOT EXISTS (
+    SELECT 1 FROM realm_keys k
+    WHERE k.realm_id = r.id AND k.purpose = 'data_at_rest' AND k.status = 'active'
+  );
+  ```
+
+  Create the key with
+  [`auth-server:keys:create`](/operate/keys/#adding-a-key-auth-serverkeyscreate):
+  `--realm=<realm> --purpose=data_at_rest --algorithm=A256GCM`.
+
+Where the roles run as services of their own, a page of events now needs the
+signer: while it does not answer, `events.list` answers `503` with `Retry-After`.
 
 ## Upgrading within 1.x
 
