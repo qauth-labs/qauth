@@ -85,6 +85,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   adds the header itself. The
   [upgrade guide](https://docs.qauth.dev/operate/upgrades/#the-consoles-and-the-portal-tell-browsers-to-use-https)
   says how to start with a short time and how to take the rule back.
+- **The consent screen also marks a new app that is known by its URL** ([#1870],
+  ADR-019 Decision 6). Only an app that registered itself was marked as new. A
+  client of a Client ID Metadata Document now is too, on the consent screen and in
+  the account and admin consoles, for `DYNAMIC_CLIENT_BADGE_DAYS` days (30 by
+  default) after the realm first stored it. Reading its document again does not
+  start the count again, and nobody is asked for consent again because of the
+  mark. An app that registered itself is still asked about again while it is
+  marked. The notice now says that the service first saw the app a short while
+  ago, which is true of both, and `newClient` in the Interaction API and the
+  account API means the same. **Upgrading:** more consent screens have the notice;
+  `0` turns it off, and with it the repeated questions about an app that
+  registered itself. Pages of your own that show `newClient` should not say that
+  the app registered itself. See the
+  [upgrade guide](https://docs.qauth.dev/operate/upgrades/#the-consent-screen-also-marks-new-apps-known-by-their-url).
 - **CI checks the Rust advisories every day** ([#1812]). The crates of the
   native post-quantum addon were checked when a change touched it, at a release
   and by hand, so an advisory published in between went unseen. Now the daily
@@ -144,6 +158,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `site/realms.conf`. An existing `site/` directory works unchanged. The
   [upgrade guide](https://docs.qauth.dev/operate/upgrades/#the-reference-proxy-limits-the-requests-of-one-client)
   says what to look at.
+
+### Removed
+
+- **The development seed, `pnpm nx run infra-db:db:seed`** ([#1865]). It emptied
+  the realms, the clients and every table that refers to them, users included, in
+  whatever database `DATABASE_URL` named, and asked nothing. It then failed: the
+  library that made up the rest of its rows, `drizzle-seed`, gave them values the
+  database refuses. The server creates the default realm at its first start, and
+  `db:seed-oauth-clients` adds clients and deletes nothing. The
+  [database library's README](https://github.com/qauth-labs/qauth/blob/main/libs/infra/db/README.md#a-client-for-local-work)
+  has a small file for a client on `localhost`.
 
 ### Security
 
@@ -236,6 +261,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   changed the list meanwhile, an issuer they removed could come back, and one
   they added could go away. Now the page says that another admin changed the
   issuers, opens no review, and asks to be loaded again.
+- **A save that gets no answer says so** ([#1833]). When the admin console sent a
+  change and no answer came back, the change may have run or not. The review
+  says that now, under the changes, until the next save is sent; before, it
+  looked as if nothing had been saved. The same holds when the admin API gave
+  the console no answer it could read, which the console called a refusal. A new
+  client whose answer is lost or cannot be read is no longer called "not
+  created": the add-app wizard and the full form, in the admin console and in
+  the developer portal, say that the client may already exist and lead to the
+  client list.
 - **No cache keeps an error or a redirect of `/oauth/authorize`** ([#1847],
   ADR-013). `/.well-known/jwks.json` and the SSF configuration document allowed
   public caching before they read their keys. When that read failed, a shared
@@ -438,6 +472,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   The accounts of a plugin removed from the deployment, which every process
   refused before, count while the realm's settings of it are on: the guide says
   how to turn off one you no longer trust.
+- **The database takes only a JSON list in a client's four older list columns**
+  ([#1865], ADR-018 §5): `redirect_uris`, `scopes`, `grant_types` and
+  `response_types`. The newer list columns had this check already. In a string,
+  the server found every part of the text and not the entries of a list, and an
+  object or a JSON `null` made it fail. QAuth writes only lists there, so only a
+  row written by hand can hold another value. **Upgrading:** migration 0145 stops
+  at such a row, names the client and the column, and changes nothing; the new
+  version does not start until the row is corrected. Correct a `redirect_uris`
+  that holds a string at once: a part of its text passed for a registered address.
+  The
+  [upgrade guide](https://docs.qauth.dev/operate/upgrades/#a-clients-list-columns-hold-only-lists)
+  has the query that finds such rows, and the correction.
 
 ## [0.4.0] - 2026-12-30
 
@@ -11103,6 +11149,7 @@ It adds migrations 0068 and 0069.
 [#1860]: https://github.com/qauth-labs/qauth/issues/1860
 [#1512]: https://github.com/qauth-labs/qauth/issues/1512
 [#1513]: https://github.com/qauth-labs/qauth/issues/1513
+[#1865]: https://github.com/qauth-labs/qauth/issues/1865
 [#1858]: https://github.com/qauth-labs/qauth/issues/1858
 [#1846]: https://github.com/qauth-labs/qauth/issues/1846
 [#1842]: https://github.com/qauth-labs/qauth/issues/1842
@@ -11129,6 +11176,7 @@ It adds migrations 0068 and 0069.
 [#1835]: https://github.com/qauth-labs/qauth/issues/1835
 [#1857]: https://github.com/qauth-labs/qauth/issues/1857
 [#1560]: https://github.com/qauth-labs/qauth/issues/1560
+[#1870]: https://github.com/qauth-labs/qauth/issues/1870
 [#1659]: https://github.com/qauth-labs/qauth/issues/1659
 [#1811]: https://github.com/qauth-labs/qauth/issues/1811
 [#1837]: https://github.com/qauth-labs/qauth/issues/1837
@@ -11138,6 +11186,7 @@ It adds migrations 0068 and 0069.
 [#700]: https://github.com/qauth-labs/qauth/issues/700
 [#701]: https://github.com/qauth-labs/qauth/issues/701
 [#702]: https://github.com/qauth-labs/qauth/issues/702
+[#1833]: https://github.com/qauth-labs/qauth/issues/1833
 [#703]: https://github.com/qauth-labs/qauth/issues/703
 [#704]: https://github.com/qauth-labs/qauth/issues/704
 [#705]: https://github.com/qauth-labs/qauth/issues/705

@@ -804,7 +804,7 @@ nodes:
     component: Page
     in: [reviewing, steppingUp, notMade]
     frame: never
-    source: apps/admin-console/src/components/administration.tsx:160
+    source: apps/admin-console/src/components/administration.tsx:174
   reviewHeading:
     type: text
     component: Heading
@@ -820,7 +820,7 @@ nodes:
           ],
       }
     in: [reviewing, steppingUp, notMade]
-    source: apps/admin-console/src/components/administration.tsx:166
+    source: apps/admin-console/src/components/administration.tsx:180
   # What the change does.
   reviewNote:
     type: text
@@ -839,7 +839,7 @@ nodes:
         params: { duration: duration },
       }
     in: [reviewing, steppingUp, notMade]
-    source: apps/admin-console/src/components/client-review.tsx:72
+    source: apps/admin-console/src/components/client-review.tsx:84
   changesTable:
     type: list
     component: List
@@ -890,7 +890,7 @@ nodes:
           ],
       }
     in: [notMade]
-    source: apps/admin-console/src/components/administration.tsx:179
+    source: apps/admin-console/src/components/administration.tsx:193
   # The new signing secret, once: Escape and the backdrop do not close the dialog.
   secretDialog:
     type: page

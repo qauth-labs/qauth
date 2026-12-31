@@ -251,7 +251,7 @@ function ClientScreen({
     done: ClientsDone
   ) => {
     const result = await review.ask(asked);
-    if (result !== null) reload(tab, done);
+    if (result.kind === 'done') reload(tab, done);
   };
 
   /** Ask the admin API what the patch changes and needs, then open its review. */
@@ -562,7 +562,7 @@ function ClientScreen({
             onReview={(asked, done) => {
               if (done === 'deleted') {
                 void review.ask(asked).then((result) => {
-                  if (result !== null) {
+                  if (result.kind === 'done') {
                     window.location.assign(
                       usersHref(view, '/clients', { done: 'deleted' })
                     );
@@ -666,7 +666,7 @@ function CredentialsTab({
                   ]
                 ),
               });
-              if (result === null) return { ok: false };
+              if (result.kind === 'left') return { ok: false };
               const value = (
                 result.data as { readonly clientSecret?: unknown } | null
               )?.clientSecret;
@@ -694,7 +694,7 @@ function CredentialsTab({
                   ]
                 ),
               });
-              return result === null
+              return result.kind === 'left'
                 ? { ok: false }
                 : { ok: true, value: undefined };
             }}
@@ -852,7 +852,7 @@ function SessionsTab({
               ]
             ),
           });
-          if (result === null) return { ok: false };
+          if (result.kind === 'left') return { ok: false };
           const revoked = result.data as {
             readonly revokedRefreshTokens?: unknown;
             readonly endedSessions?: unknown;

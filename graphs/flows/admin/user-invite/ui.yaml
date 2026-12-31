@@ -58,7 +58,7 @@ nodes:
       - notMade
       - invitedMailed
       - invitedWithoutMail
-    source: apps/admin-console/src/components/administration.tsx:551
+    source: apps/admin-console/src/components/administration.tsx:566
 
   # Shown while no form and no review is open.
   inviteButton:
@@ -175,7 +175,7 @@ nodes:
     role: heading
     text: { key: UserInvite.reviewHeading }
     in: [reviewing, saving, notMade]
-    source: apps/admin-console/src/components/administration.tsx:166
+    source: apps/admin-console/src/components/administration.tsx:180
   changesTable:
     type: list
     component: List
@@ -214,7 +214,7 @@ nodes:
     tone: warning
     text: { oneOf: [UserInvite.refusedChange, UserInvite.signedOut] }
     in: [notMade]
-    source: apps/admin-console/src/components/administration.tsx:179
+    source: apps/admin-console/src/components/administration.tsx:193
 
 rules:
   - id: no-password-set-by-an-admin

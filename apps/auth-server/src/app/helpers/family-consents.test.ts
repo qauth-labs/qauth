@@ -43,6 +43,7 @@ function row(client: Partial<ConsentWithClient> = {}): ConsentWithClient {
     clientName: 'Example Notes',
     clientMetadata: { registrationType: 'cimd' },
     clientDynamicRegisteredAt: null,
+    clientCreatedAt: Date.now() - 400 * 24 * 60 * 60 * 1000,
     clientProvisionedByOperator: false,
     clientVerifiedDomain: null,
     ...client,
@@ -122,6 +123,13 @@ describe('toFamilyConsent (#915, #691)', () => {
       declaredName: 'notes.example.com',
       newClient: false,
     });
+  });
+
+  it('marks a CIMD client the realm stored a short while ago as new (#1870)', () => {
+    expect(
+      represent(row({ clientCreatedAt: Date.now() - 60_000 })).client.newClient
+    ).toBe(true);
+    expect(represent(row()).client.newClient).toBe(false);
   });
 
   it('names an operator-provisioned client by the domain an admin set', () => {

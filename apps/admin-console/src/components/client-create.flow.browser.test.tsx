@@ -86,6 +86,8 @@ async function openNewClient(url: string) {
 
 let opened: Awaited<ReturnType<typeof openNewClient>>;
 let given: Readonly<Record<string, unknown>> = {};
+/** The refusal that stands for a missing answer, where the console itself answers the page. */
+let unread: { readonly status: number; readonly code: string } | undefined;
 const shared = changeSteps(() => opened);
 
 const link = (name: string) => page.getByRole('link', { name, exact: true });
@@ -106,6 +108,29 @@ const reveal = page.getByRole('dialog', {
 });
 
 const FAILED_TITLE = en.t('ui.client-wizard.review.failed');
+/** The client may exist: the page says why, never that it was not created, and leads to the client list alone. */
+async function mayExist(why: string) {
+  await shared.noReview();
+  const alert = page.getByRole('alert');
+  await expect.element(alert).toMatchTextContent(MAY_EXIST_TITLE);
+  await expect.element(alert).toMatchTextContent(why);
+  await saysNot(FAILED_TITLE);
+  await expect
+    .element(link(en.t('ui.client-wizard.review.clients')))
+    .toHaveAttribute('href', '/clients');
+  for (const again of [WIZARD.create, REVIEW_CHANGE, WIZARD_BACK])
+    await expect.element(button(again)).not.toBeInTheDocument();
+  if (isAdvanced()) {
+    await expect.element(alert).toHaveFocus();
+    await expect.element(nameOfForm).toBeDisabled();
+    await expect.element(nameOfForm).toHaveValue(NAME);
+  } else {
+    await expect.element(heading(WIZARD.review)).toHaveFocus();
+    await says(NAME);
+  }
+}
+const MAY_EXIST_TITLE = en.t('ui.client-wizard.review.may-exist');
+const WIZARD_BACK = en.t('ui.client-wizard.back');
 /** The one alert of the page holds these words and no other. */
 const alertSays = (...words: readonly string[]) =>
   expect.element(page.getByRole('alert')).toHaveTextContent(words.join(''));
@@ -143,7 +168,11 @@ const steps = {
       await toWizardReview();
       await press(WIZARD.create);
     },
-    BACK: () => press(en.t('ui.client-wizard.back')),
+    BACK: () => press(WIZARD_BACK),
+    'FAIL.unanswered': () =>
+      unread === undefined
+        ? shared.events['FAIL.unanswered']()
+        : opened.answer({ kind: 'refused', ...unread }),
     ADVANCED: async () => {
       await userEvent.click(link(en.t('ui.client-wizard.type.advanced')));
       given = { ...given, form: 'advanced' };
@@ -264,23 +293,21 @@ const steps = {
       await expect.poll(opened.went).toBe(`/clients/${CLIENT.id}?done=created`);
       await expect.element(reveal).not.toBeInTheDocument();
     },
-    createUnread: async () => {
-      await shared.noReview();
-      const unread = en.t('admin.clients.create.unread');
-      // The wizard titles every failure of a create alike, this one too.
-      await alertSays(...(isAdvanced() ? [unread] : [FAILED_TITLE, unread]));
-      await expect.element(page.getByRole('alert')).toHaveFocus();
+    notAnswered: async () => {
       await expect
-        .element(isAdvanced() ? button(REVIEW_CHANGE) : button(WIZARD.create))
-        .toBeEnabled();
+        .poll(() => document.querySelector('[data-change]')?.textContent)
+        .toContain(en.t('admin.step-up.lost'));
+      expect(document.querySelector('[data-change] table')).not.toBeNull();
     },
+    createUnread: () => mayExist(en.t('admin.clients.create.unread')),
+    leftUnanswered: () => mayExist(en.t('ui.client-wizard.review.unanswered')),
   },
 };
 
 const ADVANCED = { form: 'advanced', draft: 'complete' };
 const MISSING = { form: 'advanced', draft: 'missing' };
 
-const WAYS: readonly Way[] = [
+const WAYS: readonly (Way & { readonly unread?: typeof unread })[] = [
   {
     what: 'the wizard, its review left twice, its details again, then a client',
     events: [
@@ -305,6 +332,32 @@ const WAYS: readonly Way[] = [
     events: ['CREATE', 'SAVE', 'DONE'],
     ends: 'createUnread',
   },
+  {
+    what: 'the wizard, whose review is left after a save that got no answer',
+    events: ['CREATE', 'SAVE', 'FAIL.unanswered', 'CANCEL'],
+    ends: 'leftUnanswered',
+  },
+  {
+    what: 'the wizard, whose create is refused only once it may have run',
+    events: [
+      'CREATE',
+      'SAVE',
+      'FAIL.unanswered',
+      'SAVE',
+      'FAIL.notRun',
+      'CANCEL',
+    ],
+    ends: 'leftUnanswered',
+  },
+  ...[
+    { status: 502, code: 'admin_api_unavailable' },
+    { status: 504, code: 'unknown' },
+  ].map((refusal) => ({
+    what: `the wizard, whose create the console got no answer of its own to (${refusal.code})`,
+    unread: refusal,
+    events: ['CREATE', 'SAVE', 'FAIL.unanswered', 'CANCEL'],
+    ends: 'leftUnanswered',
+  })),
   { what: 'Back to the clients', events: ['NAVIGATE'], ends: 'left' },
   {
     what: 'the full form, back to the wizard, and the full form again',
@@ -356,6 +409,12 @@ const WAYS: readonly Way[] = [
     events: ['SUBMIT', 'SAVE', 'DONE'],
     ends: 'createUnread',
   },
+  {
+    what: 'the full form, whose review is left after a save that got no answer',
+    given: ADVANCED,
+    events: ['SUBMIT', 'SAVE', 'FAIL.unanswered', 'CANCEL'],
+    ends: 'leftUnanswered',
+  },
 ];
 
 const OUTCOMES: Readonly<Record<string, string>> = {
@@ -364,17 +423,20 @@ const OUTCOMES: Readonly<Record<string, string>> = {
   clientOpened:
     "created: the client's page loads with ?done=created and says the client was created",
   createUnread:
-    "unread: the wizard's review, or the full form, says the change was made but the page could not read its answer, and to load the client list to see where it stands",
+    'unread: the page says the client may already exist, as the change was made but its answer could not be read, and leads to the client list alone',
+  leftUnanswered:
+    'unanswered: the page says the client may already exist, as no answer came back, and leads to the client list alone',
   left: 'left: the browser goes to the client list; nothing was created',
 };
 
 // outside replay: a create that does not run, an answer nobody can read, and the ways back
 describe('a new client, step by step', () => {
-  it.each(WAYS)('$what', ({ given: start, events, ends }) =>
+  it.each(WAYS)('$what', ({ given: start, events, ends, unread: refusal }) =>
     walk(
       { given: { draft: 'complete', ...start }, events, ends },
       async (path) => {
         given = path.given;
+        unread = refusal;
         opened = await openNewClient(
           isAdvanced() ? '/clients/new?form=advanced' : '/clients/new'
         );

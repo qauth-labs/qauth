@@ -938,7 +938,7 @@ export const connectedAppSchema = object(
       'The name the app declared about itself: length-capped and stripped. A console marks it as declared and never shows it above or instead of the verified data.'
     ),
     newClient: boolean(
-      'Whether the app registered itself recently, within the server’s “newly registered” window.'
+      'Whether the app is new to the realm: it registered itself, or, for an app known by its client id URL, the realm first stored it, within the last days the server is set to (30 by default). A console says so in words that are true of both: an app known by its URL did not register itself.'
     ),
   },
   ['kind', 'newClient'],

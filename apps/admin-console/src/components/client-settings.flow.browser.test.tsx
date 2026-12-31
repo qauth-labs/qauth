@@ -227,17 +227,6 @@ function stepsOf(form: Form) {
         await shared.noReview();
         await expect.element(reviewButton()).toBeEnabled();
       },
-      // A write the console never answered: Save is on again, and the review says nothing of it.
-      notMade: async () => {
-        if (shared.reason() !== en.t('admin.step-up.lost')) {
-          await shared.states.notMade();
-          return;
-        }
-        await expect
-          .element(button(en.t('ui.diff-before-save.save')))
-          .toBeEnabled();
-        await expect.element(page.getByRole('alert')).not.toBeInTheDocument();
-      },
       reviewing: () => shared.reviews(en.t('admin.clients.update.review')),
       saving: async () => {
         await expect
@@ -352,10 +341,11 @@ const WAYS: readonly Way[] = [
     ends: 'left',
   },
   {
-    what: 'a security change declined, then of a client that moved',
+    what: 'a security change declined, unanswered, then of a client that moved',
     given: { form: 'access', saveClass: 'security' },
     events: [
       ...['REVIEW', 'DONE', 'SAVE', 'FAIL.notRun', 'SAVE'],
+      ...['FAIL.unanswered', 'SAVE'],
       ...['FAIL.moved', 'CANCEL', 'RELOAD'],
     ],
     ends: 'clientShown',

@@ -223,7 +223,7 @@ function ProviderOrder({
         ),
       })
       .then((result) => {
-        if (result !== null) {
+        if (result.kind === 'done') {
           window.location.assign(
             usersHref(view, '/identity-providers', { done: 'reordered' })
           );

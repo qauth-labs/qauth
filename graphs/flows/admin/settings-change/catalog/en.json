@@ -19,6 +19,7 @@
   "SettingsChange.waitingSecond": "Waiting for a second admin. Approve it with your passkey on the approval page; the change runs once a second admin approves it too.",
   "SettingsChange.openApproval": "Open the approval page",
   "SettingsChange.stepUpFailed": "The change was not made.",
+  "SettingsChange.stepUpMayHaveRun": "The change may have been made.",
   "SettingsChange.signInAgain": "Your sign-in is more than five minutes old. Sign in again with your passkey, then save the change again.",
   "SettingsChange.signInAgainLink": "Sign in again",
   "SettingsChange.stepUpCancel": "Cancel",

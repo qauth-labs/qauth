@@ -109,7 +109,11 @@ describe('a change the console describes itself', () => {
 /** The review in a page, as a screen shows it. */
 async function mountReview(
   onDone: (result: DoneResult) => void,
-  onRefused?: (result: RefusedResult) => void
+  onRefused?: (result: RefusedResult) => void,
+  options: {
+    readonly security?: boolean;
+    readonly onUnanswered?: () => void;
+  } = {}
 ) {
   const change = describedChange(
     'adminGrants.delete',
@@ -117,7 +121,7 @@ async function mountReview(
       path: { realmId: REALM_ID, accountId: 'a-1', grantId: 'g-1' },
       headers: { 'if-match': '*' },
     },
-    { 'adminGrants.delete': true },
+    { 'adminGrants.delete': options.security ?? true },
     [
       {
         path: 'grants',
@@ -137,6 +141,9 @@ async function mountReview(
         onCancel={() => undefined}
         onDone={onDone}
         {...(onRefused === undefined ? {} : { onRefused })}
+        {...(options.onUnanswered === undefined
+          ? {}
+          : { onUnanswered: options.onUnanswered })}
       />
     </I18nProvider>
   );
@@ -266,6 +273,132 @@ describe('the review of a change', () => {
       status: 412,
       code: 'precondition_failed',
     });
+  });
+});
+
+/** The step-up function stops answering: the request fails, as a lost connection does. */
+const dropAnswers = () =>
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async () => {
+      throw new TypeError('Failed to fetch');
+    })
+  );
+
+describe('a save that got no answer', () => {
+  const lost = page.getByText(
+    'The console stopped answering, so the operation may have run or not.'
+  );
+  const dialog = page.getByRole('dialog');
+  const underTheDiff = (container: HTMLElement) =>
+    expect
+      .poll(() => container.querySelector('[data-change]')?.textContent)
+      .toContain('The console stopped answering');
+
+  it('is said under the diff of a change that needs no approval, until the next save starts', async () => {
+    const onUnanswered = vi.fn();
+    const container = await mountReview(vi.fn(), undefined, {
+      security: false,
+      onUnanswered,
+    });
+    dropAnswers();
+    await userEvent.click(button('Save changes'));
+    await underTheDiff(container);
+    await expect.element(page.getByRole('alert')).toBeVisible();
+    await expect.element(back).toBeEnabled();
+    expect(onUnanswered).toHaveBeenCalledTimes(1);
+
+    // The next save is on its way: what the last one was does not stand beside it.
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() => new Promise(() => undefined))
+    );
+    await userEvent.click(button('Save changes'));
+    await expect.element(lost).not.toBeInTheDocument();
+  });
+
+  it('is said of a security change once its dialog is closed, and once Save only opened it again', async () => {
+    const container = await mountReview(vi.fn());
+    dropAnswers();
+    await userEvent.click(button('Save changes'));
+    await userEvent.click(button('Continue to approval'));
+    await expect.element(dialog.getByRole('alert')).toBeVisible();
+    await userEvent.click(dialog.getByRole('button', { name: 'Cancel' }));
+    await expect.element(dialog).not.toBeInTheDocument();
+    await underTheDiff(container);
+
+    // Nothing is sent before Continue, so the last save is still the one nobody answered.
+    await userEvent.click(button('Save changes'));
+    await userEvent.click(dialog.getByRole('button', { name: 'Cancel' }));
+    await expect.element(dialog).not.toBeInTheDocument();
+    await underTheDiff(container);
+  });
+
+  it('is not said of a change the admin API refused', async () => {
+    const onUnanswered = vi.fn();
+    const container = await mountReview(vi.fn(), undefined, {
+      security: false,
+      onUnanswered,
+    });
+    answer({ kind: 'refused', status: 409, code: 'conflict' });
+    await userEvent.click(button('Save changes'));
+    await expect
+      .poll(() => container.textContent)
+      .toContain('The admin API refused the operation (conflict).');
+    await expect.element(lost).not.toBeInTheDocument();
+    expect(onUnanswered).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['the admin API could not be reached', 502, 'admin_api_unavailable'],
+    ['its answer could not be read', 502, 'bad_response'],
+    ['a gateway gave up on it', 504, 'unknown'],
+  ])(
+    'is said, and never called a refusal, when %s',
+    async (_what, status, code) => {
+      const onUnanswered = vi.fn();
+      const container = await mountReview(vi.fn(), undefined, {
+        security: false,
+        onUnanswered,
+      });
+      answer({ kind: 'refused', status, code });
+      await userEvent.click(button('Save changes'));
+      await underTheDiff(container);
+      expect(container.textContent).not.toContain('refused the operation');
+      expect(onUnanswered).toHaveBeenCalledTimes(1);
+    }
+  );
+
+  it('is said when the answer is JSON that is not the console’s own', async () => {
+    const container = await mountReview(vi.fn());
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () =>
+        Response.json({ message: 'Gateway Timeout' }, { status: 504 })
+      )
+    );
+    await userEvent.click(button('Save changes'));
+    await userEvent.click(button('Continue to approval'));
+    const failure = dialog.getByRole('alert');
+    await expect
+      .element(failure)
+      .toMatchTextContent('The change may have been made.');
+    await expect
+      .element(failure)
+      .not.toMatchTextContent('The change was not made.');
+    await underTheDiff(container);
+  });
+
+  it('is not said of an error the admin API named', async () => {
+    const container = await mountReview(vi.fn(), undefined, {
+      security: false,
+    });
+    answer({ kind: 'refused', status: 500, code: 'server_error' });
+    await userEvent.click(button('Save changes'));
+    await expect
+      .poll(() => container.textContent)
+      .toContain('The admin API refused the operation (server_error).');
+    await expect.element(lost).not.toBeInTheDocument();
   });
 });
 

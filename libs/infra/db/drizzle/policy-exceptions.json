@@ -42,6 +42,12 @@
       "statement": "drop-constraint",
       "reason": "Widens ssf_streams_delivery_method_known with urn:ietf:rfc:8936 (poll): the CHECK is dropped and added again, in the same transaction, with a superset of its values. Every method the old release writes still passes.",
       "issue": "#1659"
+    },
+    {
+      "migration": "0145_client_list_columns_are_lists.sql",
+      "statement": "raise-exception",
+      "reason": "Stops, before it changes anything, when redirect_uris, scopes, grant_types or response_types of a client holds no JSON list, and names each client and column. No release writes such a value: only a row written by hand can hold one, and only the operator can say what it was meant to allow. The upgrade guide has the query that finds it before the upgrade.",
+      "issue": "#1865"
     }
   ]
 }

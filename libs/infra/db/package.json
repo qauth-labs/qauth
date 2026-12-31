@@ -36,7 +36,6 @@
     }
   },
   "dependencies": {
-    "@node-rs/argon2": "catalog:",
     "@qauth-labs/core-crypto": "workspace:*",
     "@qauth-labs/shared-claim-mappers": "workspace:*",
     "@qauth-labs/shared-errors": "workspace:*",
@@ -44,12 +43,12 @@
     "@qauth-labs/shared-validation": "workspace:*",
     "dotenv": "catalog:",
     "drizzle-orm": "catalog:",
-    "drizzle-seed": "catalog:",
     "pg": "catalog:",
     "tslib": "catalog:",
     "zod": "catalog:"
   },
   "devDependencies": {
+    "@node-rs/argon2": "catalog:",
     "@qauth-labs/shared-testing": "workspace:*",
     "@qauth-labs/shared-user-profile": "workspace:*",
     "@types/pg": "catalog:",

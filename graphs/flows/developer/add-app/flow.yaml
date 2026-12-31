@@ -42,7 +42,7 @@ summary: >-
   keys). Create client asks the developer API to make it: a refusal is shown on the review, a session that ended sends
   the browser to the sign-in page, and a success opens the last step, which shows the client ID, the secret once for
   a client that authenticates with one, the code that uses the client, and links to the client list and the client's
-  page. Nothing is made before Create client, and the wizard keeps nothing.
+  page. A create that gets no answer says on the review that the client may exist, and leads to the client list. Nothing is made before Create client, and the wizard keeps nothing.
 
 scope:
   shows: "one developer at /clients/new: the wizard's four steps and the resource server step, and the create call that ends them"
@@ -156,17 +156,10 @@ failures:
     from: developerApi
     unauthenticated: [UNAUTHENTICATED]
     refused:
-      [
-        VALIDATION_ERROR,
-        FORBIDDEN,
-        CONFLICT,
-        RATE_LIMITED,
-        NOT_FOUND,
-        NETWORK_ERROR,
-        UNKNOWN,
-      ]
-    # The server function itself throws: no answer came back to map to one of the portal's codes.
-    unreachable: [thrown]
+      [VALIDATION_ERROR, FORBIDDEN, CONFLICT, RATE_LIMITED, NOT_FOUND, UNKNOWN]
+    # The portal's server got no answer it could read from the developer API, or a server error that names no cause,
+    # such as a gateway's timeout; or the server function itself throws.
+    unanswered: [NETWORK_ERROR, UNKNOWN_5XX, thrown]
 
 # The main story: the developer picks a web app with a backend, enters its details, and creates the client.
 main:
@@ -182,128 +175,128 @@ states:
     description: >-
       /clients/new carries ?type=<answer> when a link names one; a value that is no answer is dropped, so the first step
       opens. An answer opens its details, and the MCP server's answer opens the resource server step.
-    source: apps/developer-portal/src/routes/_authed/clients.new.tsx:35
+    source: apps/developer-portal/src/routes/_authed/clients.new.tsx:48
     always:
       - guard: noAnswer
         target: choosingType
         say: 'no answer in the query: the first step opens with nothing chosen'
-        source: libs/ui/src/client-wizard/add-app-wizard.tsx:1150
+        source: libs/ui/src/client-wizard/add-app-wizard.tsx:1187
       - guard: isMcpServer
         target: resourceServer
         say: "?type=mcp-server: the wizard opens at the MCP server's step"
-        source: libs/ui/src/client-wizard/add-app-wizard.tsx:1289
+        source: libs/ui/src/client-wizard/add-app-wizard.tsx:1338
       - target: askingDetails
         say: "?type=<answer>: the wizard opens at that answer's details"
-        source: libs/ui/src/client-wizard/add-app-wizard.tsx:1150
+        source: libs/ui/src/client-wizard/add-app-wizard.tsx:1187
 
   choosingType:
     title: Ask what the developer is building
     description: >-
       Step 1, What are you building?: six radio answers, each with what it means, a link to the full form, Cancel and
       Continue. An answer the developer already picked, such as one they come back to from the details, is checked.
-    source: libs/ui/src/client-wizard/add-app-wizard.tsx:346
+    source: libs/ui/src/client-wizard/add-app-wizard.tsx:359
     on:
       PICK_WEB:
         target: choosingType
         effect: [pickWeb]
         say: 'the developer picks A web app with a backend'
-        source: libs/ui/src/client-wizard/add-app-wizard.tsx:1231
+        source: libs/ui/src/client-wizard/add-app-wizard.tsx:1276
       PICK_SPA:
         target: choosingType
         effect: [pickSpa]
         say: 'the developer picks A single-page app'
-        source: libs/ui/src/client-wizard/add-app-wizard.tsx:1231
+        source: libs/ui/src/client-wizard/add-app-wizard.tsx:1276
       PICK_NATIVE:
         target: choosingType
         effect: [pickNative]
         say: 'the developer picks A mobile or desktop app'
-        source: libs/ui/src/client-wizard/add-app-wizard.tsx:1231
+        source: libs/ui/src/client-wizard/add-app-wizard.tsx:1276
       PICK_MCP_SERVER:
         target: choosingType
         effect: [pickMcpServer]
         say: 'the developer picks An MCP server'
-        source: libs/ui/src/client-wizard/add-app-wizard.tsx:1231
+        source: libs/ui/src/client-wizard/add-app-wizard.tsx:1276
       PICK_AGENT:
         target: choosingType
         effect: [pickAgent]
         say: 'the developer picks An agent'
-        source: libs/ui/src/client-wizard/add-app-wizard.tsx:1231
+        source: libs/ui/src/client-wizard/add-app-wizard.tsx:1276
       PICK_MACHINE:
         target: choosingType
         effect: [pickMachine]
         say: 'the developer picks A machine client'
-        source: libs/ui/src/client-wizard/add-app-wizard.tsx:1231
+        source: libs/ui/src/client-wizard/add-app-wizard.tsx:1276
       CONTINUE:
         - guard: noAnswer
           target: typeMissing
           say: 'the developer presses Continue with nothing picked'
-          source: libs/ui/src/client-wizard/add-app-wizard.tsx:1283
+          source: libs/ui/src/client-wizard/add-app-wizard.tsx:1332
         - guard: isMcpServer
           target: resourceServer
           say: 'the developer presses Continue with An MCP server picked: its details are the resource server step'
-          source: libs/ui/src/client-wizard/add-app-wizard.tsx:1284
+          source: libs/ui/src/client-wizard/add-app-wizard.tsx:1333
         - target: askingDetails
           effect: [reopenDetails]
           say: "the developer presses Continue: the answer's details open, and the problems of an earlier try are gone"
-          source: libs/ui/src/client-wizard/add-app-wizard.tsx:1245
+          source: libs/ui/src/client-wizard/add-app-wizard.tsx:1290
       CANCEL:
         target: cancelled
         say: 'the developer follows Cancel, to the client list'
-        source: libs/ui/src/client-wizard/add-app-wizard.tsx:404
+        source: libs/ui/src/client-wizard/add-app-wizard.tsx:417
       USE_FULL_FORM:
         target: advancedFormOpened
         say: 'the developer follows Use the full form'
-        source: libs/ui/src/client-wizard/add-app-wizard.tsx:399
+        source: libs/ui/src/client-wizard/add-app-wizard.tsx:412
 
   typeMissing:
     title: Say that an answer must be picked
     description: >-
       The first step again, with an alert under the legend, Pick what you are building to continue, tied to the group
       of answers, which is marked invalid. Picking an answer takes the alert away.
-    source: libs/ui/src/client-wizard/add-app-wizard.tsx:372
+    source: libs/ui/src/client-wizard/add-app-wizard.tsx:385
     on:
       PICK_WEB:
         target: choosingType
         effect: [pickWeb]
         say: 'the developer picks A web app with a backend'
-        source: libs/ui/src/client-wizard/add-app-wizard.tsx:1231
+        source: libs/ui/src/client-wizard/add-app-wizard.tsx:1276
       PICK_SPA:
         target: choosingType
         effect: [pickSpa]
         say: 'the developer picks A single-page app'
-        source: libs/ui/src/client-wizard/add-app-wizard.tsx:1231
+        source: libs/ui/src/client-wizard/add-app-wizard.tsx:1276
       PICK_NATIVE:
         target: choosingType
         effect: [pickNative]
         say: 'the developer picks A mobile or desktop app'
-        source: libs/ui/src/client-wizard/add-app-wizard.tsx:1231
+        source: libs/ui/src/client-wizard/add-app-wizard.tsx:1276
       PICK_MCP_SERVER:
         target: choosingType
         effect: [pickMcpServer]
         say: 'the developer picks An MCP server'
-        source: libs/ui/src/client-wizard/add-app-wizard.tsx:1231
+        source: libs/ui/src/client-wizard/add-app-wizard.tsx:1276
       PICK_AGENT:
         target: choosingType
         effect: [pickAgent]
         say: 'the developer picks An agent'
-        source: libs/ui/src/client-wizard/add-app-wizard.tsx:1231
+        source: libs/ui/src/client-wizard/add-app-wizard.tsx:1276
       PICK_MACHINE:
         target: choosingType
         effect: [pickMachine]
         say: 'the developer picks A machine client'
-        source: libs/ui/src/client-wizard/add-app-wizard.tsx:1231
+        source: libs/ui/src/client-wizard/add-app-wizard.tsx:1276
       CONTINUE:
         target: typeMissing
         say: 'the developer presses Continue with still nothing picked'
-        source: libs/ui/src/client-wizard/add-app-wizard.tsx:1283
+        source: libs/ui/src/client-wizard/add-app-wizard.tsx:1332
       CANCEL:
         target: cancelled
         say: 'the developer follows Cancel, to the client list'
-        source: libs/ui/src/client-wizard/add-app-wizard.tsx:404
+        source: libs/ui/src/client-wizard/add-app-wizard.tsx:417
       USE_FULL_FORM:
         target: advancedFormOpened
         say: 'the developer follows Use the full form'
-        source: libs/ui/src/client-wizard/add-app-wizard.tsx:399
+        source: libs/ui/src/client-wizard/add-app-wizard.tsx:412
 
   resourceServer:
     title: Explain that an MCP server is a resource server, not a client
@@ -312,16 +305,16 @@ states:
       knows it as a resource server named by its URL. The step shows the code that protects the server, with its install
       command, and links the portal's resource server registration (#605), where the developer registers its URL and
       scopes. It makes no client. Back returns to the first step with the answer still picked.
-    source: libs/ui/src/client-wizard/add-app-wizard.tsx:1075
+    source: libs/ui/src/client-wizard/add-app-wizard.tsx:1110
     on:
       REGISTER:
         target: resourceServerRegistrationOpened
         say: 'the developer follows Register a resource server'
-        source: libs/ui/src/client-wizard/add-app-wizard.tsx:1105
+        source: libs/ui/src/client-wizard/add-app-wizard.tsx:1140
       BACK:
         target: choosingType
         say: 'the developer presses Back: the first step, with An MCP server still picked'
-        source: libs/ui/src/client-wizard/add-app-wizard.tsx:1294
+        source: libs/ui/src/client-wizard/add-app-wizard.tsx:1343
 
   askingDetails:
     title: Ask for the client's details, from the answer's defaults
@@ -331,50 +324,50 @@ states:
       this page offers, said as a line), the redirect URIs unless the client is a machine's, the scopes (the answer's
       own to begin with), and the authentication: a choice among the answer's methods when it offers several, a line
       that says it otherwise. Back and Continue.
-    source: libs/ui/src/client-wizard/add-app-wizard.tsx:477
+    source: libs/ui/src/client-wizard/add-app-wizard.tsx:490
     on:
       ENTER_VALID:
         target: askingDetails
         effect: [enterValid]
         say: 'the developer fills the fields in with values the details check accepts'
-        source: libs/ui/src/client-wizard/add-app-wizard.tsx:541
+        source: libs/ui/src/client-wizard/add-app-wizard.tsx:554
       ENTER_INVALID:
         target: askingDetails
         effect: [enterInvalid]
         say: 'the developer fills the fields in, or empties one, so that the details check refuses them'
-        source: libs/ui/src/client-wizard/add-app-wizard.tsx:541
+        source: libs/ui/src/client-wizard/add-app-wizard.tsx:554
       METHOD_BASIC:
         target: askingDetails
         effect: [chooseBasic]
         say: 'the developer picks the client secret in the Authorization header'
-        source: libs/ui/src/client-wizard/add-app-wizard.tsx:658
+        source: libs/ui/src/client-wizard/add-app-wizard.tsx:671
       METHOD_POST:
         target: askingDetails
         effect: [choosePost]
         say: 'the developer picks the client secret in the request body'
-        source: libs/ui/src/client-wizard/add-app-wizard.tsx:658
+        source: libs/ui/src/client-wizard/add-app-wizard.tsx:671
       METHOD_KEY:
         target: askingDetails
         effect: [chooseKey]
         say: 'the developer picks the signed key'
-        source: libs/ui/src/client-wizard/add-app-wizard.tsx:658
+        source: libs/ui/src/client-wizard/add-app-wizard.tsx:671
       CHOOSE_BACKEND:
         target: askingDetails
         effect: [switchToWeb]
         say: "the developer presses the single-page app's note, Set it up as a web app with a backend instead"
-        source: libs/ui/src/client-wizard/add-app-wizard.tsx:1309
+        source: libs/ui/src/client-wizard/add-app-wizard.tsx:1358
       BACK:
         target: choosingType
         say: 'the developer presses Back: the first step, with the answer still picked'
-        source: libs/ui/src/client-wizard/add-app-wizard.tsx:1310
+        source: libs/ui/src/client-wizard/add-app-wizard.tsx:1359
       CONTINUE:
         - guard: detailsInvalid
           target: detailsRefused
           say: 'the developer presses Continue with details the check refuses'
-          source: libs/ui/src/client-wizard/add-app-wizard.tsx:1313
+          source: libs/ui/src/client-wizard/add-app-wizard.tsx:1362
         - target: reviewing
           say: 'the developer presses Continue with details the check accepts'
-          source: libs/ui/src/client-wizard/add-app-wizard.tsx:1318
+          source: libs/ui/src/client-wizard/add-app-wizard.tsx:1367
 
   detailsRefused:
     title: Say which details are refused, and put the focus on the first
@@ -391,46 +384,46 @@ states:
         target: detailsRefused
         effect: [enterValid]
         say: 'the developer corrects the fields: the messages stay until Continue is pressed again'
-        source: libs/ui/src/client-wizard/add-app-wizard.tsx:541
+        source: libs/ui/src/client-wizard/add-app-wizard.tsx:554
       ENTER_INVALID:
         target: detailsRefused
         effect: [enterInvalid]
         say: 'the developer changes the fields and a problem remains'
-        source: libs/ui/src/client-wizard/add-app-wizard.tsx:541
+        source: libs/ui/src/client-wizard/add-app-wizard.tsx:554
       METHOD_BASIC:
         target: detailsRefused
         effect: [chooseBasic]
         say: 'the developer picks the client secret in the Authorization header'
-        source: libs/ui/src/client-wizard/add-app-wizard.tsx:658
+        source: libs/ui/src/client-wizard/add-app-wizard.tsx:671
       METHOD_POST:
         target: detailsRefused
         effect: [choosePost]
         say: 'the developer picks the client secret in the request body'
-        source: libs/ui/src/client-wizard/add-app-wizard.tsx:658
+        source: libs/ui/src/client-wizard/add-app-wizard.tsx:671
       METHOD_KEY:
         target: detailsRefused
         effect: [chooseKey]
         say: 'the developer picks the signed key'
-        source: libs/ui/src/client-wizard/add-app-wizard.tsx:658
+        source: libs/ui/src/client-wizard/add-app-wizard.tsx:671
       CHOOSE_BACKEND:
         target: askingDetails
         effect: [switchToWeb]
         say: >-
           the developer presses the single-page app's switch: the web app's details open with no problem shown, and
           the redirect URI field empty
-        source: libs/ui/src/client-wizard/add-app-wizard.tsx:1244
+        source: libs/ui/src/client-wizard/add-app-wizard.tsx:1289
       BACK:
         target: choosingType
         say: 'the developer presses Back: the first step, with the answer still picked'
-        source: libs/ui/src/client-wizard/add-app-wizard.tsx:1310
+        source: libs/ui/src/client-wizard/add-app-wizard.tsx:1359
       CONTINUE:
         - guard: detailsInvalid
           target: detailsRefused
           say: 'the developer presses Continue and a problem remains'
-          source: libs/ui/src/client-wizard/add-app-wizard.tsx:1313
+          source: libs/ui/src/client-wizard/add-app-wizard.tsx:1362
         - target: reviewing
           say: 'the developer presses Continue with the details corrected: the review opens'
-          source: libs/ui/src/client-wizard/add-app-wizard.tsx:1318
+          source: libs/ui/src/client-wizard/add-app-wizard.tsx:1367
 
   reviewing:
     title: Review the client in words before it is created
@@ -440,16 +433,16 @@ states:
       PKCE (required with S256 where people sign in, not used otherwise), DPoP (off, or recommended with the realm's
       admin to turn it on), the environment, the scopes and no key set; and a note of what the realm's admin sets, not
       this page. Back and Create client.
-    source: libs/ui/src/client-wizard/add-app-wizard.tsx:778
+    source: libs/ui/src/client-wizard/add-app-wizard.tsx:796
     on:
       BACK:
         target: askingDetails
         say: 'the developer presses Back: the details, as they were typed'
-        source: libs/ui/src/client-wizard/add-app-wizard.tsx:1331
+        source: libs/ui/src/client-wizard/add-app-wizard.tsx:1383
       CREATE:
         target: creating
         say: 'the developer presses Create client'
-        source: libs/ui/src/client-wizard/add-app-wizard.tsx:1332
+        source: libs/ui/src/client-wizard/add-app-wizard.tsx:1384
 
   creating:
     title: Ask the developer API to create the client
@@ -464,37 +457,36 @@ states:
       DONE:
         target: clientCreated
         say: 'the API answers the client: the wizard opens its last step with the client and its secret, if it has one'
-        source: libs/ui/src/client-wizard/add-app-wizard.tsx:1254
+        source: libs/ui/src/client-wizard/add-app-wizard.tsx:1303
       FAIL.unauthenticated:
         target: signInRequired
         say: "the developer's session ended, or the token is refused: the page sends the browser to /login"
-        source: apps/developer-portal/src/routes/_authed/clients.new.tsx:78
+        source: apps/developer-portal/src/routes/_authed/clients.new.tsx:91
       FAIL.refused:
         target: createRefused
-        say: 'the API or the network refuses: the message is shown on the review'
-        source: libs/ui/src/client-wizard/add-app-wizard.tsx:1261
-      FAIL.unreachable:
-        target: createRefused
-        say: 'the create throws before any answer, such as a lost connection: the review says the server could not be reached'
-        source: libs/ui/src/client-wizard/add-app-wizard.tsx:1266
+        say: 'the API refuses: the message is shown on the review'
+        source: libs/ui/src/client-wizard/add-app-wizard.tsx:1317
+      FAIL.unanswered:
+        target: clientMayExist
+        say: 'no answer comes back, such as on a lost connection: the client may have been made or not'
+        source: libs/ui/src/client-wizard/add-app-wizard.tsx:1310
 
   createRefused:
     title: Say why the client was not created, on the review
     description: >-
       The review again, with an alert on top, The client was not created, and the portal's message for the refusal: what
-      the API said was wrong for a validation error, or a fixed sentence for a limit, a conflict, a refusal, a missing
-      client or a network failure; or, when the create threw before any answer, that the server could not be reached
-      and the details are kept. Nothing was made.
-    source: libs/ui/src/client-wizard/add-app-wizard.tsx:795
+      the API said was wrong for a validation error, or a fixed sentence for a limit, a conflict, a refusal or a missing
+      client. Nothing was made.
+    source: libs/ui/src/client-wizard/add-app-wizard.tsx:814
     on:
       BACK:
         target: askingDetails
         say: 'the developer presses Back: the details, as they were typed'
-        source: libs/ui/src/client-wizard/add-app-wizard.tsx:1331
+        source: libs/ui/src/client-wizard/add-app-wizard.tsx:1383
       CREATE:
         target: creating
         say: 'the developer presses Create client again'
-        source: libs/ui/src/client-wizard/add-app-wizard.tsx:1332
+        source: libs/ui/src/client-wizard/add-app-wizard.tsx:1384
 
   # The exits.
 
@@ -508,17 +500,31 @@ states:
       registered); a note of what the realm's admin sets before the client works; the code that uses it, with the
       install command when it has a package and a link to the guide; and Back to clients and Open {app}. The secret is
       a prop of this step and is gone when the page leaves it.
-    source: libs/ui/src/client-wizard/add-app-wizard.tsx:981
+    source: libs/ui/src/client-wizard/add-app-wizard.tsx:1016
     response:
       body:
         outcome: >-
           created: the client exists in the realm, in production, and the page shows it with its secret once;
           nothing of it is kept by the wizard
 
+  clientMayExist:
+    type: final
+    title: Say that the client may exist, and lead to the client list
+    description: >-
+      The review again, with a warning on top, The client may already exist: no answer came back, so the client may have
+      been created or not, and to look for it in the client list first. The link to the client list is the only way on;
+      Back and Create client are gone, so the client is not made twice.
+    source: libs/ui/src/client-wizard/add-app-wizard.tsx:820
+    response:
+      body:
+        outcome: >-
+          may exist: the page says that no answer came back, so the client may have been created or not, and leads to
+          the client list alone
+
   signInRequired:
     type: final
     title: Send the browser to the sign-in page, the session having ended
-    source: apps/developer-portal/src/routes/_authed/clients.new.tsx:78
+    source: apps/developer-portal/src/routes/_authed/clients.new.tsx:91
     response:
       body:
         outcome: >-
@@ -553,10 +559,10 @@ states:
 
 assertions:
   - id: a-client-is-made-only-from-accepted-details
-    never: "state in ['reviewing', 'creating', 'createRefused', 'clientCreated'] and details == 'invalid'"
+    never: "state in ['reviewing', 'creating', 'createRefused', 'clientMayExist', 'clientCreated'] and details == 'invalid'"
     say: 'The review, and the create call, are reached only through details the check accepts'
-    source: libs/ui/src/client-wizard/add-app-wizard.tsx:1318
+    source: libs/ui/src/client-wizard/add-app-wizard.tsx:1367
   - id: an-mcp-server-makes-no-client
-    never: "state in ['askingDetails', 'detailsRefused', 'reviewing', 'creating', 'createRefused', 'clientCreated'] and answer == 'mcpServer'"
+    never: "state in ['askingDetails', 'detailsRefused', 'reviewing', 'creating', 'createRefused', 'clientMayExist', 'clientCreated'] and answer == 'mcpServer'"
     say: "An MCP server's answer opens no details, no review and no create: it is registered as a resource server"
-    source: libs/ui/src/client-wizard/add-app-wizard.tsx:1289
+    source: libs/ui/src/client-wizard/add-app-wizard.tsx:1338

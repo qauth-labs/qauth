@@ -177,12 +177,14 @@ async function shownClientNames(
                 name: record.name,
                 metadata: null,
                 dynamicRegisteredAt: null,
+                createdAt: null,
               }
             : {
                 clientId: client.clientId,
                 name: client.name,
                 metadata: client.metadata as Record<string, unknown> | null,
                 dynamicRegisteredAt: client.dynamicRegisteredAt,
+                createdAt: client.createdAt,
                 provisionedByOperator: client.provisionedByOperator,
                 verifiedDomain: client.verifiedDomain,
               }

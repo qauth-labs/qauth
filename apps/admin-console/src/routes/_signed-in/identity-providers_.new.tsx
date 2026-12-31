@@ -180,7 +180,7 @@ function NewIdentityProvider({
         ]
       ),
     });
-    if (result !== null) {
+    if (result.kind === 'done') {
       window.location.assign(
         usersHref(view, providerPath(type), { done: 'created' })
       );
