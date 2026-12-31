@@ -23,7 +23,9 @@ import {
  * shows only `set` or `not set`, and a URL's user name and password show as
  * `***`.
  *
- * A promotion (#555) also says its source, and what it withheld.
+ * An item only the realm has (#1839) is no change: it is named by its section
+ * and its key, with no mark. A promotion (#555) also says its source, and
+ * what it withheld.
  */
 
 /** The mark of a change that loosens. */
@@ -109,6 +111,18 @@ export function withheldLines(plan: ImportPlan): string[] {
   return plan.withheld.map(
     (entry) => `${maskPathCredentials(entry.path)}  (${entry.reason})`
   );
+}
+
+/** The sentence of a plan with no change: whether the file matches the realm. */
+export function noChangeLine(plan: ImportPlan): string {
+  return plan.onlyInRealm.length === 0
+    ? 'No change: the file matches the realm.'
+    : 'No change, but the realm has items that the file leaves out.';
+}
+
+/** Each item only the realm has, a line each: its section and its key. */
+export function onlyInRealmLines(plan: ImportPlan): string[] {
+  return plan.onlyInRealm.map((item) => `${item.section}: ${item.key}`);
 }
 
 /** What applying the plan needs, in a line. */
