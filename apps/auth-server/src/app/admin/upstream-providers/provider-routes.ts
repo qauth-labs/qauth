@@ -15,6 +15,7 @@ import {
   TemporarilyUnavailableError,
   UniqueConstraintError,
 } from '@qauth-labs/shared-errors';
+import { boundedArray } from '@qauth-labs/shared-validation';
 import type {
   FastifyInstance,
   FastifyPluginAsync,
@@ -138,7 +139,10 @@ const emptyBody = (id: string) =>
 
 const orderBodySchema = z
   .strictObject({
-    providers: z.array(upstreamProviderTypeSchema).min(1).max(128).meta({
+    providers: boundedArray(
+      z.array(upstreamProviderTypeSchema).min(1),
+      128
+    ).meta({
       description:
         'Every provider of the realm once, by its type, in the new order.',
     }),

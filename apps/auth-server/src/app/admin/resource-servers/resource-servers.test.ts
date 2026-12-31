@@ -1081,6 +1081,7 @@ describe('the resource server routes in the admin OpenAPI document (#1087)', () 
       await app.register(pipeline.adminPipeline, {
         registry: OPERATION_REGISTRY,
         refusalsByAddress: uncounted,
+        tokenRefusalsByAddress: uncounted,
         callsBySubject: uncounted,
         routes: async (scope) => {
           await scope.register(resourceServerRoutes);

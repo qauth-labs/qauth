@@ -1,3 +1,4 @@
+import { boundedArray } from '@qauth-labs/shared-validation';
 import { z } from 'zod';
 
 import { groupDocsLink } from '../docs';
@@ -143,7 +144,7 @@ function hasDistinctWorkloadIssuers(
  */
 export const ADMIN_POLICY_GROUP = {
   twoAdminMandatoryOperations: policyField(
-    z.array(z.string().max(128).regex(OPERATION_ID_PATTERN)).max(200),
+    boundedArray(z.array(z.string().max(128).regex(OPERATION_ID_PATTERN)), 200),
     {
       seedEnv: null,
       default: [],
@@ -160,9 +161,10 @@ export const ADMIN_POLICY_GROUP = {
     }
   ),
   workloadIssuers: policyField(
-    z.array(workloadIssuerSchema).max(20).refine(hasDistinctWorkloadIssuers, {
-      message: 'lists an issuer, audience and subject more than once',
-    }),
+    boundedArray(z.array(workloadIssuerSchema), 20).refine(
+      hasDistinctWorkloadIssuers,
+      { message: 'lists an issuer, audience and subject more than once' }
+    ),
     {
       seedEnv: null,
       default: [],

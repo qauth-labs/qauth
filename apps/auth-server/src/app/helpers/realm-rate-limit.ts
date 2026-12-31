@@ -90,13 +90,24 @@ export function resolveRealmRateLimitMax(
 }
 
 /**
- * The bucket key of the admin listener's per-address ceiling (#511): the
+ * The bucket key of the admin listener's per-address ceilings (#511), of the
+ * calls its token guard refuses and of the calls to its OpenAPI document: the
  * client address key alone, as the listener has no host and so no realm
- * before the token guard runs. The ceiling counts every call to the
- * listener, a call without a token included.
+ * before the token guard runs.
  */
 export function adminAddressRateLimitKey(request: ClientAddressSource): string {
   return `admin:address:${clientAddressKey(request)}`;
+}
+
+/**
+ * The bucket key of the admin listener's second per-address ceiling (#1867),
+ * of the refused calls that present a DPoP token: a bucket of its own, since
+ * such a call counts in {@link adminAddressRateLimitKey}'s too.
+ */
+export function adminAddressTokenRefusalRateLimitKey(
+  request: ClientAddressSource
+): string {
+  return `admin:address-token:${clientAddressKey(request)}`;
 }
 
 /** The parts of a Fastify request {@link adminSubjectRateLimitKey} reads. */

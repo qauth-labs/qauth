@@ -283,6 +283,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   browser a `500` on every page that read it, until the person deleted the
   cookie. It is now treated like one with a wrong signature: the person is signed
   out, and the session cookie is cleared.
+- **The admin and developer APIs count an object's members before they read them,
+  and the admin API stops an address that sends very many bad DPoP tokens**
+  ([#1867], ADR-019 Decision 8). A request with thousands of wrong members in an
+  object, such as the consent texts of a scope, made one error for each, which
+  kept the server busy. Now an object past its limit gets one error, and none of
+  its members is read, as a list already did. An approval is filed with at most 32
+  members in `params` and 32 in `query`, which had no limit. A few other objects of
+  the admin API get one too, and the OpenAPI documents publish the limits on
+  objects as `maxProperties`. The admin API also counts the refused calls with a
+  DPoP token of each address: after 1,000 in a minute it answers `429` with
+  `Retry-After` before it checks another one, a valid one included. The limit of
+  100 refused calls stays, and still lets a valid token through. **Upgrading:**
+  callers behind a proxy share one address, so a proxy in front of the admin
+  listener has to limit each of its clients, or one of them can keep the admins
+  out. See the
+  [upgrade guide](https://docs.qauth.dev/operate/upgrades/#the-admin-and-developer-apis-count-before-they-read).
 - **The second of two deletions of a realm is refused** ([#1836], ADR-019
   Decision 7). When two approved `realms.delete` calls of one realm ran at the
   same time, each could wait for the other in the database, and one answered
@@ -11281,6 +11297,7 @@ It adds migrations 0068 and 0069.
 [#1861]: https://github.com/qauth-labs/qauth/issues/1861
 [#1080]: https://github.com/qauth-labs/qauth/issues/1080
 [#1081]: https://github.com/qauth-labs/qauth/issues/1081
+[#1867]: https://github.com/qauth-labs/qauth/issues/1867
 [#1082]: https://github.com/qauth-labs/qauth/issues/1082
 [#1083]: https://github.com/qauth-labs/qauth/issues/1083
 [#1087]: https://github.com/qauth-labs/qauth/issues/1087

@@ -1,4 +1,5 @@
 import { BadRequestError } from '@qauth-labs/shared-errors';
+import { boundedRecord } from '@qauth-labs/shared-validation';
 import type { FastifyPluginAsync } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
@@ -7,6 +8,7 @@ import {
   OPERATION_ID_PATTERN,
   operationSchemaExtensions,
 } from '../../helpers/admin-operations';
+import { MAX_FILED_MEMBERS } from '../approvals/canonical-request';
 import { pathIdSchema } from '../path-id';
 import { ADMIN_SECURITY_SCHEME, requestAdminCaller } from '../pipeline';
 import { SECRET_OPERATION_IDS } from './operations';
@@ -70,8 +72,10 @@ export const sealBodySchema = z
       description:
         "The secret member of that operation's body the value is for, as a JSON Pointer (RFC 6901), such as `/secrets/clientSecret`: one the operation declares secret.",
     }),
-    params: z
-      .record(z.string().regex(PARAMETER_NAME), z.string().max(1024))
+    params: boundedRecord(
+      z.record(z.string().regex(PARAMETER_NAME), z.string().max(1024)),
+      MAX_FILED_MEMBERS
+    )
       .optional()
       .meta({
         description:

@@ -1,4 +1,10 @@
-import { PRIVATE_JWK_MEMBERS } from '@qauth-labs/shared-validation';
+import {
+  boundedArray,
+  boundedRecord,
+  CLIENT_JWK_MAX_MEMBERS,
+  CLIENT_JWKS_MAX_KEYS,
+  PRIVATE_JWK_MEMBERS,
+} from '@qauth-labs/shared-validation';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 
@@ -96,16 +102,19 @@ const MAX_REMOVED_CREDENTIALS = 20;
 /** The body of `admins.credentials.update`: at least one change. */
 export const credentialsUpdateBodySchema = z
   .strictObject({
-    remove: z
-      .array(z.uuid())
-      .min(1)
-      .max(MAX_REMOVED_CREDENTIALS)
-      .refine(
-        (ids) => new Set(ids.map((id) => id.toLowerCase())).size === ids.length,
-        {
-          message: 'a credential is named once',
-        }
-      )
+    remove: boundedArray(
+      z
+        .array(z.uuid())
+        .min(1)
+        .refine(
+          (ids) =>
+            new Set(ids.map((id) => id.toLowerCase())).size === ids.length,
+          {
+            message: 'a credential is named once',
+          }
+        ),
+      MAX_REMOVED_CREDENTIALS
+    )
       .optional()
       .meta({ description: 'The ids of the credentials to remove.' }),
     enrolment: z
@@ -121,6 +130,9 @@ export const credentialsUpdateBodySchema = z
   })
   .meta({ id: 'AdminCredentialsUpdateRequest' });
 
+/** A role's permission ids, as a create and an update take them. */
+const permissionIds = boundedArray(z.array(z.string().min(1).max(128)), 200);
+
 /** The body of `adminRoles.create`. */
 export const roleCreateBodySchema = z
   .strictObject({
@@ -128,7 +140,7 @@ export const roleCreateBodySchema = z
       description:
         'Lower-case ASCII letters and digits in words joined by single hyphens, starting with a letter; never a built-in role name.',
     }),
-    permissions: z.array(z.string().min(1).max(128)).max(200).meta({
+    permissions: permissionIds.meta({
       description:
         'Permission ids of the catalog; an unknown or retired one is refused.',
     }),
@@ -138,7 +150,7 @@ export const roleCreateBodySchema = z
 /** The body of `adminRoles.update`: a JSON Merge Patch (RFC 7396). */
 export const rolePatchBodySchema = z
   .strictObject({
-    permissions: z.array(z.string().min(1).max(128)).max(200).optional().meta({
+    permissions: permissionIds.optional().meta({
       description: 'Replaces the permissions whole.',
     }),
     disabled: z.boolean().optional().meta({
@@ -152,17 +164,18 @@ export const rolePatchBodySchema = z
  * A public JWK: a key with a private member is refused here, before an
  * approval of the request is filed and shows it.
  */
-const publicJwkSchema = z
-  .record(z.string(), z.unknown())
-  .refine(
-    (key) =>
-      !Object.keys(key).some((member) =>
-        (PRIVATE_JWK_MEMBERS as readonly string[]).includes(member)
-      ),
-    {
-      message: `a key holds a private member (${PRIVATE_JWK_MEMBERS.join(', ')}): send the public key only`,
-    }
-  );
+const publicJwkSchema = boundedRecord(
+  z.record(z.string(), z.unknown()),
+  CLIENT_JWK_MAX_MEMBERS
+).refine(
+  (key) =>
+    !Object.keys(key).some((member) =>
+      (PRIVATE_JWK_MEMBERS as readonly string[]).includes(member)
+    ),
+  {
+    message: `a key holds a private member (${PRIVATE_JWK_MEMBERS.join(', ')}): send the public key only`,
+  }
+);
 
 /** Why a value its approver could not be shown in full is refused. */
 const SHOWN_IN_FULL = { message: 'is too long to show an approver in full' };
@@ -179,7 +192,12 @@ export const serviceAccountCreateBodySchema = z
         'The OAuth client_id its client is registered under, unused in the realm.',
     }),
     jwks: z
-      .strictObject({ keys: z.array(publicJwkSchema).min(1).max(20) })
+      .strictObject({
+        keys: boundedArray(
+          z.array(publicJwkSchema).min(1),
+          CLIENT_JWKS_MAX_KEYS
+        ),
+      })
       .optional()
       .meta({
         description: 'Its public keys. A key with a private member is refused.',

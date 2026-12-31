@@ -6,6 +6,7 @@ import {
   MAX_CLAIM_NAME_LENGTH,
   MAX_CLAIM_PATH_DEPTH,
 } from '@qauth-labs/shared-claim-mappers';
+import { boundedArray } from '@qauth-labs/shared-validation';
 import { z } from 'zod';
 
 import { rfc3339 } from '../../api-conventions/time';
@@ -56,13 +57,12 @@ const DEFAULT_ATTRIBUTES = DEFAULT_UPSTREAM_CLAIM_MAPPERS.map(
  */
 export const upstreamMapperDefinitionSchema = z
   .strictObject({
-    claim: z
-      .array(z.string().min(1).max(MAX_CLAIM_NAME_LENGTH))
-      .min(1)
-      .max(MAX_CLAIM_PATH_DEPTH)
-      .meta({
-        description: `Where the value is in the claims the provider sends: a list of 1 to ${MAX_CLAIM_PATH_DEPTH} member names, each 1 to ${MAX_CLAIM_NAME_LENGTH} printable ASCII characters with no space, quote, angle bracket, backslash or backquote. ["department"] reads the claim department; ["org", "unit"] the member unit of the claim org.`,
-      }),
+    claim: boundedArray(
+      z.array(z.string().min(1).max(MAX_CLAIM_NAME_LENGTH)).min(1),
+      MAX_CLAIM_PATH_DEPTH
+    ).meta({
+      description: `Where the value is in the claims the provider sends: a list of 1 to ${MAX_CLAIM_PATH_DEPTH} member names, each 1 to ${MAX_CLAIM_NAME_LENGTH} printable ASCII characters with no space, quote, angle bracket, backslash or backquote. ["department"] reads the claim department; ["org", "unit"] the member unit of the claim org.`,
+    }),
     attribute: z
       .string()
       .min(1)
