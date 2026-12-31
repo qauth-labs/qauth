@@ -672,7 +672,7 @@ states:
     description: >-
       A form or JSON, of 1 MiB at most. text/plain is read too, by the parser Fastify brings, and the schema refuses
       the string it gives.
-    source: apps/auth-server/src/app/app.ts:1731
+    source: apps/auth-server/src/app/app.ts:1734
     always:
       - guard: mediaUnsupported
         target: invalid_request.unsupported_media_type
@@ -2093,7 +2093,7 @@ states:
     title: "Ask to try again when a client's metadata document cannot be fetched now"
     description: 'CIMD -03 §6.1 (#1178). It says nothing about the client.'
     code: temporarily_unavailable
-    source: apps/auth-server/src/app/helpers/client-resolution.ts:334
+    source: apps/auth-server/src/app/helpers/client-resolution.ts:339
     response:
       status: 503
       headers:

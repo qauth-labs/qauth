@@ -1290,6 +1290,54 @@ describe('approvals for security operations (#512, real containers)', () => {
     expect(refused.json()).toMatchObject({ code: 'forbidden' });
   });
 
+  it('counts the params and the query of a filed request before it reads them, and stores nothing past 32 (#1867)', async () => {
+    const realmId = await tenant('alpha');
+    const requester = await adminWith(realmId, 'security-admin');
+    const members = (count: number) =>
+      Object.fromEntries(
+        Array.from({ length: count }, (_, index) => [`m${index}`, 'x'])
+      );
+    /** File the operation whose route parses no query, so any query passes. */
+    const file = (request: { params?: object; query?: object }) =>
+      post(approvals(realmId), requester.token, {
+        operation: 'fixtureKeys.retire',
+        params: { keyId: 'signing-1' },
+        ...request,
+      });
+    const stored = async () => {
+      const { rows } = await app().dbPool.query<{ count: string }>(
+        'SELECT count(*) FROM admin_approvals WHERE realm_id = $1',
+        [realmId]
+      );
+      return Number(defined(rows[0]).count);
+    };
+
+    for (const [part, request] of [
+      ['query', { query: members(33) }],
+      ['params', { params: { keyId: 'signing-1', ...members(32) } }],
+    ] as const) {
+      const refused = await file(request);
+      expect(refused.statusCode, part).toBe(400);
+      expect(refused.json(), part).toMatchObject({
+        code: 'validation_error',
+        errors: [{ pointer: `/${part}`, message: 'At most 32 members' }],
+      });
+    }
+    expect(await stored()).toBe(0);
+
+    const query = members(32);
+    const filed = await file({ query });
+    expect(filed.statusCode, filed.body).toBe(201);
+    expect(filed.json()).toMatchObject({ query });
+    // 32 path parameters are parsed by the operation's route, as before.
+    const params = await file({
+      params: { keyId: 'signing-1', ...members(31) },
+    });
+    expect(params.statusCode, params.body).toBe(201);
+    expect(params.json()).toMatchObject({ params: { keyId: 'signing-1' } });
+    expect(await stored()).toBe(2);
+  });
+
   /** Backends of this database waiting on a lock. */
   async function waitingOnLocks(): Promise<number> {
     const { rows } = await app().dbPool.query<{ count: string }>(

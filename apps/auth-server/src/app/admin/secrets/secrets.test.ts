@@ -840,6 +840,7 @@ describe('the seal route in the admin OpenAPI document (#984)', () => {
       await instance.register(pipeline.adminPipeline, {
         registry: OPERATION_REGISTRY,
         refusalsByAddress: uncounted as never,
+        tokenRefusalsByAddress: uncounted as never,
         callsBySubject: uncounted as never,
         routes: async (scope) => {
           await scope.register(secretRoutes);

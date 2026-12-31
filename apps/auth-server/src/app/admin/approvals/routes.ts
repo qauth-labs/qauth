@@ -5,7 +5,11 @@ import {
   NotFoundError,
   PreconditionFailedError,
 } from '@qauth-labs/shared-errors';
-import { SECURITY_EFFECTS } from '@qauth-labs/shared-validation';
+import {
+  boundedArray,
+  boundedRecord,
+  SECURITY_EFFECTS,
+} from '@qauth-labs/shared-validation';
 import type {
   FastifyInstance,
   FastifyPluginAsync,
@@ -47,6 +51,7 @@ import {
 import {
   canonicalRequest,
   CanonicalRequestError,
+  MAX_FILED_MEMBERS,
   newApprovalNonce,
   opHashOf,
 } from './canonical-request';
@@ -144,15 +149,25 @@ const createBody = z
     operation: z.string().max(128).regex(OPERATION_ID_PATTERN).meta({
       description: 'The id of the security operation the approval is for.',
     }),
-    params: z.record(z.string().max(128), textValue).optional().meta({
-      description:
-        "The operation's path parameters but `realmId`, which is the realm of the approval's path.",
-    }),
-    query: z
-      .record(
+    params: boundedRecord(
+      z.record(z.string().max(128), textValue),
+      MAX_FILED_MEMBERS
+    )
+      .optional()
+      .meta({
+        description:
+          "The operation's path parameters but `realmId`, which is the realm of the approval's path.",
+      }),
+    query: boundedRecord(
+      z.record(
         z.string().max(128),
-        z.union([textValue, z.array(textValue).max(32)])
-      )
+        z.union([
+          textValue,
+          boundedArray(z.array(textValue), MAX_FILED_MEMBERS),
+        ])
+      ),
+      MAX_FILED_MEMBERS
+    )
       .optional()
       .meta({ description: "The operation's query, as its URL carries it." }),
     body: z

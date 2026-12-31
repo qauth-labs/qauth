@@ -54,8 +54,28 @@ pnpm nx run infra-db:db:generate   # Generate migrations
 pnpm nx run infra-db:db:migrate    # Run migrations
 pnpm nx run infra-db:db:studio     # Drizzle Studio GUI
 pnpm nx run infra-db:db:push       # Push schema (dev only)
-pnpm nx run infra-db:db:seed       # Seed dev data
 pnpm nx run infra-db:db:drop       # Drop tables (DANGER)
+```
+
+A client for local work, once the auth server has started and made the realm:
+
+```bash
+cat > local-clients.json <<'JSON'
+{
+  "realm": "master",
+  "clients": [
+    {
+      "client_id": "dev-client",
+      "name": "Development client",
+      "grant_types": ["authorization_code", "refresh_token"],
+      "redirect_uris": ["http://localhost:4200/callback"],
+      "scopes": ["openid", "profile", "email", "offline_access"],
+      "token_endpoint_auth_method": "none"
+    }
+  ]
+}
+JSON
+pnpm nx run infra-db:db:seed-oauth-clients -- --manifest="$PWD/local-clients.json"
 ```
 
 ## Workspace

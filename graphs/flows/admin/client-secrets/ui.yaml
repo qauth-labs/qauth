@@ -282,13 +282,13 @@ nodes:
     role: heading
     text: { oneOf: [ClientSecrets.addReview, ClientSecrets.retireReview] }
     in: [reviewing, steppingUp, notMade]
-    source: apps/admin-console/src/components/administration.tsx:166
+    source: apps/admin-console/src/components/administration.tsx:180
   reviewNote:
     type: text
     component: Text
     text: { oneOf: [ClientSecrets.addEffect, ClientSecrets.retireEffect] }
     in: [reviewing, steppingUp, notMade]
-    source: apps/admin-console/src/components/client-review.tsx:72
+    source: apps/admin-console/src/components/client-review.tsx:84
   changesTable:
     type: list
     component: List
@@ -350,7 +350,7 @@ nodes:
           ],
       }
     in: [notMade]
-    source: apps/admin-console/src/components/administration.tsx:179
+    source: apps/admin-console/src/components/administration.tsx:193
 
   # The new secret, once (libs/ui/src/interactive/secret-reveal.tsx).
   revealDialog:

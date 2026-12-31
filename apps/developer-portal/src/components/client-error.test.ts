@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { clientErrorMessage } from './client-error';
+import { clientErrorMessage, mayHaveRun } from './client-error';
 
 describe('clientErrorMessage', () => {
   it('explains a 404 as not-found / not-owned', () => {
@@ -24,5 +24,17 @@ describe('clientErrorMessage', () => {
     expect(
       clientErrorMessage({ code: 'RATE_LIMITED', message: '', status: 429 })
     ).toContain('Too many requests');
+  });
+});
+
+describe('mayHaveRun', () => {
+  it.each([
+    ['no answer came, or none that could be read', 'NETWORK_ERROR', 0, true],
+    ['a gateway gave up on the call', 'UNKNOWN', 504, true],
+    ['the server failed', 'UNKNOWN', 500, true],
+    ['the server refused it with a status of its own', 'UNKNOWN', 409, false],
+    ['a value was refused', 'VALIDATION_ERROR', 400, false],
+  ])('%s', (_what, code, status, expected) => {
+    expect(mayHaveRun({ code, message: '', status })).toBe(expected);
   });
 });

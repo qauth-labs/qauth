@@ -11,6 +11,8 @@ export * from './lib/base32';
 export type * from './lib/bot-challenge';
 export * from './lib/bot-challenge';
 export * from './lib/bot-challenge';
+export type * from './lib/bounded';
+export * from './lib/bounded';
 export type * from './lib/cimd-document';
 export * from './lib/cimd-document';
 export type * from './lib/cimd-findings';

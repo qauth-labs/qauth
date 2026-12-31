@@ -327,7 +327,7 @@ function History({
         ),
       })
       .then((result) => {
-        if (result !== null) {
+        if (result.kind === 'done') {
           // The page as it is: the delivery keeps its place in the history.
           const place = cursor === null ? query : { ...query, cursor };
           window.location.assign(

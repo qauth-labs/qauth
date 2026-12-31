@@ -4,6 +4,7 @@ import {
   LOCALE_TAG_MAX_LENGTH,
   LOCALE_TAG_PATTERN,
 } from '@qauth-labs/shared-interaction-contract';
+import { boundedRecord } from '@qauth-labs/shared-validation';
 import { z } from 'zod';
 
 import { groupDocsLink } from '../docs';
@@ -138,10 +139,6 @@ const brandStrings = z
   })
   .strict();
 
-/** At most `max` members. */
-const atMost = (max: number) => (record: Record<string, unknown>) =>
-  Object.keys(record).length <= max;
-
 /**
  * The brand (`brand`, #695; ADR-020 fork C, ADR-019 Decision 5's theme tier).
  *
@@ -264,11 +261,11 @@ export const BRAND_POLICY_GROUP = {
     }),
   },
   strings: policyField(
-    z
-      .record(POLICY_LOCALE_TAG, brandStrings)
-      .refine(atMost(BRAND_STRINGS_MAX_LOCALES), {
-        message: `names at most ${BRAND_STRINGS_MAX_LOCALES} locales`,
-      }),
+    boundedRecord(
+      z.record(POLICY_LOCALE_TAG, brandStrings),
+      BRAND_STRINGS_MAX_LOCALES,
+      `names at most ${BRAND_STRINGS_MAX_LOCALES} locales`
+    ),
     {
       seedEnv: null,
       default: {},

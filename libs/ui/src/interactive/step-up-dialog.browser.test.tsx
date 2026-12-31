@@ -198,6 +198,20 @@ describe('StepUpDialog', () => {
     expect(onStart).toHaveBeenCalledOnce();
   });
 
+  it('does not say that the change was not made when nobody can tell', async () => {
+    await openDialog({
+      state: { kind: 'failed', message: 'No answer came.', mayHaveRun: true },
+    });
+    const alert = page.getByRole('alert');
+    await expect
+      .element(alert)
+      .toMatchTextContent('The change may have been made.');
+    await expect.element(alert).toMatchTextContent('No answer came.');
+    await expect
+      .element(page.getByText('The change was not made.'))
+      .not.toBeInTheDocument();
+  });
+
   it('links to a fresh sign-in when the sign-in is too old', async () => {
     await openDialog({
       state: {

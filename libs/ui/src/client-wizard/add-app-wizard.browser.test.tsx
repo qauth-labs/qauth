@@ -333,11 +333,8 @@ describe('AddAppWizard', () => {
     await expect.element(textbox('Name')).toHaveValue('Export');
   });
 
-  it('says so when the create never reached the server, and lets the developer try again', async () => {
-    const create = vi
-      .fn<(plan: ClientPlan) => Promise<CreateOutcome>>()
-      .mockRejectedValueOnce(new TypeError('Failed to fetch'))
-      .mockImplementationOnce(created());
+  it('asks a machine client for a scope: it could never get a token without one', async () => {
+    const create = created();
     await render(
       <AddAppWizard
         host={PORTAL}
@@ -348,24 +345,60 @@ describe('AddAppWizard', () => {
     );
     await userEvent.fill(textbox('Name'), 'Export');
     await userEvent.click(button('Continue'));
-    // A machine client with no scope could never get a token: the details step says so.
     await expect
       .element(page.getByText(/Enter at least one scope/))
       .toBeVisible();
     expect(create).not.toHaveBeenCalled();
-    await userEvent.fill(textbox('Scopes'), 'notes:read');
-    await userEvent.click(button('Continue'));
-    await userEvent.click(button('Create client'));
-    await expect
-      .element(page.getByRole('alert'))
-      .toMatchTextContent('The server could not be reached.');
-    const again = button('Create client');
-    await expect
-      .poll(() => (again.element() as HTMLButtonElement).disabled)
-      .toBe(false);
-    await userEvent.click(again);
-    await expect.element(heading('Export is ready')).toBeVisible();
   });
+
+  it.each([
+    {
+      what: 'the create gave no answer',
+      create: async () => {
+        throw new TypeError('Failed to fetch');
+      },
+      why: 'No answer came back, so the client may have been created or not.',
+    },
+    {
+      what: 'the surface says why nobody can tell',
+      create: async () => ({
+        ok: false as const,
+        mayExist: true as const,
+        message: 'Its answer could not be read.',
+      }),
+      why: 'Its answer could not be read.',
+    },
+  ])(
+    'says that the client may exist when $what, and leads to the client list alone',
+    async ({ create, why }) => {
+      await render(
+        <AddAppWizard
+          host={PORTAL}
+          create={create}
+          links={LINKS}
+          initialType="machine"
+        />
+      );
+      await userEvent.fill(textbox('Name'), 'Export');
+      await userEvent.fill(textbox('Scopes'), 'notes:read');
+      await userEvent.click(button('Continue'));
+      await userEvent.click(button('Create client'));
+      const alert = page.getByRole('alert');
+      await expect
+        .element(alert)
+        .toMatchTextContent('The client may already exist');
+      await expect.element(alert).toMatchTextContent(why);
+      await expect
+        .element(page.getByText('The client was not created'))
+        .not.toBeInTheDocument();
+      // The button that had the focus is gone, and nothing on the step creates the client again.
+      await expect.element(heading('Review your client')).toHaveFocus();
+      expect(page.getByRole('button').elements()).toEqual([]);
+      await expect
+        .element(page.getByRole('link', { name: 'Go to the client list' }))
+        .toHaveAttribute('href', '/clients');
+    }
+  );
 
   it('renders on the server with no script, at its first step or at an answer’s details', () => {
     expect(

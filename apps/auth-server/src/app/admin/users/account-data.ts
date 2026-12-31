@@ -294,6 +294,7 @@ function consentClientOf(row: ConsentWithClient): AdminUserClient {
     name: row.clientName,
     metadata: row.clientMetadata,
     dynamicRegisteredAt: row.clientDynamicRegisteredAt,
+    createdAt: row.clientCreatedAt,
     provisionedByOperator: row.clientProvisionedByOperator,
     verifiedDomain: row.clientVerifiedDomain,
   });
@@ -344,12 +345,14 @@ export async function sessionClientsOf(
               name: detail.clientName,
               metadata: null,
               dynamicRegisteredAt: null,
+              createdAt: null,
             }
           : {
               clientId: client.clientId,
               name: client.name,
               metadata: client.metadata as Record<string, unknown> | null,
               dynamicRegisteredAt: client.dynamicRegisteredAt,
+              createdAt: client.createdAt,
               provisionedByOperator: client.provisionedByOperator,
               verifiedDomain: client.verifiedDomain,
             }

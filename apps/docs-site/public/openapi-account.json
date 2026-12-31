@@ -243,7 +243,6 @@
                 "type": "object",
                 "properties": {
                   "fields": {
-                    "maxProperties": 64,
                     "description": "New values by field name; `null` empties a field, and a field left out keeps its value.",
                     "type": "object",
                     "propertyNames": {
@@ -261,7 +260,8 @@
                           "type": "null"
                         }
                       ]
-                    }
+                    },
+                    "maxProperties": 64
                   }
                 },
                 "additionalProperties": false

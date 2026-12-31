@@ -45,13 +45,19 @@ coverage
 
 # Secrets at any depth, as the root `.dockerignore` keeps them out: a
 # pattern here matches only at the context's root unless it starts with
-# `**/`.
+# `**/`. scripts/image-secrets.test.ts holds the list.
 **/.npmrc
 **/.env
 **/.env.*
 !**/.env.example
 **/qauth-kek
 **/qauth-kek-previous
+**/*.pem
+**/*.key
+# What the reference distributed deployment's scripts write. Not `secrets` at
+# any depth: the auth server has a source folder of that name.
+deploy/reference/distributed/secrets
+deploy/reference/distributed/certs
 
 # The reverse proxy's site files and TLS certificate and key, which the
 # Compose `proxy` service mounts from the checkout (operate/reverse-proxy).

@@ -1,4 +1,5 @@
 import type { KeycloakIdentityProvider, KeycloakRealm } from './export-model';
+import { BUILT_IN_FLOWS, isBuiltInFlow } from './flows';
 import type { ReportLine } from './report';
 import { isOff } from './rules';
 import { filled } from './values';
@@ -21,8 +22,7 @@ export interface AccessRule {
   readonly before: string;
 }
 
-/** The flow of a first sign-in that Keycloak comes with, and its step that makes an account. */
-const FIRST_SIGN_IN = 'first broker login';
+/** The step of a first sign-in that makes an account. */
 const MAKES_ACCOUNT = 'idp-create-user-if-unique';
 
 /**
@@ -47,16 +47,6 @@ function makesAccounts(
   );
 }
 
-/**
- * Whether the flow `alias` is the built-in one. A realm can be made with a flow
- * of its own under that name, which the export then marks as not built in.
- */
-const isBuiltInFlow = (realm: KeycloakRealm, alias: string): boolean =>
-  alias === FIRST_SIGN_IN &&
-  !(realm.authenticationFlows ?? []).some(
-    (candidate) => candidate.alias === alias && candidate.builtIn === false
-  );
-
 const ALLOW_SIGN_UP = 'the realm policies’ `accounts.allowSignUp`';
 
 /** The rule of the flow of a first sign-in: the provider's, or else the realm's. */
@@ -68,8 +58,8 @@ function firstSignInRule(
   const flow =
     filled(firstBrokerLoginFlowAlias) ??
     filled(realm.firstBrokerLoginFlow) ??
-    FIRST_SIGN_IN;
-  if (!isBuiltInFlow(realm, flow)) {
+    BUILT_IN_FLOWS.firstBrokerLoginFlow;
+  if (!isBuiltInFlow(realm, 'firstBrokerLoginFlow', flow)) {
     return {
       name,
       rule: 'Keycloak runs a flow of your own at a first sign-in, the provider’s or the realm’s, which may keep people out.',

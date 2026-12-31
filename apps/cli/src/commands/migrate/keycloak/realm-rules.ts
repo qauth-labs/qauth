@@ -1,3 +1,5 @@
+import { BUILT_IN_FLOWS, type FlowMember } from './flows';
+import type { Finding } from './report';
 import {
   dropped,
   type MemberRule,
@@ -55,15 +57,23 @@ const translations = whenSet({
 const events = dropped(
   'Events do not carry over. QAuth always records its own; the realm policies’ `retention` says for how long.'
 );
-const customFlow = (builtIn: string): MemberRule =>
+
+/** What becomes of a flow of the realm's own. */
+export const OWN_FLOW: Finding = {
+  status: 'needs-operator',
+  detail:
+    'A flow of your own, which does not carry over: QAuth has no flow editor. See which of its steps the realm policies’ `signIn` covers.',
+};
+
+/**
+ * The rule for the flow that `member` names, by its name alone.
+ * `realm-elements.ts` records the line of an own flow with the built-in name.
+ */
+const customFlow = (member: FlowMember): MemberRule =>
   unless(
-    [builtIn],
+    [BUILT_IN_FLOWS[member]],
     'Keycloak’s own flow. QAuth has its own sign-in, which no flow changes.',
-    {
-      status: 'needs-operator',
-      detail:
-        'A flow of your own, which does not carry over: QAuth has no flow editor. See which of its steps the realm policies’ `signIn` covers.',
-    }
+    OWN_FLOW
   );
 const authenticatorApp = (values: readonly unknown[]): MemberRule =>
   unless(values, 'QAuth’s authenticator codes are the same.', {
@@ -245,13 +255,13 @@ export const REALM_RULES: RuleTable = Object.freeze({
   adminEventsDetailsEnabled: events,
 
   // Authentication flows.
-  browserFlow: customFlow('browser'),
-  registrationFlow: customFlow('registration'),
-  directGrantFlow: customFlow('direct grant'),
-  resetCredentialsFlow: customFlow('reset credentials'),
-  clientAuthenticationFlow: customFlow('clients'),
-  dockerAuthenticationFlow: customFlow('docker auth'),
-  firstBrokerLoginFlow: customFlow('first broker login'),
+  browserFlow: customFlow('browserFlow'),
+  registrationFlow: customFlow('registrationFlow'),
+  directGrantFlow: customFlow('directGrantFlow'),
+  resetCredentialsFlow: customFlow('resetCredentialsFlow'),
+  clientAuthenticationFlow: customFlow('clientAuthenticationFlow'),
+  dockerAuthenticationFlow: customFlow('dockerAuthenticationFlow'),
+  firstBrokerLoginFlow: customFlow('firstBrokerLoginFlow'),
 
   // What QAuth has no equal for.
   userFederationProviders: federation,

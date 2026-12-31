@@ -56,10 +56,23 @@ export interface CreatedClient {
   readonly clientSecret?: string;
 }
 
-/** What a create answered: the client, or a message that says why it was refused. */
+/** What came of a create: the client, why it was not made, or that nobody can tell. */
 export type CreateOutcome =
   | { readonly ok: true; readonly client: CreatedClient }
-  | { readonly ok: false; readonly message: string };
+  | {
+      readonly ok: false;
+      readonly mayExist?: false;
+      readonly message: string;
+    }
+  /**
+   * The client may exist: it was made and its answer cannot be read, or no answer came. The wizard
+   * says that none came where there is no `message`.
+   */
+  | {
+      readonly ok: false;
+      readonly mayExist: true;
+      readonly message?: string;
+    };
 
 /** Where the wizard's links lead on the surface that shows it. */
 export interface AddAppLinks {
@@ -769,6 +782,11 @@ export interface AppReviewStepProps {
   readonly busy?: boolean;
   /** Why the server refused the create. */
   readonly error?: string;
+  /**
+   * The client may exist: why nobody can tell, and the client list, which is then the only way on
+   * from this step, so no one creates the client twice.
+   */
+  readonly mayExist?: { readonly message: string; readonly clients: string };
   readonly onBack: () => void;
   readonly onCreate: () => void;
   readonly headingRef?: Ref<HTMLHeadingElement>;
@@ -779,6 +797,7 @@ export function AppReviewStep({
   plan,
   busy = false,
   error,
+  mayExist,
   onBack,
   onCreate,
   headingRef,
@@ -795,6 +814,11 @@ export function AppReviewStep({
       {error ? (
         <Alert variant="error" title={t('ui.client-wizard.review.failed')}>
           <p>{error}</p>
+        </Alert>
+      ) : null}
+      {mayExist ? (
+        <Alert variant="warning" title={t('ui.client-wizard.review.may-exist')}>
+          <p>{mayExist.message}</p>
         </Alert>
       ) : null}
       <KeyValueList
@@ -900,23 +924,34 @@ export function AppReviewStep({
         settings={plan.forTheAdmin}
         title={t('ui.client-wizard.admin.title')}
       />
-      <form onSubmit={submit}>
+      {mayExist ? (
         <Actions>
-          <Button
-            type="button"
-            variant="outline"
-            onClick={onBack}
-            disabled={busy}
+          <a
+            href={mayExist.clients}
+            className={buttonVariants({ variant: 'default' })}
           >
-            {t('ui.client-wizard.back')}
-          </Button>
-          <Button type="submit" loading={busy}>
-            {busy
-              ? t('ui.client-wizard.review.creating')
-              : t('ui.client-wizard.review.create')}
-          </Button>
+            {t('ui.client-wizard.review.clients')}
+          </a>
         </Actions>
-      </form>
+      ) : (
+        <form onSubmit={submit}>
+          <Actions>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={onBack}
+              disabled={busy}
+            >
+              {t('ui.client-wizard.back')}
+            </Button>
+            <Button type="submit" loading={busy}>
+              {busy
+                ? t('ui.client-wizard.review.creating')
+                : t('ui.client-wizard.review.create')}
+            </Button>
+          </Actions>
+        </form>
+      )}
     </Step>
   );
 }
@@ -1117,7 +1152,7 @@ export function ResourceServerStep({
 export interface AddAppWizardProps {
   /** What the surface lets the person set, within the realm's environment ceiling. */
   readonly host: AppHost;
-  /** Creates the client; the wizard never stores what it answers. */
+  /** Creates the client; the wizard never stores what it answers. One that throws gave no answer. */
   readonly create: (plan: ClientPlan) => Promise<CreateOutcome>;
   readonly links: AddAppLinks;
   /** The realm's issuer, for the snippets. */
@@ -1137,6 +1172,8 @@ type WizardState =
       readonly step: 'review';
       readonly type: AppType;
       readonly plan: ClientPlan;
+      /** The client may exist, and why nobody can tell. */
+      readonly mayExist?: string;
     }
   | {
       readonly step: 'created';
@@ -1158,6 +1195,9 @@ function startOf(type: AppType | undefined): WizardState {
  * the code that uses it. An MCP server's answer leads to the resource server registration
  * instead. The developer portal and the admin console show the same wizard, each with its own
  * {@link AppHost} and `create`.
+ *
+ * A create that nobody can tell the end of ({@link CreateOutcome}, `mayExist`) ends the wizard on
+ * its review, which leads to the client list and offers no second create.
  *
  * **Keyboard:** every control is a native radio button, field, checkbox, button or link. Each
  * step's heading takes the focus when the step opens; a refused field takes it after Continue.
@@ -1184,8 +1224,13 @@ export function AddAppWizard({
   const heading = useRef<HTMLHeadingElement>(null);
   const opened = useRef(false);
   // Picking an answer on the first step is no new step: the focus stays on the answer.
+  // A review whose client may exist is: the button that had the focus is gone.
   const stepKey =
-    state.step === 'type' ? 'type' : `${state.step}:${state.type}`;
+    state.step === 'type'
+      ? 'type'
+      : state.step === 'review' && state.mayExist !== undefined
+        ? 'may-exist'
+        : `${state.step}:${state.type}`;
 
   useEffect(() => {
     // Not on the first render: the page's own heading leads there.
@@ -1248,24 +1293,28 @@ export function AddAppWizard({
   async function submitPlan(plan: ClientPlan) {
     setBusy(true);
     setError(undefined);
-    try {
-      const outcome = await create(plan);
-      if (outcome.ok) {
-        setState({
-          step: 'created',
-          type: plan.type,
-          plan,
-          client: outcome.client,
-        });
-      } else {
-        setError(outcome.message);
-      }
-    } catch {
-      // A create that throws (the network, a server function's own refusal) still says so; the
-      // details stay, so the developer can try again.
-      setError(t('ui.client-wizard.review.unreachable'));
-    } finally {
-      setBusy(false);
+    // A create that throws (a lost connection, a server that failed) gave no answer.
+    const outcome = await create(plan).catch((): CreateOutcome => ({
+      ok: false,
+      mayExist: true,
+    }));
+    setBusy(false);
+    if (outcome.ok) {
+      setState({
+        step: 'created',
+        type: plan.type,
+        plan,
+        client: outcome.client,
+      });
+    } else if (outcome.mayExist) {
+      setState({
+        step: 'review',
+        type: plan.type,
+        plan,
+        mayExist: outcome.message ?? t('ui.client-wizard.review.unanswered'),
+      });
+    } else {
+      setError(outcome.message);
     }
   }
 
@@ -1322,12 +1371,15 @@ export function AddAppWizard({
       />
     );
   } else if (state.step === 'review') {
-    const { type, plan } = state;
+    const { type, plan, mayExist } = state;
     body = (
       <AppReviewStep
         plan={plan}
         busy={busy}
         error={error}
+        {...(mayExist === undefined
+          ? {}
+          : { mayExist: { message: mayExist, clients: links.clients } })}
         onBack={() => setState({ step: 'details', type })}
         onCreate={() => void submitPlan(plan)}
         headingRef={heading}

@@ -6,7 +6,8 @@
  * logout redirect carries the ID token as `id_token_hint`.
  *
  * - `GET /login`, `GET /callback`: the redirect login (authorization code with
- *   PKCE, state, nonce and the `iss` check), from the SDK's Fastify adapter.
+ *   PKCE, state, nonce and the `iss` check), from the SDK's Fastify adapter,
+ *   with a rate limit on each.
  * - `GET /me`: who is signed in.
  * - `GET /api/notes`, `POST /api/notes`, `GET /api/whoami`: the notes API with
  *   the session's access token, refreshed when it nears its expiry.
@@ -18,6 +19,7 @@
  * `server.ts` runs it; the end-to-end test in `examples/e2e` runs the same
  * `buildBff` against the Docker Compose stack.
  */
+import rateLimit from '@fastify/rate-limit';
 import {
   createClient,
   createSessionManager,
@@ -31,6 +33,9 @@ import Fastify, {
   type FastifyReply,
   type FastifyRequest,
 } from 'fastify';
+
+/** How many requests one address may send to each sign-in route in a minute. */
+export const SIGN_IN_REQUESTS_PER_MINUTE = 10;
 
 export interface BffOptions {
   /** The QAuth realm's issuer, exactly as its discovery document names it. */
@@ -91,8 +96,25 @@ export async function buildBff(options: BffOptions): Promise<FastifyInstance> {
     }
   });
 
+  // Anyone may start a sign-in, with no credentials, and each start takes a
+  // place in the store of pending sign-ins, which drops the oldest when it is
+  // full: without a limit, one visitor could push out everybody else's.
+  // `global: false` limits only the routes that ask for it, below. Register
+  // the limiter first: it does not see routes added before it.
+  //
+  // It counts by `request.ip`. Behind a proxy that is the proxy's address, and
+  // all visitors share one limit, until the app trusts the proxy:
+  // `Fastify({ trustProxy: '10.0.0.5' })`, with the address of every proxy in
+  // front of it. Never `trustProxy: true`, and never a proxy that passes on the
+  // `X-Forwarded-For` a visitor sent as it is: the visitor then picks the
+  // address they are counted by.
+  await app.register(rateLimit, { global: false });
+
   await app.register(qauthLogin, {
     client: qauth,
+    routeConfig: {
+      rateLimit: { max: SIGN_IN_REQUESTS_PER_MINUTE, timeWindow: '1 minute' },
+    },
     onLogin: async (result, request, reply) => {
       const { cookie } = await sessions.create(
         result,

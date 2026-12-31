@@ -14,7 +14,7 @@ libs/infra/db/
 ├── src/
 │   ├── schema/           # Drizzle schemas
 │   ├── migrations/       # SQL migrations
-│   ├── scripts/seed.ts   # Seeder
+│   ├── scripts/          # Operator tools
 │   └── client.ts         # Drizzle client
 ├── drizzle.config.ts
 └── project.json
@@ -27,9 +27,35 @@ pnpm nx run infra-db:db:generate   # Generate migration
 pnpm nx run infra-db:db:migrate    # Run migrations
 pnpm nx run infra-db:db:studio     # Drizzle Studio
 pnpm nx run infra-db:db:push       # Push schema (dev)
-pnpm nx run infra-db:db:seed       # Seed data
 pnpm nx run infra-db:db:drop       # Drop tables (DANGER)
 ```
+
+## A Client for Local Work
+
+The auth server creates the default realm, `master`, at its first start on a migrated database: start
+it once, then seed a client. `db:seed-oauth-clients` deletes nothing, and a second run changes no client.
+
+```bash
+# From the repository root; Git ignores local-*
+cat > local-clients.json <<'JSON'
+{
+  "realm": "master",
+  "clients": [
+    {
+      "client_id": "dev-client",
+      "name": "Development client",
+      "grant_types": ["authorization_code", "refresh_token"],
+      "redirect_uris": ["http://localhost:4200/callback"],
+      "scopes": ["openid", "profile", "email", "offline_access"],
+      "token_endpoint_auth_method": "none"
+    }
+  ]
+}
+JSON
+pnpm nx run infra-db:db:seed-oauth-clients -- --manifest="$PWD/local-clients.json"
+```
+
+`libs/infra/db/README.md` ("Seeding") has the other fields and flags.
 
 ## Schema Change Workflow
 

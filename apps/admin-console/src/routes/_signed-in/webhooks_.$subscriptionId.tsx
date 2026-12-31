@@ -365,7 +365,7 @@ function WebhookSettings({
   const reviewThen = (asked: AskedReview, href: string) => {
     clear();
     void review.ask(asked).then((result) => {
-      if (result !== null) window.location.assign(href);
+      if (result.kind === 'done') window.location.assign(href);
     });
   };
 
@@ -409,7 +409,7 @@ function WebhookSettings({
         ]),
       })
       .then((result) => {
-        if (result === null) return;
+        if (result.kind === 'left') return;
         const { eventId } = (result.data ?? {}) as {
           readonly eventId?: unknown;
         };
@@ -456,7 +456,7 @@ function WebhookSettings({
         ),
       })
       .then((result) => {
-        if (result !== null) takeSecret(result.data);
+        if (result.kind === 'done') takeSecret(result.data);
       });
   };
 

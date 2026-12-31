@@ -12,6 +12,7 @@ import {
   NotFoundError,
   TemporarilyUnavailableError,
 } from '@qauth-labs/shared-errors';
+import { boundedArray } from '@qauth-labs/shared-validation';
 import type {
   FastifyInstance,
   FastifyPluginAsync,
@@ -119,9 +120,10 @@ const sourceSchema = z
       description:
         'The sandbox realm: the paired sandbox of the realm the import targets, as realms.get shows it in sandbox. Any other realm, and a realm with no sandbox, is refused (422). The caller needs realms.export on it (403 otherwise).',
     }),
-    select: z
-      .array(z.string().min(1).max(MAX_PROMOTION_PATH_LENGTH))
-      .max(MAX_SELECTED_PATHS)
+    select: boundedArray(
+      z.array(z.string().min(1).max(MAX_PROMOTION_PATH_LENGTH)),
+      MAX_SELECTED_PATHS
+    )
       .optional()
       .meta({
         description:

@@ -35,11 +35,15 @@ export type StepUpState =
   | { readonly kind: 'pending' }
   /** The approval is filed and waits for its approvers, on the realm's approval page. */
   | { readonly kind: 'waiting'; readonly approvalUrl: string }
-  /** The operation did not run: refused, its approval declined or expired, or an error. */
+  /**
+   * The operation did not run: refused, its approval declined or expired, or an error. With
+   * `mayHaveRun`, no answer says whether it did, and the dialog does not say that it did not.
+   */
   | {
       readonly kind: 'failed';
       readonly message: string;
       readonly traceId?: string;
+      readonly mayHaveRun?: boolean;
     }
   /** The admin's sign-in is too old for a security operation: a fresh one asks for the passkey. */
   | { readonly kind: 'signInAgain'; readonly url: string };
@@ -201,7 +205,14 @@ export function StepUpDialog({
         </Alert>
       ) : null}
       {state.kind === 'failed' ? (
-        <Alert variant="error" title={t('ui.step-up-dialog.failed')}>
+        <Alert
+          variant="error"
+          title={
+            state.mayHaveRun
+              ? t('ui.step-up-dialog.may-have-run')
+              : t('ui.step-up-dialog.failed')
+          }
+        >
           <p>{state.message}</p>
           {state.traceId ? (
             <p className="font-mono text-xs">

@@ -471,13 +471,17 @@ entities:
       oauth_clients_first_party_policy_object: "first_party_policy IS NULL OR jsonb_typeof(first_party_policy) = 'object'"
       oauth_clients_first_party_private_key_jwt: "first_party_profile IS NULL OR token_endpoint_auth_method = 'private_key_jwt'"
       oauth_clients_first_party_reason: "(first_party_profile IS NULL) = (first_party_reason IS NULL) AND (first_party_reason IS NULL OR (char_length(first_party_reason) <= 1000 AND first_party_reason ~ '\\S'))"
+      oauth_clients_grant_types_is_array: "jsonb_typeof(grant_types) = 'array'"
       oauth_clients_hosted_flows_array: "hosted_flows IS NULL OR jsonb_typeof(hosted_flows) = 'array'"
       oauth_clients_id_jag_targets_is_array: "jsonb_typeof(id_jag_targets) = 'array'"
       oauth_clients_id_token_signed_response_alg: "id_token_signed_response_alg IS NULL OR id_token_signed_response_alg IN ('RS256', 'ES384', 'EdDSA', 'ML-DSA-44', 'ML-DSA-65', 'ML-DSA-87')"
       oauth_clients_introspection_rate_limit_bounds: introspection_rate_limit IS NULL OR introspection_rate_limit BETWEEN 1 AND 1000000
       oauth_clients_management_api_access_operator_only: "management_api_access IS NOT TRUE OR (dynamic_registered_at IS NULL AND developer_id IS NULL AND is_agent = false AND coalesce(metadata->>'registrationType', '') NOT IN ('dynamic', 'cimd') AND first_party_profile IS NULL AND grant_types ? 'authorization_code' AND grant_types <@ '[\"authorization_code\", \"refresh_token\"]'::jsonb)"
       oauth_clients_post_logout_redirect_uris_is_array: "jsonb_typeof(post_logout_redirect_uris) = 'array'"
+      oauth_clients_redirect_uris_is_array: "jsonb_typeof(redirect_uris) = 'array'"
       oauth_clients_refresh_token_lifespan_bounds: refresh_token_lifespan_seconds IS NULL OR refresh_token_lifespan_seconds BETWEEN 1 AND 7776000
+      oauth_clients_response_types_is_array: "jsonb_typeof(response_types) = 'array'"
+      oauth_clients_scopes_is_array: "jsonb_typeof(scopes) = 'array'"
       oauth_clients_sign_in_policy_object: "sign_in_policy IS NULL OR jsonb_typeof(sign_in_policy) = 'object'"
       oauth_clients_verified_domain_form: "verified_domain IS NULL OR verified_domain ~ '^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z]([a-z0-9-]{0,61}[a-z0-9])?$'"
       oauth_clients_webauthn_allowed_origins_is_array: "jsonb_typeof(webauthn_allowed_origins) = 'array'"

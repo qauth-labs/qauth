@@ -3,8 +3,10 @@ import { printable } from '../../../text';
 /**
  * The migration report (#1337): one line for each element of the export, with
  * what became of it. The realm's lines come first, then each client's, so an
- * app's lines can go to the people who run the app. `report.json` is for a
- * program, `report.md` for a person; both hold the same lines.
+ * app's lines can go to the people who run the app. What they need not know,
+ * such as that an address of the app holds a secret of the realm, is in the
+ * realm's lines. `report.json` is for a program, `report.md` for a person; both
+ * hold the same lines.
  *
  * A line never holds a secret. Its `value` is one a rule names, never one read
  * from a member the converter does not know, and never a URL with a user name
@@ -199,6 +201,7 @@ export function renderReportMarkdown(report: MigrationReport): string {
       'Read `qauth realm diff` before you import it, since the import sets them all.',
       'Import it without `--prune`: that deletes what the realm has and the file leaves out, and the file leaves out what this report says is not in it.',
       'No client secret, password, hash or key of the export is in `realm.json` or in this report.',
+      'Give the owner of an app the part of that client alone: the realm’s part can say that an address of an app holds a secret of the realm.',
       '`users.jsonl`, when the export has people QAuth can import, holds their addresses, the hashes of their passwords and the keys of their authenticator apps: guard it like a password, commit it nowhere, and delete it once `db:import-users` has read it.',
       'The converter cannot know a secret that somebody wrote in a text of their own, such as the description or an attribute of a group: read those before you commit `realm.json`.',
     ].join('\n'),
