@@ -90,6 +90,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   [upgrade guide](https://docs.qauth.dev/operate/upgrades/#the-images-files-belong-to-root-and-compose-starts-them-read-only)
   and, for another orchestrator,
   [What a QAuth container can do](https://docs.qauth.dev/operate/docker/#what-a-qauth-container-can-do).
+- **A release signs only in jobs that build nothing, and releases only commits of
+  `main`** ([#1858], ADR-018 §6). The jobs that built the images and the native
+  post-quantum binding also held the identity that signs them, so a fault in a
+  build tool could have signed anything in QAuth's name. Another job now signs
+  what they built, by its digest, and builds nothing. The three workflows of a
+  release refuse a tag whose commit is not on `main`, and the images are built
+  with one named BuildKit version. The commands that
+  [verify an image](https://docs.qauth.dev/operate/images/#verify-before-you-run)
+  stay the same.
 - **A release says what qauth.dev has to add, and its site job is green only
   once the site shows it** ([#1837], ADR-018 §2). `release-npm` lists in its
   summary the features that are new, gone or changed since the latest release,
@@ -107,6 +116,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   again. The plugin SDK's test kits find the first in a scenario's config. The
   [upgrade guide](https://docs.qauth.dev/operate/upgrades/#plugin-configurations-are-checked-further-when-you-save-or-enable-them)
   says what to look for.
+- **The reference proxy limits what one client can hold open** ([#1861], ADR-019
+  Decision 8). `nginx.conf` set no limit on the requests of one client, and gave
+  each 60 seconds for a header and for every pause in a body. It now answers
+  `429` above 256 open requests of one client, an IPv6 client counted by its
+  `/64`, and gives each 20 seconds. A worker process may have 4096 connections
+  open instead of 1024, and `docker-compose.yml` lets the proxy use 1 GB of memory
+  for them instead of 128 MB. **Upgrading:** people behind one address share the
+  limit. Where another proxy or the container network hides the clients'
+  addresses, everybody does: restore the address first, or lift the limit in
+  `site/realms.conf`. An existing `site/` directory works unchanged. The
+  [upgrade guide](https://docs.qauth.dev/operate/upgrades/#the-reference-proxy-limits-the-requests-of-one-client)
+  says what to look at.
 
 ### Security
 
@@ -146,6 +167,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `HEALTH_RATE_LIMIT_WINDOW` seconds, counted in the process's memory. A proxy
   that adds these headers to error answers itself now sends them twice, unless it
   replaces them.
+- **An admin whose session ended while a page of the admin console loaded is
+  sent to sign in, on every page** ([#1834]). The webhook, client, scope,
+  identity provider, user, group and realm sessions pages could say that the
+  admin API could not answer, with no way to sign in.
 - **Breaking: the realm drift check also counts what only the realm has**
   ([#1839], ADR-019 Decision 11). `qauth realm diff --exit-code` said that the
   file matches the realm, and exited 0, while the realm held a client that
@@ -163,6 +188,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   For one that does, put it in the file, leave its whole section out, or pass
   `--partial`. See the
   [upgrade guide](https://docs.qauth.dev/operate/upgrades/#the-realm-drift-check-counts-what-only-the-realm-has).
+- **Breaking: `@qauth-labs/resource-guard` follows no redirect of its
+  introspection call, and warns about plain `http`** ([#1857], ADR-022 §4). The
+  call carries the access token and the guard's client secret. A `307` or `308`
+  sent the token on to an address nobody had set, and the answer to any redirect
+  counted as QAuth's. A redirect is now an `IntrospectionError`, `503` from the Fastify
+  plugin. An address of QAuth that is neither `https` nor `http` on a loopback
+  name logs one warning when the guard, `JwtValidator` or
+  `IntrospectionValidator` is made, and works as before. The new option
+  `dangerouslyAllowPlainHttp` says that `http` is intended, as on a container
+  network, and turns the warning off. The two validators take a `logger` too. A
+  `pqc_signature_endpoint` in the server's metadata is held to the same rule. The
+  message of an `IntrospectionError` no longer repeats the platform's error, which
+  could show a password in the address to the client: it is the error's `cause`.
+  **Upgrading:** a guard whose introspection address redirects, such as from
+  `http` to `https`, answers `503` until you set the final address. The
+  [upgrade guide](https://docs.qauth.dev/operate/upgrades/#resource-guard-follows-no-redirect-and-warns-about-plain-http)
+  has a command that finds out.
 - **The admin console never reviews an SMTP password the admin discarded**
   ([#1845], ADR-020 §5). On a realm's email settings, "Review the change" first
   has a new password encrypted. The page could still be edited meanwhile: after
@@ -231,6 +273,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   so. Every review takes the focus when it opens; on the admins, admin roles,
   approvals, service accounts, two-admin, users and realm settings pages it did
   not. After a logo is removed, the focus goes to its upload field.
+- **The account console tells two connected apps on one host apart** ([#1856],
+  ADR-019 Decision 6). An app known by the address of its published details was
+  shown with its host alone, unless the host was known as shared hosting, though
+  many people can publish on one host. A person who wanted to remove one of two
+  such apps could not see which was which. The list, the question before the
+  removal and the message after it now show the app's whole address as its App
+  ID, on a host of the realm's allowlist too. An app that an admin registered with
+  a verified domain still shows no App ID, unless the domain is on shared hosting.
+  The message after the removal of an app on shared hosting, which named the host
+  alone, now names the App ID too.
 - **A linked wallet follows its account to a new address** ([#1853], ADR-009
   §1). After a person or an admin changed the address an account signs in with,
   its linked wallet signed in only under the old one, and the next owner of the
@@ -257,6 +309,30 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   such a checkbox today is the account console's sessions page: a test of yours
   that clicks the words "Stay signed in on this browser" finds the checkbox by
   its role instead, since the input now covers them.
+- **A token of another issuer is held to post-quantum algorithms QAuth does not
+  know, too** ([#1852], ADR-022 §4). An issuer can name, in `pqc_algs` on its
+  classical key, the algorithms that sign beside it. For an ID-JAG assertion and
+  for an upstream provider's ID token, QAuth left the names it did not know out.
+  A list of only such names, `["SLH-DSA-SHA2-256f"]` for example, then required
+  nothing, and the token passed on its classical signature. Now a list that names
+  any algorithm requires the ML-DSA signature, and an SLH-DSA name the hash-based
+  one too, as in `@qauth-labs/resource-guard`. Where the token is refused because
+  the issuer names an algorithm that QAuth cannot check, the log says so.
+  **Upgrading:** a token of such an issuer that carries no ML-DSA signature is
+  refused now. See the
+  [upgrade guide](https://docs.qauth.dev/operate/upgrades/#another-issuers-unknown-post-quantum-algorithms-count).
+- **`auth-server:keys:rewrap` never moves keys to the published development KEK**
+  ([#1852], ADR-019 Decision 9). Outside production, a host without `KEK` wraps
+  under the development KEK that this repository publishes. With the variable
+  forgotten, the command moved every stored key to it, which left the keys as good
+  as unprotected. It now refuses that KEK as the new one in every environment,
+  before it records the run or moves a key, and exits `1`. A move away from the
+  development KEK works as before, and so does `--status`.
+- **`auth-server:service-accounts` and `db:seed-oauth-clients` print no SQL when the
+  database refuses a query** ([#1852]). They printed the failed query with its
+  values, and the seed its stack too. They now say what the database answered, as
+  `auth-server:keys:create`, `keys:rewrap` and `keys:retire` do, and one function
+  writes that text for all of them.
 - **The log says why a provider preset's configuration fails at sign-in**
   ([#1840]), such as an issuer off the preset's origins, where it said
   `(root): custom`. The text of a plugin's own check stays out of the log, since
@@ -294,6 +370,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   field's default, in the review of a change before the save, and in the plan of
   a realm file's import. Only the text changed. An agent that needs an `agent:*`
   scope needs a mode that covers it.
+- **An account that a sign-in plugin created may own an agent whichever process
+  answers** ([#1656], ADR-015 Decision 8, ADR-020 §3). A process that serves
+  only the `api` role loads no plugin, so it refused such an account with
+  `access_denied` where a process with the `web` role accepted it. The check now
+  reads the realm's stored settings of the plugin: it is on, and its verified
+  switch is on. The `api` role reads one more column for it, with no migration.
+  Where you apply the roles' grants by hand, apply it first
+  ([upgrade guide](https://docs.qauth.dev/operate/upgrades/#the-api-role-reads-whether-a-sign-in-plugin-is-on)).
+  The accounts of a plugin removed from the deployment, which every process
+  refused before, count while the realm's settings of it are on: the guide says
+  how to turn off one you no longer trust.
 
 ## [0.4.0] - 2026-12-30
 
@@ -10958,6 +11045,7 @@ It adds migrations 0068 and 0069.
 [#1511]: https://github.com/qauth-labs/qauth/issues/1511
 [#1512]: https://github.com/qauth-labs/qauth/issues/1512
 [#1513]: https://github.com/qauth-labs/qauth/issues/1513
+[#1858]: https://github.com/qauth-labs/qauth/issues/1858
 [#1846]: https://github.com/qauth-labs/qauth/issues/1846
 [#1842]: https://github.com/qauth-labs/qauth/issues/1842
 [#1851]: https://github.com/qauth-labs/qauth/issues/1851
@@ -10968,6 +11056,7 @@ It adds migrations 0068 and 0069.
 [#1838]: https://github.com/qauth-labs/qauth/issues/1838
 [#1853]: https://github.com/qauth-labs/qauth/issues/1853
 [#1547]: https://github.com/qauth-labs/qauth/issues/1547
+[#1856]: https://github.com/qauth-labs/qauth/issues/1856
 [#1844]: https://github.com/qauth-labs/qauth/issues/1844
 [#1549]: https://github.com/qauth-labs/qauth/issues/1549
 [#1550]: https://github.com/qauth-labs/qauth/issues/1550
@@ -10977,6 +11066,7 @@ It adds migrations 0068 and 0069.
 [#1855]: https://github.com/qauth-labs/qauth/issues/1855
 [#1559]: https://github.com/qauth-labs/qauth/issues/1559
 [#1835]: https://github.com/qauth-labs/qauth/issues/1835
+[#1857]: https://github.com/qauth-labs/qauth/issues/1857
 [#1560]: https://github.com/qauth-labs/qauth/issues/1560
 [#1659]: https://github.com/qauth-labs/qauth/issues/1659
 [#1811]: https://github.com/qauth-labs/qauth/issues/1811
@@ -11047,10 +11137,12 @@ It adds migrations 0068 and 0069.
 [#982]: https://github.com/qauth-labs/qauth/issues/982
 [#984]: https://github.com/qauth-labs/qauth/issues/984
 [#1840]: https://github.com/qauth-labs/qauth/issues/1840
+[#1852]: https://github.com/qauth-labs/qauth/issues/1852
 [#1009]: https://github.com/qauth-labs/qauth/issues/1009
 [#1012]: https://github.com/qauth-labs/qauth/issues/1012
 [#1021]: https://github.com/qauth-labs/qauth/issues/1021
 [#1031]: https://github.com/qauth-labs/qauth/issues/1031
+[#1834]: https://github.com/qauth-labs/qauth/issues/1834
 [#1044]: https://github.com/qauth-labs/qauth/issues/1044
 [#1051]: https://github.com/qauth-labs/qauth/issues/1051
 [#1052]: https://github.com/qauth-labs/qauth/issues/1052
@@ -11061,6 +11153,7 @@ It adds migrations 0068 and 0069.
 [#1076]: https://github.com/qauth-labs/qauth/issues/1076
 [#1078]: https://github.com/qauth-labs/qauth/issues/1078
 [#1079]: https://github.com/qauth-labs/qauth/issues/1079
+[#1861]: https://github.com/qauth-labs/qauth/issues/1861
 [#1080]: https://github.com/qauth-labs/qauth/issues/1080
 [#1081]: https://github.com/qauth-labs/qauth/issues/1081
 [#1082]: https://github.com/qauth-labs/qauth/issues/1082
@@ -11831,6 +11924,7 @@ token carries; see Changed.
 [#1601]: https://github.com/qauth-labs/qauth/issues/1601
 [#1603]: https://github.com/qauth-labs/qauth/issues/1603
 [#1633]: https://github.com/qauth-labs/qauth/issues/1633
+[#1656]: https://github.com/qauth-labs/qauth/issues/1656
 [#1812]: https://github.com/qauth-labs/qauth/issues/1812
 [#1839]: https://github.com/qauth-labs/qauth/issues/1839
 

@@ -3,7 +3,7 @@ title: resource-guard
 description: Protect an API or an MCP server with @qauth-labs/resource-guard.
 sidebar:
   order: 1
-lastVerified: '2026-12-15'
+lastVerified: '2026-12-31'
 ---
 
 > **Package:** `@qauth-labs/resource-guard`, at QAuth's version. DPoP-bound tokens and the
@@ -212,6 +212,23 @@ longer lists. The guard follows it by default (`jwksCacheTtlMs` 300000, `jwksUnk
 [Caching the JWKS](/integrate/oauth-flow/#caching-the-jwks) explains why, and how a retired key
 leaves.
 
+## QAuth's addresses
+
+The guard trusts the keys it reads from QAuth, and sends QAuth access tokens and its own client
+secret when it introspects. From 0.4.2:
+
+- **It follows no redirect of the introspection call.** Set the final address. A redirect, such as
+  one from `http` to `https`, is an `IntrospectionError`. The key fetch never followed one. A
+  `fetch` of your own must pass on the `redirect` option it is given.
+- **It warns about plain `http`.** When the guard is made, `authorizationServer`, `jwksUri`,
+  `introspectionEndpoint` and `securityEvents.jwksUri` each log one warning if the address is
+  neither `https` nor `http` on `localhost`, `127.0.0.1` or `[::1]`. The guard still works.
+  `JwtValidator` and `IntrospectionValidator` check their own address the same way.
+
+Inside a container network QAuth is often `http://auth-server:3000`. Where only you can listen on
+that network, `dangerouslyAllowPlainHttp: true` says that `http` is intended and turns the warning
+off. A later minor release may refuse plain `http` without it.
+
 ## Errors
 
 | Situation                                        | Answer                                                    | Class                      |
@@ -220,7 +237,7 @@ leaves.
 | A bad, expired or foreign token                  | `401`, `error="invalid_token"`                            | `InvalidTokenError`        |
 | A valid token without the scopes                 | `403`, `error="insufficient_scope"` and the scopes needed | `InsufficientScopeError`   |
 | A DPoP proof that fails a check                  | `401`, `DPoP error="invalid_dpop_proof"`                  | `DpopProofError`           |
-| QAuth unreachable, or a bad introspection answer | `503` from the Fastify plugin, no challenge               | `IntrospectionError`       |
+| An introspection call or a signature fetch fails | `503` from the Fastify plugin, no challenge               | `IntrospectionError`       |
 | Options that cannot work                         | Thrown at start-up                                        | `ResourceGuardConfigError` |
 
 No answer says which check failed, and the token never appears in an answer or a log. A failure on

@@ -650,7 +650,9 @@ The verified domain, per client class:
   of the Public Suffix List, is flagged. Unless the realm's `allowlist` trust policy accepts the
   host, the consent screen shows the whole client ID URL under it, as text and never as a link
   (amended 2026-12-24, #917): on a host that serves many people's files, the host alone does not say
-  whose document it is.
+  whose document it is. The account console's list of connected apps always shows that URL, on an
+  allowlisted host too, and names it in the message after a removal (amended 2026-12-31, #1856): the
+  person chooses there which app to remove, and two apps may share a host.
 - **Federation client:** the entity id and its validated trust marks.
 - **Client an admin registered:** the domain the admin set on it.
 - **Dynamically registered or developer-portal client:** none. The screen says the app is

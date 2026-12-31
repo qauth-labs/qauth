@@ -18,6 +18,7 @@
 import type {
   FetchLike,
   IntrospectionClientCredentials,
+  ResourceGuardLogger,
   ValidatedToken,
 } from '../types.js';
 import { checkedActors, DEFAULT_DELEGATION_POLICY } from './act-chain.js';
@@ -34,6 +35,7 @@ import {
   verifiedTokenCacheKey,
 } from './introspection-cache.js';
 import type { TokenClaims } from './jwt-validator.js';
+import { warnOfPlainHttp } from './plain-http.js';
 import { parseScopes } from './scope.js';
 import { refuseNonBearerToken } from './sender-constraint.js';
 
@@ -64,6 +66,17 @@ export interface IntrospectionValidatorOptions {
    * keeps nothing: every call asks the AS.
    */
   cacheMaxAgeMs?: number;
+  /**
+   * Say that plain `http` is intended for
+   * {@link IntrospectionValidatorOptions.endpoint}, as on a private container
+   * network, where whoever can listen reads the access tokens and the client
+   * secret. Defaults to `false`: {@link IntrospectionValidator} then works with
+   * such an address and logs one warning for it when it is made. `https`, and
+   * `http` on `localhost`, `127.0.0.1` or `[::1]`, never warn.
+   */
+  dangerouslyAllowPlainHttp?: boolean;
+  /** Where {@link IntrospectionValidator} logs that warning. Defaults to `console`. */
+  logger?: ResourceGuardLogger;
 }
 
 /**
@@ -218,6 +231,9 @@ export class TokenIntrospection {
           token_type_hint: 'access_token',
         }).toString(),
         signal,
+        // Followed, a 307 or 308 would repeat the token at an address no
+        // operator set, and any redirect's answer would count as the AS's.
+        redirect: 'manual',
       });
     } catch (err) {
       // Network / transport failure: the AS could not be reached. This is an
@@ -225,15 +241,19 @@ export class TokenIntrospection {
       if (isTimeout(err)) {
         throw new IntrospectionError('introspection request timed out');
       }
-      throw new IntrospectionError(
-        `introspection endpoint unreachable: ${err instanceof Error ? err.message : String(err)}`
-      );
+      // The message may reach the client (Fastify answers with it), and the
+      // platform's error can quote the address with its user information, so
+      // that error is the cause and not part of the message.
+      throw new IntrospectionError('introspection endpoint unreachable', {
+        cause: err,
+      });
     }
 
     if (!response.ok) {
       // A non-2xx from the introspection endpoint means OUR request was
       // rejected — typically a 401 because this RS's introspection client
-      // credentials are misconfigured, or a 5xx from the AS. Either way it is
+      // credentials are misconfigured, or a 5xx from the AS. A redirect is one
+      // too; `ok` covers it where a runtime reports it with status 0. Each is
       // an operational fault on the server side, NOT a verdict that the
       // bearer's token is invalid. Do not collapse it into 401 invalid_token.
       throw new IntrospectionError(
@@ -306,6 +326,7 @@ export class IntrospectionValidator {
 
   constructor(options: IntrospectionValidatorOptions) {
     this.introspection = new TokenIntrospection(options);
+    warnOfPlainHttp({ endpoint: options.endpoint }, options);
   }
 
   /**
@@ -325,9 +346,10 @@ export class IntrospectionValidator {
    * @throws {IntrospectionError} when the *introspection call itself* fails for
    * a reason that is not the token's fault — the AS is unreachable, returns a
    * non-2xx (e.g. THIS RS's introspection credentials are misconfigured → 401
-   * from the AS to *us*), or sends a malformed body. This is an operational /
-   * server-side fault and must surface as a 5xx, not a 401 that wrongly blames
-   * the client's token and can trigger pointless refresh loops.
+   * from the AS to *us*, or a redirect, which is not followed), or sends a
+   * malformed body. This is an operational / server-side fault and must
+   * surface as a 5xx, not a 401 that wrongly blames the client's token and can
+   * trigger pointless refresh loops.
    *
    * Reasons are short and non-sensitive; the token is never echoed.
    */

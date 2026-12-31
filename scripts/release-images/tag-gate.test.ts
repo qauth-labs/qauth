@@ -1,7 +1,7 @@
 /**
  * When a release sets its tags (#1546), on the committed workflows: the image
- * scan may be missing only while it is switched off, and every other check has
- * to pass. The conditions are workflow expressions; the few operators they use
+ * scan may be missing only while it is switched off, and the signatures (#1858)
+ * and every other check have to be there. The conditions are workflow expressions; the few operators they use
  * mean the same in JavaScript on these strings, so they are evaluated as such.
  */
 import { readFileSync } from 'node:fs';
@@ -67,6 +67,11 @@ const tags = (run: Run) => evaluate(jobCondition(release, 'tag'), run);
 const notSuccess: Result[] = ['failure', 'cancelled', 'skipped'];
 
 describe('the tag job', () => {
+  it('waits for the job that signs, which waits for the ones that build', () => {
+    expect(neededJobs(release, 'tag')).toContain('sign');
+    expect(neededJobs(release, 'sign')).toEqual(['plan', 'publish', 'sbom']);
+  });
+
   it('sets the tags without a scan while the scan is off', () => {
     expect(tags({ results: { scan: 'skipped' } })).toBe(true);
     expect(tags({ enabled: 'false', results: { scan: 'skipped' } })).toBe(true);
@@ -91,8 +96,8 @@ describe('the tag job', () => {
   );
 
   it.each(
-    ['plan', 'publish', ...CHECK_JOBS.filter((job) => job !== 'scan')].flatMap(
-      (job) => notSuccess.map((result) => ({ job, result }))
+    ['plan', ...CHECK_JOBS.filter((job) => job !== 'scan')].flatMap((job) =>
+      notSuccess.map((result) => ({ job, result }))
     )
   )('sets no tag when the result of $job is $result', ({ job, result }) => {
     expect(tags({ results: { scan: 'skipped', [job]: result } })).toBe(false);

@@ -25,7 +25,11 @@ import {
   UnsecuredJWT,
 } from 'jose';
 
-import type { FetchLike, ValidatedToken } from '../types.js';
+import type {
+  FetchLike,
+  ResourceGuardLogger,
+  ValidatedToken,
+} from '../types.js';
 import { checkedActors, DEFAULT_DELEGATION_POLICY } from './act-chain.js';
 import { InvalidTokenError } from './errors.js';
 import {
@@ -40,6 +44,7 @@ import {
   type PlainMlDsaAlgorithm,
   verifyMlDsa,
 } from './ml-dsa.js';
+import { warnOfPlainHttp } from './plain-http.js';
 import { parseScopes } from './scope.js';
 import { refuseNonBearerToken } from './sender-constraint.js';
 
@@ -89,6 +94,16 @@ export interface JwtValidatorOptions {
    * the cache lives, so this breaks QAuth's JWKS cache rule.
    */
   dangerouslyAllowJwksCacheAboveFiveMinutes?: boolean;
+  /**
+   * Say that plain `http` is intended for {@link JwtValidatorOptions.jwksUri},
+   * as on a private container network, where whoever can listen can also replace
+   * the signing keys. Defaults to `false`: {@link JwtValidator} then works with
+   * such an address and logs one warning for it when it is made. `https`, and
+   * `http` on `localhost`, `127.0.0.1` or `[::1]`, never warn.
+   */
+  dangerouslyAllowPlainHttp?: boolean;
+  /** Where {@link JwtValidator} logs that warning. Defaults to `console`. */
+  logger?: ResourceGuardLogger;
   /**
    * The deny-list to honour: a token whose header names a `kid` on it (or a
    * hybrid token's `pqc_kid`) is refused, and the key verifies nothing.
@@ -503,6 +518,8 @@ export class JwtValidator {
    */
   constructor(options: JwtValidatorOptions) {
     this.verifier = new AccessTokenVerifier(options);
+    // `issuer` is an identifier this validator never calls.
+    warnOfPlainHttp({ jwksUri: options.jwksUri }, options);
   }
 
   /**

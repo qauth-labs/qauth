@@ -1,5 +1,4 @@
 import { AdminApiError, type AdminSchemas } from '@qauth-labs/admin';
-import { redirect } from '@tanstack/react-router';
 
 import {
   failureOf,
@@ -8,12 +7,12 @@ import {
   type SecurityMap,
   securityOf,
 } from './administration';
-import { SIGNED_OUT_PATH } from './console-auth';
 import {
   isRealmRefused,
   isSignedOut,
   logged,
   type requireSignedIn,
+  throwIfSignedOut,
 } from './console-data';
 import { profileFieldNames } from './user-profile';
 
@@ -113,7 +112,7 @@ async function offered<T>(
   try {
     return await read();
   } catch (error) {
-    if (isSignedOut(error)) throw redirect({ to: SIGNED_OUT_PATH });
+    throwIfSignedOut(error);
     if (!isRealmRefused(error)) logged(error, what);
     return null;
   }

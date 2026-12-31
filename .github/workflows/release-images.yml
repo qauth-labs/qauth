@@ -6,7 +6,12 @@
 # GHCR by digest, signs that digest with cosign (keyless, through this
 # workflow's OIDC identity) and attaches a build-provenance and an SPDX SBOM
 # attestation to it. The job summary lists every digest; deployments pin the
-# digest, not the tag.
+# digest, not the tag. The tagged commit has to be on `main`.
+#
+# Three jobs do that, so that no build tool can sign anything (#1858): `publish`
+# builds and pushes, `sbom` lists what is in the pushed image, and `sign`, the
+# one job with the signing identity, takes the digest and the list from them
+# and builds nothing.
 #
 # Tags: X.Y.Z always, and X.Y for a stable X.Y.Z. A release candidate gets
 # only its own X.Y.Z-rc.N, so it never moves a stable tag. There is no
@@ -27,8 +32,9 @@
 # same version: one tag releases QAuth's images and packages together.
 #
 # Releases are the maintainer's: the publish job runs in the `release`
-# environment, which holds it for a required reviewer. A pull request that
-# changes this file, and a manual run, build every image and push nothing.
+# environment, which holds it for a required reviewer, and every job after it
+# waits for it. A pull request that changes this file, and a manual run, build
+# every image and push nothing.
 name: release-images
 
 on:
@@ -58,9 +64,16 @@ jobs:
       tags: ${{ steps.version.outputs.tags }}
       publish: ${{ steps.version.outputs.publish }}
     steps:
+      # Every commit of every branch, without the files of any but this one: the
+      # check below asks where the commit is.
       - uses: actions/checkout@v7.0.1
         with:
+          filter: tree:0
+          fetch-depth: 0
           persist-credentials: false
+      - name: The tagged commit is on main
+        if: github.ref_type == 'tag'
+        run: bash scripts/release-commit/on-main.sh "$GITHUB_SHA"
       - id: version
         name: Read the version from the tag
         env:
@@ -124,7 +137,10 @@ jobs:
       - uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
+      # The BuildKit that a release builds with: the publish job names the same.
       - uses: docker/setup-buildx-action@v4.4.1
+        with:
+          driver-opts: image=moby/buildkit:v0.35.2@sha256:806a47f64ca083ba5729962932a9a5221cce2caf09948e20e671161835091f0c
       - uses: docker/build-push-action@v7.4.0
         with:
           context: .
@@ -159,6 +175,8 @@ jobs:
         working-directory: libs/core/crypto-native
         run: cargo deny --all-features check advisories bans licenses sources
 
+  # Builds each image and pushes it by its digest. It installs packages and runs
+  # every build tool, so it has no signing identity.
   publish:
     needs: [plan, native-gates]
     if: needs.plan.outputs.publish == 'true'
@@ -178,10 +196,8 @@ jobs:
     permissions:
       contents: read
       packages: write
-      id-token: write
-      attestations: write
-    # Each leg sets the one output with its image's name; the jobs below read
-    # every digest from them.
+    # Each leg sets the one output with its image's name. Only the sbom and the
+    # sign job read these: the others take a digest that is signed.
     outputs:
       auth-server: ${{ steps.digest.outputs.auth-server }}
       migration-runner: ${{ steps.digest.outputs.migration-runner }}
@@ -217,14 +233,19 @@ jobs:
             echo 'EOF'
             echo "native-epoch=$(git log -1 --format=%ct)"
           } >> "$GITHUB_OUTPUT"
+      # By version and digest, so two releases build with the BuildKit this file
+      # names and not with the newest of the day. It moves by hand (RELEASING.md).
       - uses: docker/setup-buildx-action@v4.4.1
+        with:
+          driver-opts: image=moby/buildkit:v0.35.2@sha256:806a47f64ca083ba5729962932a9a5221cce2caf09948e20e671161835091f0c
       - uses: docker/login-action@v4.6.0
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-      # BuildKit's own provenance and SBOM are off: the attestations below are
-      # bound to the pushed digest and verifiable with `gh attestation verify`.
+      # BuildKit's own provenance and SBOM are off: the sign job's attestations
+      # are bound to the pushed digest and verifiable with
+      # `gh attestation verify`.
       - id: push
         uses: docker/build-push-action@v7.4.0
         with:
@@ -244,39 +265,153 @@ jobs:
           annotations: ${{ steps.meta.outputs.labels }}
           provenance: false
           sbom: false
-      - uses: sigstore/cosign-installer@v4.1.2
-        with:
-          cosign-release: v3.1.3
-      - name: Sign the image by its digest
+      - id: digest
+        name: Hand the digest on
         env:
           DIGEST: ${{ steps.push.outputs.digest }}
-        run: cosign sign --yes "$IMAGE@$DIGEST"
-      - uses: actions/attest-build-provenance@v4.2.2
+        run: echo "$NAME=$DIGEST" >> "$GITHUB_OUTPUT"
+
+  # The SBOM of each pushed digest. A job of its own because the action downloads
+  # syft and runs it: it can read the registry, and sign nothing.
+  sbom:
+    needs: [plan, publish]
+    if: needs.plan.outputs.publish == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        image:
+          - auth-server
+          - migration-runner
+          - ceremony-app
+          - account-console
+          - admin-console
+          - developer-portal
+    permissions:
+      packages: read
+    # The SHA-256 of each image's SBOM, for the sign job.
+    outputs:
+      auth-server: ${{ steps.sha256.outputs.auth-server }}
+      migration-runner: ${{ steps.sha256.outputs.migration-runner }}
+      ceremony-app: ${{ steps.sha256.outputs.ceremony-app }}
+      account-console: ${{ steps.sha256.outputs.account-console }}
+      admin-console: ${{ steps.sha256.outputs.admin-console }}
+      developer-portal: ${{ steps.sha256.outputs.developer-portal }}
+    env:
+      NAME: ${{ matrix.image }}
+      IMAGE: ghcr.io/qauth-labs/qauth/${{ matrix.image }}
+    steps:
+      - uses: docker/login-action@v4.6.0
         with:
-          subject-name: ${{ env.IMAGE }}
-          subject-digest: ${{ steps.push.outputs.digest }}
-          push-to-registry: true
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
       - name: SBOM of the pushed image
         uses: anchore/sbom-action@v0.24.3
         with:
-          image: ${{ env.IMAGE }}@${{ steps.push.outputs.digest }}
+          image: ${{ env.IMAGE }}@${{ needs.publish.outputs[matrix.image] }}
           format: spdx-json
           output-file: sbom-${{ matrix.image }}.spdx.json
           syft-version: v1.54.1
           upload-artifact: false
           upload-release-assets: false
+      # As an output and not beside the file: a file swapped between the jobs
+      # would bring its own.
+      - id: sha256
+        name: Hand its SHA-256 on
+        run: |
+          set -euo pipefail
+          sha256="$(sha256sum "sbom-$NAME.spdx.json" | cut -d ' ' -f 1)"
+          echo "$NAME=$sha256" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v7.0.2
+        with:
+          name: sbom-${{ matrix.image }}
+          path: sbom-${{ matrix.image }}.spdx.json
+          if-no-files-found: error
+          # As long as the failed jobs of a run can be run again.
+          retention-days: 30
+
+  # Signs each digest and attaches both attestations. It has the identity that
+  # everyone verifies a release by, so it checks out nothing, builds nothing, and
+  # installs only what it signs with; scripts/release-signing/lib.test.ts holds
+  # it to that. It writes to the registry because the signature and the
+  # attestations are stored beside the image.
+  #
+  # A leg that failed signs the same digest again when the failed jobs are run
+  # again, and nothing is built.
+  sign:
+    needs: [plan, publish, sbom]
+    if: needs.plan.outputs.publish == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        image:
+          - auth-server
+          - migration-runner
+          - ceremony-app
+          - account-console
+          - admin-console
+          - developer-portal
+    permissions:
+      packages: write
+      id-token: write
+      attestations: write
+    # Each leg sets the one output with its image's name; the jobs below read
+    # every digest from them.
+    outputs:
+      auth-server: ${{ steps.digest.outputs.auth-server }}
+      migration-runner: ${{ steps.digest.outputs.migration-runner }}
+      ceremony-app: ${{ steps.digest.outputs.ceremony-app }}
+      account-console: ${{ steps.digest.outputs.account-console }}
+      admin-console: ${{ steps.digest.outputs.admin-console }}
+      developer-portal: ${{ steps.digest.outputs.developer-portal }}
+    env:
+      NAME: ${{ matrix.image }}
+      IMAGE: ghcr.io/qauth-labs/qauth/${{ matrix.image }}
+      VERSION: ${{ needs.plan.outputs.version }}
+      DIGEST: ${{ needs.publish.outputs[matrix.image] }}
+    steps:
+      - uses: actions/download-artifact@v8.0.2
+        with:
+          name: sbom-${{ matrix.image }}
+      - name: The digest and the SBOM are the ones handed on
+        env:
+          SBOM_SHA256: ${{ needs.sbom.outputs[matrix.image] }}
+        run: |
+          set -euo pipefail
+          if ! [[ "$DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]]; then
+            echo "::error::$NAME has no digest: $DIGEST"
+            exit 1
+          fi
+          echo "$SBOM_SHA256  sbom-$NAME.spdx.json" | sha256sum --check --strict
+      - uses: docker/login-action@v4.6.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: sigstore/cosign-installer@v4.1.2
+        with:
+          cosign-release: v3.1.3
+      - name: Sign the image by its digest
+        run: cosign sign --yes "$IMAGE@$DIGEST"
+      - uses: actions/attest-build-provenance@v4.2.2
+        with:
+          subject-name: ${{ env.IMAGE }}
+          subject-digest: ${{ env.DIGEST }}
+          push-to-registry: true
       - uses: actions/attest-sbom@v4.1.0
         with:
           subject-name: ${{ env.IMAGE }}
-          subject-digest: ${{ steps.push.outputs.digest }}
+          subject-digest: ${{ env.DIGEST }}
           sbom-path: sbom-${{ matrix.image }}.spdx.json
           push-to-registry: true
       # After the signature and the attestations: a digest reaches the jobs
       # below only once it has all three.
       - id: digest
         name: Digest in the job summary
-        env:
-          DIGEST: ${{ steps.push.outputs.digest }}
         run: |
           echo "$NAME=$DIGEST" >> "$GITHUB_OUTPUT"
           {
@@ -301,7 +436,7 @@ jobs:
   # write nothing. Then each browser app's image is started twice at once, for
   # two realm hosts, by configuration alone.
   verify:
-    needs: [plan, publish]
+    needs: [plan, sign]
     if: needs.plan.outputs.publish == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -323,7 +458,7 @@ jobs:
       NAME: ${{ matrix.image }}
       IMAGE: ghcr.io/qauth-labs/qauth/${{ matrix.image }}
       VERSION: ${{ needs.plan.outputs.version }}
-      DIGESTS: ${{ toJSON(needs.publish.outputs) }}
+      DIGESTS: ${{ toJSON(needs.sign.outputs) }}
     steps:
       - uses: actions/checkout@v7.0.1
         with:
@@ -338,7 +473,7 @@ jobs:
       - uses: sigstore/cosign-installer@v4.1.2
         with:
           cosign-release: v3.1.3
-      - name: The digest the publish job pushed
+      - name: The digest the sign job signed
         run: |
           set -euo pipefail
           digest="$(jq -er --arg name "$NAME" '.[$name]' <<< "$DIGESTS")"
@@ -387,7 +522,7 @@ jobs:
   # reference proxy and the ceremony app, with the whole authorization code
   # flow, and the other suites of apps/distributed-e2e run too.
   deployment:
-    needs: [plan, publish]
+    needs: [plan, sign]
     if: needs.plan.outputs.publish == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 60
@@ -395,9 +530,9 @@ jobs:
       contents: read
       packages: read
     env:
-      QAUTH_E2E_AUTH_SERVER_IMAGE: ghcr.io/qauth-labs/qauth/auth-server@${{ needs.publish.outputs.auth-server }}
-      QAUTH_E2E_CEREMONY_APP_IMAGE: ghcr.io/qauth-labs/qauth/ceremony-app@${{ needs.publish.outputs.ceremony-app }}
-      QAUTH_E2E_MIGRATION_RUNNER_IMAGE: ghcr.io/qauth-labs/qauth/migration-runner@${{ needs.publish.outputs.migration-runner }}
+      QAUTH_E2E_AUTH_SERVER_IMAGE: ghcr.io/qauth-labs/qauth/auth-server@${{ needs.sign.outputs.auth-server }}
+      QAUTH_E2E_CEREMONY_APP_IMAGE: ghcr.io/qauth-labs/qauth/ceremony-app@${{ needs.sign.outputs.ceremony-app }}
+      QAUTH_E2E_MIGRATION_RUNNER_IMAGE: ghcr.io/qauth-labs/qauth/migration-runner@${{ needs.sign.outputs.migration-runner }}
     steps:
       - uses: actions/checkout@v7.0.1
         with:
@@ -422,14 +557,14 @@ jobs:
   # release stops with no tag set (#1546). It is off, and skipped, until the
   # repository variable IMAGE_SCAN_ENABLED is `true` (RELEASING.md).
   scan:
-    needs: [plan, publish]
+    needs: [plan, sign]
     if: needs.plan.outputs.publish == 'true' && vars.IMAGE_SCAN_ENABLED == 'true'
     permissions:
       contents: read
       packages: read
     uses: $/.github/workflows/image-scan.yml
     with:
-      digests: ${{ toJSON(needs.publish.outputs) }}
+      digests: ${{ toJSON(needs.sign.outputs) }}
     # Empty here: the scan job reads the value from the environment it names,
     # and only when its caller passes the secret by name.
     secrets:
@@ -443,12 +578,12 @@ jobs:
   # itself. The scan may be skipped only while it is off; one that ran in this
   # attempt has to pass, even if it was switched off since.
   tag:
-    needs: [plan, publish, verify, deployment, scan]
+    needs: [plan, sign, verify, deployment, scan]
     if: >-
       !cancelled() &&
       needs.plan.outputs.publish == 'true' &&
       needs.plan.result == 'success' &&
-      needs.publish.result == 'success' &&
+      needs.sign.result == 'success' &&
       needs.verify.result == 'success' &&
       needs.deployment.result == 'success' &&
       (needs.scan.result == 'success' ||
@@ -461,7 +596,7 @@ jobs:
       REGISTRY: ghcr.io/qauth-labs/qauth
       VERSION: ${{ needs.plan.outputs.version }}
       TAGS: ${{ needs.plan.outputs.tags }}
-      DIGESTS: ${{ toJSON(needs.publish.outputs) }}
+      DIGESTS: ${{ toJSON(needs.sign.outputs) }}
     steps:
       - uses: docker/login-action@v4.6.0
         with:

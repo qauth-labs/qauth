@@ -102,6 +102,44 @@ describe('realm AuthMethod plugin state (real Postgres, #600)', () => {
     expect(await repo.findVerifiedSwitch(realmId, 'corp_sso')).toBe(false);
   });
 
+  it("vouches for a type's accounts only while each state of the type is on with its verified switch on (#1656)", async () => {
+    const realmId = await realm('vouch');
+    const vouches = () => repo.vouchesForAccounts(realmId, 'corp_sso');
+    const state = { config: {}, secrets: {}, binding: BINDING };
+    expect(await vouches()).toBe(false);
+
+    await repo.save(realmId, 'corp', { ...state, enabled: true }, null);
+    expect(await vouches()).toBe(true);
+    expect(await repo.vouchesForAccounts(realmId, 'other')).toBe(false);
+    expect(
+      await repo.vouchesForAccounts(await realm('other'), 'corp_sso')
+    ).toBe(false);
+    expect(await repo.vouchesForAccounts('not-a-uuid', 'corp_sso')).toBe(false);
+
+    await repo.updateDisplay(realmId, 'corp', { marksVerified: false }, 1);
+    expect(await vouches()).toBe(false);
+    await repo.updateDisplay(realmId, 'corp', { marksVerified: true }, 2);
+    expect(await vouches()).toBe(true);
+    await repo.save(realmId, 'corp', { ...state, enabled: false }, 3);
+    expect(await vouches()).toBe(false);
+
+    // A second state of the type, on, does not stand in for the one turned off.
+    await repo.save(realmId, 'corp-second', { ...state, enabled: true }, null);
+    expect(await vouches()).toBe(false);
+    await repo.save(realmId, 'corp', { ...state, enabled: true }, 4);
+    expect(await vouches()).toBe(true);
+
+    // A state that names no type (#949) is no type's.
+    const legacy = await realm('legacy');
+    await repo.save(
+      legacy,
+      'corp_sso',
+      { ...state, enabled: true, binding: null },
+      null
+    );
+    expect(await repo.vouchesForAccounts(legacy, 'corp_sso')).toBe(false);
+  });
+
   it('creates a row at version 1, then writes only over the version it names', async () => {
     const realmId = await realm('alpha');
     expect(await repo.find(realmId, 'corp')).toBeUndefined();

@@ -131,9 +131,15 @@ more:
 - to 0.4.2, a KEK for an `auth-server` container that sets neither `NODE_ENV` nor
   a KEK, which does not start any more
   ([The auth-server image runs in production mode](#the-auth-server-image-runs-in-production-mode));
+- to 0.4.2 too, a look at the client addresses in the log of the reference proxy,
+  where you run it: clients that share an address now share a limit
+  ([The reference proxy limits the requests of one client](#the-reference-proxy-limits-the-requests-of-one-client));
 - to 0.3.1, two grants of the `admin` role, where you apply the roles' grants by
   hand
   ([The admin role reads consents and refresh-family links](#the-admin-role-reads-consents-and-refresh-family-links));
+- to 0.4.1, one grant of the `api` role, where you apply the roles' grants by
+  hand
+  ([The api role reads whether a sign-in plugin is on](#the-api-role-reads-whether-a-sign-in-plugin-is-on));
 - to the release that makes the ceremony app the only sign-in: without one,
   nobody can sign in with a browser
   ([The ceremony app is the only sign-in](#the-ceremony-app-is-the-only-sign-in-and-the-auth-server-serves-nothing-under-ui));
@@ -146,6 +152,9 @@ more:
 - to 0.4.2 too, a look at the host names of the consoles and the developer portal,
   where one of them also answers plain `http`
   ([The consoles and the portal tell browsers to use `https`](#the-consoles-and-the-portal-tell-browsers-to-use-https));
+- to 0.4.2 of `@qauth-labs/resource-guard`, a look at the addresses you gave it,
+  where one of them redirects or is plain `http`
+  ([resource-guard follows no redirect and warns about plain `http`](#resource-guard-follows-no-redirect-and-warns-about-plain-http));
 - to 0.4.2 too, a look at an image of your own and at your Compose override
   files, where one of them writes into a QAuth container
   ([The images' files belong to root, and Compose starts them read-only](#the-images-files-belong-to-root-and-compose-starts-them-read-only));
@@ -4459,6 +4468,63 @@ sessions, so change an admin's credentials once every node runs the new version.
 An approval filed before that no longer matches the account's state: file it
 again.
 
+### The api role reads whether a sign-in plugin is on
+
+One grant of the `api` role comes with 0.4.1 and with no migration. Only a
+verified account may own an agent. For an account that a sign-in plugin (an
+AuthMethod plugin) created, QAuth now decides that from the realm's stored
+settings of the plugin
+([#1656](https://github.com/qauth-labs/qauth/issues/1656),
+[An agent's owner](/integrate/agent-authorization/#an-agents-owner-is-a-verified-account)):
+the plugin is on, and its "accounts count as verified" switch is on. Before, a
+process that serves only the `api` role refused every such account.
+
+A deployment whose migration runner grants the roles' database users
+([above](#each-role-can-connect-as-a-database-user-of-its-own)), or whose roles
+connect as the one user that owns the tables, needs nothing. One that applies
+the grants by hand runs `db:grants`, or this, before the new version starts:
+
+```sql
+GRANT SELECT ("enabled") ON TABLE "realm_auth_method_plugins" TO <api_role>;
+```
+
+Without it, the registration of an agent client by such an account fails with
+`500`, logs `permission denied for table realm_auth_method_plugins` and creates
+no client.
+
+**The accounts of a plugin that is no longer loaded count now.** Every process
+refused them before. A removed plugin leaves its settings in each realm, and
+they decide, as an admin last left them. The same holds for a plugin that
+`PLUGIN_API_ENABLED=false` keeps out, and for one whose `id` another package
+took over, which the admin API shows as off, with `mismatch`. If the accounts of
+such a plugin must not count:
+
+- Where the plugin or its successor under the same `id` is installed, turn the
+  stored settings off with `plugins.disable`. Do so before you remove a plugin.
+- The admin API does not reach a plugin that is already removed or kept out.
+  **Before the upgrade,** list the settings that are on, as the owner of the
+  tables:
+
+  ```sql
+  SELECT p.realm_id, r.name AS realm, p.plugin_id, p.plugin_package, p.plugin_type
+    FROM realm_auth_method_plugins p JOIN realms r ON r.id = p.realm_id
+   WHERE p.enabled AND p.marks_verified AND p.plugin_type IS NOT NULL;
+  ```
+
+  Then turn off each one you no longer trust, in its realm. Another realm may
+  hold settings of the same `plugin_id`:
+
+  ```sql
+  UPDATE realm_auth_method_plugins SET enabled = false, version = version + 1
+   WHERE realm_id = '<realm_id>' AND plugin_id = '<plugin_id>';
+  ```
+
+**When a plugin with another `id` takes over a `type`,** leave the old plugin on
+as you remove it. Every plugin with settings for the type must be on with its
+switch on, so an old one that is off keeps the accounts of its successor from
+counting, and the admin API cannot turn it on again once it is removed. Turning
+the successor off is enough to stop them all.
+
 ### An account keeps its claim when an admin changes its address
 
 Migration 0138 adds the column `claimed_at` to `users` and replaces two
@@ -4750,6 +4816,29 @@ a process with more hashing capacity (`UV_THREADPOOL_SIZE`).
   recovery codes. If you converted an export before and have not imported it,
   convert it again.
 
+### Another issuer's unknown post-quantum algorithms count
+
+An issuer can name, in `pqc_algs` on its classical key, the post-quantum
+algorithms that sign beside it. From 0.4.2, QAuth refuses a token of such an
+issuer without an ML-DSA signature when the list names any algorithm, also one
+that QAuth does not know, such as `["SLH-DSA-SHA2-256f"]`, and without the
+hash-based signature when a name is an SLH-DSA one
+([#1852](https://github.com/qauth-labs/qauth/issues/1852)). Until then it left
+unknown names out, and accepted the token on its classical signature. It holds
+for ID-JAG assertions and for the ID tokens of upstream providers. QAuth's own
+tokens and `@qauth-labs/resource-guard` do not change.
+
+**Before the upgrade,** look at the JWKS of each issuer in
+`ID_JAG_TRUSTED_ISSUERS` and of each upstream provider. You have nothing to do
+where no key has `pqc_algs`, a member of QAuth's own that other issuers rarely
+have, or where the lists name only `ML-DSA-65`, `ML-DSA-87` and
+`SLH-DSA-SHA2-128f`, the algorithms QAuth checks. Where a list names another
+one, a token passes after the upgrade only with a valid ML-DSA-65 or ML-DSA-87
+signature, and for an SLH-DSA name with a valid SLH-DSA-SHA2-128f one too. A
+token without them is refused, and people cannot sign in with that issuer. Ask it
+to sign with the algorithms QAuth checks, or to take the member off its key
+([QAuth as a verifier](/operate/pqc-verifier-guide/#the-other-tokens-id-tokens-logout-tokens-id-jag-assertions-and-sets)).
+
 ### Plugin configurations are checked further when you save or enable them
 
 _Only for a deployment that lists packages in `AUTH_METHOD_PLUGINS`._
@@ -4994,6 +5083,62 @@ Content-Security-Policy refused frames already.
 
 There is no migration.
 
+### resource-guard follows no redirect and warns about plain `http`
+
+From 0.4.2, `@qauth-labs/resource-guard` sends its introspection call, which
+carries the access token and the guard's client secret, only to the address you
+set ([#1857](https://github.com/qauth-labs/qauth/issues/1857)). It followed a
+redirect before. This concerns an API or an MCP server that uses the package, not
+the auth server.
+
+**A guard whose introspection address redirects stops working.** An address that
+moves from `http` to `https`, or to another host, is enough. The Fastify plugin
+answers every request that needs the call with `503`. Elsewhere the guard throws
+an `IntrospectionError`. Its message is:
+
+```text
+introspection request failed with status 308
+```
+
+It concerns a guard with `introspectionClient`: in `introspection` mode every
+token, in `jwt` mode the hybrid ones. The address is `introspectionEndpoint`,
+or `<authorizationServer>/oauth/introspect` where that is not set. It also
+concerns `IntrospectionValidator` used on its own, whose address is `endpoint`.
+**Before you update the package,** ask it from the host the guard runs on:
+
+```bash
+curl -s -o /dev/null -w '%{http_code} %{redirect_url}\n' -X POST https://auth.example.com/oauth/introspect
+```
+
+`400` or `401` is right: the call has no credentials. For a `3xx`, the address it
+redirects to is printed after it. Set `introspectionEndpoint` to that address
+only if it is `https` and on a host of your own QAuth, because the guard sends its
+client secret there; over plain `http`, anyone on the network can answer with an
+address of their own. Then run the command on it again. Do not change
+`authorizationServer` for this alone: it must stay the issuer that the tokens
+name in `iss`.
+
+**A `fetch` of your own** that you gave the guard must pass on the `redirect`
+option. One that builds its request from the method, the headers and the body
+alone still follows redirects.
+
+**A guard on plain `http` works as before, and logs a warning.** When it is made,
+it logs one for each of `authorizationServer`, `jwksUri`, `introspectionEndpoint`
+and `securityEvents.jwksUri` that is neither `https` nor `http` on `localhost`,
+`127.0.0.1` or `[::1]`. `JwtValidator` and `IntrospectionValidator` do so for
+their own address. Whoever can listen between the two reads the tokens and the
+client secret, and can replace the signing keys. Set the `https` address;
+`authorizationServer` changes only together with the server's issuer. Where
+`http` is intended, on a container network that only you can listen on, set
+`dangerouslyAllowPlainHttp: true`, which turns the warning off. A later minor
+release may refuse plain `http` without it.
+
+A `pqc_signature_endpoint` in the server's metadata follows the same rule. QAuth
+names `<issuer>/pqc/signature`, where the guard asks in any case, so this changes
+nothing with QAuth's own server. With another server on plain `http` that names
+an `http` address elsewhere, the guard refuses hybrid tokens until
+`dangerouslyAllowPlainHttp` is set.
+
 ### Errors and authorization redirects carry `no-store`
 
 From 0.4.2, the errors of the auth server and the redirects of
@@ -5129,8 +5274,8 @@ keys first. The server is down from step 1 to step 4.
    to remove `KEK_PREVIOUS`, and exits `0`. Do not go on until it has: a run that
    was cut off is run again
    ([Rotating the KEK](/operate/keys/#rotating-the-kek-auth-serverkeysrewrap)),
-   and one that says the keys are wrapped under `6267b2b0f65b5cf4` already got no
-   new KEK.
+   and one that says that `6267b2b0f65b5cf4` is the published development KEK got
+   no new KEK.
    Where the roles have database users of their own, it needs the tables'
    owner's.
 
@@ -5184,6 +5329,38 @@ the move: rotate the purpose once more when it signs.
 In steps 1, 3 and 4 too, a `next` key that waited at the move is a leaked key.
 Where there was one, rotate the purpose once more when it signs, and count from
 the key that was made after the move.
+
+### The reference proxy limits the requests of one client
+
+From 0.4.2, `deploy/reference/proxy/nginx.conf` answers `429` to a client that has
+256 requests open already
+([#1861](https://github.com/qauth-labs/qauth/issues/1861)). A client is an IPv4
+address or the `/64` of an IPv6 address. **People behind one address share the
+limit, so a request that is served today can be refused.** nginx also ends a
+request whose header takes more than 20 seconds, or whose client pauses for 20
+seconds in a body or while it reads an answer. It waited 60 seconds before.
+
+It matters where you run that file: the `proxy` service of `docker-compose.yml`,
+the distributed reference deployment, or a proxy that you built from it. A proxy
+of your own does not change, but should have
+[such a limit](/operate/reverse-proxy/#the-rules) (rule 15). **Before the upgrade:**
+
+- **Look at the first field of the proxy's access log.** One address for people in
+  different places means that all of them would share the 256 requests. Restore
+  the client's address, or lift the limit
+  ([When the address is not the client's](/operate/reverse-proxy/#when-the-address-is-not-the-clients)).
+- **Think of who shares an address.** Raise the limit for a large office, or for a
+  server that has many requests open at once, such as a host with many SSF
+  receivers ([The limits of one client](/operate/reverse-proxy/#the-limits-of-one-client)).
+- **Give the container more memory** if you start it with a Compose file of your
+  own: a worker process may now have 4096 connections open instead of 1024. Allow
+  300 MB for each CPU core. The repository's file lets the proxy use 1 GB instead
+  of 128 MB, enough for three cores.
+
+Your `site/` directory works as it is. After the upgrade, look for `429` in the
+access log with `"-" "-"` where the upstream's address and status stand: the limit
+refused these. `http://localhost:3000`, the local stack, runs the same file, and
+sees every browser of the machine as one client. There is no migration.
 
 ### A resource that changes its algorithm ends its ML-DSA access tokens
 

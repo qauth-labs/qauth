@@ -60,6 +60,29 @@ const SHARED: ConnectedApp = {
   grantedAt: '2026-10-01T06:20:00Z',
 };
 
+/** An app an admin registered, with a verified domain that is not shared hosting. */
+const DASHBOARD: ConnectedApp = {
+  id: '9b536274-8f90-4ba2-9db4-cf304b5c6d7e',
+  clientId: 'team-dashboard',
+  verified: {
+    how: 'operator',
+    host: 'dashboard.example.org',
+    registrableDomain: 'example.org',
+    sharedHosting: false,
+  },
+  declaredName: 'Team Dashboard',
+  newClient: false,
+  scopes: ['openid'],
+  grantedAt: '2026-11-04T09:30:00Z',
+};
+
+/** Another app whose details are published on the host of {@link NOTES}, under the same name. */
+const NOTES_COPY: ConnectedApp = {
+  ...NOTES,
+  id: 'ac647385-90a1-4cb3-8ec5-d0415c6d7e8f',
+  clientId: 'https://notes.example.com/~someone/client.json',
+};
+
 const VIEW: ConnectedAppsView = {
   apps: { items: [NOTES, PRINTER, NAMELESS, SHARED], nextCursor: null },
   later: false,
@@ -155,10 +178,61 @@ describe('the connected apps', () => {
       entry.textContent?.indexOf('notes.example.com') ?? Infinity
     );
     // A screen reader hears which app the entry and its button are about.
-    const about = 'notes.example.com | Name given by the app: Example Notes';
+    const about =
+      'notes.example.com | Name given by the app: Example Notes | App ID: https://notes.example.com/client.json';
     expect(named(entry, 'aria-labelledby')).toBe(about);
     expect(named(removeButton(NOTES).element(), 'aria-describedby')).toBe(
       about
+    );
+  });
+
+  it('shows the whole address of an app’s published details under its host, as text', async () => {
+    await renderPage();
+    const entry = entryOf(NOTES);
+    const id = entry.querySelector('[data-client-id]');
+    expect(id?.textContent).toBe(
+      'App ID: https://notes.example.com/client.json'
+    );
+    expect(id?.querySelector('code')?.textContent).toBe(NOTES.clientId);
+    const lead = entry.querySelector('h3');
+    expect(lead?.textContent).toBe('notes.example.com');
+    expect(
+      (lead?.compareDocumentPosition(id as Element) ?? 0) &
+        Node.DOCUMENT_POSITION_FOLLOWING
+    ).not.toBe(0);
+    expect(entry.querySelector('a')).toBeNull();
+  });
+
+  it('writes out a character of a published app’s id that could hide or reorder text', async () => {
+    const app: ConnectedApp = {
+      ...NOTES,
+      clientId: 'https://notes.example.com/\u202Enosj.tneilc\u200B',
+    };
+    await renderPage({
+      apps: { items: [app], nextCursor: null },
+      later: false,
+    });
+    expect(entryOf(app).querySelector('[data-client-id]')?.textContent).toBe(
+      'App ID: https://notes.example.com/\\u{202E}nosj.tneilc\\u{200B}'
+    );
+    expect(appName(en.t, app)).toBe(
+      'notes.example.com (App ID https://notes.example.com/\\u{202E}nosj.tneilc\\u{200B})'
+    );
+  });
+
+  it('shows no id of an app an admin registered with a domain of its own', async () => {
+    await renderPage({
+      apps: { items: [DASHBOARD], nextCursor: null },
+      later: false,
+    });
+    const entry = entryOf(DASHBOARD);
+    expect(entry.querySelector('h3')?.textContent).toBe(
+      'dashboard.example.org'
+    );
+    expect(entry.querySelector('[data-client-id]')).toBeNull();
+    expect(entry.textContent).not.toContain(DASHBOARD.clientId);
+    expect(named(entry, 'aria-labelledby')).toBe(
+      'dashboard.example.org | Name given by the app: Team Dashboard'
     );
   });
 
@@ -217,14 +291,45 @@ describe('the connected apps', () => {
     expect(outcomeOf()?.textContent).toContain('App ID dcr-6f5e4d3c2b1a');
   });
 
+  it('tells two apps on one host apart, in the list, the dialog and what it says after', async () => {
+    answering({
+      kind: 'done',
+      name: 'connectedApps.remove',
+      data: { removed: NOTES_COPY.id },
+    });
+    await renderPage({
+      apps: { items: [NOTES, NOTES_COPY], nextCursor: null },
+      later: false,
+    });
+    for (const app of [NOTES, NOTES_COPY]) {
+      await expect
+        .element(
+          page.getByRole('listitem', {
+            name: `notes.example.com Name given by the app: Example Notes App ID: ${app.clientId}`,
+            exact: true,
+          })
+        )
+        .toHaveAttribute('data-connected-app', app.id);
+    }
+    await userEvent.click(removeButton(NOTES_COPY));
+    await expect.element(dialog).toBeVisible();
+    expect(
+      dialog.element().querySelector('[data-client-id]')?.textContent
+    ).toBe('App ID: https://notes.example.com/~someone/client.json');
+    await userEvent.click(confirmButton);
+    await expect.poll(() => isListed(NOTES_COPY)).toBe(false);
+    expect(isListed(NOTES)).toBe(true);
+    expect(outcomeOf()?.textContent).toContain(
+      'notes.example.com (App ID https://notes.example.com/~someone/client.json)'
+    );
+  });
+
   it('warns of a shared hosting address, and shows the app’s whole id', async () => {
     await renderPage();
     const shared = entryOf(SHARED);
     expect(shared.querySelector('[data-client-id]')?.textContent).toBe(
       'App ID: https://quick.pages.example/client.json'
     );
-    // A verified host of its own tells an app apart.
-    expect(entryOf(NOTES).querySelector('[data-client-id]')).toBeNull();
     expect(
       shared.querySelector('[data-shared-hosting]')?.getAttribute('role')
     ).toBe('note');
@@ -338,7 +443,9 @@ describe('the removal of an app’s access', () => {
     await expect.element(dialog).not.toBeInTheDocument();
     await expect.poll(() => document.activeElement).toBe(outcomeOf());
     expect(outcomeOf()?.textContent).toBe(
-      en.t('account.connected-apps.removed', { app: 'notes.example.com' })
+      en.t('account.connected-apps.removed', {
+        app: 'notes.example.com (App ID https://notes.example.com/client.json)',
+      })
     );
     expect(isListed(PRINTER)).toBe(true);
   });
@@ -418,8 +525,14 @@ describe('the removal of an app’s access', () => {
 });
 
 describe('appName', () => {
-  it('names a verified app by its host, and never an unverified one by its own name alone', () => {
-    expect(appName(en.t, NOTES)).toBe('notes.example.com');
+  it('names a verified app by its host first, with its id where the host has many apps, and never an unverified one by its own name alone', () => {
+    expect(appName(en.t, NOTES)).toBe(
+      'notes.example.com (App ID https://notes.example.com/client.json)'
+    );
+    expect(appName(en.t, SHARED)).toBe(
+      'quick.pages.example (App ID https://quick.pages.example/client.json)'
+    );
+    expect(appName(en.t, DASHBOARD)).toBe('dashboard.example.org');
     expect(appName(en.t, NAMELESS)).toBe(
       'Unverified app (App ID dcr-7f3a9c1e2b4d)'
     );

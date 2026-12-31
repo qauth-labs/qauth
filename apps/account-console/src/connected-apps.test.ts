@@ -124,15 +124,17 @@ describe('the connected apps page', () => {
       en.t('account.connected-apps.scope.offline-access')
     );
 
+    expect(notes).toContain('https://notes.example.com/oauth/client.json');
+
     const printer = entryOf(html, PRINTER_CONSENT_ID);
     expect(printer).toContain('data-client-lead="unverified"');
     expect(printer).toContain(en.t('account.connected-apps.how.unverified'));
     expect(printer).toContain(en.t('account.connected-apps.new-client'));
     expect(printer).toContain('photos:read');
 
-    expect(entryOf(html, DASHBOARD_CONSENT_ID)).toContain(
-      en.t('account.connected-apps.how.operator')
-    );
+    const dashboard = entryOf(html, DASHBOARD_CONSENT_ID);
+    expect(dashboard).toContain(en.t('account.connected-apps.how.operator'));
+    expect(dashboard).not.toContain('data-client-id=""');
     expect(entryOf(html, SHARED_CONSENT_ID)).toContain(
       'data-shared-hosting=""'
     );

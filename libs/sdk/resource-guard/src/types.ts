@@ -145,7 +145,10 @@ export type DpopMode = 'off' | 'accept' | 'required';
  */
 export type PqcMode = 'off' | 'accept' | 'required';
 
-/** Where the guard reports what an operator must know: a downgrade it was told to allow. */
+/**
+ * Where the guard reports what an operator must know: a downgrade it was told
+ * to allow, or an address of the authorization server on plain `http`.
+ */
 export interface ResourceGuardLogger {
   warn(message: string): void;
   error(message: string): void;
@@ -217,7 +220,12 @@ export type FetchLike = (
     headers?: Record<string, string>;
     body?: string;
     signal?: AbortSignal;
-    /** `manual` for a JWKS fetch: a redirect is refused, as jose refuses it. */
+    /**
+     * `manual` on every call the guard makes: it follows no redirect, and one
+     * is a failed call. An implementation of your own passes it on, or an
+     * introspection call may be repeated, token and all, wherever the redirect
+     * points, and the answer from there counts.
+     */
     redirect?: 'error' | 'follow' | 'manual';
   }
 ) => Promise<{
@@ -307,6 +315,21 @@ export interface ResourceGuardConfig {
    * long as the cache lives. Defaults to `false`.
    */
   dangerouslyAllowJwksCacheAboveFiveMinutes?: boolean;
+
+  /**
+   * Say that plain `http` is intended for the authorization server's
+   * addresses, as on a private container network: {@link authorizationServer},
+   * {@link jwksUri}, {@link introspectionEndpoint} and
+   * `securityEvents.jwksUri`. Whoever can listen on that network then reads the
+   * access tokens and the client secret the guard sends, and can replace the
+   * signing keys it reads. Defaults to `false`: the guard works with such an
+   * address all the same, and logs one warning for it when it is made. `https`,
+   * and `http` on `localhost`, `127.0.0.1` or `[::1]`, never warn.
+   *
+   * It also lets the metadata of an `http` {@link authorizationServer} name a
+   * plain `http` `pqc_signature_endpoint` on another host than loopback.
+   */
+  dangerouslyAllowPlainHttp?: boolean;
 
   /**
    * `kid`s to refuse from the start, as if a key-retirement event had named
@@ -418,7 +441,7 @@ export interface ResourceGuardConfig {
 
   /**
    * Where the guard reports what an operator must know (a `pqc: 'accept'`
-   * downgrade). Defaults to `console`; the Fastify plugin passes its own
+   * downgrade, an address on plain `http`). Defaults to `console`; the Fastify plugin passes its own
    * logger.
    */
   logger?: ResourceGuardLogger;

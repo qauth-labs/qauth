@@ -33,6 +33,7 @@ import { execFile, spawn } from 'node:child_process';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import type { IncomingHttpHeaders } from 'node:http';
+import { type ClientHttp2Session, connect as http2Connect } from 'node:http2';
 import { request as httpsRequest } from 'node:https';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -298,6 +299,28 @@ function send(
     );
     req.on('error', reject);
     req.end();
+  });
+}
+
+/** One GET over an open HTTP/2 connection, as a stream of its own: its status and body. */
+function getOver(
+  session: ClientHttp2Session,
+  path: string
+): Promise<{ path: string; status: number; body: string }> {
+  return new Promise((resolve, reject) => {
+    const stream = session.request({
+      ':path': path,
+      ':authority': REALM_HOST,
+    });
+    let status = 0;
+    const chunks: Buffer[] = [];
+    stream.on('response', (headers) => (status = Number(headers[':status'])));
+    stream.on('data', (chunk: Buffer) => chunks.push(chunk));
+    stream.on('end', () =>
+      resolve({ path, status, body: Buffer.concat(chunks).toString('utf8') })
+    );
+    stream.on('error', reject);
+    stream.end();
   });
 }
 
@@ -603,6 +626,53 @@ describe('the proxy-headers suite (#575)', () => {
 
       expect(response.status).toBe(200);
       expectCeremonyHeaders(response, IMMUTABLE);
+    });
+
+    // The limit on the requests one client has open (#1861) counts each stream
+    // of a browser's one connection, so all of a page's files must fit in it.
+    it('serves the page and all its files over one HTTP/2 connection, refusing none', async () => {
+      if (!prerequisites || stack === undefined) return;
+      const session = http2Connect(
+        `https://127.0.0.1:${stack.ports.reference}`,
+        { servername: REALM_HOST, ca: stack.ca }
+      );
+      // A failed connection fails each of its requests, which report it.
+      session.on('error', () => undefined);
+      try {
+        const page = await getOver(session, START_PAGE);
+        expect(page.status, page.body).toBe(200);
+        const linked = [
+          ...new Set(
+            [
+              ...page.body.matchAll(
+                /<(?:link|script)[^>]*? (?:href|src)="(\/ui\/[^"]+)"/g
+              ),
+            ].flatMap(([, path]) => path ?? [])
+          ),
+        ];
+        expect(linked.filter((path) => path.endsWith('.css'))).not.toEqual([]);
+        expect(linked.filter((path) => path.endsWith('.js'))).not.toEqual([]);
+
+        const files = await Promise.all(
+          linked.map((path) => getOver(session, path))
+        );
+        // More than a browser asks for: every font the stylesheets name.
+        const fonts = files.flatMap(({ body }) =>
+          [...body.matchAll(/url\(["']?(\/ui\/[^"')]+)["']?\)/g)].flatMap(
+            ([, path]) => path ?? []
+          )
+        );
+        expect(fonts).not.toEqual([]);
+        files.push(
+          ...(await Promise.all(
+            [...new Set(fonts)].map((path) => getOver(session, path))
+          ))
+        );
+
+        for (const { path, status } of files) expect(status, path).toBe(200);
+      } finally {
+        session.close();
+      }
     });
 
     it('passes the app no QAuth cookie, so the app serves the page', async () => {

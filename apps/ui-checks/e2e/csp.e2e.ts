@@ -6974,7 +6974,7 @@ test.describe('the account console’s connected apps', () => {
     });
     const opener = notes.getByRole('button', { name: 'Remove access' });
     await expect(opener).toHaveAccessibleDescription(
-      'notes.example.com Name given by the app: Example Notes'
+      'notes.example.com Name given by the app: Example Notes App ID: https://notes.example.com/oauth/client.json'
     );
     const dialog = page.getByRole('alertdialog', {
       name: "Remove this app's access?",
@@ -7059,7 +7059,9 @@ test.describe('the account console’s connected apps', () => {
       await expect(dialog).toHaveCount(0);
       await expect(notes).toHaveCount(0);
       const outcome = page.locator('[data-removal-outcome]');
-      await expect(outcome).toContainText('Access removed: notes.example.com.');
+      await expect(outcome).toContainText(
+        'Access removed: notes.example.com (App ID https://notes.example.com/oauth/client.json).'
+      );
       await expect(outcome).toBeFocused();
       await expect(entries).toHaveCount(3);
       // The account holds it so: the page loaded again does not list it.

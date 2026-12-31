@@ -7,9 +7,9 @@ import { describe, expect, it } from 'vitest';
 import {
   documentedCommands,
   documentedImages,
+  jobOutputs,
   matrixImages,
   neededJobs,
-  publishedOutputs,
   releaseImageProblems,
 } from './lib.mjs';
 
@@ -21,12 +21,30 @@ const matrix = (images: readonly string[]) =>
     ...images.map((i) => `          - ${i}`),
   ].join('\n');
 
+const BOTH = ['auth-server', 'ceremony-app'];
+
+const handsOn = (step: string, images: readonly string[]) =>
+  [
+    '    outputs:',
+    ...images.map(
+      (name) => `      ${name}: \${{ steps.${step}.outputs.${name} }}`
+    ),
+  ].join('\n');
+
 function workflow({
-  dryRun = ['auth-server', 'ceremony-app'],
-  publish = ['auth-server', 'ceremony-app'],
-  verify = ['auth-server', 'ceremony-app'],
-  outputs = ['auth-server', 'ceremony-app'],
-  tagNeeds = ['publish', 'verify', 'deployment', 'scan'],
+  dryRun = BOTH,
+  publish = BOTH,
+  sbom = BOTH,
+  sign = BOTH,
+  verify = BOTH,
+  publishOutputs = BOTH,
+  sbomOutputs = BOTH,
+  signOutputs = BOTH,
+  verifyNeeds = '[plan, sign]',
+  deploymentNeeds = '[plan, sign]',
+  scanNeeds = '[plan, sign]',
+  scanned = 'needs.sign.outputs',
+  tagNeeds = ['sign', 'verify', 'deployment', 'scan'],
   signature = 'cosign verify "$REF" \\\n            --certificate-oidc-issuer https://issuer.example.com',
 } = {}): string {
   return [
@@ -37,14 +55,24 @@ function workflow({
     '',
     '  publish:',
     matrix(publish),
-    '    outputs:',
-    ...outputs.map(
-      (name) => `      ${name}: \${{ steps.digest.outputs.${name} }}`
-    ),
+    handsOn('digest', publishOutputs),
+    '    steps: []',
+    '',
+    '  sbom:',
+    '    needs: publish',
+    matrix(sbom),
+    handsOn('sha256', sbomOutputs),
+    '    steps: []',
+    '',
+    '  sign:',
+    '    needs: [publish, sbom]',
+    matrix(sign),
+    handsOn('digest', signOutputs),
     '    steps: []',
     '',
     '  # A comment of the next job.',
     '  verify:',
+    `    needs: ${verifyNeeds}`,
     matrix(verify),
     '    steps:',
     '      - run: |',
@@ -52,6 +80,15 @@ function workflow({
     '      - run: |',
     '          gh attestation verify "oci://$REF" \\',
     '            --source-ref "refs/tags/v$VERSION"',
+    '',
+    '  deployment:',
+    `    needs: ${deploymentNeeds}`,
+    '    steps: []',
+    '',
+    '  scan:',
+    `    needs: ${scanNeeds}`,
+    '    with:',
+    `      digests: \${{ toJSON(${scanned}) }}`,
     '',
     '  tag:',
     `    needs: [${tagNeeds.join(', ')}]`,
@@ -88,12 +125,12 @@ describe('what is read of the workflow and the page', () => {
     expect(matrixImages(text, 'dry-run')).toEqual(['one']);
     expect(matrixImages(text, 'publish')).toEqual(['two', 'three']);
     expect(matrixImages(text, 'absent')).toEqual([]);
-    expect(publishedOutputs(text).map(({ name }) => name)).toEqual([
-      'auth-server',
-      'ceremony-app',
-    ]);
+    expect(jobOutputs(text, 'publish').map(({ name }) => name)).toEqual(BOTH);
+    expect(jobOutputs(text, 'verify')).toEqual([]);
+    expect(neededJobs(text, 'publish')).toEqual([]);
+    expect(neededJobs(text, 'sbom')).toEqual(['publish']);
     expect(neededJobs(text, 'tag')).toEqual([
-      'publish',
+      'sign',
       'verify',
       'deployment',
       'scan',
@@ -117,7 +154,7 @@ describe('the workflow against the page', () => {
     ).toEqual([]);
   });
 
-  it.each(['dryRun', 'publish', 'verify'] as const)(
+  it.each(['dryRun', 'publish', 'sbom', 'sign', 'verify'] as const)(
     'fails an image the %s list misses',
     (list) => {
       expect(
@@ -130,30 +167,37 @@ describe('the workflow against the page', () => {
     }
   );
 
-  it('fails an image whose digest the publish job does not hand on', () => {
-    expect(
-      releaseImageProblems(workflow({ outputs: ['auth-server'] }), PAGE)
-    ).toEqual([
-      expect.stringContaining(
-        'hands on the digests of auth-server, and the docs page lists'
-      ),
-    ]);
-  });
+  it.each(['publish', 'sbom', 'sign'] as const)(
+    'fails an image the %s job hands on no digest of',
+    (job) => {
+      const text = workflow({ [`${job}Outputs`]: ['auth-server'] });
+      expect(releaseImageProblems(text, PAGE)).toEqual([
+        `the ${job} job hands on the digests of auth-server, and the docs page lists auth-server, ceremony-app`,
+      ]);
+    }
+  );
 
-  it('fails an output that hands on another image’s digest', () => {
-    const text = workflow().replace(
-      'ceremony-app: ${{ steps.digest.outputs.ceremony-app }}',
-      'ceremony-app: ${{ steps.digest.outputs.auth-server }}'
-    );
-    expect(releaseImageProblems(text, PAGE)).toEqual([
-      expect.stringContaining('output ceremony-app is not that image'),
-    ]);
-  });
+  it.each(['publish', 'sbom', 'sign'])(
+    'fails an output of the %s job that is another image’s',
+    (job) => {
+      const [before, after] = workflow().split(`\n  ${job}:\n`);
+      const swapped = after.replace(
+        /(ceremony-app: \$\{\{ steps\.\w+\.outputs\.)ceremony-app/,
+        '$1auth-server'
+      );
+      const text = `${before}\n  ${job}:\n${swapped}`;
+      expect(releaseImageProblems(text, PAGE)).toEqual([
+        expect.stringContaining(
+          `the ${job} job's output ceremony-app is not that image`
+        ),
+      ]);
+    }
+  );
 
-  it.each(['verify', 'deployment', 'scan'])(
+  it.each(['sign', 'verify', 'deployment', 'scan'])(
     'fails a tag job that does not wait for %s',
     (job) => {
-      const tagNeeds = ['publish', 'verify', 'deployment', 'scan'].filter(
+      const tagNeeds = ['sign', 'verify', 'deployment', 'scan'].filter(
         (name) => name !== job
       );
       expect(releaseImageProblems(workflow({ tagNeeds }), PAGE)).toEqual([
@@ -161,6 +205,26 @@ describe('the workflow against the page', () => {
       ]);
     }
   );
+
+  it.each(['verify', 'deployment', 'scan'])(
+    'fails a %s job that does not wait for the signature',
+    (job) => {
+      const text = workflow({ [`${job}Needs`]: '[plan, publish]' });
+      expect(releaseImageProblems(text, PAGE)).toEqual([
+        `the ${job} job does not wait for the sign job`,
+      ]);
+    }
+  );
+
+  it('fails a job that takes the digests from the job that builds', () => {
+    const text = workflow({
+      scanNeeds: '[plan, publish, sign]',
+      scanned: 'needs.publish.outputs',
+    });
+    expect(releaseImageProblems(text, PAGE)).toEqual([
+      'the scan job reads the publish job, whose digests are not signed yet',
+    ]);
+  });
 
   it('fails a command of the page the release does not run as it is written', () => {
     const text = workflow({ signature: 'cosign verify "$REF"' });

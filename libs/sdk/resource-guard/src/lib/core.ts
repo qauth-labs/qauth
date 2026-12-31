@@ -63,6 +63,7 @@ import {
   metadataUrlForResource,
   type ProtectedResourceMetadata,
 } from './metadata.js';
+import { warnOfPlainHttp } from './plain-http.js';
 import {
   carriesSignatures,
   checkDetachedSignatures,
@@ -319,6 +320,7 @@ export class ResourceGuard {
       // and after a failed read as soon as an unknown `kid` may fetch again.
       metadataMaxAgeMs: this.jwksTiming.maxAgeMs,
       metadataRetryMs: this.jwksTiming.unknownKidCooldownMs,
+      allowPlainHttp: config.dangerouslyAllowPlainHttp === true,
       fetch: config.fetch,
     });
     this.dpopMode = resolveDpopMode(config);
@@ -344,6 +346,17 @@ export class ResourceGuard {
         : undefined,
       dpopBoundAccessTokensRequired: this.dpopMode === 'required',
     });
+
+    // `resource` is an identifier the guard never calls, so it is not checked.
+    warnOfPlainHttp(
+      {
+        authorizationServer: config.authorizationServer,
+        jwksUri: config.jwksUri,
+        introspectionEndpoint: config.introspectionEndpoint,
+        'securityEvents.jwksUri': config.securityEvents?.jwksUri,
+      },
+      config
+    );
   }
 
   /**
