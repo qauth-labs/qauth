@@ -112,7 +112,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   each 60 seconds for a header and for every pause in a body. It now answers
   `429` above 256 open requests of one client, an IPv6 client counted by its
   `/64`, and gives each 20 seconds. A worker process may have 4096 connections
-  open instead of 1024, and `docker-compose.yml` gives the proxy 512 MB of memory
+  open instead of 1024, and `docker-compose.yml` lets the proxy use 1 GB of memory
   for them instead of 128 MB. **Upgrading:** people behind one address share the
   limit. Where another proxy or the container network hides the clients'
   addresses, everybody does: restore the address first, or lift the limit in

@@ -5227,9 +5227,9 @@ From 0.4.2, `deploy/reference/proxy/nginx.conf` answers `429` to a client that h
 256 requests open already
 ([#1861](https://github.com/qauth-labs/qauth/issues/1861)). A client is an IPv4
 address or the `/64` of an IPv6 address. **People behind one address share the
-limit, so a request that is served today can be refused.** nginx also closes a
-connection when a header takes more than 20 seconds, or when the client pauses for
-20 seconds in a body or while it reads an answer. It waited 60 seconds before.
+limit, so a request that is served today can be refused.** nginx also ends a
+request whose header takes more than 20 seconds, or whose client pauses for 20
+seconds in a body or while it reads an answer. It waited 60 seconds before.
 
 It matters where you run that file: the `proxy` service of `docker-compose.yml`,
 the distributed reference deployment, or a proxy that you built from it. A proxy
@@ -5244,8 +5244,9 @@ of your own does not change, but should have
   server that has many requests open at once, such as a host with many SSF
   receivers ([The limits of one client](/operate/reverse-proxy/#the-limits-of-one-client)).
 - **Give the container more memory** if you start it with a Compose file of your
-  own: a worker process may now have 4096 connections open instead of 1024. The
-  repository's file gives the proxy 512 MB instead of 128 MB.
+  own: a worker process may now have 4096 connections open instead of 1024. Allow
+  300 MB for each CPU core. The repository's file lets the proxy use 1 GB instead
+  of 128 MB, enough for three cores.
 
 Your `site/` directory works as it is. After the upgrade, look for `429` in the
 access log with `"-" "-"` where the upstream's address and status stand: the limit

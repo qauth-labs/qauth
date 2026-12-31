@@ -54,9 +54,9 @@ Each item is a rule [below](#the-rules). The reference configuration meets every
       and no realm page names a provider's host (rule 12).
 - [ ] The `400`, `403` and `429` answers of `POST /oauth/authorize-challenge` pass through
       unchanged: no error page in their place, no rewritten body (rule 13).
-- [ ] One client can have only so many requests open, and only so long to send a header and a
-      body. An IPv6 client counts by its `/64`, and the address counted is the client's own
-      (rule 15).
+- [ ] One client can have only so many requests open, and only so long for a header and for a
+      pause in a body. An IPv6 client counts by its `/64`, and the address counted is the client's
+      own (rule 15).
 - [ ] The auth server and the ceremony app are reachable only through the proxy.
 - [ ] `node scripts/check-proxy.mjs https://<realm host>` passes.
 
@@ -129,7 +129,9 @@ Each item is a rule [below](#the-rules). The reference configuration meets every
    hop. It must then append the address it accepted the connection from to `X-Forwarded-For`
    (nginx: `$proxy_add_x_forwarded_for`), as [Docker](/operate/docker/#production-considerations)
    describes, and `TRUST_PROXY` must list every trusted hop. Overwriting there would make every
-   client look like the hop in front of it. The first hop of the chain still overwrites.
+   client look like the hop in front of it. The first hop of the chain still overwrites. A proxy
+   that restores the client's address first, as rule 15 needs, overwrites with that address instead
+   ([When the address is not the client's](#when-the-address-is-not-the-clients)).
 
 9. **Keep internal paths internal.** Answer `404` on the public side for `/metrics`, `/internal/*`
    and their variants: every path which, with every percent-escape decoded and compared
@@ -201,8 +203,9 @@ Each item is a rule [below](#the-rules). The reference configuration meets every
     - Count by the address the connection came from, and an IPv6 client by its `/64`: one device
       can use any address in it. The people behind one address share the limit, so set it for many
       browsers, each of which loads several files at once.
-    - Bound the time for a request's header, for its body, and for a pause while the client reads
-      the answer. Keep each long enough for a phone on a slow connection.
+    - Bound the time for a request's header, for its body or each pause in it, and for each pause
+      while the client reads the answer. Keep each long enough for a phone on a slow connection.
+    - Let a health check be answered while the clients that share its address are at the limit.
 
     The limit works only while the proxy sees the client's own address
     ([When the address is not the client's](#when-the-address-is-not-the-clients)). The reference
@@ -211,7 +214,7 @@ Each item is a rule [below](#the-rules). The reference configuration meets every
 ## Request bodies
 
 Let the proxy read a request's whole body before it passes the request on, and bound how large a
-body may be and how long it may take (rule 15). By default nginx reads the whole body first, and
+body may be and how long the client may pause in it (rule 15). By default nginx reads the whole body first, and
 refuses one over 1 MB (`proxy_request_buffering on`, `client_max_body_size 1m`). The reference
 configuration leaves both as they are. Traefik passes
 a body on as it arrives unless its `buffering` middleware is set on the auth server's routers.
@@ -286,7 +289,7 @@ per realm host, is one of them: copy the new file, then name the challenge host 
 | Directive               | Value  | What it bounds                                                                                                |
 | ----------------------- | ------ | ------------------------------------------------------------------------------------------------------------- |
 | `limit_conn`            | `256`  | The requests one client has open at once, over all hosts. Each request of an HTTP/2 connection counts as one. |
-| `client_header_timeout` | `20s`  | The TLS handshake, and then the whole header of a request.                                                    |
+| `client_header_timeout` | `20s`  | The TLS handshake and the whole header of a request.                                                          |
 | `client_body_timeout`   | `20s`  | Each pause in a body, not the whole body. nginx has no limit for that; a slow body counts as an open request. |
 | `send_timeout`          | `20s`  | Each pause the client makes while it reads an answer.                                                         |
 | `worker_connections`    | `4096` | The connections of one worker process. nginx starts one for each CPU core.                                    |
@@ -308,18 +311,25 @@ where more people than usual share one address, such as a large office or a mobi
 your servers too, because each is one client: a resource server that introspects tokens, the
 backend of a native app, and an [SSF receiver](/operate/ssf-transmitter/#how-many-polls-may-wait),
 whose every waiting poll is an open request. With `docker-compose.yml`, the ceremony app's server is
-one too: it reads each step through the proxy.
+one too: it reads each step through the proxy. A hosted challenge host has a server block of its
+own, in `site/bot-challenge.conf`: set the limit there too.
+
+On a host that is no realm host, such as the proxy's own address, `/health` and `/ready` have a
+count of their own, 32 for each client. Send health checks there: on a realm host they count with
+everything else.
 
 The access log shows a request the limit refused as a `429` with `"-" "-"` where the upstream's
 address and status stand. A `429` of the auth server has both.
 
-The limit counts requests, not connections. nginx closes a connection that carries no request after
-75 seconds, its `keepalive_timeout`. To limit those per address as well, use a firewall.
+The limit counts requests, not connections. It does not count a connection that carries no request,
+which nginx closes after 75 seconds (`keepalive_timeout`), or one whose header has not arrived. To
+limit those per address as well, use a firewall.
 
-A proxied request takes two connections, one to the client and one to the upstream. An open TLS
-connection takes about 35 kB of memory, so give the container enough: `docker-compose.yml` gives it
-512 MB. When the system kills a worker process for its memory, the requests it had open stay in
-the count of their clients. Restart the proxy then.
+A proxied request takes two connections, one to the client and one to the upstream. A connection
+takes up to about 75 kB of memory, so allow 300 MB for each CPU core of the host. The proxy of
+`docker-compose.yml` may use 1 GB, enough for three cores: raise its `mem_limit` for more. When the
+system kills a worker process for its memory, the requests it had open stay in the count of their
+clients. A reload does not clear them: restart the proxy then.
 
 ### When the address is not the client's
 
@@ -334,17 +344,27 @@ set_real_ip_from 192.0.2.10;    # the hop in front: one line for each address it
 real_ip_header X-Forwarded-For;
 ```
 
-nginx then takes the last address of `X-Forwarded-For`, so the hop must append the address it
-accepted the connection from. Name that hop alone: whoever connects from an address in this list
-chooses the address that is counted. The restored address is also the one that this proxy logs and
-sends on in `X-Forwarded-For`. So `qauth/proxy-headers.conf` stays as it is, without the append of
-rule 8, and `TRUST_PROXY` names this proxy alone.
+nginx then takes the last address of `X-Forwarded-For`. The restored address is also the one that
+this proxy logs and sends on in `X-Forwarded-For`. So `qauth/proxy-headers.conf` stays as it is, and
+`TRUST_PROXY` names this proxy and not the hop in front of it. The developer portal and the consoles
+stay in that list.
+
+- **Use this only when the hop writes the header itself.** A load balancer that passes TCP on adds no
+  `X-Forwarded-For`, and nginx would believe the one the client sent: anyone could then choose the
+  address that is counted, here and in the auth server's rate limits. Have such a load balancer
+  send the PROXY protocol, and write `listen 443 ssl proxy_protocol;` in the server block and
+  `real_ip_header proxy_protocol;` above it.
+- **Name trusted hops alone.** Whoever connects from an address in the list can choose the client's
+  address too.
+- **With more than one hop in front,** such as a CDN and a load balancer, name the addresses of each
+  hop and add `real_ip_recursive on;`. Otherwise nginx counts the CDN's address.
 
 **The container network hides the address.** Docker relays a client from the network's gateway when
 it comes over IPv6, and rootless Docker can do so for every client. A Kubernetes service does it
 with `externalTrafficPolicy: Cluster`. No header holds the client's address then. Publish the port
 in a way that keeps it, such as IPv4 alone, the host's network or `externalTrafficPolicy: Local`.
-Where you cannot, lift the limit with nginx's highest number, in the server block:
+Where you cannot, lift the limit with nginx's highest number, in the server block, and in the
+challenge host's if you have one:
 
 ```nginx
 limit_conn qauth_client_requests 65535;
