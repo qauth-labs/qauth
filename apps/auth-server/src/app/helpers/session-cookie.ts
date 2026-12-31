@@ -437,9 +437,9 @@ function stripCookieWhitespace(pair: string): string {
  * cookie name, or undefined. Avoids adding @fastify/cookie just for read access.
  *
  * A value that does not decode, such as `%zz`, is returned as it came (#1847).
- * QAuth sets no such cookie, and the text verifies as none: neither a signed
- * value nor a flow secret holds a `%`. So each reader treats it as it treats a
- * cookie with a wrong signature, and the session cookie is cleared like one.
+ * QAuth sets no such cookie, and the text verifies as none: no signed value and
+ * no flow cookie holds a `%`. So each reader treats it as it treats a cookie
+ * with a wrong signature, and the session cookie is cleared like one.
  */
 export function readCookie(
   request: FastifyRequest,

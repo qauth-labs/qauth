@@ -140,7 +140,12 @@ describe('the flow cookie (#592)', () => {
     expect(readFlowSecrets(request(`__Host-qauth_flow=${a}`))).toEqual([a]);
     // A malformed escape is a cookie no answer of QAuth set: none, never a 500.
     expect(readFlowSecrets(request('__Host-qauth_flow=%zz'))).toEqual([]);
-    expect(readFlowSecrets(request(`__Host-qauth_flow=${a}%zz`))).toEqual([]);
+    for (const unreadable of [`${a}%zz`, `${a}.%zz`, `%zz.${a}`]) {
+      expect(
+        readFlowSecrets(request(`__Host-qauth_flow=${unreadable}`)),
+        unreadable
+      ).toEqual([]);
+    }
     // Only the __Host- cookie counts.
     expect(readFlowSecrets(request(`qauth_flow=${a}`))).toEqual([]);
   });
