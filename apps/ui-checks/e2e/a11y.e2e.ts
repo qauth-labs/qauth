@@ -434,8 +434,8 @@ for (const keep of [false, true]) {
         await expect(dialog).toBeVisible();
         if (keep) {
           await dialog
-            .getByText('Stay signed in on this browser', { exact: true })
-            .click();
+            .getByRole('checkbox', { name: 'Stay signed in on this browser' })
+            .check();
           await expect(
             dialog.getByRole('button', { name: 'Sign out everywhere else' })
           ).toBeVisible();
