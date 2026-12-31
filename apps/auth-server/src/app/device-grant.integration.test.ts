@@ -640,7 +640,7 @@ describe('the device authorization grant (RFC 8628, #659, real containers)', () 
     );
     const now = Math.floor(Date.now() / 1000);
     await app.redis.hset(key, {
-      expired: String(now - 1),
+      expired: String(now - 120),
       live: String(now + 600),
     });
 

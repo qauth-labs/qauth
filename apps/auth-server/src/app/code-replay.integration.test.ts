@@ -586,7 +586,7 @@ describe('authorization code replay revokes its refresh family (#627, real conta
     const codeKey = REDIS_KEYS.CODE_ACCESS_TOKENS(defined(rows[0]).id);
     const now = Math.floor(Date.now() / 1000);
     // What tokens recorded earlier left: one that has expired, one that has not.
-    const earlier = { expired: String(now - 1), live: String(now + 600) };
+    const earlier = { expired: String(now - 120), live: String(now + 600) };
     const jtiOf = (token: string) => String(decodeJwtClaims(token)['jti']);
     const recorded = async (key: string) =>
       Object.keys(await app.redis.hgetall(key)).sort();

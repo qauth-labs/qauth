@@ -163,8 +163,8 @@ describe('recordGrantAccessToken', () => {
       const { fastify, redis, token } = setup();
       await recordGrantAccessToken(fastify, token('jti-short', 60), grant);
       await recordGrantAccessToken(fastify, token('jti-long', 900), grant);
-      // The first has expired to the second; the other is still live.
-      vi.setSystemTime(NOW_MS + 60_000);
+      // The first expired a minute ago, to the second; the other is still live.
+      vi.setSystemTime(NOW_MS + 120_000);
 
       await recordGrantAccessToken(fastify, token('jti-new', 960), grant);
 
@@ -175,6 +175,43 @@ describe('recordGrantAccessToken', () => {
       expect(fastify.log.warn).not.toHaveBeenCalled();
     }
   );
+
+  it('keeps a token that expired less than a minute ago, for a node whose clock is behind', async () => {
+    const { fastify, redis, token } = setup();
+    const family = { refreshFamilyId: FAMILY_ID };
+    await recordGrantAccessToken(fastify, token('jti-1', 60), family);
+    vi.setSystemTime(NOW_MS + 119_000);
+
+    await recordGrantAccessToken(fastify, token('jti-2', 900), family);
+
+    expect([...(redis.hashes.get(FAMILY_KEY)?.keys() ?? [])]).toEqual([
+      'jti-1',
+      'jti-2',
+    ]);
+  });
+
+  it('removes more expired tokens than one call can carry', async () => {
+    const { fastify, redis, token } = setup();
+    // What a family refreshed for months left under an earlier release.
+    redis.hashes.set(
+      FAMILY_KEY,
+      new Map(
+        Array.from({ length: 200_000 }, (_, index) => [
+          `jti-old-${index}`,
+          String(NOW - 3_600),
+        ])
+      )
+    );
+
+    await recordGrantAccessToken(fastify, token('jti-new', 900), {
+      refreshFamilyId: FAMILY_ID,
+    });
+
+    expect([...(redis.hashes.get(FAMILY_KEY)?.keys() ?? [])]).toEqual([
+      'jti-new',
+    ]);
+    expect(fastify.log.warn).not.toHaveBeenCalled();
+  });
 
   it('sends no removal while every recorded token is live', async () => {
     const { fastify, redis, token } = setup();
@@ -190,7 +227,7 @@ describe('recordGrantAccessToken', () => {
     const { fastify, redis, token } = setup();
     const family = { refreshFamilyId: FAMILY_ID };
     await recordGrantAccessToken(fastify, token('jti-1', 60), family);
-    vi.setSystemTime(NOW_MS + 61_000);
+    vi.setSystemTime(NOW_MS + 121_000);
     redis.client.hdel.mockRejectedValueOnce(new Error('connection refused'));
 
     await recordGrantAccessToken(fastify, token('jti-2', 900), family);

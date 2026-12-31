@@ -19,8 +19,10 @@ import { type RevokedTokenOwner, revokeJti } from './token-revocation';
  * A record is a Redis hash of `jti` to `exp`, so each token is denylisted for
  * exactly its remaining lifetime. The hash expires with the last token in it.
  * Recording a token removes the entries of the ones that have expired (#1869),
- * so the record of a refresh family used for months holds its live tokens
- * only. An expired token needs no revocation, and never becomes live again.
+ * so the record of a refresh family used for months stays as small as its live
+ * tokens. An expired token needs no revocation; its entry stays a little longer
+ * than the token, for a node whose clock is behind
+ * ({@link EXPIRED_ENTRY_GRACE_SECONDS}).
  *
  * A token an agent exchanged for one of them (RFC 8693) is the same grant's: each
  * token also keeps its grant under its own `jti`, and the exchange records the
@@ -59,6 +61,19 @@ function recordKeys(grant: AccessTokenGrant): string[] {
   ];
 }
 
+/**
+ * How long after its token's `exp` an entry stays in a record. The node that
+ * removes it may have a clock ahead of the node that serves the replay, which
+ * still accepts the token and so must find it here.
+ */
+const EXPIRED_ENTRY_GRACE_SECONDS = 60;
+
+/**
+ * How many entries one `HDEL` removes. A record of a release that removed none
+ * may hold more than one call can carry as its arguments.
+ */
+const REMOVAL_BATCH_SIZE = 1_000;
+
 /** The `[error, result]` pairs a Redis transaction answers; `null` when it was aborted. */
 type ExecResult = [Error | null, unknown][] | null;
 
@@ -72,13 +87,17 @@ async function removeExpiredTokens(
   key: string,
   recorded: Record<string, string>
 ): Promise<void> {
-  const nowSeconds = Date.now() / 1000;
+  const expiredBy = Date.now() / 1000 - EXPIRED_ENTRY_GRACE_SECONDS;
   const expired = Object.entries(recorded)
-    .filter(([, exp]) => Number(exp) <= nowSeconds)
+    .filter(([, exp]) => Number(exp) <= expiredBy)
     .map(([jti]) => jti);
-  if (expired.length === 0) return;
   try {
-    await fastify.redis.hdel(key, ...expired);
+    for (let from = 0; from < expired.length; from += REMOVAL_BATCH_SIZE) {
+      await fastify.redis.hdel(
+        key,
+        ...expired.slice(from, from + REMOVAL_BATCH_SIZE)
+      );
+    }
   } catch (err) {
     fastify.log.warn(
       { err, key },
