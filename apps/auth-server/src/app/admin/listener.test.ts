@@ -56,8 +56,9 @@ const DIRECT_CALLER = '198.51.100.7';
 const { max: FIRST_COUNT } = DEFAULT_ADMIN_RATE_LIMIT;
 const { max: SECOND_COUNT } = ADMIN_TOKEN_REFUSAL_RATE_LIMIT;
 
-/** Over 1,000 calls take more than the default 5 s on a loaded runner. */
-const MANY_CALLS_MS = 30_000;
+// On a loaded runner more than the default 5 s: the first test's import of the
+// whole listener, and the tests that make over 1,000 calls.
+vi.setConfig({ testTimeout: 30_000 });
 
 const READ = defineOperation({
   id: 'fixtureRealms.get',
@@ -292,42 +293,32 @@ describe('ADMIN_API_TRUST_PROXY unset', () => {
     }
   );
 
-  it(
-    'holds every client of the proxy to one second count',
-    async () => {
-      const listener = await adminListener({ TRUST_PROXY: PROXY });
-      await sendMadeUp(listener.admin, SECOND_COUNT, () => behindProxy(CLIENT));
-      expect(
-        (await sendValid(listener, behindProxy(OTHER_CLIENT))).statusCode
-      ).toBe(429);
-    },
-    MANY_CALLS_MS
-  );
+  it('holds every client of the proxy to one second count', async () => {
+    const listener = await adminListener({ TRUST_PROXY: PROXY });
+    await sendMadeUp(listener.admin, SECOND_COUNT, () => behindProxy(CLIENT));
+    expect(
+      (await sendValid(listener, behindProxy(OTHER_CLIENT))).statusCode
+    ).toBe(429);
+  });
 });
 
 describe('ADMIN_API_TRUST_PROXY names the proxy', () => {
   const ENVIRONMENT = { ADMIN_API_TRUST_PROXY: PROXY };
 
-  it(
-    'answers 429 to a client past the second count, and still takes a valid token of another',
-    async () => {
-      const listener = await adminListener(ENVIRONMENT);
-      expect(
-        await sendMadeUp(listener.admin, SECOND_COUNT, () =>
-          behindProxy(CLIENT)
-        )
-      ).toEqual(ofOneAddress(SECOND_COUNT));
+  it('answers 429 to a client past the second count, and still takes a valid token of another', async () => {
+    const listener = await adminListener(ENVIRONMENT);
+    expect(
+      await sendMadeUp(listener.admin, SECOND_COUNT, () => behindProxy(CLIENT))
+    ).toEqual(ofOneAddress(SECOND_COUNT));
 
-      const held = await sendValid(listener, behindProxy(CLIENT));
-      expect(held.statusCode).toBe(429);
-      expect(Number(held.headers['retry-after'])).toBeGreaterThan(0);
+    const held = await sendValid(listener, behindProxy(CLIENT));
+    expect(held.statusCode).toBe(429);
+    expect(Number(held.headers['retry-after'])).toBeGreaterThan(0);
 
-      const other = await sendValid(listener, behindProxy(OTHER_CLIENT));
-      expect(other.statusCode).toBe(200);
-      expect(other.json()).toEqual({ address: OTHER_CLIENT });
-    },
-    MANY_CALLS_MS
-  );
+    const other = await sendValid(listener, behindProxy(OTHER_CLIENT));
+    expect(other.statusCode).toBe(200);
+    expect(other.json()).toEqual({ address: OTHER_CLIENT });
+  });
 
   it('counts a caller that is not listed by its own address, whatever X-Forwarded-For it sends', async () => {
     const listener = await adminListener(ENVIRONMENT);
