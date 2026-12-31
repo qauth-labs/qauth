@@ -127,7 +127,7 @@ export interface WalletCredentialVerificationOptions {
   /** The presenting realm's issuer allowlist (#236). */
   readonly trustRegistry: TrustRegistry;
   /**
-   * This deployment's credential-revocation checker (#297), built ONCE per
+   * The realm's credential-revocation checker (#297), built ONCE per realm and
    * process by {@link createConfiguredCredentialStatusChecker}.
    *
    * REQUIRED, and explicitly `undefined` when this deployment configured no
@@ -292,7 +292,7 @@ export async function verifyWalletPresentations(
       assertIssuerTrusted: assertTrusted,
       // Credential revocation (#297/#378). Both members come from this
       // deployment's own configuration, never from the presentation: the checker
-      // is the process-wide singleton, and the posture is copied verbatim off
+      // is the realm's own long-lived one, and the posture is copied verbatim off
       // the resolved profile the same way `permittedFormats` and
       // `signatureAlgorithms` are just above. Passed unconditionally — a
       // conditional spread here would reproduce the omission the required
