@@ -175,7 +175,8 @@
 >
 > 1. The root names its own agent type in `act` (§3). The maintainer decided
 >    this on 2026-12-29.
-> 2. A child of the same type leaves `act` as it is (§4, P1b).
+> 2. A child of the same type leaves `act` as it is, and an exchange by any
+>    other client adds an actor (§4, P1b).
 > 3. The actors in `act` and the spawns in the ledger are two counts, each at
 >    most 4. A node narrows at most 8 times in a row (the invariant, §4,
 >    Neutral).
@@ -766,9 +767,11 @@ so does each refresh of it. The person's consent names that agent, and the
 profile says that a code-grant token with such a basis "carries `act`" (its
 §6.5). Without it, the first agent would disappear from the chain at the first
 exchange. The refresh writes the same object again. The object follows from the
-client and the realm's issuer, so nothing new is stored. A refresh family with
-no `tree_id` (§1) keeps today's lifecycle here too: its code grant issued no
-`act`, so its refreshes carry none.
+client and the realm's issuer, so nothing new is stored. A refresh never adds,
+changes or drops the `act` of its grant: one that would is refused, as the
+profile's §6.5 wants. A refresh family with no `tree_id` (§1) keeps today's
+lifecycle here too: its code grant issued no `act`, so its refreshes carry
+none.
 
 - An agent's root token is then refused wherever a token with `act` is refused
   today (`family-token.ts`, `management-token.ts` and `ssf-receiver.ts` in
@@ -920,9 +923,12 @@ sets the actor's `iss` and `sub` and how it proves the new presenter (profile
   presenter is the client that the exchange authenticated and GATE 3c admitted.
 
 A proof under the subject token's own key is a continuation, and a proof under
-any other key is a presenter rebind (profile §5.4, Table 7). The profile's own
-shape for an OAuth client is its §5.2.1 — the child's RFC 7523 client assertion
-as `actor_token` with `actor_token_type=urn:ietf:params:oauth:token-type:jwt`,
+any other key is a presenter rebind (profile §5.4, Table 7). A continuation is
+open only to the client that the subject token names in `client_id`. The same
+key from another client is `invalid_request`, since two agent types never share
+one node and no spawn assertion allowed the change. The profile's own shape for
+an OAuth client is its §5.2.1 — the child's RFC 7523 client assertion as
+`actor_token` with `actor_token_type=urn:ietf:params:oauth:token-type:jwt`,
 which GATE 2 refuses today
 (`apps/auth-server/src/app/routes/oauth/token.ts:1366`) — the future
 conformance path, **not adopted** for the reason the Alternatives table gives.
@@ -942,9 +948,10 @@ code of its reason:
 - `invalid_dpop_proof`, for a bad proof.
 
 When several apply, the answer is the first of these groups: client
-authentication and proof, then `invalid_request`, then the rest (profile §9),
-which GATE 4b's `invalid_target` and GATE 4d's `invalid_authorization_details`
-belong to. A store that does not answer is no refusal. The answer is then `503`
+authentication and proof, then `invalid_request`, then the rest, GATE 4b's
+`invalid_target` included (profile §9). QAuth puts GATE 4d's
+`invalid_authorization_details`, which the profile does not name, in that last
+group too. A store that does not answer is no refusal. The answer is then `503`
 `temporarily_unavailable`, and nothing is issued.
 
 The existing gates all still run and all still narrow: **(c)** GATE 3c and
@@ -968,8 +975,8 @@ stays confidential-only. An agent type never authenticates by client secret
 `private_key_jwt`, and the code already refuses a secret from such a client
 (`apps/auth-server/src/app/helpers/client-auth.ts:183`). The client
 credential names the type, not the instance (§9); the instance is the DPoP key (§3). The minted token: `sub` = user,
-`client_id` = child type, `cnf.jkt` = child key, `act` extended when the child
-is of another type (§3), `tree_id`
+`client_id` = child type, `cnf.jkt` = child key, `act` extended unless its
+newest actor is the child's type already (below), `tree_id`
 inherited, new `jti`, **no refresh token** — the code's invariant stands, so
 `exp(c) ≤ exp(p)` holds on the token itself. A node renews by re-spawn under
 its parent's current token with a fresh assertion for the same key, root-down
@@ -994,15 +1001,26 @@ its own ledger row tell it apart. A spawn's
 itself spawn and the resources it may reach, all ⊆ the parent's `aud` (GATE
 4b) and, for the types, ⊆ the child type's allowlist (3d).
 
+**When an exchange adds an actor.** _Amended 2026-12-31 (#1662):_ an exchange
+leaves `act` as it is when the newest actor of the subject token is the
+requesting client already. That is a narrow, or a child of the same type. In
+every other case it adds the client as the newest actor, also when the subject
+token has no `act`, so no exchange mints an access token without one. Two
+actors are the same when their `sub` is equal, and their `iss` too where the
+inherited actor has one.
+
 **Two counts.** _Amended 2026-12-31 (#1662):_ `MAX_DELEGATION_DEPTH` counts the
 actors in `act`, as it does today. The ledger's `depth` counts the spawns from
 the root, which is 0. Both are at most 4, and a spawn over either count is
-`invalid_request`. The root is the first actor (§3), so a lead, a teammate, a
-process and a tool of four different types still fit. A narrow changes neither
-count, so it has a bound of its own: at most 8 in a row in one node, and the
-ninth is `invalid_request`. A renewal or a refresh starts that count again. A
-narrowed token can be narrowed again only while its `aud` still names an agent
-type, since a leaf narrows no further (§3).
+`invalid_request`. The root of an agent type is the first actor (§3), so a
+lead, a teammate, a process and a tool of four different types still fit. An
+exchange that is not a narrow counts as a spawn. A narrow needs the subject
+token's own key, so an exchange of a token that is bound to no key always
+counts as one. A narrow of a token that has an `act` changes neither count, so
+it has a bound of its own: at most 8 in a row in one node, each narrowed from
+the one before, and the ninth is `invalid_request`. A renewal or a refresh
+starts that count again. A narrowed token can be narrowed again only while its
+`aud` still names an agent type, since a leaf narrows no further (§3).
 
 ### 5. Purpose — one RFC 9396 type, narrow-only
 
