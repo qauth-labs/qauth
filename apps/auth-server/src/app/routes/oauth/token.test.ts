@@ -4188,6 +4188,9 @@ describe('POST /oauth/token route — authorization_code grant', () => {
         amr: null,
         upstream: 'oidc_corp',
         silentSignIn: false,
+        // It starts in no Authority Tree yet (#1672).
+        treeId: null,
+        grantedAud: null,
       }),
       expect.anything()
     );
@@ -7984,6 +7987,20 @@ describe('POST /oauth/token route — refresh_token grant', () => {
         );
       }
     );
+
+    it('copies the family’s tree and the audience its grant issued onto the rotated token (#1672)', async () => {
+      const tree = {
+        treeId: '0192f1c4-7777-7000-8000-000000000007',
+        grantedAud: ['https://api.example.com'],
+      };
+      const setup = setupFamily(5 * MINUTE, tree);
+
+      await refreshIn(setup, CAPPED_REALM);
+
+      expect(
+        setup.fastify.repositories.refreshTokens.create
+      ).toHaveBeenCalledWith(expect.objectContaining(tree), expect.anything());
+    });
 
     it('names no upstream provider on the access token of a family that holds none (#1176)', async () => {
       const setup = setupFamily(5 * MINUTE, {

@@ -290,6 +290,8 @@ describe('the account API’s sign-in methods and password change (#1107, real c
       authTime: Date.now() - 1_000,
       amr: ['pwd'],
       upstream: null,
+      treeId: null,
+      grantedAud: null,
       scopes: ['openid'],
       expiresAt: Date.now() + 600_000,
     });

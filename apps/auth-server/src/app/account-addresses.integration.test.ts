@@ -208,6 +208,8 @@ describe('the account API’s addresses and their change (#690, real containers)
       authTime: Date.now() - 1_000,
       amr: ['pwd'],
       upstream: null,
+      treeId: null,
+      grantedAud: null,
       scopes: ['openid'],
       expiresAt: Date.now() + 600_000,
     });

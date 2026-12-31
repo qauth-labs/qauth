@@ -154,6 +154,10 @@ actions:
         scopes: { type: array, items: { type: string } }
         # set by the code exchange on the first token of the family a code starts
         authorizationCodeId: { type: [string, 'null'], format: uuid }
+        # #1672: the family's Authority Tree and the audience its code grant issued, both or neither. No family starts
+        # in a tree yet
+        treeId: { type: [string, 'null'], format: uuid }
+        grantedAud: { type: [array, 'null'], items: { type: string } }
     result: { returns: RefreshToken }
     sideEffects:
       - >-
@@ -163,7 +167,7 @@ actions:
   RefreshToken.rotate:
     # internal: invoked by core.token, with no route and no actor policy. It is one transaction of the token endpoint:
     # the presented token is revoked and its successor stored, or neither is
-    source: apps/auth-server/src/app/routes/oauth/token.ts:3874
+    source: apps/auth-server/src/app/routes/oauth/token.ts:3879
     body:
       type: object
       required: [id, tokenHash, expiresAt, scopes, resource]
@@ -188,7 +192,7 @@ actions:
         compare-and-set on revoked = false, so of two concurrent refreshes one alone succeeds
       - >-
         a new active RefreshToken of the same family, with the presented token's hash as previousTokenHash and the
-        family's familyCreatedAt, familySessionExpiresAt, consentBasis and sign-in unchanged
+        family's familyCreatedAt, familySessionExpiresAt, consentBasis, sign-in, treeId and grantedAud unchanged
       - >-
         the access token is recorded against the family, best effort, so a replay can put it on the denylist; the
         event token.issued commits with the rotation

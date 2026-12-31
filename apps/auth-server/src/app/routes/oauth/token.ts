@@ -2269,6 +2269,9 @@ async function handleAuthorizationCode(
           // the proof key; a confidential client's is not, unless it comes
           // with an admin token (#520).
           cnfJkt: refreshTokenBinding(ctx, { scopes: issuedScopes, aud }),
+          // No family starts in an Authority Tree yet (ADR-014 §1).
+          treeId: null,
+          grantedAud: null,
         },
         tx
       );
@@ -2840,6 +2843,8 @@ async function issueDeviceCodeTokens(
           scopes: grantScopes,
           resource: effectiveResource,
           cnfJkt: refreshTokenBinding(ctx, { scopes: issuedScopes, aud }),
+          treeId: null,
+          grantedAud: null,
         },
         tx
       );
@@ -3912,6 +3917,10 @@ async function handleRefreshToken(
         cnfJkt:
           storedToken.cnfJkt ??
           refreshTokenBinding(ctx, { scopes: issuedScopes, aud }),
+        // The family's Authority Tree and the audience its code grant issued,
+        // unchanged (ADR-014 §1, ADR-015 Decision 2).
+        treeId: storedToken.treeId ?? null,
+        grantedAud: storedToken.grantedAud ?? null,
       },
       tx
     );

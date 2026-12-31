@@ -97,6 +97,12 @@ describe('the grants map (#498)', () => {
     });
   });
 
+  it('gives the agent token ledger to api alone, which records, locks and purges its rows (#1672)', () => {
+    expect(TABLE_GRANTS['agent_token_ledger']).toEqual({
+      api: ['SELECT', 'INSERT', 'UPDATE', 'DELETE'],
+    });
+  });
+
   it('gives the bulk required-action jobs to admin alone, which never deletes one (#700)', () => {
     expect(TABLE_GRANTS['required_action_jobs']).toEqual({
       admin: ['SELECT', 'INSERT', 'UPDATE'],

@@ -383,6 +383,8 @@ describe('the account API’s sessions (#1110, real containers)', () => {
       authTime,
       amr: ['pwd'],
       upstream: null,
+      treeId: null,
+      grantedAud: null,
       scopes: ['openid'],
       expiresAt: Date.now() + 600_000,
     });

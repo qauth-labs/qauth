@@ -1,11 +1,15 @@
-import { sql } from 'drizzle-orm';
-import { customType } from 'drizzle-orm/pg-core';
+import { type SQL, sql } from 'drizzle-orm';
+import { type AnyPgColumn, customType } from 'drizzle-orm/pg-core';
 
 export const EPOCH_MS_NOW = sql`(EXTRACT(EPOCH FROM NOW())::bigint * 1000)`;
 
 export const JSONB_EMPTY_ARRAY = sql`'[]'::jsonb`;
 
 export const JSONB_EMPTY_OBJECT = sql`'{}'::jsonb`;
+
+/** For a CHECK: whether a `jsonb` column holds a list, of strings alone. */
+export const isListOfStrings = (column: AnyPgColumn): SQL =>
+  sql`(jsonb_typeof(${column}) = 'array' AND NOT jsonb_path_exists(${column}, '$[*] ? (@.type() != "string")'))`;
 
 /**
  * Postgres `bytea`, read and written as a Node `Buffer` (node-postgres hands

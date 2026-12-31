@@ -747,6 +747,8 @@ describe.each<Deployment>(['one process', 'split roles'])(
         authTime: null,
         amr: null,
         upstream: null,
+        treeId: null,
+        grantedAud: null,
         expiresAt: Date.now() + 3_600_000,
       });
       const added = await addSubject(
@@ -1200,6 +1202,8 @@ describe.each<Deployment>(['one process', 'split roles'])(
         authTime: null,
         amr: null,
         upstream: null,
+        treeId: null,
+        grantedAud: null,
         expiresAt: Date.now() + 3_600_000,
       });
       const added = await addSubject(
@@ -1689,6 +1693,8 @@ describe.each<Deployment>(['one process', 'split roles'])(
           authTime: null,
           amr: null,
           upstream: null,
+          treeId: null,
+          grantedAud: null,
           expiresAt: Date.now() + 3_600_000,
           resource,
         });

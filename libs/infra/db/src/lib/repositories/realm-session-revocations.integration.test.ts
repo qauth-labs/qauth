@@ -384,6 +384,8 @@ describe('a realm’s keys and its sign-out (#1510, real Postgres)', () => {
         consentBasis: 'user',
         amr: null,
         upstream: null,
+        treeId: null,
+        grantedAud: null,
         scopes: [],
         expiresAt: Date.now() + HOUR,
         createdAt: times.familyCreatedAt,

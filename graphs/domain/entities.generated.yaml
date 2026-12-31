@@ -236,6 +236,48 @@ entities:
       admin_roles_name_grammar: "name ~ '^[a-z][a-z0-9]*(-[a-z0-9]+)*$'"
       admin_roles_permission_ids_strings: "jsonb_typeof(permission_ids) = 'array' AND NOT jsonb_path_exists(permission_ids, '$[*] ? (@.type() != \"string\")')"
     source: libs/infra/db/src/lib/schema/admin-grants.ts
+  AgentTokenLedger:
+    table: agent_token_ledger
+    key: [jti]
+    required: [jti, treeId, nodeId, realmId, userId, kind, clientId, scope, aud, depth, issuedAt, expiresAt]
+    fields:
+      jti: { type: string, format: uuid, column: { name: jti, type: uuid } }
+      treeId: { type: string, format: uuid, column: { name: tree_id, type: uuid } }
+      nodeId: { type: string, format: uuid, column: { name: node_id, type: uuid } }
+      realmId: { type: string, format: uuid, references: Realm, column: { name: realm_id, type: uuid } }
+      userId: { type: string, format: uuid, column: { name: user_id, type: uuid } }
+      agentId: { type: [string, "null"], format: uuid, column: { name: agent_id, type: uuid } }
+      parentNodeId: { type: [string, "null"], format: uuid, column: { name: parent_node_id, type: uuid } }
+      parentJti: { type: [string, "null"], format: uuid, column: { name: parent_jti, type: uuid } }
+      kind: { type: string, enum: [root, refresh, spawn, narrow, id-jag, elevation], column: { name: kind, type: agent_token_kind } }
+      originJti: { type: [string, "null"], format: uuid, column: { name: origin_jti, type: uuid } }
+      originClientId: { type: [string, "null"], column: { name: origin_client_id, type: text } }
+      sessionRef: { type: [string, "null"], column: { name: session_ref, type: text } }
+      clientId: { type: string, column: { name: client_id, type: text } }
+      instanceJkt: { type: [string, "null"], column: { name: instance_jkt, type: text } }
+      scope: { column: { name: scope, type: jsonb } }
+      aud: { column: { name: aud, type: jsonb } }
+      authorizationDetails: { column: { name: authorization_details, type: jsonb } }
+      spawnReceipt: { column: { name: spawn_receipt, type: jsonb } }
+      approvalReceipt: { column: { name: approval_receipt, type: jsonb } }
+      depth: { type: integer, column: { name: depth, type: integer } }
+      issuedAt: { type: integer, column: { name: issued_at, type: bigint } }
+      expiresAt: { type: integer, column: { name: expires_at, type: bigint } }
+      revokedAt: { type: [integer, "null"], column: { name: revoked_at, type: bigint } }
+      revokedBy: { type: [string, "null"], column: { name: revoked_by, type: text } }
+      revokeReason: { type: [string, "null"], column: { name: revoke_reason, type: text } }
+    refs:
+      realm: { fields: [realmId], target: Realm, cardinality: many-to-one, onDelete: cascade }
+    indexes:
+      idx_agent_token_ledger_root_unique: { fields: [treeId], unique: true, where: "kind = 'root'" }
+    checks:
+      agent_token_ledger_depth_not_negative: "depth >= 0"
+      agent_token_ledger_instance_jkt_format: "instance_jkt IS NULL OR instance_jkt ~ '^[A-Za-z0-9_-]{43}$'"
+      agent_token_ledger_origin_of_root: "(origin_jti IS NULL) = (origin_client_id IS NULL) AND (origin_jti IS NULL OR kind = 'root')"
+      agent_token_ledger_parent_of_derived: "kind NOT IN ('root', 'refresh') OR (parent_node_id IS NULL AND parent_jti IS NULL)"
+      agent_token_ledger_scope_and_aud_are_lists: "(jsonb_typeof(scope) = 'array' AND NOT jsonb_path_exists(scope, '$[*] ? (@.type() != \"string\")')) AND (jsonb_typeof(aud) = 'array' AND NOT jsonb_path_exists(aud, '$[*] ? (@.type() != \"string\")'))"
+      agent_token_ledger_session_ref_of_root: "session_ref IS NULL OR (kind = 'root' AND session_ref ~ '^[ -~]{1,128}$')"
+    source: libs/infra/db/src/lib/schema/agent-token-ledger.ts
   ApiKey:
     table: api_keys
     required: [id, realmId, clientId, name, keyHash, prefix, last4, createdAt]
@@ -1271,6 +1313,8 @@ entities:
       revokedReason: { type: [string, "null"], maxLength: 255, column: { name: revoked_reason, type: varchar(255) } }
       previousTokenHash: { type: [string, "null"], maxLength: 64, column: { name: previous_token_hash, type: varchar(64) } }
       cnfJkt: { type: [string, "null"], maxLength: 43, column: { name: cnf_jkt, type: varchar(43) } }
+      treeId: { type: [string, "null"], format: uuid, column: { name: tree_id, type: uuid } }
+      grantedAud: { column: { name: granted_aud, type: jsonb } }
       authorizationCodeId:
         type: [string, "null"]
         format: uuid
@@ -1285,11 +1329,13 @@ entities:
     indexes:
       idx_refresh_tokens_active: { fields: [tokenHash, expiresAt], where: "revoked = false" }
       idx_refresh_tokens_authorization_code_id: { fields: [authorizationCodeId], unique: true, where: authorization_code_id IS NOT NULL }
+      idx_refresh_tokens_tree_id: { fields: [treeId], where: tree_id IS NOT NULL }
       idx_refresh_tokens_user_active: { fields: [userId, expiresAt], where: "revoked = false" }
     checks:
       refresh_tokens_amr_valid: "amr IS NULL OR (auth_time IS NOT NULL AND jsonb_typeof(amr) = 'array' AND amr <> '[]'::jsonb)"
       refresh_tokens_auth_time_positive: "auth_time IS NULL OR auth_time > 0"
       refresh_tokens_cnf_jkt_format: "cnf_jkt IS NULL OR cnf_jkt ~ '^[A-Za-z0-9_-]{43}$'"
+      refresh_tokens_tree_granted_aud_paired: "(tree_id IS NULL) = (granted_aud IS NULL) AND (granted_aud IS NULL OR (jsonb_typeof(granted_aud) = 'array' AND NOT jsonb_path_exists(granted_aud, '$[*] ? (@.type() != \"string\")')))"
       refresh_tokens_upstream_valid: "upstream IS NULL OR (auth_time IS NOT NULL AND upstream ~ '^[a-z][a-z0-9_]{0,62}$')"
     source: libs/infra/db/src/lib/schema/tokens.ts
   RequiredActionJob:
