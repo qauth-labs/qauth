@@ -554,14 +554,19 @@ What follows from a read-only container:
   ```bash
   # In, and out again
   docker compose exec -T auth-server sh -c 'cat > /tmp/clients.json' < clients.json
-  docker compose exec -T auth-server cat /tmp/report.jsonl > report.jsonl
+  (umask 077 && docker compose exec -T auth-server cat /tmp/report.jsonl > report.jsonl)
+  docker compose exec auth-server rm /tmp/clients.json /tmp/report.jsonl
   ```
 
-  A restart empties `/tmp`.
+  `umask 077` keeps the copy on this machine readable by you alone. A file in
+  `/tmp` stays, and the server can read it, until you remove it or the container
+  restarts.
 
 - **A secret comes from a file.** Compose refuses a secret or a config with
-  `environment:` or `content:` in a read-only service, and starts nothing. Use
-  `file:`, and let uid 1001 read that file. `docker-compose.consoles.yml` takes
+  `environment:` or `content:` in a read-only service: that service does not
+  start, though what it depends on may have run by then. Use `file:`, with a file
+  that uid 1001 alone can read, made as
+  [the KEK's](/operate/keys/#the-kek) is. `docker-compose.consoles.yml` takes
   the consoles' keys from `.env`, so it sets `read_only` back for the two
   consoles and keeps the other three settings.
 - **What you add may need a place of its own.** Mount a volume where a plugin, a

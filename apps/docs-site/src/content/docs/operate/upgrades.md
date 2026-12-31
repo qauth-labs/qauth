@@ -4798,7 +4798,8 @@ Linux capability and no way to gain one
 ([#1844](https://github.com/qauth-labs/qauth/issues/1844),
 [What a QAuth container can do](/operate/docker/#what-a-qauth-container-can-do)).
 A deployment that starts the published images with a configuration of its own
-changes nothing. **Before the upgrade,** check these:
+changes nothing, unless something of yours writes below `/app`. **Before the
+upgrade,** check these:
 
 - **You build an image on top of one of ours.** What it writes below `/app` as
   the image's user now fails, whether a `RUN` step does it or the running
@@ -4813,9 +4814,9 @@ changes nothing. **Before the upgrade,** check these:
 - **You run the repository's file with an override file, or a script of yours
   uses its containers.** Look for three things. A secret or a config that a QAuth
   service gets from `environment:` or `content:` stops `docker compose up`: give
-  it as a `file:`. A path other than `/tmp` that something writes to needs a
-  volume. `docker compose cp` into a QAuth container fails: send the file through
-  `docker compose exec -T` instead.
+  it as a `file:` that uid 1001 alone can read. A path other than `/tmp` that
+  something writes to needs a volume. `docker compose cp` into a QAuth container
+  fails: send the file through `docker compose exec -T` instead.
 
 To give one service its writable file system back, set `read_only: false` for it
 in an override file. There is no migration.

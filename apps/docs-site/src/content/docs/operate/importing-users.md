@@ -287,8 +287,10 @@ DATABASE_URL=postgresql://qauth:pw@db:5432/qauth \
 Then run it without `--dry-run` and with another `--report` file. In the
 auth-server image, the command is `node import-users.js` with the same
 options, from `/app`. With the repository's Compose files that container writes
-to `/tmp` alone, which a restart empties: name the report there, and
-[copy it out](/operate/docker/#what-a-qauth-container-can-do) when the run ends.
+to `/tmp` alone, which a restart empties and which counts towards its memory
+limit. Name the report there,
+[copy it out](/operate/docker/#what-a-qauth-container-can-do) when the run ends,
+and then remove it and the file you imported from the container's `/tmp`.
 
 The tool writes the accounts in batches of 100, each in one transaction. Each
 imported account is recorded as a
