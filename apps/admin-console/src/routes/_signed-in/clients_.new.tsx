@@ -18,6 +18,7 @@ import { type FormEvent, useId, useState } from 'react';
 import {
   describedChange,
   type DescribedField,
+  FocusedAlert,
   ScreenHeading,
 } from '../../components/administration';
 import { useAskedReview } from '../../components/client-review';
@@ -325,7 +326,9 @@ function AdvancedForm({
         {Object.keys(problems).length > 0 ? (
           <Alert variant="error">{t('admin.clients.problem.summary')}</Alert>
         ) : null}
-        {failed === null ? null : <Alert variant="error">{failed}</Alert>}
+        {failed === null ? null : (
+          <FocusedAlert variant="error">{failed}</FocusedAlert>
+        )}
         <NewClientFields
           draft={draft}
           set={set}

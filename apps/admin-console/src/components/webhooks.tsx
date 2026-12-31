@@ -29,6 +29,7 @@ import {
 } from '../server/webhook-path';
 import {
   type DescribedField,
+  FocusedAlert,
   NativeCheckbox,
   type RefusedResult,
   useUtcTime,
@@ -745,9 +746,9 @@ export function SecretNotice({
   const { t } = useTranslator();
   if (held === null || held.kind === 'shown') return null;
   return held.kind === 'unread' ? (
-    <Alert variant="error">
+    <FocusedAlert variant="error">
       {t('admin.webhooks.secret.unread')} <a href={href}>{link}</a>
-    </Alert>
+    </FocusedAlert>
   ) : (
     <Alert variant="warning">
       {t('admin.webhooks.secret.gone')} <a href={href}>{link}</a>

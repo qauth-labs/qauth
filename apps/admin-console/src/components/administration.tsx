@@ -7,11 +7,23 @@ import {
   type ChangePreviewData,
   DiffBeforeSave,
 } from '@qauth-labs/ui/interactive';
-import { type ReactNode, useEffect, useId, useRef, useState } from 'react';
+import {
+  type ComponentProps,
+  type ReactNode,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+} from 'react';
 
 import type { ListFailure, SecurityMap } from '../server/administration';
 import type { ConsoleView } from '../server/console-data';
 import type { OperationRequestInput, StepUpResult } from '../server/step-up';
+import {
+  type ReviewEnd,
+  useFocusWhenLost,
+  useReviewFocus,
+} from './review-focus';
 import { useStepUpState } from './settings';
 import { ApprovalNotice, StepUpOutcome, useSecurityOperation } from './step-up';
 
@@ -102,6 +114,9 @@ export type RefusedResult = Extract<StepUpResult, { readonly kind: 'refused' }>;
  * the diff, with its link, once the dialog is closed: the change can still
  * run, and its answer (a new admin's one-time enrolment link) is shown only
  * once the review is still there to take it.
+ *
+ * The review takes the focus when it opens and gives it back when it closes (`review-focus.ts`), so
+ * no page moves the focus for it.
  */
 export function ChangeReview({
   heading,
@@ -123,6 +138,8 @@ export function ChangeReview({
   readonly children?: ReactNode;
 }) {
   const headingId = useId();
+  const end = useRef<ReviewEnd>('closed');
+  const block = useReviewFocus(change, end);
   const { state, run, reset } = useSecurityOperation(csrf);
   const stepUpState = useStepUpState(state);
   const result = state.kind === 'finished' ? state.result : undefined;
@@ -131,6 +148,7 @@ export function ChangeReview({
   useEffect(() => {
     if (result?.kind === 'done' && !reported.current) {
       reported.current = true;
+      end.current = 'saved';
       onDone(result);
     }
   }, [result, onDone]);
@@ -141,29 +159,35 @@ export function ChangeReview({
   const start = (note?: string) => {
     void run(change.operation, change.request, note);
   };
+  const leave = () => {
+    end.current = 'left';
+    onCancel();
+  };
   return (
-    <section
-      aria-labelledby={headingId}
-      data-change={change.operation}
-      className="rounded-surface border-border flex flex-col gap-4 border p-4"
-    >
-      <Heading level={2} id={headingId}>
-        {heading}
-      </Heading>
-      {children}
-      <DiffBeforeSave
-        preview={change.preview}
-        labelOf={(path) => change.labels[path]}
-        onSave={() => start()}
-        onCancel={onCancel}
-        saving={state.kind === 'running' || waiting !== undefined}
-        stepUp={{ state: stepUpState, onStart: start, onOpen: reset }}
-      />
-      {waiting === undefined ? null : <ApprovalNotice approval={waiting} />}
-      {result !== undefined && result.kind !== 'done' ? (
-        <StepUpOutcome result={result} />
-      ) : null}
-    </section>
+    <div ref={block} tabIndex={-1} className="outline-none">
+      <section
+        aria-labelledby={headingId}
+        data-change={change.operation}
+        className="rounded-surface border-border flex flex-col gap-4 border p-4"
+      >
+        <Heading level={2} id={headingId}>
+          {heading}
+        </Heading>
+        {children}
+        <DiffBeforeSave
+          preview={change.preview}
+          labelOf={(path) => change.labels[path]}
+          onSave={() => start()}
+          onCancel={leave}
+          saving={state.kind === 'running' || waiting !== undefined}
+          stepUp={{ state: stepUpState, onStart: start, onOpen: reset }}
+        />
+        {waiting === undefined ? null : <ApprovalNotice approval={waiting} />}
+        {result !== undefined && result.kind !== 'done' ? (
+          <StepUpOutcome result={result} />
+        ) : null}
+      </section>
+    </div>
   );
 }
 
@@ -490,6 +514,36 @@ export function ChangeOutcome({ children }: { readonly children: ReactNode }) {
     <div ref={ref} tabIndex={-1} data-outcome className="outline-none">
       <Alert variant="success">{children}</Alert>
     </div>
+  );
+}
+
+/** An alert that takes the focus when it appears, unless something of the page has it already. */
+export function FocusedAlert(
+  props: Omit<ComponentProps<typeof Alert>, 'ref' | 'tabIndex'>
+) {
+  return (
+    <Alert
+      ref={useFocusWhenLost()}
+      tabIndex={-1}
+      className="outline-none"
+      {...props}
+    />
+  );
+}
+
+/**
+ * The page's word that what it shows changed since it loaded, with the link that loads it again. It
+ * takes the focus when it appears, or once the review a refusal left open is closed.
+ */
+export function OutOfDateNotice({
+  children,
+}: {
+  readonly children: ReactNode;
+}) {
+  return (
+    <FocusedAlert variant="warning" data-out-of-date>
+      {children}
+    </FocusedAlert>
   );
 }
 

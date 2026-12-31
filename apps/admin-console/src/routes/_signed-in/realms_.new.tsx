@@ -2,7 +2,7 @@ import { Link, Text } from '@qauth-labs/ui';
 import { useTranslator } from '@qauth-labs/ui/i18n';
 import { createFileRoute } from '@tanstack/react-router';
 import { createServerOnlyFn } from '@tanstack/react-start';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useState } from 'react';
 
 import {
   ChangeReview,
@@ -143,11 +143,6 @@ function NewRealm({
     draft: NO_REALM,
     refusal: NOTHING_REFUSED,
   });
-  // The review takes the focus when it opens.
-  const reviewRef = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (editing.kind === 'review') reviewRef.current?.focus();
-  }, [editing.kind]);
 
   const done = useCallback(
     (result: DoneResult) => {
@@ -198,17 +193,15 @@ function NewRealm({
     if (refusal !== undefined) back(refusal);
   };
   return (
-    <div ref={reviewRef} tabIndex={-1} className="outline-none">
-      <ChangeReview
-        heading={t('admin.realms.create.review')}
-        change={change}
-        csrf={view.csrf}
-        onCancel={() => back(NOTHING_REFUSED)}
-        onDone={done}
-        onRefused={refused}
-      >
-        <Text>{t('admin.realms.create.effect')}</Text>
-      </ChangeReview>
-    </div>
+    <ChangeReview
+      heading={t('admin.realms.create.review')}
+      change={change}
+      csrf={view.csrf}
+      onCancel={() => back(NOTHING_REFUSED)}
+      onDone={done}
+      onRefused={refused}
+    >
+      <Text>{t('admin.realms.create.effect')}</Text>
+    </ChangeReview>
   );
 }

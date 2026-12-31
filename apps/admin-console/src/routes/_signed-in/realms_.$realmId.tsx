@@ -11,7 +11,7 @@ import { useTranslator } from '@qauth-labs/ui/i18n';
 import { ConfirmDialog } from '@qauth-labs/ui/interactive';
 import { createFileRoute } from '@tanstack/react-router';
 import { createServerOnlyFn } from '@tanstack/react-start';
-import { useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 
 import {
   ChangeOutcome,
@@ -19,6 +19,7 @@ import {
   describedChange,
   type DoneResult,
   ListFailureNotice,
+  OutOfDateNotice,
   type ProposedChange,
   type RefusedResult,
   ScreenHeading,
@@ -185,10 +186,6 @@ function RealmScreen({
     readonly draft: RealmDraft;
     readonly refusal: RealmRefusal;
   }>({ key: 0, draft: NO_REALM, refusal: { problems: {} } });
-  const reviewRef = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (review !== null) reviewRef.current?.focus();
-  }, [review]);
   const busy = review !== null;
   const path = { realmId: held.id };
   const primary =
@@ -378,29 +375,27 @@ function RealmScreen({
           <Alert variant="warning">{t('admin.realms.realm.disabled')}</Alert>
         )}
         {moved ? (
-          <Alert variant="warning">
+          <OutOfDateNotice>
             {t('admin.realms.moved')}{' '}
             <a href={usersHref(view, realmPath(held.id))}>
               {t('admin.users.moved-action')}
             </a>
-          </Alert>
+          </OutOfDateNotice>
         ) : null}
         {notDeleted ? (
           <Alert variant="error">{t('admin.realms.delete.conflict')}</Alert>
         ) : null}
         {review === null ? null : (
-          <div ref={reviewRef} tabIndex={-1} className="outline-none">
-            <ChangeReview
-              heading={review.heading}
-              change={review.change}
-              csrf={view.csrf}
-              onCancel={() => setReview(null)}
-              onDone={(result) => window.location.assign(review.next(result))}
-              onRefused={refused}
-            >
-              <Text>{review.note}</Text>
-            </ChangeReview>
-          </div>
+          <ChangeReview
+            heading={review.heading}
+            change={review.change}
+            csrf={view.csrf}
+            onCancel={() => setReview(null)}
+            onDone={(result) => window.location.assign(review.next(result))}
+            onRefused={refused}
+          >
+            <Text>{review.note}</Text>
+          </ChangeReview>
         )}
         <div>
           <a

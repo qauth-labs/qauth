@@ -10,7 +10,7 @@ import {
 } from '@qauth-labs/ui';
 import { useTranslator } from '@qauth-labs/ui/i18n';
 import { ConfirmDialog } from '@qauth-labs/ui/interactive';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useState } from 'react';
 
 import type { ConsoleView } from '../server/console-data';
 import type { KeyDone, KeysView, KeyView } from '../server/realm-keys';
@@ -21,6 +21,7 @@ import {
   type DescribedField,
   type DoneResult,
   ListFailureNotice,
+  OutOfDateNotice,
   type ProposedChange,
   type RefusedResult,
   ScreenHeading,
@@ -484,11 +485,6 @@ function KeyScreen({
   const [review, setReview] = useState<KeyReview | null>(null);
   const [confirming, setConfirming] = useState(false);
   const [refusal, setRefusal] = useState<KeyRefusal | null>(null);
-  // The review takes the focus when it opens.
-  const reviewRef = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (review !== null) reviewRef.current?.focus();
-  }, [review]);
   const locked = review !== null || etag === null || refusal === 'moved';
   const path = { realmId: data.realm.id, kid: held.kid };
 
@@ -614,12 +610,12 @@ function KeyScreen({
         />
       )}
       {refusal === 'moved' ? (
-        <Alert variant="warning">
+        <OutOfDateNotice>
           {t('admin.realm-keys.moved')}{' '}
           <a href={usersHref(view, keyPath(held.kid))}>
             {t('admin.users.moved-action')}
           </a>
-        </Alert>
+        </OutOfDateNotice>
       ) : refusal === 'no-signer' ? (
         <Alert variant="warning">
           {t('admin.realm-keys.no-signer')}{' '}
@@ -629,18 +625,16 @@ function KeyScreen({
         <Alert variant="warning">{t('admin.realm-keys.stale')}</Alert>
       ) : null}
       {review === null ? null : (
-        <div ref={reviewRef} tabIndex={-1} className="outline-none">
-          <ChangeReview
-            heading={review.heading}
-            change={review.change}
-            csrf={view.csrf}
-            onCancel={() => setReview(null)}
-            onDone={done}
-            onRefused={refused}
-          >
-            <Text>{review.note}</Text>
-          </ChangeReview>
-        </div>
+        <ChangeReview
+          heading={review.heading}
+          change={review.change}
+          csrf={view.csrf}
+          onCancel={() => setReview(null)}
+          onDone={done}
+          onRefused={refused}
+        >
+          <Text>{review.note}</Text>
+        </ChangeReview>
       )}
       <KeyFacts held={held} />
       <RotationSection held={held} locked={locked} onRotate={reviewRotation} />

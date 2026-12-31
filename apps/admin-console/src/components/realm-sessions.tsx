@@ -9,14 +9,7 @@ import {
 } from '@qauth-labs/ui';
 import { useTranslator } from '@qauth-labs/ui/i18n';
 import { ConfirmDialog } from '@qauth-labs/ui/interactive';
-import {
-  type FormEvent,
-  useCallback,
-  useEffect,
-  useId,
-  useRef,
-  useState,
-} from 'react';
+import { type FormEvent, useCallback, useId, useRef, useState } from 'react';
 
 import type { ConsoleView } from '../server/console-data';
 import type {
@@ -432,11 +425,6 @@ function SignOutRealm({
   const [pending, setPending] = useState<SignOutChoice | null>(null);
   const [change, setChange] = useState<ProposedChange | null>(null);
   const sinceRef = useRef<HTMLInputElement>(null);
-  // The review takes the focus when it opens.
-  const reviewRef = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (change !== null) reviewRef.current?.focus();
-  }, [change]);
 
   const done = useCallback(
     (result: DoneResult) => {
@@ -563,17 +551,15 @@ function SignOutRealm({
         </div>
       </form>
       {change === null ? null : (
-        <div ref={reviewRef} tabIndex={-1} className="outline-none">
-          <ChangeReview
-            heading={t('admin.realm-sessions.sign-out.review')}
-            change={change}
-            csrf={view.csrf}
-            onCancel={() => setChange(null)}
-            onDone={done}
-          >
-            <Text>{t('admin.realm-sessions.sign-out.effect')}</Text>
-          </ChangeReview>
-        </div>
+        <ChangeReview
+          heading={t('admin.realm-sessions.sign-out.review')}
+          change={change}
+          csrf={view.csrf}
+          onCancel={() => setChange(null)}
+          onDone={done}
+        >
+          <Text>{t('admin.realm-sessions.sign-out.effect')}</Text>
+        </ChangeReview>
       )}
       {pending === null ? null : (
         <ConfirmDialog
