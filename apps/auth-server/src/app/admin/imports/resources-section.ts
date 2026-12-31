@@ -28,6 +28,8 @@ import {
   type ImportState,
   promotionPath,
   promotionPathSegments,
+  type RealmOnlyItem,
+  realmOnlyItems,
 } from './section';
 
 /**
@@ -235,11 +237,22 @@ function assertManaged(state: ImportState, file: RealmFile): void {
   if (issues.length > 0) throw new ImportPlanError(issues);
 }
 
-function diffResourceSection({
+/** The resources the operator registers that the file's `resources` leaves out. */
+function resourcesOnlyInRealm({
   state,
   file,
-  prune,
-}: ImportSectionContext): ImportSectionDiff {
+}: Pick<ImportSectionContext, 'state' | 'file'>): RealmOnlyItem[] {
+  if (file.resources === undefined) return [];
+  return realmOnlyItems(
+    state.resources,
+    file.resources,
+    (entry) => entry.resource,
+    (entry) => isEnvironmentBoundResource(entry.resource)
+  );
+}
+
+function diffResourceSection(context: ImportSectionContext): ImportSectionDiff {
+  const { state, file, prune } = context;
   if (file.resources === undefined) return { changes: [] };
   assertManaged(state, file);
   const current = new Map(
@@ -253,7 +266,8 @@ function diffResourceSection({
     )
   );
   const keys = [
-    ...new Set([...wanted.keys(), ...(prune ? current.keys() : [])]),
+    ...wanted.keys(),
+    ...(prune ? resourcesOnlyInRealm(context).map(({ key }) => key) : []),
   ].sort(byCodeUnit);
   const changes: ImportChangeDraft[] = [];
   for (const key of keys) {
@@ -363,6 +377,7 @@ export const RESOURCES_SECTION = defineSection({
   schema: () => realmFileResourceSchema,
   naturalKey: 'resource',
   diff: diffResourceSection,
+  onlyInRealm: resourcesOnlyInRealm,
   export: exportResources,
   // As the resource server operations need them: every change of a
   // registration is a security operation.

@@ -18,6 +18,8 @@ import {
   type ImportSectionContext,
   type ImportSectionDiff,
   type ImportState,
+  type RealmOnlyItem,
+  realmOnlyItems,
 } from './section';
 
 /**
@@ -147,11 +149,24 @@ export function scopeUpdateDrafts(
   );
 }
 
-function diffScopeSection({
+/**
+ * The scopes of the catalog that the file's `scopes` leaves out. Never a
+ * system scope: one the file leaves out keeps its text, and none is removed.
+ */
+function scopesOnlyInRealm({
   state,
   file,
-  prune,
-}: ImportSectionContext): ImportSectionDiff {
+}: Pick<ImportSectionContext, 'state' | 'file'>): RealmOnlyItem[] {
+  if (file.scopes === undefined) return [];
+  return realmOnlyItems(
+    state.scopes.filter((entry) => !isSystemScope(entry.scope)),
+    file.scopes,
+    (entry) => entry.scope
+  );
+}
+
+function diffScopeSection(context: ImportSectionContext): ImportSectionDiff {
+  const { state, file, prune } = context;
   if (file.scopes === undefined) return { changes: [] };
   const current = new Map(
     state.scopes.map((entry) => [entry.scope, storedScopeOf(entry)])
@@ -160,13 +175,8 @@ function diffScopeSection({
     file.scopes.map((entry) => [entry.scope, storedScopeOf(entry)])
   );
   const keys = [
-    ...new Set([
-      ...wanted.keys(),
-      // A system scope is never removed: one the file leaves out keeps its text.
-      ...(prune
-        ? [...current.keys()].filter((scope) => !isSystemScope(scope))
-        : []),
-    ]),
+    ...wanted.keys(),
+    ...(prune ? scopesOnlyInRealm(context).map(({ key }) => key) : []),
   ].sort(byCodeUnit);
   const changes: ImportChangeDraft[] = [];
   for (const key of keys) {
@@ -223,6 +233,7 @@ export const SCOPES_SECTION = defineSection({
   schema: () => realmFileScopeSchema,
   naturalKey: 'scope',
   diff: diffScopeSection,
+  onlyInRealm: scopesOnlyInRealm,
   export: exportScopes,
   // As the scope operations need them: every change of the catalog is a
   // security operation.

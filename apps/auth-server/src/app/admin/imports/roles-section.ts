@@ -13,6 +13,8 @@ import {
   type ImportSectionContext,
   type ImportSectionDiff,
   type ImportState,
+  type RealmOnlyItem,
+  realmOnlyItems,
 } from './section';
 
 /**
@@ -136,11 +138,27 @@ export function roleKeysAfter(
   return keys;
 }
 
-function diffRoleSection({
+/**
+ * The roles of the realm that the file's `roles` leaves out, but none of a
+ * client its `clients` leaves out: such a client takes its roles with it.
+ */
+function rolesOnlyInRealm({
   state,
   file,
-  prune,
-}: ImportSectionContext): ImportSectionDiff {
+}: Pick<ImportSectionContext, 'state' | 'file'>): RealmOnlyItem[] {
+  if (file.roles === undefined) return [];
+  const clients = clientsDeletedBy(state, file, true);
+  return realmOnlyItems(
+    state.roles.filter(
+      (entry) => entry.client_id === undefined || !clients.has(entry.client_id)
+    ),
+    file.roles,
+    roleKeyOf
+  );
+}
+
+function diffRoleSection(context: ImportSectionContext): ImportSectionDiff {
+  const { state, file, prune } = context;
   if (file.roles === undefined) return { changes: [] };
   const clients = roleClientsAfter(state, file, prune);
   const deletedClients = clientsDeletedBy(state, file, prune);
@@ -159,18 +177,16 @@ function diffRoleSection({
   });
   if (issues.length > 0) throw new ImportPlanError(issues);
 
-  const current = new Map<string, StoredRole>();
-  for (const entry of state.roles) {
-    // A client the import deletes takes its roles: no change of their own.
-    if (entry.client_id !== undefined && deletedClients.has(entry.client_id))
-      continue;
-    current.set(roleKeyOf(entry), storedRoleOf(entry));
-  }
+  const current = new Map(
+    state.roles.map((entry) => [roleKeyOf(entry), storedRoleOf(entry)] as const)
+  );
   const wanted = new Map(
     file.roles.map((entry) => [roleKeyOf(entry), storedRoleOf(entry)])
   );
   const keys = [
-    ...new Set([...wanted.keys(), ...(prune ? current.keys() : [])]),
+    ...wanted.keys(),
+    // A client the import deletes takes its roles: no change of their own.
+    ...(prune ? rolesOnlyInRealm(context).map(({ key }) => key) : []),
   ].sort(byCodeUnit);
   const changes: ImportChangeDraft[] = [];
   for (const key of keys) {
@@ -232,6 +248,7 @@ export const ROLES_SECTION = defineSection({
   schema: () => realmFileRoleSchema,
   naturalKey: 'role',
   diff: diffRoleSection,
+  onlyInRealm: rolesOnlyInRealm,
   export: (state) => state.roles.map((entry) => structuredClone(entry)),
   // As the role operations need them: `roles.write` to create one,
   // `roles.security` to change or delete one.

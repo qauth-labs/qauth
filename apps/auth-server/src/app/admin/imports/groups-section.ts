@@ -15,6 +15,8 @@ import {
   type ImportPlanIssue,
   type ImportSectionContext,
   type ImportSectionDiff,
+  type RealmOnlyItem,
+  realmOnlyItems,
 } from './section';
 
 /**
@@ -163,11 +165,17 @@ export function groupUpdateDrafts(
   ).map((member) => memberChange(key, member, before, after));
 }
 
-function diffGroupSection({
+/** The groups of the realm that the file's `groups` leaves out. */
+function groupsOnlyInRealm({
   state,
   file,
-  prune,
-}: ImportSectionContext): ImportSectionDiff {
+}: Pick<ImportSectionContext, 'state' | 'file'>): RealmOnlyItem[] {
+  if (file.groups === undefined) return [];
+  return realmOnlyItems(state.groups, file.groups, (entry) => entry.group);
+}
+
+function diffGroupSection(context: ImportSectionContext): ImportSectionDiff {
+  const { state, file, prune } = context;
   if (file.groups === undefined) return { changes: [] };
   const roles = roleKeysAfter(state, file, prune);
   const issues: ImportPlanIssue[] = [];
@@ -190,7 +198,8 @@ function diffGroupSection({
     file.groups.map((entry) => [entry.group, storedGroupOf(entry)])
   );
   const keys = [
-    ...new Set([...wanted.keys(), ...(prune ? current.keys() : [])]),
+    ...wanted.keys(),
+    ...(prune ? groupsOnlyInRealm(context).map(({ key }) => key) : []),
   ].sort(byCodeUnit);
   const changes: ImportChangeDraft[] = [];
   for (const key of keys) {
@@ -239,6 +248,7 @@ export const GROUPS_SECTION = defineSection({
   schema: () => realmFileGroupSchema,
   naturalKey: 'group',
   diff: diffGroupSection,
+  onlyInRealm: groupsOnlyInRealm,
   export: (state) => state.groups.map((entry) => structuredClone(entry)),
   // Every group change is a security change of the group operations.
   permissionsFor: () => ['groups.security'],

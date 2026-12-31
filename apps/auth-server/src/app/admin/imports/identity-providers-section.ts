@@ -32,6 +32,8 @@ import {
   type ImportState,
   promotionPath,
   promotionPathSegments,
+  type RealmOnlyItem,
+  realmOnlyItems,
 } from './section';
 
 /**
@@ -575,6 +577,24 @@ function attributeIssues(
   });
 }
 
+/**
+ * The generic providers of the realm that the file's `identityProviders`
+ * leaves out, each a value of the realm's environment as a whole. Never one
+ * whose stored settings this release cannot read.
+ */
+function providersOnlyInRealm({
+  state,
+  file,
+}: Pick<ImportSectionContext, 'state' | 'file'>): RealmOnlyItem[] {
+  if (file.identityProviders === undefined) return [];
+  return realmOnlyItems(
+    state.identityProviders.map(({ entry }) => entry),
+    file.identityProviders,
+    (entry) => entry.alias,
+    () => true
+  );
+}
+
 function diffIdentityProviders(
   context: ImportSectionContext
 ): ImportSectionDiff {
@@ -613,7 +633,8 @@ function diffIdentityProviders(
   const secretsToSet: string[] = [];
   const warnings: string[] = [];
   const keys = [
-    ...new Set([...wanted.keys(), ...(prune ? current.keys() : [])]),
+    ...wanted.keys(),
+    ...(prune ? providersOnlyInRealm(context).map(({ key }) => key) : []),
   ].sort(byCodeUnit);
   for (const alias of keys) {
     const held = current.get(alias);
@@ -779,6 +800,7 @@ export const IDENTITY_PROVIDERS_SECTION = defineSection({
   schema: () => realmFileIdentityProviderSchema,
   naturalKey: 'alias',
   diff: diffIdentityProviders,
+  onlyInRealm: providersOnlyInRealm,
   export: (state) =>
     state.identityProviders
       .map(({ entry }) => structuredClone(entry))
