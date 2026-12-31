@@ -84,6 +84,8 @@ export async function createSignedInApp(
       clientKeyFile: '/run/secrets/admin-console-client-key.json',
       realmId: realm.realmId,
       publicUrl: CONSOLE_ORIGIN,
+      hstsEnabled: undefined,
+      hstsMaxAge: undefined,
       adminApiUrl: TEST_ADMIN_API_URL,
     },
     () => JSON.stringify(privateJwk)
