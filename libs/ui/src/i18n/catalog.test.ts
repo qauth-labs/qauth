@@ -39,6 +39,16 @@ describe('the English catalog, libs/ui/locales/en.json', () => {
     expect(extraction.dynamic).toEqual([]);
   });
 
+  it('never says that an empty agent mode sets no limit: it permits no agent:* scope (#1811)', () => {
+    const saying = Object.entries(SOURCE_CATALOG)
+      .filter(([key, { message }]) => /agent/i.test(`${key} ${message}`))
+      .filter(([, { message }]) =>
+        /\bno (ceiling|limit)\b|\bunlimited\b/i.test(message)
+      )
+      .map(([key]) => key);
+    expect(saying).toEqual([]);
+  });
+
   it('reports the keys no code uses', () => {
     const extractions = CONSUMERS.map((directory) =>
       extractMessageKeys([join(WORKSPACE_ROOT, directory)], WORKSPACE_ROOT)
