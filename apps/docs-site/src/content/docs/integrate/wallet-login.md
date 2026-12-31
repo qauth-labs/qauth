@@ -3,7 +3,7 @@ title: Wallet sign-in (OID4VP)
 description: The browser wallet-login flow — the asserted-identifier step, the same-device / cross-device choice and the Response Code return leg, fail-closed gating, account linking, and how to turn the flow on.
 sidebar:
   order: 7
-lastVerified: '2026-12-24'
+lastVerified: '2026-12-31'
 experimental: true
 ---
 
@@ -635,6 +635,20 @@ there. After that, wallet sign-in works from any device, the QR included.
 both credentials key on one identifier, so either sign-in mints a token with the
 identical `sub`. Under `issuer-scoped-claim` it is instead the digest of
 `(validated issuer, disclosed claim)`.
+
+The row follows a change of the account's address. When the person changes the
+address they sign in with, or an admin changes it, `external_sub` changes with
+it in the same transaction: the wallet signs in under the new address and no
+longer under the old one, and the next owner of the old address can link a
+wallet of their own. Three rows stay as they are:
+
+- A row that holds the digest of an issuer's claim. The wallet signs in under
+  the new address all the same.
+- The row of an account without a password. Such an account changes only its
+  contact address, which is no identifier.
+- A row whose new address another wallet row in the realm holds already. The
+  change of the address still goes through, and the wallet goes on signing in
+  under the old address.
 
 `wallet_binding` is a digest over the validated issuer, the `vct` and the
 configured `OID4VP_SUBJECT_BINDING_CLAIMS` values — never the claim values in the

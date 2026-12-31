@@ -11,9 +11,10 @@
 #   a start mails an eight-digit code to the new address, which works for ten minutes, and answers the same whether or
 #   not another account signs in with that address (then that account's owner is told, and no code goes out); a
 #   confirmation with the right code changes the address, tells the old one, and for a sign-in address ends the
-#   account's other sessions and every refresh token, the console's own too. A realm may let only an admin change a
-#   sign-in address (disabled_by_realm); a contact address is the person's alone. Each asks for a recent sign-in with
-#   the account's strongest factor (ACC-02), and the start is capped (too_many_requests).
+#   account's other sessions and every refresh token, the console's own too, and moves a wallet linked under the old
+#   address to the new one (#1853). A realm may let only an admin change a sign-in address (disabled_by_realm); a
+#   contact address is the person's alone, and moves no wallet. Each asks for a recent sign-in with the account's
+#   strongest factor (ACC-02), and the start is capped (too_many_requests).
 # - An account that signs in with an address changes that address (use sign_in); a passkey-only account changes its
 #   contact address, or adds one (use contact). The console's server reads which from the account's addresses, so the
 #   page sends the new address alone.
@@ -48,7 +49,7 @@ scope:
       sign-in (flows/account/console-fresh-authentication)"
     - "the account API's own checks and what a change does: the code, its ten minutes and its five tries, the mail to
       the new and the old address, the account that already signs in with the address, the sessions and refresh
-      tokens a new sign-in address ends, the security log's entry (#690)"
+      tokens a new sign-in address ends, the linked wallet that moves with it (#1853), the security log's entry (#690)"
     - "the checks' build's previews of each state (?state=), which no production build has"
 
 claims:
