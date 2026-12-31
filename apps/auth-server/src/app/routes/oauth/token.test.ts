@@ -68,8 +68,8 @@ vi.mock('../../helpers/timing', () => ({
 }));
 
 // Whether a wallet row's issuer is still trusted is `email-claims.test.ts`'s and
-// `wallet-verification.test.ts`'s subject; here every one is.
-vi.mock('../../helpers/wallet-verification', () => ({
+// `wallet-issuer-trust.test.ts`'s subject; here every one is.
+vi.mock('../../helpers/wallet-issuer-trust', () => ({
   isWalletAttributeIssuerStillTrusted: vi.fn().mockResolvedValue(true),
 }));
 

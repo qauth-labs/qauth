@@ -20,7 +20,7 @@ import {
   type StatusListTrustAnchors,
 } from './status-list-chain';
 import {
-  createHttpsStatusListFetch,
+  NO_STATUS_LIST_FETCH,
   type StatusListFetch,
   type StatusListFetchResult,
 } from './status-list-fetch';
@@ -163,7 +163,10 @@ export interface CredentialStatusCheckerConfig {
    * permitting nothing.
    */
   readonly uriAllowlist?: StatusListUriAllowlist;
-  /** Outbound transport. Defaults to the platform HTTPS implementation. */
+  /**
+   * Outbound transport. Defaults to one that fetches nothing, so every list then
+   * counts as unavailable: this library makes no connection of its own.
+   */
   readonly fetch?: StatusListFetch;
   /** Verified-list cache. Defaults to a bounded in-process cache. */
   readonly cache?: StatusListCache;
@@ -298,8 +301,7 @@ export function createCredentialStatusChecker(
     config.trustAnchors ?? NO_STATUS_LIST_TRUST_ANCHORS;
   const allowlist: StatusListUriAllowlist =
     config.uriAllowlist ?? DENY_ALL_STATUS_LIST_URI_ALLOWLIST;
-  const fetchToken: StatusListFetch =
-    config.fetch ?? createHttpsStatusListFetch();
+  const fetchToken: StatusListFetch = config.fetch ?? NO_STATUS_LIST_FETCH;
   const now = config.now ?? ((): number => Date.now());
   // The default cache is handed the SAME clock, so a deployment (or a test)
   // that injects one cannot end up with expiry decided by a different notion
@@ -377,7 +379,8 @@ export function createCredentialStatusChecker(
     }
 
     if (result.outcome !== 'ok') {
-      breaker.recordFailure(reference.uri);
+      // Refused either way. An endpoint that was never asked has not failed.
+      if (result.outcome === 'failed') breaker.recordFailure(reference.uri);
       return { outcome: 'failed', reason: 'endpoint-unavailable' };
     }
 

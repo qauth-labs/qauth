@@ -287,6 +287,27 @@ reaches it logs at `error` and returns the same uniform refusal a forged
 credential gets; the boot gate replaces the operator's discovery channel and
 changes nothing an anonymous caller can observe.
 
+### Status lists (#297)
+
+`OID4VP_STATUS_LIST_TRUST_ANCHORS` and `OID4VP_STATUS_LIST_URI_ALLOWLIST`, set
+together, turn on the revocation check: a credential that names a status list is
+accepted only when the list says that it is valid. The list has to be signed under
+one of the anchors, by a certificate that names the host serving it, or the signer
+that `OID4VP_STATUS_LIST_SIGNERS` names for it.
+
+- **Choose an anchor that issues status signing certificates and no TLS
+  certificates.** A TLS certificate of the list's host carries the same name, so
+  whoever runs that web server could otherwise sign the list. QAuth refuses a
+  certificate for TLS server or client authentication alone, but cannot tell one
+  that its CA issued without an extended key usage.
+- **The list's host has to resolve to public addresses.** The fetch goes through
+  the egress client, which refuses a private one unless the
+  [egress allowlist](/operate/docker/#outbound-calls-and-the-egress-allowlist)
+  opens it for the realm. Each realm keeps the lists it fetched for itself.
+
+A list that cannot be fetched or checked refuses the credential. The variables are
+in [the Docker guide](/operate/docker/#wallet-federation-oid4vp-t4).
+
 ### Key-storage assurance (#308/#379)
 
 An `OID4VP_ISSUER_ASSURANCE` entry may demand a minimum holder key storage with

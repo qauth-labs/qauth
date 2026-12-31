@@ -601,6 +601,7 @@ describe(
         kind: 'failed',
         reason: 'busy',
         message: 'egress to h10.stall.test failed: too many calls in progress',
+        unsent: true,
       });
       // Another host still has the other processes.
       expect(text(await fetches.exchange(okJob(), within(CALL_MS)))).toBe('ok');
@@ -704,10 +705,16 @@ describe(
       ).resolves.toMatchObject({
         kind: 'failed',
         reason: 'busy',
+        unsent: true,
       });
       controller.abort();
+      // Both ran out of time; only the one that waited was never sent.
       await expect(running).resolves.toMatchObject({ reason: 'timeout' });
-      await expect(queued).resolves.toMatchObject({ reason: 'timeout' });
+      expect(await running).not.toHaveProperty('unsent');
+      await expect(queued).resolves.toMatchObject({
+        reason: 'timeout',
+        unsent: true,
+      });
       expect(okRequests).toEqual([]);
     });
 

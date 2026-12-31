@@ -1314,7 +1314,7 @@ export async function app(fastify: FastifyInstance, opts: AppOptions) {
   // The SSRF-safe egress client (ADR-019 Decision 8, #481): `fastify.egress`,
   // over the deployment allowlist that EGRESS_ALLOWLIST_PATH names, read once
   // here. Every outbound call the routes make for a configuration value or a
-  // request — CIMD documents, client and issuer JWKS, ID-JAG discovery — goes
+  // request — CIMD documents, JWKS, ID-JAG discovery, wallet status lists — goes
   // through it, naming who set the destination. The list lives only in that
   // file: not in the database, and no route reads or edits it.
   //

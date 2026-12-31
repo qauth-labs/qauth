@@ -290,7 +290,7 @@ const failed = (
   job: ExchangeJob,
   reason: ExchangeFailureReason,
   what: string
-): ExchangeOutcome => ({
+): Extract<ExchangeOutcome, { kind: 'failed' }> => ({
   kind: 'failed',
   reason,
   message: `egress to ${job.hostname} failed: ${what}`,
@@ -1117,7 +1117,10 @@ export function createProcessPool(
           ({ key, maxWaiting }) => (waitingByShare.get(key) ?? 0) >= maxWaiting
         )
       ) {
-        call.settle(failed(job, 'busy', 'too many calls in progress'));
+        call.settle({
+          ...failed(job, 'busy', 'too many calls in progress'),
+          unsent: true,
+        });
         return;
       }
       waiting.push(call);
@@ -1128,7 +1131,10 @@ export function createProcessPool(
           waiting.splice(index, 1);
           bump(waitingByShare, call.shares, -1);
         }
-        call.settle(failed(job, 'timeout', 'the call timed out'));
+        call.settle({
+          ...failed(job, 'timeout', 'the call timed out'),
+          unsent: true,
+        });
       };
       signal.addEventListener('abort', call.onWaitAbort, { once: true });
       drain();

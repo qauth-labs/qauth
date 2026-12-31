@@ -1,6 +1,7 @@
 import {
   assertCredentialStatusProvisioned,
   type CredentialStatusAuditEvent,
+  type StatusListFetchResult,
   VERIFIER_PROFILES,
 } from '@qauth-labs/server-federation';
 import { describe, expect, it } from 'vitest';
@@ -53,6 +54,11 @@ CZFVX6BZQwoCIQC7pQl45HOSyuJk14Fp9PHkIpig2vc+CcMKX267mL2CHA==
 -----END CERTIFICATE-----`;
 
 const ALLOWLIST = ['https://status.issuer.example/lists'];
+
+/** A transport that must not be asked. */
+const fetchNothing = async (): Promise<StatusListFetchResult> => {
+  throw new Error('no test here fetches a status list');
+};
 
 describe('credentialStatusProvisioningOf (#297)', () => {
   it('reports each half independently', () => {
@@ -217,6 +223,7 @@ describe('createConfiguredCredentialStatusChecker (#297, #378)', () => {
     // `assertCredentialStatusProvisioned` already refused the boot.
     expect(
       createConfiguredCredentialStatusChecker({
+        fetch: fetchNothing,
         trustAnchorPems: [],
         uriAllowlist: [],
       })
@@ -226,6 +233,7 @@ describe('createConfiguredCredentialStatusChecker (#297, #378)', () => {
   it('refuses to build a checker from a half-configured deployment', () => {
     expect(() =>
       createConfiguredCredentialStatusChecker({
+        fetch: fetchNothing,
         trustAnchorPems: [ANCHOR_PEM],
         uriAllowlist: [],
       })
@@ -233,10 +241,11 @@ describe('createConfiguredCredentialStatusChecker (#297, #378)', () => {
   });
 
   it('builds a checker that refuses a URI outside the allowlist without dialling it', async () => {
-    // The SSRF boundary, end to end from configuration. Nothing is stubbed: if
-    // the allowlist did not hold, this test would make a real outbound request.
+    // The SSRF boundary, end to end from configuration: if the allowlist did not
+    // hold, the transport would be asked, and `endpoint-unavailable` audited.
     const audit: CredentialStatusAuditEvent[] = [];
     const checker = createConfiguredCredentialStatusChecker({
+      fetch: fetchNothing,
       trustAnchorPems: [ANCHOR_PEM],
       uriAllowlist: ALLOWLIST,
       onAudit: (event) => audit.push(event),
@@ -267,6 +276,7 @@ describe('createConfiguredCredentialStatusChecker (#297, #378)', () => {
     // "the profile requires no status and the credential carries none".
     const audit: CredentialStatusAuditEvent[] = [];
     const checker = createConfiguredCredentialStatusChecker({
+      fetch: fetchNothing,
       trustAnchorPems: [ANCHOR_PEM],
       uriAllowlist: ALLOWLIST,
       onAudit: (event) => audit.push(event),
@@ -281,6 +291,7 @@ describe('createConfiguredCredentialStatusChecker (#297, #378)', () => {
 
   it('refuses a malformed status claim under BOTH postures (HAIP §6.1)', async () => {
     const checker = createConfiguredCredentialStatusChecker({
+      fetch: fetchNothing,
       trustAnchorPems: [ANCHOR_PEM],
       uriAllowlist: ALLOWLIST,
     });

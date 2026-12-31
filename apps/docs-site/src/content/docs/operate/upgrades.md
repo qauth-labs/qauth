@@ -5224,6 +5224,68 @@ The person removes such a wallet in the account console, or an admin does throug
 the [admin API](/operate/accounts/#manage-accounts-through-the-admin-api). The
 person then links it again, unless the account has another at its address.
 
+### Status lists go through the egress client
+
+This is for you when `WALLET_FEDERATION_ENABLED` is on and
+`OID4VP_STATUS_LIST_URI_ALLOWLIST` is set. Otherwise you have nothing to do.
+
+From 0.4.2, the server fetches the status list of a wallet credential through the
+egress client, and holds the list's signing certificate to one more rule
+([#1860](https://github.com/qauth-labs/qauth/issues/1860)). **Both can refuse a
+credential that was accepted before**, and with it the sign-in or the link. The
+claims that such a credential left on an account lose their `verified` mark when
+the person next signs in with another credential, and get it back only when the
+person presents the first one again. Before the upgrade, check each prefix of `OID4VP_STATUS_LIST_URI_ALLOWLIST`:
+
+- **Does its host resolve to a private address?** Then the list is not fetched any
+  more. To keep it, name the host in the file `EGRESS_ALLOWLIST_PATH` points to,
+  for every realm whose users present such a credential, and restart the server:
+
+  ```json
+  { "entries": [{ "host": "status.corp.example", "realms": ["master"] }] }
+  ```
+
+  [The egress allowlist](/operate/docker/#outbound-calls-and-the-egress-allowlist)
+  has the format. The egress client asks DNS alone: a name that only `/etc/hosts`
+  or Compose's `extra_hosts` knows is not found.
+
+- **Is the list signed with a TLS certificate?** A certificate whose extended key
+  usage names only TLS server authentication, TLS client authentication or both is
+  refused. Look at the first certificate of the `x5c` header of the list's token:
+
+  ```bash
+  curl -s --compressed -H 'Accept: application/statuslist+jwt' \
+    https://status.corp.example/lists/1 | node -e '
+      const token = require("node:fs").readFileSync(0, "utf8");
+      const { x5c } = JSON.parse(Buffer.from(token.split(".")[0], "base64url"));
+      const { X509Certificate } = require("node:crypto");
+      console.log(new X509Certificate(Buffer.from(x5c[0], "base64")).keyUsage);'
+  ```
+
+  `undefined`, or a list with anything but `1.3.6.1.5.5.7.3.1` and
+  `1.3.6.1.5.5.7.3.2`, is accepted as before. For one with these alone, ask the
+  status issuer for a certificate made to sign status lists. An anchor should issue
+  no TLS certificates at all
+  ([Wallet federation](/operate/docker/#wallet-federation-oid4vp-t4)).
+
+After the upgrade, look in the log for `credential status check refused a
+credential`. The `reason` `endpoint-unavailable` comes with a line of the egress
+client with the `purpose` `status_list`, whose own `reason` says why: `address` is
+the first case, and `network` a name that DNS does not know. After five of them in
+a row the `reason` is `circuit-open` for 30 seconds. `token-unverifiable` can be
+the second case.
+
+Two things differ for a status host that many people's credentials name:
+
+- A list that several realms use is fetched once for each of them, not once for
+  the server, since the egress allowlist can differ between them.
+- The egress client makes two calls at a time to the hosts of one domain and lets
+  eight more wait, for each process. When more lists than that are fetched at the
+  same moment, the credentials of the rest are refused, and so are those whose
+  turn does not come within three seconds. The egress client then logs `busy` or
+  `timeout`, and the person can try again. A list is kept for up to five minutes,
+  so this takes many different lists on one slow host.
+
 ### The auth-server image runs in production mode
 
 From 0.4.2, the `auth-server` image sets `NODE_ENV=production`, as the images of
