@@ -136,15 +136,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   [upgrade guide](https://docs.qauth.dev/operate/upgrades/#the-realm-drift-check-counts-what-only-the-realm-has).
 - **Breaking: `@qauth-labs/resource-guard` follows no redirect of its
   introspection call, and warns about plain `http`** ([#1857], ADR-022 §4). The
-  call carries the access token and the guard's client secret. A redirect sent
-  the token on to an address nobody had set, and the answer from there counted as
-  QAuth's. A redirect is now an `IntrospectionError`, `503` from the Fastify
+  call carries the access token and the guard's client secret. A `307` or `308`
+  sent the token on to an address nobody had set, and the answer to any redirect
+  counted as QAuth's. A redirect is now an `IntrospectionError`, `503` from the Fastify
   plugin. An address of QAuth that is neither `https` nor `http` on a loopback
   name logs one warning when the guard, `JwtValidator` or
   `IntrospectionValidator` is made, and works as before. The new option
   `dangerouslyAllowPlainHttp` says that `http` is intended, as on a container
   network, and turns the warning off. The two validators take a `logger` too. A
-  `pqc_signature_endpoint` in the server's metadata is held to the same rule.
+  `pqc_signature_endpoint` in the server's metadata is held to the same rule. The
+  message of an `IntrospectionError` no longer repeats the platform's error, which
+  could show a password in the address to the client: it is the error's `cause`.
   **Upgrading:** a guard whose introspection address redirects, such as from
   `http` to `https`, answers `503` until you set the final address. The
   [upgrade guide](https://docs.qauth.dev/operate/upgrades/#resource-guard-follows-no-redirect-and-warns-about-plain-http)

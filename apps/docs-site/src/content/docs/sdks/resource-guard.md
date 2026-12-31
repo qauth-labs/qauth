@@ -218,7 +218,8 @@ The guard trusts the keys it reads from QAuth, and sends QAuth access tokens and
 secret when it introspects. From 0.4.2:
 
 - **It follows no redirect of the introspection call.** Set the final address. A redirect, such as
-  one from `http` to `https`, is an `IntrospectionError`. The key fetch never followed one.
+  one from `http` to `https`, is an `IntrospectionError`. The key fetch never followed one. A
+  `fetch` of your own must pass on the `redirect` option it is given.
 - **It warns about plain `http`.** When the guard is made, `authorizationServer`, `jwksUri`,
   `introspectionEndpoint` and `securityEvents.jwksUri` each log one warning if the address is
   neither `https` nor `http` on `localhost`, `127.0.0.1` or `[::1]`. The guard still works.
@@ -236,7 +237,7 @@ off. A later minor release may refuse plain `http` without it.
 | A bad, expired or foreign token                  | `401`, `error="invalid_token"`                            | `InvalidTokenError`        |
 | A valid token without the scopes                 | `403`, `error="insufficient_scope"` and the scopes needed | `InsufficientScopeError`   |
 | A DPoP proof that fails a check                  | `401`, `DPoP error="invalid_dpop_proof"`                  | `DpopProofError`           |
-| QAuth unreachable, or a redirect or a bad answer | `503` from the Fastify plugin, no challenge               | `IntrospectionError`       |
+| An introspection call or a signature fetch fails | `503` from the Fastify plugin, no challenge               | `IntrospectionError`       |
 | Options that cannot work                         | Thrown at start-up                                        | `ResourceGuardConfigError` |
 
 No answer says which check failed, and the token never appears in an answer or a log. A failure on

@@ -4834,17 +4834,25 @@ introspection request failed with status 308
 
 It concerns a guard with `introspectionClient`: in `introspection` mode every
 token, in `jwt` mode the hybrid ones. The address is `introspectionEndpoint`,
-or `<authorizationServer>/oauth/introspect` where that is not set. **Before you
-update the package,** ask it from the host the guard runs on:
+or `<authorizationServer>/oauth/introspect` where that is not set. It also
+concerns `IntrospectionValidator` used on its own, whose address is `endpoint`.
+**Before you update the package,** ask it from the host the guard runs on:
 
 ```bash
 curl -s -o /dev/null -w '%{http_code} %{redirect_url}\n' -X POST https://auth.example.com/oauth/introspect
 ```
 
-`400` or `401` is right: the call has no credentials. For a `3xx`, set
-`introspectionEndpoint` to the address printed after it. Do not change
+`400` or `401` is right: the call has no credentials. For a `3xx`, the address it
+redirects to is printed after it. Set `introspectionEndpoint` to that address
+only if it is `https` and on a host of your own QAuth, because the guard sends its
+client secret there; over plain `http`, anyone on the network can answer with an
+address of their own. Then run the command on it again. Do not change
 `authorizationServer` for this alone: it must stay the issuer that the tokens
 name in `iss`.
+
+**A `fetch` of your own** that you gave the guard must pass on the `redirect`
+option. One that builds its request from the method, the headers and the body
+alone still follows redirects.
 
 **A guard on plain `http` works as before, and logs a warning.** When it is made,
 it logs one for each of `authorizationServer`, `jwksUri`, `introspectionEndpoint`
@@ -4859,7 +4867,9 @@ release may refuse plain `http` without it.
 
 A `pqc_signature_endpoint` in the server's metadata follows the same rule. QAuth
 names `<issuer>/pqc/signature`, where the guard asks in any case, so this changes
-nothing with QAuth's own server.
+nothing with QAuth's own server. With another server on plain `http` that names
+an `http` address elsewhere, the guard refuses hybrid tokens until
+`dangerouslyAllowPlainHttp` is set.
 
 ### The realm drift check counts what only the realm has
 

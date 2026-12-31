@@ -800,14 +800,16 @@ QAuth's audit log and the shared `agent/act-chain` vectors.
 ## The authorization server's addresses
 
 The guard trusts the signing keys it reads from the authorization server, and
-sends it access tokens and its own client secret. So it calls only the
-addresses you set, and they should be `https`.
+sends it access tokens and its own client secret. So it sends them only to the
+address you set, and that address should be `https`.
 
 **No redirect is followed.** An introspection endpoint that answers with a
 redirect, such as one from `http` to `https`, is a failed call: the guard throws
 `IntrospectionError`, which the Fastify plugin answers with `503`, until you set
-the address the redirect points to. A `fetch` of your own must pass on the
-`redirect` option it is given.
+the final address. Take that from your own server's settings, or check that the
+redirect points to `https` on a host of yours: what you set gets the client
+secret. A `fetch` of your own must pass on the `redirect` option it is given, or
+the guard cannot hold to this.
 
 **Plain `http` is warned about.** The guard checks four options when it is made:
 `authorizationServer`, `jwksUri`, `introspectionEndpoint` and
@@ -966,8 +968,8 @@ try {
   seconds and never past the token's `exp`, keyed by a SHA-256 hash of the token
   (see [the introspection cache](#the-introspection-cache-and-the-ass-budget)):
   a revocation reaches an introspecting guard within that time.
-- **Only the addresses you set.** The guard follows no redirect, so no token goes
-  to an address you did not set, and it warns about plain `http`
+- **No redirect followed.** No token goes on to an address you did not set, as
+  long as a `fetch` of your own passes on `redirect`, and plain `http` is warned about
   (see [The authorization server's addresses](#the-authorization-servers-addresses)).
 - **Fail closed.** Transport errors, non-2xx introspection responses, malformed
   tokens, unknown signing keys and a post-quantum signature that is missing or
