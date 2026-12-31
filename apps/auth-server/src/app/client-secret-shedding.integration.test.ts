@@ -1,8 +1,17 @@
-import { performance } from 'node:perf_hooks';
+import { argon2, randomBytes } from 'node:crypto';
+import { promisify } from 'node:util';
 
 import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import {
+  afterAll,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from 'vitest';
 
 import {
   baseEnvironment,
@@ -31,22 +40,26 @@ import {
  * The burst below mixes the three endpoints that check a secret. While it
  * runs, a JWT-authenticated request (`GET /oauth/userinfo`, whose signature
  * check runs on the same thread pool through WebCrypto) must not wait for a
- * check: it must answer within twice its idle latency, for the main-thread
- * work the burst adds, plus half of one client-secret check, for the jitter of
- * a loaded runner (#1044). Kept waiting behind even one check, it would take
- * its idle latency plus a whole check, and the test also asserts that this is
- * more than the bound, so the bound cannot drift to where it no longer tells
- * the two apart. The ratio alone failed on CI's jitter: 624.7 ms against a
- * limit of 615.9 ms, with no check in the way.
+ * check. The test asserts an order, not a time (#1832): the JWT request is
+ * sent once a check was refused, so when every slot is taken, and it is
+ * answered before the first check of the burst is done. Were the cap as large
+ * as the thread pool, the checks would hold every thread, the signature check
+ * would start only when one of them ended, and that check would be done first.
+ * "Before the whole burst is done" would not tell the two apart: the checks
+ * that wait in the queue end later still.
+ *
+ * The order leaves the JWT request the length of one check. The cost of a
+ * check is in the stored hash, so the burst's client has a hash of its own
+ * that takes far longer to check than a JWT request takes to answer, also on a
+ * loaded runner; the deployment keeps the default cost.
  *
  * The burst is small on purpose. It runs in this process, on the event loop
  * the JWT request needs too, and every request costs some main-thread work
  * whether it reaches Argon2 or not: 120 requests naming an unknown client,
  * which never hash, delayed the JWT request by 0.4 to 2 s. Thirty requests
  * cost it nothing measurable, yet hold far more checks than two slots and a
- * queue of two, and slow jobs keep both Argon2 threads busy while the JWT
- * request runs. A first burst of unknown clients opens the database pool, so
- * the measured one does not pay for new connections.
+ * queue of two. A first burst of unknown clients opens the database pool, so
+ * the second one does not pay for new connections.
  *
  * Locally the suite skips when no Docker daemon is reachable; on CI it fails
  * (`requireDockerOrSkip`).
@@ -61,10 +74,14 @@ const USER_EMAIL = 'shedding-user@example.test';
 const QUEUE_LIMIT = 2;
 /** Requests per endpoint in the burst; far more than the slots and the queue hold. */
 const BURST_PER_ENDPOINT = 10;
-/** Idle userinfo requests the baseline latency is the median of. */
-const IDLE_SAMPLES = 5;
-/** Client-secret checks, one at a time, the length of one check is the median of. */
-const CHECK_SAMPLES = 3;
+/**
+ * The Argon2id cost of the burst's client secret. Sixteen times the passes a
+ * deployment may set: a check takes about 3 s on a machine with four cores,
+ * more on CI, where an idle userinfo request takes about 0.3 s. One lane keeps
+ * a check on its one thread; with more, two checks spread over every core of a
+ * CI runner and slow the event loop the JWT request needs.
+ */
+const LONG_CHECK = { memory: 65_536, passes: 160, parallelism: 1 } as const;
 
 /** pino's numeric level for `warn`. */
 const PINO_WARN_LEVEL = 40;
@@ -126,18 +143,29 @@ function burst(
   );
 }
 
-/** Time one request, in milliseconds. */
-async function timed<T>(
-  request: () => Promise<T>
-): Promise<{ result: T; ms: number }> {
-  const start = performance.now();
-  const result = await request();
-  return { result, ms: performance.now() - start };
+/** Resolves once a request of `inFlight` was refused with 503; rejects when none was. */
+async function firstRefusal(inFlight: ReturnType<typeof burst>): Promise<void> {
+  await Promise.any(
+    inFlight.map(async (answer) => {
+      const { response } = await answer;
+      if (response.statusCode !== 503)
+        throw new Error(`answered ${response.statusCode}, not refused`);
+    })
+  );
 }
 
-function median(values: readonly number[]): number {
-  const sorted = [...values].sort((a, b) => a - b);
-  return sorted[Math.floor(sorted.length / 2)] as number;
+/** A stored hash of `secret` whose check costs {@link LONG_CHECK}, more than the server's hasher may. */
+async function longSecretHash(secret: string): Promise<string> {
+  const { memory, passes, parallelism } = LONG_CHECK;
+  const nonce = randomBytes(16);
+  const tag = await promisify(argon2)('argon2id', {
+    ...LONG_CHECK,
+    message: secret,
+    nonce,
+    tagLength: 32,
+  });
+  const base64 = (bytes: Buffer) => bytes.toString('base64').replace(/=+$/, '');
+  return `$argon2id$v=19$m=${memory},t=${passes},p=${parallelism}$${base64(nonce)}$${base64(tag)}`;
 }
 
 describe('client-secret checks under a burst (real containers)', () => {
@@ -175,17 +203,6 @@ describe('client-secret checks under a burst (real containers)', () => {
         {
           ...baseEnvironment(infra, jwt),
           PASSWORD_HASH_QUEUE_LIMIT: String(QUEUE_LIMIT),
-          // Each verification holds an Argon2 thread long enough that the
-          // burst keeps both busy while the JWT request runs, and that a
-          // request held behind one would stand well clear of the jitter:
-          // about 1.4 s on a developer machine, more on CI, where the idle
-          // request took about 0.3 s. One lane keeps a job on its one thread;
-          // with four, two jobs spread over every core of a CI runner and slow
-          // the event loop the JWT request needs. The time cost is the
-          // hasher's maximum, so the memory (256 MiB) sets the length.
-          PASSWORD_TIME_COST: '10',
-          PASSWORD_MEMORY_COST: '262144',
-          PASSWORD_PARALLELISM: '1',
           // A 429 would end the burst before the queue fills.
           TOKEN_RATE_LIMIT: '10000',
           TOKEN_RATE_LIMIT_LENIENT: '10000',
@@ -201,13 +218,16 @@ describe('client-secret checks under a burst (real containers)', () => {
     }
   }
 
-  async function seedMachineClient(app: FastifyInstance): Promise<void> {
+  async function seedMachineClient(
+    app: FastifyInstance,
+    clientSecretHash: string
+  ): Promise<void> {
     const realm = await app.repositories.realms.findByName(E2E_REALM_NAME);
     if (!realm) throw new Error('the default realm was not booted');
     await app.repositories.oauthClients.create({
       realmId: realm.id,
       clientId: MACHINE_CLIENT_ID,
-      clientSecretHash: await app.passwordHasher.hashPassword(MACHINE_SECRET),
+      clientSecretHash,
       tokenEndpointAuthMethod: 'client_secret_post',
       name: 'Shedding machine client',
       redirectUris: [],
@@ -236,9 +256,9 @@ describe('client-secret checks under a burst (real containers)', () => {
     });
   }
 
-  it('answers part of a burst with 503 and Retry-After, and keeps a JWT request fast', async () => {
+  it('answers part of a burst with 503 and Retry-After, and a JWT request before any check is done', async () => {
     await withDeployment(async (app, log) => {
-      await seedMachineClient(app);
+      await seedMachineClient(app, await longSecretHash(MACHINE_SECRET));
       const accessToken = await userAccessToken(app);
       // Opens the database pool; an unknown client is refused before any hash.
       for (const { response } of await Promise.all(
@@ -247,46 +267,28 @@ describe('client-secret checks under a burst (real containers)', () => {
         expect(response.statusCode).toBe(401);
       }
 
-      // Idle: no Argon2 job runs or waits.
-      const idle: number[] = [];
-      for (let i = 0; i < IDLE_SAMPLES; i++) {
-        const { result, ms } = await timed(() => userinfo(app, accessToken));
-        expect(result.statusCode).toBe(200);
-        idle.push(ms);
-      }
-      const idleLatency = median(idle);
+      // The token is good, and what its first check loads is loaded.
+      expect((await userinfo(app, accessToken)).statusCode).toBe(200);
 
-      // One client-secret check alone: about one Argon2 job.
-      const checks: number[] = [];
-      for (let i = 0; i < CHECK_SAMPLES; i++) {
-        const { result, ms } = await timed(() =>
-          secretRequest(app, 'introspect')
-        );
-        expect(result.statusCode).toBe(200);
-        checks.push(ms);
-      }
-      const checkLatency = median(checks);
+      const checks = vi.spyOn(app.passwordHasher, 'verifyPassword');
+      /** The checks that ran to their end; a refused one rejects. */
+      const checksDone = () =>
+        checks.mock.settledResults.filter(({ type }) => type === 'fulfilled')
+          .length;
 
-      const bound = 2 * idleLatency + checkLatency / 2;
-      const timings = `idle ${idleLatency.toFixed(1)} ms, one check ${checkLatency.toFixed(1)} ms, bound ${bound.toFixed(1)} ms`;
-      // What a JWT request held behind a single check would take must break
-      // the bound, or the assertion below could not catch one.
-      expect(
-        idleLatency + checkLatency,
-        `held behind one check (${timings})`
-      ).toBeGreaterThan(bound);
-
-      // The burst, every request in flight at once, then the JWT request
-      // behind it.
+      // The burst, every request in flight at once. A refusal says that every
+      // slot is taken and the queue is full: the JWT request is sent then.
       const inFlight = burst(app);
-      const during = await timed(() => userinfo(app, accessToken));
+      await firstRefusal(inFlight);
+      const during = await userinfo(app, accessToken);
+      const doneBefore = checksDone();
       const answers = await Promise.all(inFlight);
 
-      expect(during.result.statusCode).toBe(200);
+      expect(during.statusCode).toBe(200);
       expect(
-        during.ms,
-        `JWT request during the burst (${timings})`
-      ).toBeLessThan(bound);
+        doneBefore,
+        'checks done before the JWT request was answered'
+      ).toBe(0);
 
       // Every check either ran (the secret is right) or was shed; none timed
       // out, failed or was refused as a wrong secret.
@@ -300,6 +302,8 @@ describe('client-secret checks under a burst (real containers)', () => {
       ).toEqual([]);
       expect(shed.length).toBeGreaterThan(0);
       expect(shed.length).toBeLessThan(answers.length);
+      // What the order above counted is the burst's own checks.
+      expect(checksDone()).toBe(answers.length - shed.length);
       for (const endpoint of ENDPOINTS) {
         expect(shed.some((answer) => answer.endpoint === endpoint)).toBe(true);
       }
@@ -349,7 +353,10 @@ describe('client-secret checks under a burst (real containers)', () => {
     // The limit sheds only what would queue: the same deployment, without a
     // burst, refuses nothing.
     await withDeployment(async (app) => {
-      await seedMachineClient(app);
+      await seedMachineClient(
+        app,
+        await app.passwordHasher.hashPassword(MACHINE_SECRET)
+      );
       for (const endpoint of ENDPOINTS) {
         for (let i = 0; i < 3; i++) {
           const response = await secretRequest(app, endpoint);
