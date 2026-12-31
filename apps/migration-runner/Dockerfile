@@ -36,8 +36,12 @@ RUN --mount=type=cache,id=pnpm,target=/pnpm/store \
 
 # dist/apps/migration-runner: main.js (the program, pg and drizzle-orm in one
 # file) and drizzle/ (a copy of libs/infra/db/drizzle).
+#
+# Every user may read it and none but root may change it, whatever the umask of
+# the checkout was.
 RUN NX_DAEMON=false NX_NO_CLOUD=true \
-    pnpm nx run migration-runner:build --skip-nx-cache
+    pnpm nx run migration-runner:build --skip-nx-cache && \
+    chmod -R u=rwX,go=rX dist/apps/migration-runner
 
 # The image must stay free of development tools (#474). The runner's base
 # holds Node alone, so a tool could only come in with the build's output: this

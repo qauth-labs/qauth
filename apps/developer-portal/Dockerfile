@@ -38,7 +38,11 @@ RUN --mount=type=cache,id=pnpm,target=/pnpm/store \
 # public/) lands in dist/apps/developer-portal. No build argument names a host:
 # the server reads every address at run time (src/environment.test.ts), so one
 # image serves any deployment (#1513).
-RUN pnpm nx build developer-portal
+#
+# Every user may read it and none but root may change it, whatever the umask of
+# the checkout was: some of its files are copies of the sources.
+RUN pnpm nx build developer-portal && \
+    chmod -R u=rwX,go=rX dist/apps/developer-portal
 
 # Stage 2: Runner. Node on Debian 13, the builder's Debian, and nothing else
 # (#1550): no shell, no package manager and no npm.
@@ -51,13 +55,14 @@ WORKDIR /app
 ENV PATH=/nodejs/bin:${PATH}
 ENV NODE_ENV=production
 
-# Non-root user, copied before COPY --chown so layers land owned correctly.
+# The user the program runs as.
 COPY --from=builder /etc/passwd /etc/group /etc/
 
 # Self-contained build output: the Node server (with its bundled deps) plus
 # the static assets it serves. Nothing else is required at runtime.
-COPY --from=builder --chown=nodejs:nodejs /app/dist/apps/developer-portal/server ./server
-COPY --from=builder --chown=nodejs:nodejs /app/dist/apps/developer-portal/public ./public
+# It belongs to root, so the program cannot change itself (#1844).
+COPY --from=builder /app/dist/apps/developer-portal/server ./server
+COPY --from=builder /app/dist/apps/developer-portal/public ./public
 
 USER nodejs
 
