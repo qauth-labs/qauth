@@ -32,10 +32,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- **The log says why a provider preset's configuration fails at sign-in**
-  ([#1840]), such as an issuer off the preset's origins, where it said
-  `(root): custom`. The text of a plugin's own check stays out of the log, since
-  it may hold a value.
 - **Breaking: the realm drift check also counts what only the realm has**
   ([#1839], ADR-019 Decision 11). `qauth realm diff --exit-code` said that the
   file matches the realm, and exited 0, while the realm held a client that
@@ -62,6 +58,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   for reading the account, and is answered `412` without it. `If-Match: *` works
   as before, and an approval still holds only for the account as it stood when
   the approval was filed.
+- **The log says why a provider preset's configuration fails at sign-in**
+  ([#1840]), such as an issuer off the preset's origins, where it said
+  `(root): custom`. The text of a plugin's own check stays out of the log, since
+  it may hold a value.
 - **The admin console says that an empty agent mode permits no agent scope**
   ([#1811], ADR-007 §2). A client's page said that an empty "Agent mode ceiling"
   sets no ceiling beyond the client's scopes, and called the empty choice "No
@@ -10806,6 +10806,7 @@ It adds migrations 0068 and 0069.
 [#969]: https://github.com/qauth-labs/qauth/issues/969
 [#982]: https://github.com/qauth-labs/qauth/issues/982
 [#984]: https://github.com/qauth-labs/qauth/issues/984
+[#1840]: https://github.com/qauth-labs/qauth/issues/1840
 [#1009]: https://github.com/qauth-labs/qauth/issues/1009
 [#1012]: https://github.com/qauth-labs/qauth/issues/1012
 [#1021]: https://github.com/qauth-labs/qauth/issues/1021
@@ -11591,7 +11592,6 @@ token carries; see Changed.
 [#1633]: https://github.com/qauth-labs/qauth/issues/1633
 [#1812]: https://github.com/qauth-labs/qauth/issues/1812
 [#1839]: https://github.com/qauth-labs/qauth/issues/1839
-[#1840]: https://github.com/qauth-labs/qauth/issues/1840
 
 - **Schema**: migration 0012 drops the vestigial
   `users.email_verified`/`email_verified_at` columns kept out of 0011's
