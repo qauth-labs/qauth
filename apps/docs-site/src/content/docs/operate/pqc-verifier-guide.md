@@ -348,10 +348,9 @@ when it names an SLH-DSA algorithm, whether or not QAuth knows the name
 ([#1852](https://github.com/qauth-labs/qauth/issues/1852)); `[]` requires none.
 For a key without the member, or with a malformed one, QAuth requires the
 signature of every post-quantum algorithm it knows that the JWKS publishes a
-key of. QAuth checks ML-DSA-65, ML-DSA-87 and SLH-DSA-SHA2-128f. Where an
-issuer names, for a signature it requires, only other algorithms, its tokens
-are refused, and the log line of the refusal says that the issuer names an
-algorithm that QAuth cannot check. QAuth takes an upstream ID token's
+key of. QAuth checks ML-DSA-65, ML-DSA-87 and SLH-DSA-SHA2-128f. A token
+whose required signature is of another algorithm is refused, and the log line
+of the refusal says that the issuer names an algorithm that QAuth cannot check. QAuth takes an upstream ID token's
 signatures from `id_token_pqc_signature` in the token response, and fetches
 what it lacks from the issuer's `pqc_signature_endpoint`, else
 `<issuer>/pqc/signature`. An ID-JAG missing a valid signature is refused

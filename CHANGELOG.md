@@ -170,8 +170,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   database refuses a query** ([#1852]). They printed the failed query with its
   values, and the seed its stack too. They now say what the database answered, as
   `auth-server:keys:create`, `keys:rewrap` and `keys:retire` do, and one function
-  writes that text for all of them. A value that PostgreSQL quotes in its own
-  message is taken out too.
+  writes that text for all of them.
 - **An SSF event names the admin who acted on a person's account** ([#1842],
   ADR-019 Decision 8). When an admin revokes a consent, removes a passkey or an
   authenticator app, or signs a person out with an act-chain token, the event a

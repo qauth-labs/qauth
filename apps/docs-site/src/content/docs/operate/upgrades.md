@@ -4914,11 +4914,11 @@ tokens and `@qauth-labs/resource-guard` do not change.
 `ID_JAG_TRUSTED_ISSUERS` and of each upstream provider. You have nothing to do
 where no key has `pqc_algs`, a member of QAuth's own that other issuers rarely
 have, or where the lists name only `ML-DSA-65`, `ML-DSA-87` and
-`SLH-DSA-SHA2-128f`, the algorithms QAuth checks. An issuer whose list names
-neither `ML-DSA-65` nor `ML-DSA-87`, or an SLH-DSA algorithm other than
-`SLH-DSA-SHA2-128f`, has its tokens refused after the upgrade, and people cannot
-sign in with it. Ask that issuer to sign with the algorithms QAuth checks, or to
-take the member off its key
+`SLH-DSA-SHA2-128f`, the algorithms QAuth checks. Where a list names another
+one, a token passes after the upgrade only with a valid ML-DSA-65 or ML-DSA-87
+signature, and for an SLH-DSA name with a valid SLH-DSA-SHA2-128f one too. A
+token without them is refused, and people cannot sign in with that issuer. Ask it
+to sign with the algorithms QAuth checks, or to take the member off its key
 ([QAuth as a verifier](/operate/pqc-verifier-guide/#the-other-tokens-id-tokens-logout-tokens-id-jag-assertions-and-sets)).
 
 ### The auth-server image runs in production mode
@@ -5009,8 +5009,8 @@ keys first. The server is down from step 1 to step 4.
    to remove `KEK_PREVIOUS`, and exits `0`. Do not go on until it has: a run that
    was cut off is run again
    ([Rotating the KEK](/operate/keys/#rotating-the-kek-auth-serverkeysrewrap)),
-   and one that says the keys are wrapped under `6267b2b0f65b5cf4` already got no
-   new KEK.
+   and one that says that `6267b2b0f65b5cf4` is the published development KEK got
+   no new KEK.
    Where the roles have database users of their own, it needs the tables'
    owner's.
 
