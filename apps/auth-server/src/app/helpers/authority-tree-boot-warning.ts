@@ -57,8 +57,6 @@ export async function logAuthorityTreeProblems({
   log,
   rules = AUTHORITY_TREE_RULES,
 }: AuthorityTreeWarningDependencies): Promise<void> {
-  // No rule, no problem to find: the boot reads nothing.
-  if (rules.length === 0) return;
   // One more than is judged, to know whether there are more.
   const found = await readAtBoot(
     () => clients.findAgentClients(AUTHORITY_TREE_CLIENTS_READ + 1),

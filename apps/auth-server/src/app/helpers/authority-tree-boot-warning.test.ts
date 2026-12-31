@@ -1,4 +1,5 @@
 import type { AuthorityTreeRule } from '@qauth-labs/shared-validation';
+import type { FastifyInstance } from 'fastify';
 import { describe, expect, it, vi } from 'vitest';
 
 import {
@@ -9,11 +10,21 @@ import {
 
 /** The boot's line about the clients the Authority Tree would stop (#1660). */
 
-type Agent = { isAgent: boolean; maxAgentMode: 'readonly' | 'exec' | null };
+type Agent = Awaited<
+  ReturnType<
+    FastifyInstance['repositories']['oauthClients']['findAgentClients']
+  >
+>[number];
 
-const agent = (maxAgentMode: Agent['maxAgentMode']): Agent => ({
+const agent = (
+  maxAgentMode: Agent['maxAgentMode'],
+  settings: Partial<Agent> = {}
+): Agent => ({
   isAgent: true,
   maxAgentMode,
+  grantTypes: ['client_credentials'],
+  scopes: [],
+  ...settings,
 });
 
 const noExec: AuthorityTreeRule = ({ maxAgentMode }) =>
@@ -56,10 +67,18 @@ describe('logAuthorityTreeProblems', () => {
     expect(warn).not.toHaveBeenCalled();
   });
 
-  it('reads nothing while there is no rule, as today', async () => {
-    const { warn, findAgentClients } = await run([agent('exec')]);
-    expect(findAgentClients).not.toHaveBeenCalled();
-    expect(warn).not.toHaveBeenCalled();
+  it("judges by the server's own rules unless it is given others", async () => {
+    const exchanging = {
+      grantTypes: ['urn:ietf:params:oauth:grant-type:token-exchange'],
+    } satisfies Partial<Agent>;
+    const { warn } = await run([
+      agent('readonly', exchanging),
+      agent('readonly', { ...exchanging, scopes: ['read:docs'] }),
+    ]);
+    expect(warn).toHaveBeenCalledExactlyOnceWith(
+      { clients: 1 },
+      authorityTreeWarning(1, false)
+    );
   });
 
   it('says "at least" when there are more agent clients than it read', async () => {

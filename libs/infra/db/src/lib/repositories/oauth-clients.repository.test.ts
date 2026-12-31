@@ -486,7 +486,7 @@ describe('createOAuthClientsRepository.findAgentClients', () => {
     expect(queries).toHaveLength(1);
     const sql = defined(queries[0]).text.toLowerCase();
     expect(sql).toBe(
-      'select "is_agent", "max_agent_mode" from "oauth_clients" where "oauth_clients"."is_agent" = $1 order by "oauth_clients"."max_agent_mode" is null, "oauth_clients"."id" asc limit $2'
+      'select "is_agent", "max_agent_mode", "grant_types", "scopes" from "oauth_clients" where "oauth_clients"."is_agent" = $1 order by "oauth_clients"."max_agent_mode" is null, "oauth_clients"."id" asc limit $2'
     );
     expect(queries[0]?.values).toEqual([true, 1001]);
   });

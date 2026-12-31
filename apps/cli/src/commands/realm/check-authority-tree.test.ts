@@ -29,8 +29,17 @@ const credentials = { QAUTH_KEY_FILE: key.path, QAUTH_CLIENT_ID: CLIENT_ID };
 const listed = (
   client_id: string,
   isAgent: boolean,
-  maxAgentMode: string | null
-) => ({ client_id, name: client_id, isAgent, maxAgentMode, scopes: [] });
+  maxAgentMode: string | null,
+  grantTypes: string[] = ['client_credentials'],
+  scopes: string[] = []
+) => ({
+  client_id,
+  name: client_id,
+  isAgent,
+  maxAgentMode,
+  grantTypes,
+  scopes,
+});
 
 const page = (items: unknown[], nextCursor: string | null = null): Handler => {
   return () => json(200, { items, nextCursor });
@@ -87,12 +96,43 @@ describe('qauth realm check-authority-tree', () => {
         'Agent clients without a max_agent_mode (1)',
         '  notes',
         '',
-        'This release checks none of their settings yet: they are the clients AUTHORITY_TREE_ENABLED is about.',
+        'AUTHORITY_TREE_ENABLED=true would stop none of them.',
         '',
       ].join('\n')
     );
     // Being listed is no problem.
     expect(result.code).toBe(EXIT.ok);
+  });
+
+  // #753: with the tree on, a delegated token holds only scopes its agent is registered for.
+  it('marks an agent client that may exchange tokens and is registered for no scope, and not one that is', async () => {
+    const exchange = ['urn:ietf:params:oauth:grant-type:token-exchange'];
+    const result = await check(
+      {
+        [LIST]: page([
+          listed('bare', true, null, exchange),
+          listed('lead', true, 'readonly', exchange, ['read:docs']),
+          listed('portal', false, null, exchange),
+        ]),
+      },
+      ['--exit-code']
+    );
+    expect(result.code).toBe(EXIT.changesPending);
+    expect(result.stdout).toBe(
+      [
+        `Agent clients of realm ${REALM_ID}`,
+        '',
+        'Agent types: the agent clients with a max_agent_mode (1)',
+        '  lead, mode readonly',
+        '',
+        'Agent clients without a max_agent_mode (1)',
+        '  bare',
+        '    ! exchange-without-scopes: it may exchange tokens and is registered for no scope, so an exchange of a token with scopes would be refused: add the scopes it delegates to its scopes, unless registered resources define all of them',
+        '',
+        'AUTHORITY_TREE_ENABLED=true would stop 1 of them: mend each line marked ! first.',
+        '',
+      ].join('\n')
+    );
   });
 
   it('only reads: one GET per page, to the last page', async () => {
@@ -167,6 +207,14 @@ describe('qauth realm check-authority-tree', () => {
       { items: {}, nextCursor: null },
       { items: [], nextCursor: 7 },
       { items: [{ client_id: 'lead', isAgent: true }], nextCursor: null },
+      {
+        items: [{ ...listed('lead', true, null), scopes: undefined }],
+        nextCursor: null,
+      },
+      {
+        items: [{ ...listed('lead', true, null), grantTypes: 'all' }],
+        nextCursor: null,
+      },
     ]) {
       const odd = await check({ [LIST]: () => json(200, body) });
       expect(odd.code).toBe(EXIT.error);

@@ -1325,6 +1325,8 @@ export interface OAuthClientsRepository extends RealmScopedRepository<
 export interface AgentClientSettings {
   isAgent: boolean;
   maxAgentMode: OAuthClient['maxAgentMode'];
+  grantTypes: OAuthClient['grantTypes'];
+  scopes: OAuthClient['scopes'];
 }
 
 /**
