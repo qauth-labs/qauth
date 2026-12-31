@@ -250,9 +250,16 @@ describe('the internal listener of src/main.ts (#496, testcontainers)', () => {
   }
 
   it('serves mutual TLS on its own port on a split process holding the signer, reloads its files, and stops on SIGTERM', async (ctx) => {
+    if (!dockerUp) {
+      ctx.skip();
+      return;
+    }
+    // A certificate that leaked, which INTERNAL_TLS_DENIED_CERTIFICATES lists (#1859).
+    const leaked = pki.issue({ uris: ['spiffe://qauth.test/web'] });
     const server = await startServer(ctx, {
       SERVICE_ROLES: 'api,signer',
       ...tlsSettings(),
+      INTERNAL_TLS_DENIED_CERTIFICATES: fingerprintOf(leaked.cert),
     });
     await until(
       logged(server, 'Server listening on '),
@@ -292,6 +299,22 @@ describe('the internal listener of src/main.ts (#496, testcontainers)', () => {
     expect(JSON.parse(refused.body.toString())).toMatchObject({
       code: 'forbidden',
     });
+
+    // The denied certificate has the known peer's name, and no role.
+    const denied = await clientOf(server, leaked).request({
+      method: 'POST',
+      path: SIGNER_PATH,
+    });
+    expect(denied.status).toBe(403);
+    // The answer can arrive before the log line does.
+    await until(
+      logged(
+        server,
+        'Refused an internal request: INTERNAL_TLS_DENIED_CERTIFICATES lists'
+      ),
+      'the refusal of the denied certificate in the log',
+      server
+    );
 
     // No certificate: no HTTP answer at all.
     const target = { host: '127.0.0.1', port: server.internalPort };

@@ -1,7 +1,10 @@
 import { connect } from 'node:net';
 import { Writable } from 'node:stream';
 
-import Fastify, { type FastifyInstance } from 'fastify';
+import Fastify, {
+  type FastifyInstance,
+  type FastifyServerOptions,
+} from 'fastify';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { serializeRequestForLog } from '../../config/logger';
@@ -36,6 +39,17 @@ function capturedLog(): { stream: Writable; lines: Record<string, unknown>[] } {
  */
 
 let app: FastifyInstance | undefined;
+
+/**
+ * A server that reads the request id from `x-request-id` and names that header
+ * for the root's own answers. Which ids the public server takes is tested in
+ * `plugins/request-id.test.ts`.
+ */
+function buildEchoing(options: FastifyServerOptions = {}): FastifyInstance {
+  const instance = Fastify({ ...options, requestIdHeader: 'x-request-id' });
+  instance.decorate('requestIdEchoHeader', 'x-request-id');
+  return instance;
+}
 
 afterEach(async () => {
   await app?.close();
@@ -158,8 +172,8 @@ describe('answerUnknownRouteBeforeBody', () => {
     expect(JSON.stringify(lines)).not.toContain(token);
   });
 
-  it('echoes the request id in the header the server reads it from (trace_id)', async () => {
-    app = Fastify({ requestIdHeader: 'x-request-id' });
+  it('echoes the request id in the header the server names (trace_id)', async () => {
+    app = buildEchoing();
     app.addHook('onRequest', answerUnknownRouteBeforeBody);
 
     const res = await app.inject({
@@ -173,7 +187,7 @@ describe('answerUnknownRouteBeforeBody', () => {
   });
 
   it('is the not-found handler reply.callNotFound() reaches, so no route sends the old envelope', async () => {
-    app = Fastify({ requestIdHeader: 'x-request-id' });
+    app = buildEchoing();
     app.setNotFoundHandler(answerRouteNotFound);
     // Like a static file handler that has no such file.
     app.get('/docs/static/*', async (_request, reply) => reply.callNotFound());
@@ -320,10 +334,7 @@ describe("the router's refusals and unreadable requests (#513)", () => {
   });
 
   it("echoes the request id on the router's refusal (trace_id)", async () => {
-    app = Fastify({
-      frameworkErrors: answerFrameworkError,
-      requestIdHeader: 'x-request-id',
-    });
+    app = buildEchoing({ frameworkErrors: answerFrameworkError });
     app.get('/items/:id', async () => ({ ok: true }));
 
     const res = await app.inject({
@@ -391,10 +402,9 @@ describe("the router's refusals and unreadable requests (#513)", () => {
 
   it('logs an unreadable request at info by its code, trace id and status, never its bytes', async () => {
     const { stream, lines } = capturedLog();
-    app = Fastify({
+    app = buildEchoing({
       clientErrorHandler: answerClientError,
       logger: { level: 'info', stream },
-      requestIdHeader: 'x-request-id',
     });
     app.get('/', async () => ({ ok: true }));
 

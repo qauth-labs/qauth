@@ -3,7 +3,6 @@ import {
   type AdminOperations,
   type AdminSchemas,
 } from '@qauth-labs/admin';
-import { redirect } from '@tanstack/react-router';
 
 import {
   failureOf,
@@ -13,7 +12,6 @@ import {
   type SecurityMap,
   securityOf,
 } from './administration';
-import { SIGNED_OUT_PATH } from './console-auth';
 import {
   isRealmRefused,
   isSignedOut,
@@ -21,6 +19,7 @@ import {
   logged,
   type RealmSummary,
   requireSignedIn,
+  throwIfSignedOut,
 } from './console-data';
 import { PROVIDER_TYPE_PATTERN } from './identity-provider-path';
 import { currentRequest } from './request-context';
@@ -253,7 +252,7 @@ async function profileFieldsOf(
       realm.data.policies as unknown as Readonly<Record<string, unknown>>
     );
   } catch (error) {
-    if (isSignedOut(error)) throw redirect({ to: SIGNED_OUT_PATH });
+    throwIfSignedOut(error);
     if (!isRealmRefused(error))
       logged(error, 'the console could not read the realm’s fields');
     return null;

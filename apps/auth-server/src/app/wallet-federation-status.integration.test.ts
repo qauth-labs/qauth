@@ -1,3 +1,12 @@
+import { chmodSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+import {
+  createFixtureNetwork,
+  type EgressTransport,
+  type FixtureNetwork,
+} from '@qauth-labs/fastify-plugin-egress/src/testing/egress-fixtures';
 import {
   stepUrn,
   walletStatusPath,
@@ -12,6 +21,7 @@ import {
   describe,
   expect,
   it,
+  vi,
 } from 'vitest';
 
 import type { CookieJar } from '../testing/e2e-harness';
@@ -31,10 +41,10 @@ import {
 } from '../testing/e2e-harness';
 import {
   createMockStatusList,
-  installMockStatusEndpoints,
   MOCK_STATUS,
   type MockStatusEndpointBehaviour,
   type MockStatusList,
+  serveMockStatusLists,
 } from '../testing/mock-status-list';
 import {
   createMockIssuer,
@@ -67,11 +77,11 @@ import {
  * an independent implementation: it mints its own X.509 CA, signs a real Status
  * List Token with a real ES256 signature, and publishes a real deflate-packed
  * 2-bit list. QAuth verifies that chain against the anchor the deployment was
- * configured with, exactly as it would in production. `installMockStatusEndpoints`
- * intercepts the dial rather than naming its loopback listener in the URI because the
- * SSRF allowlist refuses `localhost` and IP literals outright — a correctly
- * configured deployment could not reach a loopback endpoint at all, so a suite
- * built on one would be testing a configuration nobody can ship.
+ * configured with, exactly as it would in production. The fetch goes through the
+ * production egress client (#1860); only its two network edges are replaced, by a
+ * DNS table and a dialler to a local HTTPS server. So each test says which address
+ * the list's host resolves to, and the address checks and the deployment's egress
+ * allowlist decide as they do in production.
  *
  * ## Fail-CLOSED, asserted by omission as well as by assertion
  *
@@ -101,6 +111,31 @@ import {
  * the type and the binding claims, not the status, so the status gate is the
  * only thing left that can refuse it.
  */
+
+const network = vi.hoisted(() => ({
+  current: undefined as EgressTransport | undefined,
+}));
+
+// The production egress client's network edges (#1860): the fixture network
+// while a test sets one, the real ones otherwise. As in
+// `egress-allowlist.integration.test.ts`.
+vi.mock(
+  '../../../../libs/server/egress/src/lib/transport',
+  async (importOriginal) => {
+    const actual = await importOriginal<Record<string, unknown>>();
+    const real = actual['NODE_TRANSPORT'] as EgressTransport;
+    const current = (): EgressTransport => network.current ?? real;
+    return {
+      ...actual,
+      NODE_TRANSPORT: {
+        resolveHost: (...args: Parameters<EgressTransport['resolveHost']>) =>
+          current().resolveHost(...args),
+        exchange: (...args: Parameters<EgressTransport['exchange']>) =>
+          current().exchange(...args),
+      },
+    };
+  }
+);
 
 /** The realm every deployment in this suite uses. `OID4VP_*` maps key on it. */
 const REALM = 'master';
@@ -135,17 +170,22 @@ describe('credential revocation E2E (Token Status List, #297/#378)', () => {
 
   /** The status list this suite publishes; re-created per test. */
   let statusList: MockStatusList;
-  let restoreFetch: (() => Promise<void>) | undefined;
+  /** The network the status lists are served on; re-created per test. */
+  let net: FixtureNetwork | undefined;
+  /** Where a test writes its egress allowlist. */
+  let dir: string;
 
   beforeAll(async () => {
     dockerUp = await requireDockerOrSkip();
     if (!dockerUp) return;
     infra = await startE2eInfrastructure();
     jwt = await generateJwtPem();
+    dir = mkdtempSync(join(tmpdir(), 'qauth-status-list-'));
   }, 240_000);
 
   afterAll(async () => {
     await infra?.teardown();
+    if (dir) rmSync(dir, { recursive: true, force: true });
   });
 
   beforeEach(async (ctx) => {
@@ -156,13 +196,22 @@ describe('credential revocation E2E (Token Status List, #297/#378)', () => {
     statusList.setStatus(IDX.revoked, MOCK_STATUS.INVALID);
     statusList.setStatus(IDX.suspended, MOCK_STATUS.SUSPENDED);
     statusList.setStatus(IDX.unspecified, MOCK_STATUS.UNSPECIFIED);
-    restoreFetch = await installMockStatusEndpoints([statusList]);
+    net = await createFixtureNetwork();
+    network.current = net.transport;
+    await serveMockStatusLists(net, [statusList]);
   });
 
   afterEach(async () => {
-    await restoreFetch?.();
-    restoreFetch = undefined;
+    network.current = undefined;
+    await net?.close();
+    net = undefined;
   });
+
+  /** The network of the running test. */
+  function currentNetwork(): FixtureNetwork {
+    if (net === undefined) throw new Error('no fixture network');
+    return net;
+  }
 
   // ------------------------------------------------------------ environment
 
@@ -553,43 +602,37 @@ describe('credential revocation E2E (Token Status List, #297/#378)', () => {
       // host it names.
       const issuer = await createMockIssuer(TRUSTED_ISSUER, 'k1');
       const elsewhere = createMockStatusList({
-        host: 'status.elsewhere.example',
+        host: 'elsewhere.egress.test',
       });
-      const restoreElsewhere = await installMockStatusEndpoints([
-        statusList,
-        elsewhere,
-      ]);
+      await serveMockStatusLists(currentNetwork(), [statusList, elsewhere]);
 
-      try {
-        const credential = await issuer.issue({
-          claims: { ...CREDENTIAL_CLAIMS },
-          status: elsewhere.statusClaimFor(IDX.live),
-        });
-        const wallet = createMockWallet([credential]);
-        const unchecked = await walletHolding(issuer);
+      const credential = await issuer.issue({
+        claims: { ...CREDENTIAL_CLAIMS },
+        status: elsewhere.statusClaimFor(IDX.live),
+      });
+      const wallet = createMockWallet([credential]);
+      const unchecked = await walletHolding(issuer);
 
-        await withDeployment(
-          statusCheckingEnv([issuer]),
-          async ({ app, ids }) => {
-            await linkedAccount(app, unchecked, 'ssrf@example.com');
-            const outcome = await signInWithWallet(
-              app,
-              wallet,
-              'ssrf@example.com'
-            );
+      await withDeployment(
+        statusCheckingEnv([issuer]),
+        async ({ app, ids }) => {
+          await linkedAccount(app, unchecked, 'ssrf@example.com');
+          const outcome = await signInWithWallet(
+            app,
+            wallet,
+            'ssrf@example.com'
+          );
 
-            expect(statusOf(outcome)).toBe('rejected');
-            expect(
-              await providerTypesOn(app, ids.realmId, 'ssrf@example.com')
-            ).toEqual(['password', 'wallet']);
-            // The point: refused BEFORE a socket was opened to the host the
-            // credential named.
-            expect(elsewhere.requestCount).toBe(0);
-          }
-        );
-      } finally {
-        await restoreElsewhere();
-      }
+          expect(statusOf(outcome)).toBe('rejected');
+          expect(
+            await providerTypesOn(app, ids.realmId, 'ssrf@example.com')
+          ).toEqual(['password', 'wallet']);
+          // The point: refused BEFORE a socket was opened to the host the
+          // credential named.
+          expect(elsewhere.requestCount).toBe(0);
+          expect(currentNetwork().dialled).toEqual([]);
+        }
+      );
     }, 180_000);
   });
 
@@ -693,6 +736,92 @@ describe('credential revocation E2E (Token Status List, #297/#378)', () => {
           ).toEqual(['password', 'wallet']);
         }
       );
+    }, 180_000);
+  });
+
+  // ----------------------------------------------- where the list host resolves to
+
+  describe('the list is fetched through the egress client (#1860)', () => {
+    const PRIVATE_ADDRESS = '10.0.0.7';
+
+    /** The deployment's egress allowlist: the list's host, for `realm`. */
+    function egressAllowlistFor(realm: string): Record<string, string> {
+      const path = join(dir, 'egress-allowlist.json');
+      writeFileSync(
+        path,
+        JSON.stringify({
+          entries: [
+            { host: new URL(statusList.uri).hostname, realms: [realm] },
+          ],
+        })
+      );
+      chmodSync(path, 0o600);
+      return { EGRESS_ALLOWLIST_PATH: path };
+    }
+
+    /** Sign in with a live credential whose list host is at a private address. */
+    async function signInWithPrivateList(
+      environment: Record<string, string>
+    ): Promise<{ status: string; connections: number }> {
+      const host = await serveMockStatusLists(
+        currentNetwork(),
+        [statusList],
+        PRIVATE_ADDRESS
+      );
+      const issuer = await createMockIssuer(TRUSTED_ISSUER, 'k1');
+      const wallet = await walletHolding(issuer, IDX.live);
+      const unchecked = await walletHolding(issuer);
+
+      return withDeployment(
+        statusCheckingEnv([issuer], environment),
+        async ({ app }) => {
+          await linkedAccount(app, unchecked, 'private@example.com');
+          const outcome = await signInWithWallet(
+            app,
+            wallet,
+            'private@example.com'
+          );
+          return { status: statusOf(outcome), connections: host.connections };
+        }
+      );
+    }
+
+    it('refuses the credential, connecting to nothing, when an allowed host resolves to a private address', async () => {
+      expect(await signInWithPrivateList({})).toEqual({
+        status: 'rejected',
+        connections: 0,
+      });
+      expect(currentNetwork().dialled).toEqual([]);
+    }, 180_000);
+
+    it('fetches the list from the same host when the egress allowlist opens it for the realm', async () => {
+      expect(await signInWithPrivateList(egressAllowlistFor(REALM))).toEqual({
+        status: 'complete',
+        connections: 1,
+      });
+      expect(currentNetwork().dialled).toEqual([[PRIVATE_ADDRESS]]);
+    }, 180_000);
+
+    it('refuses it when the egress allowlist opens the host for another realm only', async () => {
+      expect(await signInWithPrivateList(egressAllowlistFor('other'))).toEqual({
+        status: 'rejected',
+        connections: 0,
+      });
+    }, 180_000);
+
+    it('accepts a list on a public address served with gzip', async () => {
+      statusList.setBehaviour({ kind: 'gzip' });
+      const issuer = await createMockIssuer(TRUSTED_ISSUER, 'k1');
+      const wallet = await walletHolding(issuer, IDX.live);
+      const unchecked = await walletHolding(issuer);
+
+      await withDeployment(statusCheckingEnv([issuer]), async ({ app }) => {
+        await linkedAccount(app, unchecked, 'gzip@example.com');
+        const outcome = await signInWithWallet(app, wallet, 'gzip@example.com');
+
+        expect(statusOf(outcome)).toBe('complete');
+        expect(statusList.requestCount).toBe(1);
+      });
     }, 180_000);
   });
 

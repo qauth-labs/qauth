@@ -252,7 +252,7 @@ export const clientRoleRoutes: FastifyPluginAsync = async (fastify) => {
           roleId,
           tx
         );
-    recordAdminChange(request, {
+    recordAdminChange(request, before.client.client_id, {
       change: {
         before: auditJson(before),
         after: auditJson({ ...before, held: assign }),

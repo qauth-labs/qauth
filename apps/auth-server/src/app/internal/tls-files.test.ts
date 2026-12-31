@@ -1,7 +1,7 @@
-import { chmodSync, writeFileSync } from 'node:fs';
+import { chmodSync, rmSync, writeFileSync } from 'node:fs';
 import { rootCertificates } from 'node:tls';
 
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
   createInternalPki,
@@ -14,6 +14,7 @@ import {
   internalSecureContextOptions,
   InternalTlsFileError,
   readInternalTlsFiles,
+  UNREADABLE_READS_BEFORE_REPORT,
   watchInternalTlsFiles,
 } from './tls-files';
 
@@ -261,6 +262,136 @@ describe('watchInternalTlsFiles', () => {
     } finally {
       watcher.stop();
     }
+  });
+
+  describe('while a file cannot be read (#1859)', () => {
+    // The watch's interval alone is faked, so a test decides when it reads.
+    beforeEach(() => {
+      vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    });
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    const INTERVAL_MS = 1_000;
+
+    /** A watch of fresh files, and what it reported. */
+    function watched() {
+      const { directory } = files();
+      const initial = readInternalTlsFiles(directory.files);
+      const onChange = vi.fn();
+      const onError = vi.fn();
+      const onUnreadable = vi.fn<(error: InternalTlsFileError) => void>();
+      const onReadable = vi.fn();
+      const watcher = watchInternalTlsFiles(
+        directory.files,
+        initial,
+        onChange,
+        { intervalMs: INTERVAL_MS, onError, onUnreadable, onReadable }
+      );
+      return {
+        directory,
+        initial,
+        watcher,
+        onChange,
+        onError,
+        onUnreadable,
+        onReadable,
+      };
+    }
+
+    /** Let the watch read once, and give the read time to end: one still running skips the next. */
+    async function readOnce(): Promise<void> {
+      vi.advanceTimersByTime(INTERVAL_MS);
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    }
+
+    /** Read until `reported` was called `times` times. */
+    async function readUntil(
+      reported: { mock: { calls: unknown[] } },
+      times: number
+    ): Promise<void> {
+      for (let read = 0; read < 100; read += 1) {
+        if (reported.mock.calls.length >= times) return;
+        await readOnce();
+      }
+      throw new Error('readUntil: not reported');
+    }
+
+    it('reports nothing for one failed read during a rotation, however many rotations', async () => {
+      const { directory, initial, watcher, ...reports } = watched();
+      try {
+        for (let rotation = 0; rotation < 4; rotation += 1) {
+          rmSync(directory.files.keyPath);
+          await readOnce();
+          directory.writeOne('keyPath', initial.key.toString());
+          await readOnce();
+        }
+        for (const report of Object.values(reports))
+          expect(report).not.toHaveBeenCalled();
+      } finally {
+        watcher.stop();
+      }
+    });
+
+    it('reports files that stay missing once, naming the setting, and their return once', async () => {
+      const {
+        directory,
+        initial,
+        watcher,
+        onUnreadable,
+        onReadable,
+        onChange,
+        onError,
+      } = watched();
+      try {
+        rmSync(directory.files.keyPath);
+        for (let read = 1; read < UNREADABLE_READS_BEFORE_REPORT; read += 1)
+          await readOnce();
+        expect(onUnreadable).not.toHaveBeenCalled();
+        await readUntil(onUnreadable, 1);
+        for (let read = 0; read < 5; read += 1) await readOnce();
+        expect(onUnreadable).toHaveBeenCalledTimes(1);
+        const [error] = onUnreadable.mock.calls[0] ?? [];
+        expect(error).toBeInstanceOf(InternalTlsFileError);
+        expect(error?.message).toBe(
+          `INTERNAL_TLS_KEY_PATH names ${directory.files.keyPath}, which cannot be read (ENOENT)`
+        );
+        expect(onReadable).not.toHaveBeenCalled();
+
+        directory.writeOne('keyPath', initial.key.toString());
+        await readUntil(onReadable, 1);
+        for (let read = 0; read < 5; read += 1) await readOnce();
+        expect(onReadable).toHaveBeenCalledTimes(1);
+        expect(onUnreadable).toHaveBeenCalledTimes(1);
+        // The files that came back are the ones in use.
+        expect(onChange).not.toHaveBeenCalled();
+        expect(onError).not.toHaveBeenCalled();
+      } finally {
+        watcher.stop();
+      }
+    });
+
+    it('names each setting whose file cannot be read, and reports a later failure again', async () => {
+      const { directory, initial, watcher, onUnreadable, onReadable } =
+        watched();
+      try {
+        rmSync(directory.files.certPath);
+        await readUntil(onUnreadable, 1);
+        directory.writeOne('certPath', initial.cert.toString());
+        await readUntil(onReadable, 1);
+
+        rmSync(directory.files.certPath);
+        rmSync(directory.files.caPath);
+        await readUntil(onUnreadable, 2);
+        const message = String(onUnreadable.mock.calls[1]?.[0].message);
+        expect(message).toContain('INTERNAL_TLS_CERT_PATH names ');
+        expect(message).toContain('INTERNAL_TLS_CA_PATH names ');
+        expect(message).not.toContain('INTERNAL_TLS_KEY_PATH');
+      } finally {
+        watcher.stop();
+      }
+    });
   });
 
   it('reports a context the listener cannot apply, and keeps the old one', async () => {

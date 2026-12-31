@@ -23,6 +23,7 @@ import {
   type AdminChange,
   adminTransaction,
   recordAdminChange,
+  recordUnchanged,
   requestAdminCaller,
 } from '../pipeline';
 import { stateIfMatchHeaders } from './admins-routes';
@@ -246,7 +247,7 @@ export function serviceAccountRoutes(fastify: FastifyInstance): void {
           created.serviceAccount,
           created.client.clientId
         );
-        recordAdminChange(request, {
+        recordAdminChange(request, created.serviceAccount.id, {
           change: {
             before: null,
             after: {
@@ -331,7 +332,7 @@ export function serviceAccountRoutes(fastify: FastifyInstance): void {
           ) {
             throw new PreconditionFailedError({ operation: remove.id });
           }
-          recordAdminChange(request, {
+          recordAdminChange(request, state.id, {
             change: {
               before: {
                 ...serviceAccountAuditState(
@@ -345,6 +346,8 @@ export function serviceAccountRoutes(fastify: FastifyInstance): void {
             },
             annotations: {},
           } as AdminChange);
+        } else {
+          recordUnchanged(request);
         }
         reply.code(204);
         return undefined;
@@ -409,8 +412,14 @@ export function serviceAccountRoutes(fastify: FastifyInstance): void {
       enabled,
       tx
     );
-    if (change !== null)
-      recordAdminChange(request, { change, annotations: {} } as AdminChange);
+    if (change === null) {
+      recordUnchanged(request);
+    } else {
+      recordAdminChange(request, state.id, {
+        change,
+        annotations: {},
+      } as AdminChange);
+    }
     reply.header('cache-control', 'no-store');
     return serviceAccountById(request, realm.id, state.id, tx);
   };

@@ -61,6 +61,7 @@ const QAUTH_FAMILIES: readonly Family[] = [
     ['source', 'result', 'reason'],
   ],
   ['qauth_signer_refusals_total', 'counter', ['role', 'operation', 'reason']],
+  ['qauth_internal_peer_refusals_total', 'counter', ['reason']],
   ['qauth_first_party_steps_total', 'counter', ['step', 'outcome']],
   ['qauth_security_notices_total', 'counter', ['notice', 'result']],
   ['qauth_events_oldest_unread_age_seconds', 'gauge', []],
@@ -269,6 +270,7 @@ async function buildFullApp(
     operation: 'signJws',
     reason: 'not_allowed',
   });
+  app.metrics.internalPeerRefusals.inc({ reason: 'denied' });
   app.metrics.firstPartySteps.inc({
     step: 'initial',
     outcome: 'redirect_to_web',

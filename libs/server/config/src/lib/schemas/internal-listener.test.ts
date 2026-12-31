@@ -7,6 +7,7 @@ import {
   internalListenerEnvSchema,
   isInternalPeerRole,
   METRICS_PEER_ROLE,
+  parseCertificateFingerprint,
   parsePeerSan,
   peerSanKey,
 } from './internal-listener';
@@ -203,5 +204,108 @@ describe('internalListenerEnvSchema', () => {
       INTERNAL_PEER_ROLES: JSON.stringify(many),
     });
     expect(result.error?.issues[0]?.message).toContain('more than the 256');
+  });
+});
+
+/** A SHA-256 fingerprint as Node.js writes one, and another. */
+const FINGERPRINT = Array.from({ length: 32 }, (_, index) =>
+  (0xa0 + index).toString(16).toUpperCase()
+).join(':');
+const OTHER_FINGERPRINT = FINGERPRINT.replace(/^A0/, 'FF');
+
+describe('parseCertificateFingerprint (#1859)', () => {
+  it('reads the four ways to write a fingerprint as the same certificate', () => {
+    const bare = FINGERPRINT.replaceAll(':', '');
+    for (const text of [
+      FINGERPRINT,
+      FINGERPRINT.toLowerCase(),
+      bare,
+      bare.toLowerCase(),
+    ]) {
+      expect(parseCertificateFingerprint(text), text).toBe(FINGERPRINT);
+    }
+  });
+
+  it("takes a fingerprint copied whole from openssl's output or from the server's log", () => {
+    for (const text of [
+      `sha256 Fingerprint=${FINGERPRINT}`,
+      `SHA256 Fingerprint=${FINGERPRINT}`,
+      `sha256:${FINGERPRINT}`,
+      `sha256:${FINGERPRINT.replaceAll(':', '').toLowerCase()}`,
+    ]) {
+      expect(parseCertificateFingerprint(text), text).toBe(FINGERPRINT);
+    }
+  });
+
+  it('refuses anything else', () => {
+    const bare = FINGERPRINT.replaceAll(':', '');
+    for (const text of [
+      '',
+      'sha256:',
+      bare.slice(2),
+      `${bare}00`,
+      `${FINGERPRINT}:00`,
+      FINGERPRINT.slice(0, -1),
+      `${FINGERPRINT}:`,
+      // A SHA-1 fingerprint.
+      bare.slice(0, 40),
+      `sha1:${bare.slice(0, 40)}`,
+      // Colons in some places only.
+      FINGERPRINT.replace(':', ''),
+      FINGERPRINT.replaceAll(':', '-'),
+      FINGERPRINT.replace('A0', 'G0'),
+      `${FINGERPRINT}\n`,
+    ]) {
+      expect(parseCertificateFingerprint(text), text).toBeUndefined();
+    }
+  });
+});
+
+describe('INTERNAL_TLS_DENIED_CERTIFICATES (#1859)', () => {
+  it('denies no certificate when unset or blank', () => {
+    for (const environment of [{}, { INTERNAL_TLS_DENIED_CERTIFICATES: ' ' }]) {
+      expect(
+        internalListenerEnvSchema.parse(environment)
+          .INTERNAL_TLS_DENIED_CERTIFICATES.size
+      ).toBe(0);
+    }
+  });
+
+  it('lists each certificate once, however it is written', () => {
+    const { INTERNAL_TLS_DENIED_CERTIFICATES: denied } =
+      internalListenerEnvSchema.parse({
+        INTERNAL_TLS_DENIED_CERTIFICATES: `${FINGERPRINT}, sha256:${OTHER_FINGERPRINT} ,${FINGERPRINT.replaceAll(':', '').toLowerCase()}`,
+      });
+    expect([...denied]).toEqual([FINGERPRINT, OTHER_FINGERPRINT]);
+  });
+
+  it('refuses the boot for each entry that is no fingerprint, naming the setting and the entry', () => {
+    const short = FINGERPRINT.slice(3);
+    const result = internalListenerEnvSchema.safeParse({
+      INTERNAL_TLS_DENIED_CERTIFICATES: `${short},${FINGERPRINT},web.crt`,
+    });
+    expect(result.success).toBe(false);
+    expect(result.error?.issues.map((issue) => issue.path)).toEqual([
+      ['INTERNAL_TLS_DENIED_CERTIFICATES'],
+      ['INTERNAL_TLS_DENIED_CERTIFICATES'],
+    ]);
+    const messages = result.error?.issues.map((issue) => issue.message) ?? [];
+    expect(messages[0]).toContain(
+      `INTERNAL_TLS_DENIED_CERTIFICATES entry "${short}" is not a SHA-256 fingerprint`
+    );
+    expect(messages[1]).toContain(
+      'INTERNAL_TLS_DENIED_CERTIFICATES entry "web.crt" is not a SHA-256 fingerprint'
+    );
+  });
+
+  it('refuses an empty entry', () => {
+    for (const value of [',', `${FINGERPRINT},`]) {
+      const result = internalListenerEnvSchema.safeParse({
+        INTERNAL_TLS_DENIED_CERTIFICATES: value,
+      });
+      expect(result.error?.issues[0]?.message, value).toBe(
+        'INTERNAL_TLS_DENIED_CERTIFICATES has an empty entry; list fingerprints separated by single commas'
+      );
+    }
   });
 });

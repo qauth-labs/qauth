@@ -501,6 +501,7 @@ function buildEgressClient(
       purpose,
       host,
       message: failure.message,
+      unsent: failure.unsent,
     });
   };
 
@@ -594,7 +595,12 @@ function buildEgressClient(
             signal
           );
           if (result.kind === 'failed') {
-            throw new EgressFailure(result.reason, 'failed', result.message);
+            throw new EgressFailure(
+              result.reason,
+              'failed',
+              result.message,
+              result.unsent
+            );
           }
           recordKeyExchange(
             purpose,

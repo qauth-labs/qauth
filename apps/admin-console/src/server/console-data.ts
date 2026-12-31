@@ -1,6 +1,6 @@
 import { AdminApiError, type AdminSchemas } from '@qauth-labs/admin';
 import { SessionError } from '@qauth-labs/node';
-import { redirect } from '@tanstack/react-router';
+import { isRedirect, redirect } from '@tanstack/react-router';
 
 import { SIGNED_OUT_PATH, type SignedInAdmin } from './console-auth';
 import { currentRequest, type RequestContext } from './request-context';
@@ -95,6 +95,16 @@ export function isSignedOut(error: unknown): boolean {
       (error.code === 'session_ended' || error.code === 'session_not_found')) ||
     (error instanceof AdminApiError && error.status === 401)
   );
+}
+
+/**
+ * Throw the redirect to the signed-out page when `error` says the admin is signed out, and throw a
+ * redirect on unchanged: a read inside the caller's own read threw it. Every other error is the
+ * caller's to answer.
+ */
+export function throwIfSignedOut(error: unknown): void {
+  if (isRedirect(error)) throw error;
+  if (isSignedOut(error)) throw redirect({ to: SIGNED_OUT_PATH });
 }
 
 /** Log `error` under the request's trace id, by what it is, never by its message, which may quote a server. */
@@ -206,7 +216,7 @@ async function readConsoleView(): Promise<ConsoleView> {
       selected,
     };
   } catch (error) {
-    if (isSignedOut(error)) throw redirect({ to: SIGNED_OUT_PATH });
+    throwIfSignedOut(error);
     throw logged(error, 'the console could not read the realm');
   }
 }
@@ -266,7 +276,7 @@ export async function loadServerInfo(): Promise<ServerInfoView> {
     });
     return { kind: 'shown', info: answer.data };
   } catch (error) {
-    if (isSignedOut(error)) throw redirect({ to: SIGNED_OUT_PATH });
+    throwIfSignedOut(error);
     logged(error, 'the console could not read the server info');
     // An operator-realm admin may still lack serverInfo.read, the token
     // qauth:admin:read, or any grant on the operator realm (404).

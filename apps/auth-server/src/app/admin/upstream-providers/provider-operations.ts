@@ -624,6 +624,7 @@ export const UPSTREAM_PROVIDER_OPERATION_DEFINITIONS: readonly AdminOperationDef
     {
       id: UPSTREAM_PROVIDER_OPERATION_IDS.create,
       ...SECURITY,
+      changes: 'upstream_provider',
       description:
         'Add an upstream OpenID Connect provider to the realm, its client secret sealed: people can sign in through it.',
       secretMembers: ['/clientSecret'],
@@ -632,6 +633,7 @@ export const UPSTREAM_PROVIDER_OPERATION_DEFINITIONS: readonly AdminOperationDef
     {
       id: UPSTREAM_PROVIDER_OPERATION_IDS.update,
       ...SECURITY,
+      changes: 'upstream_provider',
       description:
         'Change an upstream identity provider with a JSON Merge Patch against the version it names. A change of what it trusts unlinks every account linked to it, and is refused unless the request says so.',
       secretMembers: ['/clientSecret'],
@@ -642,6 +644,7 @@ export const UPSTREAM_PROVIDER_OPERATION_DEFINITIONS: readonly AdminOperationDef
     {
       id: UPSTREAM_PROVIDER_OPERATION_IDS.enable,
       ...SECURITY,
+      changes: 'upstream_provider',
       description:
         'Turn on an upstream identity provider against the version it names.',
       loadState: loadEnableState,
@@ -651,6 +654,7 @@ export const UPSTREAM_PROVIDER_OPERATION_DEFINITIONS: readonly AdminOperationDef
     {
       id: UPSTREAM_PROVIDER_OPERATION_IDS.disable,
       ...SECURITY,
+      changes: 'upstream_provider',
       description:
         'Turn off an upstream identity provider against the version it names: nobody signs in through it, and its links stay.',
       loadState: (request: FastifyRequest, input: ClassifyInput) =>
@@ -665,6 +669,7 @@ export const UPSTREAM_PROVIDER_OPERATION_DEFINITIONS: readonly AdminOperationDef
     {
       id: UPSTREAM_PROVIDER_OPERATION_IDS.reorder,
       ...SECURITY,
+      changes: 'upstream_provider',
       description:
         'Set the order of all the upstream identity providers of the realm, against the order it names.',
       loadState: loadOrderState,
@@ -674,6 +679,7 @@ export const UPSTREAM_PROVIDER_OPERATION_DEFINITIONS: readonly AdminOperationDef
     {
       id: UPSTREAM_PROVIDER_OPERATION_IDS.delete,
       ...SECURITY,
+      changes: 'upstream_provider',
       // It ends the links of admins too, which no other operation removes.
       selfProtecting: true,
       description:

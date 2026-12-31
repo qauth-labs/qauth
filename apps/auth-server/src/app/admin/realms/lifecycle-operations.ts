@@ -426,6 +426,7 @@ export const REALM_LIFECYCLE_OPERATION_DEFINITIONS: readonly AdminOperationDefin
     {
       id: REALM_LIFECYCLE_OPERATION_IDS.create,
       class: 'security',
+      changes: 'realm',
       effects: ['realm-lifecycle'],
       permissions: ['realms.security'],
       description:
@@ -435,6 +436,7 @@ export const REALM_LIFECYCLE_OPERATION_DEFINITIONS: readonly AdminOperationDefin
     {
       id: REALM_LIFECYCLE_OPERATION_IDS.disable,
       class: 'write',
+      changes: 'realm',
       effects: [],
       permissions: ['realms.write'],
       description:
@@ -443,6 +445,7 @@ export const REALM_LIFECYCLE_OPERATION_DEFINITIONS: readonly AdminOperationDefin
     {
       id: REALM_LIFECYCLE_OPERATION_IDS.enable,
       class: 'write',
+      changes: 'realm',
       effects: [],
       permissions: ['realms.write'],
       description:
@@ -451,6 +454,7 @@ export const REALM_LIFECYCLE_OPERATION_DEFINITIONS: readonly AdminOperationDefin
     {
       id: REALM_LIFECYCLE_OPERATION_IDS.delete,
       class: 'security',
+      changes: 'realm',
       effects: ['realm-lifecycle'],
       permissions: ['realms.security'],
       description:
@@ -464,6 +468,7 @@ export const REALM_LIFECYCLE_OPERATION_DEFINITIONS: readonly AdminOperationDefin
     {
       id: REALM_LIFECYCLE_OPERATION_IDS.addHost,
       class: 'write',
+      changes: 'realm',
       effects: [],
       permissions: ['realms.write'],
       description:
@@ -472,6 +477,7 @@ export const REALM_LIFECYCLE_OPERATION_DEFINITIONS: readonly AdminOperationDefin
     {
       id: REALM_LIFECYCLE_OPERATION_IDS.removeHost,
       class: 'write',
+      changes: 'realm',
       effects: [],
       permissions: ['realms.write'],
       description:
@@ -480,6 +486,7 @@ export const REALM_LIFECYCLE_OPERATION_DEFINITIONS: readonly AdminOperationDefin
     {
       id: REALM_LIFECYCLE_OPERATION_IDS.createSandbox,
       class: 'security',
+      changes: 'realm',
       effects: ['realm-lifecycle'],
       permissions: ['realms.security'],
       description:
@@ -500,6 +507,7 @@ export const REALM_LIFECYCLE_OPERATION_DEFINITIONS: readonly AdminOperationDefin
     {
       id: REALM_LIFECYCLE_OPERATION_IDS.splitOperator,
       class: 'security',
+      changes: 'realm',
       effects: ['realm-lifecycle', 'administration'],
       permissions: ['realms.security'],
       description:

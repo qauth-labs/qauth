@@ -27,8 +27,10 @@ Fastify instance rather than of a plugin.
 ### 1. The instance options (`apps/auth-server/src/main.ts:36`)
 
 `logger` (pino with secret redaction), `requestIdHeader` / `logController` / `genReqId`
-(an inbound request id is honoured when present and generated otherwise, then attached to the
-request-scoped logger as `reqId`), and `routerOptions.ignoreTrailingSlash`.
+(an inbound request id is taken when it is
+[one the server accepts](/operate/observability/#request-id-tracking) and generated otherwise, then
+attached to the request-scoped logger as `reqId`; Fastify's own `requestIdHeader` takes any value, so
+it is off), and `routerOptions.ignoreTrailingSlash`.
 
 What is **not** in that options object is the point — see
 [HTTP/1.1 only](#security-invariant-1--http11-only) below.

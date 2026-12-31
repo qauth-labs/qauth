@@ -187,6 +187,7 @@ export const CLIENT_ROLE_OPERATION_DEFINITIONS: readonly AdminOperationDefinitio
     {
       id: CLIENT_ROLE_OPERATION_IDS.assign,
       class: 'security',
+      changes: 'client',
       effects: ['token-content'],
       permissions: ['roles.security'],
       description:
@@ -202,6 +203,7 @@ export const CLIENT_ROLE_OPERATION_DEFINITIONS: readonly AdminOperationDefinitio
     {
       id: CLIENT_ROLE_OPERATION_IDS.remove,
       class: 'security',
+      changes: 'client',
       effects: ['token-content'],
       permissions: ['roles.security'],
       description: 'Remove a role from the service account of a client.',

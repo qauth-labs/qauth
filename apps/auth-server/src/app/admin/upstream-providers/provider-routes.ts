@@ -42,7 +42,6 @@ import {
 import { AUTH_METHOD_PLUGIN_SEAL_CALLER } from '../../helpers/auth-method-plugins';
 import { emitUserEvent } from '../../helpers/user-events';
 import { requestClassification } from '../../plugins/admin-operations';
-import { emitAdminChangeEvent } from '../change-event';
 import { pathIdSchema } from '../path-id';
 import {
   ADMIN_SECURITY_SCHEME,
@@ -50,6 +49,7 @@ import {
   adminEventActor,
   adminTransaction,
   recordAdminChange,
+  recordUnchanged,
   requestAdminCaller,
 } from '../pipeline';
 import { disabledPluginState, enabledPluginState } from '../plugins/state';
@@ -115,9 +115,6 @@ const PROVIDER_PATH = `${PROVIDERS_PATH}/:provider`;
 
 /** The cursors of the provider list carry this name. */
 const PROVIDER_LIST = 'admin.upstreamProviders';
-
-/** What an admin event names a provider as. */
-const PROVIDER_TARGET_TYPE = 'upstream_provider';
 
 /** The unique index a second provider of one alias meets. */
 const PROVIDER_ALIAS_CONSTRAINT =
@@ -267,21 +264,14 @@ const recorded = (
     : { credentialsUnlinked: notes.credentialsUnlinked }),
 });
 
-/** Record a change: its `admin.change_applied` event, then the call's audit row diff. */
-async function recordProviderChange(
+/** Record the change of `target`, for its event and the call's audit row. */
+function recordProviderChange(
   request: FastifyRequest,
-  operationId: string,
   target: string,
   before: object | null,
   after: object | null
-): Promise<void> {
-  await emitAdminChangeEvent(request, {
-    operation: operationId,
-    target: { type: PROVIDER_TARGET_TYPE, id: target },
-    before,
-    after,
-  });
-  recordAdminChange(request, {
+): void {
+  recordAdminChange(request, target, {
     change: { before, after },
     annotations: {},
   } as AdminChange);
@@ -699,9 +689,8 @@ export const upstreamProviderRoutes: FastifyPluginAsync = async (fastify) => {
         await findProvider(request.server, realm, type, tx),
         tx
       );
-      await recordProviderChange(
+      recordProviderChange(
         request,
-        operations.create.id,
         type,
         null,
         recorded(created, {
@@ -785,13 +774,7 @@ export const upstreamProviderRoutes: FastifyPluginAsync = async (fastify) => {
       const order = (providers: readonly AdminUpstreamProvider[]) => ({
         providers: providers.map(({ provider }) => provider),
       });
-      await recordProviderChange(
-        request,
-        operations.reorder.id,
-        'order',
-        order(shownBefore),
-        order(after)
-      );
+      recordProviderChange(request, 'order', order(shownBefore), order(after));
       reply
         .header('etag', `"${providerOrderVersion(after)}"`)
         .header('cache-control', 'no-store');
@@ -897,9 +880,8 @@ export const upstreamProviderRoutes: FastifyPluginAsync = async (fastify) => {
         await findProvider(request.server, realm, type, tx),
         tx
       );
-      await recordProviderChange(
+      recordProviderChange(
         request,
-        operationId,
         type,
         recorded(state),
         recorded(after, {
@@ -927,7 +909,10 @@ export const upstreamProviderRoutes: FastifyPluginAsync = async (fastify) => {
       type
     );
     if (enabled) assertProviderCanBeEnabled(state);
-    if (state.enabled === enabled) return answer(reply, state);
+    if (state.enabled === enabled) {
+      recordUnchanged(request);
+      return answer(reply, state);
+    }
     let written: unknown;
     if (provider.kind === 'oidc') {
       written = await request.server.repositories.realmUpstreamProviders.update(
@@ -965,13 +950,7 @@ export const upstreamProviderRoutes: FastifyPluginAsync = async (fastify) => {
       await findProvider(request.server, realm, type, tx),
       tx
     );
-    await recordProviderChange(
-      request,
-      operationId,
-      type,
-      recorded(state),
-      recorded(after)
-    );
+    recordProviderChange(request, type, recorded(state), recorded(after));
     return answer(reply, after);
   }
 
@@ -1101,9 +1080,8 @@ export const upstreamProviderRoutes: FastifyPluginAsync = async (fastify) => {
             );
       if (!deleted)
         throw new PreconditionFailedError({ operation: operationId });
-      await recordProviderChange(
+      recordProviderChange(
         request,
-        operationId,
         type,
         recorded(state, { credentialsUnlinked: unlinked }),
         null

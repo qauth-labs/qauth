@@ -284,6 +284,29 @@ id, a type or a count of such a thing passes when its name ends in \`Id\`, \`Typ
 events are always on: no environment key and no realm setting turns them off. Each is written in
 the transaction of the change it records, so the change and its event commit together.
 
+**Which event.** Every call of the admin API that changes something writes one. Most write
+\`admin.change_applied\`, which names the operation, the actor, the target, the diff and the
+approvals. An operation with an admin event of its own for its change writes that one alone:
+disabling an account is \`user.disabled\`, rotating a realm's key \`key.next_created\`. When its own
+event records only a part or an effect of the change, such as a session that ended with a removed
+passkey, \`admin.change_applied\` is written beside it. An operation may write events of the category
+\`user\` too, such as \`client.updated\`: they stand beside the admin event, never in its place. A
+call that is refused, fails, or changes nothing writes none.
+
+Three operations are neither reads nor changes of the realm, and write no event. The admin audit
+log records them, as it records every call:
+
+- \`approvals.create\` and \`approvals.cancel\` file and withdraw a request for approval. The operation
+  that runs on the approval writes its event, with the approvals.
+- \`secrets.seal\` answers a sealed value and stores nothing.
+
+**The target.** \`data.target\` names the thing the operation changed: a client by its \`client_id\`,
+anything else by the id the admin API gives it. An operation on a part of a thing, such as a
+client's secret, a member of a group or a session of an account, names the thing, and its diff
+shows the part. A realm-file import names the realm, and lists each change of its plan at a path of
+its own, \`/plan/0000\` and on, with its \`section\`, \`item\`, \`field\`, \`op\`, \`before\` and
+\`after\`.
+
 **The diff.** \`data.diff\` lists what the operation changed, one entry per field:
 
 - \`path\` names the field, as a JSON Pointer (RFC 6901) into the changed resource, such as
@@ -309,14 +332,23 @@ or a one-time password's link (\`totpUri\`). A name whose last word only describ
 shown: \`accessTokenTtl\`, \`tokenEndpointAuthMethod\`, \`signingKeyId\`, \`jwksUri\`, \`keyUse\`,
 \`saltRounds\`, \`authServer\`. So is a code or a key that only names something: \`countryCode\`,
 \`attrKey\`. A changed secret is still listed, so a rotation shows as \`***\` to \`***\`. A flag
-(\`true\` or \`false\`) is never masked.
+(\`true\` or \`false\`) is masked only when the operation marks it.
 
 A value shaped like a secret is masked wherever it sits: a token, a signed or encrypted object, a
 PEM block, an \`Authorization\` header value, a private or symmetric JWK, or a URL that carries a
 credential: one with a password (or, over HTTP, a user name), a query or fragment member named like
 a secret (\`?access_token=\`, \`?sig=\`, \`?key=\`, \`?code=\`), an \`otpauth://\` URI, or a webhook URL
 that holds its secret in the path. A public JWK is shown, and a list of keys shows its public keys
-with each private one masked. A member name shaped like a secret refuses the event.
+with each private one masked.
+
+The event shows no value that the admin audit log hides. A field that changed while the audit log
+keeps it masked, such as an account's name, is listed with \`***\` on both sides when its two masks
+are the same. A field the operation marks secret is \`***\` even when it is a flag.
+
+**A large change.** A diff lists at most 1,024 fields, the first by their path. A change of more,
+such as a large realm-file import, still writes its event: \`data.omittedChanges\` says how many
+fields the diff leaves out. It counts a field whose name is shaped like a secret, or whose path is
+longer than 1,024 characters, too: no diff shows one. The admin audit log holds the whole change.
 
 The field names in a diff are the resource's own, so the payload scanner reads a diff's values,
 not its names, and checks instead that every field named like a secret holds \`***\`. A diff may

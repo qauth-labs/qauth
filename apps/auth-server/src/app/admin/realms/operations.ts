@@ -491,6 +491,7 @@ export const REALM_OPERATION_DEFINITIONS: readonly AdminOperationDefinition[] =
     {
       id: REALM_OPERATION_IDS.updatePolicies,
       class: 'security',
+      changes: 'realm',
       effects: [
         ...new Set([
           'credential-path',

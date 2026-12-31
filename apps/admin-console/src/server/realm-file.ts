@@ -437,7 +437,6 @@ export async function loadRealmFileImport(): Promise<RealmFileImportView> {
         };
     }
   } catch (error) {
-    if (isRedirect(error)) throw error;
     return {
       realm,
       query,

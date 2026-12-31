@@ -519,6 +519,34 @@ describe('createCredentialStatusChecker (#297)', () => {
       }
     });
 
+    it('refuses for a request that was never sent, without counting it against the endpoint', async () => {
+      let roomLeft = false;
+      const { checker, fetchToken } = harness(
+        {
+          breaker: createStatusEndpointBreaker({
+            failureThreshold: 1,
+            now: () => NOW_MS,
+          }),
+        },
+        async () =>
+          roomLeft
+            ? { outcome: 'ok', token: statusListToken() }
+            : { outcome: 'not-sent' }
+      );
+
+      for (let attempt = 1; attempt <= 3; attempt += 1) {
+        expect(await checker.resolveCredentialStatus(status(0))).toEqual({
+          decision: 'rejected',
+          reason: 'endpoint-unavailable',
+        });
+        expect(fetchToken).toHaveBeenCalledTimes(attempt);
+      }
+      roomLeft = true;
+      expect(await checker.resolveCredentialStatus(status(0))).toEqual({
+        decision: 'valid',
+      });
+    });
+
     it('counts an unverifiable token as an endpoint failure', async () => {
       const { checker, fetchToken } = harness(
         {
