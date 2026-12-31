@@ -1181,6 +1181,48 @@ describe('no session to end (RP-Initiated Logout 1.0 §4, #675)', () => {
   });
 });
 
+describe('a session cookie that is not percent-encoding (#1847)', () => {
+  const COOKIE = `${SESSION_COOKIE_NAME}=%zz`;
+
+  it('counts as no session: the browser goes back to the app, and loses the cookie', async () => {
+    const params = {
+      id_token_hint: 'hint.alice',
+      post_logout_redirect_uri: RETURN_URI,
+      state: STATE,
+    };
+    for (const response of [
+      await endSession(params, COOKIE),
+      await app.inject({
+        method: 'POST',
+        url: '/oauth/end-session',
+        headers: {
+          cookie: COOKIE,
+          'content-type': 'application/x-www-form-urlencoded',
+        },
+        payload: query(params),
+      }),
+    ]) {
+      expect(response.statusCode, response.body).toBe(303);
+      expect(response.headers.location).toBe(`${RETURN_URI}?state=${STATE}`);
+      expect(clearsSessionCookie(response)).toBe(true);
+    }
+    expect(sessions.service.revoke).not.toHaveBeenCalled();
+  });
+
+  it('shows the signed-out page, there and on the status page', async () => {
+    const ended = await endSession({}, COOKIE);
+    const status = await app.inject({
+      method: 'GET',
+      url: '/oauth/end-session/status',
+      headers: { cookie: COOKIE },
+    });
+    for (const response of [ended, status]) {
+      expect(response.statusCode, response.body).toBe(200);
+      expect(response.body).toContain('You are signed out');
+    }
+  });
+});
+
 describe('a client the operator did not set up (RFC 9700 §4.11.2, #675)', () => {
   const back = `${DCR_RETURN_URI}?state=${STATE}`;
 
