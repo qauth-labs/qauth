@@ -102,6 +102,8 @@ function resetMockEnv(): void {
     EMAIL_BASE_URL: 'http://localhost:3000',
     TOKEN_RATE_LIMIT: 60,
     TOKEN_RATE_WINDOW: 60,
+    // The Authority Tree (ADR-014, #1660) is off unless a test turns it on.
+    AUTHORITY_TREE_ENABLED: false,
     // ADR-011 defaults: OFF, and an EMPTY allowlist.
     ID_JAG_ENABLED: false,
     ID_JAG_TRUSTED_ISSUERS: [] as string[],
@@ -10666,6 +10668,265 @@ describe('POST /oauth/token route — token-exchange grant (RFC 8693, ADR-007 §
       expect(fastify.jwtUtils.signAccessToken).not.toHaveBeenCalled();
     });
   });
+
+  // GATE 4d (ADR-014 §4(d), #753): with the Authority Tree on, the agent's
+  // registered scopes bound the delegated token, whatever the subject token
+  // carries. A scope outside them refuses the exchange; none is dropped.
+  describe("GATE 4d — the agent's registered scopes bound the delegated token (#753)", () => {
+    const ACCOUNT_AUDIENCE = 'urn:qauth:aud:account:v1-rc.1';
+    const FILES = 'https://files.example.com/mcp';
+    const MAIL = 'https://mail.example.com/mcp';
+
+    beforeEach(() => {
+      mockEnv['AUTHORITY_TREE_ENABLED'] = true;
+    });
+
+    /** A realm whose scope catalog holds `photos:read`, open to another client alone. */
+    function closePhotos(fastify: FastifyInstance) {
+      Object.assign(fastify.repositories, {
+        realmScopes: {
+          listByRealm: async () => [
+            {
+              scope: 'photos:read',
+              text: { en: 'See your photos' },
+              sensitive: false,
+              anyClient: false,
+              clientIds: ['another-client'],
+            },
+          ],
+        },
+      });
+    }
+
+    /** A registration of `resource` that defines `scopes`, in force and open to every client. */
+    const registration = (
+      resource: string,
+      scopes: string[],
+      settings: Record<string, unknown> = {}
+    ) => ({
+      resource,
+      scopes: scopes.map((scope) => ({
+        scope,
+        text: { en: scope },
+        sensitive: false,
+      })),
+      anyClient: true,
+      clientIds: [],
+      accessTokenSigningAlg: null,
+      status: 'approved',
+      vouched: true,
+      ...settings,
+    });
+
+    function registerResources(
+      fastify: FastifyInstance,
+      ...rows: ReturnType<typeof registration>[]
+    ) {
+      Object.assign(fastify.repositories, {
+        protectedResources: { listForRequest: async () => rows },
+      });
+    }
+
+    async function expectRefused(
+      fastify: FastifyInstance,
+      exchange: Promise<unknown>
+    ) {
+      await expect(exchange).rejects.toMatchObject({
+        name: 'InvalidScopeError',
+        message: 'invalid_scope',
+      });
+      expect(fastify.jwtUtils.signAccessToken).not.toHaveBeenCalled();
+      expect(emittedData(TOKEN_REQUEST_FAILED)).toEqual([
+        {
+          grantType: GRANT,
+          error: 'invalid_scope',
+          reason: 'scope_not_allowed_for_client',
+        },
+      ]);
+      expect(emittedData(TOKEN_ISSUED)).toEqual([]);
+    }
+
+    async function scopeOf(exchange: Promise<unknown>): Promise<unknown> {
+      return ((await exchange) as Record<string, unknown>)['scope'];
+    }
+
+    it('refuses a scope of the subject token the agent is not registered for, with one event', async () => {
+      const { fastify, ctx, client } = setupExchangeStub({
+        subjectScope: 'a b',
+      });
+      client.scopes = ['a'];
+      await expectRefused(fastify, invoke(fastify, ctx, exchangeRequest()));
+      expect(emitUserEventMock).toHaveBeenCalledExactlyOnceWith(
+        expect.anything(),
+        TOKEN_REQUEST_FAILED,
+        expect.anything(),
+        expect.objectContaining({
+          userId: 'user-uuid-subject',
+          clientId: AGENT_CLIENT_ID,
+        })
+      );
+    });
+
+    it('delegates once the request narrows the scope to the registered ones', async () => {
+      const { fastify, ctx, client } = setupExchangeStub({
+        subjectScope: 'a b',
+      });
+      client.scopes = ['a'];
+      expect(
+        await scopeOf(invoke(fastify, ctx, exchangeRequest({ scope: 'a' })))
+      ).toBe('a');
+      expect(fastify.jwtUtils.signAccessToken).toHaveBeenCalledWith(
+        IN_REQUEST_REALM,
+        expect.objectContaining({ scope: 'a' })
+      );
+    });
+
+    it('gives an agent registered with no scopes a token without a scope alone', async () => {
+      const scoped = setupExchangeStub({ subjectScope: 'a' });
+      await expectRefused(
+        scoped.fastify,
+        invoke(scoped.fastify, scoped.ctx, exchangeRequest())
+      );
+
+      const bare = setupExchangeStub({ subjectScope: '' });
+      expect(
+        await invoke(bare.fastify, bare.ctx, exchangeRequest())
+      ).not.toHaveProperty('scope');
+      expect(bare.fastify.jwtUtils.signAccessToken).toHaveBeenCalledWith(
+        IN_REQUEST_REALM,
+        expect.objectContaining({ scope: undefined })
+      );
+    });
+
+    // The two rules that drop such a scope while the switch is off.
+    describe.each([
+      {
+        closed: 'a scope the catalog closes to the agent',
+        subjectScope: 'read:docs photos:read',
+        registered: ['read:docs', 'photos:read'],
+      },
+      {
+        closed: 'an account API scope the agent does not list',
+        subjectScope: 'read:docs qauth:account:write',
+        registered: ['read:docs', 'qauth:account:read'],
+      },
+    ])('$closed', ({ subjectScope, registered }) => {
+      function setup() {
+        const stub = setupExchangeStub({
+          subjectAud: ACCOUNT_AUDIENCE,
+          subjectScope,
+        });
+        stub.client.audience = [ACCOUNT_AUDIENCE] as never;
+        stub.client.scopes = registered;
+        closePhotos(stub.fastify);
+        return stub;
+      }
+
+      it('is refused, not dropped', async () => {
+        const { fastify, ctx } = setup();
+        await expectRefused(fastify, invoke(fastify, ctx, exchangeRequest()));
+      });
+
+      it('is dropped as before while the switch is off', async () => {
+        mockEnv['AUTHORITY_TREE_ENABLED'] = false;
+        const { fastify, ctx } = setup();
+        expect(await scopeOf(invoke(fastify, ctx, exchangeRequest()))).toBe(
+          'read:docs'
+        );
+        expect(emittedData(TOKEN_REQUEST_FAILED)).toEqual([]);
+      });
+    });
+
+    describe('a scope a registered resource defines (#1087)', () => {
+      const setup = (...rows: ReturnType<typeof registration>[]) => {
+        const stub = setupExchangeStub({
+          subjectAud: [FILES, MAIL],
+          subjectScope: 'files:read',
+        });
+        registerResources(stub.fastify, ...rows);
+        return stub;
+      };
+
+      it('is delegated to an agent the resource is open to, whose own list does not name it', async () => {
+        const { fastify, ctx } = setup(registration(FILES, ['files:read']));
+        // The audience holds the agent's client_id and a resource nobody registered too.
+        expect(await scopeOf(invoke(fastify, ctx, exchangeRequest()))).toBe(
+          'files:read'
+        );
+      });
+
+      it('is refused to an agent the resource is closed to, whose own list names it', async () => {
+        const { fastify, ctx, client } = setup(
+          registration(FILES, ['files:read'], {
+            anyClient: false,
+            clientIds: ['another-client'],
+          })
+        );
+        client.scopes = ['files:read'];
+        await expectRefused(fastify, invoke(fastify, ctx, exchangeRequest()));
+      });
+
+      it('is refused in a token that does not name the resource, or names another one beside it', async () => {
+        for (const [request, rows] of [
+          [
+            { resource: [MAIL] },
+            [registration(FILES, ['files:read']), registration(MAIL, [])],
+          ],
+          [
+            { audience: [AGENT_CLIENT_ID] },
+            [registration(FILES, ['files:read'])],
+          ],
+          [
+            { resource: [FILES, MAIL] },
+            [
+              registration(FILES, ['files:read']),
+              registration(MAIL, ['mail:read']),
+            ],
+          ],
+        ] as const) {
+          emitUserEventMock.mockClear();
+          const { fastify, ctx, client } = setup(...rows);
+          client.scopes = ['files:read'];
+          await expectRefused(
+            fastify,
+            invoke(fastify, ctx, exchangeRequest(request))
+          );
+        }
+      });
+
+      it('is not taken away by a registration beside it that no admin approved', async () => {
+        const { fastify, ctx } = setup(
+          registration(FILES, ['files:read']),
+          registration(MAIL, ['mail:read'], {
+            status: 'pending',
+            vouched: false,
+          })
+        );
+        expect(await scopeOf(invoke(fastify, ctx, exchangeRequest()))).toBe(
+          'files:read'
+        );
+      });
+    });
+
+    it('reads no registered resource while the switch is off, but for the algorithm', async () => {
+      mockEnv['AUTHORITY_TREE_ENABLED'] = false;
+      const { fastify, ctx } = setupExchangeStub();
+      const listForRequest = vi.fn(async () => []);
+      Object.assign(fastify.repositories, {
+        protectedResources: { listForRequest },
+      });
+      // An agent registered with no scopes, whose exchange works as it did.
+      expect(await scopeOf(invoke(fastify, ctx, exchangeRequest()))).toBe(
+        'read:docs write:docs'
+      );
+      expect(listForRequest).toHaveBeenCalledExactlyOnceWith(
+        REALM.id,
+        expect.objectContaining({ scopes: [] }),
+        undefined
+      );
+    });
+  });
+
   describe('a registered resource that asks for RS256 (#1177)', () => {
     it('signs the delegated token for it with RS256 when the exchange narrows to it', async () => {
       const { fastify, ctx } = setupExchangeStub({
@@ -12455,105 +12716,141 @@ describe('POST /oauth/token — ID-JAG MINT (token exchange, ADR-011)', () => {
   // `client_credentials` applies. Before the amendment the mint copied the
   // subject token's scope unchecked, so an agent registered for `chat.read`
   // got a QAuth-signed `chat.read chat.history` at a foreign server.
-  describe('GATE 4d — the agent registered scopes bound the assertion', () => {
-    function expectRefusedWithEvent() {
-      expect(emitUserEventMock).toHaveBeenCalledWith(
-        expect.anything(),
-        TOKEN_REQUEST_FAILED,
-        {
-          grantType: TOKEN_EXCHANGE_GRANT,
-          error: 'invalid_scope',
-          reason: 'scope_not_allowed_for_client',
-        },
-        expect.objectContaining({
-          userId: 'user-uuid-subject',
-          clientId: AGENT_CLIENT_ID,
-        })
-      );
-      expect(emittedData(TOKEN_ISSUED)).toEqual([]);
+  // It never waited for the Authority Tree's switch, so it answers alike with
+  // the switch on.
+  describe.each([false, true])(
+    'GATE 4d — the agent registered scopes bound the assertion, with AUTHORITY_TREE_ENABLED=%s',
+    (tree) => {
+      beforeEach(() => {
+        mockEnv['AUTHORITY_TREE_ENABLED'] = tree;
+      });
+
+      function expectRefusedWithEvent() {
+        expect(emitUserEventMock).toHaveBeenCalledWith(
+          expect.anything(),
+          TOKEN_REQUEST_FAILED,
+          {
+            grantType: TOKEN_EXCHANGE_GRANT,
+            error: 'invalid_scope',
+            reason: 'scope_not_allowed_for_client',
+          },
+          expect.objectContaining({
+            userId: 'user-uuid-subject',
+            clientId: AGENT_CLIENT_ID,
+          })
+        );
+        expect(emittedData(TOKEN_ISSUED)).toEqual([]);
+      }
+
+      it('refuses a scope inherited from the subject token that the agent is not registered for', async () => {
+        mockEnv['ID_JAG_ENABLED'] = true;
+        const { fastify, ctx } = setupMintStub({
+          scopes: ['chat.read'],
+          subjectScope: 'chat.read chat.history',
+        });
+
+        const refusal = invoke(fastify, ctx, mintRequest());
+        await expect(refusal).rejects.toBeInstanceOf(InvalidScopeError);
+        await expect(refusal).rejects.toMatchObject({
+          message: 'invalid_scope',
+        });
+        expectRefusedWithEvent();
+      });
+
+      it('refuses an explicitly requested scope outside the registered scopes', async () => {
+        mockEnv['ID_JAG_ENABLED'] = true;
+        const { fastify, ctx } = setupMintStub({
+          scopes: ['chat.read'],
+          subjectScope: 'chat.read chat.history',
+        });
+
+        await expect(
+          invoke(fastify, ctx, mintRequest({ scope: 'chat.history' }))
+        ).rejects.toBeInstanceOf(InvalidScopeError);
+        expectRefusedWithEvent();
+      });
+
+      it('denies a scoped assertion to an agent registered with no scopes', async () => {
+        mockEnv['ID_JAG_ENABLED'] = true;
+        // This is the case the pre-amendment suite minted: an agent stub with
+        // `scopes: []` received the subject token's `chat.read chat.history`.
+        const { fastify, ctx } = setupMintStub({ scopes: [] });
+
+        await expect(
+          invoke(fastify, ctx, mintRequest())
+        ).rejects.toBeInstanceOf(InvalidScopeError);
+      });
+
+      it('mints when the request narrows the scope into the registered scopes', async () => {
+        mockEnv['ID_JAG_ENABLED'] = true;
+        const { fastify, ctx } = setupMintStub({
+          scopes: ['chat.read'],
+          subjectScope: 'chat.read chat.history',
+        });
+
+        const result = (await invoke(
+          fastify,
+          ctx,
+          mintRequest({ scope: 'chat.read' })
+        )) as Record<string, unknown>;
+
+        expect(result['issued_token_type']).toBe(ID_JAG_TOKEN_TYPE);
+        expect(result['scope']).toBe('chat.read');
+        expect(decodeJwt(result['access_token'] as string)['scope']).toBe(
+          'chat.read'
+        );
+      });
+
+      it("counts a scope by the agent's own list alone, whatever resource defines it", async () => {
+        mockEnv['ID_JAG_ENABLED'] = true;
+        const { fastify, ctx } = setupMintStub();
+        // The target is a foreign server, so no resource of this realm decides.
+        Object.assign(fastify.repositories, {
+          protectedResources: {
+            listForRequest: async () => [
+              {
+                resource: 'https://chat.example.com/mcp',
+                scopes: [{ scope: 'chat.read', text: {}, sensitive: false }],
+                anyClient: false,
+                clientIds: [],
+                accessTokenSigningAlg: null,
+              },
+            ],
+          },
+        });
+
+        const result = (await invoke(fastify, ctx, mintRequest())) as Record<
+          string,
+          unknown
+        >;
+        expect(result['scope']).toBe('chat.read chat.history');
+      });
     }
+  );
 
-    it('refuses a scope inherited from the subject token that the agent is not registered for', async () => {
-      mockEnv['ID_JAG_ENABLED'] = true;
-      const { fastify, ctx } = setupMintStub({
-        scopes: ['chat.read'],
-        subjectScope: 'chat.read chat.history',
-      });
+  it('leaves the delegation branch as it was while AUTHORITY_TREE_ENABLED is off', async () => {
+    mockEnv['ID_JAG_ENABLED'] = true;
+    // The same agent with no registered scopes still receives a delegated
+    // access token inside QAuth's trust domain: there the target stays
+    // inside the subject token's audience (GATE 4b), and GATE 4d runs on
+    // this branch only with the switch on (ADR-014 §4(d), #753).
+    const { fastify, ctx } = setupMintStub({ scopes: [] });
+    (fastify.jwtUtils.signAccessToken as unknown as Mock).mockResolvedValue(
+      'delegated.jwt'
+    );
 
-      const refusal = invoke(fastify, ctx, mintRequest());
-      await expect(refusal).rejects.toBeInstanceOf(InvalidScopeError);
-      await expect(refusal).rejects.toMatchObject({ message: 'invalid_scope' });
-      expectRefusedWithEvent();
-    });
+    const result = (await invoke(
+      fastify,
+      ctx,
+      mintRequest({
+        requested_token_type: ACCESS_TOKEN_URN,
+        audience: undefined,
+        resource: undefined,
+      })
+    )) as Record<string, unknown>;
 
-    it('refuses an explicitly requested scope outside the registered scopes', async () => {
-      mockEnv['ID_JAG_ENABLED'] = true;
-      const { fastify, ctx } = setupMintStub({
-        scopes: ['chat.read'],
-        subjectScope: 'chat.read chat.history',
-      });
-
-      await expect(
-        invoke(fastify, ctx, mintRequest({ scope: 'chat.history' }))
-      ).rejects.toBeInstanceOf(InvalidScopeError);
-      expectRefusedWithEvent();
-    });
-
-    it('denies a scoped assertion to an agent registered with no scopes', async () => {
-      mockEnv['ID_JAG_ENABLED'] = true;
-      // This is the case the pre-amendment suite minted: an agent stub with
-      // `scopes: []` received the subject token's `chat.read chat.history`.
-      const { fastify, ctx } = setupMintStub({ scopes: [] });
-
-      await expect(invoke(fastify, ctx, mintRequest())).rejects.toBeInstanceOf(
-        InvalidScopeError
-      );
-    });
-
-    it('mints when the request narrows the scope into the registered scopes', async () => {
-      mockEnv['ID_JAG_ENABLED'] = true;
-      const { fastify, ctx } = setupMintStub({
-        scopes: ['chat.read'],
-        subjectScope: 'chat.read chat.history',
-      });
-
-      const result = (await invoke(
-        fastify,
-        ctx,
-        mintRequest({ scope: 'chat.read' })
-      )) as Record<string, unknown>;
-
-      expect(result['issued_token_type']).toBe(ID_JAG_TOKEN_TYPE);
-      expect(result['scope']).toBe('chat.read');
-      expect(decodeJwt(result['access_token'] as string)['scope']).toBe(
-        'chat.read'
-      );
-    });
-
-    it('leaves the delegation branch as it was (GATE 4d there waits for ADR-014)', async () => {
-      mockEnv['ID_JAG_ENABLED'] = true;
-      // The same agent with no registered scopes still receives a delegated
-      // access token inside QAuth's trust domain: there the target stays
-      // inside the subject token's audience (GATE 4b), and adding GATE 4d on
-      // this branch is ADR-014's decision, behind AUTHORITY_TREE_ENABLED.
-      const { fastify, ctx } = setupMintStub({ scopes: [] });
-      (fastify.jwtUtils.signAccessToken as unknown as Mock).mockResolvedValue(
-        'delegated.jwt'
-      );
-
-      const result = (await invoke(
-        fastify,
-        ctx,
-        mintRequest({
-          requested_token_type: ACCESS_TOKEN_URN,
-          audience: undefined,
-          resource: undefined,
-        })
-      )) as Record<string, unknown>;
-
-      expect(result['issued_token_type']).toBe(ACCESS_TOKEN_URN);
-      expect(result['scope']).toBe('chat.read chat.history');
-    });
+    expect(result['issued_token_type']).toBe(ACCESS_TOKEN_URN);
+    expect(result['scope']).toBe('chat.read chat.history');
   });
 
   it('keeps the delegation-depth bound in force', async () => {
