@@ -57,7 +57,8 @@ concurrency:
 
 jobs:
   # ---------------------------------------------------------------------------
-  # 1. Pin hygiene. Fails a bump that loosens the exact pin or desyncs the lock.
+  # 1. Pin hygiene. Fails a bump that loosens the exact pin or desyncs the lock,
+  #    and on a release tag a commit that is not on main.
   # ---------------------------------------------------------------------------
   pins:
     name: pin + lockfile hygiene
@@ -69,9 +70,17 @@ jobs:
       aws-lc-rs: ${{ steps.pins.outputs.aws-lc-rs }}
       aws-lc-sys: ${{ steps.pins.outputs.aws-lc-sys }}
     steps:
+      # Every commit of every branch, without the files of any but this one: the
+      # check below asks where the commit is.
       - uses: actions/checkout@v7.0.1
         with:
+          filter: tree:0
+          fetch-depth: 0
           persist-credentials: false
+
+      - name: The tagged commit is on main
+        if: github.ref_type == 'tag'
+        run: bash scripts/release-commit/on-main.sh "$GITHUB_SHA"
 
       - name: aws-lc-rs must stay EXACT-pinned
         working-directory: ${{ env.CRATE_DIR }}

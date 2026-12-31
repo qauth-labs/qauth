@@ -6,7 +6,7 @@
 # GHCR by digest, signs that digest with cosign (keyless, through this
 # workflow's OIDC identity) and attaches a build-provenance and an SPDX SBOM
 # attestation to it. The job summary lists every digest; deployments pin the
-# digest, not the tag.
+# digest, not the tag. The tagged commit has to be on `main`.
 #
 # Three jobs do that, so that no build tool can sign anything (#1858): `publish`
 # builds and pushes, `sbom` lists what is in the pushed image, and `sign`, the
@@ -64,9 +64,16 @@ jobs:
       tags: ${{ steps.version.outputs.tags }}
       publish: ${{ steps.version.outputs.publish }}
     steps:
+      # Every commit of every branch, without the files of any but this one: the
+      # check below asks where the commit is.
       - uses: actions/checkout@v7.0.1
         with:
+          filter: tree:0
+          fetch-depth: 0
           persist-credentials: false
+      - name: The tagged commit is on main
+        if: github.ref_type == 'tag'
+        run: bash scripts/release-commit/on-main.sh "$GITHUB_SHA"
       - id: version
         name: Read the version from the tag
         env:
