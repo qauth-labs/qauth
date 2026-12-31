@@ -170,6 +170,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   for reading the account, and is answered `412` without it. `If-Match: *` works
   as before, and an approval still holds only for the account as it stood when
   the approval was filed.
+- **A linked wallet follows its account to a new address** ([#1853], ADR-009
+  §1). After a person or an admin changed the address an account signs in with,
+  its linked wallet signed in only under the old one, and the next owner of the
+  old address could not link a wallet of their own. The wallet's row now moves
+  with the address. A wallet that an issuer's claim names is not affected.
+  Migration 0144 moves the rows that earlier changes left behind, and what
+  writes a credential waits while it runs: read the
+  [upgrade note](https://docs.qauth.dev/operate/upgrades/#a-linked-wallet-follows-its-accounts-address).
+  Wallet sign-in is experimental, and off by default.
 - **The log says why a provider preset's configuration fails at sign-in**
   ([#1840]), such as an issuer off the preset's origins, where it said
   `(root): custom`. The text of a plugin's own check stays out of the log, since
@@ -10853,6 +10862,7 @@ It adds migrations 0068 and 0069.
 [#1847]: https://github.com/qauth-labs/qauth/issues/1847
 [#1543]: https://github.com/qauth-labs/qauth/issues/1543
 [#1838]: https://github.com/qauth-labs/qauth/issues/1838
+[#1853]: https://github.com/qauth-labs/qauth/issues/1853
 [#1547]: https://github.com/qauth-labs/qauth/issues/1547
 [#1844]: https://github.com/qauth-labs/qauth/issues/1844
 [#1549]: https://github.com/qauth-labs/qauth/issues/1549

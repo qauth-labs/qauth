@@ -4898,6 +4898,39 @@ does not decode signs the person out instead of answering `500`
 ([#1847](https://github.com/qauth-labs/qauth/issues/1847)). You have nothing to
 do.
 
+### A linked wallet follows its account's address
+
+From 0.4.2, a change of the address an account signs in with, by the person or
+by an admin, moves the wallet linked under the old address with it
+([#1853](https://github.com/qauth-labs/qauth/issues/1853)). Until then the
+wallet signed in only under the old address
+([What gets written](/integrate/wallet-login/#what-gets-written)).
+
+Migration 0144 replaces the two functions that change an address, which nodes
+of the previous release call too, and moves the wallets that earlier changes
+left behind. It reads `user_credentials` twice, also where no wallet was ever
+linked, and locks its writes until the migration run commits: sign-ins that
+write nothing there go on, and a change of a password, a passkey's use, a
+registration and a link wait. No role needs a new grant.
+
+After the run, a person who had changed their address signs in with the wallet
+under their address of today, and no longer under the old one. A wallet stays
+under the old address where another wallet holds the new one. This is so for an
+account that linked its wallet again after the change, and it keeps the next
+owner of the old address from linking a wallet. This query lists such rows:
+
+```sql
+SELECT w.realm_id, w.user_id, w.id AS credential_id
+FROM user_credentials w
+JOIN user_credentials p ON p.user_id = w.user_id AND p.provider_type = 'password'
+WHERE w.provider_type = 'wallet'
+  AND w.external_sub <> p.external_sub
+  AND w.external_sub NOT LIKE 'isc1:%';
+```
+
+The person removes the old one in the account console, or an admin does through
+the [admin API](/operate/accounts/#manage-accounts-through-the-admin-api).
+
 ### The auth-server image runs in production mode
 
 From 0.4.2, the `auth-server` image sets `NODE_ENV=production`, as the images of
