@@ -3,7 +3,7 @@ title: Realm file
 description: The declarative realm file, format urn:qauth:realm-file:v1-rc.0. Its top-level keys and sections, the natural keys an import matches by, what a file never holds, and the rules by which the format grows within version 1.
 sidebar:
   order: 9
-lastVerified: '2026-12-24'
+lastVerified: '2026-12-30'
 ---
 
 A realm file describes one realm's configuration as a JSON document: its
@@ -712,6 +712,18 @@ nothing.
   every account linked to it**, as `upstreamProviders.delete` does: the plan's
   `warnings` say how many. The mappers of a provider the file lists are the
   file's whether or not the import prunes.
+- **What only the realm has**: `onlyInRealm` lists each item that the realm has
+  and the file leaves out, in the sections the file has, by its `section` and its
+  `key`. They are exactly the items the same import would delete with
+  `prune: true`; when the import prunes, the list is empty and each is a change.
+  The import leaves them as they are, so they are not in `changes`, and the
+  `digest` does not cover them. A user name and password of a URL in a `key` show
+  as `***`. An item no realm file describes is never listed, such as a client a
+  developer owns, one that registered itself or a service account's
+  ([the whole list](/operate/realm-file/#what-only-the-realm-has)), and neither is
+  a system scope, whose text stays as it is. A [promotion](#promoting-a-sandbox)
+  lists no item that it would withhold from deletion, since that item describes
+  the live realm's environment.
 - **A scope's direction**: a scope added or removed loosens, and so does a
   change of its text, which is what users consent to; `sensitive` turned
   on tightens and turned off loosens; `clients` loosens when it opens the

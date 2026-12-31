@@ -246,6 +246,23 @@ export function seedPlanFile(
 }
 
 /**
+ * The plan of what `selection` takes from `file`. It never prunes, and names
+ * nothing that only the realm has (`onlyInRealm`, #1839): `state` holds only
+ * the clients the file names, and the planned file leaves out the ones the
+ * run skips or refuses, so an item it lacks may well be in the file.
+ */
+export function seedPlan(
+  state: ImportState,
+  file: RealmFile,
+  selection: SeedSelection
+): ImportPlan {
+  return {
+    ...planImport(state, seedPlanFile(file, selection), { prune: false }),
+    onlyInRealm: [],
+  };
+}
+
+/**
  * `--sync`: the converged clients whose stored client authenticates with a
  * secret and whose entry authenticates without one. The import keeps a
  * client's secret hash, so the run retires the secret, as the seed always
@@ -764,9 +781,7 @@ export async function runSeed(
     const selection = selectSeedClients(state, clients, mode);
     const converged = new Set(selection.converged);
     const vouched = vouchedRows.filter((row) => converged.has(row.clientId));
-    const plan = planImport(state, seedPlanFile(file, selection), {
-      prune: false,
-    });
+    const plan = seedPlan(state, file, selection);
 
     const byId = new Map(
       clients.map((entry) => [entry.client_id, entry] as const)

@@ -161,8 +161,11 @@ describe('the qauth CLI against a running server (#532, real containers)', () =>
     return { id: realm.id, name };
   }
 
-  /** A client of `realmId` as the seed manifest or the admin API stores it. */
-  async function operatorClient(realmId: string) {
+  /** A client of `realmId` as the seed manifest or the admin API stores it, edited. */
+  async function operatorClient(
+    realmId: string,
+    edit: Record<string, unknown> = {}
+  ) {
     return app().repositories.oauthClients.create({
       realmId,
       clientId: 'portal',
@@ -174,6 +177,7 @@ describe('the qauth CLI against a running server (#532, real containers)', () =>
       scopes: ['openid', 'profile'],
       tokenEndpointAuthMethod: 'client_secret_basic',
       provisionedByOperator: true,
+      ...edit,
     } as Parameters<
       FastifyInstance['repositories']['oauthClients']['create']
     >[0]);
@@ -325,6 +329,86 @@ describe('the qauth CLI against a running server (#532, real containers)', () =>
       'portal'
     );
     expect(row?.name).toBe('Portal');
+  });
+
+  // The first four integration criteria of #1839.
+  it('exits 4 from diff --exit-code for a client that only the realm has, unless the file is partial or has no clients', async () => {
+    const realm = await tenant('lima');
+    await operatorClient(realm.id);
+    const sa = await serviceAccount(realm.id, 'viewer');
+    const file = await exported(realm.id, sa.env);
+    const { path } = realmFileAt(file);
+    const diff = (at: string, ...flags: string[]) =>
+      run(
+        [
+          'realm',
+          'diff',
+          '--realm',
+          realm.id,
+          '--file',
+          at,
+          '--exit-code',
+          ...flags,
+        ],
+        sa.env
+      );
+
+    const same = await diff(path);
+    expect(same.code, same.stderr).toBe(0);
+    expect(same.stdout).toContain('No change: the file matches the realm.');
+    expect(same.stdout).not.toContain('Only in the realm');
+
+    // Somebody adds a client by hand.
+    await operatorClient(realm.id, { clientId: 'added', name: 'Added' });
+    const drifted = await diff(path);
+    expect(drifted.code, drifted.stderr).toBe(4);
+    expect(drifted.stdout).toContain(
+      'Only in the realm: the file leaves these out, and they stay (1)\n  clients: added\n'
+    );
+    expect(drifted.stdout).not.toContain('the file matches the realm');
+    expect(drifted.stderr).toBe('');
+
+    const partial = await diff(path, '--partial');
+    expect(partial.code, partial.stderr).toBe(0);
+    expect(partial.stdout).toContain('  clients: added\n');
+
+    const { clients: _, ...rest } = file;
+    const without = await diff(realmFileAt(rest).path);
+    expect(without.code, without.stderr).toBe(0);
+    expect(without.stdout).toContain('No change: the file matches the realm.');
+    expect(without.stdout).not.toContain('added');
+  });
+
+  // The last integration criterion of #1839.
+  it('never names a client a developer owns, or one that registered itself, in a diff', async () => {
+    const realm = await tenant('mike');
+    await operatorClient(realm.id);
+    const developer = await app().repositories.users.create(
+      { realmId: realm.id },
+      testPrimaryCredential()
+    );
+    await operatorClient(realm.id, {
+      clientId: 'owned',
+      provisionedByOperator: false,
+      developerId: developer.id,
+    });
+    await operatorClient(realm.id, {
+      clientId: 'registered',
+      provisionedByOperator: false,
+      dynamicRegisteredAt: Date.now(),
+    });
+    const sa = await serviceAccount(realm.id, 'viewer');
+    const { path } = realmFileAt({ realm: realm.name, clients: [] });
+
+    const diffed = await run(
+      ['realm', 'diff', '--realm', realm.id, '--file', path, '--exit-code'],
+      sa.env
+    );
+    expect(diffed.code, diffed.stderr).toBe(4);
+    expect(diffed.stdout).toContain(
+      'Only in the realm: the file leaves these out, and they stay (1)\n  clients: portal\n'
+    );
+    expect(diffed.stdout).not.toMatch(/owned|registered/);
   });
 
   // Acceptance criterion 3 of #532.
