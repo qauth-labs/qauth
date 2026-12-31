@@ -1,0 +1,101 @@
+# What the auth server answers while AUTHORITY_TREE_ENABLED is off (ADR-014 "Decision", #1660).
+#
+# Only a pull request that means to change what the server answers today may touch this file. One
+# that builds a part of the Authority Tree leaves it as it is: while the switch is off, the tree
+# changes nothing.
+#
+# authority-tree-off.integration.test.ts compares every build with it, as text: a member added,
+# gone or in another place fails. <...> stands for a value that differs on every run. To record
+# the file anew, delete it and run that suite on your machine.
+
+## ordinary client: authorization_code with openid
+status 200
+body {"access_token":"<JWS, below>","refresh_token":"<64 hex digits>","expires_in":900,"token_type":"Bearer","scope":"openid email read:notes","id_token":"<JWS, below>"}
+access_token header {"alg":"EdDSA","kid":"<JWK thumbprint>","typ":"at+jwt"}
+access_token payload {"iss":"https://auth.example.com","sub":"<user id>","client_id":"recorded-app","jti":"<uuid>","token_use":"access","client_name":"Recorded app","email":"recorded@example.test","email_verified":true,"scope":"openid email read:notes","auth_time":<epoch seconds>,"amr":["pwd"],"aud":"recorded-app","iat":<epoch seconds>,"exp":<iat + 900>}
+id_token header {"alg":"EdDSA","kid":"<JWK thumbprint>","typ":"JWT"}
+id_token payload {"iss":"https://auth.example.com","sub":"<user id>","token_use":"id","jti":"<uuid>","email":"recorded@example.test","email_verified":true,"nonce":"recorded-nonce","auth_time":<epoch seconds>,"amr":["pwd"],"sid":"<uuid>","aud":"recorded-app","iat":<epoch seconds>,"exp":<iat + 900>}
+
+## ordinary client: introspection of the authorization_code access token
+status 200
+body {"active":true,"sub":"<user id>","client_id":"recorded-app","exp":<iat + 900>,"iat":<epoch seconds>,"iss":"https://auth.example.com","aud":"recorded-app","scope":"openid email read:notes","token_type":"Bearer"}
+
+## ordinary client: refresh_token
+status 200
+body {"access_token":"<JWS, below>","refresh_token":"<64 hex digits>","expires_in":900,"token_type":"Bearer","scope":"openid email read:notes"}
+access_token header {"alg":"EdDSA","kid":"<JWK thumbprint>","typ":"at+jwt"}
+access_token payload {"iss":"https://auth.example.com","sub":"<user id>","client_id":"recorded-app","jti":"<uuid>","token_use":"access","client_name":"Recorded app","email":"recorded@example.test","email_verified":true,"scope":"openid email read:notes","auth_time":<epoch seconds>,"amr":["pwd"],"aud":"recorded-app","iat":<epoch seconds>,"exp":<iat + 900>}
+
+## ordinary client: introspection of the refresh_token access token
+status 200
+body {"active":true,"sub":"<user id>","client_id":"recorded-app","exp":<iat + 900>,"iat":<epoch seconds>,"iss":"https://auth.example.com","aud":"recorded-app","scope":"openid email read:notes","token_type":"Bearer"}
+
+## ordinary client: client_credentials
+status 200
+body {"access_token":"<JWS, below>","expires_in":900,"token_type":"Bearer","scope":"read:notes"}
+access_token header {"alg":"EdDSA","kid":"<JWK thumbprint>","typ":"at+jwt"}
+access_token payload {"iss":"https://auth.example.com","sub":"recorded-app","client_id":"recorded-app","jti":"<uuid>","token_use":"access","client_name":"Recorded app","scope":"read:notes","aud":"recorded-app","iat":<epoch seconds>,"exp":<iat + 900>}
+
+## ordinary client: introspection of the client_credentials access token
+status 200
+body {"active":true,"sub":"recorded-app","client_id":"recorded-app","exp":<iat + 900>,"iat":<epoch seconds>,"iss":"https://auth.example.com","aud":"recorded-app","scope":"read:notes","token_type":"Bearer"}
+
+## ordinary client: token exchange refused, not an agent
+status 400
+body {"error":"unauthorized_client"}
+
+## agent client: authorization_code with openid
+status 200
+body {"access_token":"<JWS, below>","refresh_token":"<64 hex digits>","expires_in":900,"token_type":"Bearer","scope":"openid email read:notes agent:readonly","id_token":"<JWS, below>"}
+access_token header {"alg":"EdDSA","kid":"<JWK thumbprint>","typ":"at+jwt"}
+access_token payload {"iss":"https://auth.example.com","sub":"<user id>","client_id":"recorded-agent","jti":"<uuid>","token_use":"access","client_name":"Recorded agent","email":"recorded@example.test","email_verified":true,"scope":"openid email read:notes agent:readonly","auth_time":<epoch seconds>,"amr":["pwd"],"aud":"recorded-agent","iat":<epoch seconds>,"exp":<iat + 900>}
+id_token header {"alg":"EdDSA","kid":"<JWK thumbprint>","typ":"JWT"}
+id_token payload {"iss":"https://auth.example.com","sub":"<user id>","token_use":"id","jti":"<uuid>","email":"recorded@example.test","email_verified":true,"nonce":"recorded-nonce","auth_time":<epoch seconds>,"amr":["pwd"],"sid":"<uuid>","aud":"recorded-agent","iat":<epoch seconds>,"exp":<iat + 900>}
+
+## agent client: introspection of the authorization_code access token
+status 200
+body {"active":true,"sub":"<user id>","client_id":"recorded-agent","exp":<iat + 900>,"iat":<epoch seconds>,"iss":"https://auth.example.com","aud":"recorded-agent","scope":"openid email read:notes agent:readonly","token_type":"Bearer"}
+
+## agent client: refresh_token
+status 200
+body {"access_token":"<JWS, below>","refresh_token":"<64 hex digits>","expires_in":900,"token_type":"Bearer","scope":"openid email read:notes agent:readonly"}
+access_token header {"alg":"EdDSA","kid":"<JWK thumbprint>","typ":"at+jwt"}
+access_token payload {"iss":"https://auth.example.com","sub":"<user id>","client_id":"recorded-agent","jti":"<uuid>","token_use":"access","client_name":"Recorded agent","email":"recorded@example.test","email_verified":true,"scope":"openid email read:notes agent:readonly","auth_time":<epoch seconds>,"amr":["pwd"],"aud":"recorded-agent","iat":<epoch seconds>,"exp":<iat + 900>}
+
+## agent client: introspection of the refresh_token access token
+status 200
+body {"active":true,"sub":"<user id>","client_id":"recorded-agent","exp":<iat + 900>,"iat":<epoch seconds>,"iss":"https://auth.example.com","aud":"recorded-agent","scope":"openid email read:notes agent:readonly","token_type":"Bearer"}
+
+## agent client: client_credentials
+status 200
+body {"access_token":"<JWS, below>","expires_in":900,"token_type":"Bearer","scope":"read:notes"}
+access_token header {"alg":"EdDSA","kid":"<JWK thumbprint>","typ":"at+jwt"}
+access_token payload {"iss":"https://auth.example.com","sub":"recorded-agent","client_id":"recorded-agent","jti":"<uuid>","token_use":"access","client_name":"Recorded agent","scope":"read:notes","aud":"recorded-agent","iat":<epoch seconds>,"exp":<iat + 900>}
+
+## agent client: introspection of the client_credentials access token
+status 200
+body {"active":true,"sub":"recorded-agent","client_id":"recorded-agent","exp":<iat + 900>,"iat":<epoch seconds>,"iss":"https://auth.example.com","aud":"recorded-agent","scope":"read:notes","token_type":"Bearer"}
+
+## agent client: token exchange, delegated access token
+status 200
+body {"access_token":"<JWS, below>","expires_in":<seconds until the subject token ends>,"token_type":"Bearer","scope":"read:notes agent:readonly","issued_token_type":"urn:ietf:params:oauth:token-type:access_token"}
+access_token header {"alg":"EdDSA","kid":"<JWK thumbprint>","typ":"at+jwt"}
+access_token payload {"iss":"https://auth.example.com","sub":"<user id>","client_id":"recorded-agent","jti":"<uuid>","token_use":"access","client_name":"Recorded agent","scope":"read:notes agent:readonly","act":{"sub":"recorded-agent"},"aud":"recorded-agent","iat":<epoch seconds>,"exp":<exp of the subject token>}
+
+## agent client: introspection of the delegated access token
+status 200
+body {"active":true,"sub":"<user id>","client_id":"recorded-agent","exp":<exp of the subject token>,"iat":<epoch seconds>,"iss":"https://auth.example.com","aud":"recorded-agent","scope":"read:notes agent:readonly","token_type":"Bearer"}
+
+## agent client: token exchange minting an ID-JAG
+status 200
+body {"access_token":"<JWS, below>","issued_token_type":"urn:ietf:params:oauth:token-type:id-jag","token_type":"N_A","expires_in":300,"scope":"read:notes"}
+access_token header {"alg":"EdDSA","kid":"<JWK thumbprint>","typ":"oauth-id-jag+jwt"}
+access_token payload {"iss":"https://auth.example.com","jti":"<uuid>","sub":"<user id>","aud":"https://as.partner.example.com","resource":"https://mcp.partner.example.com/","client_id":"recorded-agent","scope":"read:notes","iat":<epoch seconds>,"exp":<iat + 300>}
+
+## agent client: token exchange refused, a wider scope
+status 400
+body {"error":"invalid_scope","error_description":"write:notes not in subject_token scope"}
+
+## agent client: token exchange refused, an audience outside the subject token
+status 400
+body {"error":"invalid_target","error_description":"requested resource/audience is outside the subject token"}
