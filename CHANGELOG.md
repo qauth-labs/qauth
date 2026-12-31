@@ -108,6 +108,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   [upgrade guide](https://docs.qauth.dev/operate/upgrades/#plugin-configurations-are-checked-further-when-you-save-or-enable-them)
   says what to look for.
 
+### Security
+
+- **QAuth accepts a plain ML-DSA access token only for a resource that asked for
+  it** ([#1850], ADR-022). Such a token has no classical signature, and QAuth
+  issues one only for a registered resource that asked for its algorithm. But
+  userinfo, the account, developer and admin APIs, introspection, revocation and
+  token exchange took one for any audience, so the realm's ML-DSA key alone was
+  enough to make a token for all of them. Now every audience of the token must
+  be an approved resource that asks for exactly its algorithm, and a QAuth API
+  never is. When the registrations cannot be read, the token is refused. Hybrid
+  and classical tokens are checked as before. Userinfo also refuses a token whose
+  client the realm does not hold when its `act` claim names an admin.
+  **Upgrading:** QAuth issued no token that this refuses, except for a resource
+  that changed since: once it gets another algorithm, or is disabled or deleted,
+  its earlier ML-DSA access tokens are inactive. See the
+  [upgrade guide](https://docs.qauth.dev/operate/upgrades/#a-resource-that-changes-its-algorithm-ends-its-ml-dsa-access-tokens).
+
 ### Fixed
 
 - **New recovery codes are shown after a new sign-in, whatever the page's
@@ -231,6 +248,30 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   such a checkbox today is the account console's sessions page: a test of yours
   that clicks the words "Stay signed in on this browser" finds the checkbox by
   its role instead, since the input now covers them.
+- **A token of another issuer is held to post-quantum algorithms QAuth does not
+  know, too** ([#1852], ADR-022 §4). An issuer can name, in `pqc_algs` on its
+  classical key, the algorithms that sign beside it. For an ID-JAG assertion and
+  for an upstream provider's ID token, QAuth left the names it did not know out.
+  A list of only such names, `["SLH-DSA-SHA2-256f"]` for example, then required
+  nothing, and the token passed on its classical signature. Now a list that names
+  any algorithm requires the ML-DSA signature, and an SLH-DSA name the hash-based
+  one too, as in `@qauth-labs/resource-guard`. Where the token is refused because
+  the issuer names an algorithm that QAuth cannot check, the log says so.
+  **Upgrading:** a token of such an issuer that carries no ML-DSA signature is
+  refused now. See the
+  [upgrade guide](https://docs.qauth.dev/operate/upgrades/#another-issuers-unknown-post-quantum-algorithms-count).
+- **`auth-server:keys:rewrap` never moves keys to the published development KEK**
+  ([#1852], ADR-019 Decision 9). Outside production, a host without `KEK` wraps
+  under the development KEK that this repository publishes. With the variable
+  forgotten, the command moved every stored key to it, which left the keys as good
+  as unprotected. It now refuses that KEK as the new one in every environment,
+  before it records the run or moves a key, and exits `1`. A move away from the
+  development KEK works as before, and so does `--status`.
+- **`auth-server:service-accounts` and `db:seed-oauth-clients` print no SQL when the
+  database refuses a query** ([#1852]). They printed the failed query with its
+  values, and the seed its stack too. They now say what the database answered, as
+  `auth-server:keys:create`, `keys:rewrap` and `keys:retire` do, and one function
+  writes that text for all of them.
 - **The log says why a provider preset's configuration fails at sign-in**
   ([#1840]), such as an issuer off the preset's origins, where it said
   `(root): custom`. The text of a plugin's own check stays out of the log, since
@@ -10969,6 +11010,7 @@ It adds migrations 0068 and 0069.
 [#1837]: https://github.com/qauth-labs/qauth/issues/1837
 [#1848]: https://github.com/qauth-labs/qauth/issues/1848
 [#1843]: https://github.com/qauth-labs/qauth/issues/1843
+[#1850]: https://github.com/qauth-labs/qauth/issues/1850
 [#700]: https://github.com/qauth-labs/qauth/issues/700
 [#701]: https://github.com/qauth-labs/qauth/issues/701
 [#702]: https://github.com/qauth-labs/qauth/issues/702
@@ -11031,6 +11073,7 @@ It adds migrations 0068 and 0069.
 [#982]: https://github.com/qauth-labs/qauth/issues/982
 [#984]: https://github.com/qauth-labs/qauth/issues/984
 [#1840]: https://github.com/qauth-labs/qauth/issues/1840
+[#1852]: https://github.com/qauth-labs/qauth/issues/1852
 [#1009]: https://github.com/qauth-labs/qauth/issues/1009
 [#1012]: https://github.com/qauth-labs/qauth/issues/1012
 [#1021]: https://github.com/qauth-labs/qauth/issues/1021

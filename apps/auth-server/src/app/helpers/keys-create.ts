@@ -9,11 +9,11 @@ import {
 import type { FastifyBaseLogger, FastifyInstance } from 'fastify';
 
 import { RESERVED_OPERATIONS } from './admin-operations-reserved';
+import { describeCommandError } from './command-error';
 import type {
   HostAuditEntry,
   HostRecordTransaction,
 } from './host-security-record';
-import { describeKeysRetireError } from './keys-retire';
 
 /**
  * The operator command `auth-server:keys:create` (ADR-019 Decision 9, issue
@@ -204,7 +204,7 @@ export function keysCreatedAuditEntry(
 export class KeysCreateRecordError extends Error {
   constructor(cause: unknown) {
     super(
-      `The new key could not be recorded, so it was not stored: ${describeKeysRetireError(cause)}`,
+      `The new key could not be recorded, so it was not stored: ${describeCommandError(cause)}`,
       { cause }
     );
     this.name = 'KeysCreateRecordError';

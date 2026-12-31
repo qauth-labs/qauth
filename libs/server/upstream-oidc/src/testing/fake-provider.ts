@@ -111,6 +111,11 @@ export interface FakeProviderOptions {
     readonly reference: boolean;
     readonly namesSet?: boolean;
   };
+  /**
+   * The `pqc_algs` of the provider's key, in place of what `postQuantum`
+   * gives: an issuer that names algorithms of its own (#1852).
+   */
+  readonly pqcAlgs?: readonly string[];
 }
 
 /** What a test may change about the next answers. */
@@ -213,6 +218,7 @@ export async function createFakeProvider(
     ...(postQuantum === undefined || postQuantum.namesSet === false
       ? {}
       : { pqc_algs: ['ML-DSA-65'] }),
+    ...(options.pqcAlgs === undefined ? {} : { pqc_algs: options.pqcAlgs }),
   };
   const publishedKeys: JWK[] =
     pqcPair === undefined

@@ -53,18 +53,19 @@ fastify.get('/userinfo', {
 
 The auth-server's source for each option is named in parentheses.
 
-| Option                       | Type                            | Required | Description                                                                                       |
-| ---------------------------- | ------------------------------- | -------- | ------------------------------------------------------------------------------------------------- |
-| `signer`                     | `TokenSigner`                   | yes      | Signs every token and lists each realm's verification keys and JWKS (`fastify.signer`)            |
-| `requestRealm`               | `(request) => TokenRealm`       | yes      | The realm (`id`, `issuer`) a request belongs to, for `requireJwt` (`request.realm`)               |
-| `accessTokenLifespan`        | `number`                        | yes      | Access and ID token TTL in seconds when the caller passes no `expiresInOverride`                  |
-| `refreshTokenLifespan`       | `number`                        | yes      | Refresh token TTL in seconds, read back by `getRefreshTokenLifespan()`                            |
-| `requireAccessTokenTyp`      | `boolean`                       | no       | Also refuse access tokens without `typ: at+jwt` (default `false`; not set by the auth-server)     |
-| `kidlessKeyIds`              | `readonly string[]`             | no       | `kid`s a token without a `kid` may verify with (the key variable's thumbprint); transitional      |
-| `hybridSigningEnabled`       | `boolean`                       | no       | Issue hybrid access tokens with the realm's pair (`HYBRID_SIGNING_ENABLED`, default `false`)      |
-| `enabledSignatureAlgorithms` | `readonly SignatureAlgorithm[]` | no       | Enabled signature algorithms (`SIGNING_ALGORITHM_MODE`); ML-DSA-65 in it for hybrid signing       |
-| `isTokenRevoked`             | function                        | no       | `(jti) => boolean`, sync or async; `requireJwt` refuses a revoked token (the revocation denylist) |
-| `verifyDpopProof`            | function                        | no       | `(request, token, claims) => Promise<void>`; turns on the `DPoP` scheme (set when `DPOP_ENABLED`) |
+| Option                       | Type                            | Required | Description                                                                                            |
+| ---------------------------- | ------------------------------- | -------- | ------------------------------------------------------------------------------------------------------ |
+| `signer`                     | `TokenSigner`                   | yes      | Signs every token and lists each realm's verification keys and JWKS (`fastify.signer`)                 |
+| `requestRealm`               | `(request) => TokenRealm`       | yes      | The realm (`id`, `issuer`) a request belongs to, for `requireJwt` (`request.realm`)                    |
+| `accessTokenLifespan`        | `number`                        | yes      | Access and ID token TTL in seconds when the caller passes no `expiresInOverride`                       |
+| `refreshTokenLifespan`       | `number`                        | yes      | Refresh token TTL in seconds, read back by `getRefreshTokenLifespan()`                                 |
+| `requireAccessTokenTyp`      | `boolean`                       | no       | Also refuse access tokens without `typ: at+jwt` (default `false`; not set by the auth-server)          |
+| `kidlessKeyIds`              | `readonly string[]`             | no       | `kid`s a token without a `kid` may verify with (the key variable's thumbprint); transitional           |
+| `hybridSigningEnabled`       | `boolean`                       | no       | Issue hybrid access tokens with the realm's pair (`HYBRID_SIGNING_ENABLED`, default `false`)           |
+| `enabledSignatureAlgorithms` | `readonly SignatureAlgorithm[]` | no       | Enabled signature algorithms (`SIGNING_ALGORITHM_MODE`); ML-DSA-65 in it for hybrid signing            |
+| `audiencesTakeAlgorithm`     | function                        | no       | `(realm, audiences, algorithm) => Promise<boolean>`; without it, no plain ML-DSA access token verifies |
+| `isTokenRevoked`             | function                        | no       | `(jti) => boolean`, sync or async; `requireJwt` refuses a revoked token (the revocation denylist)      |
+| `verifyDpopProof`            | function                        | no       | `(request, token, claims) => Promise<void>`; turns on the `DPoP` scheme (set when `DPOP_ENABLED`)      |
 
 ## Keys and signing modes
 
@@ -88,6 +89,10 @@ The auth-server's source for each option is named in parentheses.
 - A token with no `kid`, from before tokens named their key, is tried only against the keys of
   the set that `kidlessKeyIds` names: the auth-server names the key its key variable holds, never
   a key the store generated, active or retired since. This path is removed in the next release.
+- A plain ML-DSA access token has no classical signature. It verifies only when
+  `audiencesTakeAlgorithm` says that every audience of it takes its algorithm: the auth-server
+  answers with the rule that issues one, a registered resource that asked for it (#1850). It is asked
+  once the signature verified, and of no other token; when it fails, the token is refused with a 503.
 - `getJwks(realm)` is the realm's JWKS as the signer serves it.
 - On a process without the `signer` role (#495), the auth-server's `signer` refuses every signature with 503 `temporarily_unavailable`, and reads each realm's verification keys and JWKS from its published public keys, without a KEK. The plugin passes the 503 on, and still verifies the realm's tokens.
 

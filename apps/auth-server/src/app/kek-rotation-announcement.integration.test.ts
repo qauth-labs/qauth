@@ -196,14 +196,21 @@ describe('a host KEK rotation announces itself on every event route (#1137)', ()
     return Object.fromEntries(rows.map((row) => [row.kek_ref, row.n]));
   }
 
-  /** The command's wiring over the server's database, with both KEKs, as the host runs it. */
-  async function command(app: FastifyInstance) {
+  /** The command's wiring over the server's database, by default with both KEKs, as the host runs it. */
+  async function command(
+    app: FastifyInstance,
+    kekEnv: Record<string, string> = {
+      NODE_ENV: 'test',
+      KEK: NEW_KEK,
+      KEK_PREVIOUS: OLD_KEK,
+    }
+  ) {
     const { keysRewrapDependencies, runKeysRewrap } =
       await import('./helpers/keys-rewrap');
     const out: string[] = [];
     const err: string[] = [];
     const deps = keysRewrapDependencies(app, {
-      kekEnv: { NODE_ENV: 'test', KEK: NEW_KEK, KEK_PREVIOUS: OLD_KEK },
+      kekEnv,
       operatingSystemUser: () => OPERATOR,
       out: (line) => out.push(line),
       err: (line) => err.push(line),
@@ -312,6 +319,25 @@ describe('a host KEK rotation announces itself on every event route (#1137)', ()
 
     // And the keys moved, after the announcement.
     expect(await keysPerRef(app)).toEqual({ [NEW_REF]: expect.any(Number) });
+  }, 180_000);
+
+  it('moves no key and records nothing on a host with no KEK set, which wraps under the published development KEK (#1852)', async () => {
+    const app = await boot();
+    const master = await realmIdOf(app, E2E_REALM_NAME);
+    const before = await keysPerRef(app);
+    expect(Object.keys(before)).toEqual([OLD_REF]);
+
+    const { run, out, err } = await command(app, {
+      NODE_ENV: 'development',
+      KEK_PREVIOUS: OLD_KEK,
+    });
+
+    expect(await run()).toBe(1);
+    expect(err[0]).toMatch(/^keys:rewrap: .*published development KEK/);
+    expect(out).toEqual([]);
+    expect(await keysPerRef(app)).toEqual(before);
+    expect(await announcements(app)).toEqual([]);
+    expect(await auditRows(app, [master])).toEqual([]);
   }, 180_000);
 
   it('moves no key and records nothing when the event of one realm cannot be written, and runs again once it can', async () => {

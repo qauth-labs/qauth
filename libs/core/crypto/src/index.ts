@@ -104,6 +104,7 @@ export {
 } from './lib/hybrid-signing';
 export {
   ISSUER_PQC_ALGORITHMS,
+  issuerPqcRefusalMessage,
   type IssuerPqcRequirement,
   issuerPqcRequirementOf,
   type IssuerPqcSignatures,
