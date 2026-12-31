@@ -149,6 +149,10 @@ more:
 - to 0.4.2 too, a look at an image of your own and at your Compose override
   files, where one of them writes into a QAuth container
   ([The images' files belong to root, and Compose starts them read-only](#the-images-files-belong-to-root-and-compose-starts-them-read-only));
+- to 0.4.2 too, a look at the realm files that you import through the admin API,
+  where one lists a client with very many scopes or redirect URIs, or a resource
+  with an `access_token_signing_alg`
+  ([A realm-file import is held to the limits of the single operations](#a-realm-file-import-is-held-to-the-limits-of-the-single-operations));
 - migration 0011 in QAuth's history, at the end of this page.
 
 ## Upgrading from 0.1 to 0.2
@@ -5180,6 +5184,29 @@ roles have database users of their own, the signer's user may not write the audi
 log, so the command fails with it: run it with `DATABASE_URL` set to the tables'
 owner, as `auth-server:keys:retire` and `auth-server:keys:rewrap` run. A
 deployment with one database user changes nothing.
+
+### A realm-file import is held to the limits of the single operations
+
+From 0.4.2, an import through the admin API, by the `qauth` command line, the
+admin console or a promotion from a sandbox, answers `422` to two things that it
+applied before ([#1851](https://github.com/qauth-labs/qauth/issues/1851)). The
+dry run refuses them too, so `qauth realm diff` exits 1:
+
+- **a value that `clients.create` refuses**, on a client the import creates or in
+  a member it changes: more than 50 scopes or redirect URIs, or a scope with a
+  space in it, which no request could ever name. Shorten the list, or correct the
+  scope;
+- **a resource whose `access_token_signing_alg` the realm holds no active key
+  of**, when the import registers it or changes its algorithm. The token endpoint
+  answered `server_error` for each of its tokens. Create the key first; the
+  refusal names the command.
+
+What a realm holds already stays, and a file that leaves it as it is is applied
+as before. To see what a file asks for **before the upgrade,** look for these two
+in it: an older server's dry run does not name them. `db:seed-oauth-clients` on
+the host does not change
+([The limits an import is held to](/reference/realm-file/#the-limits-an-import-is-held-to)).
+There is no migration.
 
 ## Upgrading within 1.x
 

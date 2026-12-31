@@ -223,6 +223,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   ([#1840]), such as an issuer off the preset's origins, where it said
   `(root): custom`. The text of a plugin's own check stays out of the log, since
   it may hold a value.
+- **A realm-file import stores nothing that the single operations refuse**
+  ([#1851], ADR-019 Decision 11). An import through the admin API could create a
+  client with more than 50 scopes or redirect URIs, or with a space in a scope,
+  which no request can name. It could also register a resource server whose
+  access token algorithm the realm has no active key of: the token endpoint then
+  answered `server_error` for each of its tokens. The dry run and the apply now
+  answer `422` to both, a promotion from a sandbox included. They name every
+  problem at its place in the file, and for a missing key the command that makes
+  it. Only what the import writes is checked, so a client that is past a limit
+  already can still be renamed. `db:seed-oauth-clients` does not change.
+  **Upgrading:** correct such a file before you import it again. See the
+  [upgrade guide](https://docs.qauth.dev/operate/upgrades/#a-realm-file-import-is-held-to-the-limits-of-the-single-operations).
 - **A person whose provider sends an unusual email address gets tokens that
   work** ([#1848], ADR-002). A sign-in through an upstream provider keeps the
   address as the provider sent it, for example with a letter outside ASCII before
@@ -10910,6 +10922,7 @@ It adds migrations 0068 and 0069.
 [#1513]: https://github.com/qauth-labs/qauth/issues/1513
 [#1846]: https://github.com/qauth-labs/qauth/issues/1846
 [#1842]: https://github.com/qauth-labs/qauth/issues/1842
+[#1851]: https://github.com/qauth-labs/qauth/issues/1851
 [#1845]: https://github.com/qauth-labs/qauth/issues/1845
 [#1847]: https://github.com/qauth-labs/qauth/issues/1847
 [#1543]: https://github.com/qauth-labs/qauth/issues/1543
