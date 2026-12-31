@@ -1023,13 +1023,15 @@ actors in `act`, as it does today. The ledger's `depth` counts the spawns from
 the root, which is 0. Both are at most 4, and a spawn over either count is
 `invalid_request`. The root of an agent type is the first actor (§3), so a
 lead, a teammate, a process and a tool of four different types still fit. An
-exchange that is not a narrow counts as a spawn. A narrow needs the subject
-token's own key, so an exchange of a token that is bound to no key always
-counts as one. A narrow of a token that has an `act` changes neither count, so
-it has a bound of its own: at most 8 in a row in one node, each narrowed from
-the one before, and the ninth is `invalid_request`. A renewal or a refresh
-starts that count again. A narrowed token can be narrowed again only while its
-`aud` still names an agent type, since a leaf narrows no further (§3).
+exchange inside a tree that is not a narrow counts as a spawn. A narrow needs
+the subject token's own key, so an exchange of a tree's token that is bound to
+no key always counts as one. An exchange of a token with no `tree_id` is
+neither: it starts a new tree, whose first row has `depth` 0 (§1). A narrow of
+a token that has an `act` changes neither count, so it has a bound of its own:
+at most 8 in a row in one node, each narrowed from the one before, and the
+ninth is `invalid_request`. A renewal or a refresh starts that count again. A
+narrowed token can be narrowed again only while its `aud` still names an agent
+type, since a leaf narrows no further (§3).
 
 ### 5. Purpose — one RFC 9396 type, narrow-only
 
@@ -2646,9 +2648,10 @@ on 401; the Agent SDK passes `mcpServers` and headers per `query()`.
   process does not (§1, §11).
 - Every new root shows the consent screen, even when a stored consent
   covers it, and `prompt=none` cannot start one (§11).
-- Two of the shapes followed are individual drafts that may expire without
-  successors (Watch list). The `act` object follows a working-group draft at
-  its first revision, so it may still need a second migration.
+- Two of the shapes followed are individual drafts (Watch list). The SCIM
+  `Agent` resource expired without a successor, and the other may do the same.
+  The `act` object follows a working-group draft at its first revision, so it
+  may still need a second migration.
 - The MCP leg is outside the tree until P3 (Phasing; harness adapter contract,
   example adapter, row 8).
 - A public profile is a new unauthenticated surface on the realm, and an
