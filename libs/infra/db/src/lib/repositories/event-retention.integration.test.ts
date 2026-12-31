@@ -923,6 +923,43 @@ describe('event retention integration (real Postgres)', () => {
       ).toBe('22023');
     });
 
+    it('refuses a snapshot from before the realm’s retention was lengthened', async () => {
+      const realm = await realmKeeping(90);
+      const kept = [
+        await adminEventAt(realm, 120),
+        await adminEventAt(realm, 0),
+      ];
+      const chain = await chainOf(realm);
+      for (const level of ['REPEATABLE READ', 'SERIALIZABLE']) {
+        await pool().query(
+          'UPDATE realms SET admin_event_retention_days = 90 WHERE id = $1',
+          [realm]
+        );
+        const client = await asUser(USERS.delivery).connect();
+        try {
+          await client.query(`BEGIN ISOLATION LEVEL ${level}`);
+          await client.query('SELECT count(*) FROM events');
+          await pool().query(
+            'UPDATE realms SET admin_event_retention_days = 365 WHERE id = $1',
+            [realm]
+          );
+          expect(
+            await sqlState(
+              client.query(
+                `SELECT * FROM events_delete_expired($1, 'admin', $2, $3::text::xid8, $2, 100, $4)`,
+                [realm, MAX_BIGINT, MAX_XID8, chain]
+              )
+            ),
+            level
+          ).toBe('25000');
+        } finally {
+          await client.query('ROLLBACK');
+          client.release();
+        }
+      }
+      expect(await eventIds(realm)).toEqual(kept);
+    });
+
     it('holds a job whose clock runs ahead to the database’s', async () => {
       const realm = await realmKeeping(365);
       await adminEventAt(realm, 366);
@@ -1170,7 +1207,7 @@ describe('event retention integration (real Postgres)', () => {
           `UPDATE event_chain_anchors SET seq = seq + 1`,
           `DELETE FROM event_chain_anchors`,
           `UPDATE realms SET admin_event_retention_days = 90`,
-          `SELECT issuer FROM realms`,
+          `SELECT is_operator FROM realms`,
           `SELECT * FROM users`,
           `SELECT * FROM realm_keys`,
         ]) {

@@ -698,9 +698,13 @@ both and deletes through one function, `events_delete_expired`, which:
 The function cannot check an event's content against its hash, or whether every
 destination has finished it: the job does both before it calls the function.
 
-`eventRetentionGrantStatements()` in `@qauth-labs/infra-db` gives the database
-user that runs the job this function and the reads it needs. The function limits
-the `delivery` role, not the owner of the tables. While a deployment runs every
+The `delivery` role gets these rights with its others
+([One user per role](/operate/topology/#one-user-per-role)). For a database user of
+its own that only runs the job, `eventRetentionGrantStatements()` in
+`@qauth-labs/infra-db` gives them. Do not apply that one to the `delivery` role's
+user: it takes away the rights that delivery needs.
+
+The function limits the role, not the owner of the tables. While a deployment runs every
 role as one database user, that user is the owner and can delete any event, so
 keep the chain's head outside the database
 ([Admin event chain](#admin-event-chain)).

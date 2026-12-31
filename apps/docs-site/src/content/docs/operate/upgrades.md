@@ -5442,7 +5442,8 @@ Nothing checks this at boot, and the job works without this step. But until you
 run it, the role can still delete any event. `db:grants` does both steps at once. If a
 role of its own runs the job, with the statements of
 `eventRetentionGrantStatements`, apply those again: they give the function and take
-the old rights away.
+the old rights away. Do not apply them to the `delivery` role's user, which would
+lose the rights to its queue.
 
 ## Upgrading within 1.x
 

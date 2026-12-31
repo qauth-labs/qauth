@@ -27,7 +27,9 @@
 -- transaction and only forward.
 --
 -- It takes the realm's retention lock, which the job holds already, so two
--- calls for one realm run one after the other.
+-- calls for one realm run one after the other. It refuses a REPEATABLE READ or
+-- SERIALIZABLE transaction: a snapshot from before an operator lengthened a
+-- realm's retention would still apply the shorter one.
 --
 -- SECURITY DEFINER: the retention role reads `events` and
 -- `event_chain_anchors` and writes neither. The function limits that role, not
@@ -71,6 +73,10 @@ BEGIN
   IF p_category NOT IN ('user', 'admin') THEN
     RAISE EXCEPTION 'events_delete_expired: % is no event category', p_category
       USING ERRCODE = 'invalid_parameter_value';
+  END IF;
+  IF current_setting('transaction_isolation') IN ('repeatable read', 'serializable') THEN
+    RAISE EXCEPTION 'events_delete_expired runs in a READ COMMITTED transaction, so that it reads the realm''s retention of now'
+      USING ERRCODE = 'invalid_transaction_state';
   END IF;
   PERFORM pg_advisory_xact_lock(hashtextextended('qauth:events:retention:' || p_realm_id::text, 0));
 

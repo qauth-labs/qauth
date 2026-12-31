@@ -96,6 +96,12 @@ describe('migration 0145 (the retention job’s delete)', () => {
     );
   });
 
+  it('refuses a transaction whose snapshot may be older than the realm’s retention', () => {
+    expect(create).toContain(
+      `IF current_setting('transaction_isolation') IN ('repeatable read', 'serializable') THEN RAISE EXCEPTION`
+    );
+  });
+
   it('is granted to delivery alone, which only reads events and anchors', () => {
     expect(FUNCTION_GRANTS[SIGNATURE]).toEqual(['delivery']);
     expect(TABLE_GRANTS['events']?.delivery).toEqual(['SELECT']);

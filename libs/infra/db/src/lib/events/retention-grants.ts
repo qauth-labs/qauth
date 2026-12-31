@@ -54,6 +54,10 @@ export const EVENT_RETENTION_FUNCTIONS: readonly string[] = Object.freeze([
  * its column privileges too), so running them again gives the same grants,
  * and takes what an earlier release's statements gave.
  *
+ * They are for a role of its own that runs the job. Run for the `delivery`
+ * role they take the writes of its queue, which `eventDeliveryGrantStatements`
+ * gives: that role gets both from the grants map (`db:grants`).
+ *
  * @param role - An existing database role, as the operator named it.
  */
 export function eventRetentionGrantStatements(role: string): string[] {
