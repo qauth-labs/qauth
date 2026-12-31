@@ -18,6 +18,9 @@ import { type RevokedTokenOwner, revokeJti } from './token-revocation';
  *
  * A record is a Redis hash of `jti` to `exp`, so each token is denylisted for
  * exactly its remaining lifetime. The hash expires with the last token in it.
+ * Recording a token removes the entries of the ones that have expired (#1869),
+ * so the record of a refresh family used for months holds its live tokens
+ * only. An expired token needs no revocation, and never becomes live again.
  *
  * A token an agent exchanged for one of them (RFC 8693) is the same grant's: each
  * token also keeps its grant under its own `jti`, and the exchange records the
@@ -60,6 +63,31 @@ function recordKeys(grant: AccessTokenGrant): string[] {
 type ExecResult = [Error | null, unknown][] | null;
 
 /**
+ * Remove the expired tokens of the record at `key`, of which `recorded` is
+ * what it held. Never throws: the token at hand is recorded by now, and what
+ * stays is removed when the next one is.
+ */
+async function removeExpiredTokens(
+  fastify: FastifyInstance,
+  key: string,
+  recorded: Record<string, string>
+): Promise<void> {
+  const nowSeconds = Date.now() / 1000;
+  const expired = Object.entries(recorded)
+    .filter(([, exp]) => Number(exp) <= nowSeconds)
+    .map(([jti]) => jti);
+  if (expired.length === 0) return;
+  try {
+    await fastify.redis.hdel(key, ...expired);
+  } catch (err) {
+    fastify.log.warn(
+      { err, key },
+      'Could not remove the expired access tokens of a grant; the next access token issued from it removes them.'
+    );
+  }
+}
+
+/**
  * Record a freshly signed access token against the grant it was issued from.
  *
  * Called inside the transaction that issues the token, before it commits: a
@@ -71,6 +99,9 @@ type ExecResult = [Error | null, unknown][] | null;
  *
  * `jti` and `exp` are read with an unverified decode, safe here and only here:
  * this process signed the token a moment ago.
+ *
+ * The records' expired tokens are removed once this one is in them
+ * ({@link removeExpiredTokens}).
  *
  * Never throws: a failure is logged at `warn` and issuance goes on.
  */
@@ -93,6 +124,8 @@ export async function recordGrantAccessToken(
     const ttlSeconds = Math.ceil(exp - Date.now() / 1000);
     if (ttlSeconds <= 0) return;
     const recording = fastify.redis.multi();
+    // First, so that each key's answer stands at the key's own place.
+    for (const key of keys) recording.hgetall(key);
     for (const key of keys) {
       // NX gives a new hash its expiry; GT lengthens it for a later token and
       // never shortens it below an earlier one's.
@@ -112,11 +145,18 @@ export async function recordGrantAccessToken(
       ttlSeconds
     );
     const results = (await recording.exec()) as ExecResult;
-    const failed =
-      results === null
-        ? new Error('aborted')
-        : results.find(([error]) => error)?.[0];
+    if (results === null) throw new Error('aborted');
+    const failed = results.find(([error]) => error)?.[0];
     if (failed) throw failed;
+    await Promise.all(
+      keys.map((key, index) =>
+        removeExpiredTokens(
+          fastify,
+          key,
+          results[index]?.[1] as Record<string, string>
+        )
+      )
+    );
   } catch (err) {
     fastify.log.warn(
       { err, ...grant },
