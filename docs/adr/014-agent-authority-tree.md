@@ -210,6 +210,25 @@
 > draft-ietf-wimse-aims and draft-niyikiza-oauth-attenuating-agent-tokens are
 > cited at `-01` and `-02`. QAuth does not claim conformance to the profile
 > (Standards position).
+>
+> **Amended 2026-12-31 (#1674)** with the maintainer's decision of 2026-12-29 on
+> the scope of v0.5, the Authority Tree beta, and for what has shipped since this
+> record was accepted. Each part that moved keeps its text and opens with a note.
+>
+> - To v0.6, the federation beta: agent-side transmitters (§7, decision 11), the
+>   live stream of the tree (§7), the transfer of an agent (§13, decision 10),
+>   and the loopback listener with its secret per node and the harness's header
+>   hook (§9, §12, Harness adapter contract). P0b and P3 say which of their items
+>   move with them.
+> - To 1.x, outside 1.0: the decision API (§8), the SCIM projection (§13), and
+>   P4 with the PostgreSQL adapter (§9) and the OS-level manager's verifier.
+> - Checked again against main: the facts table, and what the first note above,
+>   §2, §4, §6, §11, §14, P2, P5 and decision 1 say of the code. `mcp-guard` is
+>   now `resource-guard`. Every other code reference keeps its date.
+> - Rules that changed: turning the switch off starts no tree and ends each live
+>   one at its next refresh (Decision, #1679). A root whose consent is not
+>   remembered gets no refresh token, and its tree ends with the root's token
+>   (§11, #916).
 
 ## Context
 
@@ -482,6 +501,9 @@ P0's behaviour applies to every agent-client mint, and the new exchange
 gates, as each phase lands them, run as §4 states. Remote approval (§14) has
 a second switch, `REMOTE_APPROVAL_ENABLED`, default `false`, which does
 nothing unless `AUTHORITY_TREE_ENABLED` is on.
+
+_Amended 2026-12-31 (#1679):_ turning `AUTHORITY_TREE_ENABLED` off starts no
+tree and ends each live one at its next refresh.
 
 ### 1. Session root — `tree_id` on agent access tokens
 
@@ -1600,12 +1622,8 @@ line, grouped by credential adapter, never summarised by `purpose` or by a
 count; the client-attributed `purpose` from
 `authorization_details` (§5), in its own box beneath the scope descriptions
 and those rights; the persistence rung, "may keep working until you revoke
-it" — a consent that is remembered gives a refresh token, so the root can renew
-until `tree_id` revocation or the refresh family expires, and the screen shows
-the date its family expires; a consent that is not remembered gives none, and
-the tree ends with the root's token (#916, `handleAuthorizationCode`,
-`apps/auth-server/src/app/routes/oauth/token.ts`); the depth cap,
-`MAX_DELEGATION_DEPTH`; and, from the broker,
+it", with the date the root's refresh family expires, for a consent that is
+remembered (below); the depth cap, `MAX_DELEGATION_DEPTH`; and, from the broker,
 the `qauth_binding_code` its session shows (§1). One sentence says the
 agent may delegate downwards within this ceiling and never beyond it. A root
 whose `authorization_details` the screen cannot render in full is refused,
@@ -1627,6 +1645,12 @@ deployment — keeps today's `aud` byte-for-byte, presents that token at its
 resource as today, and can neither spawn nor narrow: a tree of one. An
 allowlisted type's root always names at least itself, which is what lets it
 narrow, and that root is the one the broker holds.
+
+**A root without a refresh token.** _Amended 2026-12-31 (#1674):_ a consent that
+is remembered gives a refresh token, and the screen shows the date its family
+expires. The root can renew until that date, or until its `tree_id` is revoked.
+Without a refresh token the tree ends with the root's token (#916,
+`handleAuthorizationCode`, `apps/auth-server/src/app/routes/oauth/token.ts`).
 
 Why `aud`, and why a separate column: RFC 8693 §2.1 defines `audience` as
 "the logical name of the target service where the client intends to use the
