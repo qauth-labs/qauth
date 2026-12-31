@@ -221,10 +221,10 @@ export type FetchLike = (
     body?: string;
     signal?: AbortSignal;
     /**
-     * `manual` on every call the guard makes: it talks only to the addresses it
-     * was given, and a redirect is a failed call. An implementation of your own
-     * passes it on, or an introspection call may be repeated, token and all,
-     * wherever the redirect points.
+     * `manual` on every call the guard makes: it follows no redirect, and one
+     * is a failed call. An implementation of your own passes it on, or an
+     * introspection call may be repeated, token and all, wherever the redirect
+     * points, and the answer from there counts.
      */
     redirect?: 'error' | 'follow' | 'manual';
   }

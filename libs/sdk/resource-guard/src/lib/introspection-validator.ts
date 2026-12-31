@@ -241,9 +241,12 @@ export class TokenIntrospection {
       if (isTimeout(err)) {
         throw new IntrospectionError('introspection request timed out');
       }
-      throw new IntrospectionError(
-        `introspection endpoint unreachable: ${err instanceof Error ? err.message : String(err)}`
-      );
+      // The message may reach the client (Fastify answers with it), and the
+      // platform's error can quote the address with its user information, so
+      // that error is the cause and not part of the message.
+      throw new IntrospectionError('introspection endpoint unreachable', {
+        cause: err,
+      });
     }
 
     if (!response.ok) {
@@ -344,9 +347,9 @@ export class IntrospectionValidator {
    * a reason that is not the token's fault — the AS is unreachable, returns a
    * non-2xx (e.g. THIS RS's introspection credentials are misconfigured → 401
    * from the AS to *us*, or a redirect, which is not followed), or sends a
-   * malformed body. This is an operational /
-   * server-side fault and must surface as a 5xx, not a 401 that wrongly blames
-   * the client's token and can trigger pointless refresh loops.
+   * malformed body. This is an operational / server-side fault and must
+   * surface as a 5xx, not a 401 that wrongly blames the client's token and can
+   * trigger pointless refresh loops.
    *
    * Reasons are short and non-sensitive; the token is never echoed.
    */

@@ -42,32 +42,30 @@ export interface PlainHttpOptions {
  * Log one warning for each address that breaks the rule. `addresses` holds them
  * under the names of the options that set them; an option left unset is
  * skipped, since its default lies under an address that is checked itself.
+ *
+ * A warning names the option and quotes nothing of the address, whose user
+ * information is a secret: in `user:12#3@host`, the URL parser takes it for the
+ * host and the port.
  */
 export function warnOfPlainHttp(
-  addresses: Readonly<Record<string, string | undefined>>,
+  addresses: Readonly<Record<string, string | null | undefined>>,
   options: PlainHttpOptions
 ): void {
   const logger = options.logger ?? console;
   const allowPlainHttp = options.dangerouslyAllowPlainHttp === true;
   for (const [option, address] of Object.entries(addresses)) {
-    if (address === undefined) continue;
+    // An untyped caller's `null` takes the default too.
+    if (address === undefined || address === null) continue;
     const url = URL.canParse(address) ? new URL(address) : undefined;
     if (url !== undefined && keepsHttpsRule(url, allowPlainHttp)) continue;
-    if (url?.protocol === 'http:') {
-      // `origin` has no user information. Only an `http` address is quoted: in
-      // one without a scheme, such as `user:secret@host`, the URL parser takes
-      // the user for the scheme.
-      logger.warn(
-        `resource-guard: \`${option}\` is a plain http address (${url.origin}). Anyone on the ` +
-          'network between can read and change what passes there: the signing keys the guard ' +
-          'trusts, or the access tokens and the client secret it sends. Use https, or set ' +
-          '`dangerouslyAllowPlainHttp: true` if http is intended, on a private network.'
-      );
-    } else {
-      logger.warn(
-        `resource-guard: \`${option}\` is not an https URL. Set the authorization server's ` +
-          'https address there.'
-      );
-    }
+    logger.warn(
+      url?.protocol === 'http:'
+        ? `resource-guard: \`${option}\` is a plain http address. Anyone on the network between ` +
+            'can read and change what passes there: the signing keys the guard trusts, or the ' +
+            'access tokens and the client secret it sends. Use https, or set ' +
+            '`dangerouslyAllowPlainHttp: true` if http is intended, on a private network.'
+        : `resource-guard: \`${option}\` is not an https URL. Set the authorization server's ` +
+            'https address there.'
+    );
   }
 }

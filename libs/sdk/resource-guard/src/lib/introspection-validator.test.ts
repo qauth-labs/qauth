@@ -149,6 +149,20 @@ describe('IntrospectionValidator', () => {
     await expect(validator.validate('x')).rejects.toThrow(/unreachable/i);
   });
 
+  it("keeps the platform's error, which can quote the address's user information, out of the message", async () => {
+    // Without a `fetch` of its own: the platform's refuses such a URL unsent.
+    const validator = new IntrospectionValidator({
+      endpoint: 'https://admin:hunter2@auth.example.com/oauth/introspect',
+      audience: RESOURCE,
+      client: CLIENT,
+    });
+    await expect(validator.validate('x')).rejects.toMatchObject({
+      name: 'IntrospectionError',
+      message: 'introspection endpoint unreachable',
+      cause: expect.any(TypeError),
+    });
+  });
+
   it('surfaces a malformed (2xx) introspection body as an operational IntrospectionError', async () => {
     // A 2xx whose body cannot be parsed is a broken/misbehaving AS — an
     // operational fault, not an invalid token.

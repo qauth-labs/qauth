@@ -157,7 +157,6 @@ describe('ResourceGuard — plain http to the authorization server (#1857)', () 
       expect(calls.some((url) => url.startsWith(PLAIN_HTTP))).toBe(true);
       expect(warnings).toHaveLength(1);
       expect(warnings[0]).toContain(`\`${option}\``);
-      expect(warnings[0]).toContain(PLAIN_HTTP);
     }
   );
 
@@ -195,6 +194,8 @@ describe('ResourceGuard — plain http to the authorization server (#1857)', () 
 
   it.each([
     ['http://admin:hunter2@auth.internal:3000/introspect', 'plain http'],
+    // ... and `admin:12` as this one's host and port.
+    ['http://admin:12#hunter2@auth.internal/introspect', 'plain http'],
     // The URL parser reads `admin:` as this one's scheme.
     ['admin:hunter2@auth.internal/introspect', 'not an https URL'],
     ['//admin:hunter2@auth.internal/introspect', 'not an https URL'],
@@ -205,7 +206,7 @@ describe('ResourceGuard — plain http to the authorization server (#1857)', () 
       expect(warnings).toHaveLength(1);
       expect(warnings[0]).toContain('`introspectionEndpoint`');
       expect(warnings[0]).toContain(says);
-      expect(warnings[0]).not.toMatch(/admin|hunter2/);
+      expect(warnings[0]).not.toMatch(/admin|hunter2|12/);
     }
   );
 
@@ -216,6 +217,15 @@ describe('ResourceGuard — plain http to the authorization server (#1857)', () 
     });
     expect(warnings).toHaveLength(1);
     expect(warnings[0]).toContain('not an https URL');
+  });
+
+  it('takes a null of an untyped caller for an option left unset, as the guard does', () => {
+    const { warnings } = guardWith({
+      jwksUri: null,
+      introspectionEndpoint: null,
+      securityEvents: { audience: RECEIVER, jwksUri: null },
+    } as unknown as Partial<ResourceGuardConfig>);
+    expect(warnings).toEqual([]);
   });
 
   it('does not check resource, which the guard never calls', () => {
@@ -271,7 +281,6 @@ describe('the validators used on their own — plain http (#1857)', () => {
 
       expect(warnings).toHaveLength(1);
       expect(warnings[0]).toContain(`\`${option}\``);
-      expect(warnings[0]).toContain(PLAIN_HTTP);
     });
 
     it.each(UNWARNED)('does not warn about %s', (origin) => {
