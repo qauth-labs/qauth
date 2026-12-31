@@ -20,7 +20,10 @@ import {
   type KekRotateOperation,
   newOperationNonce,
 } from '@qauth-labs/server-keys';
-import { computeKekRef } from '@qauth-labs/server-keys/custody';
+import {
+  computeKekRef,
+  DEV_KEK_DEFAULT,
+} from '@qauth-labs/server-keys/custody';
 import {
   requireDockerOrSkip,
   type StartedPostgres,
@@ -41,6 +44,7 @@ const KEK_A = Buffer.alloc(32, 0xa1).toString('base64');
 const KEK_B = Buffer.alloc(32, 0xb2).toString('base64');
 const REF_A = computeKekRef(Buffer.from(KEK_A, 'base64'));
 const REF_B = computeKekRef(Buffer.from(KEK_B, 'base64'));
+const REF_DEVELOPMENT = computeKekRef(Buffer.from(DEV_KEK_DEFAULT, 'base64'));
 const REALM = 'master';
 const ISSUER = 'https://auth.example.test';
 
@@ -151,6 +155,34 @@ describe('rotateKek integration (real Postgres)', () => {
         opens: false,
         reason: 'KEK_UNKNOWN_REF',
       },
+    ]);
+  });
+
+  it('moves the keys away from the published development KEK (#1852)', async () => {
+    // With no KEK set outside production, the key is wrapped under it.
+    await createRealmKey(deps({}), {
+      realmName: REALM,
+      purpose: 'data_at_rest',
+    });
+
+    const report = await rotateKek(
+      deps({ KEK: KEK_B, KEK_PREVIOUS: DEV_KEK_DEFAULT }),
+      {
+        from: REF_DEVELOPMENT,
+        approval: {
+          id: randomUUID(),
+          operation: KEK_ROTATE_OPERATION,
+          requester: { kind: 'break_glass', operatingSystemUser: 'qauth-ops' },
+          nonce: newOperationNonce(),
+          consume: async () => undefined,
+        },
+        onAudit: async () => undefined,
+      }
+    );
+
+    expect(report).toMatchObject({ to: REF_B, rewrapped: 1, complete: true });
+    await expect(countKeysPerKek(deps({ KEK: KEK_B }))).resolves.toEqual([
+      { kekRef: REF_B, rows: 1, current: true, opens: true },
     ]);
   });
 

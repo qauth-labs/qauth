@@ -149,6 +149,10 @@ more:
 - to 0.4.2 too, a look at an image of your own and at your Compose override
   files, where one of them writes into a QAuth container
   ([The images' files belong to root, and Compose starts them read-only](#the-images-files-belong-to-root-and-compose-starts-them-read-only));
+- to 0.4.2 too, a look at the realm files that you import through the admin API,
+  where one lists a client with very many scopes or redirect URIs, or a resource
+  with an `access_token_signing_alg`
+  ([A realm-file import is held to the limits of the single operations](#a-realm-file-import-is-held-to-the-limits-of-the-single-operations));
 - migration 0011 in QAuth's history, at the end of this page.
 
 ## Upgrading from 0.1 to 0.2
@@ -4746,6 +4750,29 @@ a process with more hashing capacity (`UV_THREADPOOL_SIZE`).
   recovery codes. If you converted an export before and have not imported it,
   convert it again.
 
+### Another issuer's unknown post-quantum algorithms count
+
+An issuer can name, in `pqc_algs` on its classical key, the post-quantum
+algorithms that sign beside it. From 0.4.2, QAuth refuses a token of such an
+issuer without an ML-DSA signature when the list names any algorithm, also one
+that QAuth does not know, such as `["SLH-DSA-SHA2-256f"]`, and without the
+hash-based signature when a name is an SLH-DSA one
+([#1852](https://github.com/qauth-labs/qauth/issues/1852)). Until then it left
+unknown names out, and accepted the token on its classical signature. It holds
+for ID-JAG assertions and for the ID tokens of upstream providers. QAuth's own
+tokens and `@qauth-labs/resource-guard` do not change.
+
+**Before the upgrade,** look at the JWKS of each issuer in
+`ID_JAG_TRUSTED_ISSUERS` and of each upstream provider. You have nothing to do
+where no key has `pqc_algs`, a member of QAuth's own that other issuers rarely
+have, or where the lists name only `ML-DSA-65`, `ML-DSA-87` and
+`SLH-DSA-SHA2-128f`, the algorithms QAuth checks. Where a list names another
+one, a token passes after the upgrade only with a valid ML-DSA-65 or ML-DSA-87
+signature, and for an SLH-DSA name with a valid SLH-DSA-SHA2-128f one too. A
+token without them is refused, and people cannot sign in with that issuer. Ask it
+to sign with the algorithms QAuth checks, or to take the member off its key
+([QAuth as a verifier](/operate/pqc-verifier-guide/#the-other-tokens-id-tokens-logout-tokens-id-jag-assertions-and-sets)).
+
 ### Plugin configurations are checked further when you save or enable them
 
 _Only for a deployment that lists packages in `AUTH_METHOD_PLUGINS`._
@@ -4776,6 +4803,16 @@ after each configure. The log now gives the reason of a preset's checks, such as
 `(root): the provider config names its issuer off the preset's origins`, where it said
 `(root): custom`. For a rule of the plugin's own it still says `custom`, since that text may hold a
 value.
+
+### Every answer carries the security headers
+
+From 0.4.2, the auth server also sets its
+[security headers](/operate/browser-security/#response-security-headers-issue-113)
+on the answers that had none, such as the `404` of an unknown path and the `421`
+of an unknown host ([#1854](https://github.com/qauth-labs/qauth/issues/1854)). A
+proxy that adds these headers to error answers itself now sends them twice,
+unless it replaces them, as nginx does with `proxy_hide_header` beside its
+`add_header`.
 
 ### Sign-in requests, first-party apps and wallets
 
@@ -4811,6 +4848,35 @@ value.
 - A credential that discloses `key_storage`, or a part of it, selectively is
   refused. Record a grade only for an issuer that puts it in plain claims; see
   [wallet sign-in](/integrate/wallet-login/).
+
+### The default realm is not deleted
+
+From 0.4.2 on, `realms.delete` answers `409` for the realm that
+`DEFAULT_REALM_NAME` names, and so does filing an approval for it
+([#1836](https://github.com/qauth-labs/qauth/issues/1836)). Before, it could be
+deleted once the operator realm was split from it, and the next start created it
+again, empty and with new keys, or did not start when another realm had taken
+its host.
+
+The only realm beside the operator realm is not deleted either, whatever the
+settings name. So where the deployment has no third realm, first create one with
+`realms.create`. Then, to delete the former default realm:
+
+1. Set `DEFAULT_REALM_NAME` to the name of another realm and `JWT_ISSUER` to that
+   realm's issuer, on every node. The other settings of the default realm go with
+   it, or the server does not start: take each host of
+   `DEFAULT_REALM_ENDPOINT_HOSTS` (`auth-server` in the Compose file) off the
+   former default realm with `realms.hosts.remove`, or out of the setting, and
+   set or unset `WEBAUTHN_RP_ID` for the new realm's host. Unset the
+   [key variables](#remove-the-key-variables) too, `SESSION_COOKIE_SECRET` among
+   them: the start would import the former default realm's keys into the other
+   realm, or refuse to.
+2. Restart every node. While you do, the nodes' settings differ, so a node starts
+   beside a running one only with `CONFIG_DIGEST_ROLLOUT=true`.
+3. Once no node runs with the old settings, delete the former default realm.
+
+An approval of its deletion that was filed before the upgrade no longer runs. A
+deployment that keeps its default realm has nothing to do. There is no migration.
 
 ### The realm drift check counts what only the realm has
 
@@ -5148,8 +5214,8 @@ keys first. The server is down from step 1 to step 4.
    to remove `KEK_PREVIOUS`, and exits `0`. Do not go on until it has: a run that
    was cut off is run again
    ([Rotating the KEK](/operate/keys/#rotating-the-kek-auth-serverkeysrewrap)),
-   and one that says the keys are wrapped under `6267b2b0f65b5cf4` already got no
-   new KEK.
+   and one that says that `6267b2b0f65b5cf4` is the published development KEK got
+   no new KEK.
    Where the roles have database users of their own, it needs the tables'
    owner's.
 
@@ -5204,6 +5270,44 @@ In steps 1, 3 and 4 too, a `next` key that waited at the move is a leaked key.
 Where there was one, rotate the purpose once more when it signs, and count from
 the key that was made after the move.
 
+### A resource that changes its algorithm ends its ML-DSA access tokens
+
+_Only for a realm with a resource that asks for ML-DSA access tokens
+(`accessTokenSigningAlg`)._
+
+From 0.4.2 on, QAuth accepts a plain ML-DSA access token at its own endpoints
+only when every audience of it is an approved resource that asks for exactly its
+algorithm ([#1850](https://github.com/qauth-labs/qauth/issues/1850),
+[Keys](/operate/keys/#keys-for-plain-ml-dsa-tokens)). Such a token has no
+classical signature, and until now QAuth took one for any audience, its own APIs
+included. QAuth issues these tokens by the same rule, so the upgrade itself needs
+no step, no migration and no setting.
+
+**What changes is a later change of the resource.** When you give it another
+algorithm or none, disable it or delete it, its earlier ML-DSA access tokens
+count as inactive at once: introspection answers `active: false`, and token
+exchange refuses them. Before, they stayed active until they expired. The same
+goes for a resource you changed less than one access-token lifetime before the
+upgrade. So, to change the algorithm of a resource in use:
+
+1. Have the resource server accept both algorithms, such as
+   `allowedAlgorithms: ['ML-DSA-65', 'ML-DSA-87']` of
+   `@qauth-labs/resource-guard`.
+2. Change the resource. One that introspects refuses the earlier tokens from
+   then on: its clients get new ones with their refresh token, or ask again.
+3. A resource server that verifies tokens against the JWKS itself accepts the
+   earlier ones until they expire. `/oauth/revoke` never reaches such a server,
+   before the change or after it: to end them there at once, take the earlier
+   algorithm out of what it accepts.
+
+After the change, `/oauth/revoke` answers `200` for an earlier token and revokes
+nothing. So one that has not expired is active again if the resource goes back to
+its algorithm, or is approved again. A token that must not come back is revoked
+before the change.
+
+During a rolling upgrade, a node of the previous release still takes a plain
+ML-DSA token for any audience.
+
 ### `auth-server:keys:create` records each key and needs the owner's database user
 
 From 0.4.2, the command records each key it creates in the realm's events and in
@@ -5213,6 +5317,29 @@ roles have database users of their own, the signer's user may not write the audi
 log, so the command fails with it: run it with `DATABASE_URL` set to the tables'
 owner, as `auth-server:keys:retire` and `auth-server:keys:rewrap` run. A
 deployment with one database user changes nothing.
+
+### A realm-file import is held to the limits of the single operations
+
+From 0.4.2, an import through the admin API, by the `qauth` command line, the
+admin console or a promotion from a sandbox, answers `422` to two things that it
+applied before ([#1851](https://github.com/qauth-labs/qauth/issues/1851)). The
+dry run refuses them too, so `qauth realm diff` exits 1:
+
+- **a value that `clients.create` refuses**, on a client the import creates or in
+  a member it changes: more than 50 scopes or redirect URIs, or a scope with a
+  space in it, which no request could ever name. Shorten the list, or correct the
+  scope;
+- **a resource whose `access_token_signing_alg` the realm holds no active key
+  of**, when the import registers it or changes its algorithm. The token endpoint
+  answered `server_error` for each of its tokens. Create the key first; the
+  refusal names the command.
+
+What a realm holds already stays, and a file that leaves it as it is is applied
+as before. To see what a file asks for **before the upgrade,** look for these two
+in it: an older server's dry run does not name them. `db:seed-oauth-clients` on
+the host does not change
+([The limits an import is held to](/reference/realm-file/#the-limits-an-import-is-held-to)).
+There is no migration.
 
 ## Upgrading within 1.x
 

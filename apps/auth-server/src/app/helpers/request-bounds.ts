@@ -199,6 +199,9 @@ export function answerFrameworkError(
     'Request refused by the router'
   );
   echoRequestId(request, reply);
+  // No hook runs for this answer, so not the one that sets the security
+  // headers of every other (`plugins/security-headers.ts`, #1854).
+  reply.headers(request.server.securityHeadersOutsideHooks ?? {});
   const { code, type, title } = describeProblem(codeForStatus(status));
   // On the Interaction API's paths the document carries no prose (`isBareProblem`).
   const detail =
@@ -240,7 +243,8 @@ function clientErrorStatus(error: Error & { code?: string }): 400 | 408 | 431 {
  * parser's code, the trace id and the status, never the error itself: Node
  * attaches the bytes it could not parse as `rawPacket`, and those are the
  * request as sent, its `Cookie` and `Authorization` headers included. Written
- * raw to the socket, which Fastify then closes, as its own handler does.
+ * raw to the socket, which Fastify then closes, as its own handler does, so
+ * the security headers are written here too (#1854).
  */
 export function answerClientError(
   this: FastifyInstance,
@@ -259,9 +263,12 @@ export function answerClientError(
   const requestIdHeader = requestIdHeaderOf(this);
   const echoed =
     requestIdHeader === undefined ? '' : `${requestIdHeader}: ${traceId}\r\n`;
+  const securityHeaders = Object.entries(this.securityHeadersOutsideHooks ?? {})
+    .map(([name, value]) => `${name}: ${value}\r\n`)
+    .join('');
   if (socket.writable) {
     socket.write(
-      `HTTP/1.1 ${status} ${STATUS_CODES[status]}\r\nContent-Length: ${Buffer.byteLength(body)}\r\nContent-Type: ${PROBLEM_MEDIA_TYPE}\r\nCache-Control: ${ERROR_CACHE_CONTROL}\r\n${echoed}Connection: close\r\n\r\n${body}`
+      `HTTP/1.1 ${status} ${STATUS_CODES[status]}\r\nContent-Length: ${Buffer.byteLength(body)}\r\nContent-Type: ${PROBLEM_MEDIA_TYPE}\r\nCache-Control: ${ERROR_CACHE_CONTROL}\r\n${securityHeaders}${echoed}Connection: close\r\n\r\n${body}`
     );
   }
   socket.destroy(error);

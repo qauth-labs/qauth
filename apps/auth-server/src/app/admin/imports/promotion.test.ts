@@ -562,13 +562,33 @@ describe('promotion paths (#555)', () => {
     );
   });
 
-  it('points a refusal of the planned file under /source, a client by its client_id', () => {
+  it('points a refusal of the planned file under /source, a client by its client_id and a resource by its indicator', () => {
     const planned = parseRealmFile({ realm: 'acme', clients: [APP, NATIVE] });
     expect(promotionPointer('/file/clients/1/redirect_uris/0', planned)).toBe(
       '/source/clients/native/redirect_uris/0'
     );
     expect(promotionPointer('/file/policies/mail/provider', planned)).toBe(
       '/source/policies/mail/provider'
+    );
+    // A withheld resource is not in the planned file, so an index would name
+    // another resource of the sandbox.
+    const withResource = parseRealmFile({
+      realm: 'acme',
+      resources: [
+        {
+          resource: 'https://notes.example.com/mcp',
+          scopes: [{ scope: 'notes:read', text: { en: 'Read' } }],
+          clients: 'any_client',
+        },
+      ],
+    });
+    expect(
+      promotionPointer(
+        '/file/resources/0/access_token_signing_alg',
+        withResource
+      )
+    ).toBe(
+      '/source/resources/https:~1~1notes.example.com~1mcp/access_token_signing_alg'
     );
     expect(promotionPointer('/file', planned)).toBe('/source');
     expect(promotionPointer('/source/select/0', planned)).toBe(

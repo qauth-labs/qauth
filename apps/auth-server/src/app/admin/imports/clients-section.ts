@@ -18,6 +18,7 @@ import {
   type ImportClientFieldName,
   isEnvironmentBoundClient,
   serviceAccountRolesOf,
+  sortedSet,
   type StoredClient,
   storedClientOf,
   URI_LIST_MEMBERS,
@@ -390,8 +391,9 @@ function withheldClients(
       : [];
     const realmList = realm?.[member];
     const realmHasIt = Array.isArray(realmList) && realmList.includes(value);
+    // In the plan's order, so an item of the list has one place in both.
     entry[member] = realmHasIt
-      ? [...new Set([...list, value])]
+      ? sortedSet([...list, value])
       : list.filter((uri) => uri !== value);
   }
   return [...entries.values()] as unknown as RealmFileClient[];

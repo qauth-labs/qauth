@@ -26,6 +26,7 @@ import { databasePlugin } from '@qauth-labs/fastify-plugin-db';
 import Fastify from 'fastify';
 
 import { ADMIN_ROLE_CATALOG } from './app/helpers/admin-roles';
+import { describeCommandError } from './app/helpers/command-error';
 import {
   parseServiceAccountsArguments,
   runServiceAccountsCommand,
@@ -101,9 +102,7 @@ main().then(
     process.exitCode = code;
   },
   (error: unknown) => {
-    process.stderr.write(
-      `service-accounts: ${error instanceof Error ? error.message : String(error)}\n`
-    );
+    process.stderr.write(`service-accounts: ${describeCommandError(error)}\n`);
     process.exitCode = 1;
   }
 );

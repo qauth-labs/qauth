@@ -119,6 +119,72 @@ describe('security-headers plugin (#113)', () => {
   });
 });
 
+/** The headers of an answer that are the transport's, not the plugin's. */
+const TRANSPORT_HEADERS = [
+  'connection',
+  'content-length',
+  'content-type',
+  'date',
+];
+
+describe('security-headers plugin — the answers and scopes around a route (#1854)', () => {
+  it('writes out for an answer no hook runs for what a route answers with, but the nonces', async () => {
+    const app = await buildApp();
+    const { headers } = await app.inject({ method: 'GET', url: '/page' });
+    const onRoute = Object.fromEntries(
+      Object.entries(headers)
+        .filter(([name]) => !TRANSPORT_HEADERS.includes(name))
+        .map(([name, value]) => [
+          name,
+          String(value).replace(/ 'nonce-[^']+'/g, ''),
+        ])
+    );
+    const outsideHooks = Object.fromEntries(
+      Object.entries(app.securityHeadersOutsideHooks ?? {}).map(
+        ([name, value]) => [name.toLowerCase(), value]
+      )
+    );
+    expect(outsideHooks).toEqual(onRoute);
+    await app.close();
+  });
+
+  it('adds nothing to a scope whose parent has it: one nonce, in the header and on the reply', async () => {
+    const app = Fastify();
+    await app.register(securityHeadersPlugin);
+    const nonces: string[] = [];
+    app.addHook('onRequest', async (_request, reply) => {
+      nonces.push(reply.cspNonce.style);
+    });
+    await app.register(async (scope) => {
+      await scope.register(securityHeadersPlugin);
+      scope.get('/page', async (_request, reply) => reply.cspNonce.style);
+    });
+    const res = await app.inject({ method: 'GET', url: '/page' });
+
+    expect(nonces).toEqual([res.body]);
+    expect(res.headers['content-security-policy']).toContain(
+      `style-src 'self' 'nonce-${res.body}'`
+    );
+    await app.close();
+  });
+
+  it('covers a scope registered on a server without it', async () => {
+    const app = Fastify();
+    await app.register(async (scope) => {
+      await scope.register(securityHeadersPlugin);
+      scope.get('/page', async () => 'ok');
+    });
+    app.get('/outside', async () => 'ok');
+
+    const inside = await app.inject({ method: 'GET', url: '/page' });
+    expect(inside.headers['x-frame-options']).toBe('DENY');
+    // The root's own answers need the plugin on the root.
+    const outside = await app.inject({ method: 'GET', url: '/outside' });
+    expect(outside.headers['x-frame-options']).toBeUndefined();
+    await app.close();
+  });
+});
+
 describe('security-headers plugin — HSTS disabled (#113 dev override)', () => {
   it('omits HSTS when SECURITY_HSTS_ENABLED is false', async () => {
     vi.resetModules();

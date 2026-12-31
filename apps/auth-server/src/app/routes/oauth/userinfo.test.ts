@@ -1525,6 +1525,37 @@ describe('/userinfo — the token must be addressed to userinfo (RFC 8707)', () 
     expectRefusedBeforeAnyLookup(refused.fastify);
   });
 
+  it('refuses a token whose client the realm does not hold, also when its `act` names an admin of that client (#1850)', async () => {
+    // A resource that asked for plain ML-DSA tokens, as the audience and the
+    // client of a token: no client has its name.
+    const resource = 'https://pq.example.com/api';
+    for (const act of [
+      undefined,
+      { sub: 'someone', client_id: resource },
+      { sub: 'someone', iss: ISSUER, client_id: resource },
+    ]) {
+      emitUserEventMock.mockClear();
+      const { fastify, run } = await callWith({
+        clientId: resource,
+        aud: resource,
+        ...(act === undefined ? {} : { act }),
+      });
+      (
+        fastify.repositories.oauthClients.findByClientId as unknown as Mock
+      ).mockResolvedValue(undefined);
+      await expect(run()).rejects.toBeInstanceOf(JWTInvalidError);
+      expect(
+        fastify.repositories.userAttributes.findVerifiedByUserIdAndKey
+      ).not.toHaveBeenCalled();
+      expect(emitUserEventMock).toHaveBeenCalledWith(
+        expect.anything(),
+        'urn:qauth:event:userinfo.request_failed:v1-rc.0',
+        { error: 'invalid_token', reason: 'client_unknown' },
+        expect.objectContaining({ userId: 'user-1' })
+      );
+    }
+  });
+
   it('refuses the userinfo URL of another issuer', async () => {
     const { fastify, run } = await callWith({
       clientId: 'client-1',
