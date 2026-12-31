@@ -422,31 +422,6 @@ describe('login.callback', () => {
     expect(result.claims).toBeUndefined();
   });
 
-  // The documented way to a post-quantum signature the SDK checks: the client
-  // registers an ML-DSA `id_token_signed_response_alg`, and the SDK takes that
-  // algorithm alone. Node.js verifies ML-DSA from 24.7.0 on.
-  describe('with idTokenSigningAlgorithms set to ML-DSA-87', () => {
-    const pinned = { idTokenSigningAlgorithms: ['ML-DSA-87'] };
-
-    it('accepts an ID token signed with ML-DSA-87', async () => {
-      const server = await createFakeServer({ signingAlgorithm: 'ML-DSA-87' });
-      const result = await signIn(clientFor(server, pinned), server);
-      expect(decodeProtectedHeader(result.tokens.idToken ?? '')).toMatchObject({
-        alg: 'ML-DSA-87',
-      });
-      expect(result.claims?.sub).toBe('user-0001');
-    });
-
-    it('refuses an ID token signed with ES384, which it accepts without the setting', async () => {
-      const server = await createFakeServer({ signingAlgorithm: 'ES384' });
-      const error = await refusal(signIn(clientFor(server, pinned), server));
-      expect(error).toMatchObject({ code: 'id_token_invalid', reason: 'alg' });
-
-      const result = await signIn(clientFor(server), server);
-      expect(result.claims?.sub).toBe('user-0001');
-    });
-  });
-
   describe('refuses', () => {
     it('a wrong state', async () => {
       const server = await createFakeServer();

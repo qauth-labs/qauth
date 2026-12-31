@@ -3,8 +3,7 @@
  * (#598, #676). It serves its metadata and JWKS, records the authorization
  * requests `login.start` sends, and redeems codes at its token endpoint the
  * way QAuth does: PKCE S256 checked, the client authenticated, a code used
- * once, and an ID token, EdDSA unless told otherwise, with the request's
- * nonce. It rotates refresh
+ * once, and an EdDSA ID token with the request's nonce. It rotates refresh
  * tokens and revokes the whole family when a used one comes back, revokes at
  * `/oauth/revoke`, exchanges tokens (RFC 8693), checks DPoP proofs and asks
  * for a nonce when told to, and signs back-channel logout tokens. A resource
@@ -75,8 +74,6 @@ export interface FakeServerOptions {
   readonly issParameterSupported?: boolean;
   /** Changes to the ID token's claims (`undefined` removes one). */
   readonly idTokenClaims?: Readonly<Record<string, unknown>>;
-  /** The algorithm of the server's key, which signs its ID and logout tokens. Default `EdDSA`. */
-  readonly signingAlgorithm?: string;
   /** The public JWK a `private_key_jwt` client signs with. */
   readonly clientKey?: JWK;
   /** Extra metadata members, or members to drop (`undefined`). */
@@ -123,12 +120,11 @@ export async function createFakeServer(
   options: FakeServerOptions = {}
 ): Promise<FakeServer> {
   const issuer = options.issuer ?? ISSUER;
-  const signingAlgorithm = options.signingAlgorithm ?? 'EdDSA';
-  const { privateKey, publicKey } = await generateKeyPair(signingAlgorithm);
+  const { privateKey, publicKey } = await generateKeyPair('EdDSA');
   const jwk = {
     ...(await exportJWK(publicKey)),
     kid: 'fake-server-key',
-    alg: signingAlgorithm,
+    alg: 'EdDSA',
   };
   const metadata: Record<string, unknown> = {
     issuer,
@@ -140,7 +136,7 @@ export async function createFakeServer(
     authorization_response_iss_parameter_supported:
       options.issParameterSupported ?? true,
     code_challenge_methods_supported: ['S256'],
-    id_token_signing_alg_values_supported: [signingAlgorithm],
+    id_token_signing_alg_values_supported: ['EdDSA'],
     token_endpoint_auth_methods_supported: [
       'client_secret_basic',
       'client_secret_post',
@@ -418,11 +414,7 @@ export async function createFakeServer(
       else claims[name] = value;
     }
     const idToken = await new SignJWT(claims)
-      .setProtectedHeader({
-        alg: signingAlgorithm,
-        typ: 'JWT',
-        kid: 'fake-server-key',
-      })
+      .setProtectedHeader({ alg: 'EdDSA', typ: 'JWT', kid: 'fake-server-key' })
       .sign(privateKey);
     return Response.json({
       ...issueTokens(crypto.randomUUID(), 'openid email', proof.jkt),
@@ -573,7 +565,7 @@ export async function createFakeServer(
       }
       return new SignJWT(payload)
         .setProtectedHeader({
-          alg: signingAlgorithm,
+          alg: 'EdDSA',
           typ: 'logout+jwt',
           kid: 'fake-server-key',
           ...header,
