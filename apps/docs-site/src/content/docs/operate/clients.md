@@ -3,7 +3,7 @@ title: Clients
 description: How an admin lists, registers, changes, suspends and deletes any client of a realm through the admin API, and which changes need an approval.
 sidebar:
   order: 15
-lastVerified: '2026-12-24'
+lastVerified: '2026-12-31'
 ---
 
 The admin API manages every client of a realm, whoever owns it: a
@@ -50,6 +50,37 @@ time (`limit`, `cursor`). `q` keeps the clients whose `client_id` or name
 holds the text, case ignored. `clients.get` answers one client with its
 `ETag`, which a change, a suspension, a deletion and lifting a suspension
 name in `If-Match`.
+
+### Agent clients and the Authority Tree
+
+The Authority Tree
+([ADR-014](/reference/records/adr/014-agent-authority-tree/)) will ask more of
+an agent client than QAuth does now. It is being built, and
+`AUTHORITY_TREE_ENABLED`, off by default, will turn it on. This command says
+which clients of a realm that is about, while the switch is still off:
+
+```bash
+qauth realm check-authority-tree --realm <realm id>
+```
+
+It reads `clients.list` and changes nothing
+([how the CLI connects](/operate/realm-file/#connect-it)). It names by `client_id`:
+
+- the **agent types**: the agent clients whose `maxAgentMode` is set, which only
+  an operator or an admin can do;
+- the **agent clients without a mode**, those that registered themselves among
+  them;
+- under each client, on a line marked `!`, what turning the switch on would
+  stop. No such rule is in this release yet: each part of the tree that needs
+  one brings it.
+
+**Leave the switch off until a release says that the tree is built.** Turned on
+now, it protects nothing, and a later release's rules would stop a client
+without the warning that a boot gives while the switch is off.
+
+With `--exit-code` it exits 4 while a client has a line marked `!`. While the
+switch is off and there is such a client, each boot of a server that serves the
+token endpoint logs one warning with the number of them.
 
 ## Change a client
 

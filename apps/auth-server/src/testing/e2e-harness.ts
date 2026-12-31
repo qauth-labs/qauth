@@ -632,6 +632,8 @@ export async function bootAuthServer(
       key.startsWith('OTEL_') ||
       key.startsWith('EVENT_RETENTION_') ||
       key.startsWith('DPOP_') ||
+      // The Authority Tree's switch (#1660), which needs DPoP on.
+      key.startsWith('AUTHORITY_TREE_') ||
       key.startsWith('ADMIN_API_') ||
       key.startsWith('SSF_') ||
       key.startsWith('EGRESS_') ||

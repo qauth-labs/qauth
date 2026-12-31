@@ -322,6 +322,55 @@ describe('the admin listener address, base URL and DPoP', () => {
   });
 });
 
+/** The Authority Tree's switch needs DPoP (#1660, ADR-017 "Phasing"). */
+describe('AUTHORITY_TREE_ENABLED', () => {
+  const problems = (extra: Record<string, string>) => {
+    const result = envSchema.safeParse({
+      DATABASE_URL: 'postgresql://qauth@127.0.0.1:5432/qauth',
+      JWT_ISSUER: 'https://auth.example.com',
+      EMAIL_FROM_ADDRESS: 'no-reply@auth.example.com',
+      EMAIL_BASE_URL: 'https://auth.example.com',
+      ...extra,
+    });
+    return result.success
+      ? []
+      : result.error.issues.map(
+          (issue) => `${issue.path.join('.')}: ${issue.message}`
+        );
+  };
+
+  it('is refused while DPOP_ENABLED is off or unset, and the message names both keys', () => {
+    for (const dpop of [
+      {},
+      { DPOP_ENABLED: 'false' },
+      { DPOP_ENABLED: '' },
+    ] as Record<string, string>[]) {
+      expect(problems({ AUTHORITY_TREE_ENABLED: 'true', ...dpop })).toEqual([
+        expect.stringMatching(
+          /^AUTHORITY_TREE_ENABLED: AUTHORITY_TREE_ENABLED=true needs DPOP_ENABLED=true/
+        ),
+      ]);
+    }
+  });
+
+  it.each(['web', 'api', 'signer', 'delivery', 'admin'])(
+    'is refused without DPoP on a process that holds %s alone',
+    (role) => {
+      expect(
+        problems({ AUTHORITY_TREE_ENABLED: 'true', SERVICE_ROLES: role })
+      ).toContainEqual(expect.stringContaining('needs DPOP_ENABLED=true'));
+    }
+  );
+
+  it('passes with DPOP_ENABLED=true, and DPoP does not need it', () => {
+    expect(
+      problems({ AUTHORITY_TREE_ENABLED: 'true', DPOP_ENABLED: 'true' })
+    ).toEqual([]);
+    expect(problems({ DPOP_ENABLED: 'true' })).toEqual([]);
+    expect(problems({})).toEqual([]);
+  });
+});
+
 /**
  * The ceremony app server's addresses and their cap (#982) are set together,
  * as ADR-017 Decision 7 has FIRST_PARTY_BACKEND_PEERS and its cap.

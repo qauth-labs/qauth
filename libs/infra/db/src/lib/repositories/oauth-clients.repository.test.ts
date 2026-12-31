@@ -474,6 +474,24 @@ describe('createOAuthClientsRepository.findPkceWaivingClients', () => {
   });
 });
 
+// #1660 (ADR-014): the boot warning's read of the agent clients, every
+// realm's, bounded and read only.
+describe('createOAuthClientsRepository.findAgentClients', () => {
+  it('reads the settings the Authority Tree judges, of agent clients alone, those with a mode first, bounded', async () => {
+    const { db, queries } = createRecordingDb();
+
+    const found = await createOAuthClientsRepository(db).findAgentClients(1001);
+
+    expect(found).toEqual([]);
+    expect(queries).toHaveLength(1);
+    const sql = defined(queries[0]).text.toLowerCase();
+    expect(sql).toBe(
+      'select "is_agent", "max_agent_mode" from "oauth_clients" where "oauth_clients"."is_agent" = $1 order by "oauth_clients"."max_agent_mode" is null, "oauth_clients"."id" asc limit $2'
+    );
+    expect(queries[0]?.values).toEqual([true, 1001]);
+  });
+});
+
 // #716 (ADR-017 Decision 10): the boot warning's read of the native_backend
 // clients whose tokens are not DPoP-bound, every realm's, bounded and read only.
 describe('createOAuthClientsRepository.findBearerNativeBackendClients', () => {

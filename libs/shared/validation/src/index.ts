@@ -1,3 +1,5 @@
+export type * from './lib/authority-tree-readiness';
+export * from './lib/authority-tree-readiness';
 export type * from './lib/authorization-response-parameters';
 export * from './lib/authorization-response-parameters';
 export type * from './lib/backchannel-logout-uri';
