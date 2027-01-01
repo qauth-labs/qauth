@@ -34,12 +34,50 @@ const USER_CODE_PATTERN =
   '^[BCDFGHJKLMNPQRSTVWXZ]{4}-[BCDFGHJKLMNPQRSTVWXZ]{4}$';
 
 /**
- * What an agent asks to do (ADR-014 §5 and §11, #1695). The step has every right
- * the request asks for, or the request is refused: a count or the agent's own
- * purpose never stands for one.
+ * The ceiling of an Authority Tree (ADR-014 §11, #1695, #1714). The step has the
+ * whole of it, or the request is refused: a count or the agent's own purpose
+ * never stands for a part.
  */
 const agentTree = object(
   {
+    agents: {
+      type: 'array',
+      description:
+        'The agents the client may start, in the operator’s order, itself among them when it may start another of its own kind. Empty when it may start none. Each is in `audience` or `resources` too: a screen names it here, and not a second time as a place where the token works.',
+      minItems: 0,
+      maxItems: 20,
+      items: object(
+        {
+          client_id: displayText('realm', 256, 'The agent’s `client_id`.'),
+          name: displayText(
+            'declared',
+            64,
+            'The name the agent is registered with. Absent when it has none that can be shown.'
+          ),
+        },
+        ['client_id']
+      ),
+    },
+    max_depth: {
+      type: 'integer',
+      minimum: 1,
+      maximum: 16,
+      description:
+        'How many levels deep the agents may start one another below this one. No grant goes deeper.',
+    },
+    ends_at: dateTime(
+      'When the grant ends at the latest, if the person lets the service remember the decision and does not revoke it before. Absent when the realm sets no `sso_max_lifespan`: until the person revokes it. Without `remember` the agent gets no refresh token, and the grant ends with its first access token.'
+    ),
+    continues: {
+      type: 'boolean',
+      description:
+        'Whether the grant continues one the person allowed before, for a session that was resumed: what it allows and `ends_at` are then the same as they were.',
+    },
+    binding_code: verbatim(
+      '^[A-Z0-9]+$',
+      8,
+      'A code the agent’s session shows as well (`qauth_binding_code`), so that the person can compare the two. It is an aid and proves nothing: no rule reads it.'
+    ),
     purpose: verbatim(
       VERBATIM_TEXT_PATTERN,
       200,
@@ -63,6 +101,19 @@ const agentTree = object(
       maxItems: 8,
       items: object(
         {
+          adapters: {
+            type: 'array',
+            description:
+              'The systems that may give the agent these rights, by the name of their credential adapter, such as `github`: each one the operator registered the agent for the whole entry with.',
+            minItems: 1,
+            maxItems: 16,
+            items: {
+              type: 'string',
+              maxLength: 32,
+              pattern: '^[a-z0-9][a-z0-9-]*$',
+              description: 'One credential adapter.',
+            },
+          },
           locations: {
             type: 'array',
             description: 'Where the agent may act.',
@@ -78,12 +129,12 @@ const agentTree = object(
             items: verbatim(VERBATIM_TOKEN_PATTERN, 128, 'One action.'),
           },
         },
-        ['locations', 'actions']
+        ['adapters', 'locations', 'actions']
       ),
     },
   },
-  ['rights'],
-  'What the agent asks to do, as its authorization request said it in `authorization_details` (RFC 9396). Absent when the request said nothing. All of it comes from the client: the screen shows each string as text.'
+  ['agents', 'max_depth', 'continues', 'rights'],
+  'What the grant allows as a whole (ADR-014 §11), to this agent and to every agent that works for it: none of them gets more. The screen shows each item of it, and no count in place of one. Present only while the server has the Authority Tree on. `purpose`, `task`, `session_ref`, `binding_code` and `rights` come from the client, as its authorization request said them: the screen shows each string as text.'
 );
 
 export const consent = defineStep({
@@ -144,7 +195,7 @@ export const consent = defineStep({
       audience: {
         type: 'array',
         description:
-          'Where the tokens may be used beside `resources`: the two lists together are exactly the tokens’ `aud`. When the request named no resource indicator, it holds the audience an operator configured for the client. For any client but the system client that leaves out the QAuth API audiences (`urn:qauth:aud:`), which a user’s token then gets only when the request names them. For an AI agent that an operator lets start other agents (ADR-014 §11), it also holds the `client_id` of the agent and of each of those, whether or not the request named resources: a screen shows both lists. Absent when the request named resources and nothing is beside them, and when the tokens are for the client itself.',
+          'Where the tokens may be used beside `resources`: the two lists together are exactly the tokens’ `aud`. When the request named no resource indicator, it holds the audience an operator configured for the client. For any client but the system client that leaves out the QAuth API audiences (`urn:qauth:aud:`), which a user’s token then gets only when the request names them. For an AI agent that an operator lets start other agents (ADR-014 §11), it also holds the `client_id` of the agent and of each of those, whether or not the request named resources: a screen shows both lists, and leaves out of this one the agents `agent.tree` names. Absent when the request named resources and nothing is beside them, and when the tokens are for the client itself.',
         minItems: 1,
         maxItems: 20,
         items: displayText(
@@ -165,7 +216,7 @@ export const consent = defineStep({
           tree: agentTree,
         },
         [],
-        'Present when the client is an AI agent (ADR-014 §11, ADR-015 Decision 11): the screen says, in QAuth’s own words, that the app is an AI agent and how long it may keep working once allowed. Nothing in it but `tree` comes from the client.'
+        'Present when the client is an AI agent (ADR-014 §11, ADR-015 Decision 11): the screen says, in QAuth’s own words, that the app is an AI agent and how long it may keep working once allowed. Nothing in it comes from the client but the members of `tree` that say so.'
       ),
       remember_default: {
         type: 'boolean',
