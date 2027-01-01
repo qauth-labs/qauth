@@ -39,7 +39,7 @@ export const AUTHORITY_TREE_KEYS = defineKeys([
     digest: 'shared',
     owner: 'authority-tree',
     default: '',
-    since: '0.4.3',
+    since: '0.4.1',
     docs: 'The resources, separated by spaces or commas, that take an agent’s token only as `Bearer`: while `AUTHORITY_TREE_ENABLED` is on, a token that an agent type narrows to one of them alone is bound to no DPoP key, so a copy of it works until it expires; each is written exactly as the token’s `aud` has it, and boot refuses one that is no absolute URI, has a fragment or is a QAuth API audience (`urn:qauth:aud:`); empty, every token of an agent type is bound to its key.',
   },
 ]);
