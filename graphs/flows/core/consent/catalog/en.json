@@ -26,6 +26,7 @@
   "Consent.agent.remembered.untilDate": "With “Remember this decision” ticked, it may keep working until you revoke it, or until {date}, whichever comes first.",
   "Consent.agent.notRemembered": "Otherwise it may work only until its first access runs out, and then has to ask you again.",
   "Consent.agent.delegates": "It may pass this access on to other agents, and they to more, up to {levels} levels deep, but none of them ever gets more than this page lists.",
+  "Consent.agent.bounds": "Another agent that works for it, up to {levels} levels deep, never gets more than this page lists.",
   "Consent.agent.continues": "This continues a session you already allowed.",
   "Consent.agent.continues.unchanged": "It may do what you allowed then and nothing more, and it still ends when it would have.",
   "Consent.bindingCode.heading": "Compare this code",

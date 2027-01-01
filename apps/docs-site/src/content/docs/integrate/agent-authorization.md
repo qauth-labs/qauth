@@ -423,11 +423,14 @@ it out and the screen shows none.
 
 Three requests come back without a code:
 
-| What happened                                                                                                                                                                                                      | What you get                                                                                         |
-| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------- |
-| `qauth_binding_code` is in another form, is sent twice, or comes from a client that is no agent type.                                                                                                              | `invalid_request` at your `redirect_uri`, before the person signs in.                                |
-| The consent screen cannot show all of it, such as more than 20 values of the token's `aud`, the agents it may start and itself among them. It is never shown in part.                                              | `invalid_target`, or `invalid_scope` for the scopes, at your `redirect_uri`, before anyone signs in. |
-| While the person was reading, the operator changed which agents it may start, or which adapter gives it a right. The answer grants nothing, and the person is asked again on a new screen that shows the new tree. | Nothing at once: a code once they allow the new screen. A right taken away is refused as said above. |
+| What happened                                                                                                                                                                                                                             | What you get                                                                                         |
+| ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| `qauth_binding_code` is in another form, is sent twice, or comes from a client that is no agent type.                                                                                                                                     | `invalid_request` at your `redirect_uri`, before the person signs in.                                |
+| The consent screen cannot show all of it, such as more than 20 values of the token's `aud`, the agents it may start and itself among them. It is never shown in part.                                                                     | `invalid_target`, or `invalid_scope` for the scopes, at your `redirect_uri`, before anyone signs in. |
+| While the person was reading, the operator changed which agents it may start, which adapter gives it a right, or where its tokens work. The answer grants nothing, and the person is asked again on a new screen that shows the new tree. | Nothing at once: a code once they allow the new screen. A right taken away is refused as said above. |
+
+For a client that no operator provisioned, such as one that registered itself, the two
+errors are on a page of QAuth and not at the `redirect_uri`.
 
 ---
 

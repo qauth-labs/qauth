@@ -171,7 +171,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   client or in another form it is `invalid_request`. **A tree the screen cannot show
   whole is refused at the `redirect_uri` before anyone signs in**, and a change of
   what the tree may do while the person reads asks them again instead of granting
-  what they read. No refresh family ends later than the screen said. In the
+  what they read. While the
+  realm sets a limit, no refresh family ends later than the screen said. In the
   Interaction API, `agent.tree` of the consent step is there for every agent whose
   approval starts a tree, and a ceremony app of your own shows all of it
   ([upgrade note](https://docs.qauth.dev/operate/upgrades/#what-a-person-sees-of-an-agents-tree)).

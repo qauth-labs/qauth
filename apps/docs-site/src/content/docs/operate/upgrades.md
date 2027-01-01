@@ -4528,7 +4528,8 @@ There is no migration, and with the switch off, its default, nothing changes.
   they read. The same holds for a ceremony app of your own: show every member
   ([Interaction API](/reference/interaction-api/)).
 - An agent's request with scopes or an audience that the consent screen cannot show
-  whole is refused at the client's `redirect_uri` before the person signs in. With the
+  whole is refused at the client's `redirect_uri` before the person signs in, or on a
+  page of QAuth for a client that no operator provisioned. With the
   switch off it is refused on a page of QAuth after the sign-in, as any client's is.
 
 ### What an agent type may ever hold
