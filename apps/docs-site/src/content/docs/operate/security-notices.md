@@ -53,11 +53,15 @@ screen starts an
 the account's owner is told of it. Someone who did not approve the agent learns
 of it that way and can remove its access. The mail says:
 
-- which agent it is, as the consent screen names it: the host QAuth verified, or
-  that nothing was verified, then the name the agent gives itself;
+- which agent it is: the host QAuth verified, or that none was, then the name the
+  agent gives itself, which no mail client turns into a link;
 - when it was approved, in UTC;
 - the browser it was approved in and its approximate location, when they are
   known. The location comes from the database of `DEVICE_LOCATION_DB_PATH`.
+
+An approval without "Remember this decision" is for one time. It gives the agent
+no refresh token, and the console lists no access to remove. The mail then says
+that this access ends by itself.
 
 It names no scope, no IP address and no `tree_id`. It goes out as soon as the
 person approves, whether or not the agent then redeems its code. A refresh and a
@@ -70,8 +74,8 @@ entry has the mark.
 ## Switch a notice off
 
 The realm policies `notices.newDevice`, `notices.newAgentGrant` and
-`notices.recoveryCodesFailed` are on by default. An admin switches one off on the admin console's Login settings
-page, or through the admin API:
+`notices.recoveryCodesFailed` are on by default. An admin switches one off on the
+admin console's Login settings page, or through the admin API:
 
 ```json
 { "notices": { "newDevice": false } }

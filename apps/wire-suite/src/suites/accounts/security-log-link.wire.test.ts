@@ -5,8 +5,9 @@ import { call } from '../../helpers/operations';
 /**
  * Where the links of the security notices lead (#693, #1688; ADR-020 §3
  * "Emails"), to the security log and to the agents with access to the
- * account: the account console the realm names, and nowhere the request says. The suite's realm names no console, so the link opens the one page of
- * such a realm, whatever the caller adds to it. It is never stored, sends no
+ * account: the account console the realm names, and nowhere the request says.
+ * The suite's realm names no console, so each link opens the one page of such
+ * a realm, whatever the caller adds to it. It is never stored, sends no
  * referrer and sets no cookie.
  */
 describe.each(['GET /auth/security-log', 'GET /auth/agents'] as const)(

@@ -1393,7 +1393,11 @@ export async function finishConsent(
     );
   }
   if (startsTree)
-    await tellOfAgentGrant(fastify, request, mailer, { userId, client });
+    await tellOfAgentGrant(fastify, request, mailer, {
+      userId,
+      client,
+      remembered: answer.remember,
+    });
   return buildRedirectUrl(query.redirect_uri, {
     code: minted.code,
     state,

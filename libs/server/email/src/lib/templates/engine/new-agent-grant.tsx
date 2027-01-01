@@ -30,6 +30,8 @@ export interface NewAgentGrantEmailProps {
   readonly baseUrl: string;
   readonly agent: GrantedAgent;
   readonly approvedAt: Date;
+  /** Whether the approval lasts; one for a single time ends by itself, and no page lists it. */
+  readonly remembered: boolean;
   /** The browser and system it was approved in, such as `Firefox on Linux`; absent when unknown. */
   readonly device?: string;
   /** Absent when unknown. */
@@ -38,9 +40,18 @@ export interface NewAgentGrantEmailProps {
   readonly agentsUrl?: string;
 }
 
-function agentText({ host, name }: GrantedAgent): string {
-  const who = host ?? 'an app this service has not verified';
-  return name === undefined ? who : `${who}, which calls itself “${name}”`;
+/**
+ * `text` with a word joiner, which draws nothing, after each character an
+ * address is built with. Many mail clients make a link of an address they find
+ * in the text, and the agent's owner chose this one.
+ */
+function unlinked(text: string): string {
+  return text.replace(/([.:/@\u3002\uFF0E\uFF61])(?=\S)/gu, '$1\u2060');
+}
+
+/** A declared name as it stands in quotation marks: none of its own closes them. */
+function quotable(name: string): string {
+  return unlinked(name.replace(/\p{Quotation_Mark}/gu, '’'));
 }
 
 const TIME = new Intl.DateTimeFormat('en-GB', {
@@ -68,6 +79,7 @@ export function NewAgentGrantEmail({
   baseUrl,
   agent,
   approvedAt,
+  remembered,
   device,
   location,
   agentsUrl,
@@ -81,12 +93,23 @@ export function NewAgentGrantEmail({
     >
       <Paragraph brand={brand}>
         An AI agent was just given access to the account that uses this email
-        address. It can act for the account until its access ends or somebody
-        removes it.
+        address.{' '}
+        {remembered
+          ? 'It can act for the account until its access ends or somebody removes it.'
+          : 'It was approved for one time only: this access ends by itself, and your account does not list it.'}
       </Paragraph>
       <Paragraph brand={brand}>
-        Agent: {agentText(agent)}
+        Agent:{' '}
+        {agent.host === undefined
+          ? 'an app this service has not verified'
+          : unlinked(agent.host)}
         <br />
+        {agent.name === undefined ? null : (
+          <>
+            Name it gives itself: {`“${quotable(agent.name)}”`}
+            <br />
+          </>
+        )}
         Time: {TIME.format(approvedAt)} UTC
         {device === undefined ? null : (
           <>
@@ -103,9 +126,10 @@ export function NewAgentGrantEmail({
       </Paragraph>
       <Paragraph brand={brand}>
         If this was you, there is nothing else to do. If it was not, someone
-        else can sign in to your account: remove the agent’s access, choose
-        &quot;Forgot password&quot; on the sign-in page to set a new password,
-        and tell the administrator of this service.
+        else can sign in to your account:{' '}
+        {remembered ? 'remove the agent’s access, ' : ''}choose &quot;Forgot
+        password&quot; on the sign-in page to set a new password, and tell the
+        administrator of this service.
       </Paragraph>
       {agentsUrl === undefined ? null : (
         <LinkButton

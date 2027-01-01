@@ -60,7 +60,7 @@ function harness() {
         log: { error, warn: vi.fn() },
       } as never,
       mailer,
-      { userId: USER, client }
+      { userId: USER, client, remembered: true }
     );
   return { ownContactAddress, securityNotices, mailer, error, tell };
 }
@@ -104,6 +104,7 @@ describe('the notice of a new agent grant (#1688)', () => {
         template: 'new_agent_grant',
         agent: { host: 'agent.example.com', name: 'Example Agent' },
         approvedAt: expect.any(String),
+        remembered: true,
         device: 'Firefox on Linux',
         location: { country: 'DE', region: 'Berlin' },
       }
@@ -138,11 +139,13 @@ describe('the notice of a new agent grant (#1688)', () => {
           template: 'new_agent_grant',
           agent: { name: 'bExample/b Agent' },
           approvedAt: expect.any(String),
+          remembered: true,
         },
         {
           template: 'new_agent_grant',
           agent: {},
           approvedAt: expect.any(String),
+          remembered: true,
         },
       ]
     );

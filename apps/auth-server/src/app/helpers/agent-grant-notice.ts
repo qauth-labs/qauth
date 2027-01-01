@@ -13,8 +13,8 @@ import { countUnsentNotice, tellAccount } from './security-notice';
  * ADR-020 §3, Emails; ADR-014 §1), after the approval that starts its
  * Authority Tree committed.
  *
- * The mail names the agent as the consent screen does: the host the server
- * verified, then the name the client declares of itself. A root names no agent
+ * The mail names the agent by the host the server verified, then by the name
+ * the client declares of itself. A root names no agent
  * of its own yet (ADR-014 §13), only that registration. The device and the
  * place are those of `request`, the browser of whoever approved it: a label
  * from fixed lists, and the location the offline database gives. Never the
@@ -27,7 +27,12 @@ export async function tellOfAgentGrant(
   fastify: FastifyInstance,
   request: FastifyRequest,
   mailer: Pick<EngineMailer, 'sendUncounted'>,
-  grant: { readonly userId: string; readonly client: ClientDisplaySource }
+  grant: {
+    readonly userId: string;
+    readonly client: ClientDisplaySource;
+    /** Whether the person asked to remember the approval. */
+    readonly remembered: boolean;
+  }
 ): Promise<void> {
   const realm = requestRealm(request);
   try {
@@ -54,6 +59,7 @@ export async function tellOfAgentGrant(
         ...(declaredName === undefined ? {} : { name: declaredName }),
       },
       approvedAt: new Date().toISOString(),
+      remembered: grant.remembered,
       ...(device === UNKNOWN_DEVICE_LABEL ? {} : { device }),
       ...(location === undefined ? {} : { location }),
     });

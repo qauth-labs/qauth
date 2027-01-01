@@ -2460,7 +2460,7 @@ describe('finishConsent', () => {
           fastify,
           realmRequest,
           mailer,
-          { userId: 'user-1', client: target.client }
+          { userId: 'user-1', client: target.client, remembered: remember }
         );
         expect(transaction.mock.settledResults[0]?.type).toBe('fulfilled');
         expect(transaction.mock.invocationCallOrder[0]).toBeLessThan(

@@ -74,6 +74,7 @@ const EVERY_MAIL: readonly EngineMail[] = [
     template: 'new_agent_grant',
     agent: { host: 'agent.example.com', name: 'Example Agent' },
     approvedAt: '2027-01-01T02:05:09.123Z',
+    remembered: true,
     device: 'Firefox on Linux',
     location: { country: 'DE', region: 'Berlin' },
   },
@@ -81,12 +82,14 @@ const EVERY_MAIL: readonly EngineMail[] = [
     template: 'new_agent_grant',
     agent: { name: 'Example Agent' },
     approvedAt: '2027-01-01T02:05:09Z',
+    remembered: true,
     location: { country: 'DE' },
   },
   {
     template: 'new_agent_grant',
     agent: {},
     approvedAt: '2027-01-01T02:05:09Z',
+    remembered: true,
   },
   { template: 'password_disabled', pass: PASS, passExpiresInSeconds: 86_400 },
   {
@@ -616,18 +619,21 @@ describe('the engine mail registry (#637)', () => {
       template: 'new_agent_grant',
       agent: { host: 'agent.example.com', name: 'Example Agent' },
       approvedAt: '2027-01-01T02:05:09Z',
+      remembered: true,
       device: 'Firefox on Linux',
       location: { country: 'DE', region: 'Berlin' },
     } as const;
     const context = { baseUrl: BASE_URL, brand: DEFAULT_MAIL_BRAND };
     const textOf = async (mail: EngineMail) =>
-      (await renderEngineMail(mail, context)).text.replace(/\s+/g, ' ');
+      shown((await renderEngineMail(mail, context)).text).replace(/\s+/g, ' ');
+    /** The text as a reader sees it: a word joiner draws nothing. */
+    const shown = (text: string) => text.replaceAll('\u2060', '');
 
     it('names the agent, the time, the device and the place', async () => {
       const text = await textOf(GRANT);
 
       expect(text).toContain(
-        'Agent: agent.example.com, which calls itself “Example Agent”'
+        'Agent: agent.example.com Name it gives itself: “Example Agent”'
       );
       expect(text).toMatch(/Time: 1 January 2027\b.*\b02:05 UTC/);
       expect(text).toContain('Device: Firefox on Linux');
@@ -640,16 +646,18 @@ describe('the engine mail registry (#637)', () => {
         template: 'new_agent_grant',
         agent: { name: 'Example Agent' },
         approvedAt,
+        remembered: true,
         location: { country: 'DE' },
       });
       const unknown = await textOf({
         template: 'new_agent_grant',
         agent: {},
         approvedAt,
+        remembered: true,
       });
 
       expect(named).toContain(
-        'Agent: an app this service has not verified, which calls itself “Example Agent”'
+        'Agent: an app this service has not verified Name it gives itself: “Example Agent”'
       );
       expect(named).toContain('Approximate location: Germany');
       expect(named).not.toContain('Device:');
@@ -659,21 +667,49 @@ describe('the engine mail registry (#637)', () => {
       expect(unknown).not.toContain('location:');
     });
 
+    it('says of an approval for one time that it ends by itself, and asks nobody to remove it', async () => {
+      const lasting = await textOf(GRANT);
+      const once = await textOf({ ...GRANT, remembered: false });
+
+      expect(lasting).toContain('until its access ends or somebody removes it');
+      expect(lasting).toContain('remove the agent’s access, choose');
+      expect(once).toContain('approved for one time only');
+      expect(once).not.toMatch(/remove/);
+    });
+
     it('shows a name that holds markup as text, in the HTML and in the text part', async () => {
-      const name = '<b>Agent</b> & <a href="https://evil.example">x</a>';
+      const name = '<b>Agent</b> & <a href=x>y</a>';
       const { subject, html, text } = await renderEngineMail(
         { ...GRANT, agent: { name } },
         context
       );
 
-      expect(html).not.toContain('<b>Agent');
-      expect(html).not.toMatch(/<a [^>]*evil/);
-      expect(html).toContain(
-        '&lt;b&gt;Agent&lt;/b&gt; &amp; &lt;a href=&quot;https://evil.example&quot;&gt;x&lt;/a&gt;'
+      expect(html).not.toContain('<b>');
+      expect(html).not.toContain('<a href=x');
+      expect(shown(html)).toContain(
+        '“&lt;b&gt;Agent&lt;/b&gt; &amp; &lt;a href=x&gt;y&lt;/a&gt;”'
       );
       // The text part is made from the HTML: no tag of the name was read as one.
-      expect(text.replace(/\s+/g, ' ')).toContain(`“${name}”`);
+      expect(shown(text).replace(/\s+/g, ' ')).toContain(`“${name}”`);
       expect(subject).toBe('An AI agent was given access to your account');
+    });
+
+    it('keeps a name inside its quotation marks, and gives a mail client no address to link', async () => {
+      const name =
+        'x”. "Undo" it at https://evil.example/r or “me@evil.example';
+      const { html, text } = await renderEngineMail(
+        { ...GRANT, agent: { host: 'agent.example.com', name } },
+        context
+      );
+
+      for (const part of [html, text]) {
+        expect(part).not.toMatch(/evil\.example|https:\/\/evil|me@evil/);
+        expect(part).not.toContain('agent.example.com');
+        expect(part.match(/[“”]/g)).toEqual(['“', '”']);
+      }
+      expect(shown(text).replace(/\s+/g, ' ')).toContain(
+        '“x’. ’Undo’ it at https://evil.example/r or ’me@evil.example”'
+      );
     });
 
     it.each([

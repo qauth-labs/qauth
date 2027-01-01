@@ -290,6 +290,7 @@ describe('createRealmMailService (#529)', () => {
       template: 'new_agent_grant',
       agent: { name: 'Example Agent' },
       approvedAt: '2027-01-01T02:05:09Z',
+      remembered: true,
     } as const;
     const CODES_FAILED = { template: 'recovery_codes_failed' } as const;
 

@@ -507,6 +507,7 @@ describe('with AUTHORITY_TREE_ENABLED=true (#1679, real containers)', () => {
         template: 'new_agent_grant',
         agent: { name: 'Tree agent' },
         approvedAt: expect.any(String),
+        remembered: true,
         device: 'Firefox on Linux',
         location: { country: 'DE', region: 'Berlin' },
       },
@@ -540,6 +541,7 @@ describe('with AUTHORITY_TREE_ENABLED=true (#1679, real containers)', () => {
     await approve(app, world, AGENT, { remember: false });
 
     await expect.poll(() => notices.length, { timeout: 5_000 }).toBe(2);
+    expect(notices[1]?.mail).toMatchObject({ remembered: false });
     const marks = (await loggedConsents(app, world)).map(
       (item) => item['newAgentGrant']
     );

@@ -127,8 +127,9 @@ import { linksToSecurityLog } from './notices';
  *   and is never suppressed by them");
  * - whether a realm may switch it off (#693). Three may be: the notice of a
  *   sign-in from a new device, the one of a new agent grant (#1688), and the
- *   one of 100 wrong recovery codes in a row. Every other goes out: the code and "account exists" mails are steps
- *   of a flow, "password changed" and the notices of the recovery codes
+ *   one of 100 wrong recovery codes in a row. Every other goes out: the code
+ *   and "account exists" mails are steps of a flow, "password changed" and
+ *   the notices of the recovery codes
  *   (#649) and the TOTP (#653) are about a credential, the notice of a wrong
  *   second factor after a correct password always goes out (ADR-017
  *   Decision 7), the send-ceiling and password-disabled notices carry the
@@ -198,6 +199,12 @@ export type EngineMail =
       readonly agent: GrantedAgent;
       /** When the person approved it: RFC 3339, in UTC. */
       readonly approvedAt: string;
+      /**
+       * Whether the approval lasts ("Remember this decision"). One for a
+       * single time gives the agent no refresh token, and the account lists
+       * no access to remove.
+       */
+      readonly remembered: boolean;
       /** The browser it was approved in, as `new_device` names one. */
       readonly device?: string;
       /** Where that browser was, approximately; absent when unknown. */
@@ -708,6 +715,7 @@ export const ENGINE_MAIL_TEMPLATES: {
         baseUrl,
         agent: checkGrantedAgent(mail.agent),
         approvedAt: checkTime(mail.approvedAt),
+        remembered: mail.remembered === true,
         ...(device === undefined ? {} : { device }),
         ...(location === undefined ? {} : { location }),
         ...(securityLog === true ? { agentsUrl: mailAgentsUrl(baseUrl) } : {}),
