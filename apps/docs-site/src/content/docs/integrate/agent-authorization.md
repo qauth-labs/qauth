@@ -695,17 +695,31 @@ never outlives the one it was made from. A token that was exchanged with no key 
 node by itself, and ends alone with what was made from it.
 
 Only the client a token was issued to revokes it. An agent cannot end one it started
-by that one's token, which it never holds: it ends with the agent that started it.
+by that one's token, which it never holds: it ends with the agent that started it. A
+public client proves nothing by its `client_id`, so whoever holds one of its access
+tokens, such as a server it calls, can end its tree. An agent that an operator gave a
+mode always authenticates.
 
-`503` `temporarily_unavailable` says that everything has ended and that QAuth could not
-tell its cache so. What asks introspection knows already. Send the same request again
-after `Retry-After`; QAuth also repairs the cache by itself. A resource server that
-verifies the tokens itself takes one until it expires, as
-[always](/operate/token-checks/).
+**To end a whole tree, revoke an access token that has not expired.** An expired one
+ends nothing and is answered `200` too, as RFC 7009 has it. When yours is over, refresh
+first and revoke the new one. Revoking the _refresh_ token ends that token alone for
+now: the access tokens of the tree, and the agents it started, work on until they
+expire.
 
-Revoking the _refresh_ token ends that refresh token alone for now. The access tokens of
-the tree, and the agents it started, work on until they expire, so revoke the access
-token to end a tree.
+**Only `200` says that it is done.** A `503` `temporarily_unavailable` or a `500` may
+come before anything has ended, or after all of it has and only QAuth's cache could not
+be told. Send the request again until it is answered `200`, after `Retry-After` where
+there is one, and with a new client assertion each time if you authenticate by one.
+
+What an ended token still reaches:
+
+- A resource server that verifies tokens itself takes one until it expires, as
+  [always](/operate/token-checks/).
+- QAuth's own endpoints, such as userinfo, ask the cache. Where the answer was `503`,
+  they take one until the cache is repaired, which QAuth does by itself, or until it
+  expires.
+- An ID-JAG that was handed to another authorization server works there until it
+  expires, and so does what that server gave for it.
 
 ### Security model (default-deny)
 

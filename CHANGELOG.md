@@ -140,8 +140,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   person approved ends the whole tree and its refresh token. The tokens are inactive at
   introspection at once, and nothing is exchanged or refreshed from them. **An agent that
   revokes a token it narrowed for itself ends itself**, since that one is of its own node.
-  While Redis takes no write, everything has ended in the database and the answer is `503`
-  with `Retry-After: 5`. The new job `agent-denylist-repair` writes the denylist every ten
+  Where the tokens have ended in the database and Redis then takes no entry of the
+  denylist, the answer is `503` with `Retry-After: 5`, and the client sends the request
+  again. The new job `agent-denylist-repair` writes the denylist every ten
   seconds from what the ledger has ended. Each end is one row of the new table
   `agent_tree_ends`, kept for `AGENT_LEDGER_RETENTION_DAYS`. Migration 0152 adds the table
   and the function `agent_tree_end`; where you apply the roles' grants by hand, apply

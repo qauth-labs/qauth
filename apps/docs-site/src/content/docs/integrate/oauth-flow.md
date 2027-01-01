@@ -1605,9 +1605,11 @@ token was already expired, already revoked, or simply never existed (RFC 7009
 §2.2). That is deliberate: a distinguishable response would let a caller probe
 which tokens are valid. The non-200 outcomes are `invalid_client` (§2.2.1)
 when client authentication fails, and `503` `temporarily_unavailable` with
-`Retry-After` when the server cannot check the token now, or cannot tell its cache
-that the tokens of an [agent's tree](/integrate/agent-authorization/#end-an-agent-and-everything-it-started)
-have ended: one may still be valid, so send the request again.
+`Retry-After` when the server cannot check the client or the token now, or cannot tell
+its cache that the tokens of an
+[agent's tree](/integrate/agent-authorization/#end-an-agent-and-everything-it-started)
+have ended: the token may still be valid, so send the request again, with a new client
+assertion if it had one.
 
 Revoking a refresh token also revokes its whole rotation family, so a stolen
 descendant cannot be replayed. When it was the last live refresh token of a

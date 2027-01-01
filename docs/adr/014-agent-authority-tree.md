@@ -424,7 +424,11 @@
 >   `AGENT_LEDGER_RETENTION_DAYS`.
 > - A node is a key, not a token. So a client that revokes a token it narrowed for itself
 >   ends its own node. The agent guide says so.
+> - A public client has its `client_id` alone to name itself with, so whoever holds an
+>   access token of such an agent can end its tree. An agent type authenticates (§1).
 > - The repair job runs every ten seconds on the `api` role, also with the switch off.
+>   The 503 covers the write of the denylist alone: with Redis down altogether, the
+>   request fails before the walk and ends nothing.
 > - A token that carries `tree_id` and has no row goes on the denylist by itself.
 >
 > Still open: the end of a tree with its refresh family (ADR-015 Decision 1, #1711), so a
