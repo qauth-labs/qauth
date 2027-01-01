@@ -255,6 +255,46 @@ describe('[GET /oauth/authorize] OIDC Core 1.0 §3.1.2.1 — ui_locales, at most
   });
 });
 
+describe("[GET /oauth/authorize] RFC 6749 §3.1 — qauth_binding_code, a parameter of the server's own", () => {
+  // The server reads it only while its Authority Tree is on, and discovery
+  // publishes `authorization_details_types_supported` exactly then.
+  async function treeIsOn(): Promise<boolean> {
+    const { body } = await getJsonObject(
+      serverPath(baseUrl, '/.well-known/oauth-authorization-server')
+    );
+    return 'authorization_details_types_supported' in body;
+  }
+
+  it('ignores a malformed one while the server does not read it, and sends the browser to sign in (§3.1)', async (context) => {
+    if (await treeIsOn()) context.skip();
+    const { params } = authorizationRequest({
+      qauth_binding_code: 'not a code',
+    });
+
+    const response = await call('GET /oauth/authorize', { query: params });
+
+    expect(response.status).toBe(302);
+    const location = new URL(response.headers.get('location') ?? '', baseUrl);
+    expect(
+      interactionIdOf(location),
+      'a ceremony page of the issuer, not the client'
+    ).toBeDefined();
+    expect(location.searchParams.get('error')).toBeNull();
+  });
+
+  it('sends one of a client that is no agent type back with invalid_request while the server reads it (§4.1.2.1)', async (context) => {
+    if (!(await treeIsOn())) context.skip();
+    const { params, state } = authorizationRequest({
+      qauth_binding_code: 'K7Q2',
+    });
+
+    expectRequestErrorAtClient(
+      await call('GET /oauth/authorize', { query: params }),
+      state
+    );
+  });
+});
+
 describe("[GET /oauth/authorize] OIDC Core 1.0 §3.1.2.1 — the browser's accounts: prompt=select_account and id_token_hint", () => {
   it('sends the browser to sign in for prompt=select_account, never issuing a code (§3.1.2.1)', async () => {
     const { params } = authorizationRequest({ prompt: 'select_account' });
