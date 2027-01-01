@@ -202,7 +202,9 @@ async function recorded(): Promise<unknown> {
 }
 
 const interactions = async () =>
-  (await app.redis.keys('*')).filter((name) => name.includes('interaction'));
+  (await app.redis.keys('*'))
+    .filter((name) => name.includes('interaction'))
+    .sort();
 
 async function codes(): Promise<number> {
   const { rows } = await app.dbPool.query('SELECT 1 FROM authorization_codes');
