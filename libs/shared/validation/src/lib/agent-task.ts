@@ -143,12 +143,13 @@ const MEMBER_RULES: Readonly<Record<string, string>> = {
 function problemOf(issue: z.core.$ZodIssue | undefined): string {
   const [index, member] = issue?.path ?? [];
   if (index === undefined)
-    return `must be a JSON array of 1 to ${MAX_OBJECTS} objects`;
+    return `authorization_details must be a JSON array of 1 to ${MAX_OBJECTS} objects`;
+  const object = `authorization_details[${String(index)}]`;
   const rule = MEMBER_RULES[String(member)];
-  if (rule !== undefined) return `[${String(index)}].${String(member)} ${rule}`;
+  if (rule !== undefined) return `${object}.${String(member)} ${rule}`;
   return issue?.code === 'unrecognized_keys'
-    ? `[${String(index)}] has a member a request may not have`
-    : `[${String(index)}] must be an object`;
+    ? `${object} has a member a request may not have`
+    : `${object} must be an object`;
 }
 
 /** Whether every one of `values` is the same, or every one is absent. */
@@ -157,8 +158,7 @@ const allTheSame = (values: readonly unknown[]): boolean =>
 
 /**
  * Read the `authorization_details` of an authorization request: what it asks
- * for, or what is wrong with it, to follow the parameter's name in an
- * `error_description`.
+ * for, or what is wrong with it, for an `error_description`.
  */
 export function parseAgentTaskRequest(
   value: unknown
@@ -170,13 +170,13 @@ export function parseAgentTaskRequest(
     new TextEncoder().encode(value).length > AGENT_TASK_REQUEST_MAX_BYTES
   )
     return {
-      problem: `must be given once, in at most ${AGENT_TASK_REQUEST_MAX_BYTES} bytes`,
+      problem: `authorization_details must be given once, in at most ${AGENT_TASK_REQUEST_MAX_BYTES} bytes`,
     };
   let json: unknown;
   try {
     json = JSON.parse(value);
   } catch {
-    return { problem: 'is not valid JSON' };
+    return { problem: 'authorization_details is not valid JSON' };
   }
   const parsed = requestedSchema.safeParse(json);
   if (!parsed.success) return { problem: problemOf(parsed.error.issues[0]) };
@@ -185,14 +185,17 @@ export function parseAgentTaskRequest(
   for (const [index, object] of objects.entries()) {
     if (!hasBothRightsOrNone(object))
       return {
-        problem: `[${index}] must have both locations and actions, or neither`,
+        problem: `authorization_details[${index}] must have both locations and actions, or neither`,
       };
     if (Object.keys(object).length === 1)
-      return { problem: `[${index}] asks for nothing` };
+      return { problem: `authorization_details[${index}] asks for nothing` };
   }
   const sessionRefs = objects.flatMap(({ session_ref }) => session_ref ?? []);
   if (!allTheSame(sessionRefs))
-    return { problem: 'must have the same session_ref in every object' };
+    return {
+      problem:
+        'authorization_details must have the same session_ref in every object',
+    };
 
   // What is left once the session_ref is out. An object that held nothing else
   // asked for nothing.
@@ -204,7 +207,8 @@ export function parseAgentTaskRequest(
     !allTheSame(details.map((detail) => detail.task))
   )
     return {
-      problem: 'must have the same purpose and the same task in every object',
+      problem:
+        'authorization_details must have the same purpose and the same task in every object',
     };
   return {
     asked: {

@@ -266,7 +266,8 @@ describe('parseAgentTaskRequest', () => {
     const tooLong = padded(AGENT_TASK_REQUEST_MAX_BYTES + 1).slice(0, -1) + '{';
     expect(tooLong).toHaveLength(AGENT_TASK_REQUEST_MAX_BYTES);
     expect(parseAgentTaskRequest(tooLong)).toEqual({
-      problem: 'must be given once, in at most 4096 bytes',
+      problem:
+        'authorization_details must be given once, in at most 4096 bytes',
     });
   });
 
@@ -276,7 +277,8 @@ describe('parseAgentTaskRequest', () => {
     ['an object', { type }],
   ])('refuses a parameter that is %s', (_what, value) => {
     expect(parseAgentTaskRequest(value)).toEqual({
-      problem: 'must be given once, in at most 4096 bytes',
+      problem:
+        'authorization_details must be given once, in at most 4096 bytes',
     });
   });
 
