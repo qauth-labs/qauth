@@ -13,8 +13,9 @@
 > its tokens are bound to, with the leaf that is not
 > (§3, #1691), the agent types it may start in its root's `aud` and on the
 > consent step (§11, #1687), the spawn assertion and GATE 3d (§4, #1694), the
-> cascade of RFC 7009 revocation (§6, #1702), and
-> GATE 4d's scope half on the delegation branch (§4(d), #753). Parts it builds on have shipped: DPoP, client
+> `authorization_details` of a child and of a narrow with GATE 4d's rights half
+> (§4(d), §5, #1710), its scope half on the delegation branch (§4(d), #753), and the
+> cascade of RFC 7009 revocation (§6, #1702). Parts it builds on have shipped: DPoP, client
 > assertions at introspection and revocation, passkeys, security-event streams
 > and `resource-guard`. Every fork takes the fail-closed option, every new
 > surface is inert until an operator provisions
@@ -407,6 +408,41 @@
 >
 > The `act` of §3 (#1700) is not built: a child of the same type still adds an actor. No
 > other rule changed.
+>
+> **Amended 2027-01-01 (#1710):** the `authorization_details` of a child and of a narrow
+> (§5), and the rights half of GATE 4d (§4(d)), are built, behind the switch. What the
+> record left open:
+>
+> - A child's are read from the spawn assertion alone, and a narrow's from the parameter
+>   of the exchange. The parameter beside an assertion is `invalid_request`, and so is one
+>   in a request for an ID-JAG. A client that is no agent type names none, as at
+>   `/authorize`.
+> - A token that is bound to no key goes to another agent without an assertion (#1694). That
+>   agent names nothing of it: what its parent never signed would be recorded as the
+>   parent's word. It gets a token with none.
+> - GATE 4d asks the type that receives a token, and not the one that passes the right on. A
+>   parent that lost a right keeps it on its token, and may still name it for a child whose
+>   type has it.
+> - An object is a part of its parent's when one object of the parent's token holds all
+>   its `locations` and all its `actions`. Two are not put together: a child could then
+>   pair a place of the one with an action of the other. An object without rights, a
+>   `purpose` alone, needs a parent's object too, so a token that holds none passes none on.
+> - An exchange that names none gives a token with none. §5 filters a token's details to its
+>   audience, and nothing says which location belongs to which one: the caller does, by
+>   naming them. So a leaf shows a resource only what was named for it. The tokens of a root
+>   still hold every object for every audience (#1695).
+> - The parent's details are read from its row in the ledger, before the token is signed. No
+>   write changes them, so the locks of §2 add nothing to that read.
+> - `caused_by` is the `jti` of the subject token on a spawn. A narrow keeps that of the
+>   object it came from, so the leaf of a root has none.
+> - A subject token in no tree holds no details, and what an exchange names of it is
+>   `invalid_authorization_details`, as for any token that holds none.
+> - `spawn_receipt` has the details as the parent signed them, without `caused_by`. The limits
+>   of a request (#1695) hold for the claim of the assertion as for the parameter.
+> - The client is not told which right was too much. The event `token.request_failed` has the
+>   reason, and names no right.
+>
+> An agent's `root_ceiling` (§13) is not built. No other rule changed.
 >
 > **Amended 2027-01-01 (#1702):** the walk of §6 is built, behind the switch, with
 > `POST /oauth/revoke` as its first caller. What the record left open:

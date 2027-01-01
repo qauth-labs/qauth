@@ -17,7 +17,8 @@ import { call } from '../../helpers/operations';
  * `spawn_assertion`, a parameter of the server's own on that request: how an agent
  * starts another under a DPoP key of that one's own. The server reads it only while
  * its Authority Tree is on, and discovery publishes
- * `authorization_details_types_supported` exactly then.
+ * `authorization_details_types_supported` exactly then. The same holds for
+ * `authorization_details` (RFC 9396 §6), what the agent may do of what the token says.
  */
 
 const { baseUrl } = wireConfig();
@@ -129,5 +130,26 @@ describe('[POST /oauth/token] RFC 8693 §2 — an agent exchanges a token', () =
       status: 400,
       error: 'invalid_request',
     });
+  });
+
+  it('ignores malformed authorization_details while the server does not read them (RFC 6749 §3.2)', async (context) => {
+    if (await treeIsOn()) context.skip();
+    await expectExchanged(await exchange({ authorization_details: '[{' }));
+  });
+
+  it('refuses the authorization_details of an agent that may have none with invalid_authorization_details while the server reads them (RFC 9396 §6)', async (context) => {
+    if (!(await treeIsOn())) context.skip();
+    await expectOAuthError(
+      await exchange({
+        authorization_details: JSON.stringify([
+          {
+            type: 'https://schemas.qauth.dev/agent-task/v1-rc.0',
+            locations: ['https://git.example.com/acme/widgets'],
+            actions: ['contents:read'],
+          },
+        ]),
+      }),
+      { status: 400, error: 'invalid_authorization_details' }
+    );
   });
 });

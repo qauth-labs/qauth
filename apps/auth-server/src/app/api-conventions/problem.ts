@@ -165,6 +165,13 @@ export const PROBLEM_CODES = {
     description:
       'A requested `resource` is not one the grant allows (RFC 8707 §2.2).',
   },
+  invalid_authorization_details: {
+    status: 400,
+    type: 'invalid-authorization-details',
+    title: 'Invalid authorization details',
+    description:
+      'The `authorization_details` are of an unknown type, malformed, or more than the client may have (RFC 9396 §5 and §6).',
+  },
   actor_unauthorized: {
     status: 400,
     type: 'actor-unauthorized',

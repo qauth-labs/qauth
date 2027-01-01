@@ -141,10 +141,11 @@ export interface SignAccessTokenPayload {
    */
   treeId?: string;
   /**
-   * What the person approved the agent for (ADR-014 §5, #1695): the
+   * What the agent may do and where (ADR-014 §5, #1695): the
    * `authorization_details` claim of rfc9396@rfc9396 §9.1. The authorization
-   * code and refresh token grants pass it for a root's tokens. Omitted (claim
-   * absent) when the grant has none, and on every exchanged token.
+   * code and refresh token grants pass what the person approved, for a root's
+   * tokens, and a token exchange what it named of its subject token's (#1710).
+   * Omitted (claim absent) when there is none.
    */
   authorizationDetails?: AgentTaskDetail[];
   /**

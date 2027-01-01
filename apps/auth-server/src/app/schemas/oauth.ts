@@ -441,17 +441,31 @@ export const bindingCodeParamSchema = z.unknown().optional().meta({
 });
 
 /**
- * `authorization_details` (rfc9396@rfc9396 §6) on a token request. None of the
- * grants that could take it does: while `AUTHORITY_TREE_ENABLED` is on, a request
+ * `authorization_details` (rfc9396@rfc9396 §6) on the grants of a tree that give
+ * back all the person approved: while `AUTHORITY_TREE_ENABLED` is on, a request
  * with it is refused with `invalid_request`, and while it is off the parameter is
- * ignored (#1695). So it is in the exchange of a CI job's workload token, which is
- * in no tree.
+ * ignored (#1695).
  */
 const unusedAuthorizationDetailsSchema = z.unknown().optional().meta({
   type: 'string',
   description:
-    'RFC 9396 §6: not taken on this grant. While the server has the Authority Tree on, a client that sends it is refused with `invalid_request`. It is ignored otherwise, and in the token exchange of a CI job, which authenticates no client.',
+    'RFC 9396 §6: not taken on this grant. While the server has the Authority Tree on, a client that sends it is refused with `invalid_request`. It is ignored otherwise.',
 });
+
+/**
+ * `authorization_details` (rfc9396@rfc9396 §6) on a token exchange (#1710): what
+ * of the subject token's the new token has. Taken here in any shape and read only
+ * while `AUTHORITY_TREE_ENABLED` is on, by `readAgentTaskPart`. With the switch
+ * off it is ignored, and so it is in the exchange of a CI job's workload token,
+ * which is in no tree.
+ */
+const exchangeAuthorizationDetailsSchema = z
+  .unknown()
+  .optional()
+  .meta({
+    type: 'string',
+    description: `RFC 9396 §6: what an agent type narrows its own token to, as a JSON array of 1 to 8 objects of the type \`${AGENT_TASK_TYPE}\` in at most 4096 bytes. One object of \`subject_token\` must hold all the \`locations\` and all the \`actions\` of each, and the operator must have registered the agent type for them: anything else, and what it names of the token of another agent, is refused with \`invalid_authorization_details\`. Without it the new token has none. A \`spawn_assertion\` has its own, so the parameter beside one is refused with \`invalid_request\`, and so is one in a request for an ID-JAG. Read only while the server has the Authority Tree on, and ignored otherwise, as in the token exchange of a CI job, which authenticates no client.`,
+  });
 
 /**
  * `spawn_assertion` on a token exchange (ADR-014 §4(b), #1694): the statement by
@@ -465,7 +479,7 @@ const spawnAssertionParamSchema = z.unknown().optional().meta({
   type: 'string',
   maxLength: 8192,
   description:
-    'QAuth’s spawn assertion, one compact JWT of the type `spawn-assertion+jwt`: signed by the agent whose token `subject_token` is, with the DPoP key that token is bound to, it lets the client that authenticates have a token under the other DPoP key it proves. Good for one exchange. Its `exp` is at most 60 seconds after its `iat`, and the server allows a clock that is up to 60 seconds off. Refused with `invalid_request` when it does not hold, when `subject_token` is bound to no key or to the key of this request, and beside an `actor_token`; with `actor_unauthorized` when the operator does not let the one agent type start the other. Read only while the server has the Authority Tree on, and ignored otherwise.',
+    'QAuth’s spawn assertion, one compact JWT of the type `spawn-assertion+jwt`: signed by the agent whose token `subject_token` is, with the DPoP key that token is bound to, it lets the client that authenticates have a token under the other DPoP key it proves. Its claim `authorization_details`, a JSON array, is what that client may do of what `subject_token` holds: refused with `invalid_authorization_details` as the parameter of that name is, and without it the new token has none. Good for one exchange. Its `exp` is at most 60 seconds after its `iat`, and the server allows a clock that is up to 60 seconds off. Refused with `invalid_request` when it does not hold, when `subject_token` is bound to no key or to the key of this request, and beside an `actor_token` or `authorization_details`; with `actor_unauthorized` when the operator does not let the one agent type start the other. Read only while the server has the Authority Tree on, and ignored otherwise.',
 });
 
 /**
@@ -653,6 +667,8 @@ export const tokenExchangeRefreshBodySchema = z.object({
  *
  * - `spawn_assertion` (OPTIONAL, ADR-014 §4): what lets the token move to another
  *   DPoP key than the one `subject_token` is bound to. It is no `actor_token`.
+ * - `authorization_details` (OPTIONAL, ADR-014 §5): what an agent type narrows its
+ *   own token to. None is none, and not all of the subject token's.
  *
  * Token-type *values* are validated in the handler (not the schema) so an
  * unsupported type surfaces as RFC 6749 §5.2 `invalid_request` rather than a
@@ -700,7 +716,7 @@ export const tokenExchangeTokenExchangeBodySchema = z.object({
   // server the assertion authorizes access to (the assertion's `resource`).
   resource: resourceParamSchema,
   spawn_assertion: spawnAssertionParamSchema,
-  authorization_details: unusedAuthorizationDetailsSchema,
+  authorization_details: exchangeAuthorizationDetailsSchema,
   ...clientAuthenticationFields,
 });
 
@@ -830,7 +846,7 @@ export const tokenExchangeResponseSchema = z.object({
   ...idTokenPqcSignatureMembers,
   authorization_details: agentTaskDetailsSchema.optional().meta({
     description:
-      'RFC 9396 §7: what the person approved the agent for, as the access token carries it. Present on the authorization code and refresh token grants of an agent type whose authorization request had `authorization_details`.',
+      'RFC 9396 §7: what the agent may do and where, as the access token carries it. On the authorization code and refresh token grants of an agent type, all its person approved, when the authorization request had `authorization_details`. On a token exchange, what of it the exchange named, and absent when it named none.',
   }),
 });
 
@@ -1096,7 +1112,7 @@ export const introspectResponseSchema = z.object({
   }),
   authorization_details: agentTaskDetailsSchema.optional().meta({
     description:
-      'RFC 9396 §9.2: what the person approved the agent for, as the token carries it. Absent when the token has none, as an exchanged token does.',
+      'RFC 9396 §9.2: what the agent may do and where, as the token carries it. Absent when the token has none, as an exchanged token whose exchange named none.',
   }),
 });
 

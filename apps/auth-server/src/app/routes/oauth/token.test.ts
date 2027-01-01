@@ -10537,13 +10537,35 @@ describe('POST /oauth/token route — token-exchange grant (RFC 8693, ADR-007 §
       }
     );
 
-    it('gives the delegated token no authorization_details, and takes none for it (#1695)', async () => {
+    it('gives the delegated token no authorization_details where the exchange names none (#1710)', async () => {
       const { fastify, ctx, subjectPayload } = treeStub(TREE_ID);
       Object.assign(subjectPayload, { authorizationDetails: [AGENT_TASK] });
 
+      for (const without of [{}, { authorization_details: '' }])
+        expect(
+          await invoke(fastify, ctx, exchangeRequest(without))
+        ).not.toHaveProperty('authorization_details');
+
+      expect(signedAccessTokens(fastify)).toHaveLength(2);
+      for (const signed of signedAccessTokens(fastify))
+        expect(signed).not.toHaveProperty('authorizationDetails');
+    });
+
+    it('takes no authorization_details in a request for an ID-JAG, which has none (#1710)', async () => {
+      const { fastify, ctx } = treeStub(TREE_ID);
+      mockEnv['ID_JAG_ENABLED'] = true;
+
       await expect(
-        invoke(fastify, ctx, exchangeRequest({ authorization_details: '[]' }))
+        invoke(
+          fastify,
+          ctx,
+          exchangeRequest({
+            requested_token_type: 'urn:ietf:params:oauth:token-type:id-jag',
+            authorization_details: JSON.stringify([AGENT_TASK]),
+          })
+        )
       ).rejects.toThrow(InvalidRequestError);
+
       expect(emittedData(TOKEN_REQUEST_FAILED)).toEqual([
         {
           grantType: GRANT,
@@ -10551,14 +10573,6 @@ describe('POST /oauth/token route — token-exchange grant (RFC 8693, ADR-007 §
           reason: 'authorization_details_not_taken',
         },
       ]);
-
-      expect(await invoke(fastify, ctx, exchangeRequest())).not.toHaveProperty(
-        'authorization_details'
-      );
-      expect(signedAccessTokens(fastify)).toHaveLength(1);
-      expect(signedAccessTokens(fastify)[0]).not.toHaveProperty(
-        'authorizationDetails'
-      );
     });
 
     it('records no origin of a subject token without a jti, which an old release signed (#1686)', async () => {

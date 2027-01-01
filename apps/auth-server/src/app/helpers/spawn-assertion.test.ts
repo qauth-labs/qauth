@@ -67,6 +67,7 @@ describe('checkSpawnAssertion', () => {
     checkSpawnAssertion(fastify, {
       assertion: await signed(),
       hasActorToken: false,
+      hasAuthorizationDetails: false,
       issuer: ISSUER,
       subject: {
         token: TOKEN,
@@ -86,10 +87,14 @@ describe('checkSpawnAssertion', () => {
     });
   });
 
-  it('refuses one beside an actor token, with an unbound subject token and under its own key, whatever it says', async () => {
+  it('refuses one beside an actor token or authorization_details, with an unbound subject token and under its own key, whatever it says', async () => {
     const broken = { assertion: 'a.b.c' };
     for (const [change, reason] of [
       [{ hasActorToken: true }, 'spawn_assertion_with_actor_token'],
+      [
+        { hasAuthorizationDetails: true },
+        'spawn_assertion_with_authorization_details',
+      ],
       [
         { subject: { token: TOKEN, clientId: 'lead' } },
         'spawn_assertion_subject_token_unbound',
@@ -109,8 +114,8 @@ describe('checkSpawnAssertion', () => {
     ['no JWT', 'x', 'malformed'],
     ['another type', { header: { typ: 'JWT' } }, 'typ'],
     [
-      'the claim of another task',
-      { claims: { authorization_details: [] } },
+      'a claim it does not know',
+      { claims: { may_act: { sub: 'tester' } } },
       'claims_not_allowed',
     ],
   ])(

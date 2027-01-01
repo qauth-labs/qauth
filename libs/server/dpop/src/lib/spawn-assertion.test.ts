@@ -136,6 +136,23 @@ describe('an assertion that holds', () => {
     });
   });
 
+  it('hands on its authorization_details as they were written, whatever they are (#1710)', async () => {
+    for (const authorization_details of [
+      [{ type: 'https://example.com/a', actions: ['read'], more: { a: 1 } }],
+      [],
+      'text',
+      null,
+    ]) {
+      const { claims } = await verify(
+        await assertion({ claims: { authorization_details } })
+      );
+      expect(claims.authorization_details).toEqual(authorization_details);
+    }
+    expect((await verify(await assertion())).claims).not.toHaveProperty(
+      'authorization_details'
+    );
+  });
+
   it('joins its resources and audiences, each once, and keeps both as they were written', async () => {
     const claims = {
       resource: 'https://api.example.com/notes',
@@ -366,37 +383,33 @@ describe('an assertion that does not', () => {
     }
   );
 
-  it.each([
-    'authorization_details',
-    'nbf',
-    'events',
-    'htm',
-    'act',
-    '__proto__',
-  ])('is refused for the claim %s, which nothing checks', async (name) => {
-    const claims = JSON.parse(`{${JSON.stringify(name)}: []}`) as object;
-    await expectRefused(
-      verify(
-        await new CompactSign(
-          new TextEncoder().encode(
-            `${Buffer.from(
-              (await assertion()).split('.')[1] as string,
-              'base64url'
+  it.each(['nbf', 'events', 'htm', 'act', '__proto__'])(
+    'is refused for the claim %s, which nothing checks',
+    async (name) => {
+      const claims = JSON.parse(`{${JSON.stringify(name)}: []}`) as object;
+      await expectRefused(
+        verify(
+          await new CompactSign(
+            new TextEncoder().encode(
+              `${Buffer.from(
+                (await assertion()).split('.')[1] as string,
+                'base64url'
+              )
+                .toString()
+                .slice(0, -1)},${JSON.stringify(claims).slice(1)}`
             )
-              .toString()
-              .slice(0, -1)},${JSON.stringify(claims).slice(1)}`
           )
-        )
-          .setProtectedHeader({
-            typ: SPAWN_ASSERTION_TYP,
-            alg: 'ES256',
-            jwk: key.publicJwk,
-          })
-          .sign(key.privateKey)
-      ),
-      'claims-not-allowed'
-    );
-  });
+            .setProtectedHeader({
+              typ: SPAWN_ASSERTION_TYP,
+              alg: 'ES256',
+              jwk: key.publicJwk,
+            })
+            .sign(key.privateKey)
+        ),
+        'claims-not-allowed'
+      );
+    }
+  );
 
   it('is refused with a subject token that names no client', async () => {
     await expectRefused(

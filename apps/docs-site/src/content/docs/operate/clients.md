@@ -301,10 +301,21 @@ console do not show or change it yet.
   reading the consent screen right then. A code or a token that has it already keeps
   it, and so does each refresh. To end that, [suspend the
   client](#suspend-enable-and-delete).
+- **Every token exchange is held to it too**, by the type of the agent that gets the
+  token. An agent that is started gets no right its own type may not hold, though the one
+  that starts it does. And a right you take away from a type goes into no further token
+  that an exchange gives an agent of it: not into a narrower one, and not at the renewal
+  of a started agent
+  ([what an exchange passes on](/integrate/agent-authorization/#name-what-each-new-token-may-do)).
+  **The type that passes a right on is not asked.** An agent whose token has the right can
+  still start one of another type with it, as long as that type is registered for it. To
+  stop that, take the right from both types, or suspend the client.
 - **To see what was refused**, read the event
   [`authorization.failed`](/reference/events/#authorizationfailed-v1-rc0) with the
   reason `outside_registered_rights`. It names the rights that were asked for beyond
-  these. The agent is told only that it asked for too much.
+  these. The agent is told only that it asked for too much. For a token exchange it is
+  the event [`token.request_failed`](/reference/events/#tokenrequest_failed-v1-rc0), with
+  the same reason and without the rights.
 - **Write nothing secret in a location.** Whoever knows the client's `client_id` and
   redirect URI can send requests and learn from the answers which guess was right.
 

@@ -1,0 +1,430 @@
+# What a child, or a narrower token of the same agent, has of the authorization_details (RFC 9396) of the token it is made
+# from, while the Authority Tree is on (AUTHORITY_TREE_ENABLED, off by default; ADR-014 §4 and §5, #1710). Rights shrink
+# down the tree: a parent names a child's in the spawn assertion it signs, and an agent that narrows its own token names
+# them in the request. QAuth takes only what the token holds already, and writes itself which token caused the child.
+#
+# - The flow draws what is the details' own. The rest of the exchange is core.token-exchange's, and what lets a token go to
+#   another key is authority-tree.spawn's. What the person approved for the root is authority-tree.agent-task-request's.
+# - RFC 9396 has no rule to compare two sets of details, so the type has one: one object of the token holds all the places
+#   and all the actions of each object asked for, as the same strings. Two objects are never put together for one.
+# - An exchange that names nothing gives a token with nothing. QAuth cannot tell which place belongs to which audience, so
+#   it asks, and a leaf shows a resource no more than its agent named for it.
+# - What the event token.request_failed says of each refusal is its `reason`, and the exits name it.
+schema: delurio-graph/0
+kind: flow
+id: authority-tree.agent-task-part
+status: captured
+domain: qauth
+title: Give a child or a narrower token a part of what an agent may do
+summary: >-
+  A token of an Authority Tree may say what its agent may do and where. When the agent starts another, it says in the
+  statement it signs what that one is for and what it may do; when it narrows its own token, it says so in the request.
+  The server takes each object that one object of the token holds whole, by the record it has of that token, and that the
+  type of the agent which gets the new token is registered for now. A child's objects then name the token that caused it,
+  which nobody but the server may write; a narrower token keeps what the object it came from had. The answer, the new
+  token, its row in the ledger and introspection all say the same objects. An exchange that names none gives none.
+
+scope:
+  shows: >-
+    the authorization_details of one token exchange, from where they are named to the token that has them
+  world: open # what is not drawn is not ruled out; only `outOfView` and `assertions` are binding
+  outOfView:
+    - 'every other check of the exchange (core.token-exchange), and those of the spawn assertion and of the nodes the
+      tree takes (authority-tree.spawn). What of them is invalid_request is told before any
+      invalid_authorization_details, and the token is signed and its row written after them all'
+    - 'the grants that give back all a person approved and take no authorization_details (authority-tree.agent-task-request)'
+    - 'the exchange of a CI workload that is no client, which ignores the parameter'
+    - 'introspection, one token judged and one answer: it says authorization_details as the token carries them'
+    - 'what becomes of a token that has a right an operator took away since: it keeps it until it expires'
+
+claims:
+  api:
+    - POST /oauth/token
+
+context:
+  treeOn:
+    values: [true, false]
+    initial: any
+    say:
+      true: 'AUTHORITY_TREE_ENABLED is on'
+      false: 'it is off, as it is by default'
+  exchange:
+    values: [child, leaf, unsigned]
+    initial: any
+    say:
+      child: 'another agent asks, under a key of its own, with the spawn assertion of the one that starts or renews it'
+      leaf: 'the agent of the token asks, under the key of the token, for a narrower one of its own'
+      unsigned: 'another agent asks, with no assertion, for which the token has to be bound to no key'
+  named:
+    values: [once, nowhere, twice, forIdJag]
+    initial: any
+    say:
+      once: 'where they belong: a child in its assertion, a narrower token in the parameter authorization_details'
+      nowhere: 'not at all, or in a parameter without a value'
+      twice: 'in the parameter, beside a spawn assertion'
+      forIdJag: 'in the parameter, in a request for an identity assertion (ID-JAG)'
+  asker:
+    values: [agentType, otherClient]
+    initial: any
+    say:
+      agentType: 'an agent client whose max_agent_mode an operator set'
+      otherClient: 'an agent client without a mode'
+  objects:
+    values: [conforming, notConforming]
+    initial: any
+    say:
+      conforming: '1 to 8 objects of the one type in at most 4096 bytes, each within the limits'
+      notConforming: >-
+        no JSON or too much of it, another type, an unknown member, a caused_by or a session_ref, a value outside its
+        limits, one of locations and actions without the other, or objects that differ in purpose or task
+  held:
+    values: [byOneObject, byNone]
+    initial: any
+    say:
+      byOneObject: >-
+        for each object that is asked for, one object of the subject token has all its locations and all its actions
+      byNone: >-
+        an object asks for a place or an action that the token lacks, or that differs in case, in a slash at its end or in
+        percent-encoding; or for the place of one object with the action of another; or the token holds none at all, as
+        one that is in no tree
+  rights:
+    values: [within, outside]
+    initial: any
+    say:
+      within: 'the type of the agent that gets the token is registered for each object now (registered_rights)'
+      outside: 'it is not registered for one of them, or not any more, though the subject token holds it'
+  # what the request has got so far, for the assertions
+  granted:
+    values: [true, false]
+    initial: false
+    say:
+      true: 'the new token has authorization_details'
+      false: 'it has none, or there is none'
+
+guards:
+  treeOff: 'not treeOn'
+  forIdJag: "named == 'forIdJag'"
+  namedTwice: "named == 'twice'"
+  namedNowhere: "named == 'nowhere'"
+  notAgentType: "asker == 'otherClient'"
+  notConforming: "objects == 'notConforming'"
+  beyondToken: "held == 'byNone'"
+  outsideRights: "rights == 'outside'"
+  nobodySigned: "exchange == 'unsigned'"
+  narrows: "exchange == 'leaf'"
+
+effects:
+  grant: { set: { granted: true } }
+
+failures:
+  readingToken: { from: agentTokenLedger, server: [server_error] }
+
+# The main story: a lead starts a reviewer, which may read at one of the lead's two places.
+main:
+  given:
+    treeOn: true
+    exchange: child
+    named: once
+    asker: agentType
+    objects: conforming
+    held: byOneObject
+    rights: within
+  events: [EXCHANGE_TOKEN, DONE]
+
+initial: idle
+states:
+  idle:
+    title: Wait for an exchange of an agent's token
+    source: apps/auth-server/src/app/routes/oauth/token.ts:665
+    on:
+      EXCHANGE_TOKEN:
+        target: readingRequest
+        say: 'an agent sends a token, its own or that of the one that starts it'
+        source: apps/auth-server/src/app/routes/oauth/token.ts:665
+
+  readingRequest:
+    title: Find what the new token is to have
+    description: >-
+      A child's are in the assertion alone: its parent signs them, and the child asks for no others. Whatever the agent
+      names elsewhere is refused and not ignored, since it would take its token for narrower than it is.
+    source: apps/auth-server/src/app/routes/oauth/token.ts:4772
+    always:
+      - guard: treeOff
+        target: exchangeGoesOn
+        say: 'nothing of it is read, whatever it holds and whoever sends it'
+        source: apps/auth-server/src/app/routes/oauth/token.ts:4769
+      - guard: forIdJag
+        target: invalid_request.authorization_details_not_taken
+        say: 'an identity assertion carries none'
+        source: apps/auth-server/src/app/routes/oauth/token.ts:665
+      - guard: namedTwice
+        target: invalid_request.spawn_assertion_with_authorization_details
+        say: 'the assertion says what the child is to have'
+        source: apps/auth-server/src/app/helpers/spawn-assertion.ts:83
+      - guard: namedNowhere
+        target: token_without_details
+        say: 'nothing was named, and nothing is given'
+        source: apps/auth-server/src/app/routes/oauth/token.ts:4383
+      - target: readingToken
+        say: 'the exchange names what the new token is to have'
+        source: apps/auth-server/src/app/routes/oauth/token.ts:4388
+
+  readingToken:
+    title: Read what the token holds
+    description: >-
+      From its row in the ledger and not from the token. Nothing changes that member of a row, so it is the same once the
+      locks of the tree are taken to record the new token. A subject token in no tree has no row, and holds nothing.
+    source: apps/auth-server/src/app/routes/oauth/token.ts:4388
+    invoke: { external: agentTokenLedger }
+    on:
+      DONE:
+        target: checkingObjects
+        say: 'the row says what the token holds'
+        source: apps/auth-server/src/app/routes/oauth/token.ts:4391
+      FAIL.server:
+        target: server_error.ledger
+        say: 'the ledger cannot be read'
+        source: apps/auth-server/src/app/plugins/error-handler.ts:759
+
+  checkingObjects:
+    title: Hold each object to the token and to the agent type
+    description: >-
+      readAgentTaskPart, object by object. No string is changed before it is compared, and the purpose and the task of an
+      object are its own: nothing is refused for them.
+    source: apps/auth-server/src/app/helpers/agent-task.ts:166
+    always:
+      - guard: notAgentType
+        target: invalid_authorization_details.authorization_details_not_agent_type
+        say: 'the client is no agent type'
+        source: apps/auth-server/src/app/helpers/agent-task.ts:171
+      - guard: notConforming
+        target: invalid_authorization_details.authorization_details_invalid
+        say: 'an object is not what the type allows in an exchange'
+        source: apps/auth-server/src/app/helpers/agent-task.ts:173
+      - guard: beyondToken
+        target: invalid_authorization_details.authorization_details_exceed_subject_token
+        say: 'no one object of the token holds it all'
+        source: apps/auth-server/src/app/helpers/agent-task.ts:179
+      - guard: nobodySigned
+        target: invalid_authorization_details.authorization_details_not_narrow
+        say: 'the token is not its own, and the agent that holds it did not say so'
+        source: apps/auth-server/src/app/helpers/agent-task.ts:193
+      - guard: outsideRights
+        target: invalid_authorization_details.outside_registered_rights
+        say: 'GATE 4d: the operator did not register the type for it, or took it away'
+        source: apps/auth-server/src/app/helpers/agent-task.ts:202
+      - guard: narrows
+        target: token_narrowed
+        effect: [grant]
+        say: 'the leaf has what was named, and the caused_by of the object it came from'
+        source: apps/auth-server/src/app/helpers/agent-task.ts:187
+      - target: child_has_its_task
+        effect: [grant]
+        say: "the child has what its parent named, and the jti of the parent's token as its caused_by"
+        source: apps/auth-server/src/app/helpers/agent-task.ts:187
+
+  # Exits: the request goes on
+
+  exchangeGoesOn:
+    type: final
+    title: Go on as an exchange that names nothing
+    source: apps/auth-server/src/app/routes/oauth/token.ts:4769
+
+  # Exits: tokens
+
+  child_has_its_task:
+    type: final
+    title: Answer a child with what it is for and what it may do
+    description: 'The row of its token keeps the objects, and beside them what the parent signed (spawn_receipt).'
+    source: apps/auth-server/src/app/routes/oauth/token.ts:5350
+    response:
+      status: 200
+      headers:
+        Content-Type: application/json; charset=utf-8
+        Cache-Control: no-store
+        Pragma: no-cache
+      body:
+        access_token: a JWT whose authorization_details claim says the same objects
+        issued_token_type: urn:ietf:params:oauth:token-type:access_token
+        token_type: DPoP
+        authorization_details:
+          - type: https://schemas.qauth.dev/agent-task/v1-rc.0
+            caused_by: the jti of the token of its parent
+
+  token_narrowed:
+    type: final
+    title: Answer with a narrower token that has what was named
+    source: apps/auth-server/src/app/routes/oauth/token.ts:5350
+    response:
+      status: 200
+      headers:
+        Content-Type: application/json; charset=utf-8
+        Cache-Control: no-store
+        Pragma: no-cache
+      body:
+        access_token: a JWT whose authorization_details claim says the same objects
+        issued_token_type: urn:ietf:params:oauth:token-type:access_token
+        authorization_details:
+          - type: https://schemas.qauth.dev/agent-task/v1-rc.0
+
+  token_without_details:
+    type: final
+    title: Answer with a token that says nothing of what its agent may do
+    source: apps/auth-server/src/app/routes/oauth/token.ts:5350
+    response:
+      status: 200
+      headers:
+        Content-Type: application/json; charset=utf-8
+        Cache-Control: no-store
+        Pragma: no-cache
+      body:
+        access_token: a JWT with no authorization_details claim
+        issued_token_type: urn:ietf:params:oauth:token-type:access_token
+
+  # Exits: named where nothing is taken
+
+  invalid_request.authorization_details_not_taken:
+    type: final
+    title: Refuse authorization_details for an identity assertion
+    code: invalid_request
+    source: apps/auth-server/src/app/routes/oauth/token.ts:681
+    response:
+      status: 400
+      headers:
+        Content-Type: application/json; charset=utf-8
+        Cache-Control: no-store
+        Pragma: no-cache
+      body:
+        error: invalid_request
+        error_description: authorization_details is not taken on this grant
+
+  invalid_request.spawn_assertion_with_authorization_details:
+    type: final
+    title: Refuse authorization_details beside a spawn assertion
+    code: invalid_request
+    source: apps/auth-server/src/app/helpers/spawn-assertion.ts:86
+    response:
+      status: 400
+      headers:
+        Content-Type: application/json; charset=utf-8
+        Cache-Control: no-store
+        Pragma: no-cache
+      body:
+        error: invalid_request
+        error_description: authorization_details is not taken beside a spawn_assertion, which has its own
+
+  # Exits: no such details for this token
+
+  invalid_authorization_details.authorization_details_not_agent_type:
+    type: final
+    title: Refuse a client that is no agent type
+    code: invalid_authorization_details
+    source: apps/auth-server/src/app/routes/oauth/token.ts:4403
+    response:
+      status: 400
+      headers:
+        Content-Type: application/json; charset=utf-8
+        Cache-Control: no-store
+        Pragma: no-cache
+      body:
+        error: invalid_authorization_details
+        error_description: authorization_details is taken only from an agent type of this server
+
+  invalid_authorization_details.authorization_details_invalid:
+    type: final
+    title: Refuse an object that is not what the type allows
+    code: invalid_authorization_details
+    source: apps/auth-server/src/app/routes/oauth/token.ts:4403
+    response:
+      status: 400
+      headers:
+        Content-Type: application/json; charset=utf-8
+        Cache-Control: no-store
+        Pragma: no-cache
+      body:
+        error: invalid_authorization_details
+        error_description: the place in authorization_details and the rule it breaks
+
+  invalid_authorization_details.authorization_details_exceed_subject_token:
+    type: final
+    title: Refuse more than one object of the token holds
+    code: invalid_authorization_details
+    source: apps/auth-server/src/app/routes/oauth/token.ts:4403
+    response:
+      status: 400
+      headers:
+        Content-Type: application/json; charset=utf-8
+        Cache-Control: no-store
+        Pragma: no-cache
+      body:
+        error: invalid_authorization_details
+        error_description: authorization_details asks for more than one object of the subject_token holds
+
+  invalid_authorization_details.authorization_details_not_narrow:
+    type: final
+    title: Refuse what an agent names of the token of another
+    code: invalid_authorization_details
+    source: apps/auth-server/src/app/routes/oauth/token.ts:4403
+    response:
+      status: 400
+      headers:
+        Content-Type: application/json; charset=utf-8
+        Cache-Control: no-store
+        Pragma: no-cache
+      body:
+        error: invalid_authorization_details
+        error_description: authorization_details is taken only for a narrower token of the agent itself, or in a spawn_assertion
+
+  invalid_authorization_details.outside_registered_rights:
+    type: final
+    title: Refuse a right the agent type is not registered for
+    description: The agent is not told which one it was.
+    code: invalid_authorization_details
+    source: apps/auth-server/src/app/routes/oauth/token.ts:4403
+    response:
+      status: 400
+      headers:
+        Content-Type: application/json; charset=utf-8
+        Cache-Control: no-store
+        Pragma: no-cache
+      body:
+        error: invalid_authorization_details
+        error_description: authorization_details asks for more than this agent type is registered for
+
+  # Exits: a store fails
+
+  server_error.ledger:
+    type: final
+    title: Fail when the ledger fails
+    code: server_error
+    source: apps/auth-server/src/app/plugins/error-handler.ts:759
+    response:
+      status: 500
+      headers:
+        Content-Type: application/json; charset=utf-8
+        Cache-Control: no-store
+        Pragma: no-cache
+      body:
+        error: server_error
+
+assertions:
+  - id: no-token-has-more-than-the-one-it-is-made-from
+    never: "granted and held != 'byOneObject'"
+    say: 'No token has a place or an action, or the two together, that no one object of the token it is made from has'
+    source: apps/auth-server/src/app/helpers/agent-task.ts:179
+  - id: no-token-has-a-right-its-type-is-not-registered-for
+    never: "granted and (asker != 'agentType' or rights != 'within')"
+    say: 'No agent gets a right beyond the registered ones of its type, whatever its parent holds'
+    source: apps/auth-server/src/app/helpers/agent-task.ts:193
+  - id: no-agent-takes-rights-from-the-token-of-another
+    never: "granted and exchange == 'unsigned'"
+    say: 'An agent gets no part of what another may do unless that one signed for it'
+    source: apps/auth-server/src/app/helpers/agent-task.ts:202
+  - id: nobody-but-the-server-says-what-caused-a-token
+    never: "granted and objects != 'conforming'"
+    say: 'No token is made of a request or an assertion that writes a caused_by'
+    source: libs/shared/validation/src/lib/agent-task.ts:152
+  - id: nothing-named-is-nothing-given
+    never: "granted and named != 'once'"
+    say: 'No token has authorization_details that its exchange did not name, each in the one place they belong'
+    source: apps/auth-server/src/app/routes/oauth/token.ts:4383

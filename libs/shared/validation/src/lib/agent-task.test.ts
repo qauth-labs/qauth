@@ -3,7 +3,10 @@ import { describe, expect, it } from 'vitest';
 import {
   AGENT_TASK_REQUEST_MAX_BYTES,
   AGENT_TASK_TYPE,
+  type AgentTaskDetail,
   agentTaskDetailsSchema,
+  agentTaskHolding,
+  parseAgentTaskPart,
   parseAgentTaskRequest,
 } from './agent-task';
 
@@ -301,6 +304,116 @@ describe('parseAgentTaskRequest', () => {
       // rfc6749@rfc6749 §4.1.2.1.
       expect(problem).toMatch(/^[\x20-\x21\x23-\x5B\x5D-\x7E]+$/);
     }
+  });
+});
+
+describe('parseAgentTaskPart (#1710)', () => {
+  const part = (...objects: unknown[]) =>
+    parseAgentTaskPart(JSON.stringify(objects));
+
+  it('reads the objects of an exchange, each with its members in an order of their own', () => {
+    const sent = { ...RIGHTS, task: 'review', purpose: 'Review it', type };
+    const read = part(sent, { type, purpose: 'Review it', task: 'review' });
+
+    expect(read).toEqual({
+      details: [sent, { type, purpose: 'Review it', task: 'review' }],
+    });
+    expect(JSON.stringify(read)).toMatch(
+      /^{"details":\[{"type":"[^"]+","purpose":"Review it","task":"review","locations"/
+    );
+  });
+
+  it.each([
+    ['a session_ref', [{ type, ...RIGHTS, session_ref: 's' }], '[0] has'],
+    ['a session_ref alone', [{ type, session_ref: 's' }], '[0] has'],
+    [
+      'a caused_by',
+      [{ type, ...RIGHTS, caused_by: '0b0e4b6e-6f0a-4c7e-9f0e-5f0d1c6c2a11' }],
+      '[0] has',
+    ],
+    ['another type', [{ type, ...RIGHTS }, { type: 'other' }], '[1].type'],
+    ['actions without locations', [{ type, actions: ['a'] }], '[0] must have'],
+    ['an object with a type alone', [{ type }], '[0] asks for nothing'],
+    ['no object', [], 'must be a JSON array of 1 to 8 objects'],
+    [
+      'two different purposes',
+      [
+        { type, ...RIGHTS, purpose: 'a' },
+        { type, ...RIGHTS, purpose: 'b' },
+      ],
+      'same purpose',
+    ],
+    ['null', 'null', 'must be a JSON array'],
+    ['broken JSON', '[', 'is not valid JSON'],
+    ['more than 4096 bytes', '[]'.padEnd(4097), 'in at most 4096 bytes'],
+  ])('refuses %s', (_what, sent, problem) => {
+    expect(
+      typeof sent === 'string' ? parseAgentTaskPart(sent) : part(...sent)
+    ).toEqual({ problem: expect.stringContaining(problem) });
+  });
+});
+
+describe('agentTaskHolding (#1710)', () => {
+  const of = (
+    locations: string[],
+    actions: string[],
+    words: Partial<AgentTaskDetail> = {}
+  ): AgentTaskDetail => ({ type, ...words, locations, actions });
+  const PLACE = 'https://git.example.com/acme/widgets';
+
+  it('gives the object that holds every location and every action', () => {
+    const a = of(['loc-1', 'loc-2'], ['read', 'write'], { purpose: 'Release' });
+    const b = of(['loc-3'], ['read']);
+
+    for (const asked of [
+      a,
+      of(['loc-2'], ['write']),
+      of(['loc-2', 'loc-1'], ['write', 'read']),
+      // No rule reads the words.
+      of(['loc-1'], ['read'], { purpose: 'Review', task: 'review' }),
+    ])
+      expect(agentTaskHolding([b, a], asked)).toBe(a);
+    expect(agentTaskHolding([b, a], of(['loc-3'], ['read']))).toBe(b);
+  });
+
+  it('never puts two objects together for one', () => {
+    const held = [of(['loc-1'], ['read']), of(['loc-2'], ['write'])];
+    for (const asked of [
+      of(['loc-1'], ['write']),
+      of(['loc-2'], ['read']),
+      of(['loc-1', 'loc-2'], ['read']),
+      of(['loc-1'], ['read', 'write']),
+    ])
+      expect(agentTaskHolding(held, asked)).toBeUndefined();
+  });
+
+  it.each([
+    ['a slash at the end', `${PLACE}/`],
+    ['another case', PLACE.toUpperCase()],
+    ['a percent-encoded letter', PLACE.replace('widgets', '%77idgets')],
+    ['a longer path', `${PLACE}/issues`],
+    ['a shorter path', 'https://git.example.com/acme'],
+    ['a default port', PLACE.replace('.com/', '.com:443/')],
+  ])('takes no location that differs by %s', (_what, location) => {
+    expect(
+      agentTaskHolding([of([PLACE], ['read'])], of([location], ['read']))
+    ).toBeUndefined();
+  });
+
+  it('takes no action that differs in case, and none the object has as a location', () => {
+    const held = [of(['loc-1', 'write'], ['read'])];
+    for (const action of ['Read', 'write'])
+      expect(agentTaskHolding(held, of(['loc-1'], [action]))).toBeUndefined();
+  });
+
+  it('takes an object without rights as a part of any, and nothing as a part of none', () => {
+    const words = { type, purpose: 'Look' } as const;
+    const a = of(['loc-1'], ['read']);
+    expect(agentTaskHolding([a], words)).toBe(a);
+    expect(agentTaskHolding([words], words)).toBe(words);
+    expect(agentTaskHolding([words], a)).toBeUndefined();
+    for (const asked of [words, a])
+      expect(agentTaskHolding([], asked)).toBeUndefined();
   });
 });
 
