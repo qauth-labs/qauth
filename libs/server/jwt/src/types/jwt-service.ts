@@ -22,10 +22,17 @@ export interface ActClaim {
   sub: string;
   /**
    * The issuer the actor's `sub` belongs to (RFC 8693 §4.1 lets `act` carry
-   * identity claims). Only an act-chain token names it: the issuer of the
-   * admin's own token.
+   * identity claims): of the admin's own token on an act-chain token, and the
+   * realm's issuer on a token that an agent got while the Authority Tree is on
+   * (ADR-014 §3, #1700). An agent's actor has none otherwise.
    */
   iss?: string;
+  /**
+   * What kind of actor `sub` is, one value or several separated by spaces
+   * (draft-ietf-oauth-actor-profile-00 §3.4): `ai_agent` on each actor QAuth adds
+   * for an agent while the Authority Tree is on.
+   */
+  sub_profile?: string;
   /**
    * The client the actor called through (RFC 8693 §4.3). Only an act-chain
    * token names it: the admin's client, which is the token's `client_id`.
@@ -33,6 +40,8 @@ export interface ActClaim {
   client_id?: string;
   /** Nested prior actor in the delegation chain (RFC 8693 §4.1). */
   act?: ActClaim;
+  /** What else the actor carries, kept when an exchange copies it. */
+  [member: string]: unknown;
 }
 
 /**
@@ -83,9 +92,10 @@ export interface SignAccessTokenPayload {
   aud?: string | string[];
   /**
    * RFC 8693 §4.1 `act` (actor) claim — present only on delegated tokens
-   * minted via the token-exchange grant. `sub` stays the end-user; `act`
-   * identifies the acting agent (nested for chained delegation). Omitted for
-   * all non-delegated tokens.
+   * minted via the token-exchange grant, and on the tokens of an Authority
+   * Tree's root, which names its own agent (ADR-014 §3, #1700). `sub` stays the
+   * end-user; `act` identifies the acting agent (nested for chained
+   * delegation). Omitted for all other tokens.
    */
   act?: ActClaim;
   /**

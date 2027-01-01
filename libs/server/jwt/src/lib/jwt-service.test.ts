@@ -896,42 +896,48 @@ describe('verifyAccessToken runtime claim-shape validation (F-10)', () => {
     );
   });
 
-  it("keeps every actor's sub, iss and client_id, and drops what an actor names beyond them (#523)", async () => {
+  it('keeps every actor as the token has it, with the members it does not know and in their order (#523, #1700)', async () => {
     const { privateKey, publicKey } = await generateEdDSAKeyPair();
     const act = {
-      sub: 'admin-1',
-      iss: 'https://operator.example.com',
-      client_id: 'admin-console',
+      later: { more: ['members'] },
+      sub_profile: 'ai_agent',
+      sub: 'agent',
+      iss: 'https://auth.example.com',
       act: {
-        sub: 'agent',
-        iss: 'https://agents.example.com',
-        client_id: 'agent-client',
+        extra: 'kept',
+        sub: 'admin-1',
+        iss: 'https://operator.example.com',
+        client_id: 'admin-console',
       },
     };
     const token = await signRawClaims(
-      {
-        sub: 'user-1',
-        client_id: 'admin-console',
-        act: { ...act, extra: 'dropped' },
-      },
+      { sub: 'user-1', client_id: 'admin-console', act },
       privateKey
     );
 
     const payload = await verifyAccessToken(token, publicKey);
-    expect(payload.act).toEqual(act);
+    expect(JSON.stringify(payload.act)).toBe(JSON.stringify(act));
   });
 
-  it('rejects a correctly-signed token whose actor names an issuer that is not a string', async () => {
-    const { privateKey, publicKey } = await generateEdDSAKeyPair();
-    const token = await signRawClaims(
-      { sub: 'user-1', client_id: 'c', act: { sub: 'admin-1', iss: 42 } },
-      privateKey
-    );
+  it.each([
+    ['an issuer that is not a string', { sub: 'admin-1', iss: 42 }],
+    ['a profile that is not a string', { sub: 'a', sub_profile: ['ai_agent'] }],
+    ['no sub', { iss: 'https://auth.example.com' }],
+    ['a prior actor without a sub', { sub: 'a', act: { iss: 'x' } }],
+  ])(
+    'rejects a correctly-signed token whose actor has %s',
+    async (_what, act) => {
+      const { privateKey, publicKey } = await generateEdDSAKeyPair();
+      const token = await signRawClaims(
+        { sub: 'user-1', client_id: 'c', act },
+        privateKey
+      );
 
-    await expect(verifyAccessToken(token, publicKey)).rejects.toThrow(
-      JWTInvalidError
-    );
-  });
+      await expect(verifyAccessToken(token, publicKey)).rejects.toThrow(
+        JWTInvalidError
+      );
+    }
+  );
 
   it.each(['not-an-email', 'jürgen@example.com'])(
     'rejects a correctly-signed token whose email is not a valid email: %s',

@@ -34,12 +34,14 @@ import type { JWTPayload } from '../types/jwt-service';
  * allowlist of permitted claims.
  */
 const actClaimSchema: z.ZodType<NonNullable<JWTPayload['act']>> = z.lazy(() =>
-  z.object({
+  // Loose, as an exchange copies an inherited actor with the members it does
+  // not know (ADR-014 §3, #1700).
+  z.looseObject({
     sub: z.string(),
-    // An admin acting for a user is named by its issuer and client too
-    // (#523): the account API tells an admin's act chain from an agent's by
-    // them, so they are kept, never stripped.
+    // What tells an admin's act chain from an agent's (#523, #1700): an admin
+    // is named with its client, an agent with its profile.
     iss: z.string().optional(),
+    sub_profile: z.string().optional(),
     client_id: z.string().optional(),
     act: actClaimSchema.optional(),
   })
