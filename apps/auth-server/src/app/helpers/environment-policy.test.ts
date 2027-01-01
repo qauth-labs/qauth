@@ -89,6 +89,19 @@ describe('environment-policy — ENVIRONMENT_PROFILES table (ADR-008 §5)', () =
     });
   });
 
+  it('lets a token of an Authority Tree live 300 s, and 900 s in development (ADR-014 §6, #1703)', () => {
+    expect(
+      ENVIRONMENTS.map((environment) => [
+        environment,
+        ENVIRONMENT_PROFILES[environment].agentAccessTokenLifespan,
+      ])
+    ).toEqual([
+      ['development', 900],
+      ['staging', 300],
+      ['production', 300],
+    ]);
+  });
+
   it('is frozen against mutation', () => {
     expect(Object.isFrozen(ENVIRONMENT_PROFILES)).toBe(true);
     expect(Object.isFrozen(ENVIRONMENT_PROFILES.development)).toBe(true);
@@ -296,6 +309,7 @@ describe('environment-policy — hard floors never relax (#197)', () => {
     expect(Object.keys(dev).sort()).toEqual(
       [
         'accessTokenLifespanTier',
+        'agentAccessTokenLifespan',
         'agentStepUpEnforced',
         'environment',
         'localhostRedirectAllowed',
@@ -328,10 +342,11 @@ describe('environment-policy — hard floors never relax (#197)', () => {
     const differing = (Object.keys(prod) as (keyof typeof prod)[]).filter(
       (k) => k !== 'environment' && dev[k] !== prod[k]
     );
-    // Every relaxation development makes is one of these eight ADR-008 §5 rows.
+    // Every relaxation development makes is one of these nine ADR-008 §5 rows.
     expect(differing.sort()).toEqual(
       [
         'accessTokenLifespanTier',
+        'agentAccessTokenLifespan',
         'agentStepUpEnforced',
         'localhostRedirectAllowed',
         'openDynamicRegistration',
