@@ -235,7 +235,8 @@ and a refresh issues
 
 While the Authority Tree is on, every token of an agent type is bound to a DPoP
 key (RFC 9449): `token_type` is `DPoP`, and the token names the key in `cnf.jkt`.
-Whoever copies the token cannot use it without the key. So each token request of
+Whoever copies the token cannot get another one for it without the key, nor use it
+at a resource server that checks the proof. So each token request of
 an agent type, for a code, a refresh or an exchange, carries a proof in the `DPoP`
 header. Without one it is `400 invalid_dpop_proof`, also when the client's
 registration says `dpop_bound_access_tokens: false`.
@@ -251,9 +252,9 @@ none, so it takes two:
    the first request, since QAuth authenticates the client before it reads the
    proof: the same one again is `401 invalid_client`.
 
-Each answer to a proof with a good nonce has the next one in `DPoP-Nonce`. Keep it
-for the next request, and you need the first step again only when a nonce is too
-old.
+Each answer to a request whose proof was accepted has the next nonce in
+`DPoP-Nonce`. Keep it for the next request, and you need the first step again only
+when a nonce is too old.
 
 ```jsonc
 // The header and the claims of the proof in the second request.
@@ -279,10 +280,10 @@ refresh token is the client assertion.
 
 ### A token for a resource that takes only `Bearer`
 
-Some resources cannot take a bound token. An MCP server whose guard checks no DPoP
-proof refuses one, and so does one that checks proofs when the MCP client in
-between can send only `Authorization: Bearer`. The operator lists such a resource
-in [`AGENT_BEARER_LEAF_RESOURCES`](/operate/configuration/). An agent type that
+Some resources take a bearer token and refuse a bound one. An MCP server built on
+`@qauth-labs/resource-guard` does with its `dpop` option at `off`. With `accept` it
+does too when the MCP client in between can send only `Authorization: Bearer`, since
+no proof comes with the token. The operator lists such a resource in [`AGENT_BEARER_LEAF_RESOURCES`](/operate/configuration/). An agent type that
 then exchanges **its own token, under the same key, for that one resource alone**
 gets a token without `cnf`, and `token_type` is `Bearer`:
 
@@ -302,14 +303,25 @@ A bearer token of an agent is protected by its lifetime and its single audience
 alone. Whoever gets a copy can call that one resource, with the scopes of the
 token, until it expires. It cannot be exchanged for another token. Ask for it when
 you need it, with the fewest `scope` values that do, and keep it out of logs.
+
+It lives as long as any other access token of the agent, and never longer than the
+token it was made from: 15 minutes by default, 8 hours for a client in
+`development`. The operator can give the agent type
+[a shorter lifetime](/operate/clients/#token-lifetimes).
 :::
 
-For the operator: list a resource only when it cannot check a DPoP proof and does
-not take a bound token without one. A database that has never heard of DPoP, for
-example, reads a bound token as a bearer token and needs no entry. Write the
-resource exactly as the token's `aud` has it, a slash at the end included. The
-server does not start with a value that is no absolute URI, has a fragment, or
-names one of QAuth's own APIs (`urn:qauth:aud:`).
+For the operator: list a resource only when it takes a bearer token and refuses a
+bound one that comes without a proof. Do not list one that takes bound tokens alone
+(`dpop: 'required'`): it refuses the bearer token. Write the resource exactly as the token's
+`aud` has it, a slash at the end included. The server does not start with a value
+that is no absolute URI, has a fragment, or is the audience of one of QAuth's APIs
+(`urn:qauth:aud:`). A token for a client's `client_id`, or for a URL of QAuth
+itself such as its userinfo endpoint, stays bound though you list it.
+
+A resource that has never heard of DPoP, such as a database, reads a bound token as
+a bearer token and needs no entry. **The key protects nothing there**: a copy of
+the token works until it expires, as a listed resource's does. Give such a resource
+only a token that is for it alone.
 
 ---
 

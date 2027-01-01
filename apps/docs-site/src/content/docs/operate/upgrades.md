@@ -5059,7 +5059,9 @@ Before you turn it on, per realm:
    [a DPoP proof](/integrate/agent-authorization/#the-key-an-agent-types-tokens-are-bound-to)
    with each token request, and then set `dpopBoundAccessTokens` to `true` for it:
    with `DPOP_ENABLED=true` both work with the switch off too, when the server asks
-   for no nonce. A program that has no person
+   for no nonce. **Wait with both for an agent type that calls a resource which
+   takes only `Bearer`** (step 4): its tokens are bound from the first proof on,
+   and that resource refuses them until the switch is on. A program that has no person
    behind it cannot be an agent type: remove its `max_agent_mode`, and it keeps
    `client_credentials` without the `agent:*` scopes.
 3. Compare the `scopes` of each agent that exchanges tokens with the scopes it
@@ -5069,9 +5071,13 @@ Before you turn it on, per realm:
    `accept` or `required`. One that can take only `Bearer` goes into
    `AGENT_BEARER_LEAF_RESOURCES`, with
    [what that gives up](/integrate/agent-authorization/#a-token-for-a-resource-that-takes-only-bearer).
+   The list does nothing while the switch is off. So set it in the same restart
+   that turns the switch on, and have the agent type's program send proofs, and
+   ask for a token for that resource alone, from that moment.
 5. Run the command again with `--exit-code`: it exits 0 once no client has a
    line. One that somebody you do not know registered may keep its
-   `exchange-without-scopes`.
+   `exchange-without-scopes`, and an agent type of step 4 its `agent-type-dpop`:
+   set `dpopBoundAccessTokens` to `true` for that one once the switch is on.
 
 Set the same value for the seed command, so that it refuses an entry the server
 would refuse. The tree itself is still being built: leave the switch off until a
