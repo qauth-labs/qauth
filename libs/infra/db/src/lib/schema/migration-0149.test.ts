@@ -1,5 +1,5 @@
 /**
- * Migration 0149 (#1654) adds the tables of the agent principal, two rules on
+ * Migration 0149 (#1654) adds the tables of the agent principal, the rules of
  * an agent's handle, and a `realms_delete` that deletes a realm's agents before
  * its users. No release reads or writes the tables yet. How the database holds
  * all of it is proved by `repositories/agents.integration.test.ts` and
@@ -63,10 +63,10 @@ describe('migration 0149 (the agent principal)', () => {
       new RegExp(`^CREATE TABLE ${own} `),
       new RegExp(`^ALTER TABLE ${own} ADD CONSTRAINT `),
       new RegExp(`^CREATE INDEX "\\w+" ON ${own} `),
-      /^CREATE FUNCTION "agents_handle_(fixed|not_retired)"\(\) RETURNS trigger /,
-      /^REVOKE ALL ON FUNCTION "agents_handle_(fixed|not_retired)"\(\) FROM PUBLIC;$/,
+      /^CREATE FUNCTION "(agents_handle_(fixed|not_retired)|agent_bindings_fix_handle)"\(\) RETURNS trigger /,
+      /^REVOKE ALL ON FUNCTION "(agents_handle_(fixed|not_retired)|agent_bindings_fix_handle)"\(\) FROM PUBLIC;$/,
       new RegExp(
-        `^CREATE TRIGGER "\\w+" (BEFORE|AFTER) (INSERT|UPDATE OF "handle") ON ${own} `
+        `^CREATE TRIGGER "\\w+" (BEFORE|AFTER) (INSERT|UPDATE OF "handle", "\\w+") ON ${own} `
       ),
       /^CREATE OR REPLACE FUNCTION "realms_delete"\(p_realm_id uuid\) /,
     ];
@@ -82,7 +82,7 @@ describe('migration 0149 (the agent principal)', () => {
     const functions = statements.filter((statement) =>
       /^CREATE (OR REPLACE )?FUNCTION /.test(statement)
     );
-    expect(functions).toHaveLength(3);
+    expect(functions).toHaveLength(4);
     for (const body of functions) {
       expect(body).toContain(
         'SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$'

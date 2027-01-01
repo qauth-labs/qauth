@@ -31,12 +31,18 @@ schemas:
             locations:
               maxItems: 100
               type: array
-              items: { type: string, maxLength: 2048, pattern: "^[^\\p{Cc}\\p{Cf}\\p{Cs}\\p{Zl}\\p{Zp}]+$" }
+              items:
+                type: string
+                maxLength: 2048
+                pattern: "^(?!\\s)[^\\p{Cc}\\p{Cf}\\p{Cs}\\p{Zl}\\p{Zp}\\p{Default_Ignorable_Code_Point}]+(?<!\\s)$"
               $comment: "unrepresentable: refinement"
             actions:
               maxItems: 100
               type: array
-              items: { type: string, maxLength: 256, pattern: "^[^\\p{Cc}\\p{Cf}\\p{Cs}\\p{Zl}\\p{Zp}]+$" }
+              items:
+                type: string
+                maxLength: 256
+                pattern: "^(?!\\s)[^\\p{Cc}\\p{Cf}\\p{Cs}\\p{Zl}\\p{Zp}\\p{Default_Ignorable_Code_Point}]+(?<!\\s)$"
               $comment: "unrepresentable: refinement"
           required: [locations, actions]
           additionalProperties: false

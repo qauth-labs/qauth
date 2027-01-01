@@ -24,6 +24,13 @@ export const AGENT_HANDLE_PATTERN = /^[a-z0-9][a-z0-9-]{1,62}$/;
  */
 export const AGENT_HANDLE_UUID_PATTERN = /^([0-9a-f]{4}-?){7}[0-9a-f]{4}$/;
 
+/**
+ * The name of a credential adapter: a lower-case letter, then letters, digits,
+ * `_` or `-`. A root ceiling gives rights by it, and a binding names its
+ * platform by it, so one platform never has two spellings.
+ */
+export const CREDENTIAL_ADAPTER_NAME_PATTERN = /^[a-z][a-z0-9_-]{0,62}$/;
+
 /** The bounds of a root ceiling. */
 export const AGENT_ROOT_CEILING_LIMITS = Object.freeze({
   /** The most scopes: as many as the consent step lists. */
@@ -39,16 +46,15 @@ export const AGENT_ROOT_CEILING_LIMITS = Object.freeze({
   actionMaxLength: 256,
 });
 
-/** The name of a credential adapter: a lower-case letter, then letters, digits, `_` or `-`. */
-const ADAPTER_NAME_PATTERN = /^[a-z][a-z0-9_-]{0,62}$/;
-
 /**
  * A location or an action: what its adapter defines, compared as it is
  * written. The consent screen shows each one in full, on a line of its own, so
- * it holds no control, formatting or line-breaking character and no lone
- * surrogate.
+ * no two may look the same for what nobody sees: it holds no control,
+ * formatting, line-breaking or invisible character and no lone surrogate, and
+ * no white space around it.
  */
-const RIGHT_PATTERN = /^[^\p{Cc}\p{Cf}\p{Cs}\p{Zl}\p{Zp}]+$/u;
+const RIGHT_PATTERN =
+  /^(?!\s)[^\p{Cc}\p{Cf}\p{Cs}\p{Zl}\p{Zp}\p{Default_Ignorable_Code_Point}]+(?<!\s)$/u;
 
 /** A set of exact strings, as a list that holds each of them once. */
 const setOf = (member: z.ZodString, max: number) =>
@@ -75,7 +81,7 @@ export const agentRootCeilingSchema = z.strictObject({
   ),
   rights: boundedRecord(
     z.record(
-      z.string().regex(ADAPTER_NAME_PATTERN),
+      z.string().regex(CREDENTIAL_ADAPTER_NAME_PATTERN),
       z.strictObject({
         locations: setOf(
           z

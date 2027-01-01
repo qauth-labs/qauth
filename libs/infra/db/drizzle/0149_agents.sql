@@ -7,17 +7,21 @@
 -- identity an agent acts as on a platform. agent_handles_retired: the handles
 -- no agent of a realm gets again; it names no person and no agent.
 --
--- agents_handle_fixed: a handle changes only while the agent has no binding,
--- since the platform identity points back at the profile the handle names.
+-- agent_bindings_fix_handle and agents_handle_fixed: the first binding of an
+-- agent sets handle_fixed, and from then on neither the handle nor the mark
+-- changes. What the agent did on the platform names the handle, and is still
+-- there when the binding is not. The mark is on the agent's own row, so a
+-- binding and a rename at the same time wait for each other.
 --
 -- agents_handle_not_retired: no agent takes a retired handle. It runs AFTER
 -- the row is written, not before: an insert that meets a handle whose agent is
 -- being deleted waits in the unique index for that transaction, which retires
--- the handle as well. A check made before the wait would not see the row.
+-- the handle as well. A check made before the wait would not see the row. It
+-- sees it after the wait under READ COMMITTED, which every write of QAuth uses.
 --
--- Both are SECURITY DEFINER, so the role that writes an agent needs no grant
--- on what they read. Their search_path is pinned, and EXECUTE is revoked from
--- PUBLIC.
+-- The three are SECURITY DEFINER, so the role that writes an agent or a
+-- binding needs no grant on what they read and write. Their search_path is
+-- pinned, and EXECUTE is revoked from PUBLIC.
 --
 -- realms_delete (migration 0088) deletes the realm's agents in a statement of
 -- their own, before the realm. ON DELETE RESTRICT is checked inside a cascade
@@ -27,9 +31,9 @@
 -- the two. The retired handles go by the cascade. CREATE OR REPLACE keeps its
 -- owner and its grants.
 --
--- New tables, two triggers on one of them, and a function: no row is
--- rewritten. The foreign keys make writes to realms and users wait until the
--- runner commits. Forward-only.
+-- New tables, triggers on two of them, and a function: no row is rewritten. The
+-- foreign keys make writes to realms and users wait until the runner commits.
+-- Forward-only.
 CREATE TYPE "public"."agent_profile_visibility" AS ENUM('public', 'private');--> statement-breakpoint
 CREATE TABLE "agent_avatars" (
 	"agent_id" uuid PRIMARY KEY NOT NULL,
@@ -59,7 +63,8 @@ CREATE TABLE "agent_bindings" (
 	CONSTRAINT "agent_bindings_agent_platform_unique" UNIQUE("agent_id","platform"),
 	CONSTRAINT "agent_bindings_realm_adapter_ref_unique" UNIQUE("realm_id","platform","adapter_ref"),
 	CONSTRAINT "agent_bindings_external_id_unique" UNIQUE("platform","external_id"),
-	CONSTRAINT "agent_bindings_names_not_empty" CHECK ("agent_bindings"."platform" <> '' AND "agent_bindings"."external_id" <> '' AND "agent_bindings"."adapter_ref" <> ''),
+	CONSTRAINT "agent_bindings_platform_format" CHECK ("agent_bindings"."platform" ~ '^[a-z][a-z0-9_-]{0,62}$'),
+	CONSTRAINT "agent_bindings_ids_not_empty" CHECK ("agent_bindings"."external_id" <> '' AND "agent_bindings"."adapter_ref" <> ''),
 	CONSTRAINT "agent_bindings_proof_object" CHECK (jsonb_typeof("agent_bindings"."proof") = 'object')
 );
 --> statement-breakpoint
@@ -74,6 +79,7 @@ CREATE TABLE "agents" (
 	"id" uuid PRIMARY KEY DEFAULT uuidv7() NOT NULL,
 	"realm_id" uuid NOT NULL,
 	"handle" varchar(63) NOT NULL,
+	"handle_fixed" boolean DEFAULT false NOT NULL,
 	"display_name" varchar(100) NOT NULL,
 	"description" varchar(500),
 	"active" boolean DEFAULT true NOT NULL,
@@ -104,9 +110,9 @@ SECURITY DEFINER
 SET search_path = pg_catalog, pg_temp
 AS $$
 BEGIN
-  IF EXISTS (SELECT 1 FROM public."agent_bindings" b WHERE b."agent_id" = OLD."id")
+  IF OLD."handle_fixed"
   THEN
-    RAISE EXCEPTION 'The handle of an agent does not change once something outside names it'
+    RAISE EXCEPTION 'The handle of an agent does not change once something outside has named it'
       USING ERRCODE = 'check_violation',
             CONSTRAINT = 'agents_handle_fixed',
             TABLE = 'agents';
@@ -117,10 +123,30 @@ $$;
 --> statement-breakpoint
 REVOKE ALL ON FUNCTION "agents_handle_fixed"() FROM PUBLIC;--> statement-breakpoint
 CREATE TRIGGER "agents_handle_fixed"
-  BEFORE UPDATE OF "handle" ON "agents"
+  BEFORE UPDATE OF "handle", "handle_fixed" ON "agents"
   FOR EACH ROW
-  WHEN (OLD."handle" IS DISTINCT FROM NEW."handle")
+  WHEN (OLD."handle" IS DISTINCT FROM NEW."handle" OR (OLD."handle_fixed" AND NOT NEW."handle_fixed"))
   EXECUTE FUNCTION "agents_handle_fixed"();
+--> statement-breakpoint
+CREATE FUNCTION "agent_bindings_fix_handle"() RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = pg_catalog, pg_temp
+AS $$
+BEGIN
+  UPDATE public."agents" a
+     SET "handle_fixed" = true
+   WHERE a."id" = NEW."agent_id"
+     AND NOT a."handle_fixed";
+  RETURN NULL;
+END;
+$$;
+--> statement-breakpoint
+REVOKE ALL ON FUNCTION "agent_bindings_fix_handle"() FROM PUBLIC;--> statement-breakpoint
+CREATE TRIGGER "agent_bindings_fix_handle"
+  AFTER INSERT ON "agent_bindings"
+  FOR EACH ROW
+  EXECUTE FUNCTION "agent_bindings_fix_handle"();
 --> statement-breakpoint
 CREATE FUNCTION "agents_handle_not_retired"() RETURNS trigger
 LANGUAGE plpgsql
@@ -150,9 +176,9 @@ CREATE TRIGGER "agents_handle_not_retired_insert"
   EXECUTE FUNCTION "agents_handle_not_retired"();
 --> statement-breakpoint
 CREATE TRIGGER "agents_handle_not_retired_update"
-  AFTER UPDATE OF "handle" ON "agents"
+  AFTER UPDATE OF "handle", "realm_id" ON "agents"
   FOR EACH ROW
-  WHEN (OLD."handle" IS DISTINCT FROM NEW."handle")
+  WHEN (OLD."handle" IS DISTINCT FROM NEW."handle" OR OLD."realm_id" IS DISTINCT FROM NEW."realm_id")
   EXECUTE FUNCTION "agents_handle_not_retired"();
 --> statement-breakpoint
 CREATE OR REPLACE FUNCTION "realms_delete"(p_realm_id uuid)

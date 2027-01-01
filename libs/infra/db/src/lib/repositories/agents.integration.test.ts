@@ -220,14 +220,16 @@ describe('the agents of a realm (real Postgres, #1654)', () => {
       await agentOf('builder', { ownerUserId: otherOwnerId }, otherRealmId);
     });
 
-    it('changes before the first binding, and not after it', async () => {
+    it('changes before the first binding, and never after it', async () => {
       const agent = await agentOf('release-bot');
 
       expect(
         await agents().update(realmId, agent.id, { handle: 'builder' }, 1)
       ).toMatchObject({ handle: 'builder', version: 2 });
 
-      await bindings().create(realmId, agent.id, identity());
+      const binding = defined(
+        await bindings().create(realmId, agent.id, identity())
+      );
       expect(
         await agents().update(realmId, agent.id, { handle: 'other' }, 2)
       ).toBe('handle_fixed');
@@ -240,6 +242,20 @@ describe('the agents of a realm (real Postgres, #1654)', () => {
           2
         )
       ).toMatchObject({ displayName: 'Builder', version: 3 });
+
+      // What the agent did under the handle outlives the binding.
+      await bindings().delete(realmId, agent.id, binding.id);
+      expect(
+        await agents().update(realmId, agent.id, { handle: 'other' }, 3)
+      ).toBe('handle_fixed');
+      // And nobody takes the mark away first.
+      expect(
+        await refusalOf(
+          pool().query('UPDATE agents SET handle_fixed = false WHERE id = $1', [
+            agent.id,
+          ])
+        )
+      ).toBe('agents_handle_fixed');
     });
 
     it('is fixed by a binding that is made at the same time', async () => {
@@ -260,22 +276,34 @@ describe('the agents of a realm (real Postgres, #1654)', () => {
       ).toBe('handle_fixed');
     });
 
-    it('is not taken from an agent that is removed at the same time', async () => {
-      const agent = await agentOf('release-bot');
+    it.each(['a new agent', 'a changed one'])(
+      'is not taken by %s from an agent that is removed at the same time',
+      async (taker) => {
+        const agent = await agentOf('release-bot');
+        const other = await agentOf('builder');
 
-      expect(
-        await against(
-          [
-            ['DELETE FROM agents WHERE id = $1', [agent.id]],
+        expect(
+          await against(
             [
-              'INSERT INTO agent_handles_retired (realm_id, handle) VALUES ($1, $2)',
-              [realmId, 'release-bot'],
+              ['DELETE FROM agents WHERE id = $1', [agent.id]],
+              [
+                'INSERT INTO agent_handles_retired (realm_id, handle) VALUES ($1, $2)',
+                [realmId, 'release-bot'],
+              ],
             ],
-          ],
-          () => agents().create(realmId, settings('release-bot'))
-        )
-      ).toBe('handle_taken');
-    });
+            () =>
+              taker === 'a new agent'
+                ? agents().create(realmId, settings('release-bot'))
+                : agents().update(
+                    realmId,
+                    other.id,
+                    { handle: 'release-bot' },
+                    1
+                  )
+          )
+        ).toBe('handle_taken');
+      }
+    );
   });
 
   it('starts active, with a public profile and a ceiling that allows nothing', async () => {
@@ -286,6 +314,7 @@ describe('the agents of a realm (real Postgres, #1654)', () => {
       profileVisibility: 'public',
       rootCeiling: { scopes: [], rights: {} },
       description: null,
+      handleFixed: false,
       version: 1,
     });
     expect(await agents().listByOwner(realmId, ownerUserId)).toEqual([agent]);
@@ -429,8 +458,11 @@ describe('the agents of a realm (real Postgres, #1654)', () => {
     expect(await bind(elsewhere, { adapterRef: 'another' })).toBeUndefined();
     // A reference names an entry of one realm's configuration.
     expect(await bind(elsewhere, { externalId: 'another' })).toBeDefined();
-    // Another platform has identities of its own.
+    // Another platform has identities of its own, and one has one spelling.
     expect(await bind(second, { platform: 'gitlab' })).toBeDefined();
+    expect(await refusalOf(bind(second, { platform: 'GitHub' }))).toBe(
+      'agent_bindings_platform_format'
+    );
 
     expect(await bindings().listByAgent(realmId, first.id)).toEqual([binding]);
     expect(

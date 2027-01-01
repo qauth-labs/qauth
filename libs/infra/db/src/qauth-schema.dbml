@@ -517,14 +517,15 @@ Table "session_clients" {
 Table "agents" {
   "id" uuid [pk, default: `uuidv7()`]
   "realm_id" uuid [not null, ref: > realms.id, note: "ON DELETE CASCADE"]
-  "handle" varchar(63) [not null, note: "^[a-z0-9][a-z0-9-]{1,62}$ and no UUID (CHECK). Fixed once the agent has a binding, and never one of agent_handles_retired (triggers)"]
+  "handle" varchar(63) [not null, note: "^[a-z0-9][a-z0-9-]{1,62}$ and no UUID (CHECK). Never one of agent_handles_retired (trigger)"]
+  "handle_fixed" boolean [not null, default: false, note: "Set by the first binding (trigger): the handle changes no more, also once the binding is gone"]
   "display_name" varchar(100) [not null]
   "description" varchar(500)
   "active" boolean [not null, default: true]
   "profile_visibility" agent_profile_visibility [not null, default: "public"]
   "root_ceiling" jsonb [not null, default: `'{"scopes": [], "rights": {}}'`, note: "The most a new root that names the agent may ask for"]
   "owner_user_id" uuid [not null]
-  "version" integer [not null, default: 1, note: "Raised by one with every write"]
+  "version" integer [not null, default: 1, note: "Raised by one with every change"]
   "created_at" bigint [not null, default: `EXTRACT(EPOCH FROM NOW())::bigint * 1000`]
   "updated_at" bigint [not null, default: `EXTRACT(EPOCH FROM NOW())::bigint * 1000`]
 
@@ -555,7 +556,7 @@ Table "agent_bindings" {
   "id" uuid [pk, default: `uuidv7()`]
   "agent_id" uuid [not null]
   "realm_id" uuid [not null]
-  "platform" varchar(63) [not null, note: "The name of the credential adapter"]
+  "platform" varchar(63) [not null, note: "The name of the credential adapter: ^[a-z][a-z0-9_-]{0,62}$ (CHECK)"]
   "external_id" varchar(255) [not null, note: "The platform's id of the identity that acts"]
   "upstream_id" varchar(255) [note: "The platform's id of the application it belongs to"]
   "external_login" varchar(255)

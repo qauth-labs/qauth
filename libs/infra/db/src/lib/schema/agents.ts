@@ -2,6 +2,7 @@ import {
   AGENT_HANDLE_PATTERN,
   AGENT_HANDLE_UUID_PATTERN,
   type AgentRootCeiling,
+  CREDENTIAL_ADAPTER_NAME_PATTERN,
 } from '@qauth-labs/shared-validation';
 import { relations, sql } from 'drizzle-orm';
 import {
@@ -37,9 +38,11 @@ export const AGENT_AVATAR_MAX_STORED_BYTES = 512 * 1024;
  *
  * - `handle` is its name in the realm, and part of what other people write
  *   down: `handle@issuer-host`. It is unique in the realm, and never one of
- *   `agent_handles_retired` (the trigger `agents_handle_not_retired`). The
- *   owner may change it until the agent has a binding; the trigger
- *   `agents_handle_fixed` refuses it from then on.
+ *   `agent_handles_retired` (the trigger function
+ *   `agents_handle_not_retired`). The owner may change it until the agent is
+ *   bound for the first time, which sets `handle_fixed`; the trigger
+ *   `agents_handle_fixed` refuses it from then on, also when the binding is
+ *   gone, since what the agent did under that name is not.
  * - `active` is how an agent is retired. Nothing deletes one while its owner's
  *   account and its realm exist, so its id and handle stay taken.
  * - `root_ceiling` is the most a new root that names the agent may ask for.
@@ -59,6 +62,8 @@ export const agents = pgTable(
       .notNull()
       .references(() => realms.id, { onDelete: 'cascade' }),
     handle: varchar('handle', { length: 63 }).notNull(),
+    /** Whether the handle can change no more. Set by the first binding, and never undone. */
+    handleFixed: boolean('handle_fixed').notNull().default(false),
     displayName: varchar('display_name', { length: 100 }).notNull(),
     description: varchar('description', { length: 500 }),
     /** Whether a new tree may root in it. */
@@ -71,7 +76,7 @@ export const agents = pgTable(
       .notNull()
       .default(sql`'{"scopes": [], "rights": {}}'::jsonb`),
     ownerUserId: uuid('owner_user_id').notNull(),
-    /** Raised by one with every write. */
+    /** Raised by one with every change the repository makes; a binding raises none. */
     version: integer('version').notNull().default(1),
     createdAt: bigint('created_at', { mode: 'number' })
       .notNull()
@@ -198,9 +203,14 @@ export const agentBindings = pgTable(
       t.adapterRef
     ),
     unique('agent_bindings_external_id_unique').on(t.platform, t.externalId),
+    // `externalId` is unique per platform, so a platform has one spelling.
     check(
-      'agent_bindings_names_not_empty',
-      sql`${t.platform} <> '' AND ${t.externalId} <> '' AND ${t.adapterRef} <> ''`
+      'agent_bindings_platform_format',
+      sql`${t.platform} ~ ${sql.raw(`'${CREDENTIAL_ADAPTER_NAME_PATTERN.source}'`)}`
+    ),
+    check(
+      'agent_bindings_ids_not_empty',
+      sql`${t.externalId} <> '' AND ${t.adapterRef} <> ''`
     ),
     check(
       'agent_bindings_proof_object',

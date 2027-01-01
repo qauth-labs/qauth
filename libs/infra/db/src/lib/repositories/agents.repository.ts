@@ -54,7 +54,7 @@ export interface AgentChanges {
  *
  * - `handle_taken`: an agent of the realm has it, or had it and is gone. The
  *   two are one answer, so that nobody learns of an agent that is gone.
- * - `handle_fixed`: the agent has a binding, and keeps the handle it has.
+ * - `handle_fixed`: the agent is bound, or was, and keeps the handle it has.
  */
 export type AgentHandleRefusal = 'handle_taken' | 'handle_fixed';
 

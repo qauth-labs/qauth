@@ -52,6 +52,11 @@ describe('agentRootCeilingSchema (#1654)', () => {
 
   it('takes a ceiling as it is, and the empty one', () => {
     expect(agentRootCeilingSchema.parse(ceiling)).toEqual(ceiling);
+    const words = {
+      scopes: [],
+      rights: { files: { locations: ['Şirket/Q1 raporu', 'a'], actions: [] } },
+    };
+    expect(agentRootCeilingSchema.parse(words)).toEqual(words);
     const empty = { scopes: [], rights: {} };
     expect(agentRootCeilingSchema.parse(empty)).toEqual(empty);
   });
@@ -81,6 +86,9 @@ describe('agentRootCeilingSchema (#1654)', () => {
     ['a location of two lines', withLocations('a\nb')],
     ['a location that turns the text', withLocations('a\u202Eb')],
     ['a location with a hidden character', withLocations('a\u200Bb')],
+    ['a location that is a blank letter', withLocations('\u3164')],
+    ['a location with a space at its end', withLocations('a ')],
+    ['a location with a space before it', withLocations(' a')],
     ['a location with a line separator', withLocations('a\u2028b')],
     ['half a character', withLocations('a\uD800')],
   ])('refuses %s', (_name, value) => {

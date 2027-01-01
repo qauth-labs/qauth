@@ -1,5 +1,5 @@
 {
-  "id": "f7521210-01a6-4ecf-82e0-bece7e673557",
+  "id": "c2287d03-3554-47ab-b06f-38e91166a77c",
   "prevId": "6ac6562e-6ae6-44e5-a245-f31bac90249a",
   "version": "7",
   "dialect": "postgresql",
@@ -1585,9 +1585,13 @@
       },
       "policies": {},
       "checkConstraints": {
-        "agent_bindings_names_not_empty": {
-          "name": "agent_bindings_names_not_empty",
-          "value": "\"agent_bindings\".\"platform\" <> '' AND \"agent_bindings\".\"external_id\" <> '' AND \"agent_bindings\".\"adapter_ref\" <> ''"
+        "agent_bindings_platform_format": {
+          "name": "agent_bindings_platform_format",
+          "value": "\"agent_bindings\".\"platform\" ~ '^[a-z][a-z0-9_-]{0,62}$'"
+        },
+        "agent_bindings_ids_not_empty": {
+          "name": "agent_bindings_ids_not_empty",
+          "value": "\"agent_bindings\".\"external_id\" <> '' AND \"agent_bindings\".\"adapter_ref\" <> ''"
         },
         "agent_bindings_proof_object": {
           "name": "agent_bindings_proof_object",
@@ -1665,6 +1669,13 @@
           "type": "varchar(63)",
           "primaryKey": false,
           "notNull": true
+        },
+        "handle_fixed": {
+          "name": "handle_fixed",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
         },
         "display_name": {
           "name": "display_name",

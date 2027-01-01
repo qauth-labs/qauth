@@ -71,7 +71,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   identity can be bound to. Migration 0149 adds the tables of the agents, their
   avatars, their bindings and the handles no agent of a realm gets again. Nothing
   reads or writes them yet. The database holds the rules: a handle is unique in its
-  realm and stays as it is once the agent is bound, and an account that owns an
+  realm and stays as it is from the agent's first binding on, and an account that owns an
   agent is not deleted under it. Deleting a realm deletes its agents. Where you
   apply the roles' grants by hand, the `web` and `api` roles need new ones
   ([upgrade note](https://docs.qauth.dev/operate/upgrades/#the-tables-of-a-realms-agents)).

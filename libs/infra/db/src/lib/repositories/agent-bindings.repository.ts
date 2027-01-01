@@ -46,7 +46,7 @@ export interface AgentBindingsRepository {
     tx?: DbClient
   ): Promise<AgentBindingRecord | undefined>;
   /**
-   * Bind the agent, which fixes its handle. Answers the new binding, or
+   * Bind the agent, which fixes its handle for good. Answers the new binding, or
    * `undefined` when the agent has one on the platform already, or another
    * agent has the identity: by `adapterRef` in the realm, by `externalId` in
    * any realm. An agent of another realm throws.
@@ -57,7 +57,7 @@ export interface AgentBindingsRepository {
     binding: NewAgentBinding,
     tx?: DbClient
   ): Promise<AgentBindingRecord | undefined>;
-  /** Remove the agent's binding `id`. Answers whether it was there. */
+  /** Remove the agent's binding `id`; its handle stays fixed. Answers whether it was there. */
   delete(
     realmId: string,
     agentId: string,
