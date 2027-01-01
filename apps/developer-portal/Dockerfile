@@ -30,8 +30,9 @@ COPY vitest.config.mts vitest.browser.mts ./
 COPY libs ./libs
 COPY apps ./apps
 
-# Install with a cache mount for pnpm's package store.
-RUN --mount=type=cache,id=pnpm,target=/pnpm/store \
+# Install with a cache mount for pnpm's package store, one build at a time: see
+# the auth-server Dockerfile.
+RUN --mount=type=cache,id=pnpm,target=/pnpm/store,sharing=locked \
     pnpm install --frozen-lockfile --store-dir /pnpm/store
 
 # Build the TanStack Start app. Output (server/ with its deps bundled,

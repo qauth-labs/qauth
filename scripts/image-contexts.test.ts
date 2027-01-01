@@ -77,3 +77,36 @@ describe('the build contexts of the images', () => {
     }
   );
 });
+
+/**
+ * The images share one store of packages between their builds, and Compose
+ * builds them at the same time. Two installs that write it at once can leave a
+ * file of a package incomplete (pnpm/pnpm#18433), so each waits for the store.
+ * A mount that did not ask for it would share the store with the others again.
+ */
+describe('the package store the images share', () => {
+  const mounts = tracked('*Dockerfile', '*Dockerfile.*').flatMap((path) =>
+    [...read(path).matchAll(/^[^#\n]*--mount=(type=cache\S*)/gm)]
+      .map(([, mount = '']) => mount.split(','))
+      .filter((options) => options.includes('id=pnpm'))
+      .map((options) => ({ path, options }))
+  );
+
+  it('is mounted by every image a release publishes', () => {
+    expect(mounts.map(({ path }) => path).sort()).toEqual([
+      'apps/account-console/Dockerfile',
+      'apps/admin-console/Dockerfile',
+      'apps/auth-server/Dockerfile',
+      'apps/ceremony-app/Dockerfile',
+      'apps/developer-portal/Dockerfile',
+      'apps/migration-runner/Dockerfile',
+    ]);
+  });
+
+  it.each(mounts)(
+    'is written by one build at a time in $path',
+    ({ options }) => {
+      expect(options).toContain('sharing=locked');
+    }
+  );
+});
