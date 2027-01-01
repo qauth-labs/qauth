@@ -18,10 +18,13 @@ import { afterAll, describe, expect, it } from 'vitest';
  * only), for three things:
  *
  * - a mention of `mintAuthorizationCode`, whether or not it is a call;
- * - a read of the repository `authorizationCodes` that is not at once a call of
- *   another method than `create`: that call, or the repository given a name or
- *   handed on, past which this test does not follow it;
+ * - a use of the codes' repository, read as `authorizationCodes` or made by
+ *   `createAuthorizationCodesRepository`, that is not at once a call of another
+ *   method than `create`: that call, or the repository given a name or handed
+ *   on, past which this test does not follow it;
  * - an insert into the table, by Drizzle or in SQL.
+ *
+ * An import that gives one of these another name counts as a use of it.
  *
  * The scan reads the whole workspace, while this project's Nx `test` target
  * hashes only its own inputs; CI's coverage job runs every unit test on each
@@ -52,12 +55,17 @@ const PAST_THE_MINT: Readonly<Record<string, string>> = {
     'Writes the approval of a device, always after the consent step. Only the device grant redeems it, which starts no tree and which an agent type may not use.',
   [`${HELPERS}/interaction-engines.ts createInteractionEngines`]:
     'Hands the repository to the password reset, which spends the codes of an account and has no way to write one.',
+  'libs/fastify/plugins/db/src/lib/fastify-plugin-db.ts <module>':
+    'Makes the repository that everyone above reads, and writes no code.',
 };
 
 /** The one file that inserts into the table. */
 const INSERTS = [
   'libs/infra/db/src/lib/repositories/authorization-codes.repository.ts',
 ];
+
+/** What makes the repository of the codes. */
+const MAKER = 'createAuthorizationCodesRepository';
 
 const SKIPPED_DIRS = new Set([
   'node_modules',
@@ -108,13 +116,22 @@ function isNamed(node: ts.Node | undefined, name: string): boolean {
   );
 }
 
-/** Whether a node mentions the mint other than to declare, import or export it. */
+/** Whether an import or export gives `name` another name. */
+function renames(node: ts.Node, name: string): boolean {
+  return (
+    (ts.isImportSpecifier(node) || ts.isExportSpecifier(node)) &&
+    isNamed(node.propertyName, name)
+  );
+}
+
+/** Whether a node mentions the mint other than to declare it, or to import or export it by its name. */
 function mentionsMint(node: ts.Node): boolean {
   return (
-    isNamed(node, 'mintAuthorizationCode') &&
-    !ts.isFunctionDeclaration(node.parent) &&
-    !ts.isImportSpecifier(node.parent) &&
-    !ts.isExportSpecifier(node.parent)
+    renames(node, 'mintAuthorizationCode') ||
+    (isNamed(node, 'mintAuthorizationCode') &&
+      !ts.isFunctionDeclaration(node.parent) &&
+      !ts.isImportSpecifier(node.parent) &&
+      !ts.isExportSpecifier(node.parent))
   );
 }
 
@@ -126,13 +143,15 @@ function memberOf(node: ts.Node): ts.Node | undefined {
 }
 
 /**
- * Whether a node reads the repository of the codes other than to call at once
- * a method of it that is not `create`.
+ * Whether a node reads or makes the repository of the codes other than to call
+ * at once a method of it that is not `create`.
  */
 function mayWritePastMint(node: ts.Node): boolean {
+  if (renames(node, 'authorizationCodes') || renames(node, MAKER)) return true;
   if (ts.isBindingElement(node))
     return isNamed(node.propertyName ?? node.name, 'authorizationCodes');
-  if (!isNamed(memberOf(node), 'authorizationCodes')) return false;
+  const made = ts.isCallExpression(node) && isNamed(node.expression, MAKER);
+  if (!made && !isNamed(memberOf(node), 'authorizationCodes')) return false;
   return !(
     ts.isPropertyAccessExpression(node.parent) &&
     node.parent.name.text !== 'create' &&
@@ -157,7 +176,7 @@ function sitesIn(
 }
 
 const INSERT =
-  /\.insert\(\s*authorizationCodes\b|\binsert\s+into\s+"?authorization_codes\b/i;
+  /\.insert\(\s*authorizationCodes\b|\binsert\s+into\s+(?:"?\w+"?\.)?(?:"?authorization_codes\b|\$\{\s*authorizationCodes\b)/i;
 
 describe('the ways to an authorization code (#1692)', () => {
   // Only a file whose text holds one of the names is parsed, which keeps the
@@ -169,7 +188,7 @@ describe('the ways to an authorization code (#1692)', () => {
       text: readFileSync(path, 'utf8'),
     }))
     .filter(({ text }) =>
-      /mintAuthorizationCode|authorizationCodes|authorization_codes/.test(text)
+      /mintAuthorizationCode|authorization_?codes/i.test(text)
     );
 
   const sites = (matches: (node: ts.Node) => boolean) =>
@@ -196,6 +215,8 @@ describe('the ways to an authorization code (#1692)', () => {
       'await mintAuthorizationCode(fastify, grant, tx);',
       'const mint = mintAuthorizationCode;',
       "await codes['mintAuthorizationCode'](fastify, grant);",
+      "import { mintAuthorizationCode as mint } from './authorization-code';",
+      "export { mintAuthorizationCode as mint } from './authorization-code';",
     ];
     expect(found(minting, mentionsMint)).toEqual(minting);
     expect(
@@ -214,11 +235,20 @@ describe('the ways to an authorization code (#1692)', () => {
       'const { authorizationCodes } = repositories;',
       'const { authorizationCodes: codes } = repositories;',
       'start({ codes: repositories.authorizationCodes });',
+      'await createAuthorizationCodesRepository(db).create(row);',
+      'const codes = createAuthorizationCodesRepository(db);',
+      "import { createAuthorizationCodesRepository as make } from './repositories';",
+      "import { authorizationCodes as table } from '../schema/tokens';",
+      'await tx.insert(schema.authorizationCodes).values(row);',
     ];
     expect(found(writing, mayWritePastMint)).toEqual(writing);
     expect(
       found(
-        ['await repositories.authorizationCodes.markUsed(id, tx);'],
+        [
+          'await repositories.authorizationCodes.markUsed(id, tx);',
+          'await createAuthorizationCodesRepository(db).invalidateForUser(id);',
+          "import { createAuthorizationCodesRepository } from './repositories';",
+        ],
         mayWritePastMint
       )
     ).toEqual([]);
@@ -226,6 +256,8 @@ describe('the ways to an authorization code (#1692)', () => {
     for (const line of [
       'await tx.insert(authorizationCodes).values(row);',
       '`INSERT INTO authorization_codes (code) VALUES ($1)`',
+      '`insert into public."authorization_codes" (code) values ($1)`',
+      'sql`insert into ${authorizationCodes} (code) values (${code})`',
     ])
       expect(line).toMatch(INSERT);
   });
