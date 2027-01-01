@@ -62,6 +62,8 @@ type Cases = ReadonlyMap<string, AnsweredCase>;
 let infra: E2eInfrastructure | undefined;
 let jwt: PemKeyPair;
 let off: Cases;
+/** As {@link off}, of clients that send what the tree reads while it is on (#1887). */
+let offAsked: Cases;
 let on: Cases;
 let recorded: ReadonlyMap<string, string>;
 let keys: AgentKeys;
@@ -116,6 +118,11 @@ beforeAll(async () => {
     { AGENT_BEARER_LEAF_RESOURCES: LISTED },
     { startsHelper: true }
   );
+  offAsked = await answersWith(
+    infra,
+    { AGENT_BEARER_LEAF_RESOURCES: LISTED },
+    { startsHelper: true, sendsTreeParameters: true }
+  );
   // An agent type of the tree authenticates by an assertion alone (#1673), and
   // proves a key (#1691); what it is answered then is what its secret is
   // answered today.
@@ -158,6 +165,11 @@ describe('with AUTHORITY_TREE_ENABLED unset', () => {
 
   it.each([ORDINARY, AGENT])('answers every case of the %s as recorded', (of) =>
     expectRecorded(off, of)
+  );
+
+  it.each([ORDINARY, AGENT])(
+    'answers every case of the %s as recorded, also when its requests carry authorization_details and a binding code',
+    (of) => expectRecorded(offAsked, of)
   );
 
   it.each<[string, (payload: string) => string]>([

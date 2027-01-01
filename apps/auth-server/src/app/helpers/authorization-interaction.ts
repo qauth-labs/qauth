@@ -603,14 +603,14 @@ async function requestedConsentStep(
     client
   );
   const step = consentStep(asked.scopes, asked.resources, {
-    // With the resources the realm's audience mappers add (#703), so the
-    // screen still names every place the token may be used.
+    // With what the realm's audience mappers add (#703): every place they work.
     clientAudience: await consentAudienceOf(fastify, {
       realmId: realm.id,
       client,
       scopes: asked.scopes,
       defaultAudience: userGrantDefaultAudience(client),
       resources: asked.resources,
+      namesClient: approvalStartsTree(client),
     }),
     spawnAudience,
     agent: isAgentClient(client),
