@@ -3,7 +3,7 @@ title: Service roles
 description: Run the auth server as one process, or split it into web, api, admin, signer and delivery processes with SERVICE_ROLES, and keep keys on the signer only.
 sidebar:
   order: 12
-lastVerified: '2026-12-25'
+lastVerified: '2026-12-31'
 ---
 
 The auth server is one codebase that starts as one or more **service roles**
@@ -228,9 +228,10 @@ the way again: a restarted signer is used again with no restart of its
 callers. A call that fails answers `503` with `temporarily_unavailable`, so
 while the signer is down a request that needs a signature, an encryption or a
 cookie key answers `503`: token issuance, an ID-JAG assertion, a browser page
-that sets a signed cookie. An event delivery waits meanwhile: the `delivery`
-role holds it without spending an attempt and offers it again every 30
-seconds.
+that sets a signed cookie, a page of the
+[event API](/integrate/reading-events/), whose cursor is sealed. An event
+delivery waits meanwhile: the `delivery` role holds it without spending an
+attempt and offers it again every 30 seconds.
 
 What reads public keys keeps working through an outage. A process without the
 signer reads each realm's verification keys and JWKS from the keys the realm
