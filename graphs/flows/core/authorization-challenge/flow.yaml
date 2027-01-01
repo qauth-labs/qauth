@@ -1298,7 +1298,7 @@ states:
   invalid_dpop_proof.proof_required:
     type: final
     title: Refuse a client that must send a DPoP proof and sends none
-    source: apps/auth-server/src/app/helpers/dpop.ts:43
+    source: apps/auth-server/src/app/helpers/dpop.ts:45
     response:
       status: 400
       headers:
@@ -1308,7 +1308,7 @@ states:
   invalid_dpop_proof.proof_refused:
     type: final
     title: Refuse a DPoP proof that does not check out
-    source: apps/auth-server/src/app/helpers/dpop.ts:43
+    source: apps/auth-server/src/app/helpers/dpop.ts:45
     response:
       status: 400
       headers:
@@ -1338,7 +1338,7 @@ states:
   use_dpop_nonce:
     type: final
     title: Ask for a proof that carries the nonce the answer gives
-    source: apps/auth-server/src/app/helpers/dpop.ts:42
+    source: apps/auth-server/src/app/helpers/dpop.ts:44
     response:
       status: 400
       headers:

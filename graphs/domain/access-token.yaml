@@ -84,7 +84,7 @@ entities:
 actions:
   AccessToken.delegate:
     # internal: invoked by core.token-exchange, with no route and no actor policy
-    source: apps/auth-server/src/app/routes/oauth/token.ts:4838
+    source: apps/auth-server/src/app/routes/oauth/token.ts:4885
     body:
       type: object
       required: [sub, client_id, aud, act, exp]
@@ -99,7 +99,9 @@ actions:
           properties:
             sub: { type: string }
             act: { type: object }
-        cnf: # the key of the request's DPoP proof, when it has one
+        # the key of the request's DPoP proof, when it has one; left out of a leaf that an agent type narrows to one
+        # resource of AGENT_BEARER_LEAF_RESOURCES, while AUTHORITY_TREE_ENABLED is on (ADR-014 §3)
+        cnf:
           type: object
           properties:
             jkt: { type: string }
