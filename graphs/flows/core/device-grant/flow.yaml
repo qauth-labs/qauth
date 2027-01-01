@@ -1301,7 +1301,7 @@ states:
   showingConsentStep:
     title: Return the consent step
     description: As the authorization request's consent step (flows/core/consent), for the device's client.
-    source: apps/auth-server/src/app/helpers/authorization-interaction.ts:426
+    source: apps/auth-server/src/app/helpers/authorization-interaction.ts:427
     response:
       status: 200
       headers:

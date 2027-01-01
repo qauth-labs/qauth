@@ -79,8 +79,8 @@ context:
     say:
       nothing: 'the tree may do what the step showed'
       ceilingChanged: >-
-        an agent type was put on the client's spawn_allowlist or taken off it, or another credential adapter gives one
-        of its rights by now
+        an agent type was put on the client's spawn_allowlist or taken off it, another credential adapter gives one of
+        its rights by now, or its audience names another place
   # what the walk has done so far, for the assertions
   shown:
     values: [true, false]
@@ -149,7 +149,7 @@ states:
     description: >-
       unshowableTree builds the step as the start of the consent does (requestedConsentStep), from the client and the
       request alone, so every browser gets the same answer. It runs for every agent client, with a binding code or not.
-    source: apps/auth-server/src/app/helpers/authorization-interaction.ts:643
+    source: apps/auth-server/src/app/helpers/authorization-interaction.ts:655
     always:
       - guard: tooLarge
         target: invalid_target.ceiling_not_shown
@@ -160,7 +160,7 @@ states:
       - target: showingCeiling
         effect: [show]
         say: 'the request goes on to the consent step, by a sign-in where there is none yet'
-        source: apps/auth-server/src/app/helpers/authorization-interaction.ts:657
+        source: apps/auth-server/src/app/helpers/authorization-interaction.ts:669
 
   showingCeiling:
     title: Show the person all the tree may do
@@ -181,22 +181,22 @@ states:
       ALLOW:
         target: comparing
         say: 'the person allows it'
-        source: apps/auth-server/src/app/helpers/authorization-interaction.ts:1191
+        source: apps/auth-server/src/app/helpers/authorization-interaction.ts:1204
 
   comparing:
     title: Compare what was shown with what is true now
     description: >-
-      showedCeiling, all of it but the end: the code carries the earlier of the end the step showed and the session's, so
-      that no refresh family outlives what the person read.
-    source: apps/auth-server/src/app/helpers/authorization-interaction.ts:1324
+      showedCeiling, all of it but the end, and the audience beside it. The code carries the earlier of the end the step
+      showed and the session's, so that no refresh family outlives what the person read while the realm sets a limit.
+    source: apps/auth-server/src/app/helpers/authorization-interaction.ts:1343
     always:
       - guard: changedSince
         target: asked_again
         say: 'nothing is granted; the request is decided again and a new consent step starts'
-        source: apps/auth-server/src/app/helpers/authorization-interaction.ts:1324
+        source: apps/auth-server/src/app/helpers/authorization-interaction.ts:1343
       - target: code_issued
         say: 'the code holds the agents, the rights and the end the step showed'
-        source: apps/auth-server/src/app/helpers/authorization-interaction.ts:1491
+        source: apps/auth-server/src/app/helpers/authorization-interaction.ts:1507
 
   # Exits: the request goes on
 
@@ -209,7 +209,7 @@ states:
     type: final
     title: Send the browser to a new consent step with the ceiling as it is now
     redirect: never
-    source: apps/auth-server/src/app/helpers/authorization-interaction.ts:1097
+    source: apps/auth-server/src/app/helpers/authorization-interaction.ts:1109
     response:
       status: '303 for a form post; 200 for a JSON answer'
       headers:
@@ -226,7 +226,7 @@ states:
     title: Send the code of the tree the person allowed to the agent
     redirect: success
     carries: [code, state, iss]
-    source: apps/auth-server/src/app/helpers/authorization-interaction.ts:1586
+    source: apps/auth-server/src/app/helpers/authorization-interaction.ts:1603
     response:
       status: '200; for a form post whose redirect_uri is on the realm origin, 303 with the same URL in Location'
       headers:
@@ -287,11 +287,11 @@ assertions:
   - id: no-code-for-a-ceiling-nobody-saw
     never: "state == 'code_issued' and (not shown or changedSince)"
     say: 'No code is made for a tree whose whole ceiling, as it is now, a person was not shown'
-    source: apps/auth-server/src/app/helpers/authorization-interaction.ts:1324
+    source: apps/auth-server/src/app/helpers/authorization-interaction.ts:1343
   - id: never-shown-in-part
     never: 'shown and tooLarge'
     say: 'A ceiling the step cannot show whole is refused, and never shown in part'
-    source: apps/auth-server/src/app/helpers/authorization-interaction.ts:643
+    source: apps/auth-server/src/app/helpers/authorization-interaction.ts:655
   - id: only-an-agent-type-has-a-code
     never: "shown and (not treeOn or asker != 'agentType' or bindingCode != 'good')"
     say: 'A person is shown a binding code only of an agent type, and only in its grammar'

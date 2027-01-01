@@ -16,7 +16,8 @@
 # - Drawn per item of the step's data (repeat), each where the data holds it: a scope's sensitive and dangerous
 #   marks, the note under a list that holds a dangerous scope, the resources the request named, then the audience the
 #   operator configured where the request named none, or else the line that only the app, or only the app and the
-#   agents it may start, can use the access, the binding code, and the line for a list with no scope. The declared name is drawn only when the
+#   agents it may start, can use the access, the binding code, and the line for a list with no scope. So are
+#   the parts of an agent's tree: the code, the agents, the rights and the agent's words, each with its heading. The declared name is drawn only when the
 #   client declared one.
 # - Not drawn, because this flow has no state or variable that says when the read offers them: "Not you? Sign out"
 #   (the identifier step) and "Use another account" (add_account), which the Interaction API offers beside the step
@@ -214,7 +215,11 @@ nodes:
   agentDelegates:
     type: text
     component: Text
-    text: { key: Consent.agent.delegates, params: { levels: levels } }
+    text:
+      {
+        oneOf: [Consent.agent.delegates, Consent.agent.bounds],
+        params: { levels: levels },
+      }
     in: [showingStepForAgent, showingPersonal]
     when: treeShown
     source: apps/ceremony-app/src/screens/consent/consent-screen.tsx

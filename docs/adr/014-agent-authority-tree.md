@@ -352,6 +352,8 @@
 >   without a mode among them, and on no other. The device grant starts none.
 > - A right is shown under every adapter whose entry holds all of it, as each may give
 >   it. Nothing in a token says which one will.
+> - An audience an operator changes between the answer and the redemption of the code is
+>   in the token, as it is for every client (§11 holds the agents to what was shown).
 > - The agents are the entries of `spawn_allowlist` that are agent types now. The client
 >   itself is among them only when its list names it; its `aud` names it either way.
 > - A binding code is refused before `authorization_details` are read. One sent without
@@ -360,13 +362,15 @@
 >   signs in, and at the client's `redirect_uri`: it depends on the client and the
 >   request alone. It has the error of what was too much, `invalid_target` or
 >   `invalid_scope`.
-> - When the person answers, all the step showed but the end is compared with what is
->   true now. A difference grants nothing, and the request is decided again. A right the
+> - When the person answers, all the step showed of the tree but its end is compared
+>   with what is true now, the audience of its tokens among it. A difference grants
+>   nothing, and the request is decided again. A right the
 >   type may not hold any more is refused, as #1701 has it.
 > - The end is the earlier of the session's and the realm's `sso_max_lifespan` from the
 >   moment the step is built, and the code carries it: no refresh family ends later
->   than the person read. A realm that changes the limit later changes the family's end
->   as it does every other's.
+>   than the person read. A realm that changes or removes the limit later changes the
+>   family's end as it does every other's, and the last access token runs for its own
+>   lifetime.
 > - The step says whether the grant continues a tree (§1). Nothing sends it yet (#1759),
 >   and the line of the agent itself comes with #1696.
 
