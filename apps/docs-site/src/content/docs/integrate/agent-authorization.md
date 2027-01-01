@@ -398,6 +398,37 @@ Discovery lists the type in `authorization_details_types_supported` while the
 server takes it. A server with the switch off ignores the parameter: look for
 the member before you rely on it.
 
+### What the person sees of your agent
+
+The person allows a tree of agents and not one token. So while the Authority Tree
+is on, the consent screen of an agent shows all that the tree may ever do:
+
+- how long it may keep working, with the date where the realm sets
+  `sso_max_lifespan`. Without "Remember this decision" it gets no refresh token, and
+  its work ends with the first access token;
+- how deep it may pass the access on: agents may start one another up to 4 levels
+  below it, each with no more than it has;
+- [the agents it may start](#the-agents-an-agent-may-start), by `client_id` and name;
+- every action and every place it asks for, under the credential adapters that
+  the operator registered its type for them with;
+- its own words, in a box of their own.
+
+**Show a code in your session, and send it along.** A person who has several agents
+open cannot tell from the page which one asks. Make a short code for each
+authorization request, show it in the session that asks, and send it as
+`qauth_binding_code`: 1 to 8 characters of `A-Z` and `0-9`. The consent screen shows
+it large and asks the person to compare the two. The code proves nothing, since any
+program can show one, and no rule reads it: it is in no token and no event. Leave
+it out and the screen shows none.
+
+Three requests come back without a code:
+
+| What happened                                                                                                                                                                                                      | What you get                                                                                         |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------- |
+| `qauth_binding_code` is in another form, is sent twice, or comes from a client that is no agent type.                                                                                                              | `invalid_request` at your `redirect_uri`, before the person signs in.                                |
+| The consent screen cannot show all of it, such as more than 20 values of the token's `aud`, the agents it may start and itself among them. It is never shown in part.                                              | `invalid_target`, or `invalid_scope` for the scopes, at your `redirect_uri`, before anyone signs in. |
+| While the person was reading, the operator changed which agents it may start, or which adapter gives it a right. The answer grants nothing, and the person is asked again on a new screen that shows the new tree. | Nothing at once: a code once they allow the new screen. A right taken away is refused as said above. |
+
 ---
 
 ## 2. Token Exchange (RFC 8693) — on-behalf-of delegation

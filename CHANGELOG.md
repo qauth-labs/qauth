@@ -161,6 +161,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   refused. An app that registers itself, a metadata document and the developer API
   cannot set it. Migration 0151 adds the column, `{}` for every client
   ([upgrade note](https://docs.qauth.dev/operate/upgrades/#what-an-agent-type-may-ever-hold)).
+- **The consent screen shows the whole tree an agent's approval starts** ([#1714],
+  ADR-014 §1, §11, ADR-020 §3). With `AUTHORITY_TREE_ENABLED` on, it names the agents
+  the agent may start, says how deep they may start one another and until when the
+  agent may work, for both answers to "Remember this decision", and puts each right
+  under the credential adapters that give it. An agent type may send the new
+  `qauth_binding_code` to `/oauth/authorize`, up to eight characters of `A-Z` and
+  `0-9` that its session shows too, and the person compares the two. From another
+  client or in another form it is `invalid_request`. **A tree the screen cannot show
+  whole is refused at the `redirect_uri` before anyone signs in**, and a change of
+  what the tree may do while the person reads asks them again instead of granting
+  what they read. No refresh family ends later than the screen said. In the
+  Interaction API, `agent.tree` of the consent step is there for every agent whose
+  approval starts a tree, and a ceremony app of your own shows all of it
+  ([upgrade note](https://docs.qauth.dev/operate/upgrades/#what-a-person-sees-of-an-agents-tree)).
+  With the switch off, its default, nothing changes.
+  [What the person sees of your agent](https://docs.qauth.dev/integrate/agent-authorization/#what-the-person-sees-of-your-agent)
+  has the details.
 - **A person is told by mail of a new agent with access to their account**
   ([#1688], ADR-020 §3, ADR-014 §1). With `AUTHORITY_TREE_ENABLED` on, each
   approval of an AI agent on the consent screen sends the new notice
@@ -11475,6 +11492,7 @@ It adds migrations 0068 and 0069.
 [#1691]: https://github.com/qauth-labs/qauth/issues/1691
 [#1695]: https://github.com/qauth-labs/qauth/issues/1695
 [#1701]: https://github.com/qauth-labs/qauth/issues/1701
+[#1714]: https://github.com/qauth-labs/qauth/issues/1714
 [#1811]: https://github.com/qauth-labs/qauth/issues/1811
 [#1837]: https://github.com/qauth-labs/qauth/issues/1837
 [#1848]: https://github.com/qauth-labs/qauth/issues/1848
