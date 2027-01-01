@@ -6,9 +6,9 @@
 
 > **Proposed 2026-09-21, accepted 2026-10-11.** Of what this record adds, these
 > exist: the switch and its readiness report for operators (#1660) and, behind
-> the switch, `tree_id` (§1, #1679), the ledger's rows (§2, #1686) and GATE 4d's
-> scope half on the delegation
-> branch (§4(d), #753). Parts it builds on have shipped: DPoP, client
+> the switch, `tree_id` (§1, #1679), the ledger's rows (§2, #1686), what
+> introspection says of them (§2, §6, #1690) and GATE 4d's scope half on the
+> delegation branch (§4(d), #753). Parts it builds on have shipped: DPoP, client
 > assertions at introspection and revocation, passkeys, security-event streams
 > and `resource-guard`. Every fork takes the fail-closed option, every new
 > surface is inert until an operator provisions
@@ -259,6 +259,14 @@
 >
 > The order of every lock on a tree is in
 > `apps/auth-server/src/app/helpers/agent-token-ledger.ts`. No other rule changed.
+>
+> **Amended 2027-01-01 (#1690):** introspection serves the row (§2), behind the
+> switch: `jti`, `tree_id`, `token_use`, `act` and `qauth_delegation`, for a token
+> with a `tree_id` alone. `authorization_details`, the `agent` of
+> `qauth_delegation` and what a node is told of its ancestors come with their own
+> parts. A token with a `tree_id` and no row is inactive, as one whose row carries
+> `revoked_at` is (§6), for every caller: §2 said so of the answer to a node
+> alone. No other rule changed.
 
 ## Context
 

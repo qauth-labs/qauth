@@ -267,6 +267,10 @@ Once a tree has ended, it gives no more tokens: a refresh in it is refused with
 `invalid_grant`, and an exchange of one of its tokens with `invalid_request`.
 The agent then asks the person again.
 
+A resource server that introspects such a token learns the tree, and the tokens
+and agents it came through
+([Token checks](/operate/token-checks/#what-the-answer-says-of-an-agents-token)).
+
 Use it to tell which tokens come of one approval, in a log for example. It is
 public and proves nothing: decide access by `sub`, `scope` and `aud`. It is not
 `sid`, which names a browser session.

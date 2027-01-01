@@ -117,6 +117,10 @@ Turned on, it does this so far:
   `AGENT_LEDGER_RETENTION_DAYS` after the token expired. A token whose row cannot
   be written is not handed out: the agent gets `500 server_error` and can send
   the same request again.
+- Introspection reads that table. A token of a tree whose row is revoked, or that
+  has no row, is answered `{ "active": false }`. The answer about an active one
+  says which tree and node it belongs to and which tokens it comes from
+  ([what a resource server sees](/operate/token-checks/#what-the-answer-says-of-an-agents-token)).
 - Grants from before the switch, and those of a client that says it is an agent
   only since the approval, stay as they are: no `tree_id`, and an audience that
   follows the client's.
@@ -133,8 +137,9 @@ node that has it off ends the trees it is asked to refresh, also while another
 has it on. A node of an earlier release takes a grant it refreshes out of its
 tree for good: the grant goes on with no `tree_id`, and with an audience that
 follows the client's. And a tree that started on a release that did not write
-`agent_token_ledger` yet is not in it: its next refresh is refused with
-`invalid_grant`, and the person approves the agent anew.
+`agent_token_ledger` yet is not in it: its access tokens are inactive at
+introspection, its next refresh is refused with `invalid_grant`, and the person
+approves the agent anew.
 
 ## Change a client
 

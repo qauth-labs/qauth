@@ -447,8 +447,47 @@ thumbprint of its key (RFC 9449 §6.2): the resource server checks the request's
 DPoP proof against it. `@qauth-labs/resource-guard` does so in introspection mode
 with `dpop: 'accept'` or `'required'`, and refuses the token if the answer's key
 is not the one the token itself names; with `dpop: 'off'` it refuses such a token
-with `401 invalid_token`. The answer carries no `act`: the guard reads a
-delegated token's chain from the token itself.
+with `401 invalid_token`. The answer carries no `act`, except for a token of an
+Authority Tree: the guard reads a delegated token's chain from the token itself.
+
+**A token of an Authority Tree.** While `AUTHORITY_TREE_ENABLED` is on (it is
+off by default), the answer about an active token that carries
+[`tree_id`](/integrate/agent-authorization/#the-tree_id-claim) has more members:
+
+```json
+{
+  "active": true,
+  "sub": "...",
+  "client_id": "reviewer",
+  "jti": "7a8d…",
+  "tree_id": "6f1c…",
+  "token_use": "access",
+  "act": { "sub": "reviewer" },
+  "qauth_delegation": {
+    "node_id": "c2b0…",
+    "parent_jti": "91e4…",
+    "depth": 1,
+    "revoked": false,
+    "chain": [{ "jti": "91e4…", "client_id": "lead", "issued_at": 1749999000 }]
+  }
+}
+```
+
+| Member                        | Type    | Meaning                                                                                                                                                                                                           |
+| ----------------------------- | ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `jti`, `tree_id`, `token_use` | string  | The token's own claims.                                                                                                                                                                                           |
+| `act`                         | object  | The token's own `act` (RFC 8693 §4.1), the newest actor outermost. Absent when the token has none.                                                                                                                |
+| `qauth_delegation`            | object  | Where the token stands in its tree. Ignore a member you do not know: more will be added.                                                                                                                          |
+| ↳ `node_id`                   | string  | The node the token belongs to: the holder of its key, or the token by itself when it was made under none. A token narrowed under the same key stays in its node, and so does a refresh of the tree's first token. |
+| ↳ `parent_jti`                | string  | The `jti` of the token this one was made from, which is the last of `chain`. Absent for the first token of a tree and for a refresh of it.                                                                        |
+| ↳ `depth`                     | number  | How many nodes are above the token's: 0 for the first node.                                                                                                                                                       |
+| ↳ `revoked`                   | boolean | Always `false`: a revoked token is not active.                                                                                                                                                                    |
+| ↳ `chain`                     | array   | The tokens this one comes from, root first and without the token itself, each as `{ jti, client_id, issued_at }`. `issued_at` is in seconds. Empty when there is no `parent_jti`.                                 |
+
+`chain` and `act` are for audit and display, never for an access decision.
+[Token checks](/operate/token-checks/#what-the-answer-says-of-an-agents-token)
+says how to read them. Such a token is answered `{ "active": false }` also when
+QAuth's ledger has it revoked, or has no record of it.
 
 ### UserInfo response (`GET|POST /oauth/userinfo`, `200 OK`)
 

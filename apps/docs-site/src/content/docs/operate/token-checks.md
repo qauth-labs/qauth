@@ -51,9 +51,9 @@ verifies locally accepts the token until `exp`, whatever it caches.
 Agents get a shorter lifetime once the Authority Tree ships.
 [ADR-014](/reference/records/adr/014-agent-authority-tree/) §6 sets
 `agentAccessTokenLifespan`, 300 seconds in `production` and `staging` and 900
-seconds in `development`, for every token in an agent's tree. None of ADR-014
-is built yet. Until it is, an agent client's tokens take the same lifetimes as
-any other client's.
+seconds in `development`, for every token in an agent's tree. That part is not
+built yet. Until it is, an agent client's tokens take the same lifetimes as any
+other client's.
 
 ## The introspection cache
 
@@ -138,6 +138,36 @@ above:
 A server that wants a shorter window sets `introspectionCacheTtlMs` lower;
 one that caches in its own code does it by the same rule.
 
+## What the answer says of an agent's token
+
+With the Authority Tree on
+([`AUTHORITY_TREE_ENABLED`](/operate/clients/#agent-clients-and-the-authority-tree),
+off by default), an agent's token that carries
+[`tree_id`](/integrate/agent-authorization/#the-tree_id-claim) is active only
+while QAuth's ledger of these tokens says so. Once its row there is revoked, or
+when it has none, the answer is `{ "active": false }`.
+
+The answer about an active one also names where the token comes from: `tree_id`,
+its `jti`, its `act`, and `qauth_delegation` with its node, its depth and the
+tokens above it
+([API reference](/integrate/api-reference/#introspection-response-post-oauthintrospect-200-ok)
+has every member). Write them to your audit log, and you can later say which
+agent did something, in which tree, and through which agents it got there.
+
+- **`chain` and `act` are for audit and display, never for an access decision.**
+  Decide by the token's `scope`, `aud` and `sub`.
+- **They do not match by position.** `chain` has an entry for each token, root
+  first. `act` names actors, newest first, and the two can differ in length: by
+  the [design](/reference/records/adr/014-agent-authority-tree/), only another
+  type of agent adds an actor, while every token adds an entry. So far each
+  exchange adds an actor too.
+- **A refreshed root starts the chain.** When an agent refreshes the first token
+  of its tree and then makes a token of it, the chain of that one starts at the
+  refresh. Two tokens of one tree may so have chains that start at different
+  tokens: compare `tree_id`, not the first entry.
+
+The answer names no key of a token above, and no scope of one.
+
 ## Signals shorten the window
 
 With the [SSF transmitter](/operate/ssf-transmitter/) on (experimental, off
@@ -165,7 +195,9 @@ QAuth records introspections as user events in its event store
 ([Events](/reference/events/)):
 
 - `token.introspection_failed` is recorded every time QAuth refuses an
-  introspection.
+  introspection. Its `reason` says why: `authority_tree_token_revoked` and
+  `authority_tree_token_unknown` are the two of
+  [an agent's token](#what-the-answer-says-of-an-agents-token).
 - `token.introspected` is recorded **once per token and introspecting
   client**, at that client's first introspection of the token. A repeat while
   the token lives records nothing. Another resource server introspecting the
