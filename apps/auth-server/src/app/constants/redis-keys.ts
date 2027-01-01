@@ -100,7 +100,7 @@ export const REDIS_KEYS = {
    * Single-use `jti` of a spawn assertion (ADR-014 §4, #1694), by the thumbprint
    * of the key that signed it. REPLAY PROTECTION, not a cache: written with
    * `SET NX`, last of all checks, so a refused exchange spends nothing. TTL:
-   * `SPAWN_ASSERTION_REPLAY_SECONDS`, the longest one could be taken again.
+   * `SPAWN_ASSERTION_REPLAY_SECONDS`, longer than one could be taken again.
    */
   SPAWN_ASSERTION_JTI: (thumbprint: string, jti: string) =>
     `spawn-assertion:jti:${digest(thumbprint)}:${digest(jti)}`,
