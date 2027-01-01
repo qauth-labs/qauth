@@ -359,12 +359,12 @@ describe('with AUTHORITY_TREE_ENABLED=true (#1702, real containers)', () => {
     await revoked(app, tree.first);
     expect(await ends(app)).toHaveLength(2);
 
-    const { rows } = await app.dbPool.query<{ user_id: string | null }>(
-      `SELECT user_id FROM events
+    const { rows } = await app.dbPool.query<{ subject_id: string | null }>(
+      `SELECT subject_id FROM events
         WHERE type = 'urn:qauth:event:token.revoked:v1-rc.0' ORDER BY seq`
     );
     // Only what ended something names the person.
-    expect(rows.map(({ user_id }) => user_id)).toEqual([
+    expect(rows.map(({ subject_id }) => subject_id)).toEqual([
       world.userId,
       null,
       world.userId,
