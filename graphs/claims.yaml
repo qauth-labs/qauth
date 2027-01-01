@@ -113,6 +113,7 @@ claims:
             authority-tree.agent-type-request,
             authority-tree.agent-task-request,
             authority-tree.spawn,
+            authority-tree.agent-task-part,
           ],
       }
     GET /oauth/userinfo: { stateless: the claims one access token may read }

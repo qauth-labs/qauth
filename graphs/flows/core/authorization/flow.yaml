@@ -568,7 +568,7 @@ states:
       authorizeQuerySchema, for the query of a GET and the form of a POST alike: response_type code, client_id,
       redirect_uri, code_challenge and code_challenge_method S256 (PKCE), and the optional scope, state, nonce, prompt,
       max_age, resource, dpop_jkt and login_hint (at most 254 bytes in UTF-8, #628).
-    source: apps/auth-server/src/app/schemas/oauth.ts:486
+    source: apps/auth-server/src/app/schemas/oauth.ts:500
     always:
       - guard: targetInvalid and errorPageNamed
         target: authorization_refused.error_page_schema
@@ -1600,7 +1600,7 @@ states:
       The endpoint itself answers invalid_client for it; the problem document here says invalid_request, since
       invalid_client is a 401's code.
     redirect: never
-    source: apps/auth-server/src/app/api-conventions/error-classes.ts:449
+    source: apps/auth-server/src/app/api-conventions/error-classes.ts:455
     response:
       status: 400
       headers:

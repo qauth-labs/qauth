@@ -4707,6 +4707,22 @@ and with the switch off, its default, every token is as it was.
   `subject_token_audience_mismatch`, put its type on the
   [list](/operate/clients/#which-agents-an-agent-type-may-start) of each type above it.
 
+### What an exchange passes on of an agent's rights
+
+With `AUTHORITY_TREE_ENABLED` on, a token exchange takes `authorization_details`: an
+agent names what a narrower token of its own, or an agent it starts, may do
+([#1710](https://github.com/qauth-labs/qauth/issues/1710),
+[how](/integrate/agent-authorization/#name-what-each-new-token-may-do)). There is no
+migration, and with the switch off, its default, nothing changes.
+
+- **An exchange that names nothing still gives a token with no `authorization_details`.**
+  The token has its scopes all the same. Have each agent name what it needs, before a
+  resource server of yours refuses a token without the member.
+- **Run this release on every node before your agents name any.** A node of an earlier
+  release refuses an exchange with the parameter, or with the claim in the assertion, with
+  `invalid_request`.
+- A client of the token endpoint may see the new error `invalid_authorization_details`.
+
 ### The `admin` role needs two new grants for admin credentials
 
 Migration 0137 adds the functions `admin_enrolments_withdraw` and

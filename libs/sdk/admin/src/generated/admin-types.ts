@@ -1165,6 +1165,7 @@ export interface Problem {
     | 'invalid_scope'
     | 'invalid_grant'
     | 'invalid_target'
+    | 'invalid_authorization_details'
     | 'actor_unauthorized'
     | 'unauthorized_client'
     | 'unsupported_grant_type'

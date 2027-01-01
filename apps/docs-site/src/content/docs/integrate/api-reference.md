@@ -372,7 +372,12 @@ Key contract facts:
   and the parameter `spawn_assertion`, one compact JWT of
   at most 8192 characters, lets an agent start another under a DPoP key of that one's
   own, and one it may not start is `400 actor_unauthorized`
-  ([Start another agent](/integrate/agent-authorization/#start-another-agent)). See the
+  ([Start another agent](/integrate/agent-authorization/#start-another-agent)). An agent
+  type that narrows its own token names what the new one may do in
+  `authorization_details` (RFC 9396), and one that starts another names it in the
+  assertion. Where nothing is named the new token has none, and what it may not have is
+  `400 invalid_authorization_details`
+  ([Name what each new token may do](/integrate/agent-authorization/#name-what-each-new-token-may-do)). See the
   [Token Exchange](/integrate/oauth-flow/#token-exchange--agent-on-behalf-of-delegation-rfc-8693)
   section and the [Agent Authorization guide](/integrate/agent-authorization/).
 - DPoP (RFC 9449), when the operator sets `DPOP_ENABLED=true`: a token request
@@ -505,17 +510,17 @@ off by default), the answer about an active token that carries
 }
 ```
 
-| Member                        | Type    | Meaning                                                                                                                                                                                                                               |
-| ----------------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `jti`, `tree_id`, `token_use` | string  | The token's own claims.                                                                                                                                                                                                               |
-| `act`                         | object  | The token's own `act` (RFC 8693 §4.1), the newest actor outermost ([its shape](/integrate/agent-authorization/#the-act-claim-shape)). Absent when the token has none, as the first token of a tree from before QAuth named its agent. |
-| `authorization_details`       | array   | What the person approved the agent for ([its members](/integrate/agent-authorization/#say-what-the-agent-is-going-to-do)). Absent when the agent asked for nothing in it, and for an exchanged token.                                 |
-| `qauth_delegation`            | object  | Where the token stands in its tree. Ignore a member you do not know: more will be added.                                                                                                                                              |
-| ↳ `node_id`                   | string  | The node the token belongs to: the holder of its key, or the token by itself when it was made under none. A token narrowed under the same key stays in its node, and so does a refresh of the tree's first token.                     |
-| ↳ `parent_jti`                | string  | The `jti` of the token this one was made from, which is the last of `chain`. Absent for the first token of a tree and for a refresh of it.                                                                                            |
-| ↳ `depth`                     | number  | How many nodes are above the token's: 0 for the first node.                                                                                                                                                                           |
-| ↳ `revoked`                   | boolean | Always `false`: a revoked token is not active.                                                                                                                                                                                        |
-| ↳ `chain`                     | array   | The tokens this one comes from, root first and without the token itself, each as `{ jti, client_id, issued_at }`. `issued_at` is in seconds. Empty when there is no `parent_jti`.                                                     |
+| Member                        | Type    | Meaning                                                                                                                                                                                                                                                                            |
+| ----------------------------- | ------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `jti`, `tree_id`, `token_use` | string  | The token's own claims.                                                                                                                                                                                                                                                            |
+| `act`                         | object  | The token's own `act` (RFC 8693 §4.1), the newest actor outermost ([its shape](/integrate/agent-authorization/#the-act-claim-shape)). Absent when the token has none, as the first token of a tree from before QAuth named its agent.                                              |
+| `authorization_details`       | array   | What the agent may do and where ([its members](/integrate/agent-authorization/#say-what-the-agent-is-going-to-do)), with `caused_by`, the `jti` of the token that started it, where another agent did. Absent when the approval or the exchange that gave the token named nothing. |
+| `qauth_delegation`            | object  | Where the token stands in its tree. Ignore a member you do not know: more will be added.                                                                                                                                                                                           |
+| ↳ `node_id`                   | string  | The node the token belongs to: the holder of its key, or the token by itself when it was made under none. A token narrowed under the same key stays in its node, and so does a refresh of the tree's first token.                                                                  |
+| ↳ `parent_jti`                | string  | The `jti` of the token this one was made from, which is the last of `chain`. Absent for the first token of a tree and for a refresh of it.                                                                                                                                         |
+| ↳ `depth`                     | number  | How many nodes are above the token's: 0 for the first node.                                                                                                                                                                                                                        |
+| ↳ `revoked`                   | boolean | Always `false`: a revoked token is not active.                                                                                                                                                                                                                                     |
+| ↳ `chain`                     | array   | The tokens this one comes from, root first and without the token itself, each as `{ jti, client_id, issued_at }`. `issued_at` is in seconds. Empty when there is no `parent_jti`.                                                                                                  |
 
 `chain` and `act` are for audit and display, never for an access decision.
 [Token checks](/operate/token-checks/#what-the-answer-says-of-an-agents-token)

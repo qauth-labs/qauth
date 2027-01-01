@@ -140,10 +140,13 @@ const { thumbprint, claims, scopes, targets } = await verifySpawnAssertion({
 ```
 
 In this order: one compact JWS of at most 8192 characters; `typ`; an algorithm a proof may use; a public
-`jwk` by the rules above, which is the parent's key; no claim but the eleven it may have; `iss`, `sub`
+`jwk` by the rules above, which is the parent's key; no claim but the twelve it may have; `iss`, `sub`
 and `aud`; at most 60 seconds from `iat` to `exp`, with a clock up to 60 seconds off; `jti`; `ath`, the
 hash of the subject token; `cnf.jkt`, the child's key alone; `scope`, `resource` and `audience`; and
 last the signature. It rejects with a `SpawnAssertionError`, whose `reason` is for logs and events only.
+
+It hands on `claims.authorization_details` as the parent wrote them and has not read them: which types
+there are, and whether the parent holds what it names, is the caller's to check.
 
 It does not say whether the assertion was used before. The caller records `thumbprint` and `claims.jti`
 for `SPAWN_ASSERTION_REPLAY_SECONDS`, after everything else has passed.

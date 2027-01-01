@@ -7,7 +7,11 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const { env } = vi.hoisted(() => ({ env: { AUTHORITY_TREE_ENABLED: true } }));
 vi.mock('../../config/env', () => ({ env }));
 
-import { grantedAgentTask, readAgentTask } from './agent-task';
+import {
+  grantedAgentTask,
+  readAgentTask,
+  readAgentTaskPart,
+} from './agent-task';
 
 /** What an agent asks to do, from the request to its tokens (ADR-014 §5, #1695). */
 
@@ -199,6 +203,172 @@ describe('readAgentTask', () => {
         { agent_task: TASK },
       ])
         expect(readAgentTask(parameters, client)).toEqual({ task: null });
+  });
+});
+
+describe('readAgentTaskPart (#1710)', () => {
+  const PARENT = '0b0e4b6e-6f0a-4c7e-9f0e-5f0d1c6c2a11';
+  const ABOVE = '5d0c4b7e-1f2a-4c3b-9d8e-7f6a5b4c3d2e';
+  const A = { locations: ['loc-1', 'loc-2'], actions: ['read', 'write'] };
+  const B = { locations: ['loc-3'], actions: ['read'] };
+  /** The agent that gets the token. */
+  const client = {
+    ...AGENT_TYPE,
+    registeredRights: { git: { actions: ['read', 'write'] } },
+  };
+  /** The row of a token that holds A and B. */
+  const parent = {
+    jti: PARENT,
+    authorizationDetails: [
+      { type, purpose: 'Release', ...A },
+      { type, purpose: 'Release', ...B },
+    ],
+  };
+  /** What a child gets that `parent` named it for, unless `of` says otherwise. */
+  const read = (
+    objects: unknown,
+    of: Partial<Parameters<typeof readAgentTaskPart>[2]> = {},
+    asking: Parameters<typeof readAgentTaskPart>[1] = client
+  ) =>
+    readAgentTaskPart(JSON.stringify(objects), asking, {
+      parent,
+      narrow: false,
+      asserted: true,
+      ...of,
+    });
+  const EXCEEDS = {
+    refused: {
+      reason: 'authorization_details_exceed_subject_token',
+      problem:
+        'authorization_details asks for more than one object of the subject_token holds',
+    },
+  };
+
+  it('gives a child what was asked, and says which token caused it, with the members in one order', () => {
+    const rights = { locations: ['loc-1'], actions: ['write'] };
+    expect(
+      JSON.stringify(
+        read([
+          { ...rights, purpose: 'Review', type },
+          { type, purpose: 'Review' },
+        ])
+      )
+    ).toBe(
+      JSON.stringify({
+        details: [
+          { type, purpose: 'Review', caused_by: PARENT, ...rights },
+          { type, purpose: 'Review', caused_by: PARENT },
+        ],
+      })
+    );
+  });
+
+  it('keeps on a narrower token of its own what the object it came from has', () => {
+    const asked = [{ type, ...B }];
+    const own = { asserted: false };
+    expect(read(asked, { ...own, narrow: true })).toEqual({ details: asked });
+
+    const caused = {
+      ...parent,
+      authorizationDetails: [{ type, ...B, caused_by: ABOVE }],
+    };
+    for (const [narrow, caused_by] of [
+      [true, ABOVE],
+      // A child's is its own parent, whatever that one has.
+      [false, PARENT],
+    ] as const)
+      expect(
+        read(asked, { narrow, asserted: !narrow, parent: caused })
+      ).toEqual({
+        details: [{ type, ...B, caused_by }],
+      });
+  });
+
+  it('refuses what no one object of the parent holds, one good object beside it or not', () => {
+    const more = { type, locations: ['loc-1'], actions: ['delete'] };
+    for (const objects of [
+      [more],
+      [{ type, ...B }, more],
+      [{ type, locations: ['loc-3'], actions: ['write'] }],
+      [{ type, locations: ['loc-1', 'loc-3'], actions: ['read'] }],
+    ])
+      expect(read(objects)).toEqual(EXCEEDS);
+  });
+
+  it('takes no word of an agent on what it may do of the token of another', () => {
+    expect(
+      read([{ type, ...B }], { narrow: false, asserted: false })
+    ).toMatchObject({
+      refused: { reason: 'authorization_details_not_narrow' },
+    });
+  });
+
+  it('refuses whatever is asked of a token that holds nothing, or is in no tree', () => {
+    for (const nothing of [
+      undefined,
+      { ...parent, authorizationDetails: null },
+    ])
+      for (const object of [
+        { type, ...B },
+        { type, purpose: 'Look' },
+      ])
+        expect(read([object], { parent: nothing })).toEqual(EXCEEDS);
+  });
+
+  it('holds a child, and a narrower token too, to what its type is registered for now', () => {
+    const fewer = {
+      ...client,
+      registeredRights: { git: { actions: ['read'] } },
+    };
+    const write = { locations: ['loc-1'], actions: ['write'] };
+    for (const narrow of [false, true]) {
+      expect(read([{ type, ...B }], { narrow }, fewer)).toHaveProperty(
+        'details'
+      );
+      expect(
+        read(
+          [
+            { type, ...B },
+            { type, ...write },
+          ],
+          { narrow },
+          fewer
+        )
+      ).toMatchObject({
+        refused: {
+          reason: 'outside_registered_rights',
+          outsideRights: [write],
+        },
+      });
+    }
+  });
+
+  it('refuses a client that is no agent type, and a value its type does not allow', () => {
+    for (const change of [{ maxAgentMode: null }, { isAgent: false }])
+      expect(
+        read([{ type, ...B }], {}, { ...client, ...change })
+      ).toMatchObject({
+        refused: { reason: 'authorization_details_not_agent_type' },
+      });
+    for (const member of [
+      { caused_by: PARENT },
+      { session_ref: 's 1' },
+      { type: 'other' },
+    ])
+      expect(read([{ type, ...B, ...member }])).toMatchObject({
+        refused: { reason: 'authorization_details_invalid' },
+      });
+    expect(read([])).toMatchObject({
+      refused: { reason: 'authorization_details_invalid' },
+    });
+  });
+
+  it('throws on a row that holds what it does not know, and reads no right from it', () => {
+    expect(() =>
+      read([{ type, ...B }], {
+        parent: { ...parent, authorizationDetails: [{ type: 'x' }] as never },
+      })
+    ).toThrow();
   });
 });
 

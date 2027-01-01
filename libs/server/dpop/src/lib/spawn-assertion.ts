@@ -138,6 +138,11 @@ export interface SpawnAssertionClaims {
   /** The most the child's token may be for; the subject token's `aud` when neither is there. */
   readonly resource?: string | readonly string[];
   readonly audience?: string | readonly string[];
+  /**
+   * What the child is to do, and where (rfc9396@rfc9396 §2), as the parent wrote it.
+   * Nothing here has read it: the caller knows the types it takes.
+   */
+  readonly authorization_details?: unknown;
 }
 
 /** What a spawn assertion must match: the exchange it came with. */
@@ -179,8 +184,8 @@ export interface VerifiedSpawnAssertion {
 
 /**
  * The claims an assertion may have. Any other is refused rather than ignored: a
- * parent that bounds its child by a claim this server does not read, such as
- * `authorization_details`, would take the child for narrower than it is.
+ * parent that bounds its child by a claim this server does not read would take the
+ * child for narrower than it is.
  */
 const CLAIMS: ReadonlySet<string> = new Set([
   'iss',
@@ -194,6 +199,7 @@ const CLAIMS: ReadonlySet<string> = new Set([
   'scope',
   'resource',
   'audience',
+  'authorization_details',
 ] satisfies (keyof SpawnAssertionClaims)[]);
 
 /** Printable ASCII: what a `jti`, a resource and a `client_id` are written in. */
@@ -285,6 +291,7 @@ function claimsOf(
   if (Object.keys(payload).some((name) => !CLAIMS.has(name)))
     refuse('claims-not-allowed');
   const { iss, sub, aud, jti, ath, cnf, scope, resource, audience } = payload;
+  const { authorization_details } = payload;
   if (typeof iss !== 'string' || iss !== parent.clientId) refuse('iss');
   if (sub !== child.clientId) refuse('sub');
   const audiences = [aud].flat();
@@ -326,6 +333,7 @@ function claimsOf(
       ...(audience === undefined
         ? {}
         : { audience: audience as string | string[] }),
+      ...(authorization_details === undefined ? {} : { authorization_details }),
     },
     scopes: [...new Set(scope.split(' ').filter((one) => one !== ''))],
     targets: [...new Set(targets)],
@@ -339,7 +347,8 @@ function claimsOf(
  * It does not say whether the assertion was used before. The caller spends its
  * `jti`, under the returned thumbprint and for {@link SPAWN_ASSERTION_REPLAY_SECONDS},
  * once nothing else refuses the request. Nor does it say whether the parent may
- * start such a child, or whether the scopes and targets are the parent's own.
+ * start such a child, whether the scopes and targets are the parent's own, or
+ * whether the `authorization_details` are any the server takes.
  *
  * @throws {SpawnAssertionError} for the first check that fails
  */

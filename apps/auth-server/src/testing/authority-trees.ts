@@ -113,6 +113,7 @@ export interface Tokens {
   readonly expires_in?: number;
   readonly refresh_token?: string;
   readonly id_token?: string;
+  readonly authorization_details?: unknown;
 }
 
 /** The person signed in, in a realm with the registered clients. */
@@ -350,6 +351,12 @@ export async function askApproval(
   };
 }
 
+/** What a request names in `authorization_details`, as the parameter has it (#1695, #1710). */
+export const detailsForm = (details: unknown): Form =>
+  details === undefined
+    ? {}
+    : { authorization_details: JSON.stringify(details) };
+
 /** What a suite says of the person's answer on the consent screen. */
 interface ApprovalAnswer {
   /** Whether "Remember this decision" is ticked; it is unless this is false. */
@@ -398,17 +405,17 @@ export async function allowApproval(
   };
 }
 
-/** The request that redeems a new approval of `client`. */
+/** The request that redeems a new approval of `client`, which asks for `details` when it does. */
 export async function codeForm(
   app: FastifyInstance,
   world: TreeWorld,
   client: TreeClient,
-  answer: ApprovalAnswer = {}
+  { details, ...answer }: ApprovalAnswer & { readonly details?: unknown } = {}
 ): Promise<Form> {
   return allowApproval(
     app,
     client,
-    await askApproval(app, world, client),
+    await askApproval(app, world, client, detailsForm(details)),
     answer
   );
 }
@@ -421,16 +428,18 @@ export async function approve(
   {
     remember,
     from,
+    details,
     beforeRedeeming,
     key,
   }: {
     readonly remember?: boolean;
     readonly from?: ApprovalBrowser;
+    readonly details?: unknown;
     readonly beforeRedeeming?: () => void;
     readonly key?: DpopTestKey;
   } = {}
 ): Promise<Tokens> {
-  const form = await codeForm(app, world, client, { remember, from });
+  const form = await codeForm(app, world, client, { remember, from, details });
   beforeRedeeming?.();
   return tokensOf(app, client, form, { key });
 }
@@ -497,6 +506,12 @@ export interface TreeStep {
    * the token before is bound to comes with the spawn assertion of that one.
    */
   readonly key?: DpopTestKey;
+  /**
+   * The `authorization_details` the token is asked for with: by the agent in its
+   * authorization request or for its own narrower token, and for one that another
+   * starts in the assertion of that one.
+   */
+  readonly details?: readonly object[];
   /** What the request asks beside that, such as a narrower `scope`. */
   readonly form?: Form;
 }
@@ -544,7 +559,7 @@ export async function buildTree<Name extends string>(
 ): Promise<Record<Name, BuiltToken>> {
   const built: Record<string, BuiltToken> = {};
   for (const [name, step] of Object.entries<TreeStep>(shape)) {
-    const { from, by = 'exchange', key } = step;
+    const { from, by = 'exchange', key, details } = step;
     const above = from === undefined ? undefined : defined(built[from]);
     const client = step.client ?? above?.client ?? AGENT;
     const spawns =
@@ -554,14 +569,19 @@ export async function buildTree<Name extends string>(
       by === 'exchange';
     const tokens =
       above === undefined
-        ? await approve(app, world, client, { key })
+        ? await approve(app, world, client, { key, details })
         : await tokensOf(
             app,
             client,
             {
               ...(spawns
-                ? await spawnForm(world, above, { client, key })
-                : FORMS[by](above)),
+                ? await spawnForm(
+                    world,
+                    above,
+                    { client, key },
+                    { claims: { authorization_details: details } }
+                  )
+                : { ...FORMS[by](above), ...detailsForm(details) }),
               ...step.form,
             },
             { key }

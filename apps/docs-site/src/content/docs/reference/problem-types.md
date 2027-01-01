@@ -73,6 +73,12 @@ An authorization grant or refresh token is not valid, has expired or was issued 
 
 A requested `resource` is not one the grant allows (RFC 8707 §2.2).
 
+## `invalid-authorization-details`
+
+**Code** `invalid_authorization_details` · **Status** 400 · **Title** Invalid authorization details
+
+The `authorization_details` are of an unknown type, malformed, or more than the client may have (RFC 9396 §5 and §6).
+
 ## `actor-unauthorized`
 
 **Code** `actor_unauthorized` · **Status** 400 · **Title** Actor not authorized

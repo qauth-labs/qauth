@@ -1,5 +1,6 @@
 export * from './actor-unauthorized.error';
 export * from './email-already-verified.error';
+export * from './invalid-authorization-details.error';
 export * from './invalid-client.error';
 export * from './invalid-client-metadata.error';
 export * from './invalid-credentials.error';

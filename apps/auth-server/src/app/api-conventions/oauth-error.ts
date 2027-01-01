@@ -34,6 +34,7 @@ export const OAUTH_ERROR_CODES = {
   temporarily_unavailable: 'RFC 6749 §4.1.2.1',
   invalid_token: 'RFC 6750 §3.1',
   invalid_target: 'RFC 8707 §2.2',
+  invalid_authorization_details: 'RFC 9396 §5',
   actor_unauthorized: 'draft-ietf-oauth-actor-profile-00 §9',
   invalid_client_metadata: 'RFC 7591 §3.2.2',
   invalid_redirect_uri: 'RFC 7591 §3.2.2',

@@ -263,6 +263,12 @@ describe.each([true, false])(
             authorization_details: JSON.stringify([ASKED]),
           })
         ).not.toHaveProperty('authorization_details');
+        // Nor does an exchange read it (#1710).
+        const exchange = { ...exchangeForm(tokens), resource: API };
+        for (const value of [JSON.stringify([ASKED]), '[{'])
+          expect(
+            await tokensFor({ ...exchange, authorization_details: value })
+          ).not.toHaveProperty('authorization_details');
         expect(log.map(({ msg }) => msg)).not.toContain(
           'an agent type asks for an agent task'
         );
@@ -562,7 +568,7 @@ describe.each([true, false])(
       );
     });
 
-    it('takes the parameter on no grant of a tree, and gives an exchanged token none', async () => {
+    it('takes the parameter neither with a code nor with a refresh token, and gives an exchange that names nothing none', async () => {
       const tokens = await granted(await ask([ASKED]));
       const sent = { authorization_details: JSON.stringify([ASKED]) };
       const code = await allowApproval(app, agentType, await ask([ASKED]));
@@ -574,12 +580,6 @@ describe.each([true, false])(
           { sentLater: true },
           [...REDEEMED, 'REFRESH'],
           'sent_with_refresh_token',
-        ],
-        [
-          exchangeForm(tokens),
-          { sentLater: true },
-          [...REDEEMED, 'EXCHANGE'],
-          'sent_with_exchange',
         ],
       ] as const) {
         const refused = await post(
