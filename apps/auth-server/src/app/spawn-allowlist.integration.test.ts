@@ -49,6 +49,7 @@ import {
   signInWithPassword,
   startE2eInfrastructure,
 } from '../testing/e2e-harness';
+import { spawnAssertion } from '../testing/spawn-assertion';
 
 /**
  * THE AGENT TYPES AN AGENT TYPE MAY START (`spawn_allowlist`, ADR-014 §1 and
@@ -370,12 +371,23 @@ describe('with AUTHORITY_TREE_ENABLED=true (#1687, real containers)', () => {
     const root = await redeemed(app, 'lead', form);
     expect(root.aud).toEqual([NOTES, TASKS, 'lead', 'reviewer', 'tester']);
 
-    // A type it lists may exchange the token, and adds no audience by that.
-    const exchanged = await post(app, '/oauth/token', agentOf('reviewer'), {
+    // A type it lists may exchange the token, once the lead signs for it and its
+    // key (#1694), and adds no audience by that.
+    const reviewer = { ...agentOf('reviewer'), dpopKey: await dpopTestKey() };
+    const exchanged = await post(app, '/oauth/token', reviewer, {
       grant_type: TOKEN_EXCHANGE,
       subject_token: root.accessToken,
       subject_token_type: 'urn:ietf:params:oauth:token-type:access_token',
       scope: 'read:notes',
+      spawn_assertion: await spawnAssertion({
+        parent: { clientId: 'lead', token: root.accessToken, key: dpopKey },
+        child: {
+          clientId: reviewer.id,
+          thumbprint: reviewer.dpopKey.thumbprint,
+        },
+        issuer: String(decodeJwtClaims(root.accessToken)['iss']),
+        scope: 'read:notes',
+      }),
     });
     expect(decodeJwtClaims(memberOf(exchanged, 'access_token'))['aud']).toEqual(
       root.aud
