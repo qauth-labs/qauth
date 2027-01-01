@@ -274,6 +274,7 @@
 > - A type listed once the consent step is shown waits for the next consent. The
 >   authorization code holds the types the step showed, and the code grant gives
 >   those of them that are still on the list (ADR-015 Decision 2 for a refresh).
+>   (#1714: a list that changed before the person answers asks them again.)
 > - A root's `aud`, its resources counted, holds at most the 20 values a consent
 >   step shows. A request for more is `invalid_target`.
 >
@@ -315,7 +316,7 @@
 >   without any.
 > - The consent step carries the rights and the agent's words in `agent.tree`. The
 >   finish reads the request again and refuses one that the step did not show as
->   it is, with `invalid_authorization_details`.
+>   it is, with `invalid_authorization_details`. (#1714: it asks the person again.)
 >
 > `registered_rights` and an agent's `root_ceiling` are not built: until they are,
 > the person's approval is the only bound of a root's rights. Grouping the rights
@@ -342,6 +343,36 @@
 >
 > An agent's `root_ceiling` (§13) and the rights half of GATE 4d at a spawn (§4(d),
 > #1710) are not built. No other rule changed.
+>
+> **Amended 2027-01-01 (#1714):** the consent step of §11 shows the whole ceiling, and
+> `/oauth/authorize` takes `qauth_binding_code` (§1), both behind the switch. What the
+> record left open:
+>
+> - `agent.tree` is on the step of every grant that starts a tree, an agent client
+>   without a mode among them, and on no other. The device grant starts none.
+> - A right is shown under every adapter whose entry holds all of it, as each may give
+>   it. Nothing in a token says which one will.
+> - An audience an operator changes between the answer and the redemption of the code is
+>   in the token, as it is for every client (§11 holds the agents to what was shown).
+> - The agents are the entries of `spawn_allowlist` that are agent types now. The client
+>   itself is among them only when its list names it; its `aud` names it either way.
+> - A binding code is refused before `authorization_details` are read. One sent without
+>   a value counts as not sent (RFC 6749 §3.1).
+> - A ceiling the step cannot carry whole is refused at the endpoint, before anyone
+>   signs in, and at the client's `redirect_uri`: it depends on the client and the
+>   request alone. It has the error of what was too much, `invalid_target` or
+>   `invalid_scope`.
+> - When the person answers, all the step showed of the tree but its end is compared
+>   with what is true now, the audience of its tokens among it. A difference grants
+>   nothing, and the request is decided again. A right the
+>   type may not hold any more is refused, as #1701 has it.
+> - The end is the earlier of the session's and the realm's `sso_max_lifespan` from the
+>   moment the step is built, and the code carries it: no refresh family ends later
+>   than the person read. A realm that changes or removes the limit later changes the
+>   family's end as it does every other's, and the last access token runs for its own
+>   lifetime.
+> - The step says whether the grant continues a tree (§1). Nothing sends it yet (#1759),
+>   and the line of the agent itself comes with #1696.
 
 ## Context
 

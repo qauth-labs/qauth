@@ -67,8 +67,16 @@ const FORBIDDEN_SAMPLES = [
  */
 const OPEN_OBJECTS = ['StepParams', 'StepPersonalData', 'Problem'];
 
-/** Whether the string at `at` is of what an agent asks to do, shown letter for letter. */
-const isVerbatim = (at: string) => at.startsWith('ConsentParams.agent.tree.');
+/** What the request of an agent says, shown letter for letter. */
+const VERBATIM = [
+  'purpose',
+  'task',
+  'session_ref',
+  'binding_code',
+  'rights.items.actions.items',
+  'rights.items.locations.items',
+].map((name) => `ConsentParams.agent.tree.${name}`);
+const isVerbatim = (at: string) => VERBATIM.includes(at);
 
 /** The longest bounded string a response may carry. */
 const MAX_LENGTH_CAP = 8192;
@@ -263,7 +271,7 @@ describe('the display rule (ADR-019 Decision 6)', () => {
 
   it('carries letter for letter only what an agent asks to do, marked as declared (#1695)', () => {
     const verbatim = responseStrings().filter(({ at }) => isVerbatim(at));
-    expect(verbatim).toHaveLength(5);
+    expect(verbatim.map(({ at }) => at).sort()).toEqual([...VERBATIM].sort());
     for (const { at, schema } of verbatim)
       expect(schema['x-qauth-declared'], at).toBe(true);
 
@@ -386,6 +394,8 @@ describe('the display rule (ADR-019 Decision 6)', () => {
       [
         'ApprovalPersonalData.note.text',
         'ClientDisplay.declaredName',
+        'ConsentParams.agent.tree.agents.items.name',
+        'ConsentParams.agent.tree.binding_code',
         'ConsentParams.agent.tree.purpose',
         'ConsentParams.agent.tree.rights.items.actions.items',
         'ConsentParams.agent.tree.rights.items.locations.items',

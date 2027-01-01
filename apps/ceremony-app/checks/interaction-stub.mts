@@ -37,9 +37,13 @@
  *   with its whole client id URL (#917), a native app's redirect, the
  *   operator's audience and the remember box unchecked;
  *   `CONSENT_AGENT_ID`, an AI agent an admin registered, whose code goes to
- *   this device, with a lifespan, what it asks to do and where, and its own
- *   words for it, markup among them (#1695); and `CONSENT_FEDERATION_ID`, a
- *   federation client with a trust mark.
+ *   this device, with a lifespan, as while the Authority Tree is off;
+ *   `CONSENT_TREE_ID`, the same agent with the whole ceiling of its tree (#1714):
+ *   the agents it may start, its depth and its end, a binding code, rights of two
+ *   systems, and its own words, markup among them (#1695);
+ *   `CONSENT_RIGHTS_ID`, one with as many rights as a request holds;
+ *   `CONSENT_RESUMED_ID`, one that continues a tree the person allowed before;
+ *   and `CONSENT_FEDERATION_ID`, a federation client with a trust mark.
  * - A registration (#640, #644): `SIGN_UP_ID`, its address step with "I have
  *   an account" (the `sign_in` marker) beside it; `PASSKEY_OFFER_ID`, a
  *   registration that starts with a passkey (`webauthn_create`, the address
@@ -454,6 +458,15 @@ export const CONSENT_SHARED_ID = 'Y29uc2VudC1zaGFyZWQtaG9zdC1pbnRlcmFjdGlvbi0';
 
 /** An interaction at the consent step of an AI agent client. */
 export const CONSENT_AGENT_ID = 'Y29uc2VudC1hZ2VudC1pbnRlcmFjdGlvbi1vZi0zMmI';
+
+/** An interaction at the consent step of an agent whose approval starts a tree. */
+export const CONSENT_TREE_ID = 'Y29uc2VudC1hZ2VudC10cmVlLWludGVyYWN0aW9uLTM';
+
+/** An interaction at the consent step of an agent that asks for as much as a request holds. */
+export const CONSENT_RIGHTS_ID = 'Y29uc2VudC1hZ2VudC1yaWdodHMtaW50ZXJhY3Rpb24';
+
+/** An interaction at the consent step of an agent that goes on with a tree of before. */
+export const CONSENT_RESUMED_ID = 'Y29uc2VudC1hZ2VudC1yZXN1bWVkLWludGVyYWN0aW8';
 
 /** An interaction at the consent step of a federation client. */
 export const CONSENT_FEDERATION_ID =
@@ -1100,6 +1113,100 @@ function consentRead(
   });
 }
 
+/** The ceiling of a tree of which an operator and a request say the least. */
+const SMALL_TREE = { agents: [], max_depth: 4, continues: false, rights: [] };
+
+/** A ceiling with every member the consent step has. */
+const TREE = {
+  ...SMALL_TREE,
+  agents: [
+    { client_id: 'release-agent', name: 'Example Agent' },
+    { client_id: 'https://reviewer.example.com/oauth/client.json' },
+    { client_id: 'tester', name: 'Example Tester' },
+  ],
+  ends_at: '2099-01-31T09:30:00Z',
+  binding_code: 'K7PX29QD',
+  purpose: 'Open the <b>release</b> PR',
+  task: 'pr-open',
+  session_ref: 'widgets, terminal 2',
+  rights: [
+    {
+      adapters: ['code-host'],
+      locations: [
+        'https://git.example.com/acme/widgets',
+        'https://git.example.com/acme/gears',
+      ],
+      actions: ['contents:read', 'pull_requests:write'],
+    },
+    {
+      adapters: ['ci', 'deploys'],
+      locations: ['https://ci.example.com/acme'],
+      actions: ['runs:read'],
+    },
+  ],
+};
+
+/** As much as the 4096 bytes of `authorization_details` hold: the longest place and action first. */
+const MANY_RIGHTS = [
+  {
+    adapters: ['code-host'],
+    locations: [`https://git.example.com/${'acme-widgets/'.repeat(37)}v2.0.0/`],
+    actions: [`contents:${'read-and-'.repeat(13)}v2`],
+  },
+  ...Array.from({ length: 7 }, (_, group) => ({
+    adapters: ['code-host'],
+    locations: Array.from(
+      { length: 5 },
+      (_, n) => `https://git.example.com/acme/part-${group}${n}`
+    ),
+    actions: Array.from({ length: 6 }, (_, n) => `part-${group}${n}:write`),
+  })),
+];
+
+/** The consent step of an AI agent, with the ceiling of the tree its approval starts when it starts one. */
+function agentRead(tree?: Record<string, unknown>): StepRead {
+  const agents = (tree?.['agents'] ?? []) as { client_id: string }[];
+  return consentRead(
+    {
+      kind: 'admin_registered',
+      verifiedDomain: {
+        host: 'agent.example.com',
+        registrableDomain: 'example.com',
+        sharedHosting: false,
+      },
+      redirect: { target: 'this_device' },
+      declaredName: 'Example Agent',
+      newClient: false,
+    },
+    {
+      scopes: [
+        {
+          scope: 'openid',
+          text: 'Verify your identity',
+          sensitive: false,
+          dangerous: false,
+        },
+        {
+          scope: 'agent:exec',
+          text: 'Run tasks for you',
+          sensitive: false,
+          dangerous: true,
+        },
+      ],
+      ...(agents.length === 0
+        ? {}
+        : {
+            resources: ['https://api.example.com/notes'],
+            audience: agents.map((agent) => agent.client_id),
+          }),
+      agent: {
+        max_lifespan: 2_592_000,
+        ...(tree === undefined ? {} : { tree }),
+      },
+    }
+  );
+}
+
 const CONSENT_READS: readonly (readonly [string, StepRead])[] = [
   [
     CONSENT_ID,
@@ -1184,55 +1291,10 @@ const CONSENT_READS: readonly (readonly [string, StepRead])[] = [
       }
     ),
   ],
-  [
-    CONSENT_AGENT_ID,
-    consentRead(
-      {
-        kind: 'admin_registered',
-        verifiedDomain: {
-          host: 'agent.example.com',
-          registrableDomain: 'example.com',
-          sharedHosting: false,
-        },
-        redirect: { target: 'this_device' },
-        declaredName: 'Example Agent',
-        newClient: false,
-      },
-      {
-        scopes: [
-          {
-            scope: 'openid',
-            text: 'Verify your identity',
-            sensitive: false,
-            dangerous: false,
-          },
-          {
-            scope: 'agent:exec',
-            text: 'Run tasks for you',
-            sensitive: false,
-            dangerous: true,
-          },
-        ],
-        agent: {
-          max_lifespan: 2_592_000,
-          tree: {
-            purpose: 'Open the <b>release</b> PR',
-            task: 'pr-open',
-            session_ref: 'widgets, terminal 2',
-            rights: [
-              {
-                locations: [
-                  'https://git.example.com/acme/widgets',
-                  'https://git.example.com/acme/gears',
-                ],
-                actions: ['contents:read', 'pull_requests:write'],
-              },
-            ],
-          },
-        },
-      }
-    ),
-  ],
+  [CONSENT_AGENT_ID, agentRead()],
+  [CONSENT_TREE_ID, agentRead(TREE)],
+  [CONSENT_RIGHTS_ID, agentRead({ ...SMALL_TREE, rights: MANY_RIGHTS })],
+  [CONSENT_RESUMED_ID, agentRead({ ...TREE, continues: true })],
   [
     CONSENT_FEDERATION_ID,
     consentRead(

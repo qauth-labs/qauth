@@ -24,10 +24,13 @@ import { CONSENT_STEP } from './steps';
  *   the switches the read offers beside the step.
  * - For an AI agent, a note in QAuth's own words says so and how long it may
  *   keep working (ADR-014 §11), from the read's typed `agent` alone.
- * - What an agent asks to do (#1695), after the scopes and where they can be
- *   used: every right it asks for, a line each and never a count, then a box for
- *   what it says of itself, which says that the app wrote it. All of it is the
- *   app's own text, shown as text.
+ * - An agent's approval allows a whole tree of agents (`agent.tree`, #1714), so
+ *   the page has all of what the tree may do, a line each and never a count: in
+ *   the note, how far the agent may pass the access on; under it the code to
+ *   compare with the agent's session; after the scopes and where they can be
+ *   used, the agents it may start and every right it asks for, by the system
+ *   that gives it; and last a box for what the agent says of itself, which says
+ *   that the app wrote it. A tree the person allowed before says so first.
  * - The scopes, each with the realm's words for it when it has any and its
  *   value, a dangerous scope marked "High risk" and a sensitive one
  *   "Sensitive"; then where the tokens can be used: the resources the request
@@ -50,6 +53,7 @@ export function ConsentScreen({ interactionId, interaction }: ScreenProps) {
   // A read without them shows the error page instead (`screenFor`).
   if (params === undefined) return null;
   const { alternatives } = interaction;
+  const tree = params.agent?.tree;
   return (
     <div className="flex flex-col gap-6">
       <Heading level={1}>{t('ceremony.consent.heading')}</Heading>
@@ -76,7 +80,11 @@ export function ConsentScreen({ interactionId, interaction }: ScreenProps) {
           </PathForm>
         ) : null}
       </div>
+      {tree?.continues === true ? <ContinuedNote /> : null}
       {params.agent === undefined ? null : <AgentNote agent={params.agent} />}
+      {tree?.binding_code === undefined ? null : (
+        <BindingCode code={tree.binding_code} />
+      )}
       <Section
         id="consent-scopes"
         heading={t('ceremony.consent.scopes.heading')}
@@ -89,8 +97,12 @@ export function ConsentScreen({ interactionId, interaction }: ScreenProps) {
       >
         <Audience params={params} />
       </Section>
-      {params.agent?.tree === undefined ? null : (
-        <AgentTask tree={params.agent.tree} />
+      {tree === undefined ? null : (
+        <>
+          <Agents agents={tree.agents} />
+          <Rights rights={tree.rights} />
+          <AgentWords tree={tree} />
+        </>
       )}
       <StepForm
         interactionId={interactionId}
@@ -149,14 +161,28 @@ function Section({
   );
 }
 
+type Agent = NonNullable<ConsentParams['agent']>;
+type AgentTree = NonNullable<Agent['tree']>;
+
+/** That the person allowed this tree before, for a session that was resumed (ADR-014 §1). */
+function ContinuedNote() {
+  const { t } = useTranslator();
+  return (
+    <Alert
+      variant="info"
+      role="note"
+      title={t('ceremony.consent.agent.continues')}
+      data-continues=""
+    >
+      <span>{t('ceremony.consent.agent.continues.unchanged')}</span>
+    </Alert>
+  );
+}
+
 /** What an AI agent client is, in QAuth's own words (ADR-014 §11): never the client's. */
-function AgentNote({
-  agent,
-}: {
-  readonly agent: NonNullable<ConsentParams['agent']>;
-}) {
+function AgentNote({ agent }: { readonly agent: Agent }) {
   const { t, locale, formatNumber } = useTranslator();
-  const lifespan = agent.max_lifespan;
+  const { max_lifespan: lifespan, tree } = agent;
   return (
     <Alert
       variant="info"
@@ -164,18 +190,119 @@ function AgentNote({
       title={t('ceremony.consent.agent')}
       data-agent=""
     >
-      <span>
-        {lifespan === undefined
-          ? t('ceremony.consent.agent.until-revoked')
-          : t('ceremony.consent.agent.lifespan', {
-              duration: durationText(lifespan, locale, formatNumber),
-            })}
-      </span>
+      {/* The line that names the agent itself comes first here (#1696). */}
+      {tree === undefined ? (
+        <span>
+          {lifespan === undefined
+            ? t('ceremony.consent.agent.until-revoked')
+            : t('ceremony.consent.agent.lifespan', {
+                duration: durationText(lifespan, locale, formatNumber),
+              })}
+        </span>
+      ) : (
+        <TreeSentences tree={tree} />
+      )}
     </Alert>
   );
 }
 
-type AgentTree = NonNullable<NonNullable<ConsentParams['agent']>['tree']>;
+/** When a tree ends at the latest. The page is the same for every time zone, so it names one. */
+const END_FORMAT: Intl.DateTimeFormatOptions = {
+  year: 'numeric',
+  month: 'long',
+  day: 'numeric',
+  hour: 'numeric',
+  minute: '2-digit',
+  timeZone: 'UTC',
+  timeZoneName: 'short',
+};
+
+/**
+ * How long the agent of a tree may keep working, true for both answers to
+ * "Remember this decision" (#916), and how far it may pass the access on. Where
+ * the operator lists no agent for it to start, another can work for it only if its
+ * audience happens to name one, so the page then says no more than the bound.
+ */
+function TreeSentences({ tree }: { readonly tree: AgentTree }) {
+  const { t, formatDate } = useTranslator();
+  const { agents, ends_at: endsAt, max_depth: levels } = tree;
+  return (
+    <>
+      <span data-tree-end="">
+        {endsAt === undefined
+          ? t('ceremony.consent.agent.remembered.until-revoked')
+          : t('ceremony.consent.agent.remembered.until-date', {
+              date: formatDate(new Date(endsAt), END_FORMAT),
+            })}
+      </span>
+      <span>{t('ceremony.consent.agent.not-remembered')}</span>
+      <span data-tree-depth="">
+        {agents.length === 0
+          ? t('ceremony.consent.agent.bounds', { levels })
+          : t('ceremony.consent.agent.delegates', { levels })}
+      </span>
+    </>
+  );
+}
+
+/** The code the agent's session shows too, for the person to compare (ADR-014 §1). */
+function BindingCode({ code }: { readonly code: string }) {
+  const { t } = useTranslator();
+  return (
+    <Section
+      id="consent-binding-code"
+      heading={t('ceremony.consent.binding-code.heading')}
+    >
+      <p
+        className="text-foreground font-mono text-3xl font-semibold tracking-widest wrap-anywhere"
+        aria-describedby="consent-binding-code-compare"
+        data-binding-code=""
+      >
+        {plainText(code)}
+      </p>
+      <Text id="consent-binding-code-compare" size="sm">
+        {t('ceremony.consent.binding-code.compare')}
+      </Text>
+    </Section>
+  );
+}
+
+/**
+ * The agents the agent may start, each by its `client_id`, and the name it is
+ * registered with beside that and never in its place.
+ */
+function Agents({ agents }: { readonly agents: AgentTree['agents'] }) {
+  const { t, rich } = useTranslator();
+  if (agents.length === 0) return null;
+  return (
+    <Section id="consent-agents" heading={t('ceremony.consent.agents.heading')}>
+      <ul
+        className="text-body flex flex-col gap-1 text-sm"
+        aria-labelledby="consent-agents"
+      >
+        {agents.map(({ client_id: clientId, name }, index) => {
+          const id = (
+            <code className="font-mono wrap-anywhere">
+              {plainText(clientId)}
+            </code>
+          );
+          return (
+            <li key={index} data-spawns="">
+              {name === undefined || name === clientId
+                ? id
+                : rich('ceremony.consent.agents.named', {
+                    id: () => id,
+                    name: () => (
+                      <bdi className="wrap-anywhere">{plainText(name)}</bdi>
+                    ),
+                  })}
+            </li>
+          );
+        })}
+      </ul>
+    </Section>
+  );
+}
 
 /** The actions or the locations of one right, a line each, letter for letter. */
 function Lines({
@@ -201,83 +328,108 @@ function Lines({
   );
 }
 
+/** The systems that may give the agent one right, in the words of the page's locale. */
+function Adapters({ names }: { readonly names: readonly string[] }) {
+  const { locale } = useTranslator();
+  return new Intl.ListFormat(locale, { style: 'long', type: 'conjunction' })
+    .formatToParts(names)
+    .map(({ type, value }, index) =>
+      type === 'element' ? (
+        <code key={index} className="font-mono wrap-anywhere">
+          {plainText(value)}
+        </code>
+      ) : (
+        value
+      )
+    );
+}
+
 /**
- * What the agent asks to do (ADR-014 §5 and §11): its rights, and apart from
- * them, in a box of their own, its words for what it is about to do. The words
- * stand for no right: a person decides by the lines above them.
+ * The rights the agent asks for (ADR-014 §5 and §11): a group for each object of
+ * its request, under the system that may give it, every action and every place a
+ * line of its own.
  */
-function AgentTask({ tree }: { readonly tree: AgentTree }) {
+function Rights({ rights }: { readonly rights: AgentTree['rights'] }) {
   const { t, rich } = useTranslator();
-  const { purpose, task, session_ref: sessionRef, rights } = tree;
+  if (rights.length === 0) return null;
   return (
-    <>
-      {rights.length === 0 ? null : (
-        <Section
-          id="consent-rights"
-          heading={t('ceremony.consent.rights.heading')}
-        >
-          <ul className="flex flex-col gap-4" aria-labelledby="consent-rights">
-            {rights.map(({ actions, locations }, index) => (
-              <li key={index} className="flex flex-col gap-2" data-right="">
-                <Lines
-                  label={t('ceremony.consent.rights.actions')}
-                  values={actions}
-                  name="action"
-                />
-                <Lines
-                  label={t('ceremony.consent.rights.locations')}
-                  values={locations}
-                  name="location"
-                />
-              </li>
-            ))}
-          </ul>
-        </Section>
-      )}
-      {purpose === undefined &&
-      task === undefined &&
-      sessionRef === undefined ? null : (
-        <Alert
-          variant="info"
-          role="note"
-          title={t('ceremony.consent.agent.says')}
-          data-agent-says=""
-        >
-          {purpose === undefined ? null : (
-            // Clipped to its own lines: a mark drawn above a letter covers no right.
-            // The text alone has a direction of its own; the block stays on the page's side.
-            <span
-              className="block overflow-clip wrap-anywhere whitespace-pre-wrap"
-              data-purpose=""
-            >
-              <bdi>{plainText(purpose)}</bdi>
-            </span>
-          )}
-          {task === undefined ? null : (
-            <span data-task="">
-              {rich('ceremony.consent.agent.says.task', {
-                task: () => (
-                  <code className="font-mono wrap-anywhere">
-                    {plainText(task)}
-                  </code>
-                ),
+    <Section id="consent-rights" heading={t('ceremony.consent.rights.heading')}>
+      <ul className="flex flex-col gap-4" aria-labelledby="consent-rights">
+        {rights.map(({ adapters, actions, locations }, index) => (
+          <li key={index} className="flex flex-col gap-2" data-right="">
+            <span className="text-foreground font-semibold" data-adapters="">
+              {rich('ceremony.consent.rights.adapters', {
+                adapters: () => <Adapters names={adapters} />,
               })}
             </span>
-          )}
-          {sessionRef === undefined ? null : (
-            <span data-session-ref="">
-              {rich('ceremony.consent.agent.says.session', {
-                session: () => (
-                  <code className="font-mono wrap-anywhere whitespace-pre-wrap">
-                    {plainText(sessionRef)}
-                  </code>
-                ),
-              })}
-            </span>
-          )}
-        </Alert>
+            <Lines
+              label={t('ceremony.consent.rights.actions')}
+              values={actions}
+              name="action"
+            />
+            <Lines
+              label={t('ceremony.consent.rights.locations')}
+              values={locations}
+              name="location"
+            />
+          </li>
+        ))}
+      </ul>
+    </Section>
+  );
+}
+
+/**
+ * What the agent says it is about to do and the id of its session, in a box that
+ * says the app wrote them. The words stand for no right: a person decides by
+ * what is above them.
+ */
+function AgentWords({
+  tree: { purpose, task, session_ref: sessionRef },
+}: {
+  readonly tree: AgentTree;
+}) {
+  const { t, rich } = useTranslator();
+  if (purpose === undefined && task === undefined && sessionRef === undefined)
+    return null;
+  return (
+    <Alert
+      variant="info"
+      role="note"
+      title={t('ceremony.consent.agent.says')}
+      data-agent-says=""
+    >
+      {purpose === undefined ? null : (
+        // Clipped to its own lines: a mark drawn above a letter covers no right.
+        // The text alone has a direction of its own; the block stays on the page's side.
+        <span
+          className="block overflow-clip wrap-anywhere whitespace-pre-wrap"
+          data-purpose=""
+        >
+          <bdi>{plainText(purpose)}</bdi>
+        </span>
       )}
-    </>
+      {task === undefined ? null : (
+        <span data-task="">
+          {rich('ceremony.consent.agent.says.task', {
+            task: () => (
+              <code className="font-mono wrap-anywhere">{plainText(task)}</code>
+            ),
+          })}
+        </span>
+      )}
+      {sessionRef === undefined ? null : (
+        <span data-session-ref="">
+          {rich('ceremony.consent.agent.says.session', {
+            session: () => (
+              <code className="font-mono wrap-anywhere whitespace-pre-wrap">
+                {plainText(sessionRef)}
+              </code>
+            ),
+          })}
+        </span>
+      )}
+    </Alert>
   );
 }
 
@@ -348,14 +500,24 @@ function Scopes({ scopes }: { readonly scopes: ConsentParams['scopes'] }) {
 /**
  * Where the tokens can be used (the token audience): the resource indicators
  * the request named, marked as named by the app, then the rest of the audience,
- * which an operator set: the client's own, or the agents an AI agent may start
- * (ADR-014 §11). The app alone when the read names neither.
+ * which an operator set. The agents an AI agent may start are in it too
+ * (ADR-014 §11), and have a list of their own. The app alone when the read names
+ * neither, with those agents where it may start any.
  */
 function Audience({ params }: { readonly params: ConsentParams }) {
   const { t, rich } = useTranslator();
-  const audience = params.audience ?? [];
+  const agents = params.agent?.tree?.agents ?? [];
+  const audience = (params.audience ?? []).filter(
+    (value) => !agents.some((agent) => agent.client_id === value)
+  );
   if (params.resources.length === 0 && audience.length === 0)
-    return <Text size="sm">{t('ceremony.consent.audience.self')}</Text>;
+    return (
+      <Text size="sm">
+        {agents.length === 0
+          ? t('ceremony.consent.audience.self')
+          : t('ceremony.consent.audience.self-and-agents')}
+      </Text>
+    );
   return (
     <ul
       className="text-body flex flex-col gap-1 text-sm"

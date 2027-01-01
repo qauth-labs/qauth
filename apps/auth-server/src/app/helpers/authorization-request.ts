@@ -26,6 +26,7 @@ import {
   subjectEnforcesDangerousStepUp,
   subjectGrant,
 } from './authorization-subject';
+import { readBindingCode } from './binding-code';
 import { withRefusalReason } from './ceremony-error-page';
 import {
   findExceedingAgentScopesForClient,
@@ -92,11 +93,11 @@ import { emitUserEvent, type UserEventOptions } from './user-events';
  *
  * 1. {@link checkAuthorizationRequest}: the client, its redirect URI, the
  *    environment policy, the grant and response type, then `dpop_jkt`, then
- *    `authorization_details` (#1695), then whether the `resource` values take
- *    one access-token algorithm (#1177). These need no user. A failure of the
- *    first four is a `400` that never redirects (a `503` for a CIMD document
- *    that could not be fetched now, #1178); each of the last three is an error
- *    for the client's `redirect_uri`.
+ *    `qauth_binding_code` (#1714), then `authorization_details` (#1695), then
+ *    whether the `resource` values take one access-token algorithm (#1177).
+ *    These need no user. A failure of the first four is a `400` that never
+ *    redirects (a `503` for a CIMD document that could not be fetched now,
+ *    #1178); each of the last four is an error for the client's `redirect_uri`.
  * 2. {@link decideAuthorization}, for the browser session the request comes
  *    with (or none): `prompt=none` without a session, the agent scope cap, the
  *    scope allowlist, the QAuth API audiences, the consent, the step-up gate,
@@ -142,6 +143,8 @@ export interface AuthorizationTarget {
   readonly dpopJkt: string | null;
   /** What an agent type asks to do (ADR-014 §5), or `null` when it does not say. */
   readonly agentTask: AgentTaskRequest | null;
+  /** What the person compares with the agent's session (#1714), or `null` when none was sent. */
+  readonly bindingCode: string | null;
   /** Who the events name until a user is known: the requesting client. */
   readonly clientEvent: UserEventOptions;
 }
@@ -159,7 +162,7 @@ export type CheckedAuthorizationRequest =
 /** What {@link checkAuthorizationClient} established: the client may be answered at its redirect URI. */
 export type AuthorizationClientTarget = Omit<
   AuthorizationTarget,
-  'dpopJkt' | 'agentTask'
+  'dpopJkt' | 'agentTask' | 'bindingCode'
 >;
 
 /** An authorization request as the endpoint read it, or as an interaction holds it. */
@@ -330,8 +333,9 @@ export async function checkAuthorizationClient(
 /**
  * The checks of an authorization request that need no user, in the
  * endpoint's order: those of {@link checkAuthorizationClient}, then
- * `dpop_jkt`, then `authorization_details` (#1695), then whether the `resource`
- * values take one access-token algorithm (#1177). Each refusal is audited
+ * `dpop_jkt`, then `qauth_binding_code` (#1714), then `authorization_details`
+ * (#1695), then whether the `resource` values take one access-token algorithm
+ * (#1177). Each refusal is audited
  * (`authorization.failed`).
  *
  * @throws every refusal {@link checkAuthorizationClient} throws, marked as it
@@ -363,6 +367,30 @@ export async function checkAuthorizationRequest(
       params: {
         error: 'invalid_request',
         error_description: MALFORMED_DPOP_JKT_DESCRIPTION,
+        state: query.state ?? undefined,
+        iss,
+      },
+    };
+  }
+
+  // ADR-014 §1 (#1714): the code the person compares with the agent's session.
+  // One the consent step would not show as it was sent is refused, so that no
+  // person looks for a code that is not there.
+  const bindingCode = readBindingCode(query, client);
+  if ('refused' in bindingCode) {
+    const { problem, reason } = bindingCode.refused;
+    await emitUserEvent(
+      request,
+      'urn:qauth:event:authorization.failed:v1-rc.0',
+      { error: 'invalid_request', reason },
+      clientEvent
+    );
+    return {
+      kind: 'refused',
+      client,
+      params: {
+        error: 'invalid_request',
+        error_description: problem,
         state: query.state ?? undefined,
         iss,
       },
@@ -458,6 +486,7 @@ export async function checkAuthorizationRequest(
       policy,
       dpopJkt: dpopJkt.kind === 'bound' ? dpopJkt.jkt : null,
       agentTask: agentTask.task,
+      bindingCode: bindingCode.code,
       clientEvent,
     },
   };
@@ -527,6 +556,52 @@ export async function refusalForClient(
   }
 
   return null;
+}
+
+/**
+ * What an authorization request would be granted once the person allows it: the
+ * scopes of it the client may have, at the resources it names.
+ */
+export async function requestedGrant(
+  fastify: FastifyInstance,
+  { realm, client }: Pick<AuthorizationTarget, 'realm' | 'client'>,
+  query: Pick<AuthorizeQuery, 'scope' | 'resource'>
+) {
+  // RFC 8707: the requested resource set becomes the token's `aud`, so it is
+  // part of what a stored consent must cover. Read once, from the VALIDATED
+  // params (`resourceParamSchema` has checked every entry and normalized
+  // them to an array), so the set checked against the consent is the
+  // set bound to the code. Never re-parse `request.url`: `URLSearchParams`
+  // drops a leading `?`, so `/oauth/authorize??resource=system` is the
+  // unknown key `?resource` to Fastify's parser (stripped, never validated)
+  // but `resource` to that one, which put an arbitrary string into `aud`.
+  const resources = query.resource ?? [];
+
+  // Deny-by-default: when a client has no scope allowlist configured we
+  // grant nothing, matching `validateScopes` on the client_credentials
+  // path. Previously an empty allowlist silently over-granted every
+  // requested scope on the auth-code flow. A scope a registered protected
+  // resource defines (#1087) is granted only for that resource, to a client
+  // the resource is open to, whatever the client's own list holds; asked for
+  // without it, or with another, it is dropped too.
+  //
+  // The realm's scope catalog (#702) narrows the client's own list: a scope
+  // of the catalog not open to the client is dropped, whatever its list holds.
+  const registered = await registeredResourcesOf(fastify, realm.id, {
+    resources,
+    scopes: scopesOfParameter(query.scope),
+  });
+  const ceiling = withCatalogCeiling(
+    client,
+    await scopeCatalogOf(fastify, realm.id)
+  );
+  const scopes = grantRequestedScopes(
+    query.scope,
+    ceiling,
+    resources,
+    registered
+  );
+  return { resources, scopes, registered, ceiling };
 }
 
 /** What an authorization request comes to, for the caller to answer. */
@@ -635,39 +710,10 @@ export async function decideAuthorization(
   );
   if (clientRefusal !== null) return { kind: 'error', params: clientRefusal };
 
-  // RFC 8707: the requested resource set becomes the token's `aud`, so it is
-  // part of what a stored consent must cover. Read once, from the VALIDATED
-  // params (`resourceParamSchema` has checked every entry and normalized
-  // them to an array), so the set checked against the consent below is the
-  // set bound to the code. Never re-parse `request.url`: `URLSearchParams`
-  // drops a leading `?`, so `/oauth/authorize??resource=system` is the
-  // unknown key `?resource` to Fastify's parser (stripped, never validated)
-  // but `resource` to that one, which put an arbitrary string into `aud`.
-  const resources = query.resource ?? [];
-
-  // Deny-by-default: when a client has no scope allowlist configured we
-  // grant nothing, matching `validateScopes` on the client_credentials
-  // path. Previously an empty allowlist silently over-granted every
-  // requested scope on the auth-code flow. A scope a registered protected
-  // resource defines (#1087) is granted only for that resource, to a client
-  // the resource is open to, whatever the client's own list holds; asked for
-  // without it, or with another, it is dropped too.
-  //
-  // The realm's scope catalog (#702) narrows the client's own list: a scope
-  // of the catalog not open to the client is dropped, whatever its list holds.
-  const registered = await registeredResourcesOf(fastify, realm.id, {
-    resources,
-    scopes: scopesOfParameter(query.scope),
-  });
-  const ceiling = withCatalogCeiling(
-    client,
-    await scopeCatalogOf(fastify, realm.id)
-  );
-  const scopes = grantRequestedScopes(
-    query.scope,
-    ceiling,
-    resources,
-    registered
+  const { resources, scopes, registered, ceiling } = await requestedGrant(
+    fastify,
+    target,
+    query
   );
 
   const existingConsent = await fastify.repositories.oauthConsents.findActive(

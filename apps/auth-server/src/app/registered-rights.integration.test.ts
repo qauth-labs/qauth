@@ -178,7 +178,7 @@ const ask = (objects?: readonly (Asked | { readonly purpose: string })[]) =>
         }
   );
 
-/** The rights the consent step shows of what was `asked`. */
+/** The rights the consent step shows of what was `asked`, each under the adapters that hold it (#1714). */
 async function shownRights(asked: AskedApproval): Promise<unknown> {
   const { step, params } = await readInteractionStep(
     app,
@@ -230,11 +230,16 @@ describe('with AUTHORITY_TREE_ENABLED=true (#1701, real containers)', () => {
     nowhere: { actions: ['deploy'], locations: [] },
   };
   const READ = { actions: ['contents:read'], locations: [WIDGETS] };
+  /** `right`, as the consent step shows it under `adapter`. */
+  const under = (adapter: string, right: Asked) => ({
+    adapters: [adapter],
+    ...right,
+  });
 
   it('shows the person a request within the rights, and the agent gets what they approve', async () => {
     await register(RIGHTS);
     const asked = await ask([READ]);
-    expect(await shownRights(asked)).toEqual([READ]);
+    expect(await shownRights(asked)).toEqual([under('git', READ)]);
 
     const tokens = await tokensOf(
       app,
@@ -247,7 +252,7 @@ describe('with AUTHORITY_TREE_ENABLED=true (#1701, real containers)', () => {
     });
   });
 
-  it.each<[string, Asked[]]>([
+  it.each<[string, Asked[], string[]]>([
     [
       'all an adapter holds',
       [
@@ -256,18 +261,23 @@ describe('with AUTHORITY_TREE_ENABLED=true (#1701, real containers)', () => {
           locations: [GEARS, WIDGETS],
         },
       ],
+      ['git'],
     ],
     [
       'any place, of an adapter that lists none',
       [{ actions: ['cards:read'], locations: [BOARD, 'anywhere-at-all'] }],
+      ['board'],
     ],
     [
       'two adapters, an object for each',
       [READ, { actions: ['cards:read'], locations: [BOARD] }],
+      ['git', 'board'],
     ],
-  ])('takes %s', async (_what, objects) => {
+  ])('takes %s', async (_what, objects, adapters) => {
     await register(RIGHTS);
-    expect(await shownRights(await ask(objects))).toEqual(objects);
+    expect(await shownRights(await ask(objects))).toEqual(
+      objects.map((object, n) => under(defined(adapters[n]), object))
+    );
   });
 
   it.each<[string, AgentRights | undefined, Asked[], Asked[]]>([
@@ -335,7 +345,7 @@ describe('with AUTHORITY_TREE_ENABLED=true (#1701, real containers)', () => {
 
   it('asks a type registered for nothing for consent where its request asks for no right', async () => {
     await register();
-    expect(await shownRights(await ask())).toBeUndefined();
+    expect(await shownRights(await ask())).toEqual([]);
     const asked = await ask([{ purpose: 'Look around' }]);
     expect(await shownRights(asked)).toEqual([]);
 
@@ -357,7 +367,7 @@ describe('with AUTHORITY_TREE_ENABLED=true (#1701, real containers)', () => {
     async (_what, left) => {
       await register(RIGHTS);
       const asked = await ask([READ]);
-      expect(await shownRights(asked)).toEqual([READ]);
+      expect(await shownRights(asked)).toEqual([under('git', READ)]);
       await register(left);
 
       const answered = await answerApproval(app, asked);

@@ -207,7 +207,13 @@ export async function withSpawnTargets(
     clients.flatMap((entry) => entry.spawn_allowlist ?? []),
     tx
   );
-  return { ...state, agentTypes: new Set([...state.agentTypes, ...named]) };
+  return {
+    ...state,
+    agentTypes: new Set([
+      ...state.agentTypes,
+      ...named.map(({ clientId }) => clientId),
+    ]),
+  };
 }
 
 /**

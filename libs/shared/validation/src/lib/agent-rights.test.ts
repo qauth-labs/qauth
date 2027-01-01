@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  adaptersHolding,
   type AgentRights,
   agentRightsSchema,
   fitsAgentRights,
@@ -152,6 +153,20 @@ describe('fitsAgentRights', () => {
       [['read', 'write'], ['here']],
     ])
       expect(fits(actions, places, apart)).toBe(false);
+  });
+
+  it('names every adapter that holds the whole object, in the order of the rights', () => {
+    const named = (actions?: string[], locations?: string[]) =>
+      adaptersHolding({ actions, locations }, RIGHTS);
+    expect(named(['contents:read'], [WIDGETS])).toEqual(['github', 'linear']);
+    expect(named(['contents:read', 'contents:write'], [WIDGETS])).toEqual([
+      'github',
+    ]);
+    expect(named(['contents:read'], ['https://elsewhere.example'])).toEqual([
+      'linear',
+    ]);
+    expect(named(['deploy'], [WIDGETS])).toEqual([]);
+    expect(named()).toEqual([]);
   });
 
   it('takes an object without actions whatever the rights, and nothing else without rights', () => {

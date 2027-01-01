@@ -439,17 +439,18 @@ export function createOAuthClientsRepository(
      * @param realmId - Realm the request was resolved to
      * @param clientIds - The `client_id`s to look for
      * @param tx - Optional transaction client
-     * @returns The `client_id` of each agent type among them
+     * @returns The `client_id` and the name of each agent type among them
      */
     async agentTypesAmong(
       realmId: string,
       clientIds: readonly string[],
       tx?: DbClient
-    ): Promise<string[]> {
+    ): Promise<Pick<OAuthClient, 'clientId' | 'name'>[]> {
       if (clientIds.length === 0) return [];
       const rows = await (tx ?? defaultDb)
         .select({
           clientId: oauthClients.clientId,
+          name: oauthClients.name,
           isAgent: oauthClients.isAgent,
           maxAgentMode: oauthClients.maxAgentMode,
         })
@@ -460,7 +461,9 @@ export function createOAuthClientsRepository(
             inArray(oauthClients.clientId, [...new Set(clientIds)])
           )
         );
-      return rows.filter(isAgentType).map(({ clientId }) => clientId);
+      return rows
+        .filter(isAgentType)
+        .map(({ clientId, name }) => ({ clientId, name }));
     },
 
     /**

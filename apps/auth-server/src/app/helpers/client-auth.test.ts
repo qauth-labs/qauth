@@ -37,6 +37,7 @@ import {
   resolveUserGrantAudience,
   SHED_CLIENT_SECRET_RETRY_AFTER_SECONDS,
   spawnAudienceOf,
+  spawningOf,
   toAgentScopeContext,
   unlistedReservedAudiences,
   validateScopes,
@@ -902,7 +903,10 @@ describe('the audience of the root of an Authority Tree (ADR-014 §11, #1687)', 
   /** A realm whose agent types are `types`. */
   function realmOf(...types: string[]) {
     const agentTypesAmong = vi.fn(async (_realm: string, ids: string[]) =>
-      types.filter((type) => ids.includes(type)).reverse()
+      types
+        .filter((type) => ids.includes(type))
+        .reverse()
+        .map((clientId) => ({ clientId, name: `The ${clientId}` }))
     );
     return {
       agentTypesAmong,
@@ -936,6 +940,28 @@ describe('the audience of the root of an Authority Tree (ADR-014 §11, #1687)', 
         spawnAllowlist: ['reviewer', 'lead'],
       })
     ).toEqual(['lead', 'reviewer']);
+  });
+
+  it('comes with the agents it may start, in the order of the list and the type itself among them only when listed (#1714)', async () => {
+    mockEnv.AUTHORITY_TREE_ENABLED = true;
+    const agentsFor = async (...spawnAllowlist: string[]) =>
+      (
+        await spawningOf(realmOf('reviewer', 'tester').server, 'realm-1', {
+          ...LEAD,
+          name: 'The lead',
+          spawnAllowlist,
+        })
+      ).agents;
+    const [lead, reviewer, tester] = ['lead', 'reviewer', 'tester'].map(
+      (clientId) => ({ clientId, name: `The ${clientId}` })
+    );
+    expect(await agentsFor('tester', 'gone', 'reviewer')).toEqual([
+      tester,
+      reviewer,
+    ]);
+    expect(await agentsFor('reviewer', 'lead')).toEqual([reviewer, lead]);
+    expect(await agentsFor('gone')).toEqual([]);
+    expect(await agentsFor()).toEqual([]);
   });
 
   it('leaves an entry out that is no agent type now, and still names the type itself', async () => {

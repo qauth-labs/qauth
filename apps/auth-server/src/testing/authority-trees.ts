@@ -79,6 +79,8 @@ export interface TreeClient {
   readonly scopes: readonly string[];
   /** What an operator registered an agent type for (#1701); no right unless it says so. */
   readonly registeredRights?: AgentRights;
+  /** The agent types an operator lets an agent type start (#1687); none unless it says so. */
+  readonly spawnAllowlist?: readonly string[];
 }
 
 /** An agent client: a root agent, which also holds the grants that start no tree. */
@@ -182,6 +184,7 @@ export async function registerAgentType(
     isAgent: true,
     maxAgentMode: 'readonly',
     registeredRights: client.registeredRights ?? {},
+    spawnAllowlist: [...(client.spawnAllowlist ?? [])],
     dpopBoundAccessTokens: false,
     enabled: true,
     requirePkce: true,
@@ -284,29 +287,38 @@ export interface AskedApproval {
   interaction(): InteractionInBrowser;
 }
 
-/** Send the person to the authorization endpoint for `client`, with `parameters` of the request's own. */
+/**
+ * Send the person to the authorization endpoint for `client`, with `parameters` of
+ * the request's own. A list sends its parameter once for each value.
+ */
 export async function askApproval(
   app: FastifyInstance,
   { jar }: TreeWorld,
   client: TreeClient,
-  parameters: Form = {}
+  parameters: Readonly<Record<string, string | readonly string[]>> = {}
 ): Promise<AskedApproval> {
   const pkce = pkcePair();
   const cookie = defined(jar.header());
+  const asked = {
+    response_type: 'code',
+    client_id: client.id,
+    redirect_uri: client.redirectUri,
+    scope: client.scopes.join(' '),
+    code_challenge: pkce.challenge,
+    code_challenge_method: 'S256',
+    state: 'tree-state',
+    // A client that is no agent is let through by a consent it has already.
+    prompt: 'consent',
+    ...parameters,
+  };
+  const query = new URLSearchParams(
+    Object.entries(asked).flatMap(([name, value]) =>
+      [value].flat().map((one): [string, string] => [name, one])
+    )
+  );
   const response = await app.inject({
     method: 'GET',
-    url: `/oauth/authorize?${new URLSearchParams({
-      response_type: 'code',
-      client_id: client.id,
-      redirect_uri: client.redirectUri,
-      scope: client.scopes.join(' '),
-      code_challenge: pkce.challenge,
-      code_challenge_method: 'S256',
-      state: 'tree-state',
-      // A client that is no agent is let through by a consent it has already.
-      prompt: 'consent',
-      ...parameters,
-    }).toString()}`,
+    url: `/oauth/authorize?${query.toString()}`,
     headers: { cookie },
   });
   const browser = new CookieJar();

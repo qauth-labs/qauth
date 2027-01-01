@@ -890,39 +890,6 @@ describe(`${flowId}, on the real server`, () => {
             'the consent step showed other resources than the request names'
           )
       );
-      const mismatch =
-        'invalid_authorization_details.consent_authorization_details_mismatch';
-      await allows(
-        { ...AN_AGENT, agentAsks: true, allowGate: 'agentTaskDiffers' },
-        mismatch,
-        async () => {
-          const at = await ask(await newClient(AGENT));
-          return {
-            at,
-            // This server has the Authority Tree off, as one where it was
-            // switched off while the page was open (#1695).
-            meanwhile: () =>
-              rewrite(at, ({ step }) => {
-                step.params.agent = {
-                  tree: {
-                    rights: [
-                      {
-                        locations: [newResource()],
-                        actions: ['contents:read'],
-                      },
-                    ],
-                  },
-                };
-              }),
-          };
-        },
-        (response) =>
-          expectTold(
-            response,
-            mismatch,
-            'the consent step showed other authorization_details than the request has'
-          )
-      );
     });
 
     it('asks again when the client became an agent, or is none any more', async () => {
@@ -949,6 +916,38 @@ describe(`${flowId}, on the real server`, () => {
         const { params } = await browser.stepOf(defined(next));
         expect(JSON.stringify(params).includes('"agent"')).toBe(isAgent);
       }
+    });
+
+    it('asks again when the tree of an agent may do something else by now (#1714)', async () => {
+      let next: AtPage | undefined;
+      await allows(
+        { ...AN_AGENT, agentTree: 'started', allowGate: 'ceilingChanged' },
+        'atConsentCeremony',
+        async () => {
+          const at = await ask(await newClient(AGENT));
+          return {
+            at,
+            // This server has the Authority Tree off, as one where it was
+            // switched off while the page was open.
+            meanwhile: () =>
+              rewrite(at, ({ step }) => {
+                step.params.agent = {
+                  tree: {
+                    agents: [],
+                    max_depth: 4,
+                    continues: false,
+                    rights: [],
+                  },
+                };
+              }),
+          };
+        },
+        async (response) => {
+          next = await browser.expectAt(new CookieJar(), response, 'consent');
+        }
+      );
+      const { params } = await browser.stepOf(defined(next));
+      expect(JSON.stringify(params)).not.toContain('"tree"');
     });
 
     /** The request goes on at a sign-in. */
