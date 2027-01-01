@@ -15,8 +15,8 @@
 #   from the read is drawn as text.
 # - Drawn per item of the step's data (repeat), each where the data holds it: a scope's sensitive and dangerous
 #   marks, the note under a list that holds a dangerous scope, the resources the request named, then the audience the
-#   operator configured (where the request named none, and the agents an AI agent may start), or else the line that
-#   only the app can use the access, and the line for a list with no scope. The declared name is drawn only when the
+#   operator configured where the request named none, or else the line that only the app, or only the app and the
+#   agents it may start, can use the access, the binding code, and the line for a list with no scope. The declared name is drawn only when the
 #   client declared one.
 # - Not drawn, because this flow has no state or variable that says when the read offers them: "Not you? Sign out"
 #   (the identifier step) and "Use another account" (add_account), which the Interaction API offers beside the step
@@ -49,6 +49,12 @@ samples:
   resource: https://api.notes.example.com/
   audience: https://api.example.com
   duration: 30 days
+  date: January 31, 2027 at 9:30 AM UTC
+  levels: '4'
+  code: K7PX29QD
+  agent: release-reviewer
+  agentName: Release reviewer
+  system: github
   action: contents:read
   place: https://git.example.com/acme/widgets
   purpose: Open the release PR
@@ -166,15 +172,73 @@ nodes:
     text: { key: Consent.account, params: { identifier: identifier } }
     in: [showingPersonal]
     source: apps/ceremony-app/src/screens/consent/consent-screen.tsx
+  # Above everything else about the agent: the person allowed this tree before (ADR-014 §1). No server sends it before
+  # #1759.
+  continuedNote:
+    type: alert
+    component: Alert
+    role: note
+    name: { key: Consent.agent.continues }
+    text: { key: Consent.agent.continues.unchanged }
+    in: [showingStepForAgent, showingPersonal]
+    when: treeContinued
+    source: apps/ceremony-app/src/screens/consent/consent-screen.tsx
   # In QAuth's own words, from the step's typed agent member alone (ADR-014 §11).
   agentNote:
     type: alert
     component: Alert
     role: note
     name: { key: Consent.agent }
-    text: { oneOf: [Consent.agent.untilRevoked, Consent.agent.lifespan] }
+    text:
+      {
+        oneOf:
+          [
+            Consent.agent.untilRevoked,
+            Consent.agent.lifespan,
+            Consent.agent.remembered.untilRevoked,
+            Consent.agent.remembered.untilDate,
+          ],
+      }
     in: [showingStepForAgent, showingPersonal]
     when: agentClient
+    source: apps/ceremony-app/src/screens/consent/consent-screen.tsx
+  # The rest of that note for an agent whose approval starts a tree (#1714): how long without "Remember this decision",
+  # and how far it may pass the access on.
+  agentNotRemembered:
+    type: text
+    component: Text
+    text: { key: Consent.agent.notRemembered }
+    in: [showingStepForAgent, showingPersonal]
+    when: treeShown
+    source: apps/ceremony-app/src/screens/consent/consent-screen.tsx
+  agentDelegates:
+    type: text
+    component: Text
+    text: { key: Consent.agent.delegates, params: { levels: levels } }
+    in: [showingStepForAgent, showingPersonal]
+    when: treeShown
+    source: apps/ceremony-app/src/screens/consent/consent-screen.tsx
+  bindingCodeHeading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: Consent.bindingCode.heading }
+    in: [showingStepForAgent, showingPersonal]
+    when: treeShown
+    source: apps/ceremony-app/src/screens/consent/consent-screen.tsx
+  bindingCode:
+    type: text
+    component: Text
+    text: { key: Consent.bindingCode, params: { code: code } }
+    in: [showingStepForAgent, showingPersonal]
+    when: treeShown
+    source: apps/ceremony-app/src/screens/consent/consent-screen.tsx
+  bindingCodeCompare:
+    type: text
+    component: Text
+    text: { key: Consent.bindingCode.compare }
+    in: [showingStepForAgent, showingPersonal]
+    when: treeShown
     source: apps/ceremony-app/src/screens/consent/consent-screen.tsx
 
   scopesHeading:
@@ -230,7 +294,8 @@ nodes:
     in: [showingStep, showingStepForAgent, showingPersonal]
     source: apps/ceremony-app/src/screens/consent/consent-screen.tsx
   # The resources the request named, then the audience an operator configured: the client's own where the request named
-  # no resource, and the agents an AI agent may start beside either (#1687). One list.
+  # no resource, and an agent that may start others itself (#1687). One list. The agents it may start are in the
+  # token's audience too, and on the page in their own list alone.
   audienceList:
     type: list
     component: List
@@ -255,15 +320,44 @@ nodes:
     in: [showingStep, showingStepForAgent, showingPersonal]
     source: apps/ceremony-app/src/screens/consent/consent-screen.tsx
 
-  # What an agent asks to do (#1695): each right, its actions and its places a line each and never a count, then the
-  # agent's own words, apart, in a box that says the app wrote them. Every string is the app's, drawn as text.
+  # The agents it may start (#1714), each by its client_id, with the name it is registered with beside it.
+  agentsHeading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: Consent.agents.heading }
+    in: [showingStepForAgent, showingPersonal]
+    when: treeShown
+    source: apps/ceremony-app/src/screens/consent/consent-screen.tsx
+  agentsList:
+    type: list
+    component: List
+    role: list
+    name: { labelledBy: agentsHeading }
+    in: [showingStepForAgent, showingPersonal]
+    when: treeShown
+    source: apps/ceremony-app/src/screens/consent/consent-screen.tsx
+  agentItem:
+    type: text
+    component: ListItem
+    role: listitem
+    text:
+      { key: Consent.agents.named, params: { agent: agent, name: agentName } }
+    repeat: params.agent.tree.agents
+    in: [showingStepForAgent, showingPersonal]
+    when: treeShown
+    source: apps/ceremony-app/src/screens/consent/consent-screen.tsx
+
+  # What an agent asks to do (#1695), a group for each object of its request under the system that gives it (#1714): its
+  # actions and its places a line each and never a count, then the agent's own words, apart, in a box that says the app
+  # wrote them. Every string is the app's, drawn as text, but the system's name, which an operator wrote.
   rightsHeading:
     type: text
     component: Heading
     role: heading
     text: { key: Consent.rights.heading }
     in: [showingStepForAgent, showingPersonal]
-    when: agentTaskShown
+    when: treeShown
     source: apps/ceremony-app/src/screens/consent/consent-screen.tsx
   rightsList:
     type: list
@@ -271,16 +365,20 @@ nodes:
     role: list
     name: { labelledBy: rightsHeading }
     in: [showingStepForAgent, showingPersonal]
-    when: agentTaskShown
+    when: treeShown
     source: apps/ceremony-app/src/screens/consent/consent-screen.tsx
   rightItem:
     type: text
     component: ListItem
     role: listitem
-    text: { key: Consent.right, params: { action: action, place: place } }
+    text:
+      {
+        key: Consent.right,
+        params: { system: system, action: action, place: place },
+      }
     repeat: params.agent.tree.rights
     in: [showingStepForAgent, showingPersonal]
-    when: agentTaskShown
+    when: treeShown
     source: apps/ceremony-app/src/screens/consent/consent-screen.tsx
   agentWords:
     type: alert
@@ -297,7 +395,7 @@ nodes:
           ],
       }
     in: [showingStepForAgent, showingPersonal]
-    when: agentTaskShown
+    when: treeShown
     source: apps/ceremony-app/src/screens/consent/consent-screen.tsx
 
   # Checked as the step's remember_default says, which the start sets to true.
@@ -333,6 +431,7 @@ nodes:
 edges:
   - { labelledBy: [scopeList, scopesHeading] }
   - { labelledBy: [audienceList, audienceHeading] }
+  - { labelledBy: [agentsList, agentsHeading] }
   - { labelledBy: [rightsList, rightsHeading] }
   - { triggers: [allowButton, checkingAnswer] }
   - { triggers: [denyButton, checkingAnswer] }
@@ -347,6 +446,11 @@ rules:
     rule: >-
       Every value from the read is drawn as text, with control and bidirectional characters written out, and nothing
       is loaded from a URL the client supplied.
+  - id: whole-ceiling
+    rule: >-
+      Every agent the tree may start, every right of it, how deep it goes and when it ends is drawn, one item a line, and
+      no count stands for one. What a read holds and the page cannot draw is no state of this screen: the auth server
+      refuses the request first (ADR-014 §11, #1714).
   - id: agent-words-stand-for-no-right
     rule: >-
       Every right an agent asks for is drawn in full, before what the agent says of itself. Its purpose, its task and its

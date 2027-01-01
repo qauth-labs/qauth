@@ -203,7 +203,7 @@ actions:
 
   Client.upsertFromMetadataDocument:
     # internal: invoked by core.registration-cimd, with no route and no actor policy
-    source: libs/infra/db/src/lib/repositories/oauth-clients.repository.ts:830
+    source: libs/infra/db/src/lib/repositories/oauth-clients.repository.ts:833
     body:
       type: object
       required:
