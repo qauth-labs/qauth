@@ -4,6 +4,7 @@ import { stepUrn } from '@qauth-labs/shared-interaction-contract';
 import { defined } from '@qauth-labs/shared-testing/defined';
 import type { AgentRights } from '@qauth-labs/shared-validation';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
+import { expect } from 'vitest';
 
 import { dpopProof, type DpopTestKey, sendWithDpopNonce } from './admin-dpop';
 import {
@@ -273,6 +274,19 @@ export async function tokensOf(
   if (response.statusCode !== 200)
     throw new Error(`no tokens: ${response.statusCode} ${response.body}`);
   return response.json<Tokens>();
+}
+
+/** Hold an answer to a refusal, which carries no token. */
+export function expectRefusal(
+  response: LightMyRequestResponse,
+  status: number,
+  error: string
+): void {
+  expect(response.statusCode, response.body).toBe(status);
+  const body = response.json<Record<string, unknown>>();
+  expect(body).toMatchObject({ error });
+  for (const member of ['access_token', 'refresh_token', 'id_token'])
+    expect(body).not.toHaveProperty(member);
 }
 
 /** The address and headers of the browser a person approves in. */
