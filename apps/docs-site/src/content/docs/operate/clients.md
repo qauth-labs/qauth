@@ -137,6 +137,12 @@ Turned on, it does this so far:
   exchange makes of it, also when the client stops saying that it is an agent
   right after the approval. A device's approval starts none
   ([what an integrator sees](/integrate/agent-authorization/#the-tree_id-claim)).
+- The account API, the developer API and the admin API refuse a token that carries
+  `tree_id`, whatever scopes it holds.
+- A person creates and changes agents of their own through the account API's
+  [`/account/v1-rc.1/agents`](/integrate/api-reference/#get-accountv1-rc1agents).
+  No tree names one yet. While a person owns an agent, neither they nor an admin can
+  delete the account, also after the switch is off again.
 - The account's owner gets a mail about each such approval, unless the realm
   switched it off, and their security log marks it
   ([the notice](/operate/security-notices/#a-new-agent-grant)).
