@@ -121,7 +121,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   chain at the first exchange. An exchange adds an actor only when another agent takes
   over: an agent that narrows its own token and one that starts an agent of its own
   type leave `act` as it is, so the limit of four actors counts agents and not
-  exchanges. An agent may narrow a token eight times in a row, and starts again once it
+  exchanges, the approved one among them. An agent may narrow a token eight times in a row, and starts again once it
   is renewed. An `actor_token` with an `act` of its own is refused. The `aud` of a
   started agent names only the agent types on its own `spawn_allowlist`. **What refuses
   a token with `act` refuses every token of a tree now**, a resource server with

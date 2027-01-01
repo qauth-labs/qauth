@@ -4619,17 +4619,25 @@ and with the switch off, its default, every token is as it was.
 - **Run this release on every node before you turn the switch on.** A node of an earlier
   release takes an agent's new actor for an admin who acts for the person. Its account
   API refuses such a token with `401`, and its events name a user as the actor. Where
-  the switch is on already, finish the rollout before agents call the account API.
+  the switch is on already, that goes on after the rollout for tokens an earlier node
+  exchanged meanwhile: it copies an actor without the member that says it is an agent.
+  So wait for the longest lifetime of an agent's access token after the last earlier
+  node has stopped, 15 minutes by default, before you rely on either.
 - **The token of an approval has `act` now**, and so has each refresh of it. What refuses a
   token with `act` refuses these too: the account API's operations that take no
   agent, the developer and admin APIs, and a resource server with
   `allowDelegation: false` in
   [`@qauth-labs/resource-guard`](/sdks/resource-guard/#delegated-tokens).
+- **A chain of five different types no longer fits.** The approved agent is the first of
+  the four actors now, where it was none. Starting the fifth is `invalid_request`, with the
+  reason `delegation_too_deep`. Agents of one type count once, and may still go four deep.
+  A token that an earlier release issued to the approved agent has no `act`, so the
+  chain of what is made of it starts at the next agent until that token expires.
 - **An exchange by the same agent adds no actor.** A consumer that counted exchanges by
   the length of `act`, or of `delegationChain` in an event, counts agents now. Each
   token is an entry of `qauth_delegation.chain`
   ([Token checks](/operate/token-checks/#what-the-answer-says-of-an-agents-token)).
-- **Three requests are refused that were not**, all with a reason in the event
+- **Three more requests are refused that were not**, all with a reason in the event
   `token.request_failed`: the ninth narrow in a row (`narrowed_too_often`), an
   `actor_token` with an `act` of its own (`actor_token_delegated`), and the audience of an
   agent type that is not on the list of the agent that asks

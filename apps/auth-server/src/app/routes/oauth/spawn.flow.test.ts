@@ -86,8 +86,9 @@ import tokenRoute from './token';
  * `spawn-assertion.integration.test.ts` makes the same requests to a booted
  * server, where the locks are real.
  *
- * With them the two exits of `core.token-exchange` that only an agent of a tree
- * meets (#1700), and which actors a token names after each way to get it.
+ * With them the exits of `core.token-exchange` that only an agent type of a server
+ * with the tree on meets (#1700), and which actors a token names after each way to
+ * get it.
  */
 
 const { id, walk } = flowWalks('authority-tree/spawn');
@@ -199,11 +200,10 @@ beforeEach(async () => {
       findByClientId: vi.fn(async (_realmId: string, clientId: string) =>
         clients.get(clientId)
       ),
-      // Every client of this realm is an agent type.
       agentTypesAmong: vi.fn(
         async (_realmId: string, clientIds: readonly string[]) =>
           clientIds
-            .filter((clientId) => clients.has(clientId))
+            .filter((clientId) => clients.get(clientId)?.['isAgent'] === true)
             .map((clientId) => ({ clientId, name: clientId }))
       ),
     },
@@ -962,6 +962,59 @@ describe('the actors of a tree (ADR-014 §4, #1700)', () => {
         return answer;
       }
     );
+  });
+
+  describe(`${exchange.id}: a token in no tree`, () => {
+    /** What `reviewer` gets for the token of an ordinary app that names it and a tester, in which it may name `audience`. */
+    async function fromAnApp(form?: Form) {
+      clients.set('app', {
+        ...agentType('app'),
+        isAgent: false,
+        maxAgentMode: null,
+      });
+      const token = signed({
+        client_id: 'app',
+        aud: ['reviewer', 'tester', NOTES],
+        scope: 'read:notes',
+      });
+      return start(
+        { clientId: 'app', token, key: otherKey },
+        { parts: null, form }
+      );
+    }
+
+    it('gives an agent type no audience of a type it may not start', async () => {
+      await exchange.walk(
+        {
+          given: { delegation: 'unlistedType' },
+          events: ['EXCHANGE_TOKEN', 'DONE', 'DONE'],
+          ends: 'invalid_target.type_not_startable',
+        },
+        async () => {
+          const answer = await fromAnApp({ audience: 'tester' });
+          expect(reasons()).toEqual(['audience_outside_spawn_allowlist']);
+          expect(signAccessToken).not.toHaveBeenCalled();
+          return answer;
+        }
+      );
+    });
+
+    it('starts a tree whose root leaves such a type out when nobody named it', async () => {
+      expect((await fromAnApp()).status).toBe(200);
+      expect(signAccessToken.mock.calls[0]?.[1]).toMatchObject({
+        aud: ['reviewer', NOTES],
+        act: actor('reviewer'),
+      });
+      expect(kinds()).toEqual(['root']);
+    });
+
+    it('holds an agent type to its list for its own token too, which is no narrow', async () => {
+      const lead = await root({ tree_id: undefined });
+      await start(lead, { child: 'lead', under: leadKey, parts: null });
+      expect(signAccessToken.mock.calls[0]?.[1]).toMatchObject({
+        aud: ['lead', 'reviewer', NOTES, TASKS],
+      });
+    });
   });
 
   it(`${exchange.id}: refuses an actor token that has actors of its own`, async () => {

@@ -418,7 +418,7 @@
 >   ninth is refused before anything is signed, and has no row.
 > - The types in the `aud` of a child (§4, "Narrow versus spawn") are held to its own
 >   `spawn_allowlist` at every exchange of an agent type but a narrow, one that starts
->   a new tree among them. A type that the request or the spawn assertion names is
+>   a new tree among them, also from the agent's own token. A type that the request or the spawn assertion names is
 >   asked for by name, and is `invalid_target` when the list leaves it out. One that
 >   came with the parent's `aud` is left out. The child's own type is always allowed, so
 >   that it can narrow its token. So a type that is started two levels down is on the

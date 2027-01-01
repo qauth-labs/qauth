@@ -278,7 +278,7 @@ states:
           source: apps/auth-server/src/app/routes/oauth/token.ts:662
         - target: token_exchanged
           say: 'the delegated token carries none'
-          source: apps/auth-server/src/app/routes/oauth/token.ts:5226
+          source: apps/auth-server/src/app/routes/oauth/token.ts:5229
 
   # Exits: the request goes on
 
@@ -308,7 +308,7 @@ states:
   token_exchanged:
     type: final
     title: Answer an exchange with a token that has no authorization_details
-    source: apps/auth-server/src/app/routes/oauth/token.ts:5351
+    source: apps/auth-server/src/app/routes/oauth/token.ts:5354
     response:
       status: 200
       headers:

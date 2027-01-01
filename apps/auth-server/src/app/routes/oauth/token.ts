@@ -4325,17 +4325,21 @@ function requestingActor(
 }
 
 /**
- * Whether an exchange narrows the client's own token under the key that token is
- * bound to, and so stays with the agent that holds it ({@link isNarrow}).
+ * Whether an exchange narrows the client's own token of a tree under the key that
+ * token is bound to, and so stays with the agent that holds it ({@link isNarrow}).
+ * One of a token in no tree starts a tree, whoever asks.
  */
 function narrowsOwnToken(
   { client, dpopThumbprint }: HandlerContext<unknown>,
   subject: SubjectTokenPayload
 ): boolean {
-  return isNarrow(
-    { clientId: subject.clientId, instanceJkt: subject.cnf?.jkt },
-    client.clientId,
-    dpopThumbprint
+  return (
+    subject.treeId !== undefined &&
+    isNarrow(
+      { clientId: subject.clientId, instanceJkt: subject.cnf?.jkt },
+      client.clientId,
+      dpopThumbprint
+    )
   );
 }
 
@@ -4362,7 +4366,6 @@ async function isBearerLeaf(
   const [resource, ...others] = audience;
   if (
     !isTreeAgentType(client) ||
-    subject.treeId === undefined ||
     !narrowsOwnToken(ctx, subject) ||
     resource === undefined ||
     others.length > 0 ||
