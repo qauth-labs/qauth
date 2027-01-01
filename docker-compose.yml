@@ -526,6 +526,8 @@ services:
       AUTHORITY_TREE_ENABLED:
       # How long its ledger is kept, in days.
       AGENT_LEDGER_RETENTION_DAYS:
+      # The resources that take an agent's token only as Bearer.
+      AGENT_BEARER_LEAF_RESOURCES:
 
       # Shared Signals Framework transmitter (#410). Off unless set. A poll
       # stream's receiver holds a request open for up to 20 seconds (#1659): a
