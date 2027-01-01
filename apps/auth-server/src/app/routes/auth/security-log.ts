@@ -1,6 +1,6 @@
 import type { FastifyInstance } from 'fastify';
 
-import { registerConsoleLink } from '../../helpers/console-link';
+import { consoleLinkRoute } from '../../helpers/console-link';
 
 /**
  * Where a security notice's "review your security log" link leads:
@@ -8,11 +8,13 @@ import { registerConsoleLink } from '../../helpers/console-link';
  * security log page.
  */
 export default async function (fastify: FastifyInstance) {
-  registerConsoleLink(fastify, {
-    url: '/security-log',
-    description:
-      "Where the link of a security notice leads: redirects (303) to the security log of the realm's account console, at the address the realm's `accounts.consoleUrl` names. A realm that names none gets an HTML page.",
-    consolePath: '/security-log',
-    shows: 'your security log',
-  });
+  fastify.get(
+    '/security-log',
+    consoleLinkRoute(fastify, {
+      description:
+        "Where the link of a security notice leads: redirects (303) to the security log of the realm's account console, at the address the realm's `accounts.consoleUrl` names. A realm that names none gets an HTML page.",
+      consolePath: '/security-log',
+      shows: 'your security log',
+    })
+  );
 }

@@ -1,6 +1,6 @@
 import type { FastifyInstance } from 'fastify';
 
-import { registerConsoleLink } from '../../helpers/console-link';
+import { consoleLinkRoute } from '../../helpers/console-link';
 
 /**
  * Where the link of the new-agent-grant notice leads: `GET /auth/agents`
@@ -11,11 +11,13 @@ import { registerConsoleLink } from '../../helpers/console-link';
  * Then the target below changes, and the links already mailed lead there too.
  */
 export default async function (fastify: FastifyInstance) {
-  registerConsoleLink(fastify, {
-    url: '/agents',
-    description:
-      "Where the link of the notice of a new agent grant leads: redirects (303) to the page of the realm's account console that lists the agents with access to the account, at the address the realm's `accounts.consoleUrl` names. A realm that names none gets an HTML page.",
-    consolePath: '/connected-apps',
-    shows: 'the agents with access to your account',
-  });
+  fastify.get(
+    '/agents',
+    consoleLinkRoute(fastify, {
+      description:
+        "Where the link of the notice of a new agent grant leads: redirects (303) to the page of the realm's account console that lists the agents with access to the account, at the address the realm's `accounts.consoleUrl` names. A realm that names none gets an HTML page.",
+      consolePath: '/connected-apps',
+      shows: 'the agents with access to your account',
+    })
+  );
 }
