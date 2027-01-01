@@ -24,6 +24,10 @@ import { CONSENT_STEP } from './steps';
  *   the switches the read offers beside the step.
  * - For an AI agent, a note in QAuth's own words says so and how long it may
  *   keep working (ADR-014 §11), from the read's typed `agent` alone.
+ * - What an agent asks to do (#1695), after the scopes and where they can be
+ *   used: every right it asks for, a line each and never a count, then a box for
+ *   what it says of itself, which says that the app wrote it. All of it is the
+ *   app's own text, shown as text.
  * - The scopes, each with the realm's words for it when it has any and its
  *   value, a dangerous scope marked "High risk" and a sensitive one
  *   "Sensitive"; then where the tokens can be used: the resources the request
@@ -85,6 +89,9 @@ export function ConsentScreen({ interactionId, interaction }: ScreenProps) {
       >
         <Audience params={params} />
       </Section>
+      {params.agent?.tree === undefined ? null : (
+        <AgentTask tree={params.agent.tree} />
+      )}
       <StepForm
         interactionId={interactionId}
         interaction={interaction}
@@ -165,6 +172,107 @@ function AgentNote({
             })}
       </span>
     </Alert>
+  );
+}
+
+type AgentTree = NonNullable<NonNullable<ConsentParams['agent']>['tree']>;
+
+/** The actions or the locations of one right, a line each, letter for letter. */
+function Lines({
+  label,
+  values,
+  name,
+}: {
+  readonly label: string;
+  readonly values: readonly string[];
+  readonly name: 'action' | 'location';
+}) {
+  return (
+    <div className="flex flex-col gap-1">
+      <span className="text-foreground text-sm">{label}</span>
+      <ul className="text-body flex flex-col gap-1 text-sm" aria-label={label}>
+        {values.map((value, index) => (
+          <li key={index} {...{ [`data-${name}`]: '' }}>
+            <code className="font-mono wrap-anywhere">{plainText(value)}</code>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+/**
+ * What the agent asks to do (ADR-014 §5 and §11): its rights, and apart from
+ * them, in a box of their own, its words for what it is about to do. The words
+ * stand for no right: a person decides by the lines above them.
+ */
+function AgentTask({ tree }: { readonly tree: AgentTree }) {
+  const { t, rich } = useTranslator();
+  const { purpose, task, session_ref: sessionRef, rights } = tree;
+  return (
+    <>
+      {rights.length === 0 ? null : (
+        <Section
+          id="consent-rights"
+          heading={t('ceremony.consent.rights.heading')}
+        >
+          <ul className="flex flex-col gap-4" aria-labelledby="consent-rights">
+            {rights.map(({ actions, locations }, index) => (
+              <li key={index} className="flex flex-col gap-2" data-right="">
+                <Lines
+                  label={t('ceremony.consent.rights.actions')}
+                  values={actions}
+                  name="action"
+                />
+                <Lines
+                  label={t('ceremony.consent.rights.locations')}
+                  values={locations}
+                  name="location"
+                />
+              </li>
+            ))}
+          </ul>
+        </Section>
+      )}
+      {purpose === undefined &&
+      task === undefined &&
+      sessionRef === undefined ? null : (
+        <Alert
+          variant="info"
+          role="note"
+          title={t('ceremony.consent.agent.says')}
+          data-agent-says=""
+        >
+          {purpose === undefined ? null : (
+            <bdi className="wrap-anywhere" data-purpose="">
+              {plainText(purpose)}
+            </bdi>
+          )}
+          {task === undefined ? null : (
+            <span data-task="">
+              {rich('ceremony.consent.agent.says.task', {
+                task: () => (
+                  <code className="font-mono wrap-anywhere">
+                    {plainText(task)}
+                  </code>
+                ),
+              })}
+            </span>
+          )}
+          {sessionRef === undefined ? null : (
+            <span data-session-ref="">
+              {rich('ceremony.consent.agent.says.session', {
+                session: () => (
+                  <code className="font-mono wrap-anywhere">
+                    {plainText(sessionRef)}
+                  </code>
+                ),
+              })}
+            </span>
+          )}
+        </Alert>
+      )}
+    </>
   );
 }
 
