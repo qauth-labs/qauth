@@ -46,6 +46,8 @@ import { AccountDeletionConflictError } from '../helpers/account-deletion-errors
 import {
   AccountFactorConflictError,
   AddressChangeConflictError,
+  AgentHandleConflictError,
+  AgentOwnerDeletionError,
   DelegatedTokenRefusedError,
   DisabledByRealmError,
   InsufficientUserAuthenticationError,
@@ -399,7 +401,7 @@ export const APP_ERROR_CLASSES: readonly ErrorClassEntry[] = [
     oauthError: 'invalid_request',
   },
   // An admin's deletion of a service account's account, or of an account
-  // that holds an admin grant (#681).
+  // that holds an admin grant (#681) or owns an agent (#1664).
   {
     errorClass: AccountDeletionConflictError,
     code: 'conflict',
@@ -618,9 +620,21 @@ export const APP_ERROR_CLASSES: readonly ErrorClassEntry[] = [
     code: 'disabled_by_realm',
     oauthError: 'access_denied',
   },
-  // The account API's deletion (#692) of an account only an admin deletes.
+  // The account API's deletion (#692) of an account only an admin deletes, and
+  // of one that owns an agent (#1664).
   {
     errorClass: SelfDeletionConflictError,
+    code: 'conflict',
+    oauthError: 'invalid_request',
+  },
+  {
+    errorClass: AgentOwnerDeletionError,
+    code: 'conflict',
+    oauthError: 'invalid_request',
+  },
+  // An agent's handle (#1664) that is taken in the realm, or fixed.
+  {
+    errorClass: AgentHandleConflictError,
     code: 'conflict',
     oauthError: 'invalid_request',
   },

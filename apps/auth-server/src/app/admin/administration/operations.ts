@@ -1002,7 +1002,7 @@ export interface AdminDeletionState {
  * reads as `account: null`.
  *
  * @throws AdministrationConflictError for a service account, an account that
- *   never held a grant, and one that still holds one
+ *   never held a grant, one that still holds one, and one that owns an agent
  */
 export async function readAdminDeletionState(
   server: StateServer,
@@ -1033,6 +1033,8 @@ export async function readAdminDeletionState(
   if (grants.some((grant) => grant.revokedAt === null)) {
     throw new AdministrationConflictError('holds_grants');
   }
+  if (await server.repositories.agents.ownsAny(realmId, user.id, tx))
+    throw new AdministrationConflictError('agent_owner');
   const credentials = await readMaskedCredentials(server, realmId, user.id, tx);
   return {
     userId: user.id,
