@@ -625,6 +625,14 @@ export interface AccountOperationOptions {
    * applies.
    */
   readonly removing?: (request: FastifyRequest) => CredentialTarget | undefined;
+  /**
+   * Run once the token is accepted and before the operation's own rules, so a
+   * call they refuse is seen too: a route's own count by person (#1664).
+   */
+  readonly onAccepted?: (
+    request: FastifyRequest,
+    reply: FastifyReply
+  ) => Promise<void>;
 }
 
 /**
@@ -686,6 +694,7 @@ export function accountOperation(
       reply: FastifyReply
     ) {
       await access.guard(request, reply);
+      await options.onAccepted?.(request, reply);
       await checkAccountOperation(request, frozen, options.removing?.(request));
     },
     schema: Object.freeze({

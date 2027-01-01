@@ -212,6 +212,15 @@ describe('rate-limit key functions in the app', () => {
     'ssfPollReceiverKey',
   ]);
 
+  /**
+   * The account API's agent routes (#1664): the count by address, and a second
+   * one by the person the accepted token names.
+   */
+  const AGENT_KEY_FUNCTIONS = new Set([
+    'realmRateLimitKey',
+    'agentPersonRateLimitKey',
+  ]);
+
   it('derive every key from realmRateLimitKey, or on the admin listener from its own key functions', () => {
     const appDir = resolveAppDir();
     const files = readdirSync(appDir, {
@@ -244,7 +253,10 @@ describe('rate-limit key functions in the app', () => {
                           ? UPSTREAM_KEY_FUNCTIONS
                           : file === join('helpers', 'ssf-poll.ts')
                             ? SSF_POLL_KEY_FUNCTIONS
-                            : PUBLIC_KEY_FUNCTIONS;
+                            : file ===
+                                join('helpers', 'account-agent-limits.ts')
+                              ? AGENT_KEY_FUNCTIONS
+                              : PUBLIC_KEY_FUNCTIONS;
       for (const match of source.matchAll(/keyGenerator\s*:\s*([^,\n}]+)/g)) {
         keyGenerators += 1;
         if (!allowed.has(defined(match[1]).trim()))
