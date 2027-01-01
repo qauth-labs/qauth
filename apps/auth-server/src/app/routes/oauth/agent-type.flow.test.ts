@@ -61,6 +61,7 @@ vi.mock('../../helpers/agent-token-ledger', async (importOriginal) => ({
   ...(await importOriginal<
     typeof import('../../helpers/agent-token-ledger')
   >()),
+  assertTreeTakes: vi.fn(async () => undefined),
   recordTreeToken: vi.fn(async () => undefined),
 }));
 vi.mock('../../helpers/grant-access-tokens', () => ({
