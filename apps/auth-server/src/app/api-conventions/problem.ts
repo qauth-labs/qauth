@@ -165,6 +165,13 @@ export const PROBLEM_CODES = {
     description:
       'A requested `resource` is not one the grant allows (RFC 8707 §2.2).',
   },
+  actor_unauthorized: {
+    status: 400,
+    type: 'actor-unauthorized',
+    title: 'Actor not authorized',
+    description:
+      'The agent that asks may not act in this delegation: the `spawn_allowlist` of the agent type it was started by does not name it (draft-ietf-oauth-actor-profile-00 §9).',
+  },
   unauthorized_client: {
     status: 400,
     type: 'unauthorized-client',
