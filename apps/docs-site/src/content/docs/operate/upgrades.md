@@ -159,6 +159,9 @@ more:
 - to 0.4.2, a look at your realm files, where a job runs
   `qauth realm diff --exit-code`
   ([The realm drift check counts what only the realm has](#the-realm-drift-check-counts-what-only-the-realm-has));
+- to 0.4.3, a look at your agent clients before you turn `AUTHORITY_TREE_ENABLED`
+  on; the upgrade itself changes nothing while it is off
+  ([Turning the Authority Tree on stops some agent types](#turning-the-authority-tree-on-stops-some-agent-types));
 - to 0.4.2 too, the signer nodes before the others, where the `signer` role runs
   on nodes of its own
   ([New recovery codes wait encrypted](#new-recovery-codes-wait-encrypted));
@@ -4971,6 +4974,48 @@ settings name. So where the deployment has no third realm, first create one with
 
 An approval of its deletion that was filed before the upgrade no longer runs. A
 deployment that keeps its default realm has nothing to do. There is no migration.
+
+### Turning the Authority Tree on stops some agent types
+
+Nothing changes while `AUTHORITY_TREE_ENABLED` is off, its default. **Turning it
+on stops an agent type that uses a secret or `client_credentials`.** An agent
+type is an agent client whose `max_agent_mode` an operator set; an agent client
+without one authenticates and uses its grants as before.
+
+With the switch on, an agent type:
+
+- authenticates by a client assertion with `typ: client-authentication+jwt`, an
+  `iat` and at most 60 seconds between `iat` and `exp`. A secret, no credential
+  and any other assertion are `401 invalid_client`, at the token, revocation,
+  introspection and device authorization endpoints;
+- uses `authorization_code`, `refresh_token` and token exchange alone. Another
+  grant is `400 unauthorized_client`, though its row lists it;
+- gets no ID-JAG: `400 invalid_request`.
+
+One rule is for every agent client, with a mode or without: a token exchange
+gives it only scopes it is registered for, and is `400 invalid_scope` otherwise
+([Agent Authorization](/integrate/agent-authorization/#ask-for-less-than-the-subject-token-holds)).
+
+Before you turn it on, per realm:
+
+1. Run `qauth realm check-authority-tree --realm <realm id>`. It names each
+   agent client the switch would stop, and
+   [what to change](/operate/clients/#agent-clients-and-the-authority-tree).
+2. Give each agent type a key set and `private_key_jwt`, take the other grants
+   away, and have its program sign
+   [the stricter assertion](/integrate/agent-authorization/#an-agent-type-while-the-authority-tree-is-on),
+   which QAuth accepts with the switch off too. A program that has no person
+   behind it cannot be an agent type: remove its `max_agent_mode`, and it keeps
+   `client_credentials` without the `agent:*` scopes.
+3. Compare the `scopes` of each agent that exchanges tokens with the scopes it
+   delegates, which the command cannot see.
+4. Run the command again with `--exit-code`: it exits 0 once no client has a
+   line. One that somebody you do not know registered may keep its
+   `exchange-without-scopes`.
+
+Set the same value for the seed command, so that it refuses an entry the server
+would refuse. The tree itself is still being built: leave the switch off until a
+release says that it is there.
 
 ### The realm drift check counts what only the realm has
 

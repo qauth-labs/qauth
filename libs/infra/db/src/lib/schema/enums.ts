@@ -5,6 +5,7 @@
  */
 
 import {
+  AGENT_MODES,
   FIRST_PARTY_PROFILES,
   REALM_HOST_KINDS,
 } from '@qauth-labs/shared-validation';
@@ -119,17 +120,12 @@ export type ResponseType = (typeof RESPONSE_TYPES)[number];
  * a client may request via the reserved `agent:*` scopes. NULL ⇒ no agent
  * mode permitted (default-deny). This is operator-set server state, NOT
  * client input — it is the independent server-side criterion that gates the
- * self-asserted `is_agent` flag.
+ * self-asserted `is_agent` flag. The list is `AGENT_MODES` from
+ * `@qauth-labs/shared-validation`, which `isAgentType` reads (#1673).
  */
-const AGENT_MODES = [
-  'readonly', // read-only access
-  'admin', // administrative (ranks above readonly for the cap only)
-  'exec', // action-taking (most privileged)
-] as const;
-
 export const agentModeEnum = pgEnum('agent_mode', AGENT_MODES);
 
-export type AgentMode = (typeof AGENT_MODES)[number];
+export type { AgentMode } from '@qauth-labs/shared-validation';
 
 /**
  * First-party client profiles (ADR-017 Decision 2, issue #631), persisted on

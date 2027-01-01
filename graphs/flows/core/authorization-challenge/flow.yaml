@@ -401,7 +401,7 @@ states:
       - guard: "client == 'shed'"
         target: temporarily_unavailable.authentication_shed
         say: 'a client secret check is shed'
-        source: apps/auth-server/src/app/helpers/client-authentication.ts:141
+        source: apps/auth-server/src/app/helpers/client-authentication.ts:149
       - guard: "client == 'notFirstParty'"
         target: unauthorized_client.not_first_party
         say: 'no operator flagged the client'
@@ -1648,7 +1648,7 @@ states:
   temporarily_unavailable.authentication_shed:
     type: final
     title: Refuse a client secret check shed under load
-    source: apps/auth-server/src/app/helpers/client-authentication.ts:144
+    source: apps/auth-server/src/app/helpers/client-authentication.ts:152
     response:
       status: 503
       headers:

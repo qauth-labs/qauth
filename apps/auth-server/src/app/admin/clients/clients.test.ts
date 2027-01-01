@@ -144,6 +144,7 @@ const context: ClientCheckContext = {
     passkeyFirst: true,
     stepUp: { freshSignInSeconds: 300 },
   },
+  authorityTreeEnabled: false,
 };
 
 /** A client's own sign-in policy with what `members` sets (#1511). */
@@ -1127,6 +1128,104 @@ describe('the checks of a client’s settings (#632)', () => {
       })
     ).toMatchObject([{ pointer: '/verifiedDomain' }]);
     expect(problems(client(), { verifiedDomain: 'example.com' })).toEqual([]);
+  });
+
+  describe('an agent type (ADR-014 §1 and §4(e), #1673)', () => {
+    const agentType = (changes: Record<string, unknown> = {}) =>
+      client({
+        isAgent: true,
+        maxAgentMode: 'readonly',
+        tokenEndpointAuthMethod: 'private_key_jwt',
+        jwksUri: 'https://agent.example.com/jwks.json',
+        grantTypes: ['authorization_code', 'refresh_token'],
+        ...changes,
+      });
+    const withTree = { ...context, authorityTreeEnabled: true };
+    /** Where the settings are refused while the tree is on, and while it is off. */
+    const refusedAt = (
+      state: AdminClient,
+      body: Record<string, unknown>,
+      all = false
+    ) =>
+      [withTree, context].map((checks) =>
+        clientSettingsProblems(applyClientPatch(state, body), checks, all).map(
+          ({ pointer }) => pointer
+        )
+      );
+
+    it.each<[string, Record<string, unknown>, string[]]>([
+      [
+        'a secret',
+        { tokenEndpointAuthMethod: 'client_secret_basic' },
+        ['/tokenEndpointAuthMethod'],
+      ],
+      [
+        'client_credentials',
+        { grantTypes: ['authorization_code', 'client_credentials'] },
+        ['/grantTypes'],
+      ],
+      [
+        'a secret, no key set and another grant',
+        {
+          tokenEndpointAuthMethod: 'client_secret_post',
+          jwksUri: null,
+          grantTypes: ['authorization_code', 'client_credentials'],
+        },
+        ['/tokenEndpointAuthMethod', '/jwks', '/grantTypes'],
+      ],
+    ])(
+      'is refused with %s while the tree is on, on a patch and on a creation',
+      (_what, body, pointers) => {
+        expect(refusedAt(agentType(), body)).toEqual([pointers, []]);
+        expect(refusedAt(agentType(body), {}, true)).toEqual([pointers, []]);
+      }
+    );
+
+    it('is refused when a client with a secret becomes one', () => {
+      const agent = client({
+        isAgent: true,
+        tokenEndpointAuthMethod: 'client_secret_basic',
+        grantTypes: ['authorization_code', 'client_credentials'],
+      });
+      expect(refusedAt(agent, { maxAgentMode: 'readonly' })).toEqual([
+        ['/tokenEndpointAuthMethod', '/jwks', '/grantTypes'],
+        [],
+      ]);
+      // Without a mode it is no agent type, and keeps what it has.
+      expect(
+        refusedAt(agent, {
+          grantTypes: [
+            'authorization_code',
+            'client_credentials',
+            'refresh_token',
+          ],
+        })
+      ).toEqual([[], []]);
+    });
+
+    it('is taken with the token exchange and no scopes: a registered resource may define what it delegates (#753)', () => {
+      const body = {
+        grantTypes: [
+          'authorization_code',
+          'urn:ietf:params:oauth:grant-type:token-exchange',
+        ],
+        scopes: [],
+      };
+      expect(refusedAt(agentType(), body)).toEqual([[], []]);
+      expect(refusedAt(agentType(body), {}, true)).toEqual([[], []]);
+    });
+
+    it('is taken when the change mends it, ends it, or names no setting the rules read', () => {
+      const breaking = agentType({ grantTypes: ['client_credentials'] });
+      expect(
+        refusedAt(breaking, {
+          grantTypes: ['authorization_code'],
+          responseTypes: ['code'],
+        })
+      ).toEqual([[], []]);
+      expect(refusedAt(breaking, { maxAgentMode: null })).toEqual([[], []]);
+      expect(refusedAt(breaking, { name: 'Renamed' })).toEqual([[], []]);
+    });
   });
 
   it('checks a client lifetime against the tier of the environment a patch moves it to', () => {

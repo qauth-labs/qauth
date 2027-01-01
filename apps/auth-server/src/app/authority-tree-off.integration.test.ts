@@ -14,6 +14,10 @@ import {
   ORDINARY,
 } from '../testing/authority-tree-cases';
 import {
+  type ClientAssertionKey,
+  clientAssertionKey,
+} from '../testing/client-assertion';
+import {
   baseEnvironment,
   bootAuthServer,
   type E2eInfrastructure,
@@ -58,7 +62,8 @@ let recorded: ReadonlyMap<string, string>;
 /** Every case's answer of a server booted with `environment` and nothing in its database. */
 async function answersWith(
   started: E2eInfrastructure,
-  environment: Readonly<Record<string, string>>
+  environment: Readonly<Record<string, string>>,
+  agentKey?: ClientAssertionKey
 ): Promise<Cases> {
   const server = await bootAuthServer({
     ...baseEnvironment(started, jwt),
@@ -72,7 +77,7 @@ async function answersWith(
       environment['AUTHORITY_TREE_ENABLED'] === 'true'
     );
     await resetE2eState(server.app);
-    return await answerAuthorityTreeCases(server.app);
+    return await answerAuthorityTreeCases(server.app, agentKey);
   } finally {
     await server.close();
   }
@@ -96,10 +101,13 @@ beforeAll(async () => {
   infra = await startE2eInfrastructure();
   jwt = await generateJwtPem();
   off = await answersWith(infra, {});
-  on = await answersWith(infra, {
-    AUTHORITY_TREE_ENABLED: 'true',
-    DPOP_ENABLED: 'true',
-  });
+  // An agent type of the tree authenticates by an assertion alone (#1673);
+  // what it is answered then is what its secret is answered today.
+  on = await answersWith(
+    infra,
+    { AUTHORITY_TREE_ENABLED: 'true', DPOP_ENABLED: 'true' },
+    await clientAssertionKey()
+  );
   recorded = readFixture(off);
 }, 300_000);
 
@@ -161,10 +169,37 @@ describe('with AUTHORITY_TREE_ENABLED=true', () => {
     expectRecorded(on, ORDINARY);
   });
 
+  /** The cases the tree answers an agent type otherwise (#1673), and the token one of them no longer gives. */
+  const CLIENT_CREDENTIALS = `${AGENT}: client_credentials`;
+  const NO_TOKEN = `${AGENT}: introspection of the client_credentials access token`;
+  const ID_JAG = `${AGENT}: token exchange minting an ID-JAG`;
+
   // GATE 4d (#753) changes none of them: the agent is registered for every
   // scope its exchanges ask for. What it refuses is in
   // token-exchange-registered-scopes.flow.integration.test.ts.
-  it('answers every case of the agent client as recorded', () => {
-    expectRecorded(on, AGENT);
+  it('answers every other case of the agent client as recorded', () => {
+    const others = new Map(
+      [...on].filter(([name]) => ![CLIENT_CREDENTIALS, ID_JAG].includes(name))
+    );
+    expectRecorded(others, AGENT);
+    expect([...recorded.keys()].filter((name) => !on.has(name))).toEqual([
+      NO_TOKEN,
+    ]);
+  });
+
+  it.each([
+    [CLIENT_CREDENTIALS, { error: 'unauthorized_client' }],
+    [
+      ID_JAG,
+      {
+        error: 'invalid_request',
+        error_description: 'unsupported requested_token_type',
+      },
+    ],
+  ])('refuses %s, which the fixture answers', (name, body) => {
+    const { answer } = defined(on.get(name));
+    expect(answer.status).toBe(400);
+    expect(JSON.parse(answer.body)).toEqual(body);
+    expect(recorded.get(name)).toBeDefined();
   });
 });

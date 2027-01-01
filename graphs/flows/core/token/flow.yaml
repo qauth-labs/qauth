@@ -11,7 +11,7 @@
 #   them apart, a test must. The 401 carries WWW-Authenticate: Basic when the request came with a Basic header (RFC 6749
 #   §5.2), so a cause that both kinds of request can meet has two exits, the second ending in `_basic`.
 # - Every answer carries Cache-Control: no-store, an error by the error handler (#1847). Pragma: no-cache is set once the
-#   client is authenticated (routes/oauth/token.ts:520). The exits before that, every invalid_client of client
+#   client is authenticated (routes/oauth/token.ts:529). The exits before that, every invalid_client of client
 #   authentication among them, do not carry it; none of them holds a token (RFC 6749 §5.1 asks for both on an answer
 #   that does).
 # - A refusal thrown while the client authenticates or after is sent no sooner than 300 ms after the handler started
@@ -49,6 +49,8 @@ scope:
     - 'the exchange by which a CI workload that is no client gets a token of a service account (#526), before any client
       authentication: no flow draws it yet'
     - 'the device_code grant (RFC 8628), past the shared front, which core.device-grant draws'
+    - 'what an agent type is held to while the Authority Tree is on, off by default (AUTHORITY_TREE_ENABLED, #1673): a
+      strict assertion and nothing else, and only the grants of a tree. authority-tree.agent-type-request draws it'
     - 'the jwt-bearer grant (ID-JAG), off by default (ID_JAG_ENABLED) and experimental: while it is off it answers
       unsupported_grant_type, as a grant the endpoint does not serve'
     - 'a request whose DPoP proof is good, or that proves the key its code or refresh token is bound to: it goes the
@@ -613,23 +615,23 @@ states:
     description: >-
       POST /oauth/token, its parameters in a form or as JSON. grant_type says which of the three requests it is; one
       that names no grant of the endpoint, or a body the schema refuses, is refused the same way on each.
-    source: apps/auth-server/src/app/routes/oauth/token.ts:381
+    source: apps/auth-server/src/app/routes/oauth/token.ts:390
     on:
       REDEEM_CODE:
         target: resolvingRealm
         effect: [redeemCode]
         say: 'a client sends a code: grant_type=authorization_code'
-        source: apps/auth-server/src/app/routes/oauth/token.ts:381
+        source: apps/auth-server/src/app/routes/oauth/token.ts:390
       REQUEST_CLIENT_TOKEN:
         target: resolvingRealm
         effect: [askAsClient]
         say: 'a client asks for a token of its own: grant_type=client_credentials'
-        source: apps/auth-server/src/app/routes/oauth/token.ts:381
+        source: apps/auth-server/src/app/routes/oauth/token.ts:390
       REFRESH_TOKEN:
         target: resolvingRealm
         effect: [refresh]
         say: 'a client sends a refresh token: grant_type=refresh_token'
-        source: apps/auth-server/src/app/routes/oauth/token.ts:381
+        source: apps/auth-server/src/app/routes/oauth/token.ts:390
 
   resolvingRealm:
     title: Find the realm of the host
@@ -655,22 +657,22 @@ states:
       requests a window in all, or the limit where it is higher. A backend
       whose address is in FIRST_PARTY_BACKEND_PEERS is counted on its own, under its own limit a minute (ADR-017
       Decision 7).
-    source: apps/auth-server/src/app/routes/oauth/token.ts:414
+    source: apps/auth-server/src/app/routes/oauth/token.ts:423
     always:
       - guard: rateLimited
         target: too_many_requests.token_limit
         say: 'the address has used up its requests'
-        source: apps/auth-server/src/app/routes/oauth/token.ts:372
+        source: apps/auth-server/src/app/routes/oauth/token.ts:381
       - target: readingBody
         say: 'the address is under its limit'
-        source: apps/auth-server/src/app/routes/oauth/token.ts:414
+        source: apps/auth-server/src/app/routes/oauth/token.ts:423
 
   readingBody:
     title: Read the body
     description: >-
       A form or JSON, of 1 MiB at most. text/plain is read too, by the parser Fastify brings, and the schema refuses
       the string it gives.
-    source: apps/auth-server/src/app/app.ts:1729
+    source: apps/auth-server/src/app/app.ts:1734
     always:
       - guard: mediaUnsupported
         target: invalid_request.unsupported_media_type
@@ -686,22 +688,22 @@ states:
         source: apps/auth-server/src/app/plugins/error-handler.ts:480
       - target: readingGrantType
         say: 'the body is read'
-        source: apps/auth-server/src/app/routes/oauth/token.ts:401
+        source: apps/auth-server/src/app/routes/oauth/token.ts:410
 
   readingGrantType:
     title: Look at grant_type before the schema does
     description: >-
       A preValidation hook: a grant_type the endpoint does not serve is unsupported_grant_type (RFC 6749 §5.2),
       whatever else the body holds or lacks. One that is missing or no string is left to the schema.
-    source: apps/auth-server/src/app/routes/oauth/token.ts:234
+    source: apps/auth-server/src/app/routes/oauth/token.ts:238
     always:
       - guard: grantUnsupported
         target: unsupported_grant_type.unknown_grant
         say: 'grant_type names no grant of the endpoint'
-        source: apps/auth-server/src/app/routes/oauth/token.ts:252
+        source: apps/auth-server/src/app/routes/oauth/token.ts:256
       - target: validatingParameters
         say: 'grant_type names a grant of the endpoint, or the schema will refuse it'
-        source: apps/auth-server/src/app/routes/oauth/token.ts:401
+        source: apps/auth-server/src/app/routes/oauth/token.ts:410
 
   validatingParameters:
     title: Check the parameters against the schema of the grant
@@ -710,15 +712,15 @@ states:
       the handler throws it, before it looks at the client. One body the schema refuses goes on: an authorization_code
       request with no code_verifier for a code the authorization challenge endpoint minted without PKCE (ADR-017
       Decision 10).
-    source: apps/auth-server/src/app/routes/oauth/token.ts:280
+    source: apps/auth-server/src/app/routes/oauth/token.ts:284
     always:
       - guard: inputInvalid
         target: invalid_request.schema
         say: 'the parameters do not match the schema'
-        source: apps/auth-server/src/app/routes/oauth/token.ts:289
+        source: apps/auth-server/src/app/routes/oauth/token.ts:293
       - target: classifyingCredential
         say: 'the parameters match the schema'
-        source: apps/auth-server/src/app/routes/oauth/token.ts:285
+        source: apps/auth-server/src/app/routes/oauth/token.ts:289
 
   # Client authentication (authenticateClientRequest). Every 401 is the bare invalid_client (RFC 6749 §5.2): the
   # reason goes to the log and to the event token.request_failed, never to the caller, who could learn from it which
@@ -745,18 +747,18 @@ states:
       - guard: withAssertion
         target: checkingAssertion
         say: 'the client sends an assertion'
-        source: apps/auth-server/src/app/helpers/client-authentication.ts:322
+        source: apps/auth-server/src/app/helpers/client-authentication.ts:346
       - guard: withSecret
         target: readingSecret
         say: 'the client sends a secret'
-        source: apps/auth-server/src/app/helpers/client-authentication.ts:340
+        source: apps/auth-server/src/app/helpers/client-authentication.ts:364
       - guard: credentialsGrant
         target: invalid_client.missing_credentials
         say: 'the client sends no credential, and client_credentials is for a client that has one'
-        source: apps/auth-server/src/app/helpers/client-authentication.ts:353
+        source: apps/auth-server/src/app/helpers/client-authentication.ts:377
       - target: identifyingPublicClient
         say: 'the client sends no credential, as a public client'
-        source: apps/auth-server/src/app/helpers/client-authentication.ts:356
+        source: apps/auth-server/src/app/helpers/client-authentication.ts:380
 
   readingSecret:
     title: Read the client_id and the secret
@@ -791,128 +793,128 @@ states:
       The client is read from the store alone, so a client metadata document (CIMD) is no client here. Its secrets,
       two at most (#606), are tried newest first with Argon2id; a full queue sheds the check instead of waiting
       (#751).
-    source: apps/auth-server/src/app/helpers/client-authentication.ts:74
+    source: apps/auth-server/src/app/helpers/client-authentication.ts:79
     always:
       - guard: secretUnknownClient and withBasic
         target: invalid_client.unknown_client_basic
         say: 'client_id names no client of the realm, and it came with a Basic header'
-        source: apps/auth-server/src/app/helpers/client-authentication.ts:87
+        source: apps/auth-server/src/app/helpers/client-authentication.ts:92
       - guard: secretUnknownClient
         target: invalid_client.unknown_client
         say: 'client_id names no client of the realm'
-        source: apps/auth-server/src/app/helpers/client-authentication.ts:87
+        source: apps/auth-server/src/app/helpers/client-authentication.ts:92
       - guard: secretDisabledClient and withBasic
         target: invalid_client.disabled_client_basic
         say: 'the client is disabled or suspended, and it came with a Basic header'
-        source: apps/auth-server/src/app/helpers/client-authentication.ts:87
+        source: apps/auth-server/src/app/helpers/client-authentication.ts:92
       - guard: secretDisabledClient
         target: invalid_client.disabled_client
         say: 'the client is disabled or suspended'
-        source: apps/auth-server/src/app/helpers/client-authentication.ts:87
+        source: apps/auth-server/src/app/helpers/client-authentication.ts:92
       - guard: secretMethodNotRegistered and withBasic
         target: invalid_client.method_not_registered_basic
         say: 'the client is registered for no secret, and it came with a Basic header'
-        source: apps/auth-server/src/app/helpers/client-authentication.ts:90
+        source: apps/auth-server/src/app/helpers/client-authentication.ts:96
       - guard: secretMethodNotRegistered
         target: invalid_client.method_not_registered
         say: 'the client is registered for no secret'
-        source: apps/auth-server/src/app/helpers/client-authentication.ts:90
+        source: apps/auth-server/src/app/helpers/client-authentication.ts:96
       - guard: secretCheckShed
         target: temporarily_unavailable.client_secret_queue
         say: 'the queue of the password hasher is full'
-        source: apps/auth-server/src/app/helpers/client-authentication.ts:144
+        source: apps/auth-server/src/app/helpers/client-authentication.ts:152
       - guard: secretWrong and withBasic
         target: invalid_client.wrong_secret_basic
         say: 'no secret of the client matches, and it came with a Basic header'
-        source: apps/auth-server/src/app/helpers/client-authentication.ts:116
+        source: apps/auth-server/src/app/helpers/client-authentication.ts:124
       - guard: secretWrong
         target: invalid_client.wrong_secret
         say: 'no secret of the client matches'
-        source: apps/auth-server/src/app/helpers/client-authentication.ts:116
+        source: apps/auth-server/src/app/helpers/client-authentication.ts:124
       - target: checkingProof
         say: 'the secret matches'
-        source: apps/auth-server/src/app/helpers/client-authentication.ts:120
+        source: apps/auth-server/src/app/helpers/client-authentication.ts:128
 
   checkingAssertion:
     title: Check the client assertion
     description: >-
       RFC 7523, with the realm's issuer as the sole audience. The jti is stored last, so a refused assertion uses none
       up.
-    source: apps/auth-server/src/app/helpers/client-assertion.ts:355
+    source: apps/auth-server/src/app/helpers/client-assertion.ts:414
     always:
       - guard: assertionMalformed
         target: invalid_client.assertion_malformed
         say: 'the assertion is no JWT the endpoint reads'
-        source: apps/auth-server/src/app/helpers/client-assertion.ts:364
+        source: apps/auth-server/src/app/helpers/client-assertion.ts:423
       - guard: assertionDocumentUnavailable
         target: temporarily_unavailable.client_document
         say: "the client's metadata document cannot be fetched now"
-        source: apps/auth-server/src/app/helpers/client-assertion.ts:238
+        source: apps/auth-server/src/app/helpers/client-assertion.ts:284
       - guard: assertionUnknownClient
         target: invalid_client.unknown_client
         say: 'the assertion names no client of the realm'
-        source: apps/auth-server/src/app/helpers/client-assertion.ts:419
+        source: apps/auth-server/src/app/helpers/client-assertion.ts:478
       - guard: assertionDisabledClient
         target: invalid_client.disabled_client
         say: 'the client is disabled or suspended'
-        source: apps/auth-server/src/app/helpers/client-assertion.ts:419
+        source: apps/auth-server/src/app/helpers/client-assertion.ts:478
       - guard: assertionMethodNotRegistered
         target: invalid_client.method_not_registered
         say: 'the client is not registered for private_key_jwt'
-        source: apps/auth-server/src/app/helpers/client-assertion.ts:422
+        source: apps/auth-server/src/app/helpers/client-assertion.ts:481
       - guard: assertionKeysUnavailable
         target: invalid_client.assertion_keys_unavailable
         say: 'the keys of the client cannot be had'
-        source: apps/auth-server/src/app/helpers/client-assertion.ts:430
+        source: apps/auth-server/src/app/helpers/client-assertion.ts:505
       - guard: assertionInvalid
         target: invalid_client.assertion_invalid
         say: 'the signature or a claim does not check out'
-        source: apps/auth-server/src/app/helpers/client-assertion.ts:447
+        source: apps/auth-server/src/app/helpers/client-assertion.ts:521
       - guard: assertionStoreUnavailable
         target: invalid_client.assertion_store_unavailable
         say: 'whether the jti was used cannot be told'
-        source: apps/auth-server/src/app/helpers/client-assertion.ts:282
+        source: apps/auth-server/src/app/helpers/client-assertion.ts:338
       - guard: assertionReplayed
         target: invalid_client.assertion_replayed
         say: 'the jti was used before'
-        source: apps/auth-server/src/app/helpers/client-assertion.ts:287
+        source: apps/auth-server/src/app/helpers/client-assertion.ts:343
       - target: checkingProof
         say: 'the assertion is good, and its jti is used up'
-        source: apps/auth-server/src/app/helpers/client-assertion.ts:496
+        source: apps/auth-server/src/app/helpers/client-assertion.ts:568
 
   identifyingPublicClient:
     title: Find a client that sends no credential
     description: >-
       For the authorization_code and refresh_token grants. A registered client first; otherwise a URL client_id is
       resolved as a client metadata document.
-    source: apps/auth-server/src/app/helpers/client-authentication.ts:193
+    source: apps/auth-server/src/app/helpers/client-authentication.ts:212
     always:
       - guard: publicClientUnnamed
         target: invalid_client.missing_client_id
         say: 'the request names no client'
-        source: apps/auth-server/src/app/helpers/client-authentication.ts:222
+        source: apps/auth-server/src/app/helpers/client-authentication.ts:241
       - guard: publicClientDocumentUnavailable
         target: temporarily_unavailable.client_document
         say: "the client's metadata document cannot be fetched now"
-        source: apps/auth-server/src/app/helpers/client-authentication.ts:234
+        source: apps/auth-server/src/app/helpers/client-authentication.ts:253
       - guard: publicClientUnknown
         target: invalid_client.unknown_client
         say: 'client_id names no client of the realm'
-        source: apps/auth-server/src/app/helpers/client-authentication.ts:235
+        source: apps/auth-server/src/app/helpers/client-authentication.ts:254
       - guard: publicClientDisabled
         target: invalid_client.disabled_client
         say: 'the client is disabled or suspended'
-        source: apps/auth-server/src/app/helpers/client-authentication.ts:235
+        source: apps/auth-server/src/app/helpers/client-authentication.ts:254
       - guard: publicClientConfidential
         target: invalid_client.missing_credentials
         say: 'the client is registered for a credential, and sends none'
-        source: apps/auth-server/src/app/helpers/client-authentication.ts:240
+        source: apps/auth-server/src/app/helpers/client-authentication.ts:259
       - target: checkingProof
         say: 'the client is a public one'
-        source: apps/auth-server/src/app/helpers/client-authentication.ts:244
+        source: apps/auth-server/src/app/helpers/client-authentication.ts:263
 
   # Past here every answer carries Pragma: no-cache beside its Cache-Control: no-store, set once the client is
-  # authenticated (routes/oauth/token.ts:520).
+  # authenticated (routes/oauth/token.ts:529).
 
   checkingProof:
     title: Check the DPoP proof
@@ -921,7 +923,7 @@ states:
       registered with dpop_bound_access_tokens, the default of a first-party native_backend client. A proof of such a
       client carries a nonce of the realm (§8, #716); no other client is asked for one or handed one. The reason of a
       refusal goes to the log and to the event.
-    source: apps/auth-server/src/app/routes/oauth/token.ts:622
+    source: apps/auth-server/src/app/routes/oauth/token.ts:649
     always:
       - guard: proofRequired
         target: invalid_dpop_proof.proof_required
@@ -930,11 +932,11 @@ states:
       - guard: proofRefused
         target: invalid_dpop_proof.proof_refused
         say: 'the proof does not check out'
-        source: apps/auth-server/src/app/routes/oauth/token.ts:653
+        source: apps/auth-server/src/app/routes/oauth/token.ts:680
       - guard: proofNonceNeeded
         target: use_dpop_nonce
         say: 'the proof of a native_backend client carries no current nonce'
-        source: apps/auth-server/src/app/routes/oauth/token.ts:653
+        source: apps/auth-server/src/app/routes/oauth/token.ts:680
       - target: resolvingPolicy
         say: 'the request needs no proof, or its proof checks out'
         source: apps/auth-server/src/app/helpers/dpop.ts:90
@@ -944,19 +946,19 @@ states:
     description: >-
       ADR-008 §5: the stricter of the client's environment and its realm's ceiling, once for the request. It decides
       whether PKCE is required and caps the lifetime of the access token.
-    source: apps/auth-server/src/app/routes/oauth/token.ts:662
+    source: apps/auth-server/src/app/routes/oauth/token.ts:689
     always:
       - guard: codeGrant
         target: findingCode
         say: 'grant_type=authorization_code'
-        source: apps/auth-server/src/app/routes/oauth/token.ts:697
+        source: apps/auth-server/src/app/routes/oauth/token.ts:724
       - guard: credentialsGrant
         target: checkingClientGrant
         say: 'grant_type=client_credentials'
-        source: apps/auth-server/src/app/routes/oauth/token.ts:712
+        source: apps/auth-server/src/app/routes/oauth/token.ts:739
       - target: findingRefreshToken
         say: 'grant_type=refresh_token'
-        source: apps/auth-server/src/app/routes/oauth/token.ts:727
+        source: apps/auth-server/src/app/routes/oauth/token.ts:754
 
   # The authorization_code grant (handleAuthorizationCode)
 
@@ -965,147 +967,147 @@ states:
     description: >-
       The code is read with those already used, so a second use is told from an unknown code. A used code is never
       called expired.
-    source: apps/auth-server/src/app/routes/oauth/token.ts:1627
+    source: apps/auth-server/src/app/routes/oauth/token.ts:1654
     always:
       - guard: codeGrantNotAllowed
         target: unauthorized_client.authorization_code
         say: 'the client is not registered for the grant'
-        source: apps/auth-server/src/app/routes/oauth/token.ts:1632
+        source: apps/auth-server/src/app/routes/oauth/token.ts:1659
       - guard: codeUnknown
         target: invalid_grant.unknown_code
         say: 'the realm has no such code'
-        source: apps/auth-server/src/app/routes/oauth/token.ts:1653
+        source: apps/auth-server/src/app/routes/oauth/token.ts:1680
       - guard: codeExpired
         target: invalid_grant.expired_code
         say: 'the code is unused, and its five minutes are over'
-        source: apps/auth-server/src/app/routes/oauth/token.ts:1653
+        source: apps/auth-server/src/app/routes/oauth/token.ts:1680
       - guard: codeOtherClient
         target: invalid_grant.code_client_mismatch
         say: 'the code was issued to another client'
-        source: apps/auth-server/src/app/routes/oauth/token.ts:1658
+        source: apps/auth-server/src/app/routes/oauth/token.ts:1685
       - target: checkingRedirectUri
         say: 'the code is one of the client'
-        source: apps/auth-server/src/app/routes/oauth/token.ts:1658
+        source: apps/auth-server/src/app/routes/oauth/token.ts:1685
 
   checkingRedirectUri:
     title: Compare the redirect URI
     description: >-
       RFC 6749 §4.1.3: byte for byte the one of the authorization request. A code of the authorization challenge
       endpoint was issued for none, and needs none.
-    source: apps/auth-server/src/app/routes/oauth/token.ts:1175
+    source: apps/auth-server/src/app/routes/oauth/token.ts:1202
     always:
       - guard: codeRedirectMissing
         target: invalid_grant.redirect_uri_missing
         say: 'the request has no redirect_uri'
-        source: apps/auth-server/src/app/routes/oauth/token.ts:1189
+        source: apps/auth-server/src/app/routes/oauth/token.ts:1216
       - guard: codeRedirectMismatch
         target: invalid_grant.redirect_uri_mismatch
         say: 'the redirect_uri is another'
-        source: apps/auth-server/src/app/routes/oauth/token.ts:1190
+        source: apps/auth-server/src/app/routes/oauth/token.ts:1217
       - target: checkingPkce
         say: 'the redirect_uri is the one the code was issued for'
-        source: apps/auth-server/src/app/routes/oauth/token.ts:1190
+        source: apps/auth-server/src/app/routes/oauth/token.ts:1217
 
   checkingPkce:
     title: Check the code verifier
     description: >-
       RFC 7636 §4.6, S256 alone. Every code of the redirect flow has a challenge. The environment policy asks for PKCE
       everywhere but in development, where a code without a challenge would pass with a warning.
-    source: apps/auth-server/src/app/routes/oauth/token.ts:1709
+    source: apps/auth-server/src/app/routes/oauth/token.ts:1736
     always:
       - guard: codePkceDowngrade
         target: invalid_grant.pkce_downgrade
         say: 'the request has a verifier, and the code no challenge'
-        source: apps/auth-server/src/app/routes/oauth/token.ts:1717
+        source: apps/auth-server/src/app/routes/oauth/token.ts:1744
       - guard: codeWaiverWithdrawn
         target: invalid_grant.pkce_required
         say: 'the policy of the client no longer waives PKCE'
-        source: apps/auth-server/src/app/routes/oauth/token.ts:1728
+        source: apps/auth-server/src/app/routes/oauth/token.ts:1755
       - guard: codeNoChallenge and strictEnvironment
         target: invalid_grant.pkce_required
         say: 'the code has no challenge, and the environment asks for one'
-        source: apps/auth-server/src/app/routes/oauth/token.ts:1737
+        source: apps/auth-server/src/app/routes/oauth/token.ts:1764
       - guard: codeWrongVerifier
         target: invalid_grant.pkce_mismatch
         say: 'the verifier does not match the challenge'
-        source: apps/auth-server/src/app/routes/oauth/token.ts:1760
+        source: apps/auth-server/src/app/routes/oauth/token.ts:1787
       - target: checkingCodeBindings
         say: 'the verifier matches the challenge'
-        source: apps/auth-server/src/app/routes/oauth/token.ts:1760
+        source: apps/auth-server/src/app/routes/oauth/token.ts:1787
 
   checkingCodeBindings:
     title: Check the key and the resources of the code, then its use
     description: >-
       A request that proves the wrong key, or asks for a resource of its own, does not count as a second use: a used
       code answers it with invalid_grant and revokes nothing.
-    source: apps/auth-server/src/app/routes/oauth/token.ts:1775
+    source: apps/auth-server/src/app/routes/oauth/token.ts:1802
     always:
       - guard: codeDpopOff
         target: invalid_grant.code_dpop_disabled
         say: 'the code is bound to a DPoP key, and DPoP is off'
-        source: apps/auth-server/src/app/routes/oauth/token.ts:1013
+        source: apps/auth-server/src/app/routes/oauth/token.ts:1040
       - guard: codeProofMissing
         target: invalid_dpop_proof.code_proof_missing
         say: 'the code is bound to a DPoP key, and the request has no proof'
-        source: apps/auth-server/src/app/routes/oauth/token.ts:1015
+        source: apps/auth-server/src/app/routes/oauth/token.ts:1042
       - guard: codeKeyMismatch
         target: invalid_dpop_proof.code_key_mismatch
         say: 'the request proves another key'
-        source: apps/auth-server/src/app/routes/oauth/token.ts:1019
+        source: apps/auth-server/src/app/routes/oauth/token.ts:1046
       - guard: codeUsedOtherKey
         target: invalid_grant.used_code_key_mismatch
         say: 'the code is used, and its key is not proved'
-        source: apps/auth-server/src/app/routes/oauth/token.ts:1777
+        source: apps/auth-server/src/app/routes/oauth/token.ts:1804
       - guard: codeResourceOutside
         target: invalid_target.code_resource
         say: 'a resource is not one the code was issued for'
-        source: apps/auth-server/src/app/routes/oauth/token.ts:1792
+        source: apps/auth-server/src/app/routes/oauth/token.ts:1819
       - guard: codeUsedResourceOutside
         target: invalid_grant.used_code_resource
         say: 'the code is used, and a resource is not one it was issued for'
-        source: apps/auth-server/src/app/routes/oauth/token.ts:1793
+        source: apps/auth-server/src/app/routes/oauth/token.ts:1820
       - guard: codeUsed
         target: revokingCodeFamily
         say: 'the code is used already'
-        source: apps/auth-server/src/app/routes/oauth/token.ts:1823
+        source: apps/auth-server/src/app/routes/oauth/token.ts:1850
       - target: checkingCodeAccount
         say: 'the code is unused, and the request holds to its bindings'
-        source: apps/auth-server/src/app/routes/oauth/token.ts:1823
+        source: apps/auth-server/src/app/routes/oauth/token.ts:1850
 
   checkingCodeAccount:
     title: Check the user and the client behind the code
     description: >-
       A user or a client that was cut off since the sign-in ends the code: it is marked used, so it stays refused once
       they are back.
-    source: apps/auth-server/src/app/routes/oauth/token.ts:1831
+    source: apps/auth-server/src/app/routes/oauth/token.ts:1858
     always:
       - guard: codeUserMissing
         target: invalid_grant.code_user_missing
         say: 'the user no longer exists'
-        source: apps/auth-server/src/app/routes/oauth/token.ts:1835
+        source: apps/auth-server/src/app/routes/oauth/token.ts:1862
       - guard: codeUserDisabled
         target: invalid_grant.code_user_disabled
         effect: [spendCode]
         say: 'the user is disabled'
-        source: apps/auth-server/src/app/routes/oauth/token.ts:1855
+        source: apps/auth-server/src/app/routes/oauth/token.ts:1882
       - guard: codeBeforeDisablement
         target: invalid_grant.code_before_disablement
         effect: [spendCode]
         say: 'the user was disabled after the sign-in'
-        source: apps/auth-server/src/app/routes/oauth/token.ts:1855
+        source: apps/auth-server/src/app/routes/oauth/token.ts:1882
       - guard: codeBeforeSuspension
         target: invalid_grant.code_before_suspension
         effect: [spendCode]
         say: 'the client was suspended after the code was issued'
-        source: apps/auth-server/src/app/routes/oauth/token.ts:1869
+        source: apps/auth-server/src/app/routes/oauth/token.ts:1896
       - guard: codeAboveAgentMode
         target: invalid_scope.code_agent_scope_mode
         effect: [spendCode]
         say: "a scope of the code is above the client's agent mode"
-        source: apps/auth-server/src/app/routes/oauth/token.ts:1887
+        source: apps/auth-server/src/app/routes/oauth/token.ts:1914
       - target: checkingAudience
         say: 'the user and the client may still have what the code gives'
-        source: apps/auth-server/src/app/routes/oauth/token.ts:1755
+        source: apps/auth-server/src/app/routes/oauth/token.ts:1782
 
   # The client_credentials grant (handleClientCredentials)
 
@@ -1114,30 +1116,30 @@ states:
     description: >-
       A client can be the one of a service account (#935): its tokens then name the account, which must still be
       active, belong to the realm and fit the client.
-    source: apps/auth-server/src/app/routes/oauth/token.ts:3004
+    source: apps/auth-server/src/app/routes/oauth/token.ts:3031
     always:
       - guard: credentialsGrantNotAllowed
         target: unauthorized_client.client_credentials
         say: 'the client is not registered for the grant'
-        source: apps/auth-server/src/app/routes/oauth/token.ts:3009
+        source: apps/auth-server/src/app/routes/oauth/token.ts:3036
       - guard: credentialsServiceAccountRefused and withBasic
         target: invalid_client.service_account_basic
         say: 'the service account is refused, and the client came with a Basic header'
-        source: apps/auth-server/src/app/routes/oauth/token.ts:2977
+        source: apps/auth-server/src/app/routes/oauth/token.ts:3004
       - guard: credentialsServiceAccountRefused
         target: invalid_client.service_account
         say: 'the service account is refused'
-        source: apps/auth-server/src/app/routes/oauth/token.ts:2977
+        source: apps/auth-server/src/app/routes/oauth/token.ts:3004
       - target: checkingClientScopes
         say: 'the client may use the grant'
-        source: apps/auth-server/src/app/routes/oauth/token.ts:3020
+        source: apps/auth-server/src/app/routes/oauth/token.ts:3047
 
   checkingClientScopes:
     title: Check the scopes the client asks for
     description: >-
       Against the client's allowlist, as far as the realm's scope catalog opens it, its agent mode, and the narrower
       list it may have for this grant (#891). Scope is never defaulted here.
-    source: apps/auth-server/src/app/routes/oauth/token.ts:3038
+    source: apps/auth-server/src/app/routes/oauth/token.ts:3065
     always:
       - guard: credentialsAboveAgentMode
         target: invalid_scope.client_agent_scope_mode
@@ -1150,28 +1152,28 @@ states:
       - guard: credentialsScopeNotForGrant
         target: invalid_scope.grant_scope
         say: 'a scope is not one the client may have with this grant'
-        source: apps/auth-server/src/app/routes/oauth/token.ts:3058
+        source: apps/auth-server/src/app/routes/oauth/token.ts:3085
       - guard: credentialsNoScope
         target: invalid_scope.no_scope
         say: 'the request asks for no scope'
-        source: apps/auth-server/src/app/routes/oauth/token.ts:3073
+        source: apps/auth-server/src/app/routes/oauth/token.ts:3100
       - target: checkingClientResources
         say: 'every scope is one the client may have'
-        source: apps/auth-server/src/app/routes/oauth/token.ts:3073
+        source: apps/auth-server/src/app/routes/oauth/token.ts:3100
 
   checkingClientResources:
     title: Check the resources the client asks for
     description: >-
       RFC 8707 §2: each must be in the client's audience allowlist, or be the client_id of a client that has none.
-    source: apps/auth-server/src/app/routes/oauth/token.ts:3087
+    source: apps/auth-server/src/app/routes/oauth/token.ts:3114
     always:
       - guard: credentialsResourceOutside
         target: invalid_target.client_resource
         say: "a resource is not in the client's audience allowlist"
-        source: apps/auth-server/src/app/routes/oauth/token.ts:3094
+        source: apps/auth-server/src/app/routes/oauth/token.ts:3121
       - target: checkingAudience
         say: 'every resource is one the client may name'
-        source: apps/auth-server/src/app/routes/oauth/token.ts:3106
+        source: apps/auth-server/src/app/routes/oauth/token.ts:3133
 
   # The refresh_token grant (handleRefreshToken)
 
@@ -1179,23 +1181,23 @@ states:
     title: Find the refresh token
     description: >-
       By the SHA-256 of the token, with those already revoked, so a second use is told from an unknown token.
-    source: apps/auth-server/src/app/routes/oauth/token.ts:3448
+    source: apps/auth-server/src/app/routes/oauth/token.ts:3475
     always:
       - guard: refreshGrantNotAllowed
         target: unauthorized_client.refresh_token
         say: 'the client is not registered for the grant'
-        source: apps/auth-server/src/app/routes/oauth/token.ts:3465
+        source: apps/auth-server/src/app/routes/oauth/token.ts:3492
       - guard: refreshUnknown
         target: invalid_grant.unknown_refresh_token
         say: 'the realm has no such token'
-        source: apps/auth-server/src/app/routes/oauth/token.ts:3486
+        source: apps/auth-server/src/app/routes/oauth/token.ts:3513
       - guard: refreshOtherClient
         target: invalid_grant.refresh_client_mismatch
         say: 'the token was issued to another client'
-        source: apps/auth-server/src/app/routes/oauth/token.ts:3494
+        source: apps/auth-server/src/app/routes/oauth/token.ts:3521
       - target: checkingRefreshKey
         say: 'the token is one of the client'
-        source: apps/auth-server/src/app/routes/oauth/token.ts:3494
+        source: apps/auth-server/src/app/routes/oauth/token.ts:3521
 
   checkingRefreshKey:
     title: Check the key of the token, then its use
@@ -1203,27 +1205,27 @@ states:
       A public client's token that was issued to a request with a DPoP proof is bound to the key of the proof (RFC
       9449 §5), and so is a token issued beside an admin token, whatever the client (#520); any other is bound to
       none. The key is checked first, so whoever has a stolen token and not its key cannot end the family.
-    source: apps/auth-server/src/app/routes/oauth/token.ts:3507
+    source: apps/auth-server/src/app/routes/oauth/token.ts:3534
     always:
       - guard: refreshDpopOff
         target: invalid_grant.refresh_dpop_disabled
         say: 'the token is bound to a DPoP key, and DPoP is off'
-        source: apps/auth-server/src/app/routes/oauth/token.ts:1013
+        source: apps/auth-server/src/app/routes/oauth/token.ts:1040
       - guard: refreshProofMissing
         target: invalid_dpop_proof.refresh_proof_missing
         say: 'the token is bound to a DPoP key, and the request has no proof'
-        source: apps/auth-server/src/app/routes/oauth/token.ts:1015
+        source: apps/auth-server/src/app/routes/oauth/token.ts:1042
       - guard: refreshKeyMismatch
         target: invalid_dpop_proof.refresh_key_mismatch
         say: 'the request proves another key'
-        source: apps/auth-server/src/app/routes/oauth/token.ts:1019
+        source: apps/auth-server/src/app/routes/oauth/token.ts:1046
       - guard: refreshRotated
         target: revokingFamily
         say: 'the token was rotated or revoked already'
-        source: apps/auth-server/src/app/routes/oauth/token.ts:3522
+        source: apps/auth-server/src/app/routes/oauth/token.ts:3549
       - target: checkingRefreshLifetime
         say: 'the token is still active'
-        source: apps/auth-server/src/app/routes/oauth/token.ts:3522
+        source: apps/auth-server/src/app/routes/oauth/token.ts:3549
 
   checkingRefreshLifetime:
     title: Check the family and the token have not run out
@@ -1231,19 +1233,19 @@ states:
       Where the realm sets sso_max_lifespan, a family ends that long after it started, or sooner with the browser
       session it started in. Where it sets none, a family of the user's own consent has no end, and one of an
       administrative consent ends with that session. The token ends at its own expiry.
-    source: apps/auth-server/src/app/routes/oauth/token.ts:3534
+    source: apps/auth-server/src/app/routes/oauth/token.ts:3561
     always:
       - guard: refreshFamilyEnded
         target: endingFamily
         say: 'the family is past its end'
-        source: apps/auth-server/src/app/routes/oauth/token.ts:3540
+        source: apps/auth-server/src/app/routes/oauth/token.ts:3567
       - guard: refreshExpired
         target: invalid_grant.expired_refresh_token
         say: 'the token is expired'
-        source: apps/auth-server/src/app/routes/oauth/token.ts:3554
+        source: apps/auth-server/src/app/routes/oauth/token.ts:3581
       - target: checkingRefreshAccount
         say: 'the token is in time'
-        source: apps/auth-server/src/app/routes/oauth/token.ts:3554
+        source: apps/auth-server/src/app/routes/oauth/token.ts:3581
 
   checkingRefreshAccount:
     title: Check the user and the client behind the token
@@ -1251,50 +1253,50 @@ states:
       A user or a client that was cut off since the family started ends the token: it is revoked, so it stays refused
       once they are back. A family of a first-party client's administrative consent also needs that consent and its
       browser session (#958).
-    source: apps/auth-server/src/app/routes/oauth/token.ts:3571
+    source: apps/auth-server/src/app/routes/oauth/token.ts:3598
     always:
       - guard: refreshUserMissing
         target: invalid_grant.refresh_user_missing
         say: 'the user no longer exists'
-        source: apps/auth-server/src/app/routes/oauth/token.ts:3575
+        source: apps/auth-server/src/app/routes/oauth/token.ts:3602
       - guard: refreshUserDisabled
         target: invalid_grant.refresh_user_disabled
         effect: [spendRefreshToken]
         say: 'the user is disabled'
-        source: apps/auth-server/src/app/routes/oauth/token.ts:3583
+        source: apps/auth-server/src/app/routes/oauth/token.ts:3610
       - guard: refreshBeforeDisablement
         target: invalid_grant.refresh_before_disablement
         effect: [spendRefreshToken]
         say: 'the user was disabled after the family started'
-        source: apps/auth-server/src/app/routes/oauth/token.ts:3583
+        source: apps/auth-server/src/app/routes/oauth/token.ts:3610
       - guard: refreshBeforeSuspension
         target: invalid_grant.refresh_before_suspension
         effect: [spendRefreshToken]
         say: 'the client was suspended after the family started'
-        source: apps/auth-server/src/app/routes/oauth/token.ts:3599
+        source: apps/auth-server/src/app/routes/oauth/token.ts:3626
       - guard: refreshConsentLapsed or refreshSessionEnded
         target: endingFamily
         say: 'what the family stands on is gone'
-        source: apps/auth-server/src/app/routes/oauth/token.ts:3614
+        source: apps/auth-server/src/app/routes/oauth/token.ts:3641
       - target: checkingRefreshRequest
         say: 'the user and the client may still refresh'
-        source: apps/auth-server/src/app/routes/oauth/token.ts:3612
+        source: apps/auth-server/src/app/routes/oauth/token.ts:3639
 
   checkingRefreshRequest:
     title: Check the resources and the scopes the request asks for
     description: >-
       RFC 6749 §6 and RFC 8707 §2.2: the same or fewer. What the client may have is checked again, so a scope or an
       agent mode taken from it since ends here.
-    source: apps/auth-server/src/app/routes/oauth/token.ts:3629
+    source: apps/auth-server/src/app/routes/oauth/token.ts:3656
     always:
       - guard: refreshResourceOutside
         target: invalid_target.refresh_resource
         say: 'a resource is not one the token is for'
-        source: apps/auth-server/src/app/routes/oauth/token.ts:3633
+        source: apps/auth-server/src/app/routes/oauth/token.ts:3660
       - guard: refreshWiderScope
         target: invalid_scope.wider_scope
         say: 'a scope is not one the token holds'
-        source: apps/auth-server/src/app/routes/oauth/token.ts:3662
+        source: apps/auth-server/src/app/routes/oauth/token.ts:3689
       - guard: refreshAboveAgentMode
         target: invalid_scope.refresh_agent_scope_mode
         say: "a scope of the token is above the client's agent mode"
@@ -1305,7 +1307,7 @@ states:
         source: apps/auth-server/src/app/helpers/client-auth.ts:542
       - target: checkingAudience
         say: 'the request asks for no more than the token holds'
-        source: apps/auth-server/src/app/routes/oauth/token.ts:3761
+        source: apps/auth-server/src/app/routes/oauth/token.ts:3788
 
   # Shared by the three grants: what the realm issues, and to whom. A refusal here spends no code and no refresh token.
 
@@ -1314,39 +1316,39 @@ states:
     description: >-
       The APIs of QAuth itself are for the clients that list them (assertReservedAudiencesListed); a registered
       resource must be approved, and names the algorithm its tokens are signed with (accessTokenSigningFor).
-    source: apps/auth-server/src/app/routes/oauth/token.ts:1323
+    source: apps/auth-server/src/app/routes/oauth/token.ts:1350
     always:
       - guard: adminAudienceWithoutKey
         target: invalid_target.admin_audience_requires_private_key_jwt
         say: 'the client may not have tokens for the admin API'
-        source: apps/auth-server/src/app/routes/oauth/token.ts:1333
+        source: apps/auth-server/src/app/routes/oauth/token.ts:1360
       - guard: reservedAudience
         target: invalid_target.reserved_audience_not_listed
         say: 'the client does not list an API of QAuth'
-        source: apps/auth-server/src/app/routes/oauth/token.ts:1329
+        source: apps/auth-server/src/app/routes/oauth/token.ts:1356
       - guard: resourceNotApproved
         target: invalid_target.resource_not_approved
         say: 'a resource is not approved'
-        source: apps/auth-server/src/app/routes/oauth/token.ts:1411
+        source: apps/auth-server/src/app/routes/oauth/token.ts:1438
       - guard: algorithmConflict
         target: invalid_target.algorithm_conflict
         say: 'no one token can serve the resources'
-        source: apps/auth-server/src/app/routes/oauth/token.ts:1421
+        source: apps/auth-server/src/app/routes/oauth/token.ts:1448
       - guard: resourceNotListed
         target: invalid_target.resource_not_listed
         say: 'the client does not list a resource with an algorithm of its own'
-        source: apps/auth-server/src/app/routes/oauth/token.ts:1431
+        source: apps/auth-server/src/app/routes/oauth/token.ts:1458
       - guard: signingKeyMissing
         target: server_error.signing_key_missing
         say: 'the realm has no key of the algorithm'
-        source: apps/auth-server/src/app/routes/oauth/token.ts:1440
+        source: apps/auth-server/src/app/routes/oauth/token.ts:1467
       - guard: codeGrant and openid and idTokenKeyMissing
         target: server_error.id_token_key_missing
         say: 'the realm has no key of the algorithm the client registered for its ID tokens'
         source: apps/auth-server/src/app/helpers/id-token-algorithm.ts:49
       - target: checkingAdminRules
         say: 'the access token has its audience and its key'
-        source: apps/auth-server/src/app/routes/oauth/token.ts:1454
+        source: apps/auth-server/src/app/routes/oauth/token.ts:1481
 
   checkingAdminRules:
     title: Check who may have the scopes and the audience of the admin API
@@ -1356,55 +1358,55 @@ states:
       no passkey and is asked for none; a client without one never gets the admin API with client_credentials, as its
       token names no account. A refresh token bound to no key gives no admin token whatever key the request proves:
       the admin API is refused, and the admin scopes are left out, or refused where nothing else is asked for.
-    source: apps/auth-server/src/app/routes/oauth/token.ts:1500
+    source: apps/auth-server/src/app/routes/oauth/token.ts:1527
     always:
       - guard: credentialsGrant and credentialsNotAdminAudience
         target: invalid_target.service_account_audience
         say: "a service account's token would name another audience"
-        source: apps/auth-server/src/app/routes/oauth/token.ts:3124
+        source: apps/auth-server/src/app/routes/oauth/token.ts:3151
       - guard: refreshGrant and refreshUnboundAdminFamily
         target: invalid_grant.admin_refresh_token_unbound
         say: 'the refresh token is bound to no DPoP key'
-        source: apps/auth-server/src/app/routes/oauth/token.ts:3785
+        source: apps/auth-server/src/app/routes/oauth/token.ts:3812
       - guard: adminGrantMissing
         target: invalid_target.admin_audience_without_grant
         say: 'the account holds no admin grant'
-        source: apps/auth-server/src/app/routes/oauth/token.ts:1528
+        source: apps/auth-server/src/app/routes/oauth/token.ts:1555
       - guard: not credentialsGrant and adminAudienceNoPasskey
         target: invalid_target.admin_account_without_passkey
         say: 'the audience is the admin API, and the account has no passkey'
-        source: apps/auth-server/src/app/routes/oauth/token.ts:1551
+        source: apps/auth-server/src/app/routes/oauth/token.ts:1578
       - guard: not credentialsGrant and adminAudiencePasskeyUnused
         target: invalid_target.admin_without_passkey
         say: 'the audience is the admin API, and the sign-in used no passkey'
-        source: apps/auth-server/src/app/routes/oauth/token.ts:1551
+        source: apps/auth-server/src/app/routes/oauth/token.ts:1578
       - guard: not credentialsGrant and adminScopesNoPasskey
         target: invalid_scope.admin_account_without_passkey
         say: 'the scopes are admin scopes, and the account has no passkey'
-        source: apps/auth-server/src/app/routes/oauth/token.ts:1551
+        source: apps/auth-server/src/app/routes/oauth/token.ts:1578
       - guard: not credentialsGrant and adminScopesPasskeyUnused
         target: invalid_scope.admin_without_passkey
         say: 'the scopes are admin scopes, and the sign-in used no passkey'
-        source: apps/auth-server/src/app/routes/oauth/token.ts:1551
+        source: apps/auth-server/src/app/routes/oauth/token.ts:1578
       - guard: adminProofMissing
         target: invalid_dpop_proof.admin_token_without_dpop
         say: 'an admin token needs a proof, and the request has none'
-        source: apps/auth-server/src/app/routes/oauth/token.ts:1569
+        source: apps/auth-server/src/app/routes/oauth/token.ts:1596
       - guard: adminAudienceDpopOff
         target: invalid_target.admin_token_without_dpop
         say: 'an admin token needs a proof, and DPoP is off'
-        source: apps/auth-server/src/app/routes/oauth/token.ts:1587
+        source: apps/auth-server/src/app/routes/oauth/token.ts:1614
       - guard: adminScopesUnbindable
         target: invalid_scope.admin_token_without_dpop
         say: 'admin scopes need a bound token, and no proof of this request can give one'
-        source: apps/auth-server/src/app/routes/oauth/token.ts:1590
+        source: apps/auth-server/src/app/routes/oauth/token.ts:1617
       - guard: scopesWithheld
         target: invalid_scope.scope_not_issued
         say: 'nothing is left of the scopes the account may have'
-        source: apps/auth-server/src/app/routes/oauth/token.ts:1594
+        source: apps/auth-server/src/app/routes/oauth/token.ts:1621
       - target: signingTokens
         say: 'the account may have the scopes and the audience'
-        source: apps/auth-server/src/app/routes/oauth/token.ts:1606
+        source: apps/auth-server/src/app/routes/oauth/token.ts:1633
 
   signingTokens:
     title: Sign the access token, and the ID token of an openid code
@@ -1418,15 +1420,15 @@ states:
         - guard: codeGrant
           target: redeemingCode
           say: 'the tokens are signed, for a code'
-          source: apps/auth-server/src/app/routes/oauth/token.ts:2217
+          source: apps/auth-server/src/app/routes/oauth/token.ts:2244
         - guard: credentialsGrant
           target: client_token_issued
           effect: [issueTokens]
           say: 'the token is signed, for the client itself'
-          source: apps/auth-server/src/app/routes/oauth/token.ts:3165
+          source: apps/auth-server/src/app/routes/oauth/token.ts:3192
         - target: rotatingRefreshToken
           say: 'the token is signed, for a refresh token'
-          source: apps/auth-server/src/app/routes/oauth/token.ts:3854
+          source: apps/auth-server/src/app/routes/oauth/token.ts:3881
       FAIL.busy:
         target: temporarily_unavailable.signer_busy
         say: 'the queue of the SLH-DSA signer is full'
@@ -1438,14 +1440,14 @@ states:
       FAIL.server:
         target: server_error.signing
         say: 'the signer fails, or the signature cannot be stored'
-        source: apps/auth-server/src/app/routes/oauth/token.ts:815
+        source: apps/auth-server/src/app/routes/oauth/token.ts:842
 
   redeemingCode:
     title: Spend the code and store the refresh token it starts
     description: >-
       One transaction: the code is marked used by a compare-and-set, the first refresh token of the family is stored
       where the grant gives one, and token.issued is recorded; or nothing is.
-    source: apps/auth-server/src/app/routes/oauth/token.ts:2234
+    source: apps/auth-server/src/app/routes/oauth/token.ts:2261
     invoke: { action: AuthorizationCode.consume }
     on:
       DONE:
@@ -1453,29 +1455,29 @@ states:
           target: code_redeemed.with_id_and_refresh_token
           effect: [spendCode, issueTokens]
           say: 'the code is spent, for an access token, an ID token and a refresh token'
-          source: apps/auth-server/src/app/routes/oauth/token.ts:2320
+          source: apps/auth-server/src/app/routes/oauth/token.ts:2347
         - guard: openid
           target: code_redeemed.with_id_token
           effect: [spendCode, issueTokens]
           say: 'the code is spent, for an access token and an ID token'
-          source: apps/auth-server/src/app/routes/oauth/token.ts:2320
+          source: apps/auth-server/src/app/routes/oauth/token.ts:2347
         - guard: familyStarts
           target: code_redeemed.with_refresh_token
           effect: [spendCode, issueTokens]
           say: 'the code is spent, for an access token and a refresh token'
-          source: apps/auth-server/src/app/routes/oauth/token.ts:2320
+          source: apps/auth-server/src/app/routes/oauth/token.ts:2347
         - target: code_redeemed.with_access_token
           effect: [spendCode, issueTokens]
           say: 'the code is spent, for an access token alone'
-          source: apps/auth-server/src/app/routes/oauth/token.ts:2320
+          source: apps/auth-server/src/app/routes/oauth/token.ts:2347
       FAIL.lostRace:
         target: revokingCodeFamily
         say: 'another request spent the code first, so this is its second use'
-        source: apps/auth-server/src/app/routes/oauth/token.ts:2306
+        source: apps/auth-server/src/app/routes/oauth/token.ts:2333
       FAIL.server:
         target: server_error.store
         say: 'the transaction fails, and the code stays unspent'
-        source: apps/auth-server/src/app/routes/oauth/token.ts:815
+        source: apps/auth-server/src/app/routes/oauth/token.ts:842
 
   revokingCodeFamily:
     title: Revoke what the first use of the code gave
@@ -1483,18 +1485,18 @@ states:
       RFC 6749 §4.1.2: the refresh family the code started, every rotation of it, with the event token.family_revoked.
       After that commits, the access tokens recorded for the code and the family go on the denylist in the cache, as
       far as that can be done: where the cache fails, the answer is the same, and they stay good until they expire.
-    source: apps/auth-server/src/app/routes/oauth/token.ts:1247
+    source: apps/auth-server/src/app/routes/oauth/token.ts:1274
     invoke: { action: RefreshToken.revokeFamilyByAuthorizationCode }
     on:
       DONE:
         target: invalid_grant.code_replay
         effect: [revokeFamily]
         say: 'the family of the code, if it started one, is revoked'
-        source: apps/auth-server/src/app/routes/oauth/token.ts:1282
+        source: apps/auth-server/src/app/routes/oauth/token.ts:1309
       FAIL.server:
         target: server_error.store
         say: 'the revocation fails, and is not made'
-        source: apps/auth-server/src/app/routes/oauth/token.ts:815
+        source: apps/auth-server/src/app/routes/oauth/token.ts:842
 
   rotatingRefreshToken:
     title: Revoke the refresh token and store its successor
@@ -1502,22 +1504,22 @@ states:
       One transaction (refresh token rotation, RFC 9700 §4.14.2): the token is revoked by a compare-and-set, the new
       one is stored in its family, and token.issued is recorded; or nothing is. The successor of a token bound to no
       key carries no admin scope on (#520).
-    source: apps/auth-server/src/app/routes/oauth/token.ts:3874
+    source: apps/auth-server/src/app/routes/oauth/token.ts:3901
     invoke: { action: RefreshToken.rotate }
     on:
       DONE:
         target: token_refreshed
         effect: [spendRefreshToken, issueTokens]
         say: 'the token is rotated'
-        source: apps/auth-server/src/app/routes/oauth/token.ts:3961
+        source: apps/auth-server/src/app/routes/oauth/token.ts:3988
       FAIL.lostRace:
         target: revokingFamily
         say: 'another request rotated the token first, so this is its second use'
-        source: apps/auth-server/src/app/routes/oauth/token.ts:3947
+        source: apps/auth-server/src/app/routes/oauth/token.ts:3974
       FAIL.server:
         target: server_error.store
         say: 'the transaction fails, and the token stays active'
-        source: apps/auth-server/src/app/routes/oauth/token.ts:815
+        source: apps/auth-server/src/app/routes/oauth/token.ts:842
 
   revokingFamily:
     title: Revoke the family of a refresh token used twice
@@ -1526,24 +1528,24 @@ states:
       token of the family is good any more; the event token.family_revoked commits with that. After it, the access
       tokens recorded for the family go on the denylist in the cache, as far as that can be done: where the cache
       fails, the answer is the same, and they stay good until they expire.
-    source: apps/auth-server/src/app/routes/oauth/token.ts:3273
+    source: apps/auth-server/src/app/routes/oauth/token.ts:3300
     invoke: { action: RefreshToken.revokeFamily }
     on:
       DONE:
         target: invalid_grant.replay
         effect: [revokeFamily]
         say: 'every refresh token of the family is revoked'
-        source: apps/auth-server/src/app/routes/oauth/token.ts:3311
+        source: apps/auth-server/src/app/routes/oauth/token.ts:3338
       FAIL.server:
         target: server_error.store
         say: 'the revocation fails, and is not made'
-        source: apps/auth-server/src/app/routes/oauth/token.ts:815
+        source: apps/auth-server/src/app/routes/oauth/token.ts:842
 
   endingFamily:
     title: Revoke a family that has ended
     description: >-
       Not a replay: nothing is put on the denylist, and the revocation keeps its own reason.
-    source: apps/auth-server/src/app/routes/oauth/token.ts:3541
+    source: apps/auth-server/src/app/routes/oauth/token.ts:3568
     invoke: { action: RefreshToken.revokeFamily }
     on:
       DONE:
@@ -1551,27 +1553,27 @@ states:
           target: invalid_grant.administrative_consent_lapsed
           effect: [revokeFamily]
           say: 'the consent of the first-party client no longer stands'
-          source: apps/auth-server/src/app/routes/oauth/token.ts:3620
+          source: apps/auth-server/src/app/routes/oauth/token.ts:3647
         - guard: refreshSessionEnded
           target: invalid_grant.refresh_session_ended
           effect: [revokeFamily]
           say: 'the browser session behind the family has ended'
-          source: apps/auth-server/src/app/routes/oauth/token.ts:3620
+          source: apps/auth-server/src/app/routes/oauth/token.ts:3647
         - target: invalid_grant.family_expired
           effect: [revokeFamily]
           say: 'the family is past its end'
-          source: apps/auth-server/src/app/routes/oauth/token.ts:3551
+          source: apps/auth-server/src/app/routes/oauth/token.ts:3578
       FAIL.server:
         target: server_error.store
         say: 'the revocation fails, or the event of the refusal after it: the family may be revoked already'
-        source: apps/auth-server/src/app/routes/oauth/token.ts:815
+        source: apps/auth-server/src/app/routes/oauth/token.ts:842
 
   # Exits: the tokens
 
   code_redeemed.with_id_and_refresh_token:
     type: final
     title: Answer with an access token, an ID token and a refresh token
-    source: apps/auth-server/src/app/routes/oauth/token.ts:2320
+    source: apps/auth-server/src/app/routes/oauth/token.ts:2347
     response:
       status: 200
       headers:
@@ -1593,7 +1595,7 @@ states:
   code_redeemed.with_id_token:
     type: final
     title: Answer with an access token and an ID token
-    source: apps/auth-server/src/app/routes/oauth/token.ts:2320
+    source: apps/auth-server/src/app/routes/oauth/token.ts:2347
     response:
       status: 200
       headers:
@@ -1614,7 +1616,7 @@ states:
   code_redeemed.with_refresh_token:
     type: final
     title: Answer with an access token and a refresh token
-    source: apps/auth-server/src/app/routes/oauth/token.ts:2320
+    source: apps/auth-server/src/app/routes/oauth/token.ts:2347
     response:
       status: 200
       headers:
@@ -1632,7 +1634,7 @@ states:
   code_redeemed.with_access_token:
     type: final
     title: Answer with an access token alone
-    source: apps/auth-server/src/app/routes/oauth/token.ts:2320
+    source: apps/auth-server/src/app/routes/oauth/token.ts:2347
     response:
       status: 200
       headers:
@@ -1651,7 +1653,7 @@ states:
     title: Answer with an access token for the client itself
     description: >-
       No refresh token (RFC 6749 §4.4.3) and no ID token: the client asks again when it needs another.
-    source: apps/auth-server/src/app/routes/oauth/token.ts:3217
+    source: apps/auth-server/src/app/routes/oauth/token.ts:3244
     response:
       status: 200
       headers:
@@ -1669,7 +1671,7 @@ states:
     type: final
     title: Answer with an access token and the next refresh token
     description: 'No ID token, even for a family with openid.'
-    source: apps/auth-server/src/app/routes/oauth/token.ts:3961
+    source: apps/auth-server/src/app/routes/oauth/token.ts:3988
     response:
       status: 200
       headers:
@@ -1707,7 +1709,7 @@ states:
       The body as the server answers it, with TOKEN_RATE_WINDOW at its default of 60 seconds: @fastify/rate-limit's
       message, under the code the OAuth endpoints give a 429 (#513).
     code: temporarily_unavailable
-    source: apps/auth-server/src/app/routes/oauth/token.ts:414
+    source: apps/auth-server/src/app/routes/oauth/token.ts:423
     response:
       status: 429
       headers:
@@ -1767,7 +1769,7 @@ states:
     type: final
     title: Refuse a grant the endpoint does not serve
     code: unsupported_grant_type
-    source: apps/auth-server/src/app/routes/oauth/token.ts:253
+    source: apps/auth-server/src/app/routes/oauth/token.ts:257
     response:
       status: 400
       headers:
@@ -1875,7 +1877,7 @@ states:
     type: final
     title: Refuse a request that names no client
     code: invalid_client
-    source: apps/auth-server/src/app/helpers/client-authentication.ts:222
+    source: apps/auth-server/src/app/helpers/client-authentication.ts:241
     response:
       status: 401
       headers:
@@ -1888,7 +1890,7 @@ states:
     type: final
     title: Refuse a client that must send a credential and sends none
     code: invalid_client
-    source: apps/auth-server/src/app/helpers/client-authentication.ts:240
+    source: apps/auth-server/src/app/helpers/client-authentication.ts:259
     response:
       status: 401
       headers:
@@ -1901,7 +1903,7 @@ states:
     type: final
     title: Refuse a client the realm does not have
     code: invalid_client
-    source: apps/auth-server/src/app/helpers/client-authentication.ts:88
+    source: apps/auth-server/src/app/helpers/client-authentication.ts:93
     response:
       status: 401
       headers:
@@ -1914,7 +1916,7 @@ states:
     type: final
     title: Refuse a client the realm does not have sent with a Basic header
     code: invalid_client
-    source: apps/auth-server/src/app/helpers/client-authentication.ts:88
+    source: apps/auth-server/src/app/helpers/client-authentication.ts:93
     response:
       status: 401
       headers:
@@ -1928,7 +1930,7 @@ states:
     type: final
     title: Refuse a disabled or suspended client
     code: invalid_client
-    source: apps/auth-server/src/app/helpers/client-authentication.ts:88
+    source: apps/auth-server/src/app/helpers/client-authentication.ts:93
     response:
       status: 401
       headers:
@@ -1941,7 +1943,7 @@ states:
     type: final
     title: Refuse a disabled or suspended client sent with a Basic header
     code: invalid_client
-    source: apps/auth-server/src/app/helpers/client-authentication.ts:88
+    source: apps/auth-server/src/app/helpers/client-authentication.ts:93
     response:
       status: 401
       headers:
@@ -1955,7 +1957,7 @@ states:
     type: final
     title: Refuse a client that uses a method it is not registered for
     code: invalid_client
-    source: apps/auth-server/src/app/helpers/client-authentication.ts:91
+    source: apps/auth-server/src/app/helpers/client-authentication.ts:99
     response:
       status: 401
       headers:
@@ -1968,7 +1970,7 @@ states:
     type: final
     title: Refuse a client that uses a method it is not registered for sent with a Basic header
     code: invalid_client
-    source: apps/auth-server/src/app/helpers/client-authentication.ts:91
+    source: apps/auth-server/src/app/helpers/client-authentication.ts:99
     response:
       status: 401
       headers:
@@ -1982,7 +1984,7 @@ states:
     type: final
     title: Refuse a wrong client secret
     code: invalid_client
-    source: apps/auth-server/src/app/helpers/client-authentication.ts:117
+    source: apps/auth-server/src/app/helpers/client-authentication.ts:125
     response:
       status: 401
       headers:
@@ -1995,7 +1997,7 @@ states:
     type: final
     title: Refuse a wrong client secret sent with a Basic header
     code: invalid_client
-    source: apps/auth-server/src/app/helpers/client-authentication.ts:117
+    source: apps/auth-server/src/app/helpers/client-authentication.ts:125
     response:
       status: 401
       headers:
@@ -2009,7 +2011,7 @@ states:
     type: final
     title: Refuse an assertion the endpoint cannot read
     code: invalid_client
-    source: apps/auth-server/src/app/helpers/client-assertion.ts:365
+    source: apps/auth-server/src/app/helpers/client-assertion.ts:424
     response:
       status: 401
       headers:
@@ -2022,7 +2024,7 @@ states:
     type: final
     title: Refuse an assertion whose keys cannot be had
     code: invalid_client
-    source: apps/auth-server/src/app/helpers/client-assertion.ts:430
+    source: apps/auth-server/src/app/helpers/client-assertion.ts:505
     response:
       status: 401
       headers:
@@ -2035,7 +2037,7 @@ states:
     type: final
     title: Refuse an assertion that does not check out
     code: invalid_client
-    source: apps/auth-server/src/app/helpers/client-assertion.ts:447
+    source: apps/auth-server/src/app/helpers/client-assertion.ts:521
     response:
       status: 401
       headers:
@@ -2050,7 +2052,7 @@ states:
     description: >-
       Fail closed: the store being down is the server's fault, and the client is told what every refused client is.
     code: invalid_client
-    source: apps/auth-server/src/app/helpers/client-assertion.ts:282
+    source: apps/auth-server/src/app/helpers/client-assertion.ts:338
     response:
       status: 401
       headers:
@@ -2063,7 +2065,7 @@ states:
     type: final
     title: Refuse an assertion used before
     code: invalid_client
-    source: apps/auth-server/src/app/helpers/client-assertion.ts:287
+    source: apps/auth-server/src/app/helpers/client-assertion.ts:343
     response:
       status: 401
       headers:
@@ -2076,7 +2078,7 @@ states:
     type: final
     title: Ask to try again when too many secrets wait to be checked
     code: temporarily_unavailable
-    source: apps/auth-server/src/app/helpers/client-authentication.ts:144
+    source: apps/auth-server/src/app/helpers/client-authentication.ts:152
     response:
       status: 503
       headers:
@@ -2107,7 +2109,7 @@ states:
     type: final
     title: Refuse a client whose service account is refused
     code: invalid_client
-    source: apps/auth-server/src/app/routes/oauth/token.ts:2984
+    source: apps/auth-server/src/app/routes/oauth/token.ts:3011
     response:
       status: 401
       headers:
@@ -2121,7 +2123,7 @@ states:
     type: final
     title: Refuse a client whose service account is refused sent with a Basic header
     code: invalid_client
-    source: apps/auth-server/src/app/routes/oauth/token.ts:2984
+    source: apps/auth-server/src/app/routes/oauth/token.ts:3011
     response:
       status: 401
       headers:
@@ -2136,7 +2138,7 @@ states:
     type: final
     title: Refuse a client that must send a DPoP proof and sends none
     code: invalid_dpop_proof
-    source: apps/auth-server/src/app/routes/oauth/token.ts:653
+    source: apps/auth-server/src/app/routes/oauth/token.ts:680
     response:
       status: 400
       headers:
@@ -2150,7 +2152,7 @@ states:
     type: final
     title: Refuse a DPoP proof that does not check out
     code: invalid_dpop_proof
-    source: apps/auth-server/src/app/routes/oauth/token.ts:653
+    source: apps/auth-server/src/app/routes/oauth/token.ts:680
     response:
       status: 400
       headers:
@@ -2164,7 +2166,7 @@ states:
     type: final
     title: Ask for a proof that carries the nonce the answer gives
     code: use_dpop_nonce
-    source: apps/auth-server/src/app/routes/oauth/token.ts:653
+    source: apps/auth-server/src/app/routes/oauth/token.ts:680
     response:
       status: 400
       headers:
@@ -2179,7 +2181,7 @@ states:
     type: final
     title: Refuse a client that may not use the authorization_code grant
     code: unauthorized_client
-    source: apps/auth-server/src/app/routes/oauth/token.ts:1639
+    source: apps/auth-server/src/app/routes/oauth/token.ts:1666
     response:
       status: 400
       headers:
@@ -2193,7 +2195,7 @@ states:
     type: final
     title: Refuse a client that may not use the client_credentials grant
     code: unauthorized_client
-    source: apps/auth-server/src/app/routes/oauth/token.ts:3016
+    source: apps/auth-server/src/app/routes/oauth/token.ts:3043
     response:
       status: 400
       headers:
@@ -2207,7 +2209,7 @@ states:
     type: final
     title: Refuse a client that may not use the refresh_token grant
     code: unauthorized_client
-    source: apps/auth-server/src/app/routes/oauth/token.ts:3471
+    source: apps/auth-server/src/app/routes/oauth/token.ts:3498
     response:
       status: 400
       headers:
@@ -2223,7 +2225,7 @@ states:
     type: final
     title: Refuse a code the realm does not have
     code: invalid_grant
-    source: apps/auth-server/src/app/routes/oauth/token.ts:1655
+    source: apps/auth-server/src/app/routes/oauth/token.ts:1682
     response:
       status: 400
       headers:
@@ -2238,7 +2240,7 @@ states:
     type: final
     title: Refuse an expired code
     code: invalid_grant
-    source: apps/auth-server/src/app/routes/oauth/token.ts:1655
+    source: apps/auth-server/src/app/routes/oauth/token.ts:1682
     response:
       status: 400
       headers:
@@ -2253,7 +2255,7 @@ states:
     type: final
     title: Refuse a code of another client
     code: invalid_grant
-    source: apps/auth-server/src/app/routes/oauth/token.ts:1665
+    source: apps/auth-server/src/app/routes/oauth/token.ts:1692
     response:
       status: 400
       headers:
@@ -2268,7 +2270,7 @@ states:
     type: final
     title: Refuse a code without its redirect_uri
     code: invalid_grant
-    source: apps/auth-server/src/app/routes/oauth/token.ts:1679
+    source: apps/auth-server/src/app/routes/oauth/token.ts:1706
     response:
       status: 400
       headers:
@@ -2283,7 +2285,7 @@ states:
     type: final
     title: Refuse a code with another redirect_uri
     code: invalid_grant
-    source: apps/auth-server/src/app/routes/oauth/token.ts:1679
+    source: apps/auth-server/src/app/routes/oauth/token.ts:1706
     response:
       status: 400
       headers:
@@ -2298,7 +2300,7 @@ states:
     type: final
     title: Refuse a verifier for a code with no challenge
     code: invalid_grant
-    source: apps/auth-server/src/app/routes/oauth/token.ts:1724
+    source: apps/auth-server/src/app/routes/oauth/token.ts:1751
     response:
       status: 400
       headers:
@@ -2313,7 +2315,7 @@ states:
     type: final
     title: Refuse a code without PKCE where it is required
     code: invalid_grant
-    source: apps/auth-server/src/app/routes/oauth/token.ts:1744
+    source: apps/auth-server/src/app/routes/oauth/token.ts:1771
     response:
       status: 400
       headers:
@@ -2328,7 +2330,7 @@ states:
     type: final
     title: Refuse a wrong code verifier
     code: invalid_grant
-    source: apps/auth-server/src/app/routes/oauth/token.ts:1767
+    source: apps/auth-server/src/app/routes/oauth/token.ts:1794
     response:
       status: 400
       headers:
@@ -2343,7 +2345,7 @@ states:
     type: final
     title: Refuse a code bound to a DPoP key while DPoP is off
     code: invalid_grant
-    source: apps/auth-server/src/app/routes/oauth/token.ts:1780
+    source: apps/auth-server/src/app/routes/oauth/token.ts:1807
     response:
       status: 400
       headers:
@@ -2358,7 +2360,7 @@ states:
     type: final
     title: Refuse a bound code without a DPoP proof
     code: invalid_dpop_proof
-    source: apps/auth-server/src/app/routes/oauth/token.ts:1781
+    source: apps/auth-server/src/app/routes/oauth/token.ts:1808
     response:
       status: 400
       headers:
@@ -2372,7 +2374,7 @@ states:
     type: final
     title: Refuse a bound code with a proof of another key
     code: invalid_dpop_proof
-    source: apps/auth-server/src/app/routes/oauth/token.ts:1781
+    source: apps/auth-server/src/app/routes/oauth/token.ts:1808
     response:
       status: 400
       headers:
@@ -2386,7 +2388,7 @@ states:
     type: final
     title: Refuse a used code whose key is not proved
     code: invalid_grant
-    source: apps/auth-server/src/app/routes/oauth/token.ts:1780
+    source: apps/auth-server/src/app/routes/oauth/token.ts:1807
     response:
       status: 400
       headers:
@@ -2401,7 +2403,7 @@ states:
     type: final
     title: Refuse a resource the code was not issued for
     code: invalid_target
-    source: apps/auth-server/src/app/routes/oauth/token.ts:1808
+    source: apps/auth-server/src/app/routes/oauth/token.ts:1835
     response:
       status: 400
       headers:
@@ -2416,7 +2418,7 @@ states:
     type: final
     title: Refuse a used code for a resource it was not issued for
     code: invalid_grant
-    source: apps/auth-server/src/app/routes/oauth/token.ts:1800
+    source: apps/auth-server/src/app/routes/oauth/token.ts:1827
     response:
       status: 400
       headers:
@@ -2431,7 +2433,7 @@ states:
     type: final
     title: Refuse a code used before, its family revoked
     code: invalid_grant
-    source: apps/auth-server/src/app/routes/oauth/token.ts:1282
+    source: apps/auth-server/src/app/routes/oauth/token.ts:1309
     response:
       status: 400
       headers:
@@ -2448,7 +2450,7 @@ states:
     description: >-
       invalid_grant, and not a 404: the endpoint tells a client nothing about accounts. The code is left unspent.
     code: invalid_grant
-    source: apps/auth-server/src/app/routes/oauth/token.ts:1840
+    source: apps/auth-server/src/app/routes/oauth/token.ts:1867
     response:
       status: 400
       headers:
@@ -2463,7 +2465,7 @@ states:
     type: final
     title: Refuse a code of a disabled user
     code: invalid_grant
-    source: apps/auth-server/src/app/routes/oauth/token.ts:1860
+    source: apps/auth-server/src/app/routes/oauth/token.ts:1887
     response:
       status: 400
       headers:
@@ -2478,7 +2480,7 @@ states:
     type: final
     title: Refuse a code from before its user was disabled
     code: invalid_grant
-    source: apps/auth-server/src/app/routes/oauth/token.ts:1860
+    source: apps/auth-server/src/app/routes/oauth/token.ts:1887
     response:
       status: 400
       headers:
@@ -2493,7 +2495,7 @@ states:
     type: final
     title: Refuse a code from before its client was suspended
     code: invalid_grant
-    source: apps/auth-server/src/app/routes/oauth/token.ts:1874
+    source: apps/auth-server/src/app/routes/oauth/token.ts:1901
     response:
       status: 400
       headers:
@@ -2508,7 +2510,7 @@ states:
     type: final
     title: "Refuse a code above the client's agent mode"
     code: invalid_scope
-    source: apps/auth-server/src/app/routes/oauth/token.ts:1898
+    source: apps/auth-server/src/app/routes/oauth/token.ts:1925
     response:
       status: 400
       headers:
@@ -2525,7 +2527,7 @@ states:
     type: final
     title: Refuse a scope the client may not have
     code: invalid_scope
-    source: apps/auth-server/src/app/routes/oauth/token.ts:3049
+    source: apps/auth-server/src/app/routes/oauth/token.ts:3076
     response:
       status: 400
       headers:
@@ -2540,7 +2542,7 @@ states:
     type: final
     title: "Refuse a scope above the client's agent mode"
     code: invalid_scope
-    source: apps/auth-server/src/app/routes/oauth/token.ts:3049
+    source: apps/auth-server/src/app/routes/oauth/token.ts:3076
     response:
       status: 400
       headers:
@@ -2555,7 +2557,7 @@ states:
     type: final
     title: Refuse a scope the client may not have with this grant
     code: invalid_scope
-    source: apps/auth-server/src/app/routes/oauth/token.ts:3064
+    source: apps/auth-server/src/app/routes/oauth/token.ts:3091
     response:
       status: 400
       headers:
@@ -2571,7 +2573,7 @@ states:
     type: final
     title: Refuse a client that asks for no scope
     code: invalid_scope
-    source: apps/auth-server/src/app/routes/oauth/token.ts:3075
+    source: apps/auth-server/src/app/routes/oauth/token.ts:3102
     response:
       status: 400
       headers:
@@ -2586,7 +2588,7 @@ states:
     type: final
     title: "Refuse a resource outside the client's audience"
     code: invalid_target
-    source: apps/auth-server/src/app/routes/oauth/token.ts:3100
+    source: apps/auth-server/src/app/routes/oauth/token.ts:3127
     response:
       status: 400
       headers:
@@ -2601,7 +2603,7 @@ states:
     type: final
     title: "Refuse a service account's token for another audience than the admin API"
     code: invalid_target
-    source: apps/auth-server/src/app/routes/oauth/token.ts:3137
+    source: apps/auth-server/src/app/routes/oauth/token.ts:3164
     response:
       status: 400
       headers:
@@ -2618,7 +2620,7 @@ states:
     type: final
     title: Refuse a refresh token the realm does not have
     code: invalid_grant
-    source: apps/auth-server/src/app/routes/oauth/token.ts:3488
+    source: apps/auth-server/src/app/routes/oauth/token.ts:3515
     response:
       status: 400
       headers:
@@ -2633,7 +2635,7 @@ states:
     type: final
     title: Refuse a refresh token of another client
     code: invalid_grant
-    source: apps/auth-server/src/app/routes/oauth/token.ts:3501
+    source: apps/auth-server/src/app/routes/oauth/token.ts:3528
     response:
       status: 400
       headers:
@@ -2648,7 +2650,7 @@ states:
     type: final
     title: Refuse a refresh token bound to a DPoP key while DPoP is off
     code: invalid_grant
-    source: apps/auth-server/src/app/routes/oauth/token.ts:3516
+    source: apps/auth-server/src/app/routes/oauth/token.ts:3543
     response:
       status: 400
       headers:
@@ -2663,7 +2665,7 @@ states:
     type: final
     title: Refuse a bound refresh token without a DPoP proof
     code: invalid_dpop_proof
-    source: apps/auth-server/src/app/routes/oauth/token.ts:3517
+    source: apps/auth-server/src/app/routes/oauth/token.ts:3544
     response:
       status: 400
       headers:
@@ -2677,7 +2679,7 @@ states:
     type: final
     title: Refuse a bound refresh token with a proof of another key
     code: invalid_dpop_proof
-    source: apps/auth-server/src/app/routes/oauth/token.ts:3517
+    source: apps/auth-server/src/app/routes/oauth/token.ts:3544
     response:
       status: 400
       headers:
@@ -2693,7 +2695,7 @@ states:
     description: >-
       The newest token of the family is revoked with the rest, so the next request with it fails here too.
     code: invalid_grant
-    source: apps/auth-server/src/app/routes/oauth/token.ts:3311
+    source: apps/auth-server/src/app/routes/oauth/token.ts:3338
     response:
       status: 400
       headers:
@@ -2708,7 +2710,7 @@ states:
     type: final
     title: Refuse a refresh token whose family has ended
     code: invalid_grant
-    source: apps/auth-server/src/app/routes/oauth/token.ts:3551
+    source: apps/auth-server/src/app/routes/oauth/token.ts:3578
     response:
       status: 400
       headers:
@@ -2723,7 +2725,7 @@ states:
     type: final
     title: Refuse an expired refresh token
     code: invalid_grant
-    source: apps/auth-server/src/app/routes/oauth/token.ts:3561
+    source: apps/auth-server/src/app/routes/oauth/token.ts:3588
     response:
       status: 400
       headers:
@@ -2738,7 +2740,7 @@ states:
     type: final
     title: Refuse a refresh token whose user no longer exists
     code: invalid_grant
-    source: apps/auth-server/src/app/routes/oauth/token.ts:3577
+    source: apps/auth-server/src/app/routes/oauth/token.ts:3604
     response:
       status: 400
       headers:
@@ -2753,7 +2755,7 @@ states:
     type: final
     title: Refuse a refresh token of a disabled user
     code: invalid_grant
-    source: apps/auth-server/src/app/routes/oauth/token.ts:3590
+    source: apps/auth-server/src/app/routes/oauth/token.ts:3617
     response:
       status: 400
       headers:
@@ -2768,7 +2770,7 @@ states:
     type: final
     title: Refuse a refresh token from before its user was disabled
     code: invalid_grant
-    source: apps/auth-server/src/app/routes/oauth/token.ts:3590
+    source: apps/auth-server/src/app/routes/oauth/token.ts:3617
     response:
       status: 400
       headers:
@@ -2783,7 +2785,7 @@ states:
     type: final
     title: Refuse a refresh token from before its client was suspended
     code: invalid_grant
-    source: apps/auth-server/src/app/routes/oauth/token.ts:3604
+    source: apps/auth-server/src/app/routes/oauth/token.ts:3631
     response:
       status: 400
       headers:
@@ -2798,7 +2800,7 @@ states:
     type: final
     title: Refuse a refresh token whose administrative consent is gone
     code: invalid_grant
-    source: apps/auth-server/src/app/routes/oauth/token.ts:3620
+    source: apps/auth-server/src/app/routes/oauth/token.ts:3647
     response:
       status: 400
       headers:
@@ -2813,7 +2815,7 @@ states:
     type: final
     title: Refuse a refresh token whose browser session has ended
     code: invalid_grant
-    source: apps/auth-server/src/app/routes/oauth/token.ts:3620
+    source: apps/auth-server/src/app/routes/oauth/token.ts:3647
     response:
       status: 400
       headers:
@@ -2828,7 +2830,7 @@ states:
     type: final
     title: Refuse a resource the refresh token is not for
     code: invalid_target
-    source: apps/auth-server/src/app/routes/oauth/token.ts:3640
+    source: apps/auth-server/src/app/routes/oauth/token.ts:3667
     response:
       status: 400
       headers:
@@ -2843,7 +2845,7 @@ states:
     type: final
     title: Refuse a scope the refresh token does not hold
     code: invalid_scope
-    source: apps/auth-server/src/app/routes/oauth/token.ts:3669
+    source: apps/auth-server/src/app/routes/oauth/token.ts:3696
     response:
       status: 400
       headers:
@@ -2858,7 +2860,7 @@ states:
     type: final
     title: Refuse a refresh of a scope the client may no longer have
     code: invalid_scope
-    source: apps/auth-server/src/app/routes/oauth/token.ts:3729
+    source: apps/auth-server/src/app/routes/oauth/token.ts:3756
     response:
       status: 400
       headers:
@@ -2873,7 +2875,7 @@ states:
     type: final
     title: "Refuse a refresh above the client's agent mode"
     code: invalid_scope
-    source: apps/auth-server/src/app/routes/oauth/token.ts:3729
+    source: apps/auth-server/src/app/routes/oauth/token.ts:3756
     response:
       status: 400
       headers:
@@ -2888,7 +2890,7 @@ states:
     type: final
     title: Refuse a refresh token bound to no key for an admin token
     code: invalid_grant
-    source: apps/auth-server/src/app/routes/oauth/token.ts:3792
+    source: apps/auth-server/src/app/routes/oauth/token.ts:3819
     response:
       status: 400
       headers:
@@ -2906,7 +2908,7 @@ states:
     type: final
     title: Refuse the admin API to a client without private_key_jwt
     code: invalid_target
-    source: apps/auth-server/src/app/routes/oauth/token.ts:1343
+    source: apps/auth-server/src/app/routes/oauth/token.ts:1370
     response:
       status: 400
       headers:
@@ -2922,7 +2924,7 @@ states:
     type: final
     title: Refuse an API of QAuth the client does not list
     code: invalid_target
-    source: apps/auth-server/src/app/routes/oauth/token.ts:1353
+    source: apps/auth-server/src/app/routes/oauth/token.ts:1380
     response:
       status: 400
       headers:
@@ -2937,7 +2939,7 @@ states:
     type: final
     title: Refuse a resource the realm has not approved
     code: invalid_target
-    source: apps/auth-server/src/app/routes/oauth/token.ts:1418
+    source: apps/auth-server/src/app/routes/oauth/token.ts:1445
     response:
       status: 400
       headers:
@@ -2952,7 +2954,7 @@ states:
     type: final
     title: Refuse resources no one token can serve
     code: invalid_target
-    source: apps/auth-server/src/app/routes/oauth/token.ts:1428
+    source: apps/auth-server/src/app/routes/oauth/token.ts:1455
     response:
       status: 400
       headers:
@@ -2968,7 +2970,7 @@ states:
     type: final
     title: Refuse a resource with its own algorithm the client does not list
     code: invalid_target
-    source: apps/auth-server/src/app/routes/oauth/token.ts:1438
+    source: apps/auth-server/src/app/routes/oauth/token.ts:1465
     response:
       status: 400
       headers:
@@ -2983,7 +2985,7 @@ states:
     type: final
     title: Refuse the admin API to an account with no admin grant
     code: invalid_target
-    source: apps/auth-server/src/app/routes/oauth/token.ts:1535
+    source: apps/auth-server/src/app/routes/oauth/token.ts:1562
     response:
       status: 400
       headers:
@@ -2999,7 +3001,7 @@ states:
     type: final
     title: Refuse the admin API to an account with no passkey
     code: invalid_target
-    source: apps/auth-server/src/app/routes/oauth/token.ts:1564
+    source: apps/auth-server/src/app/routes/oauth/token.ts:1591
     response:
       status: 400
       headers:
@@ -3016,7 +3018,7 @@ states:
     type: final
     title: Refuse the admin API to a sign-in without a passkey
     code: invalid_target
-    source: apps/auth-server/src/app/routes/oauth/token.ts:1564
+    source: apps/auth-server/src/app/routes/oauth/token.ts:1591
     response:
       status: 400
       headers:
@@ -3033,7 +3035,7 @@ states:
     type: final
     title: Refuse admin scopes to an account with no passkey
     code: invalid_scope
-    source: apps/auth-server/src/app/routes/oauth/token.ts:1564
+    source: apps/auth-server/src/app/routes/oauth/token.ts:1591
     response:
       status: 400
       headers:
@@ -3050,7 +3052,7 @@ states:
     type: final
     title: Refuse admin scopes to a sign-in without a passkey
     code: invalid_scope
-    source: apps/auth-server/src/app/routes/oauth/token.ts:1564
+    source: apps/auth-server/src/app/routes/oauth/token.ts:1591
     response:
       status: 400
       headers:
@@ -3067,7 +3069,7 @@ states:
     type: final
     title: Refuse an admin token without a DPoP proof
     code: invalid_dpop_proof
-    source: apps/auth-server/src/app/routes/oauth/token.ts:1576
+    source: apps/auth-server/src/app/routes/oauth/token.ts:1603
     response:
       status: 400
       headers:
@@ -3083,7 +3085,7 @@ states:
     type: final
     title: Refuse the admin API while DPoP is off
     code: invalid_target
-    source: apps/auth-server/src/app/routes/oauth/token.ts:1587
+    source: apps/auth-server/src/app/routes/oauth/token.ts:1614
     response:
       status: 400
       headers:
@@ -3098,7 +3100,7 @@ states:
     type: final
     title: Refuse admin scopes in a token no proof can bind
     code: invalid_scope
-    source: apps/auth-server/src/app/routes/oauth/token.ts:1590
+    source: apps/auth-server/src/app/routes/oauth/token.ts:1617
     response:
       status: 400
       headers:
@@ -3113,7 +3115,7 @@ states:
     type: final
     title: Refuse scopes the account may not have
     code: invalid_scope
-    source: apps/auth-server/src/app/routes/oauth/token.ts:1602
+    source: apps/auth-server/src/app/routes/oauth/token.ts:1629
     response:
       status: 400
       headers:
@@ -3160,7 +3162,7 @@ states:
     type: final
     title: Fail when the realm has no key for the resource
     code: server_error
-    source: apps/auth-server/src/app/routes/oauth/token.ts:1447
+    source: apps/auth-server/src/app/routes/oauth/token.ts:1474
     response:
       status: 500
       headers:
@@ -3218,17 +3220,17 @@ assertions:
       tokensIssued and (mechanisms != 'single' or (withSecret and secret != 'matches') or (withAssertion and assertion
       != 'good') or (noCredential and publicClient != 'known') or proof != 'passes')
     say: 'Tokens go only to a client that proved itself as it is registered to, with the DPoP proof it must send'
-    source: apps/auth-server/src/app/routes/oauth/token.ts:536
+    source: apps/auth-server/src/app/routes/oauth/token.ts:545
   - id: client-credentials-need-a-credential
     never: 'tokensIssued and credentialsGrant and noCredential'
     say: 'A client that sends no credential gets no token of its own'
-    source: apps/auth-server/src/app/routes/oauth/token.ts:545
+    source: apps/auth-server/src/app/routes/oauth/token.ts:554
   - id: a-client-gets-no-more-than-it-may-have-for-itself
     never: "tokensIssued and credentialsGrant and credentials != 'issuable'"
     say: >-
       A client gets a token of its own only with the client_credentials grant, for scopes and resources it is allowed
       for itself
-    source: apps/auth-server/src/app/routes/oauth/token.ts:3032
+    source: apps/auth-server/src/app/routes/oauth/token.ts:3059
   - id: tokens-only-for-an-audience-and-scopes-that-may-be-issued
     never: >-
       tokensIssued and issuance != 'issuable' and (codeGrant or issuance != 'idTokenKeyMissing') and (openid or issuance
@@ -3238,43 +3240,43 @@ assertions:
       No grant gives a token for a resource that is not approved or not listed, for an API of QAuth the client does
       not list, or for the admin API without an admin grant, a DPoP proof and, but for a service account, a sign-in
       with a passkey
-    source: apps/auth-server/src/app/routes/oauth/token.ts:1500
+    source: apps/auth-server/src/app/routes/oauth/token.ts:1527
   - id: a-code-gives-tokens-only-when-it-passes-every-check
     never: "tokensIssued and codeGrant and code not in ['redeemable', 'noChallenge']"
     say: >-
       A code that is unknown, expired, used, of another client, or whose redirect_uri, verifier, key or resource is
       not its own, gives no tokens, and neither does one whose user or client was cut off since
-    source: apps/auth-server/src/app/routes/oauth/token.ts:1648
+    source: apps/auth-server/src/app/routes/oauth/token.ts:1675
   - id: no-tokens-without-pkce-outside-development
     never: 'tokensIssued and codeGrant and codeNoChallenge and strictEnvironment'
     say: >-
       Outside a development environment a code of the redirect flow with no PKCE challenge gives no tokens. A code of
       the authorization challenge endpoint may go without one, where the policy of its first-party client waives PKCE
       (ADR-017)
-    source: apps/auth-server/src/app/routes/oauth/token.ts:1737
+    source: apps/auth-server/src/app/routes/oauth/token.ts:1764
   - id: a-code-is-spent-with-its-tokens
     never: 'tokensIssued and codeGrant and not codeSpent'
     say: 'The code is spent in the transaction before its tokens are answered, so no code gives tokens twice'
-    source: apps/auth-server/src/app/routes/oauth/token.ts:2236
+    source: apps/auth-server/src/app/routes/oauth/token.ts:2263
   - id: a-second-use-of-a-code-revokes-what-the-first-gave
     never: "state == 'invalid_grant.code_replay' and (tokensIssued or not familyRevoked)"
     say: 'A code used twice gives no tokens, and the family its first use started is revoked before the answer'
-    source: apps/auth-server/src/app/routes/oauth/token.ts:1253
+    source: apps/auth-server/src/app/routes/oauth/token.ts:1280
   - id: only-an-active-refresh-token-gives-tokens
     never: "tokensIssued and refreshGrant and refresh != 'active'"
     say: >-
       A refresh token that is unknown, expired, rotated, revoked or of another client gives no tokens, and neither
       does one whose user, client or consent was cut off since, or a request for more than it holds
-    source: apps/auth-server/src/app/routes/oauth/token.ts:3480
+    source: apps/auth-server/src/app/routes/oauth/token.ts:3507
   - id: a-refresh-token-is-rotated-with-its-tokens
     never: 'tokensIssued and refreshGrant and not refreshSpent'
     say: 'Every refresh revokes the token it was made with, so no refresh token gives tokens twice'
-    source: apps/auth-server/src/app/routes/oauth/token.ts:3875
+    source: apps/auth-server/src/app/routes/oauth/token.ts:3902
   - id: a-replayed-refresh-token-revokes-its-family
     never: "state == 'invalid_grant.replay' and (tokensIssued or not familyRevoked)"
     say: >-
       A refresh token used twice gives no tokens, and every refresh token of its family is revoked before the answer
-    source: apps/auth-server/src/app/routes/oauth/token.ts:3279
+    source: apps/auth-server/src/app/routes/oauth/token.ts:3306
   - id: a-refused-request-keeps-its-grant
     never: >-
       (codeSpent or refreshSpent or familyRevoked) and state in ['invalid_target.code_resource',
@@ -3295,13 +3297,13 @@ assertions:
     say: >-
       A refusal the client can put right, and a failure of the server while it answers a good code or refresh token,
       leave the code or the token as it was, so the client can send it again
-    source: apps/auth-server/src/app/routes/oauth/token.ts:2217
+    source: apps/auth-server/src/app/routes/oauth/token.ts:2244
   - id: an-id-token-only-for-openid
     never: "not openid and state in ['code_redeemed.with_id_token', 'code_redeemed.with_id_and_refresh_token']"
     say: 'An ID token is issued only for a code whose scopes hold openid'
-    source: apps/auth-server/src/app/routes/oauth/token.ts:2166
+    source: apps/auth-server/src/app/routes/oauth/token.ts:2193
   - id: a-refresh-token-only-for-a-client-with-the-grant
     never: >-
       not familyStarts and state in ['code_redeemed.with_refresh_token', 'code_redeemed.with_id_and_refresh_token']
     say: 'A code starts a refresh family only for a client with the refresh_token grant, under a consent that covers it'
-    source: apps/auth-server/src/app/routes/oauth/token.ts:1995
+    source: apps/auth-server/src/app/routes/oauth/token.ts:2022
