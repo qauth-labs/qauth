@@ -100,9 +100,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   agent types of the realm, its own among them when it may start its own type. With
   `AUTHORITY_TREE_ENABLED` on, the access token of a type with a list names the type
   and its list in `aud`, after the resources it is for, since a token exchange takes
-  a token only from a client its `aud` names. It also takes a proof under the token's
-  own DPoP key, so an agent with another key cannot be started yet: until then the
-  agent itself can narrow its token. The consent screen shows the same
+  a token only from a client its `aud` names. The consent screen shows the same
   values, and the agent gets no type added since: that one waits for the next
   approval. A file whose list names no agent type, one twice or a 17th is refused,
   and so is a list on another client. The seed command writes the list, and the plan
@@ -116,6 +114,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Migration 0149 adds the list, empty for every client, and to an authorization code
   the agents its consent screen showed. Without a list, and with the switch off, its
   default, no token changes.
+- **An agent starts another under a key of that one's own** ([#1694], ADR-014 §4). A
+  token that is bound to a DPoP key went to no other key, so no agent could start one
+  that has its own. With `AUTHORITY_TREE_ENABLED` on, the token exchange takes
+  `spawn_assertion`: a JWT, signed with the key of the token, that names the agent type
+  to start, its key and the most it may have. It is good once and for a minute. The new
+  agent's token is in the same tree, one deeper, expires no later than the token it came
+  from, and is renewed by another assertion for the same key. Its row in the ledger
+  keeps what was signed, never the signed text. An agent type that the operator does not
+  let the other start is refused with the new error `actor_unauthorized`, and every
+  other fault of the assertion or the tree is `invalid_request`, each with a reason of
+  its own in the event. While Redis cannot say whether an assertion was used, the answer
+  is `503` with `Retry-After`. **A tree goes four agents deep and has at most
+  `AGENT_TREE_MAX_LIVE_NODES` live nodes**, 200 by default and from 1 to 1000. Both
+  hold for every exchange in a tree: an agent that proves no key uses one place for each
+  token it exchanges until that one expires. Nor do two clients of a tree share a key any
+  more. With the switch off, its default, `spawn_assertion` is ignored and nothing changes
+  ([upgrade note](https://docs.qauth.dev/operate/upgrades/#agents-that-start-agents)).
+  [Start another agent](https://docs.qauth.dev/integrate/agent-authorization/#start-another-agent)
+  has every claim and every refusal.
 - **Introspection says where an agent's token comes from** ([#1690], ADR-014 §2,
   §6). With `AUTHORITY_TREE_ENABLED` on, the answer about an active token that
   carries `tree_id` has five more members: `jti`, `tree_id`, `token_use`, the
@@ -11493,6 +11510,7 @@ It adds migrations 0068 and 0069.
 [#1688]: https://github.com/qauth-labs/qauth/issues/1688
 [#1690]: https://github.com/qauth-labs/qauth/issues/1690
 [#1691]: https://github.com/qauth-labs/qauth/issues/1691
+[#1694]: https://github.com/qauth-labs/qauth/issues/1694
 [#1695]: https://github.com/qauth-labs/qauth/issues/1695
 [#1887]: https://github.com/qauth-labs/qauth/issues/1887
 [#1701]: https://github.com/qauth-labs/qauth/issues/1701
