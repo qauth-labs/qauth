@@ -180,8 +180,8 @@ Turned on, it does this so far:
 - Grants from before the switch, and those of a client that says it is an agent
   only since the approval, stay as they are: no `tree_id`, and an audience that
   follows the client's. An agent approved in the five minutes before the switch,
-  whose code is redeemed after it, does get a tree: one that holds no more than
-  the screen showed. Nobody is mailed about it.
+  whose code is redeemed after it, does get a tree: one with no rights and no agent
+  to start, since the screen showed none. Nobody is mailed about it.
 
 Turned off again, a tree ends when its agent next refreshes, with
 `invalid_grant`, and it stays ended when you turn the switch on again: the

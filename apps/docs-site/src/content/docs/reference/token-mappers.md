@@ -109,7 +109,9 @@ token's scopes (that scope was granted to the client, never to the resource), or
 is for one of QAuth's own APIs. The token exchange keeps the audience it narrowed to, and the JWT
 bearer grant the assertion's one resource. The consent step lists the resources the mappers of
 the client and of the scopes asked for add, beside the client's own audience, so the screen
-still names every place the token may be used.
+still names every place the token may be used. Where the approval starts an
+[Authority Tree](/operate/clients/#agent-clients-and-the-authority-tree) for an agent without an
+audience of its own, it names the agent beside them.
 
 No mapper output is used to find or match an account: every claim QAuth reads back from a token
 to find an account, a session or a client is one no mapper writes.
