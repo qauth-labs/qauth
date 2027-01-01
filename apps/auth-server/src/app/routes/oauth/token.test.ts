@@ -112,6 +112,7 @@ function resetMockEnv(): void {
     TOKEN_RATE_WINDOW: 60,
     // The Authority Tree (ADR-014, #1660) is off unless a test turns it on.
     AUTHORITY_TREE_ENABLED: false,
+    AGENT_BEARER_LEAF_RESOURCES: [] as string[],
     // ADR-011 defaults: OFF, and an EMPTY allowlist.
     ID_JAG_ENABLED: false,
     ID_JAG_TRUSTED_ISSUERS: [] as string[],
@@ -216,19 +217,20 @@ function keyedClient<T extends object>(client: T) {
  * and that send no secret.
  */
 async function assertionOf(
-  clientId: string
+  clientId: string,
+  header: { typ?: string } = {}
 ): Promise<Record<string, string | undefined>> {
   if (adminClientKey === undefined)
     throw new Error('the admin client key is made before the tests');
   const now = Math.floor(Date.now() / 1000);
   const assertion = await new SignJWT({})
-    .setProtectedHeader({ alg: 'ES256', kid: 'admin-client-key' })
+    .setProtectedHeader({ alg: 'ES256', kid: 'admin-client-key', ...header })
     .setIssuer(clientId)
     .setSubject(clientId)
     .setAudience(REALM.issuer as string)
     .setJti(`jti-${Math.random().toString(36).slice(2)}`)
     .setIssuedAt(now)
-    .setExpirationTime(now + 120)
+    .setExpirationTime(now + 60)
     .sign(adminClientKey.privateKey);
   return {
     client_secret: undefined,
@@ -10322,6 +10324,143 @@ describe('POST /oauth/token route — token-exchange grant (RFC 8693, ADR-007 §
         ]);
       }
     );
+  });
+
+  describe('the key an agent type’s token is bound to (ADR-014 §3, #1691)', () => {
+    const LISTED = 'https://mcp.example.com/notes';
+    const OTHER = 'https://api.example.com';
+    const BOUND = { cnf: { jkt: PROOF_KEY } };
+
+    /** An agent type and a token of a tree that is its own and bound to {@link PROOF_KEY}, with the resource listed. */
+    function agentTypeStub(
+      subject: Record<string, unknown> = {},
+      client: Record<string, unknown> = {}
+    ) {
+      mockEnv['AUTHORITY_TREE_ENABLED'] = true;
+      mockEnv['AGENT_BEARER_LEAF_RESOURCES'] = [LISTED];
+      const stub = setupExchangeStub({
+        maxAgentMode: 'readonly',
+        subjectAud: [LISTED, OTHER],
+      });
+      (
+        stub.fastify.repositories.oauthClients.findByClientId as unknown as Mock
+      ).mockResolvedValue({
+        ...keyedClient(stub.client),
+        scopes: ['read:docs', 'write:docs'],
+        ...client,
+      });
+      Object.assign(stub.subjectPayload, {
+        jti: '0b7c1d2e-3f40-4a51-8b62-9c73ad84be95',
+        treeId: TREE_ID,
+        clientId: AGENT_CLIENT_ID,
+        ...BOUND,
+        ...subject,
+      });
+      return stub;
+    }
+
+    /** What the exchange for `body` under {@link PROOF_KEY} answers, and the claims it signed. */
+    async function exchange(
+      { fastify, ctx }: ReturnType<typeof agentTypeStub>,
+      body: Record<string, unknown>
+    ) {
+      const answer = await invoke(
+        fastify,
+        ctx,
+        withProof(
+          fastify,
+          exchangeRequest({
+            ...(await assertionOf(AGENT_CLIENT_ID, {
+              typ: 'client-authentication+jwt',
+            })),
+            ...body,
+          })
+        )
+      );
+      return { answer, claims: defined(signedAccessTokens(fastify)[0]) };
+    }
+
+    it('gives a narrow to one listed resource as Bearer, with no cnf, and its row the key', async () => {
+      const { answer, claims } = await exchange(agentTypeStub(), {
+        resource: [LISTED],
+      });
+
+      expect(answer).toMatchObject({ token_type: 'Bearer' });
+      expect(claims).toMatchObject({ aud: LISTED, treeId: TREE_ID });
+      expect(claims).not.toHaveProperty('cnf');
+      expect(ledgerTokens()).toEqual([
+        expect.objectContaining({
+          proofKey: PROOF_KEY,
+          mint: {
+            kind: 'exchange',
+            parentJti: '0b7c1d2e-3f40-4a51-8b62-9c73ad84be95',
+          },
+        }),
+      ]);
+    });
+
+    it.each<
+      [
+        string,
+        Record<string, unknown>,
+        Record<string, unknown>,
+        Record<string, unknown>,
+      ]
+    >([
+      [
+        'one more audience beside the listed resource',
+        { resource: [LISTED, OTHER] },
+        {},
+        {},
+      ],
+      ['the whole audience of the subject token', {}, {}, {}],
+      ['a resource that is not listed', { resource: [OTHER] }, {}, {}],
+      [
+        'a listed resource written another way',
+        { resource: [`${LISTED}/`] },
+        { aud: [`${LISTED}/`, AGENT_CLIENT_ID] },
+        {},
+      ],
+      [
+        "a listed resource from another client's token",
+        { resource: [LISTED] },
+        { clientId: 'another-agent' },
+        {},
+      ],
+      [
+        'a listed resource from a token that is bound to no key',
+        { resource: [LISTED] },
+        { cnf: undefined },
+        {},
+      ],
+      [
+        'a listed resource from a token in no tree',
+        { resource: [LISTED] },
+        { treeId: undefined },
+        {},
+      ],
+      [
+        'a listed resource for an agent client without a mode',
+        { resource: [LISTED] },
+        {},
+        { maxAgentMode: null },
+      ],
+    ])('binds the token of %s', async (_what, body, subject, client) => {
+      const { answer, claims } = await exchange(
+        agentTypeStub(subject, client),
+        body
+      );
+      expect(answer).toMatchObject({ token_type: 'DPoP' });
+      expect(claims).toMatchObject(BOUND);
+    });
+
+    it('binds every token while the switch is off, whatever is listed', async () => {
+      const stub = agentTypeStub({ treeId: undefined });
+      mockEnv['AUTHORITY_TREE_ENABLED'] = false;
+      const { answer, claims } = await exchange(stub, { resource: [LISTED] });
+      expect(answer).toMatchObject({ token_type: 'DPoP' });
+      expect(claims).toMatchObject(BOUND);
+    });
   });
 
   // GATE 3a — a subject or actor token that was revoked through /oauth/revoke

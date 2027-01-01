@@ -60,6 +60,7 @@ import {
 import { isAdminScope } from '../../helpers/admin-scopes';
 import { actDepth, MAX_DELEGATION_DEPTH } from '../../helpers/agent-audit';
 import {
+  isNarrow,
   recordTreeToken,
   TreeEndedError,
   type TreeToken,
@@ -900,7 +901,8 @@ type HandlerContext<TBody> = {
    * The RFC 7638 thumbprint of the request's DPoP proof key (RFC 9449 §5,
    * #480), checked at dispatch; undefined when the request carried no proof or
    * DPoP is off. Every access token the handler issues is bound to it
-   * ({@link dpopConfirmation}, {@link tokenTypeFor}), and a code or refresh
+   * ({@link dpopConfirmation}, {@link tokenTypeFor}), but for a bearer leaf of
+   * an agent type ({@link isBearerLeaf}), and a code or refresh
    * token bound to a key is compared with it ({@link dpopBindingRefusal}).
    */
   dpopThumbprint: string | undefined;
@@ -4119,6 +4121,11 @@ async function handleRefreshToken(
   };
 }
 
+/** The claims of a subject token that verified. */
+type SubjectTokenPayload = Awaited<
+  ReturnType<FastifyInstance['jwtUtils']['verifyOwnAccessToken']>
+>;
+
 /**
  * Normalise a JWT `aud` claim (string | string[] | undefined) to a string[].
  */
@@ -4166,6 +4173,37 @@ async function recordTreeExchange(
 }
 
 /**
+ * Whether an exchange gives a leaf that is bound to no key, answered
+ * `token_type: Bearer` and without `cnf` (ADR-014 §3, #1691): an agent type
+ * narrows its own token, under the token's key, to exactly one resource, which
+ * the operator listed in `AGENT_BEARER_LEAF_RESOURCES` because it takes no other
+ * scheme. RFC 9449 §5 leaves that choice to the server.
+ *
+ * A copy of such a token works until it expires, so every other token of an
+ * agent type stays bound: one with a second audience, one for a resource that is
+ * not listed, one made from another client's token, and the first of a new tree.
+ */
+function isBearerLeaf(
+  ctx: HandlerContext<unknown>,
+  subject: SubjectTokenPayload,
+  audience: readonly string[]
+): boolean {
+  const [resource, ...others] = audience;
+  return (
+    isTreeAgentType(ctx.client) &&
+    subject.treeId !== undefined &&
+    isNarrow(
+      { clientId: subject.clientId, instanceJkt: subject.cnf?.jkt },
+      ctx.client.clientId,
+      ctx.dpopThumbprint
+    ) &&
+    resource !== undefined &&
+    others.length === 0 &&
+    env.AGENT_BEARER_LEAF_RESOURCES.includes(resource)
+  );
+}
+
+/**
  * Handle the OAuth 2.0 Token Exchange grant (RFC 8693) — QAuth's agent
  * on-behalf-of delegation (ADR-007 §2). An **agent** client presents a user's
  * `subject_token` and receives a delegated access token whose `sub` is the
@@ -4198,6 +4236,10 @@ async function recordTreeExchange(
  *
  * No refresh token is issued — a delegated token is intentionally short-lived
  * and the agent re-exchanges as needed.
+ *
+ * The token is bound to the key of the request's proof, when it has one, and a
+ * bound subject token is exchanged under its own key alone (ADR-015 Decision 5).
+ * The one exception is {@link isBearerLeaf}.
  *
  * GATE 4c — agent scope-mode cap (ADR-007 §2, #184, wired now that #182/#183/
  * #184 are merged): on top of the generic preserve/narrow logic, any reserved
@@ -4322,9 +4364,7 @@ async function handleTokenExchange(
   // any other failure (a store unreachable) is the server's, not the token's:
   // it propagates and fails the exchange closed.
   const verifyingRealm = tokenRealm(requestRealm(request));
-  let subjectPayload: Awaited<
-    ReturnType<typeof fastify.jwtUtils.verifyOwnAccessToken>
-  >;
+  let subjectPayload: SubjectTokenPayload;
   try {
     subjectPayload = await fastify.jwtUtils.verifyOwnAccessToken(
       verifyingRealm,
@@ -4836,6 +4876,12 @@ async function handleTokenExchange(
   const treeId = env.AUTHORITY_TREE_ENABLED
     ? treeIdFor(subjectPayload.treeId)
     : undefined;
+  // RFC 9449 §5 (#480): the delegated token is bound to the agent's proof key,
+  // which for a bound subject token is the subject's own key (checked above).
+  // All but a bearer leaf of an agent type: the ledger keeps its key.
+  const binding = isBearerLeaf(ctx, subjectPayload, effectiveAudience)
+    ? { dpopThumbprint: undefined }
+    : ctx;
   const accessToken = await issueAccessTokenWithSignature(
     fastify,
     requestRealm(request),
@@ -4848,10 +4894,7 @@ async function handleTokenExchange(
       aud,
       act,
       ...(treeId === undefined ? {} : { treeId }),
-      // RFC 9449 §5 (#480): the delegated token is bound to the agent's proof
-      // key, which for a bound subject token is the subject's own key (checked
-      // above).
-      ...dpopConfirmation(ctx),
+      ...dpopConfirmation(binding),
       additionalClaims: mapped.accessToken,
       expiresInOverride: accessTokenExpiresIn,
       // The clamp above read the clock before the awaits since; the signer reads
@@ -4951,7 +4994,7 @@ async function handleTokenExchange(
     ...tokenMembers('access_token', accessToken),
     issued_token_type: TOKEN_TYPE_ACCESS_TOKEN,
     expires_in: accessTokenExpiresIn,
-    token_type: tokenTypeFor(ctx),
+    token_type: tokenTypeFor(binding),
     ...(scopeString ? { scope: scopeString } : {}),
   };
 }
