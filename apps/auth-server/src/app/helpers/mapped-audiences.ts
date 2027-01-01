@@ -42,6 +42,12 @@ export async function consentAudienceOf(
   request: MappedAudienceRequest & {
     readonly defaultAudience: readonly string[];
     readonly resources: readonly string[];
+    /**
+     * Name the client too where it has no audience of its own and a mapper adds
+     * one: its token is for both (`withMappedAudiences`), and the step of an
+     * agent's tree leaves no place out (ADR-014 §11, #1887).
+     */
+    readonly namesClient?: boolean;
   }
 ): Promise<readonly string[]> {
   const { defaultAudience } = request;
@@ -49,10 +55,13 @@ export async function consentAudienceOf(
     return defaultAudience;
   }
   const added = await mappedAudiencesFor(server, request);
-  return [
-    ...defaultAudience,
-    ...added.filter((indicator) => !defaultAudience.includes(indicator)),
-  ];
+  const own =
+    request.namesClient === true &&
+    defaultAudience.length === 0 &&
+    added.length > 0
+      ? [request.client.clientId]
+      : defaultAudience;
+  return [...own, ...added.filter((indicator) => !own.includes(indicator))];
 }
 
 /**

@@ -1150,6 +1150,60 @@ describe('authorizationInteractionStart', () => {
       expect(agent?.tree).not.toHaveProperty('ends_at');
     });
 
+    it('stands beside every place its tokens work, the agent itself among them where only a token mapper names one (#1887)', async () => {
+      const mapped = 'https://reports.example.com/';
+      const withMapper = {
+        ...fastify,
+        repositories: {
+          ...fastify.repositories,
+          tokenMappers: {
+            listForToken: async () => [
+              { id: 'm-1', definition: { type: 'audience', resource: mapped } },
+            ],
+          },
+          protectedResources: {
+            listForRequest: async () => [
+              {
+                resource: mapped,
+                scopes: [],
+                anyClient: true,
+                clientIds: [],
+                accessTokenSigningAlg: null,
+                status: 'approved',
+              },
+            ],
+          },
+        },
+      } as unknown as FastifyInstance;
+      const audienceOf = async (
+        client: Partial<TestClient>,
+        resources: string[] = []
+      ) => {
+        const start = await authorizationInteractionStart(
+          withMapper,
+          { kind: 'consent', scopes: ['email'], resources },
+          REQUEST,
+          targetOf(client) as never,
+          SESSION as never
+        );
+        if ('error' in start) throw new Error(start.error.error);
+        return start.step.params['audience'];
+      };
+
+      expect(await audienceOf(AGENT)).toEqual(['notes-app', mapped]);
+      const own = 'https://own.example.com';
+      expect(await audienceOf({ ...AGENT, audience: [own] })).toEqual([
+        own,
+        mapped,
+      ]);
+      // A request that names a resource gets no mapped one.
+      expect(await audienceOf(AGENT, [own])).toBeUndefined();
+      // Whose approval starts no tree sees the step as it was.
+      expect(await audienceOf({})).toEqual([mapped]);
+      env.AUTHORITY_TREE_ENABLED = false;
+      expect(await audienceOf(AGENT)).toEqual([mapped]);
+    });
+
     it('is not shown for a client that is no agent, nor while the Authority Tree is off', async () => {
       expect(await shownAgent(SESSION, null, {})).toBeUndefined();
       env.AUTHORITY_TREE_ENABLED = false;

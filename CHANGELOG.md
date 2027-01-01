@@ -165,7 +165,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   ADR-014 §1, §11, ADR-020 §3). With `AUTHORITY_TREE_ENABLED` on, it names the agents
   the agent may start, says how deep they may start one another and until when the
   agent may work, for both answers to "Remember this decision", and puts each right
-  under the credential adapters that give it. An agent type may send the new
+  under the credential adapters that give it. Where a token mapper adds a resource to
+  the tokens of an agent without an `audience`, it names the agent itself beside that
+  resource, as the token does ([#1887]). An agent type may send the new
   `qauth_binding_code` to `/oauth/authorize`, up to eight characters of `A-Z` and
   `0-9` that its session shows too, and the person compares the two. From another
   client or in another form it is `invalid_request`. **A tree the screen cannot show
@@ -11492,6 +11494,7 @@ It adds migrations 0068 and 0069.
 [#1690]: https://github.com/qauth-labs/qauth/issues/1690
 [#1691]: https://github.com/qauth-labs/qauth/issues/1691
 [#1695]: https://github.com/qauth-labs/qauth/issues/1695
+[#1887]: https://github.com/qauth-labs/qauth/issues/1887
 [#1701]: https://github.com/qauth-labs/qauth/issues/1701
 [#1714]: https://github.com/qauth-labs/qauth/issues/1714
 [#1811]: https://github.com/qauth-labs/qauth/issues/1811
