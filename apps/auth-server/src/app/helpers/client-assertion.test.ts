@@ -18,6 +18,7 @@ import { clientSecretsStub } from '../../testing/client-secrets';
 // the realm's (#534), read through `fastify.policyStore` from `CIMD` below.
 const { ENV, egressGet } = vi.hoisted(() => ({
   ENV: {
+    AUTHORITY_TREE_ENABLED: false,
     CIMD_CACHE_DEFAULT_TTL: 300,
     CIMD_CACHE_MAX_TTL: 3600,
     CIMD_MAX_DOCUMENT_BYTES: 65536,
@@ -42,6 +43,7 @@ import {
   CLIENT_ASSERTION_CLOCK_SKEW_LEEWAY_SECONDS,
   CLIENT_ASSERTION_MAX_LIFETIME_SECONDS,
   type ClientAssertionCredentials,
+  type ClientAssertionOptions,
 } from './client-assertion';
 import { authenticateClientRequest } from './client-authentication';
 
@@ -76,6 +78,8 @@ interface ClientRow {
   tokenEndpointAuthMethod: string;
   jwks?: { keys: Record<string, unknown>[] } | null;
   jwksUri?: string | null;
+  isAgent?: boolean;
+  maxAgentMode?: 'readonly' | 'admin' | 'exec' | null;
 }
 
 function clientRow(overrides: Partial<ClientRow> = {}): ClientRow {
@@ -155,6 +159,7 @@ let otherKeys: { privateKey: CryptoKey; publicKey: CryptoKey };
 
 beforeEach(async () => {
   vi.clearAllMocks();
+  ENV.AUTHORITY_TREE_ENABLED = false;
   CIMD.enabled = true;
   CIMD.trustPolicy = 'accept-any-https';
   CIMD.trustedDomains = [];
@@ -590,6 +595,11 @@ describe('authenticateClientAssertion — rejected', () => {
     ['dpop+jwt'],
     ['logout+jwt'],
     ['application/secevent+jwt'],
+    // The other JWTs an agent's process signs (ADR-014 §4, #1673): each has a
+    // type of its own, and none of them authenticates a client.
+    ['secevent+jwt'],
+    ['spawn-assertion+jwt'],
+    ['application/spawn-assertion+jwt'],
     [42],
   ])(
     'rejects an assertion whose typ names another kind of JWT (%s)',
@@ -1354,5 +1364,128 @@ describe('authenticateClientAssertion — the stricter options (ADR-017 Decision
         STRICT
       )
     ).rejects.toBeInstanceOf(InvalidClientError);
+  });
+});
+
+/* -------------------------------------------------------------------------- */
+/*              An agent type while the Authority Tree is on (#1673)          */
+/* -------------------------------------------------------------------------- */
+
+// `agent-type.flow.test.ts` holds the rules on the routes; here, when each is
+// checked and how they meet what the caller asks for.
+describe('authenticateClientAssertion — an agent type of the Authority Tree (#1673)', () => {
+  const TYPED = { typ: 'client-authentication+jwt' };
+  const JWKS_URI = 'https://client.example.com/jwks.json';
+  const agentRow = (overrides: Partial<ClientRow> = {}) =>
+    clientRow({
+      jwks: jwkSet(es256Jwk),
+      isAgent: true,
+      maxAgentMode: 'exec',
+      ...overrides,
+    });
+  const authenticate = async (
+    stub: ReturnType<typeof fastifyStub>,
+    assertion: AssertionOptions,
+    options?: ClientAssertionOptions
+  ) =>
+    authenticateClientAssertion(
+      asFastify(stub),
+      REALM,
+      creds(await makeAssertion(assertion)),
+      options
+    );
+
+  beforeEach(() => {
+    ENV.AUTHORITY_TREE_ENABLED = true;
+  });
+
+  it('refuses an untyped assertion before anything is spent on it', async () => {
+    const stub = fastifyStub(agentRow({ jwks: null, jwksUri: JWKS_URI }));
+    const beforeSignatureCheck = vi.fn();
+
+    await expect(
+      authenticate(stub, {}, { beforeSignatureCheck })
+    ).rejects.toMatchObject({
+      errorDescription:
+        "an agent type's client_assertion typ must be client-authentication+jwt",
+    });
+    expect(beforeSignatureCheck).not.toHaveBeenCalled();
+    expect(egressGet).not.toHaveBeenCalled();
+    expect(stub.redis.set).not.toHaveBeenCalled();
+  });
+
+  it('holds it to 60 seconds, and to less where the endpoint asks for less', async () => {
+    const stub = fastifyStub(agentRow());
+    const lives = (expOffset: number, options?: ClientAssertionOptions) =>
+      authenticate(stub, { extraHeader: TYPED, expOffset }, options);
+
+    await expect(lives(60)).resolves.toMatchObject({ clientId: CLIENT_ID });
+    await expect(lives(61)).rejects.toBeInstanceOf(InvalidClientError);
+    // No option loosens the ceiling.
+    await expect(lives(61, { maxLifetimeSeconds: 300 })).rejects.toBeInstanceOf(
+      InvalidClientError
+    );
+    await expect(lives(31, { maxLifetimeSeconds: 30 })).rejects.toBeInstanceOf(
+      InvalidClientError
+    );
+  });
+
+  it('requires iat though the endpoint does not', async () => {
+    const stub = fastifyStub(agentRow());
+    await expect(
+      authenticate(
+        stub,
+        { extraHeader: TYPED, iat: null, expOffset: 30 },
+        { requireIat: false }
+      )
+    ).rejects.toBeInstanceOf(InvalidClientError);
+  });
+
+  it('answers 503 with a time to wait while used assertions cannot be read', async () => {
+    const stub = fastifyStub(agentRow());
+    stub.redis.set.mockRejectedValue(new Error('redis down'));
+
+    const refusal = await authenticate(stub, { extraHeader: TYPED }).catch(
+      (err: unknown) => err
+    );
+    expect(refusal).toBeInstanceOf(TemporarilyUnavailableError);
+    expect(refusal).toMatchObject({
+      statusCode: 503,
+      retryAfterSeconds: 5,
+      details: {
+        reason: 'client_assertion_replay_store_unavailable',
+        clientId: CLIENT_ID,
+      },
+    });
+  });
+
+  it('tells a caller whose signature does not verify nothing of the store', async () => {
+    const stub = fastifyStub(agentRow());
+    stub.redis.set.mockRejectedValue(new Error('redis down'));
+
+    await expect(
+      authenticate(stub, { extraHeader: TYPED, key: otherKeys.privateKey })
+    ).rejects.toBeInstanceOf(InvalidClientError);
+  });
+
+  it('refuses a client that became an agent type while its jwks_uri was fetched', async () => {
+    const row = clientRow({ jwks: null, jwksUri: JWKS_URI, isAgent: true });
+    const stub = fastifyStub(row);
+    egressGet.mockImplementation(async () => {
+      stub.repositories.oauthClients.findByClientId.mockResolvedValue({
+        ...row,
+        maxAgentMode: 'readonly',
+      });
+      return {
+        status: 200,
+        body: JSON.stringify({ keys: [es256Jwk] }),
+        headers: {},
+      };
+    });
+
+    // Untyped, as the client it was read as may send it.
+    await expect(authenticate(stub, {})).rejects.toBeInstanceOf(
+      InvalidClientError
+    );
   });
 });

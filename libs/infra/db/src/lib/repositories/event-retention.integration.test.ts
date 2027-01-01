@@ -7,8 +7,10 @@
  * does not hold it; the admin chain loses only its start, never its head,
  * and verifies from the anchor retention keeps, which breaks when changed;
  * a row that breaks the chain is never pruned away; two job instances at
- * once delete each row once; and only a role holding the retention grants
- * can delete from `events`, while that role can do all of the job's work.
+ * once delete each row once; no role can delete from `events` or write an
+ * anchor, while the delivery role does all of the job's work through
+ * `events_delete_expired` (#1866), which deletes nothing before the realm's
+ * retention has ended, whatever it is asked.
  *
  * Requires Docker; self-skips without it, same as the sibling suites.
  */
@@ -43,6 +45,8 @@ import type {
   EventsRepository,
   OfferedDestinations,
 } from '../../types';
+import { applyDatabaseUserGrants } from '../database-users/apply';
+import type { DatabaseUserAssignment } from '../database-users/roles';
 import { eventDeliveryGrantStatements } from '../events/delivery-grants';
 import { eventsWriterGrantStatements } from '../events/grants';
 import { eventRetentionGrantStatements } from '../events/retention-grants';
@@ -51,8 +55,15 @@ import { createEventRetentionRepository } from './event-retention.repository';
 import { createEventsRepository } from './events.repository';
 import { type IntegrationDb, setupIntegrationDb } from './integration-setup';
 
-const NOW = 1_800_000_000_000;
 const LEASE = 60_000;
+/** Each service role's database user, with the grants the map gives it (#498). */
+const USERS: DatabaseUserAssignment = {
+  web: 'qauth_web',
+  api: 'qauth_api',
+  admin: 'qauth_admin',
+  signer: 'qauth_signer',
+  delivery: 'qauth_delivery',
+};
 const ADMIN_ID = '0192f1c4-4444-7000-8000-000000000004';
 const POLICY: EventRetentionPolicy = {
   userEventRetentionDays: 90,
@@ -107,11 +118,17 @@ async function sqlState(
 describe('event retention integration (real Postgres)', () => {
   let ctx: IntegrationDb | undefined;
   let dockerUp = false;
+  /**
+   * The database's clock when the case began, which decides what is old
+   * enough to go (`events_delete_expired`): every time is counted from it.
+   */
+  let databaseNow = 0;
   /** The time the next event is written at. */
-  let at = NOW;
+  let at = 0;
   let store: EventsRepository;
   let queue: EventDeliveriesRepository;
   let retention: EventRetentionRepository;
+  const userPools = new Map<string, Pool>();
 
   beforeAll(async () => {
     dockerUp = await requireDockerOrSkip();
@@ -123,9 +140,18 @@ describe('event retention integration (real Postgres)', () => {
     store = createEventsRepository(ctx.database.db, { now: () => at });
     queue = createEventDeliveriesRepository(ctx.database.db);
     retention = createEventRetentionRepository(ctx.database.db);
+    for (const user of Object.values(USERS))
+      await ctx.database.pool.query(
+        `CREATE ROLE ${user} LOGIN PASSWORD '${user}'`
+      );
+    await applyDatabaseUserGrants(
+      { connectionString: ctx.connectionString },
+      USERS
+    );
   }, 180_000);
 
   afterAll(async () => {
+    await Promise.all([...userPools.values()].map((p) => p.end()));
     await ctx?.teardown();
   });
 
@@ -135,7 +161,13 @@ describe('event retention integration (real Postgres)', () => {
       return;
     }
     await ctx.reset();
-    at = NOW;
+    const {
+      rows: [clock],
+    } = await ctx.database.pool.query<{ now: string }>(
+      'SELECT (extract(epoch FROM now()) * 1000)::bigint::text AS now'
+    );
+    databaseNow = Number(defined(clock).now);
+    at = databaseNow;
   });
 
   function pool(): Pool {
@@ -148,13 +180,27 @@ describe('event retention integration (real Postgres)', () => {
     return ctx.database.db;
   }
 
+  /** A pool that connects as the database user `user`. */
+  function asUser(user: string): Pool {
+    let found = userPools.get(user);
+    if (found === undefined) {
+      if (!ctx) throw new Error('no ctx');
+      const url = new URL(ctx.connectionString);
+      url.username = user;
+      url.password = user;
+      found = new Pool({ connectionString: url.toString(), max: 2 });
+      userPools.set(user, found);
+    }
+    return found;
+  }
+
   async function userEventAt(realm: string, daysAgo: number): Promise<string> {
-    at = NOW - daysAgo * DAY_MS;
+    at = databaseNow - daysAgo * DAY_MS;
     return store.emitInOwnTransaction(signedIn(realm));
   }
 
   async function adminEventAt(realm: string, daysAgo: number): Promise<string> {
-    at = NOW - daysAgo * DAY_MS;
+    at = databaseNow - daysAgo * DAY_MS;
     return db().transaction((tx: DbTransaction) =>
       store.emitAdminEvent(tx, change(realm))
     );
@@ -197,10 +243,9 @@ describe('event retention integration (real Postgres)', () => {
         const batch = await repo.deleteBatch({
           realmId: realm,
           category,
-          before: NOW - days * DAY_MS,
+          before: databaseNow - days * DAY_MS,
           through,
           limit: options.limit ?? 100,
-          now: NOW,
         });
         if (batch.status === 'busy') return 'busy';
         deleted += batch.deleted;
@@ -230,10 +275,9 @@ describe('event retention integration (real Postgres)', () => {
         retention.deleteBatch({
           realmId: realm,
           category: 'user',
-          before: NOW - 90 * DAY_MS,
+          before: databaseNow - 90 * DAY_MS,
           through,
           limit,
-          now: NOW,
         });
 
       expect(await batch(2)).toEqual({
@@ -308,8 +352,8 @@ describe('event retention integration (real Postgres)', () => {
       await adminEventAt(b, 5);
 
       expect(await retention.oldestEventTimes()).toEqual({
-        user: NOW - 20 * DAY_MS,
-        admin: NOW - 5 * DAY_MS,
+        user: databaseNow - 20 * DAY_MS,
+        admin: databaseNow - 5 * DAY_MS,
       });
     });
   });
@@ -349,16 +393,24 @@ describe('event retention integration (real Postgres)', () => {
         const realm = randomUUID();
         const destinations = webhooks(realm, 'a');
         const served = { kinds: ['webhook'], destinations };
-        await queue.fanOut({ kinds: ['webhook'], destinations, now: NOW });
+        await queue.fanOut({
+          kinds: ['webhook'],
+          destinations,
+          now: databaseNow,
+        });
         const old = await userEventAt(realm, 91);
-        await queue.fanOut({ kinds: ['webhook'], destinations, now: NOW });
+        await queue.fanOut({
+          kinds: ['webhook'],
+          destinations,
+          now: databaseNow,
+        });
 
         expect(await prune(realm, { served })).toBe(0);
-        await attempt('a', 'retry', NOW);
+        await attempt('a', 'retry', databaseNow);
         expect(await prune(realm, { served })).toBe(0);
         expect(await eventIds(realm)).toEqual([old]);
 
-        await attempt('a', outcome, NOW + 1);
+        await attempt('a', outcome, databaseNow + 1);
         expect(await prune(realm, { served })).toBe(1);
         expect(await eventIds(realm)).toEqual([]);
         // The delivery history goes with the event, through the foreign key.
@@ -369,7 +421,11 @@ describe('event retention integration (real Postgres)', () => {
     it('keeps an event the fan-out has not read yet', async () => {
       const realm = randomUUID();
       const destinations = webhooks(realm, 'a');
-      await queue.fanOut({ kinds: ['webhook'], destinations, now: NOW });
+      await queue.fanOut({
+        kinds: ['webhook'],
+        destinations,
+        now: databaseNow,
+      });
       const old = await userEventAt(realm, 91);
 
       expect(
@@ -383,15 +439,15 @@ describe('event retention integration (real Postgres)', () => {
       await queue.fanOut({
         kinds: ['webhook'],
         destinations: webhooks(realm, 'a', 'b'),
-        now: NOW,
+        now: databaseNow,
       });
       const old = await userEventAt(realm, 91);
       await queue.fanOut({
         kinds: ['webhook'],
         destinations: webhooks(realm, 'a', 'b'),
-        now: NOW,
+        now: databaseNow,
       });
-      await attempt('a', 'delivered', NOW);
+      await attempt('a', 'delivered', databaseNow);
 
       // Without the route's listing, b's pending delivery counts.
       expect(await prune(realm)).toBe(0);
@@ -410,7 +466,7 @@ describe('event retention integration (real Postgres)', () => {
       await queue.fanOut({
         kinds: ['webhook'],
         destinations: webhooks(realm, 'a'),
-        now: NOW,
+        now: databaseNow,
       });
       await userEventAt(realm, 91);
 
@@ -425,15 +481,23 @@ describe('event retention integration (real Postgres)', () => {
       const destinations = webhooks(realm, 'a');
       const served = { kinds: ['webhook'], destinations };
       await adminEventAt(realm, 400);
-      await queue.fanOut({ kinds: ['webhook'], destinations, now: NOW });
+      await queue.fanOut({
+        kinds: ['webhook'],
+        destinations,
+        now: databaseNow,
+      });
       const second = await adminEventAt(realm, 399);
       const third = await adminEventAt(realm, 398);
       const head = await adminEventAt(realm, 1);
-      await queue.fanOut({ kinds: ['webhook'], destinations, now: NOW });
+      await queue.fanOut({
+        kinds: ['webhook'],
+        destinations,
+        now: databaseNow,
+      });
       // The third is delivered; the second is still being retried.
       const claims = await queue.claim({
         picks: [{ kind: 'webhook', id: 'a', limit: 3 }],
-        now: NOW,
+        now: databaseNow,
         leaseMs: LEASE,
         maxAttempts: 5,
       });
@@ -441,9 +505,13 @@ describe('event retention integration (real Postgres)', () => {
         await queue.record(
           claim,
           claim.eventId === second
-            ? { result: 'retry', errorClass: 'timeout', nextAttemptAt: NOW + 1 }
+            ? {
+                result: 'retry',
+                errorClass: 'timeout',
+                nextAttemptAt: databaseNow + 1,
+              }
             : { result: 'delivered' },
-          NOW
+          databaseNow
         );
       }
 
@@ -570,10 +638,9 @@ describe('event retention integration (real Postgres)', () => {
       const batch = await retention.deleteBatch({
         realmId: realm,
         category: 'admin',
-        before: NOW - 365 * DAY_MS,
+        before: databaseNow - 365 * DAY_MS,
         through,
         limit: 100,
-        now: NOW,
       });
       expect(batch).toMatchObject({
         status: 'done',
@@ -602,7 +669,7 @@ describe('event retention integration (real Postgres)', () => {
         await client.query(
           `INSERT INTO events (id, realm_id, category, type, time, data, schema_version)
            VALUES (uuidv7(), $1, 'admin', 'urn:qauth:event:client.suspended:v1-rc.0', $2, '{}', 1)`,
-          [realm, NOW - 400 * DAY_MS]
+          [realm, databaseNow - 400 * DAY_MS]
         );
         await client.query(
           `ALTER TABLE events ADD CONSTRAINT events_admin_chained
@@ -622,9 +689,339 @@ describe('event retention integration (real Postgres)', () => {
     });
   });
 
+  describe('events_delete_expired, called by the delivery user (#1866)', () => {
+    const MAX_BIGINT = '9223372036854775807';
+    const MAX_XID8 = '18446744073709551615';
+
+    /** The function's arguments after the realm; by default the widest there are. */
+    interface Call {
+      readonly category?: EventCategory;
+      readonly before?: string | null;
+      readonly throughXid?: string;
+      readonly throughSeq?: string;
+      readonly limit?: number;
+      readonly chain?: readonly string[];
+    }
+
+    async function call(realm: string, options: Call = {}): Promise<number> {
+      const { rows } = await asUser(USERS.delivery).query<{ deleted: number }>(
+        `SELECT deleted FROM events_delete_expired(
+           $1::uuid, $2, $3::bigint, $4::text::xid8, $5::bigint, $6::integer, $7::bigint[])`,
+        [
+          realm,
+          options.category ?? 'admin',
+          options.before === undefined ? MAX_BIGINT : options.before,
+          options.throughXid ?? MAX_XID8,
+          options.throughSeq ?? MAX_BIGINT,
+          options.limit ?? 10_000,
+          options.chain ?? (await chainOf(realm)),
+        ]
+      );
+      return rows[0]?.deleted ?? 0;
+    }
+
+    /** The `seq` of every row of the realm's admin chain, oldest first. */
+    async function chainOf(realm: string): Promise<string[]> {
+      const { rows } = await pool().query<{ seq: string }>(
+        `SELECT e.seq::text AS seq FROM events e
+          WHERE e.realm_id = $1 AND e.hash IS NOT NULL ORDER BY e.seq`,
+        [realm]
+      );
+      return rows.map((row) => row.seq);
+    }
+
+    async function anchorOf(realm: string): Promise<string | undefined> {
+      const { rows } = await pool().query<{ seq: string }>(
+        'SELECT seq::text AS seq FROM event_chain_anchors WHERE realm_id = $1',
+        [realm]
+      );
+      return rows[0]?.seq;
+    }
+
+    /** A realm that keeps its admin events `days` days, or one that is gone. */
+    async function realmKeeping(days: number | 'gone'): Promise<string> {
+      if (days === 'gone') return randomUUID();
+      const { rows } = await pool().query<{ id: string }>(
+        `INSERT INTO realms (name, admin_event_retention_days)
+         VALUES ($1, $2) RETURNING id::text`,
+        [`realm-${randomUUID()}`, days]
+      );
+      return defined(rows[0]).id;
+    }
+
+    it.each([
+      ['a realm that keeps them 90 days', 90],
+      ['a realm that no longer exists', 'gone'],
+    ] as const)(
+      'deletes no admin event 89 days old of %s, whatever it is asked',
+      async (_label, days) => {
+        const realm = await realmKeeping(days);
+        const young = [
+          await adminEventAt(realm, 89),
+          await adminEventAt(realm, 89),
+          await adminEventAt(realm, 0),
+        ];
+        const chain = await chainOf(realm);
+        for (const before of [MAX_BIGINT, String(databaseNow)]) {
+          for (const limit of [1, 10_000, 2_147_483_647]) {
+            for (const listed of [chain, chain.slice(0, 1), []]) {
+              expect(await call(realm, { before, limit, chain: listed })).toBe(
+                0
+              );
+            }
+          }
+        }
+        // Nor as an event of the other category.
+        expect(await call(realm, { category: 'user' })).toBe(0);
+        expect(await eventIds(realm)).toEqual(young);
+        expect(await anchorOf(realm)).toBeUndefined();
+      }
+    );
+
+    it('keeps admin events of a realm that no longer exists 90 days, and no fewer than its caller asks', async () => {
+      const realm = await realmKeeping('gone');
+      await adminEventAt(realm, 91);
+      const kept = [
+        await adminEventAt(realm, 89),
+        await adminEventAt(realm, 0),
+      ];
+
+      // The job's own cut-off, from its fallback of 365 days, holds it back.
+      const fallback = String(databaseNow - 365 * DAY_MS);
+      expect(await call(realm, { before: fallback })).toBe(0);
+      expect(await call(realm)).toBe(1);
+      expect(await eventIds(realm)).toEqual(kept);
+    });
+
+    it('takes 365 days from the realm’s row: an admin event of 366 days goes, one of 364 stays', async () => {
+      const realm = await realmKeeping(365);
+      await adminEventAt(realm, 366);
+      const kept = [
+        await adminEventAt(realm, 364),
+        await adminEventAt(realm, 0),
+      ];
+      const [first] = await chainOf(realm);
+
+      expect(await call(realm)).toBe(1);
+      expect(await eventIds(realm)).toEqual(kept);
+      expect(await anchorOf(realm)).toBe(first);
+      expect(await store.verifyChain(realm)).toMatchObject({
+        ok: true,
+        rowsChecked: 2,
+      });
+    });
+
+    it('keeps user events at least a day, and as long as the realm’s row says', async () => {
+      const gone = await realmKeeping('gone');
+      await userEventAt(gone, 2);
+      const young = await userEventAt(gone, 0.9);
+      expect(await call(gone, { category: 'user' })).toBe(1);
+      expect(await eventIds(gone)).toEqual([young]);
+
+      // The default of the row, 90 days.
+      const realm = await realmKeeping(365);
+      await userEventAt(realm, 91);
+      const kept = await userEventAt(realm, 89);
+      expect(await call(realm, { category: 'user' })).toBe(1);
+      expect(await eventIds(realm)).toEqual([kept]);
+    });
+
+    it('never deletes the newest admin event, however old it is', async () => {
+      const realm = await realmKeeping(90);
+      await adminEventAt(realm, 4000);
+      const newest = await adminEventAt(realm, 3999);
+
+      expect(await call(realm)).toBe(1);
+      expect(await call(realm)).toBe(0);
+      expect(await eventIds(realm)).toEqual([newest]);
+    });
+
+    it('deletes nothing for a list that skips a row of the chain', async () => {
+      const realm = await realmKeeping(90);
+      const all = [
+        await adminEventAt(realm, 400),
+        await adminEventAt(realm, 399),
+        await adminEventAt(realm, 398),
+        await adminEventAt(realm, 0),
+      ];
+      const [first, second, third] = (await chainOf(realm)) as [
+        string,
+        string,
+        string,
+        string,
+      ];
+      for (const chain of [
+        [first, third],
+        [second, third],
+        [second, first],
+        [first, first],
+      ]) {
+        expect(await sqlState(call(realm, { chain })), chain.join()).toBe(
+          '23514'
+        );
+      }
+      expect(await eventIds(realm)).toEqual(all);
+      expect(await anchorOf(realm)).toBeUndefined();
+    });
+
+    it('deletes nothing when a row was cut out, or the first does not follow the anchor', async () => {
+      const cut = await realmKeeping(90);
+      const first = await adminEventAt(cut, 400);
+      const removed = await adminEventAt(cut, 399);
+      const third = await adminEventAt(cut, 398);
+      const head = await adminEventAt(cut, 0);
+      await pool().query('DELETE FROM events WHERE id = $1', [removed]);
+      expect(await sqlState(call(cut))).toBe('23514');
+      expect(await eventIds(cut)).toEqual([first, third, head]);
+
+      const moved = await realmKeeping(90);
+      const kept = [
+        await adminEventAt(moved, 400),
+        await adminEventAt(moved, 0),
+      ];
+      await pool().query(
+        `INSERT INTO event_chain_anchors (realm_id, seq, hash)
+         VALUES ($1, 1, decode(repeat('ab', 32), 'hex'))`,
+        [moved]
+      );
+      expect(await sqlState(call(moved))).toBe('23514');
+      expect(await eventIds(moved)).toEqual(kept);
+      expect(await anchorOf(moved)).toBe('1');
+    });
+
+    it('deletes no event after the position it is given, and nothing for an argument left NULL', async () => {
+      const realm = await realmKeeping(90);
+      await adminEventAt(realm, 400);
+      const kept = [
+        await adminEventAt(realm, 399),
+        await adminEventAt(realm, 0),
+      ];
+      const {
+        rows: [row],
+      } = await pool().query<{ xid: string; seq: string }>(
+        `SELECT e.xid::text AS xid, e.seq::text AS seq FROM events e
+          WHERE e.realm_id = $1 ORDER BY e.seq LIMIT 1`,
+        [realm]
+      );
+
+      expect(await call(realm, { before: null })).toBe(0);
+      expect(await eventIds(realm)).toHaveLength(3);
+      expect(
+        await call(realm, {
+          throughXid: defined(row).xid,
+          throughSeq: defined(row).seq,
+        })
+      ).toBe(1);
+      expect(await eventIds(realm)).toEqual(kept);
+    });
+
+    it('refuses a category it does not know', async () => {
+      expect(
+        await sqlState(
+          call(randomUUID(), { category: 'system' as EventCategory })
+        )
+      ).toBe('22023');
+    });
+
+    it('refuses a snapshot from before the realm’s retention was lengthened', async () => {
+      const realm = await realmKeeping(90);
+      const kept = [
+        await adminEventAt(realm, 120),
+        await adminEventAt(realm, 0),
+      ];
+      const chain = await chainOf(realm);
+      for (const level of ['REPEATABLE READ', 'SERIALIZABLE']) {
+        await pool().query(
+          'UPDATE realms SET admin_event_retention_days = 90 WHERE id = $1',
+          [realm]
+        );
+        const client = await asUser(USERS.delivery).connect();
+        try {
+          await client.query(`BEGIN ISOLATION LEVEL ${level}`);
+          await client.query('SELECT count(*) FROM events');
+          await pool().query(
+            'UPDATE realms SET admin_event_retention_days = 365 WHERE id = $1',
+            [realm]
+          );
+          expect(
+            await sqlState(
+              client.query(
+                `SELECT * FROM events_delete_expired($1, 'admin', $2, $3::text::xid8, $2, 100, $4)`,
+                [realm, MAX_BIGINT, MAX_XID8, chain]
+              )
+            ),
+            level
+          ).toBe('25000');
+        } finally {
+          await client.query('ROLLBACK');
+          client.release();
+        }
+      }
+      expect(await eventIds(realm)).toEqual(kept);
+    });
+
+    it('holds a job whose clock runs ahead to the database’s', async () => {
+      const realm = await realmKeeping(365);
+      await adminEventAt(realm, 366);
+      const kept = [
+        await adminEventAt(realm, 364),
+        await adminEventAt(realm, 363),
+        await adminEventAt(realm, 0),
+      ];
+      const repo = createEventRetentionRepository(
+        drizzle(asUser(USERS.delivery)) as unknown as Database
+      );
+      const batch = await repo.deleteBatch({
+        realmId: realm,
+        category: 'admin',
+        before: databaseNow + 1000 * DAY_MS,
+        through: await repo.offeredThrough(realm),
+        limit: 100,
+      });
+
+      expect(batch).toMatchObject({
+        status: 'done',
+        deleted: 1,
+        more: false,
+        chainBreak: null,
+      });
+      expect(await eventIds(realm)).toEqual(kept);
+      expect(await store.verifyChain(realm)).toMatchObject({ ok: true });
+    });
+
+    it('is the delivery user’s alone: no other role may execute it, and PUBLIC may not', async () => {
+      const {
+        rows: [acl],
+      } = await pool().query<{ grantees: string[] }>(
+        `SELECT array_agg(CASE a.grantee WHEN 0 THEN 'PUBLIC' ELSE a.grantee::regrole::text END) AS grantees
+           FROM pg_proc p CROSS JOIN LATERAL aclexplode(p.proacl) a
+          WHERE p.proname = 'events_delete_expired' AND a.privilege_type = 'EXECUTE'`
+      );
+      const users = Object.values(USERS);
+      expect(
+        defined(acl).grantees.filter((grantee) => users.includes(grantee))
+      ).toEqual([USERS.delivery]);
+      expect(defined(acl).grantees).not.toContain('PUBLIC');
+      for (const role of ['web', 'api', 'admin', 'signer'] as const) {
+        expect(
+          await sqlState(
+            asUser(USERS[role]).query(
+              `SELECT * FROM events_delete_expired($1, 'user', 0, '0', 0, 1, '{}')`,
+              [randomUUID()]
+            )
+          ),
+          role
+        ).toBe('42501');
+      }
+    });
+  });
+
   describe('two job instances at once', () => {
-    it('delete each row once and raise no error', async () => {
+    it('delete each row once and raise no error, as the delivery user', async () => {
       if (!ctx) throw new Error('no ctx');
+      const url = new URL(ctx.connectionString);
+      url.username = USERS.delivery;
+      url.password = USERS.delivery;
       const realms = [randomUUID(), randomUUID()];
       const expected: string[] = [];
       const kept: string[] = [];
@@ -636,7 +1033,7 @@ describe('event retention integration (real Postgres)', () => {
         kept.push(await adminEventAt(realm, 1));
       }
       const pools = [0, 1].map(
-        () => new Pool({ connectionString: ctx?.connectionString, max: 2 })
+        () => new Pool({ connectionString: url.toString(), max: 2 })
       );
       try {
         const repos = pools.map((p) =>
@@ -656,10 +1053,9 @@ describe('event retention integration (real Postgres)', () => {
                 const batch = await repo.deleteBatch({
                   realmId: realm,
                   category,
-                  before: NOW - days * DAY_MS,
+                  before: databaseNow - days * DAY_MS,
                   through,
                   limit: 2,
-                  now: NOW,
                 });
                 if (batch.status === 'busy') continue;
                 deleted += batch.deleted;
@@ -694,7 +1090,6 @@ describe('event retention integration (real Postgres)', () => {
       writer: 'qauth_event_writer_536',
       delivery: 'qauth_event_delivery_536',
     } as const;
-    const pools: Partial<Record<keyof typeof roles, Pool>> = {};
 
     beforeAll(async () => {
       if (!dockerUp || !ctx) return;
@@ -711,21 +1106,11 @@ describe('event retention integration (real Postgres)', () => {
         await pool().query(`GRANT USAGE ON SCHEMA public TO ${role}`);
         for (const statement of statements[key](role))
           await pool().query(statement);
-        const url = new URL(ctx.connectionString);
-        url.username = role;
-        url.password = role;
-        pools[key] = new Pool({ connectionString: url.toString(), max: 2 });
       }
     });
 
-    afterAll(async () => {
-      await Promise.all(Object.values(pools).map((p) => p?.end()));
-    });
-
     function as(key: keyof typeof roles): Pool {
-      const found = pools[key];
-      if (!found) throw new Error(`no pool for ${key}`);
-      return found;
+      return asUser(roles[key]);
     }
 
     it('lets a role without the retention grant delete nothing from events', async () => {
@@ -739,72 +1124,98 @@ describe('event retention integration (real Postgres)', () => {
           await sqlState(as(key).query('DELETE FROM event_chain_anchors')),
           key
         ).toBe('42501');
+        expect(
+          await sqlState(
+            as(key).query(
+              `SELECT * FROM events_delete_expired($1, 'user', 0, '0', 0, 1, '{}')`,
+              [realm]
+            )
+          ),
+          key
+        ).toBe('42501');
       }
       expect(await eventIds(realm)).toHaveLength(1);
     });
 
-    it('lets the retention role do the whole job, deliveries and anchor included', async () => {
-      const repo = createEventRetentionRepository(
-        drizzle(as('retention')) as unknown as Database
-      );
-      const realm = randomUUID();
-      await pool().query(
-        `INSERT INTO realms (id, name) VALUES ($1, 'retained')`,
-        [realm]
-      );
-      const destinations = [{ kind: 'webhook', id: 'a', realmId: realm }];
-      await queue.fanOut({ kinds: ['webhook'], destinations, now: NOW });
-      await userEventAt(realm, 100);
-      await adminEventAt(realm, 400);
-      await adminEventAt(realm, 399);
-      const head = await adminEventAt(realm, 1);
-      await queue.fanOut({ kinds: ['webhook'], destinations, now: NOW });
-      // One delivery per event: the user event and the three admin events.
-      for (let delivered = 0; delivered < 4; delivered += 1) {
-        const [claim] = await queue.claim({
-          picks: [{ kind: 'webhook', id: 'a', limit: 1 }],
-          now: NOW,
-          leaseMs: LEASE,
-          maxAttempts: 5,
+    it.each([
+      ['the role granted by hand', roles.retention],
+      ['the delivery role’s user', USERS.delivery],
+    ])(
+      'lets %s do the whole job, deliveries and anchor included',
+      async (_label, user) => {
+        const repo = createEventRetentionRepository(
+          drizzle(asUser(user)) as unknown as Database
+        );
+        const realm = randomUUID();
+        await pool().query(
+          `INSERT INTO realms (id, name) VALUES ($1, 'retained')`,
+          [realm]
+        );
+        const destinations = [{ kind: 'webhook', id: 'a', realmId: realm }];
+        await queue.fanOut({
+          kinds: ['webhook'],
+          destinations,
+          now: databaseNow,
         });
-        assert.isDefined(claim);
-        await queue.record(claim, { result: 'delivered' }, NOW);
-      }
+        await userEventAt(realm, 100);
+        await adminEventAt(realm, 400);
+        await adminEventAt(realm, 399);
+        const head = await adminEventAt(realm, 1);
+        await queue.fanOut({
+          kinds: ['webhook'],
+          destinations,
+          now: databaseNow,
+        });
+        // One delivery per event: the user event and the three admin events.
+        for (let delivered = 0; delivered < 4; delivered += 1) {
+          const [claim] = await queue.claim({
+            picks: [{ kind: 'webhook', id: 'a', limit: 1 }],
+            now: databaseNow,
+            leaseMs: LEASE,
+            maxAttempts: 5,
+          });
+          assert.isDefined(claim);
+          await queue.record(claim, { result: 'delivered' }, databaseNow);
+        }
 
-      expect(await repo.realms(POLICY)).toEqual([
-        { realmId: realm, realmExists: true, ...POLICY },
-      ]);
-      expect(
-        await prune(realm, {
-          repo,
-          served: { kinds: ['webhook'], destinations },
-        })
-      ).toBe(3);
-      expect(await eventIds(realm)).toEqual([head]);
-      expect(await repo.oldestEventTimes()).toEqual({
-        user: null,
-        admin: NOW - DAY_MS,
-      });
-      expect(await store.verifyChain(realm)).toMatchObject({
-        ok: true,
-        rowsChecked: 1,
-      });
-
-      for (const statement of [
-        `INSERT INTO events (id, realm_id, category, type, time, data, schema_version)
-           VALUES (uuidv7(), '${realm}', 'user', 'x', 0, '{}', 1)`,
-        `DELETE FROM event_deliveries`,
-        `DELETE FROM event_chain_anchors`,
-        `UPDATE realms SET admin_event_retention_days = 90`,
-        `SELECT issuer FROM realms`,
-        `SELECT * FROM users`,
-        `SELECT * FROM realm_keys`,
-      ]) {
+        expect(await repo.realms(POLICY)).toEqual([
+          { realmId: realm, realmExists: true, ...POLICY },
+        ]);
         expect(
-          await sqlState(as('retention').query(statement)),
-          statement
-        ).toBe('42501');
+          await prune(realm, {
+            repo,
+            served: { kinds: ['webhook'], destinations },
+          })
+        ).toBe(3);
+        expect(await eventIds(realm)).toEqual([head]);
+        expect(await repo.oldestEventTimes()).toEqual({
+          user: null,
+          admin: databaseNow - DAY_MS,
+        });
+        expect(await store.verifyChain(realm)).toMatchObject({
+          ok: true,
+          rowsChecked: 1,
+        });
+
+        for (const statement of [
+          `INSERT INTO events (id, realm_id, category, type, time, data, schema_version)
+           VALUES (uuidv7(), '${realm}', 'user', 'x', 0, '{}', 1)`,
+          `DELETE FROM events`,
+          `DELETE FROM event_deliveries`,
+          `INSERT INTO event_chain_anchors (realm_id, seq, hash)
+           VALUES (uuidv7(), 1, decode(repeat('ab', 32), 'hex'))`,
+          `UPDATE event_chain_anchors SET seq = seq + 1`,
+          `DELETE FROM event_chain_anchors`,
+          `UPDATE realms SET admin_event_retention_days = 90`,
+          `SELECT is_operator FROM realms`,
+          `SELECT * FROM users`,
+          `SELECT * FROM realm_keys`,
+        ]) {
+          expect(await sqlState(asUser(user).query(statement)), statement).toBe(
+            '42501'
+          );
+        }
       }
-    });
+    );
   });
 });

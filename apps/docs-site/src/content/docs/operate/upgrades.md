@@ -152,6 +152,9 @@ more:
 - to 0.4.2, a look at your webhook receivers and scripts that read admin events:
   they get more of them
   ([Every change through the admin API writes an admin event](#every-change-through-the-admin-api-writes-an-admin-event));
+- to 0.4.2, one new grant of the `delivery` role and three to take back,
+  where you apply the roles' grants by hand
+  ([The `delivery` role deletes only events whose retention has ended](#the-delivery-role-deletes-only-events-whose-retention-has-ended));
 - to 0.4.2 too, a look at what reads your events through the admin API: stop it
   for the upgrade, and see how much room it has for a cursor; and, where you apply
   the roles' grants by hand, one grant of the `admin` role
@@ -159,6 +162,9 @@ more:
 - to 0.4.2, a look at your realm files, where a job runs
   `qauth realm diff --exit-code`
   ([The realm drift check counts what only the realm has](#the-realm-drift-check-counts-what-only-the-realm-has));
+- to 0.4.3, a look at your agent clients before you turn `AUTHORITY_TREE_ENABLED`
+  on; the upgrade itself changes nothing while it is off
+  ([Turning the Authority Tree on stops some agent types](#turning-the-authority-tree-on-stops-some-agent-types));
 - to 0.4.2 too, the signer nodes before the others, where the `signer` role runs
   on nodes of its own
   ([New recovery codes wait encrypted](#new-recovery-codes-wait-encrypted));
@@ -4466,7 +4472,7 @@ and ends as failed.
 
 ### The agent token ledger
 
-Migration 0147 adds the empty table `agent_token_ledger`, which records every token
+Migration 0148 adds the empty table `agent_token_ledger`, which records every token
 minted in an [Authority Tree](/operate/clients/#agent-clients-and-the-authority-tree)
 ([#1672](https://github.com/qauth-labs/qauth/issues/1672),
 [#1686](https://github.com/qauth-labs/qauth/issues/1686)), and two nullable columns to
@@ -5001,6 +5007,50 @@ settings name. So where the deployment has no third realm, first create one with
 An approval of its deletion that was filed before the upgrade no longer runs. A
 deployment that keeps its default realm has nothing to do. There is no migration.
 
+### Turning the Authority Tree on stops some agent types
+
+Nothing changes while `AUTHORITY_TREE_ENABLED` is off, its default. **Turning it
+on stops an agent type that uses a secret or `client_credentials`.** An agent
+type is an agent client whose `max_agent_mode` an operator set; an agent client
+without one authenticates and uses its grants as before.
+
+With the switch on, an agent type:
+
+- authenticates by a client assertion with `typ: client-authentication+jwt`, an
+  `iat` and at most 60 seconds between `iat` and `exp`. A secret, no credential
+  and any other assertion are `401 invalid_client`, at the token, revocation,
+  introspection and device authorization endpoints;
+- uses `authorization_code`, `refresh_token` and token exchange alone. Another
+  grant is `400 unauthorized_client`, though its row lists it;
+- gets no ID-JAG: `400 invalid_request`.
+
+Two rules are for every agent client, with a mode or without. A token exchange
+gives it only scopes it is registered for, and is `400 invalid_scope` otherwise
+([Agent Authorization](/integrate/agent-authorization/#ask-for-less-than-the-subject-token-holds)).
+And a refresh issues no audience that the person's approval did not
+([what the switch does](/operate/clients/#agent-clients-and-the-authority-tree)).
+
+Before you turn it on, per realm:
+
+1. Run `qauth realm check-authority-tree --realm <realm id>`. It names each
+   agent client the switch would stop, and
+   [what to change](/operate/clients/#agent-clients-and-the-authority-tree).
+2. Give each agent type a key set and `private_key_jwt`, take the other grants
+   away, and have its program sign
+   [the stricter assertion](/integrate/agent-authorization/#an-agent-type-while-the-authority-tree-is-on),
+   which QAuth accepts with the switch off too. A program that has no person
+   behind it cannot be an agent type: remove its `max_agent_mode`, and it keeps
+   `client_credentials` without the `agent:*` scopes.
+3. Compare the `scopes` of each agent that exchanges tokens with the scopes it
+   delegates, which the command cannot see.
+4. Run the command again with `--exit-code`: it exits 0 once no client has a
+   line. One that somebody you do not know registered may keep its
+   `exchange-without-scopes`.
+
+Set the same value for the seed command, so that it refuses an entry the server
+would refuse. The tree itself is still being built: leave the switch off until a
+release says that it is there.
+
 ### The realm drift check counts what only the realm has
 
 From 0.4.2 on, `qauth realm diff --exit-code` also exits 4 when the realm has an
@@ -5267,6 +5317,50 @@ From 0.4.2, the errors of the auth server and the redirects of
 does not decode signs the person out instead of answering `500`
 ([#1847](https://github.com/qauth-labs/qauth/issues/1847)). You have nothing to
 do.
+
+### The `delivery` role deletes only events whose retention has ended
+
+From 0.4.2, the retention job deletes events through a function of the database
+that applies the realm's retention itself
+([#1866](https://github.com/qauth-labs/qauth/issues/1866),
+[Event retention](/operate/observability/#event-retention)). Until then the
+`delivery` role's database user could delete any event, and move the point from
+which a realm's admin event chain is checked. Migration 0147 adds the function
+`events_delete_expired`. It is quick, and changes no table. What the job deletes
+stays the same.
+
+A deployment whose roles connect as the one user that owns the tables needs
+nothing, and sees no difference.
+
+**One whose migration runner grants the roles' users** (`DB_USER_*`) needs
+nothing either. The run takes the old rights away as it gives the new one, so
+until a `delivery` node runs the new version, it can delete no event. Its
+`event-retention` job then fails, once an hour, with `job run failed` and
+`permission denied for table events`. No event is lost, and delivery goes on.
+The first run on a new node deletes what has waited.
+
+**One that applies the grants by hand** gives the new right after the migration
+and before the new version starts:
+
+```sql
+GRANT EXECUTE ON FUNCTION "events_delete_expired"(uuid, text, bigint, xid8, bigint, integer, bigint[]) TO <delivery_role>;
+```
+
+Without it the job fails with `permission denied for function
+events_delete_expired`, and events stay past their retention. Once every
+`delivery` node runs the new version, take the old rights away:
+
+```sql
+REVOKE DELETE ON TABLE "events" FROM <delivery_role>;
+REVOKE INSERT, UPDATE ON TABLE "event_chain_anchors" FROM <delivery_role>;
+```
+
+Nothing checks this at boot, and the job works without this step. But until you
+run it, the role can still delete any event. `db:grants` does both steps at once. If a
+role of its own runs the job, with the statements of
+`eventRetentionGrantStatements`, apply those again: they give the function and take
+the old rights away. Do not apply them to the `delivery` role's user, which would
+lose the rights to its queue.
 
 ### Every change through the admin API writes an admin event
 

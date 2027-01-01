@@ -72,7 +72,10 @@ import {
   type AuthMethodPluginTestSupport,
   loadDeploymentAuthMethodPlugins,
 } from './helpers/auth-method-plugins';
-import { logAuthorityTreeProblems } from './helpers/authority-tree-boot-warning';
+import {
+  logAuthorityTreeProblems,
+  logRefusedAgentTypes,
+} from './helpers/authority-tree-boot-warning';
 import { createServerBreachedPasswords } from './helpers/breached-passwords';
 import { databasePoolSettings } from './helpers/database-pool';
 import {
@@ -1099,16 +1102,18 @@ export async function app(fastify: FastifyInstance, opts: AppOptions) {
         log: fastify.log,
       });
     });
-    // And, while the Authority Tree is off, how many clients turning it on
-    // would stop (ADR-014, #1660).
-    if (!env.AUTHORITY_TREE_ENABLED) {
-      fastify.addHook('onReady', async () => {
-        await logAuthorityTreeProblems({
-          clients: fastify.repositories.oauthClients,
-          log: fastify.log,
-        });
+    // And the agent types that break the Authority Tree's rules (ADR-014):
+    // each by name while it is on, since it refuses them (#1673), and how many
+    // turning it on would stop while it is off (#1660).
+    const logAgentTypes = env.AUTHORITY_TREE_ENABLED
+      ? logRefusedAgentTypes
+      : logAuthorityTreeProblems;
+    fastify.addHook('onReady', async () => {
+      await logAgentTypes({
+        clients: fastify.repositories.oauthClients,
+        log: fastify.log,
       });
-    }
+    });
   }
 
   // The `kid` denylist (ADR-019 Decision 9, #551), before the signer: an

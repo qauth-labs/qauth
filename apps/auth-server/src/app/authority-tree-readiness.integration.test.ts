@@ -39,6 +39,13 @@ type NewClient = Parameters<
   FastifyInstance['repositories']['oauthClients']['create']
 >[0];
 
+/** What the tree asks of an agent type (#1673). */
+const READY: Partial<NewClient> = {
+  tokenEndpointAuthMethod: 'private_key_jwt',
+  jwksUri: 'https://agents.example.com/jwks.json',
+  grantTypes: ['authorization_code', 'refresh_token'],
+};
+
 describe('the readiness report, with AUTHORITY_TREE_ENABLED unset (#1660, real containers)', () => {
   let infra: E2eInfrastructure | undefined;
   let server: ServerWithCli | undefined;
@@ -119,8 +126,16 @@ describe('the readiness report, with AUTHORITY_TREE_ENABLED unset (#1660, real c
 
   it('names two agent types and an agent client without a mode, not the ordinary client, and changes nothing', async () => {
     const realmId = await tenant('forest');
-    await client(realmId, 'worker', { isAgent: true, maxAgentMode: 'exec' });
-    await client(realmId, 'lead', { isAgent: true, maxAgentMode: 'readonly' });
+    await client(realmId, 'worker', {
+      ...READY,
+      isAgent: true,
+      maxAgentMode: 'exec',
+    });
+    await client(realmId, 'lead', {
+      ...READY,
+      isAgent: true,
+      maxAgentMode: 'readonly',
+    });
     // An agent that registered itself, as no operator set its mode.
     await client(realmId, 'notes-agent', {
       isAgent: true,
@@ -152,6 +167,50 @@ describe('the readiness report, with AUTHORITY_TREE_ENABLED unset (#1660, real c
     expect(await stored(realmId)).toEqual(before);
     // The admin API records every call, a read too: this one was a read alone.
     expect(await audited(realmId)).toEqual(['clients.list']);
+  });
+
+  it('names each of two agent types that break the rules with its problems, and exits 4 (#1673)', async () => {
+    const realmId = await tenant('forest');
+    await client(realmId, 'machine', {
+      ...READY,
+      isAgent: true,
+      maxAgentMode: 'exec',
+      grantTypes: ['authorization_code', 'client_credentials'],
+    });
+    await client(realmId, 'with-a-secret', {
+      isAgent: true,
+      maxAgentMode: 'readonly',
+      tokenEndpointAuthMethod: 'client_secret_basic',
+      grantTypes: ['authorization_code'],
+    });
+    await client(realmId, 'worker', {
+      ...READY,
+      isAgent: true,
+      maxAgentMode: 'readonly',
+    });
+    const viewer = await operatorServiceAccount(app(), realmId, 'viewer');
+
+    const report = await running().run(
+      ['realm', 'check-authority-tree', '--realm', realmId, '--exit-code'],
+      viewer.env
+    );
+
+    expect(report.stderr).toBe('');
+    expect(report.code).toBe(4);
+    expect(report.stdout).toMatch(
+      new RegExp(
+        [
+          '  machine, mode exec',
+          '    ! agent-type-grants: .*remove client_credentials',
+          '  with-a-secret, mode readonly',
+          '    ! agent-type-auth-method: .*client_secret_basic.*',
+          '    ! agent-type-key-set: .*',
+          '  worker, mode readonly',
+          '',
+          'AUTHORITY_TREE_ENABLED=true would stop 2 of them: mend each line marked ! first.',
+        ].join('\n')
+      )
+    );
   });
 
   it('marks an agent client that may exchange tokens and is registered for no scope (#753)', async () => {
@@ -206,7 +265,9 @@ describe('the readiness report, with AUTHORITY_TREE_ENABLED unset (#1660, real c
     // A mode without the agent flag makes no agent.
     await client(meadow, 'portal', { ...exec, isAgent: false });
     const noExec: AuthorityTreeRule = ({ maxAgentMode }) =>
-      maxAgentMode === 'exec' ? { name: 'no-exec', message: 'exec' } : null;
+      maxAgentMode === 'exec'
+        ? { name: 'no-exec', field: 'maxAgentMode', message: 'exec' }
+        : null;
     const warn = vi.fn();
 
     await logAuthorityTreeProblems({
