@@ -5024,8 +5024,8 @@ deployment that keeps its default realm has nothing to do. There is no migration
 
 Nothing changes while `AUTHORITY_TREE_ENABLED` is off, its default. **Turning it
 on stops an agent type that uses a secret or `client_credentials`, or that sends
-no DPoP proof.** An agent type is an agent client whose `max_agent_mode` an operator set; an agent client
-without one authenticates and uses its grants as before.
+no DPoP proof.** An agent type is an agent client whose `max_agent_mode` an
+operator set; an agent client without one authenticates and uses its grants as before.
 
 With the switch on, an agent type:
 
@@ -5061,8 +5061,8 @@ Before you turn it on, per realm:
    with `DPOP_ENABLED=true` both work with the switch off too, when the server asks
    for no nonce. **Wait with both for an agent type that calls a resource which
    takes only `Bearer`** (step 4): its tokens are bound from the first proof on,
-   and that resource refuses them until the switch is on. A program that has no person
-   behind it cannot be an agent type: remove its `max_agent_mode`, and it keeps
+   and that resource refuses them until the switch is on. A program that has no
+   person behind it cannot be an agent type: remove its `max_agent_mode`, and it keeps
    `client_credentials` without the `agent:*` scopes.
 3. Compare the `scopes` of each agent that exchanges tokens with the scopes it
    delegates, which the command cannot see.
