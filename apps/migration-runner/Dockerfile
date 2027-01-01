@@ -31,7 +31,7 @@ COPY apps ./apps
 
 # Install with a cache mount for pnpm's package store — see the auth-server
 # Dockerfile for the full rationale.
-RUN --mount=type=cache,id=pnpm,target=/pnpm/store \
+RUN --mount=type=cache,id=pnpm,target=/pnpm/store,sharing=locked \
     pnpm install --frozen-lockfile --store-dir /pnpm/store
 
 # dist/apps/migration-runner: main.js (the program, pg and drizzle-orm in one
