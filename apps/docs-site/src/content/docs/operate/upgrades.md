@@ -165,9 +165,9 @@ more:
 - to 0.4.2 too, a look at the host names of the consoles and the developer portal,
   where one of them also answers plain `http`
   ([The consoles and the portal tell browsers to use `https`](#the-consoles-and-the-portal-tell-browsers-to-use-https));
-- to 0.4.2 too, a look at the proxy in front of the admin listener, where there is
-  one
-  ([The admin and developer APIs count before they read](#the-admin-and-developer-apis-count-before-they-read));
+- to 0.4.2 too, the address of the proxy in front of the admin listener, where
+  there is one, in a new setting
+  ([The admin listener counts each client of a proxy you name](#the-admin-listener-counts-each-client-of-a-proxy-you-name));
 - to 0.4.2 of `@qauth-labs/resource-guard`, a look at the addresses you gave it,
   where one of them redirects or is plain `http`
   ([resource-guard follows no redirect and warns about plain `http`](#resource-guard-follows-no-redirect-and-warns-about-plain-http));
@@ -5383,7 +5383,7 @@ signer: while it does not answer, `events.list` answers `503` with `Retry-After`
 
 From 0.4.2, two answers of these APIs change
 ([#1867](https://github.com/qauth-labs/qauth/issues/1867)). There is no
-migration and no setting.
+migration, and no setting turns this off.
 
 **An object with too many members gets one error,** as a list did before. The
 server counts the members before it reads them. Before, it read all of them
@@ -5413,9 +5413,40 @@ address and stay far below this number.
 there is one, as in every deployment that serves the admin API over `https`. The
 address is the one that connects to the listener, so all callers behind the proxy
 share the count, and anyone who can reach the proxy can fill it and keep your
-admins out. Let only your admins' network and the admin console reach the proxy,
-and limit the requests of each client there. With the Compose file of the
-consoles only the admin console reaches the listener, so nothing changes there.
+admins out. So [name the proxy](#the-admin-listener-counts-each-client-of-a-proxy-you-name),
+let only your admins' network and the admin console reach it, and limit the
+requests of each client there. With the Compose file of the consoles only the
+admin console reaches the listener, so nothing changes there.
+
+### The admin listener counts each client of a proxy you name
+
+From 0.4.2, `ADMIN_API_TRUST_PROXY` names the proxies in front of the admin
+listener ([#1931](https://github.com/qauth-labs/qauth/issues/1931)). It is off by
+default, and then nothing changes: every caller behind a proxy has the proxy's
+address, in the counts of the listener and in the admin events. There is no
+migration.
+
+Where a proxy is in front of the admin listener, do this with the upgrade:
+
+1. Make sure that the proxy sets `X-Forwarded-For` to the address that connected
+   to it, or appends that address, as nginx does with
+   `proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;`. One that passes
+   the client's header on as it came would let each client choose its address.
+   The address goes there without a port: with one, as some load balancers write
+   it, all clients share the counts as before.
+2. Set `ADMIN_API_TRUST_PROXY` to the proxy's own address, such as `10.0.4.12`.
+   Whoever connects from a listed address can choose the client's address, so
+   list no range that others connect from. `true` and a hop count stop the start.
+3. Give every node that holds `admin` the same value: a node whose value differs
+   from a running one's does not start
+   ([Settings every node shares](/operate/service-roles/#settings-every-node-shares)).
+   To set it later, while nodes of 0.4.2 run, use `CONFIG_DIGEST_ROLLOUT=true`
+   for the change.
+
+Each client of the proxy then has counts of its own
+([Limits](/reference/admin-api/#limits)), and an admin event records the client's
+address. Events from before keep the proxy's. `TRUST_PROXY` does not count for this
+listener: a proxy in front of both goes into both settings.
 
 ### A linked wallet follows its account's address
 
