@@ -63,13 +63,15 @@ function setup() {
       ask(
         'find node',
         tx,
-        rows.findLast(
-          (row) =>
-            row.treeId === treeId &&
-            row.instanceJkt === instanceJkt &&
-            row.clientId === clientId &&
-            row.kind !== 'id-jag'
-        )
+        rows
+          .filter(
+            (row) =>
+              row.treeId === treeId &&
+              row.instanceJkt === instanceJkt &&
+              row.clientId === clientId &&
+              row.kind !== 'id-jag'
+          )
+          .at(-1)
       ),
   };
   const fastify = {

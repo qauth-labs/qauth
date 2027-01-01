@@ -3609,7 +3609,7 @@ describe('POST /oauth/token route — authorization_code grant', () => {
 
     async function redeem(
       { fastify, ctx }: Pick<ReturnType<typeof treeStub>, 'fastify' | 'ctx'>,
-      request: ReturnType<typeof withProof> = baseRequest()
+      request: unknown = baseRequest()
     ) {
       if (!ctx.handler) await tokenRoute(fastify);
       return defined(ctx.handler)(request, createReply());
