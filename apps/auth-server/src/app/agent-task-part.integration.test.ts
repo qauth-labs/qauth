@@ -392,10 +392,12 @@ describe('with AUTHORITY_TREE_ENABLED=true (#1710, real containers)', () => {
       { ...write, caused_by: root.claims['jti'] },
     ]);
     // Its next narrower token, and its next renewal.
-    for (const refused of [
-      await ask('leaf', child, [write]),
-      await ask('child', root, [write]),
-    ]) {
+    // Each is read before the next is sent: the reason is the newest event's.
+    for (const [exchange, subject] of [
+      ['leaf', child],
+      ['child', root],
+    ] as const) {
+      const refused = await ask(exchange, subject, [write]);
       expectRefusal(refused, 400, 'invalid_authorization_details');
       expect(await recordedReason(app)).toBe('outside_registered_rights');
     }

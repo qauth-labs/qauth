@@ -82,13 +82,14 @@ context:
       stale: 'If-Match names another version: the ETag users.get answered before the account changed, or none it ever had'
       missing: 'the request sends no If-Match'
   account:
-    values: [deletable, absent, serviceAccount, administrator]
+    values: [deletable, absent, serviceAccount, administrator, agentOwner]
     initial: any
     say:
-      deletable: "the realm holds the account, and it is neither a service account's nor an admin's"
+      deletable: "the realm holds the account; it is neither a service account's nor an admin's, and owns no agent"
       absent: "the realm holds no account with that id: unknown, deleted already, or another realm's"
       serviceAccount: "it is a service account's account, marked or bound (#522)"
       administrator: 'it holds an admin grant that is not revoked, a grant whose role is disabled included'
+      agentOwner: 'it owns an agent, active or not (#1664)'
   twoAdmin:
     values: [recommended, mandatory]
     initial: any
@@ -103,12 +104,13 @@ context:
       missing: 'the request sends no QAuth-Approval'
       unusable: 'it names one for another request, or one not approved, expired or used, or none that exists'
   underLock:
-    values: [same, gone, grantedAdmin, moved, edited]
+    values: [same, gone, grantedAdmin, gotAgent, moved, edited]
     initial: any
     say:
       same: 'under the lock the account is as it was classified and approved'
       gone: 'a concurrent deletion removed it after the classification: the lock finds no account'
       grantedAdmin: 'it was given an admin grant after the classification'
+      gotAgent: 'its person created an agent after the classification'
       moved: 'a credential was added, removed or proved after the classification: its state has another version'
       edited: >-
         something its approval does not bind changed after the classification, such as its name: its ETag is another
@@ -122,6 +124,7 @@ guards:
   scopeLacksSecurity: "caller == 'writeScopeOnly'"
   serviceAccountsAccount: "account == 'serviceAccount'"
   administratorsAccount: "account == 'administrator'"
+  agentOwnersAccount: "account == 'agentOwner'"
   staleIfMatch: "ifMatch == 'stale' or (ifMatch == 'current' and (account == 'absent' or caller == 'accountCloser'))"
   noApproval: "approval == 'missing'"
   unusableApproval: "approval == 'unusable'"
@@ -131,6 +134,7 @@ guards:
   notHeld: "account == 'absent'"
   goneUnderLock: "underLock == 'gone'"
   adminUnderLock: "underLock == 'grantedAdmin'"
+  agentUnderLock: "underLock == 'gotAgent'"
   movedUnderLock: "underLock == 'moved'"
   namedAccountGone: "ifMatch == 'current' and underLock == 'gone'"
   namedAccountEdited: "ifMatch == 'current' and underLock == 'edited'"
@@ -203,21 +207,25 @@ states:
     description: >-
       The account is read in the realm with its credentials and the proof each holds, through the function the admin
       role runs, which reads nothing secret; each credential's identifier is masked before the state is versioned. An
-      id the realm does not hold reads as one absent state, whatever the case of the id. A service account's account
-      and an admin's are refused here, before an approval could be checked. If-Match may name the account's ETag, which
+      id the realm does not hold reads as one absent state, whatever the case of the id. A service account's account,
+      an admin's and one that owns an agent are refused here, before an approval could be checked. If-Match may name the account's ETag, which
       is taken of more than that state (its names, its profile, its whole identifiers): it is compared and nothing
       else, so none of it reaches the approval or what its approver is shown. A caller that may not read the account
       is refused every ETag, the right one included, so the answer never confirms a guess of what the account holds.
-    source: apps/auth-server/src/app/admin/users/operations.ts:356
+    source: apps/auth-server/src/app/admin/users/operations.ts:360
     always:
       - guard: serviceAccountsAccount
         target: conflict.service_account
         say: "a service account's account: the service account is disabled or removed through its own path"
-        source: apps/auth-server/src/app/admin/users/operations.ts:338
+        source: apps/auth-server/src/app/admin/users/operations.ts:340
       - guard: administratorsAccount
         target: conflict.administrator
         say: "an admin's account: its grants are removed first, under the two-admin rule"
         source: apps/auth-server/src/app/admin/users/operations.ts:345
+      - guard: agentOwnersAccount
+        target: conflict.agent_owner
+        say: 'an account that owns an agent, which the database keeps its owner for'
+        source: apps/auth-server/src/app/admin/users/operations.ts:347
       - guard: staleIfMatch
         target: precondition_failed.state_moved
         say: >-
@@ -284,7 +292,8 @@ states:
   rereadingAccount:
     title: Read the account again under the lock
     description: >-
-      Step 2: the account is read as it was classified and approved, and refused again when it became an admin's;
+      Step 2: the account is read as it was classified and approved, and refused again when it became an admin's
+      or got an agent;
       when its state has another version, the approval does not bind it. A call that named the account's ETag is held
       to that version too, so a change the approval does not bind, such as an edit of the name, refuses it.
     source: apps/auth-server/src/app/admin/users/deletion.ts:166
@@ -293,6 +302,10 @@ states:
         target: conflict.administrator
         say: 'it was given an admin grant since the classification'
         source: apps/auth-server/src/app/admin/users/operations.ts:345
+      - guard: agentUnderLock
+        target: conflict.agent_owner
+        say: 'its person created an agent since the classification'
+        source: apps/auth-server/src/app/admin/users/operations.ts:347
       - guard: movedUnderLock
         target: precondition_failed.state_moved
         say: 'its state moved since the approval was filed'
@@ -392,7 +405,7 @@ states:
   conflict.service_account:
     type: final
     title: Refuse to delete a service account's account
-    source: apps/auth-server/src/app/admin/users/operations.ts:338
+    source: apps/auth-server/src/app/admin/users/operations.ts:340
     response:
       status: 409
       body:
@@ -406,7 +419,21 @@ states:
     description: >-
       Removing an admin is the administration's own operation, under the two-admin rule, which deleting the account
       would bypass; the refusal stays for good, and an admin's account is deleted once its grants are removed.
-    source: apps/auth-server/src/app/admin/users/operations.ts:345
+    source: apps/auth-server/src/app/admin/users/operations.ts:347
+    response:
+      status: 409
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#conflict
+        status: 409
+        code: conflict
+
+  conflict.agent_owner:
+    type: final
+    title: Refuse an account that owns an agent
+    description: >-
+      Neither an admin nor its person deletes it until a deletion says what becomes of the agents (#1715). It holds
+      whatever AUTHORITY_TREE_ENABLED says. Nothing is filed, and nothing ends.
+    source: apps/auth-server/src/app/admin/users/operations.ts:350
     response:
       status: 409
       body:
@@ -458,7 +485,7 @@ assertions:
   - id: no-service-account-or-admin-deleted
     never: 'deleted and (serviceAccountsAccount or administratorsAccount or adminUnderLock)'
     say: "A service account's account and an admin's are never deleted through users.delete"
-    source: apps/auth-server/src/app/admin/users/operations.ts:325
+    source: apps/auth-server/src/app/admin/users/operations.ts:327
   - id: sessions-end-before-the-account-goes
     never: 'deleted and not sessionsEnded'
     say: 'Every session of the account ends, with its logout notices queued, before the account is deleted'

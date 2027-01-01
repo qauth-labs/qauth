@@ -436,7 +436,7 @@ describe('the roles’ database users (real Postgres, #498)', () => {
     ).toBe(3);
   });
 
-  it('lets api keep the agents of a realm and web show one, and nothing more (#1654)', async () => {
+  it('lets api keep the agents of a realm, web show one and admin see who owns one, and nothing more (#1654, #1664)', async () => {
     const realmId = await seedRealm();
     const { rows: users } = await owner().query<{ id: string }>(
       'INSERT INTO users (realm_id) VALUES ($1) RETURNING id',
@@ -496,6 +496,13 @@ describe('the roles’ database users (real Postgres, #498)', () => {
     expect(
       await createAgentsRepository(on('web')).findByHandle(realmId, 'builder')
     ).toMatchObject({ id: agent.id });
+    // What the admin role asks before it deletes an account.
+    expect(
+      await createAgentsRepository(on('admin')).ownsAny(
+        realmId,
+        agent.ownerUserId
+      )
+    ).toBe(true);
     expect(
       await createAgentAvatarsRepository(on('web')).findImage(realmId, agent.id)
     ).toMatchObject({ sha256: avatar.sha256 });
@@ -509,7 +516,11 @@ describe('the roles’ database users (real Postgres, #498)', () => {
     const held: Readonly<
       Record<string, Readonly<Partial<Record<DatabaseRole, string>>>>
     > = {
-      agents: { web: 'SELECT', api: 'SELECT INSERT UPDATE' },
+      agents: {
+        web: 'SELECT',
+        api: 'SELECT INSERT UPDATE',
+        admin: 'SELECT',
+      },
       agent_avatars: { web: 'SELECT', api: 'SELECT INSERT UPDATE DELETE' },
       agent_bindings: { api: 'SELECT INSERT DELETE' },
       agent_handles_retired: {},

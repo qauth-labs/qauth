@@ -115,10 +115,11 @@ describe('the grants map (#498)', () => {
     ).toEqual(['web', 'api', 'admin']);
   });
 
-  it('lets api keep the agents and web show one, deletes none, and keeps the retired handles from every role (#1654)', () => {
+  it('lets api keep the agents, web show one and admin see who owns one, deletes none, and keeps the retired handles from every role (#1654, #1664)', () => {
     expect(TABLE_GRANTS['agents']).toEqual({
       web: ['SELECT'],
       api: ['SELECT', 'INSERT', 'UPDATE'],
+      admin: ['SELECT'],
     });
     expect(TABLE_GRANTS['agent_avatars']).toEqual({
       web: ['SELECT'],

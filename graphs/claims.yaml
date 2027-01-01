@@ -347,6 +347,14 @@ claims:
       { flows: [account.delete-own-account, account.console-account-deletion] }
     # Which notices go out is the realm's setting.
     GET /account/v1-rc.1/notification-preferences: { resource: Realm }
+    # The agents a person owns, while AUTHORITY_TREE_ENABLED is on. The two reads and the two switches have no steps.
+    GET /account/v1-rc.1/agents: { resource: Agent }
+    POST /account/v1-rc.1/agents: { flows: [authority-tree.create-agent] }
+    GET /account/v1-rc.1/agents/{agentId}: { resource: Agent }
+    PATCH /account/v1-rc.1/agents/{agentId}:
+      { flows: [authority-tree.change-agent] }
+    POST /account/v1-rc.1/agents/{agentId}/deactivate: { resource: Agent }
+    POST /account/v1-rc.1/agents/{agentId}/reactivate: { resource: Agent }
     GET /account/v1-rc.1/text-overrides: { flows: [account.console-texts] }
 
     # The developer API.

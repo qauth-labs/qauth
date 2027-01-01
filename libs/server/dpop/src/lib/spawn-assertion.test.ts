@@ -1,6 +1,6 @@
-import { createHash, generateKeyPairSync } from 'node:crypto';
+import { createHash } from 'node:crypto';
 
-import { calculateJwkThumbprint, CompactSign, exportJWK } from 'jose';
+import { calculateJwkThumbprint, CompactSign } from 'jose';
 import { beforeAll, describe, expect, it } from 'vitest';
 
 import {
@@ -291,11 +291,13 @@ describe('an assertion that does not', () => {
   });
 
   it('is refused under an RSA key that is too short to trust', async () => {
-    const { publicKey, privateKey } = generateKeyPairSync('rsa', {
-      modulusLength: 1024,
-    });
-    const jwk = await exportJWK(publicKey);
-    expect(privateKey.type).toBe('private');
+    // A fixed 1024-bit public key: only its length matters, so none is made here.
+    const jwk = {
+      kty: 'RSA',
+      n: 'rQVKqQUIB8p_ZPKTmL8pd5FLUMI5NHsR_66h9WTk9k8Wg3xKqMIeIJ2mtIKp0B9IY7w1_wmhPnQeHuBtgHe0yOfpTgE_EooMrUHTH29JIhdh3jx2w2waS-mWmdq5SXY_NV-mLawQS05K_dNt51q68Xa65OOL96oLRiS6ci4P3Bs',
+      e: 'AQAB',
+    };
+    expect(Buffer.from(jwk.n, 'base64url')).toHaveLength(128);
     await expectRefused(
       verify(
         rawJws(

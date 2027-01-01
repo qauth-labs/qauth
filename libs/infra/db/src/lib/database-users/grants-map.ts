@@ -180,9 +180,11 @@ export const TABLE_GRANTS: TableGrants = Object.freeze({
   agent_tree_ends: { api: SD },
   // The agents of a realm (#1654, ADR-014 §13): their owners create and change
   // them in the account API, on `api`, and the authorization endpoint, on
-  // `web`, reads the one a request names. No role deletes one: an agent is
-  // retired with `active`, and its id and handle stay taken.
-  agents: { web: S, api: SIU },
+  // `web`, reads the one a request names. The deletion of an account reads
+  // whether it owns one (#1664): on `api`, on `admin`, and on `web`, where an
+  // admin approves it. No role deletes one: an agent is retired with `active`,
+  // and its id and handle stay taken.
+  agents: { web: S, api: SIU, admin: S },
   // The developer API's client API keys.
   api_keys: { api: SIU },
   // Read-only since #458 and read by nothing at run time.

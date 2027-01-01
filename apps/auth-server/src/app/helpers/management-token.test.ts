@@ -4,7 +4,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 // management-token → client-auth → client-resolution → cimd pulls in the env
 // module; stub it so the real env-schema parse does not run in tests.
-vi.mock('../../config/env', () => ({ env: {} }));
+const env = vi.hoisted(() => ({ AUTHORITY_TREE_ENABLED: false }));
+vi.mock('../../config/env', () => ({ env }));
 
 const DEVELOPER_AUDIENCE = 'urn:qauth:aud:developer:v1-rc.1';
 
@@ -92,6 +93,7 @@ async function refusal(promise: Promise<unknown>) {
 }
 
 beforeEach(() => {
+  env.AUTHORITY_TREE_ENABLED = false;
   systemClient.audience = [DEVELOPER_AUDIENCE];
   systemClient.notValidBefore = null;
   systemClient.suspended = false;
@@ -165,6 +167,23 @@ describe('assertManagementToken', () => {
         portalClaims({ act: { sub: 'agent-client' } })
       )
     ).rejects.toThrow(JWTInvalidError);
+  });
+
+  it('rejects a token of an Authority Tree while the tree is on, and reads no such claim while it is off (#1664)', async () => {
+    const ofTree = portalClaims({
+      treeId: '33333333-3333-4333-8333-333333333333',
+    });
+    await expect(
+      assertManagementToken(fastify, REALM, ofTree)
+    ).resolves.toBeUndefined();
+
+    env.AUTHORITY_TREE_ENABLED = true;
+    await expect(assertManagementToken(fastify, REALM, ofTree)).rejects.toThrow(
+      JWTInvalidError
+    );
+    await expect(
+      assertManagementToken(fastify, REALM, portalClaims())
+    ).resolves.toBeUndefined();
   });
 
   it('rejects a missing payload', async () => {

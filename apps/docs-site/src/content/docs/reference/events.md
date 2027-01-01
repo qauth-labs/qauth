@@ -292,6 +292,10 @@ the raw type, then says when QAuth emits it. The admin API lists every type with
 | [`urn:qauth:event:user.id_jag_subject_linked:v1-rc.0`](#userid_jag_subject_linked-v1-rc0)                           | user     | warning  | v0.3.1  |
 | [`urn:qauth:event:user.id_jag_subject_unlinked:v1-rc.0`](#userid_jag_subject_unlinked-v1-rc0)                       | user     | warning  | v0.3.1  |
 | [`urn:qauth:event:user.agent_ownership_refused:v1-rc.0`](#useragent_ownership_refused-v1-rc0)                       | user     | warning  | v0.2.1  |
+| [`urn:qauth:event:user.agent_created:v1-rc.0`](#useragent_created-v1-rc0)                                           | user     | info     | v0.4.1  |
+| [`urn:qauth:event:user.agent_changed:v1-rc.0`](#useragent_changed-v1-rc0)                                           | user     | info     | v0.4.1  |
+| [`urn:qauth:event:user.agent_deactivated:v1-rc.0`](#useragent_deactivated-v1-rc0)                                   | user     | info     | v0.4.1  |
+| [`urn:qauth:event:user.agent_reactivated:v1-rc.0`](#useragent_reactivated-v1-rc0)                                   | user     | info     | v0.4.1  |
 | [`urn:qauth:event:user.verified:v1-rc.0`](#userverified-v1-rc0)                                                     | admin    | warning  | v0.2.3  |
 | [`urn:qauth:event:user.imported:v1-rc.0`](#userimported-v1-rc0)                                                     | admin    | info     | v0.4.0  |
 | [`urn:qauth:event:user.password_rehashed:v1-rc.0`](#userpassword_rehashed-v1-rc0)                                   | user     | info     | v0.4.0  |
@@ -861,9 +865,66 @@ the raw type, then says when QAuth emits it. The admin API lists every type with
 
 | Member            | Type                                                                                  | Required | Meaning                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
 | ----------------- | ------------------------------------------------------------------------------------- | -------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `action`          | one of `client_registration`, or a later value                                        | yes      | `client_registration`: an RFC 7591 dynamic registration of an agent client (`is_agent: true`) with the account’s developer access token, which would have made the account the client’s owner. The set may grow in a minor release.                                                                                                                                                                                                                               |
+| `action`          | one of `client_registration`, `agent_creation`, or a later value                      | yes      | `client_registration`: an RFC 7591 dynamic registration of an agent client (`is_agent: true`) with the account’s developer access token, which would have made the account the client’s owner. `agent_creation`: the creation of an agent through the account API (`account.agents.create`), which the account would have owned. The set may grow in a minor release.                                                                                             |
 | `reason`          | one of `no_primary_identity`, `account_not_verified`, or a later value                | yes      | `no_primary_identity`: the account has no primary credential (it was removed). `account_not_verified`: its primary identity is not proved by its kind’s rule (a password whose mailbox code was never entered, a passkey registered without user verification, an upstream identity whose provider’s verified switch is off or that the realm no longer offers, or a type with no proof); `primaryIdentity` says which kind. The set may grow in a minor release. |
 | `primaryIdentity` | one of `password`, `passkey`, `wallet`, `upstream`, `other`, `none`, or a later value | yes      | The kind of the account’s primary identity: `password`, `passkey`, `wallet`, `upstream`, `other`, or `none` when it has none. The set may grow in a minor release.                                                                                                                                                                                                                                                                                                |
+
+### user.agent_created v1-rc.0
+
+**Agent created.** A person created an agent through the account API (`account.agents.create`), after a fresh sign-in with the account’s strongest factor, and owns it (ADR-014 §13). Only a verified account may. The subject is the owner. Emitted only while `AUTHORITY_TREE_ENABLED` is on.
+
+- Identifier: `urn:qauth:event:user.agent_created:v1-rc.0`
+- Category: `user` · Severity: `info` · Since: v0.4.1
+- Subject: `user`, when known
+- Schema: [user.agent_created.v1-rc.0.json](/schemas/events/user.agent_created.v1-rc.0.json)
+
+| Member    | Type   | Required | Meaning                                                              |
+| --------- | ------ | -------- | -------------------------------------------------------------------- |
+| `agentId` | UUID   | yes      | The agent’s id.                                                      |
+| `handle`  | string | yes      | The agent’s handle, its name in the realm, once the change was made. |
+
+### user.agent_changed v1-rc.0
+
+**Agent changed.** The owner of an agent changed it through the account API (`account.agents.update`): its handle, its texts, who sees its profile, or its root ceiling, which a change here only lowers. The subject is the owner. Emitted only while `AUTHORITY_TREE_ENABLED` is on.
+
+- Identifier: `urn:qauth:event:user.agent_changed:v1-rc.0`
+- Category: `user` · Severity: `info` · Since: v0.4.1
+- Subject: `user`, when known
+- Schema: [user.agent_changed.v1-rc.0.json](/schemas/events/user.agent_changed.v1-rc.0.json)
+
+| Member    | Type                                                                                                         | Required | Meaning                                                                                                             |
+| --------- | ------------------------------------------------------------------------------------------------------------ | -------- | ------------------------------------------------------------------------------------------------------------------- |
+| `agentId` | UUID                                                                                                         | yes      | The agent’s id.                                                                                                     |
+| `handle`  | string                                                                                                       | yes      | The agent’s handle, its name in the realm, once the change was made.                                                |
+| `fields`  | array of one of `handle`, `displayName`, `description`, `profileVisibility`, `rootCeiling`, or a later value | yes      | The members of the agent that changed. Never their values, but for the handle. The set may grow in a minor release. |
+
+### user.agent_deactivated v1-rc.0
+
+**Agent deactivated.** The owner of an agent deactivated it through the account API (`account.agents.deactivate`): it roots no new Authority Tree. Its handle stays taken. The subject is the owner. Emitted only while `AUTHORITY_TREE_ENABLED` is on.
+
+- Identifier: `urn:qauth:event:user.agent_deactivated:v1-rc.0`
+- Category: `user` · Severity: `info` · Since: v0.4.1
+- Subject: `user`, when known
+- Schema: [user.agent_deactivated.v1-rc.0.json](/schemas/events/user.agent_deactivated.v1-rc.0.json)
+
+| Member    | Type   | Required | Meaning                                                              |
+| --------- | ------ | -------- | -------------------------------------------------------------------- |
+| `agentId` | UUID   | yes      | The agent’s id.                                                      |
+| `handle`  | string | yes      | The agent’s handle, its name in the realm, once the change was made. |
+
+### user.agent_reactivated v1-rc.0
+
+**Agent reactivated.** The owner of a deactivated agent made it active again through the account API (`account.agents.reactivate`): a new Authority Tree may root in it. The subject is the owner. Emitted only while `AUTHORITY_TREE_ENABLED` is on.
+
+- Identifier: `urn:qauth:event:user.agent_reactivated:v1-rc.0`
+- Category: `user` · Severity: `info` · Since: v0.4.1
+- Subject: `user`, when known
+- Schema: [user.agent_reactivated.v1-rc.0.json](/schemas/events/user.agent_reactivated.v1-rc.0.json)
+
+| Member    | Type   | Required | Meaning                                                              |
+| --------- | ------ | -------- | -------------------------------------------------------------------- |
+| `agentId` | UUID   | yes      | The agent’s id.                                                      |
+| `handle`  | string | yes      | The agent’s handle, its name in the realm, once the change was made. |
 
 ### user.verified v1-rc.0
 

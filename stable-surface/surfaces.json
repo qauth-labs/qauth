@@ -732,6 +732,42 @@
       "stability": "stable"
     },
     {
+      "name": "event-user-agent-created-v1",
+      "description": "The urn:qauth:event:user.agent_created:v1-rc.0 event: the envelope with that type's data (ADR-018 §5, #1664).",
+      "format": "json-schema",
+      "role": "both",
+      "generator": "pnpm exec nx run shared-events:schema-export --skip-nx-cache",
+      "path": "apps/docs-site/public/schemas/events/user.agent_created.v1-rc.0.json",
+      "stability": "stable"
+    },
+    {
+      "name": "event-user-agent-changed-v1",
+      "description": "The urn:qauth:event:user.agent_changed:v1-rc.0 event: the envelope with that type's data (ADR-018 §5, #1664).",
+      "format": "json-schema",
+      "role": "both",
+      "generator": "pnpm exec nx run shared-events:schema-export --skip-nx-cache",
+      "path": "apps/docs-site/public/schemas/events/user.agent_changed.v1-rc.0.json",
+      "stability": "stable"
+    },
+    {
+      "name": "event-user-agent-deactivated-v1",
+      "description": "The urn:qauth:event:user.agent_deactivated:v1-rc.0 event: the envelope with that type's data (ADR-018 §5, #1664).",
+      "format": "json-schema",
+      "role": "both",
+      "generator": "pnpm exec nx run shared-events:schema-export --skip-nx-cache",
+      "path": "apps/docs-site/public/schemas/events/user.agent_deactivated.v1-rc.0.json",
+      "stability": "stable"
+    },
+    {
+      "name": "event-user-agent-reactivated-v1",
+      "description": "The urn:qauth:event:user.agent_reactivated:v1-rc.0 event: the envelope with that type's data (ADR-018 §5, #1664).",
+      "format": "json-schema",
+      "role": "both",
+      "generator": "pnpm exec nx run shared-events:schema-export --skip-nx-cache",
+      "path": "apps/docs-site/public/schemas/events/user.agent_reactivated.v1-rc.0.json",
+      "stability": "stable"
+    },
+    {
       "name": "event-user-verified-v1",
       "description": "The urn:qauth:event:user.verified:v1-rc.0 event: the envelope with that type's data (ADR-018 §5, #1052).",
       "format": "json-schema",

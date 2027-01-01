@@ -144,6 +144,9 @@ no part. Otherwise the registration is refused with `403`
 as the `user.agent_ownership_refused` event on the account, with the reason. A
 registration with no token has no owner and is not checked.
 
+The same rule decides who creates an agent of their own through the account API
+([`POST /account/v1-rc.1/agents`](/integrate/api-reference/#post-accountv1-rc1agents)).
+
 ### `is_agent` is self-asserted and untrusted
 
 `is_agent` is **client-controlled input** — the client sets it in its own DCR
@@ -425,7 +428,7 @@ The token response has `authorization_details` with what the person approved,
 and so have the access token and the answer of introspection, each without
 `session_ref`. A refresh returns the same again. Do not send the parameter with a
 code or a refresh token: it is refused with `invalid_request`. A token exchange
-takes it, and gives a token with what you name there and nothing else
+takes it, and gives a token whose `authorization_details` are what you name there
 ([how](#name-what-each-new-token-may-do)).
 
 **Every resource server that gets the token reads all of it**, the locations at
@@ -516,7 +519,7 @@ Response — `issued_token_type` is required by RFC 8693 §2.2.1:
 | `requested_token_type`  | no       | If present, must be the access-token type; anything else → `invalid_request`.                                                                                                                           |
 | `scope`                 | no       | Space-separated; a **subset** of the subject token's scope. Omit to ask for the full set.                                                                                                               |
 | `resource` / `audience` | no       | RFC 8707 / RFC 8693 targets; must fall **within** the subject token's `aud`. Omit to inherit.                                                                                                           |
-| `authorization_details` | no       | RFC 9396, from an agent type while the Authority Tree is on: what the new token may do of what its own may ([how](#name-what-each-new-token-may-do)). Omit for nothing.                                 |
+| `authorization_details` | no       | RFC 9396, from an agent type while the Authority Tree is on: what the new token may do of what its own may ([how](#name-what-each-new-token-may-do)). Omit it, and the token has none.                  |
 
 ### Ask for less than the subject token holds
 
@@ -604,8 +607,8 @@ Here `lead` was approved by the person and started `reviewer`:
   over.
 - **A resource server that refuses every `act` refuses these agents**, the one the
   person approved among them: see
-  [`allowDelegation`](/sdks/resource-guard/#delegated-tokens). So do QAuth's own APIs,
-  but for the account API's operations that take an agent.
+  [`allowDelegation`](/sdks/resource-guard/#delegated-tokens). QAuth's own APIs refuse
+  them all too, by their [`tree_id`](#the-tree_id-claim).
 
 ### The `tree_id` claim
 
@@ -634,6 +637,11 @@ and agents it came through
 Use it to tell which tokens come of one approval, in a log for example. It is
 public and proves nothing: decide access by `sub`, `scope` and `aud`. It is not
 `sid`, which names a browser session.
+
+QAuth's own APIs for managing things refuse a token that carries it with `401`: the
+account API, the developer API with its older `/api/*` paths, and the admin API. An
+agent changes nothing of the account, the clients or the realm it acts for,
+whatever scopes its token holds.
 
 ### The agents an agent may start
 
@@ -698,20 +706,20 @@ curl -s -X POST https://auth.example.com/oauth/token \
 ```
 
 Where your token has `authorization_details`, name what the new one may do too, or it
-may do nothing ([how](#name-what-each-new-token-may-do)).
+has none ([how](#name-what-each-new-token-may-do)).
 
 The narrowed token stays with the same agent: the same key, the same place in the tree
 and the same `act`. To **start** another agent is a different thing, and takes
 [that agent's own key and your signature](#start-another-agent):
 
-|                               | Narrow                                                        | Start another agent                                              |
-| ----------------------------- | ------------------------------------------------------------- | ---------------------------------------------------------------- |
-| Who asks, and under which key | the same agent, under the token's own key                     | another process, of your type or another, under a new key        |
-| What it takes                 | nothing more                                                  | a spawn assertion, and your type's list must name the other type |
-| What the new token may do     | what the request names in `authorization_details`, or nothing | what your assertion names there, or nothing                      |
-| The place in the tree         | the same                                                      | a new one, one deeper                                            |
-| `act`                         | unchanged                                                     | one actor more, or unchanged for an agent of your own type       |
-| The bound                     | 8 in a row                                                    | 4 deep, and 4 actors                                             |
+|                               | Narrow                                    | Start another agent                                              |
+| ----------------------------- | ----------------------------------------- | ---------------------------------------------------------------- |
+| Who asks, and under which key | the same agent, under the token's own key | another process, of your type or another, under a new key        |
+| What it takes                 | nothing more                              | a spawn assertion, and your type's list must name the other type |
+| Its `authorization_details`   | what the request names there, or none     | what your assertion names there, or none                         |
+| The place in the tree         | the same                                  | a new one, one deeper                                            |
+| `act`                         | unchanged                                 | one actor more, or unchanged for an agent of your own type       |
+| The bound                     | 8 in a row                                | 4 deep, and 4 actors                                             |
 
 **Narrow the token you keep, not the one you narrowed.** Each narrow is made from a
 token, and a token made by eight narrows in a row gives no ninth: `invalid_request`. An
@@ -822,8 +830,11 @@ With the Authority Tree off, `spawn_assertion` is ignored.
 
 While the Authority Tree is on, a token from an exchange has `authorization_details`
 only where the exchange names them. **Each time you narrow your token, and each time you
-start an agent, name the rights the new token needs. Leave them out, and it has none**,
-whatever yours has. QAuth cannot tell which `locations` belong to which `aud`, so it
+start an agent, name the rights the new token needs. Leave them out, and it has no
+`authorization_details`**, whatever yours has. It is no token without power: it still has
+its `scope` and its `aud`, and a resource server that decides by those alone takes it
+([what one checks](/operate/token-checks/#what-the-answer-says-of-an-agents-token)). To
+give less, ask for fewer scopes too. QAuth cannot tell which `locations` belong to which `aud`, so it
 does not choose for you, and a resource server learns no more than you named for it.
 
 Where you name them depends on whose token it is:

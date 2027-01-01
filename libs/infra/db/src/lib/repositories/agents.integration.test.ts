@@ -321,6 +321,50 @@ describe('the agents of a realm (real Postgres, #1654)', () => {
     expect(await agents().listByOwner(otherRealmId, ownerUserId)).toEqual([]);
   });
 
+  it('is its owner’s alone: nobody else finds, locks or lists it (#1664)', async () => {
+    const { id } = await agentOf('release-bot');
+    const neighbour = await userOf(realmId);
+
+    expect(await agents().findOwned(realmId, ownerUserId, id)).toMatchObject({
+      id,
+    });
+    expect(await agents().ownsAny(realmId, ownerUserId)).toBe(true);
+    expect(await agents().countByOwner(realmId, ownerUserId)).toBe(1);
+    for (const [realm, user] of [
+      [realmId, neighbour],
+      [otherRealmId, ownerUserId],
+    ] as const) {
+      expect(await agents().findOwned(realm, user, id)).toBeUndefined();
+      expect(
+        await db().transaction((tx) => agents().lockOwned(realm, user, id, tx))
+      ).toBeUndefined();
+      expect(await agents().pageByOwner(realm, user, { limit: 5 })).toEqual([]);
+      expect(await agents().ownsAny(realm, user)).toBe(false);
+      expect(await agents().countByOwner(realm, user)).toBe(0);
+    }
+  });
+
+  it('pages an owner’s agents newest first, each once (#1664)', async () => {
+    const created: string[] = [];
+    for (const handle of ['one', 'two', 'three'])
+      created.push((await agentOf(handle)).id);
+    const newestFirst = (await agents().listByOwner(realmId, ownerUserId)).map(
+      ({ id }) => id
+    );
+    expect([...newestFirst].sort()).toEqual([...created].sort());
+
+    const first = await agents().pageByOwner(realmId, ownerUserId, {
+      limit: 2,
+    });
+    const last = defined(first.at(-1));
+    const second = await agents().pageByOwner(realmId, ownerUserId, {
+      limit: 2,
+      after: { at: last.createdAt, id: last.id },
+    });
+
+    expect([...first, ...second].map(({ id }) => id)).toEqual(newestFirst);
+  });
+
   it('is changed only at the version that was read, in its realm', async () => {
     const { id } = await agentOf('release-bot');
     const rootCeiling = {
