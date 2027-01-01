@@ -329,6 +329,17 @@ sign ID tokens with is refused, as the admin API refuses it. The format sets no
 bound on how many scopes or redirect URIs a client lists; an import through the
 admin API does ([the limits](#the-limits-an-import-is-held-to)).
 
+`spawn_allowlist` lists the agent types an agent type may start
+([ADR-014](/reference/records/adr/014-agent-authority-tree/) §11), by `client_id`:
+at most 16, each once, the client itself among them when it may start its own type.
+An import also holds it to the realm. The client must be an agent type (`is_agent`
+with a `max_agent_mode`), and so must each entry be once the import is applied: a
+client of the file, or one of the realm that the import leaves as it is, also one a
+developer owns. Otherwise the file is refused, and nothing of it is stored. Left
+out, or `[]`, the client starts no agent.
+[Which agents an agent type may start](/operate/clients/#which-agents-an-agent-type-may-start)
+says what the list does.
+
 Three fields are the realm file's own:
 
 - `environment`: `development`, `staging` or `production`, the client's
@@ -620,7 +631,10 @@ file (`realms.export`, a read: `qauth:admin:read` is enough). Its
   definition in the mapper language's canonical form, `identityProviders` by
   alias with each one's mappers in the order they apply, every set sorted, two-space JSON with a final newline. Two exports of the
   same state are byte-identical, and an import of the file into the same
-  realm plans no change.
+  realm plans no change. One exception: a `spawn_allowlist` that names a client
+  which is no agent type any more, or that a client kept when it stopped being
+  one, is exported as it is stored, and an import refuses it until the file
+  leaves it out.
 - **Refused** (422): a realm holding a value no realm file can hold, such as
   a stored URL with a user name or password, or a client the seed
   manifest's rules refuse, or an identity provider whose stored settings this
@@ -693,8 +707,8 @@ nothing.
   selected; `needsSecret` marks a change that leaves the realm needing a
   secret it does not hold.
 - **A client field** tightens or loosens as its table says: fewer
-  `redirect_uris`, `scopes`, `grant_types`, `response_types` or `audience`
-  entries is stricter; `require_pkce: true` is stricter;
+  `redirect_uris`, `scopes`, `grant_types`, `response_types`, `audience` or
+  `spawn_allowlist` entries is stricter; `require_pkce: true` is stricter;
   `private_key_jwt` is stricter than the two secret methods, which are
   stricter than `none`; `is_agent: false` and a lower `max_agent_mode` are
   stricter; any change of `jwks` or `jwks_uri` loosens; an `environment`
@@ -853,7 +867,7 @@ the same digest, quoted.
 - **The clients it leaves** are checked as `clients.create` and
   `clients.update` check theirs; a refusal (422) points at the file's
   client and member, and at the item of a list where the file has it. A member no admin operation writes yet (`audience`,
-  `id_jag_targets`, `webauthn_allowed_origins`, `hosted_flows`,
+  `spawn_allowlist`, `id_jag_targets`, `webauthn_allowed_origins`, `hosted_flows`,
   `registration_challenge`, `management_api_access`) is not changed through
   the admin API either:
   a change of one, or a created client that sets one, is refused (422).

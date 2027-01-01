@@ -342,6 +342,44 @@ Use it to tell which tokens come of one approval, in a log for example. It is
 public and proves nothing: decide access by `sub`, `scope` and `aud`. It is not
 `sid`, which names a browser session.
 
+### The agents an agent may start
+
+With the Authority Tree on, an operator may list the agent types that an agent
+type starts
+([`spawn_allowlist`](/operate/clients/#which-agents-an-agent-type-may-start)). The
+token of its authorization code then names the agent itself and each of those in
+`aud`, after the resources it is for:
+
+```jsonc
+{
+  "client_id": "lead",
+  "aud": ["https://api.example.com/notes", "lead", "reviewer", "tester"],
+  "tree_id": "6f1c2a7e-3b4d-4e5f-9a6b-7c8d9e0f1a2b",
+}
+```
+
+`reviewer` and `tester` may exchange it, and no other agent. The person saw these
+values on the consent screen. An exchange adds none: without `resource` or
+`audience` the new token has the same `aud`, and with them fewer values.
+
+**Do not send this token to a resource server.** It is for the agents, and a
+resource server that introspects it is answered `{ "active": false }`, since not
+every `aud` value is its own. UserInfo takes it too, as it names its own client.
+Exchange it for one that names the resource alone, and send that:
+
+```bash
+curl -s -X POST https://auth.example.com/oauth/token \
+  -d grant_type=urn:ietf:params:oauth:grant-type:token-exchange \
+  -d subject_token=THE_AGENTS_TOKEN \
+  -d subject_token_type=urn:ietf:params:oauth:token-type:access_token \
+  -d resource=https://api.example.com/notes \
+  -d client_assertion_type=urn:ietf:params:oauth:client-assertion-type:jwt-bearer \
+  -d client_assertion=ASSERTION
+```
+
+An agent type without a list gets the `aud` it always had, and no agent may
+exchange its token but those its `audience` names.
+
 ### Security model (default-deny)
 
 These guarantees hold even against an attacker who has captured a user's token

@@ -375,7 +375,8 @@ Decision 6, ADR-020 §3):
   without JavaScript both work at once.
 - **What it asks for**: each scope with its text (or its value), the realm's sensitive and
   dangerous flags as words, and where the tokens can be used: the resources the request named,
-  the operator's audience, or the app alone. An AI agent client is named as one in QAuth's words,
+  then the operator's audience, which names the agents an AI agent may start also beside them, or
+  the app alone. An AI agent client is named as one in QAuth's words,
   with how long it may keep working.
 - **The answer**: "Remember this decision", checked as the read's `remember_default` says, and Deny
   and Allow as two submit buttons of the same size in one plain form. "Not you? Sign out" and "Use

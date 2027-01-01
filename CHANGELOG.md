@@ -78,6 +78,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   of a tree without
   [the `api` role's grant on the table](https://docs.qauth.dev/operate/upgrades/#the-agent-token-ledger).
   With the switch off, its default, no row is written and nothing changes.
+- **An operator says which agent types an agent type may start** ([#1687], ADR-014
+  §1, §11). A realm file's client takes `spawn_allowlist`, up to 16 `client_id`s of
+  agent types of the realm, its own among them when it may start its own type. With
+  `AUTHORITY_TREE_ENABLED` on, the access token of a type with a list names the type
+  and its list in `aud`, after the resources it is for, since a token exchange takes
+  a token only from a client its `aud` names. The consent screen shows the same
+  values, and a type added since the approval waits for the next one. A file whose
+  list names no agent type, one twice or a 17th is refused, and so is a list on
+  another client. The seed command writes the list, and the plan of an import shows
+  every change of it as a security change. An app that registers itself, a metadata
+  document and the developer API cannot set one.
+  **A resource server can no longer introspect such a token**, as not every `aud`
+  value is its own: [exchange it for one that names the resource
+  alone](https://docs.qauth.dev/integrate/agent-authorization/#the-agents-an-agent-may-start).
+  A ceremony app of your own shows the consent step's `audience` beside `resources`
+  now ([upgrade note](https://docs.qauth.dev/operate/upgrades/#the-agents-an-agent-may-start)).
+  Migration 0149 adds the column, empty for every client. Without a list, and with
+  the switch off, its default, no token changes.
 - **Introspection says where an agent's token comes from** ([#1690], ADR-014 §2,
   §6). With `AUTHORITY_TREE_ENABLED` on, the answer about an active token that
   carries `tree_id` has five more members: `jti`, `tree_id`, `token_use`, the
@@ -11397,6 +11415,7 @@ It adds migrations 0068 and 0069.
 [#1672]: https://github.com/qauth-labs/qauth/issues/1672
 [#1679]: https://github.com/qauth-labs/qauth/issues/1679
 [#1686]: https://github.com/qauth-labs/qauth/issues/1686
+[#1687]: https://github.com/qauth-labs/qauth/issues/1687
 [#1688]: https://github.com/qauth-labs/qauth/issues/1688
 [#1690]: https://github.com/qauth-labs/qauth/issues/1690
 [#1811]: https://github.com/qauth-labs/qauth/issues/1811

@@ -1680,6 +1680,9 @@ With the Authority Tree on (`AUTHORITY_TREE_ENABLED`, off by default), the answe
 about an agent's token that carries `tree_id` also says which tree it belongs to
 and which tokens it comes from
 ([API reference](/integrate/api-reference/#introspection-response-post-oauthintrospect-200-ok)).
+The first token of an agent that may start others names those agents in its `aud`,
+so it is a wrong-audience token for every resource server
+([the agents an agent may start](/integrate/agent-authorization/#the-agents-an-agent-may-start)).
 
 > When `HYBRID_SIGNING_ENABLED=true` (the default since 0.2.11 — see the
 > [Status page](/reference/status/)), a successful response also carries
