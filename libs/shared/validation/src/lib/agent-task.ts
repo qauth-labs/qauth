@@ -39,8 +39,6 @@ const PURPOSE_MAX_BYTES = 200;
 const NOT_PRINTABLE = /[\p{C}\p{Zl}\p{Zp}\u115F\u1160\u3164\uFFA0]/u;
 
 const isPurpose = (value: string): boolean =>
-  // No string has more UTF-16 code units than bytes of UTF-8.
-  value.length <= PURPOSE_MAX_BYTES &&
   new TextEncoder().encode(value).length <= PURPOSE_MAX_BYTES &&
   !NOT_PRINTABLE.test(value) &&
   /\S/u.test(value) &&
@@ -57,7 +55,12 @@ const entries = (maxLength: number) =>
   );
 
 const type = z.literal(AGENT_TASK_TYPE);
-const purpose = z.string().refine(isPurpose).optional();
+const purpose = z
+  .string()
+  .min(1)
+  .max(PURPOSE_MAX_BYTES)
+  .refine(isPurpose)
+  .optional();
 const task = z
   .string()
   .regex(/^[a-z0-9][a-z0-9-]{0,63}$/)

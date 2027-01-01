@@ -284,14 +284,13 @@ interface ApprovalAnswer {
   readonly from?: ApprovalBrowser;
 }
 
-/** The person allows `client` what it `asked`: the request that redeems the code. */
-export async function allowApproval(
+/** The server's answer when the person allows what was `asked`, whatever it says. */
+export const answerApproval = (
   app: FastifyInstance,
-  client: TreeClient,
   asked: AskedApproval,
   { remember = true, from }: ApprovalAnswer = {}
-): Promise<Form> {
-  const allowed = await answerInteractionStep(
+): Promise<LightMyRequestResponse> =>
+  answerInteractionStep(
     app,
     asked.interaction(),
     {
@@ -301,13 +300,22 @@ export async function allowApproval(
     },
     browserOf(app, from)
   );
+
+/** The person allows `client` what it `asked`: the request that redeems the code. */
+export async function allowApproval(
+  app: FastifyInstance,
+  client: TreeClient,
+  asked: AskedApproval,
+  answer?: ApprovalAnswer
+): Promise<Form> {
+  const allowed = await answerApproval(app, asked, answer);
   if (allowed.statusCode !== 200)
     throw new Error(`no consent: ${allowed.statusCode} ${allowed.body}`);
-  const answer = allowed.json<InteractionAnswerResult>();
-  if (answer.result !== 'redirect')
-    throw new Error(`the consent goes on at ${answer.interaction.step}`);
-  const code = new URL(answer.location).searchParams.get('code');
-  if (code === null) throw new Error(`no code in ${answer.location}`);
+  const next = allowed.json<InteractionAnswerResult>();
+  if (next.result !== 'redirect')
+    throw new Error(`the consent goes on at ${next.interaction.step}`);
+  const code = new URL(next.location).searchParams.get('code');
+  if (code === null) throw new Error(`no code in ${next.location}`);
   return {
     grant_type: 'authorization_code',
     code,

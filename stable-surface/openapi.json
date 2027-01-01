@@ -14625,6 +14625,15 @@
           },
           {
             "schema": {
+              "type": "string"
+            },
+            "in": "query",
+            "name": "authorization_details",
+            "required": false,
+            "description": "RFC 9396 §2: what an agent asks to do and where, as a JSON array of 1 to 8 objects in at most 4096 bytes. The one `type` taken is `https://schemas.qauth.dev/agent-task/v1-rc.0`. Read only while the server has the Authority Tree on, and then only from an agent type: any other client, type or value is refused with `invalid_authorization_details`."
+          },
+          {
+            "schema": {
               "type": "string",
               "maxLength": 254
             },
@@ -14835,6 +14844,10 @@
                   "dpop_jkt": {
                     "type": "string",
                     "description": "RFC 9449 §10: the base64url SHA-256 JWK thumbprint of the DPoP key to bind the authorization code to. Read only when the server has DPoP on."
+                  },
+                  "authorization_details": {
+                    "type": "string",
+                    "description": "RFC 9396 §2: what an agent asks to do and where, as a JSON array of 1 to 8 objects in at most 4096 bytes. The one `type` taken is `https://schemas.qauth.dev/agent-task/v1-rc.0`. Read only while the server has the Authority Tree on, and then only from an agent type: any other client, type or value is refused with `invalid_authorization_details`."
                   },
                   "login_hint": {
                     "description": "OpenID Connect Core 1.0 §3.1.2.1: a hint at the identifier the person signs in with, at most 254 bytes in UTF-8. When the browser is signed in to several accounts of the realm, it picks the one whose sign-in identifier or `sub` it names; one that names none of them asks for a sign-in, or, with `prompt=none`, is answered `login_required`. It pre-fills the identifier step of the sign-in; the person may answer it with another identifier.",
@@ -15585,6 +15598,59 @@
                         "chain"
                       ],
                       "additionalProperties": {}
+                    },
+                    "authorization_details": {
+                      "description": "RFC 9396 §9.2: what the person approved the agent for, as the token carries it. Absent when the token has none, as an exchanged token does.",
+                      "minItems": 1,
+                      "maxItems": 8,
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "type": {
+                            "type": "string",
+                            "enum": [
+                              "https://schemas.qauth.dev/agent-task/v1-rc.0"
+                            ]
+                          },
+                          "purpose": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 200
+                          },
+                          "task": {
+                            "type": "string",
+                            "pattern": "^[a-z0-9][a-z0-9-]{0,63}$"
+                          },
+                          "caused_by": {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                          },
+                          "locations": {
+                            "minItems": 1,
+                            "maxItems": 32,
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "pattern": "^[!-~]{1,512}$"
+                            }
+                          },
+                          "actions": {
+                            "minItems": 1,
+                            "maxItems": 32,
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "pattern": "^[!-~]{1,128}$"
+                            }
+                          }
+                        },
+                        "required": [
+                          "type"
+                        ],
+                        "additionalProperties": false
+                      }
                     }
                   },
                   "required": [
@@ -16153,6 +16219,10 @@
                           }
                         ]
                       },
+                      "authorization_details": {
+                        "type": "string",
+                        "description": "RFC 9396 §6: not taken on this grant. A request that sends it is refused with `invalid_request` while the server has the Authority Tree on, and the parameter is ignored otherwise."
+                      },
                       "client_id": {
                         "type": "string",
                         "minLength": 1,
@@ -16275,6 +16345,10 @@
                           }
                         ]
                       },
+                      "authorization_details": {
+                        "type": "string",
+                        "description": "RFC 9396 §6: not taken on this grant. A request that sends it is refused with `invalid_request` while the server has the Authority Tree on, and the parameter is ignored otherwise."
+                      },
                       "client_id": {
                         "type": "string",
                         "minLength": 1,
@@ -16375,6 +16449,10 @@
                             }
                           }
                         ]
+                      },
+                      "authorization_details": {
+                        "type": "string",
+                        "description": "RFC 9396 §6: not taken on this grant. A request that sends it is refused with `invalid_request` while the server has the Authority Tree on, and the parameter is ignored otherwise."
                       },
                       "client_id": {
                         "type": "string",
@@ -16615,6 +16693,59 @@
                         "id_token_pqc_hbs_signature": {
                           "description": "The ID token's detached SLH-DSA signature over the same JWS Signing Input, base64url without padding (ADR-022, the 2026-12-05 amendment). Present exactly when `id_token` is hybrid and its header names `pqc_hbs_alg` and `pqc_hbs_kid`.",
                           "type": "string"
+                        },
+                        "authorization_details": {
+                          "description": "RFC 9396 §7: what the person approved the agent for, as the access token carries it. Present on the authorization code and refresh token grants of an agent type whose authorization request had `authorization_details`.",
+                          "minItems": 1,
+                          "maxItems": 8,
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "type": {
+                                "type": "string",
+                                "enum": [
+                                  "https://schemas.qauth.dev/agent-task/v1-rc.0"
+                                ]
+                              },
+                              "purpose": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 200
+                              },
+                              "task": {
+                                "type": "string",
+                                "pattern": "^[a-z0-9][a-z0-9-]{0,63}$"
+                              },
+                              "caused_by": {
+                                "type": "string",
+                                "format": "uuid",
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                              },
+                              "locations": {
+                                "minItems": 1,
+                                "maxItems": 32,
+                                "type": "array",
+                                "items": {
+                                  "type": "string",
+                                  "pattern": "^[!-~]{1,512}$"
+                                }
+                              },
+                              "actions": {
+                                "minItems": 1,
+                                "maxItems": 32,
+                                "type": "array",
+                                "items": {
+                                  "type": "string",
+                                  "pattern": "^[!-~]{1,128}$"
+                                }
+                              }
+                            },
+                            "required": [
+                              "type"
+                            ],
+                            "additionalProperties": false
+                          }
                         }
                       },
                       "required": [

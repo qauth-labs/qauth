@@ -432,7 +432,7 @@ export const authorizationDetailsParamSchema = z
 const unusedAuthorizationDetailsSchema = z.unknown().optional().meta({
   type: 'string',
   description:
-    'RFC 9396 §6: not taken on this grant, which returns all that was approved. A request that sends it is refused with `invalid_request` while the server has the Authority Tree on, and the parameter is ignored otherwise.',
+    'RFC 9396 §6: not taken on this grant. A request that sends it is refused with `invalid_request` while the server has the Authority Tree on, and the parameter is ignored otherwise.',
 });
 
 /**

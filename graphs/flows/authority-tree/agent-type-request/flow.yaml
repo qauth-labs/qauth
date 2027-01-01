@@ -206,7 +206,7 @@ states:
           target: checkingGrant
           effect: [authenticate]
           say: 'the agent type is who it says, at the token endpoint'
-          source: apps/auth-server/src/app/routes/oauth/token.ts:614
+          source: apps/auth-server/src/app/routes/oauth/token.ts:615
         - guard: atDeviceAuthorization
           target: unauthorized_client.device_authorization
           effect: [authenticate]
@@ -227,20 +227,20 @@ states:
       At the dispatch, before any handler and whatever the client's row lists. The list says what is allowed, so a grant
       added to the endpoint is refused to an agent type until the list holds it. An identity assertion is refused in the
       token exchange itself, among its types (GATE 2).
-    source: apps/auth-server/src/app/routes/oauth/token.ts:628
+    source: apps/auth-server/src/app/routes/oauth/token.ts:629
     always:
       - guard: otherGrant
         target: unauthorized_client.agent_type_grant
         say: 'the grant is none of a tree'
-        source: apps/auth-server/src/app/routes/oauth/token.ts:628
+        source: apps/auth-server/src/app/routes/oauth/token.ts:629
       - guard: idJag
         target: invalid_request.agent_type_id_jag
         say: 'the exchange asks for an identity assertion, which no tree can follow or end'
-        source: apps/auth-server/src/app/routes/oauth/token.ts:4271
+        source: apps/auth-server/src/app/routes/oauth/token.ts:4323
       - target: grantAllowed
         effect: [openGrant]
         say: 'the grant is one of a tree'
-        source: apps/auth-server/src/app/routes/oauth/token.ts:730
+        source: apps/auth-server/src/app/routes/oauth/token.ts:757
 
   # Exits: the request goes on
 
@@ -250,7 +250,7 @@ states:
     description: >-
       The grant's own checks and its answer follow, as core.token and core.token-exchange draw them. A grant the
       client's row does not list is still refused there.
-    source: apps/auth-server/src/app/routes/oauth/token.ts:730
+    source: apps/auth-server/src/app/routes/oauth/token.ts:757
 
   clientAuthenticated:
     type: final
@@ -391,7 +391,7 @@ states:
     type: final
     title: Refuse an agent type a grant that is none of a tree
     code: unauthorized_client
-    source: apps/auth-server/src/app/routes/oauth/token.ts:628
+    source: apps/auth-server/src/app/routes/oauth/token.ts:629
     response:
       status: 400
       headers:
@@ -405,7 +405,7 @@ states:
     type: final
     title: Refuse an agent type an identity assertion for another server
     code: invalid_request
-    source: apps/auth-server/src/app/routes/oauth/token.ts:4271
+    source: apps/auth-server/src/app/routes/oauth/token.ts:4323
     response:
       status: 400
       headers:
@@ -424,4 +424,4 @@ assertions:
   - id: an-agent-types-key-alone-mints-no-token
     never: "grantOpen and (not authenticated or grant != 'ofTree')"
     say: 'No grant runs for an agent type but one that starts from a person’s consent or from a token of its tree'
-    source: apps/auth-server/src/app/routes/oauth/token.ts:628
+    source: apps/auth-server/src/app/routes/oauth/token.ts:629

@@ -48,6 +48,11 @@ samples:
   resource: https://api.notes.example.com/
   audience: https://api.example.com
   duration: 30 days
+  action: contents:read
+  place: https://git.example.com/acme/widgets
+  purpose: Open the release PR
+  task: pr-open
+  session: widgets, terminal 2
 task: { key: Consent.task }
 changes: { key: Consent.changes }
 
@@ -248,6 +253,51 @@ nodes:
     in: [showingStep, showingStepForAgent, showingPersonal]
     source: apps/ceremony-app/src/screens/consent/consent-screen.tsx
 
+  # What an agent asks to do (#1695): each right, its actions and its places a line each and never a count, then the
+  # agent's own words, apart, in a box that says the app wrote them. Every string is the app's, drawn as text.
+  rightsHeading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: Consent.rights.heading }
+    in: [showingStepForAgent, showingPersonal]
+    when: agentTaskShown
+    source: apps/ceremony-app/src/screens/consent/consent-screen.tsx
+  rightsList:
+    type: list
+    component: List
+    role: list
+    name: { labelledBy: rightsHeading }
+    in: [showingStepForAgent, showingPersonal]
+    when: agentTaskShown
+    source: apps/ceremony-app/src/screens/consent/consent-screen.tsx
+  rightItem:
+    type: text
+    component: ListItem
+    role: listitem
+    text: { key: Consent.right, params: { action: action, place: place } }
+    repeat: params.agent.tree.rights
+    in: [showingStepForAgent, showingPersonal]
+    when: agentTaskShown
+    source: apps/ceremony-app/src/screens/consent/consent-screen.tsx
+  agentWords:
+    type: alert
+    component: Alert
+    role: note
+    name: { key: Consent.agent.says }
+    text:
+      {
+        oneOf:
+          [
+            Consent.agent.says.purpose,
+            Consent.agent.says.task,
+            Consent.agent.says.session,
+          ],
+      }
+    in: [showingStepForAgent, showingPersonal]
+    when: agentTaskShown
+    source: apps/ceremony-app/src/screens/consent/consent-screen.tsx
+
   # Checked as the step's remember_default says, which the start sets to true.
   rememberBox:
     type: field
@@ -281,6 +331,7 @@ nodes:
 edges:
   - { labelledBy: [scopeList, scopesHeading] }
   - { labelledBy: [audienceList, audienceHeading] }
+  - { labelledBy: [rightsList, rightsHeading] }
   - { triggers: [allowButton, checkingAnswer] }
   - { triggers: [denyButton, checkingAnswer] }
 
@@ -294,6 +345,11 @@ rules:
     rule: >-
       Every value from the read is drawn as text, with control and bidirectional characters written out, and nothing
       is loaded from a URL the client supplied.
+  - id: agent-words-stand-for-no-right
+    rule: >-
+      Every right an agent asks for is drawn in full, before what the agent says of itself. Its purpose, its task and its
+      session are in a box of their own, which says that the app wrote them, and never beside or in place of a right
+      (ADR-014 §11).
   - id: deny-is-a-choice
     rule: >-
       Deny is a submit button of the same form and size as Allow, always shown and never disabled.

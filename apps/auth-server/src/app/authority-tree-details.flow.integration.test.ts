@@ -1,5 +1,6 @@
 import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
 import { defined } from '@qauth-labs/shared-testing/defined';
+import { flowWalks, type WalkPlan } from '@qauth-labs/shared-testing/flow-walk';
 import { AGENT_TASK_TYPE } from '@qauth-labs/shared-validation';
 import type { FastifyInstance } from 'fastify';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
@@ -7,6 +8,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import {
   AGENT,
   allowApproval,
+  answerApproval,
   API,
   APP,
   askApproval,
@@ -31,14 +33,18 @@ import {
   baseEnvironment,
   bootAuthServer,
   type BootedAuthServer,
+  browserOf,
+  CookieJar,
   decodeJwtClaims,
   type E2eInfrastructure,
   generateJwtPem,
+  INTERACTION_API_PREFIX,
   type PemKeyPair,
   readInteractionStep,
   resetE2eState,
   startE2eInfrastructure,
 } from '../testing/e2e-harness';
+import { httpAnswer } from '../testing/http-answer';
 
 /**
  * WHAT AN AGENT ASKS TO DO, IN `authorization_details` (ADR-014 §5 and §11,
@@ -48,11 +54,18 @@ import {
  * say. Anything else is refused at the redirect URI before an interaction starts,
  * and with `AUTHORITY_TREE_ENABLED` off the parameter changes nothing.
  *
+ * It walks the graph `authority-tree.agent-task-request`: every state and every
+ * transition of it is reached here, on the real server.
+ *
  * How the page draws the step is in the ceremony app's `consent-screen.test.ts`.
  *
  * Locally the suite skips when no Docker daemon is reachable; on CI it fails
  * (`requireDockerOrSkip`).
  */
+
+const { walk } = flowWalks('authority-tree/agent-task-request');
+/** The events that lead to the tokens of a grant. */
+const REDEEMED = ['ASK', 'ALLOW', 'REDEEM'];
 
 const type = AGENT_TASK_TYPE;
 const CONSENT = 'urn:qauth:ia:consent:v1-rc.0';
@@ -73,6 +86,13 @@ const ASKED = {
   type,
 };
 const RIGHTS = { locations: ASKED.locations, actions: ASKED.actions };
+
+/** What the parameter fails, and the exit of the graph that says so. */
+const REFUSED = {
+  oversized: 'oversized',
+  notJson: 'not_json',
+  notConforming: 'not_conforming',
+};
 
 interface LogLine {
   readonly msg: string;
@@ -191,6 +211,16 @@ describe.each([true, false])(
     const granted = async (asked: AskedApproval) =>
       tokensOf(app, agentType, await allowApproval(app, agentType, asked));
 
+    /** What the token endpoint answers `form`, which is where the walk ends. */
+    async function answeredBy(
+      plan: WalkPlan,
+      form: Readonly<Record<string, string>>
+    ): Promise<Tokens> {
+      const response = await post(app, agentType, form);
+      await walk(plan, () => httpAnswer(response));
+      return response.json<Tokens>();
+    }
+
     const introspected = async (tokens: Tokens) => {
       const response = await post(
         app,
@@ -220,10 +250,19 @@ describe.each([true, false])(
       it('answers a request with the parameter as one without it, whatever it holds and whoever sends it', async () => {
         for (const client of [agentType, APP])
           for (const details of [[ASKED], [{ type: 'other' }], '[{']) {
-            const asked = await ask(details, client);
-            expect(asked.response.statusCode).toBe(302);
-            expect(await shownAgent(asked)).toEqual(
-              client === APP ? undefined : {}
+            await walk(
+              {
+                given: { treeOn: false },
+                events: ['ASK'],
+                ends: 'requestGoesOn',
+              },
+              async () => {
+                const asked = await ask(details, client);
+                expect(asked.response.statusCode).toBe(302);
+                expect(await shownAgent(asked)).toEqual(
+                  client === APP ? undefined : {}
+                );
+              }
             );
           }
         const tokens = await granted(await ask([ASKED]));
@@ -253,12 +292,26 @@ describe.each([true, false])(
 
     it('shows both places and both actions on the consent step, and says the same objects in the response, the claim, the ledger and introspection, also after a refresh', async () => {
       const asked = await ask([ASKED]);
-      expect(await shownAgent(asked)).toEqual({
-        tree: { purpose: ASKED.purpose, task: ASKED.task, rights: [RIGHTS] },
+      await walk({ events: ['ASK'], ends: 'showingWhatIsAsked' }, async () => {
+        expect(await shownAgent(asked)).toEqual({
+          tree: { purpose: ASKED.purpose, task: ASKED.task, rights: [RIGHTS] },
+        });
+        return httpAnswer(
+          await browserOf(app)(new CookieJar(), {
+            method: 'GET',
+            url: `${INTERACTION_API_PREFIX}/${asked.interaction().interactionId}`,
+          })
+        );
       });
 
-      const first = await granted(asked);
-      const refreshed = await tokensOf(app, agentType, refreshForm(first));
+      const first = await answeredBy(
+        { events: REDEEMED, ends: 'grantHasDetails' },
+        await allowApproval(app, agentType, asked)
+      );
+      const refreshed = await answeredBy(
+        { events: [...REDEEMED, 'REFRESH'], ends: 'tokens_refreshed' },
+        refreshForm(first)
+      );
 
       const same = [ASKED];
       // The members in one order, wherever they are read.
@@ -313,7 +366,14 @@ describe.each([true, false])(
         tree: { session_ref: 'only', rights: [] },
       });
 
-      const tokens = await granted(asked);
+      const tokens = await answeredBy(
+        {
+          given: { asksForRights: false },
+          events: REDEEMED,
+          ends: 'sessionRecordedAlone',
+        },
+        await allowApproval(app, agentType, asked)
+      );
 
       expect(tokens).not.toHaveProperty('authorization_details');
       expect(await introspected(tokens)).not.toHaveProperty(
@@ -371,7 +431,7 @@ describe.each([true, false])(
       expect(held.join()).not.toContain('authorization_details');
     });
 
-    it.each<[string, unknown]>([
+    it.each<[string, unknown, (keyof typeof REFUSED)?]>([
       ['another type', [{ ...ASKED, type: 'payment_initiation' }]],
       ['one good and one unknown object', [ASKED, { type: 'other' }]],
       ['an unknown member', [{ ...ASKED, privileges: ['admin'] }]],
@@ -393,14 +453,22 @@ describe.each([true, false])(
         'a session_ref of 129 bytes',
         [{ ...ASKED, session_ref: 's'.repeat(129) }],
       ],
-      ['over 4096 bytes', JSON.stringify([ASKED]).padEnd(4097)],
-      ['broken JSON', '[{"type":'],
+      ['over 4096 bytes', JSON.stringify([ASKED]).padEnd(4097), 'oversized'],
+      ['broken JSON', '[{"type":', 'notJson'],
     ])(
       'refuses %s at the redirect URI, with no interaction stored',
-      async (_what, details) => {
+      async (_what, details, parameter = 'notConforming') => {
         const before = await interactions();
 
         const { response } = await ask(details);
+        await walk(
+          {
+            given: { parameter },
+            events: ['ASK'],
+            ends: `invalid_authorization_details.${REFUSED[parameter]}`,
+          },
+          () => httpAnswer(response)
+        );
 
         expect(response.statusCode, response.body).toBe(302);
         const location = new URL(String(response.headers['location']));
@@ -419,6 +487,14 @@ describe.each([true, false])(
       const before = await interactions();
       for (const client of [AGENT, APP]) {
         const { response } = await ask([ASKED], client);
+        await walk(
+          {
+            given: { asker: 'otherClient' },
+            events: ['ASK'],
+            ends: 'invalid_authorization_details.not_agent_type',
+          },
+          () => httpAnswer(response)
+        );
         const location = new URL(String(response.headers['location']));
         expect(location.href.split('?')[0]).toBe(client.redirectUri);
         expect(location.searchParams.get('error')).toBe(
@@ -435,8 +511,20 @@ describe.each([true, false])(
         [agentType.id]
       );
 
-      await expect(allowApproval(app, agentType, asked)).rejects.toThrow(
-        'error=invalid_authorization_details'
+      await walk(
+        {
+          given: { since: 'noAgentType' },
+          events: ['ASK', 'ALLOW'],
+          ends: 'invalid_authorization_details.no_agent_type_any_more',
+        },
+        async () => {
+          const response = await answerApproval(app, asked);
+          const { location } = response.json<{ location: string }>();
+          const told = new URL(location).searchParams;
+          expect(told.get('error')).toBe('invalid_authorization_details');
+          expect(told.has('code')).toBe(false);
+          return httpAnswer(response);
+        }
       );
     });
 
@@ -445,29 +533,47 @@ describe.each([true, false])(
       const sent = { authorization_details: JSON.stringify([ASKED]) };
       const code = await allowApproval(app, agentType, await ask([ASKED]));
 
-      for (const form of [code, refreshForm(tokens), exchangeForm(tokens)]) {
+      for (const [form, given, events, exit] of [
+        [code, { sentWithCode: true }, REDEEMED, 'sent_with_code'],
+        [
+          refreshForm(tokens),
+          { sentLater: true },
+          [...REDEEMED, 'REFRESH'],
+          'sent_with_refresh_token',
+        ],
+        [
+          exchangeForm(tokens),
+          { sentLater: true },
+          [...REDEEMED, 'EXCHANGE'],
+          'sent_with_exchange',
+        ],
+      ] as const) {
         const refused = await post(app, agentType, { ...form, ...sent });
-        expect(refused.statusCode, refused.body).toBe(400);
-        expect(refused.json()).toMatchObject({ error: 'invalid_request' });
+        await walk({ given, events, ends: `invalid_request.${exit}` }, () =>
+          httpAnswer(refused)
+        );
         expect(await recordedReason(app)).toBe(
           'authorization_details_not_taken'
         );
         // Nothing was spent: the same request without the parameter is answered.
-        const answered = await tokensOf(app, agentType, form);
-        if (form === code || 'refresh_token' in form) continue;
-        expect(answered).not.toHaveProperty('authorization_details');
-        expect(decodeJwtClaims(answered.access_token)).not.toHaveProperty(
-          'authorization_details'
-        );
-        expect(await introspected(answered)).not.toHaveProperty(
-          'authorization_details'
-        );
-        expect(await rowOf(answered)).toMatchObject({
-          kind: 'spawn',
-          authorizationDetails: null,
-          sessionRef: null,
-        });
+        await tokensOf(app, agentType, form);
       }
+
+      const exchanged = await answeredBy(
+        { events: [...REDEEMED, 'EXCHANGE'], ends: 'token_exchanged' },
+        exchangeForm(await granted(await ask([ASKED])))
+      );
+      for (const answer of [
+        exchanged,
+        decodeJwtClaims(exchanged.access_token),
+        await introspected(exchanged),
+      ])
+        expect(answer).not.toHaveProperty('authorization_details');
+      expect(await rowOf(exchanged)).toMatchObject({
+        kind: 'spawn',
+        authorizationDetails: null,
+        sessionRef: null,
+      });
     });
 
     it('names the type in its metadata', async () => {
