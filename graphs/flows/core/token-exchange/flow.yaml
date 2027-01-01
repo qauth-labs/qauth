@@ -1728,8 +1728,8 @@ assertions:
       tokenSigned and state not in ['recordingDelegation', 'token_delegated', 'token_delegated.clamped',
       'invalid_request.subject_token_authority_tree_ended', 'server_error.store']
     say: >-
-      Every check but one comes before the signer, so a refused exchange leaves no signed token behind. Whether the
-      tree of the subject token has ended is read under the tree's lock, which no signing may hold up
+      Every check drawn here but one comes before the signer, so a refused exchange leaves no signed token behind.
+      Whether the tree of the subject token has ended is read under the tree's lock, which no signing may hold up
     source: apps/auth-server/src/app/routes/oauth/token.ts:4804
   - id: no-delegated-token-off-the-record
     never: 'tokenIssued and not eventRecorded'

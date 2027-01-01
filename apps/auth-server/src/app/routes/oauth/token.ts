@@ -5592,6 +5592,12 @@ async function mintIdJagForExchange(args: {
       recordIssued,
       emitFailure
     );
+    // It may have waited for the tree's locks since GATE 3a, and an assertion
+    // cannot be withdrawn: checked again, as for a delegated token.
+    if (await isJtiRevoked(fastify, subject.jti)) {
+      await emitFailure('invalid_request', 'subject_token_revoked');
+      throw new InvalidRequestError('subject_token has been revoked');
+    }
   }
 
   fastify.metrics.tokensIssued.inc({

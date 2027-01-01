@@ -423,10 +423,18 @@ describe('with AUTHORITY_TREE_ENABLED=true (#1686, real containers)', () => {
   });
 
   it('makes one node of two exchanges at once that show the tree a new key', async () => {
-    const { root } = await buildTree(app, world, { root: {} });
-    const exchange = () => post(app, AGENT, exchangeForm(root), { key });
+    const { root, child } = await buildTree(app, world, {
+      root: {},
+      child: { from: 'root' },
+    });
 
-    const answers = await whileHeld(root, [exchange, exchange]);
+    // Of two tokens, so that the root's row alone makes them take turns.
+    const answers = await whileHeld(
+      root,
+      [root, child].map(
+        (subject) => () => post(app, AGENT, exchangeForm(subject), { key })
+      )
+    );
 
     expect(answers.map(({ statusCode }) => statusCode)).toEqual([200, 200]);
     const { rows } = await sql(

@@ -13206,6 +13206,25 @@ describe('POST /oauth/token — ID-JAG MINT (token exchange, ADR-011)', () => {
     ]);
   });
 
+  it('gives no ID-JAG for a token of a tree revoked while its row was written (#1686)', async () => {
+    const { fastify, ctx } = await setupTreeMintStub(TREE_ID);
+    recordTreeTokenMock.mockImplementationOnce(async () => {
+      await fastify.redis.set(`revoked-access-token:${SUBJECT_JTI}`, '1');
+    });
+
+    await expect(invoke(fastify, ctx, mintRequest())).rejects.toThrow(
+      InvalidRequestError
+    );
+
+    expect(emittedData(TOKEN_REQUEST_FAILED)).toEqual([
+      {
+        grantType: TOKEN_EXCHANGE_GRANT,
+        error: 'invalid_request',
+        reason: 'subject_token_revoked',
+      },
+    ]);
+  });
+
   it('leaves the Authority Tree of the subject token out of the ID-JAG (ADR-014 §1, #1679)', async () => {
     const { fastify, ctx } = await setupTreeMintStub(TREE_ID);
 
