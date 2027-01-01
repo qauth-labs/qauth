@@ -154,6 +154,32 @@ describe('the readiness report, with AUTHORITY_TREE_ENABLED unset (#1660, real c
     expect(await audited(realmId)).toEqual(['clients.list']);
   });
 
+  it('marks an agent client that may exchange tokens and is registered for no scope (#753)', async () => {
+    const realmId = await tenant('thicket');
+    const exchanging = {
+      isAgent: true,
+      tokenEndpointAuthMethod: 'client_secret_basic',
+      grantTypes: ['urn:ietf:params:oauth:grant-type:token-exchange'],
+    } satisfies Partial<NewClient>;
+    await client(realmId, 'bare', exchanging);
+    await client(realmId, 'ready', { ...exchanging, scopes: ['read:docs'] });
+    const viewer = await operatorServiceAccount(app(), realmId, 'viewer');
+
+    const report = await running().run(
+      ['realm', 'check-authority-tree', '--realm', realmId, '--exit-code'],
+      viewer.env
+    );
+
+    expect(report.stderr).toBe('');
+    expect(report.code).toBe(4);
+    expect(report.stdout).toMatch(
+      /^ {2}bare\n {4}! exchange-without-scopes: .+\n {2}ready\n\n/m
+    );
+    expect(report.stdout).toContain(
+      'AUTHORITY_TREE_ENABLED=true would stop 1 of them'
+    );
+  });
+
   it('gives an empty report for a realm without agent clients', async () => {
     const realmId = await tenant('meadow');
     await client(realmId, 'portal');

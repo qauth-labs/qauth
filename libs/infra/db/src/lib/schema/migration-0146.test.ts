@@ -1,32 +1,22 @@
 /**
- * Migration 0146 adds `events_delete_expired` (#1866): the retention job's
- * delete, with the retention rule and the admin chain's rules inside it, so
- * the delivery role holds no `DELETE` on `events` and no write on
- * `event_chain_anchors`. A new function, which the release before this one
- * never names, so nothing is rewritten. What it deletes and refuses is held by
- * `repositories/event-retention.integration.test.ts`.
+ * Migration 0146 adds `event_plain_cursor_limits` and writes its one row: the
+ * number of the migration's own transaction, up to which the event API still
+ * reads a cursor in the plain form of releases before 0.4.2 (#1868). A new
+ * table that no earlier release names, so a rolling upgrade is safe. What it
+ * records on a real Postgres is held by `migration-0146.integration.test.ts`.
  */
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 
-import {
-  ADMIN_EVENT_RETENTION_MIN_DAYS,
-  DAY_MS,
-  USER_EVENT_RETENTION_MIN_DAYS,
-} from '@qauth-labs/shared-validation';
+import { getTableConfig } from 'drizzle-orm/pg-core';
 import { describe, expect, it } from 'vitest';
 
-import { FUNCTION_GRANTS, TABLE_GRANTS } from '../database-users/grants-map';
-import {
-  EVENT_RETENTION_BATCH_MAX,
-  EVENT_RETENTION_LOCK_PREFIX,
-} from '../repositories/event-retention.repository';
+import { TABLE_GRANTS } from '../database-users/grants-map';
+import { eventPlainCursorLimits } from './events';
 
 const DRIZZLE_DIR = path.resolve(__dirname, '..', '..', '..', 'drizzle');
-const MIGRATION_TAG = '0146_events_delete_expired';
+const MIGRATION_TAG = '0146_event_plain_cursor_limits';
 const MIGRATION_IDX = 146;
-const SIGNATURE =
-  '"events_delete_expired"(uuid, text, bigint, xid8, bigint, integer, bigint[])';
 
 const journal: { entries: { idx: number; tag: string }[] } = JSON.parse(
   readFileSync(path.join(DRIZZLE_DIR, 'meta/_journal.json'), 'utf8')
@@ -43,14 +33,10 @@ const statements = readFileSync(
       .split('\n')
       .filter((line) => !line.trim().startsWith('--'))
       .join('\n')
-      .replace(/\s+/g, ' ')
       .trim()
-  )
-  .filter((statement) => statement !== '');
+  );
 
-describe('migration 0146 (the retention job’s delete)', () => {
-  const create = statements[0] ?? '';
-
+describe('migration 0146 (how far a plain event cursor may lie)', () => {
   it('is in the journal at its number', () => {
     expect(journal.entries[MIGRATION_IDX]).toMatchObject({
       idx: MIGRATION_IDX,
@@ -58,55 +44,30 @@ describe('migration 0146 (the retention job’s delete)', () => {
     });
   });
 
-  it('adds one function, which PUBLIC cannot run, and nothing else', () => {
+  it('creates one table and records its own transaction, and touches nothing else', () => {
     expect(statements).toHaveLength(2);
-    expect(create).toMatch(/^CREATE FUNCTION "events_delete_expired"\(/);
+    expect(statements[0]).toMatch(
+      /^CREATE TABLE "event_plain_cursor_limits" \(/
+    );
     expect(statements[1]).toBe(
-      `REVOKE ALL ON FUNCTION ${SIGNATURE} FROM PUBLIC;`
+      'INSERT INTO "event_plain_cursor_limits" ("xid") VALUES (pg_current_xact_id());'
     );
   });
 
-  it('runs as the owner, with a pinned search path and every table by its schema, and does nothing for a NULL argument', () => {
-    expect(create).toContain(
-      'VOLATILE STRICT SECURITY DEFINER SET search_path = pg_catalog, pg_temp'
+  it('keeps the table to one row, and names no other table', () => {
+    const { columns, foreignKeys } = getTableConfig(eventPlainCursorLimits);
+    expect(
+      columns.filter((column) => column.primary).map((column) => column.name)
+    ).toEqual(['only_row']);
+    expect(statements[0]).toContain(
+      'CONSTRAINT "event_plain_cursor_limits_one_row" CHECK ("event_plain_cursor_limits"."only_row")'
     );
-    const tables = [
-      ...create.matchAll(/(?:DELETE FROM|INSERT INTO|FROM) (\w+\.)?"(\w+)"/g),
-    ];
-    expect(new Set(tables.map(([, , table]) => table))).toEqual(
-      new Set(['realms', 'events', 'event_chain_anchors'])
-    );
-    for (const [, schema, table] of tables)
-      expect(schema, table).toBe('public.');
+    expect(foreignKeys).toEqual([]);
   });
 
-  it('holds the fewest days, the batch size and the lock the code holds', () => {
-    expect(create).toContain(
-      `greatest(v_days, CASE p_category WHEN 'admin' THEN ${ADMIN_EVENT_RETENTION_MIN_DAYS} ELSE ${USER_EVENT_RETENTION_MIN_DAYS} END)`
-    );
-    // The database's clock, and the caller's cut-off only where it is earlier.
-    expect(create).toContain(
-      `v_before := least(p_before, (EXTRACT(EPOCH FROM now()) * 1000)::bigint - v_days::bigint * ${DAY_MS});`
-    );
-    expect(create).toContain(
-      `least(greatest(p_limit, 0), ${EVENT_RETENTION_BATCH_MAX})`
-    );
-    expect(create).toContain(
-      `pg_advisory_xact_lock(hashtextextended('${EVENT_RETENTION_LOCK_PREFIX}' || p_realm_id::text, 0))`
-    );
-  });
-
-  it('refuses a transaction whose snapshot may be older than the realm’s retention', () => {
-    expect(create).toContain(
-      `IF current_setting('transaction_isolation') IN ('repeatable read', 'serializable') THEN RAISE EXCEPTION`
-    );
-  });
-
-  it('is granted to delivery alone, which only reads events and anchors', () => {
-    expect(FUNCTION_GRANTS[SIGNATURE]).toEqual(['delivery']);
-    expect(TABLE_GRANTS['events']?.delivery).toEqual(['SELECT']);
-    expect(TABLE_GRANTS['event_chain_anchors']).toEqual({
-      delivery: ['SELECT'],
+  it('is read by admin alone, and written by no role', () => {
+    expect(TABLE_GRANTS['event_plain_cursor_limits']).toEqual({
+      admin: ['SELECT'],
     });
   });
 });

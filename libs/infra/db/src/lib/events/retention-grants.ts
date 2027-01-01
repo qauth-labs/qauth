@@ -5,7 +5,7 @@ import { quoteRoleName, type TablePrivilege } from '../role-grants';
  * issue #536).
  *
  * No role holds `DELETE` on `events`. The retention role alone executes
- * `events_delete_expired` (migration 0146), which deletes only rows whose
+ * `events_delete_expired` (migration 0147), which deletes only rows whose
  * retention has ended, admin rows never before 90 days, and moves the chain's
  * anchor. It holds:
  *

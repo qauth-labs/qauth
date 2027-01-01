@@ -21,6 +21,7 @@ import {
   parseEvent,
   validateRegistry,
 } from './registry';
+import { ADMIN_APPROVALS_MAX } from './types/admin';
 
 const validate = (definitions: readonly EventTypeDefinition[]) =>
   validateRegistry(definitions, dataJsonSchema);
@@ -590,6 +591,106 @@ describe('admin events (#459)', () => {
     ];
     const parsed = parseEvent(adminEvent({ approvals }));
     expect(parsed.data['approvals']).toEqual(approvals);
+  });
+
+  /**
+   * The admin types without an `approvals` member, each with why no admin
+   * operation writes it on an approval. A type that is merely missing the
+   * member does not belong here.
+   */
+  const WITHOUT_APPROVALS: Readonly<Record<string, string>> = {
+    'user.disabled': '`users.disable` is a write and needs no approval.',
+    'user.imported': 'A command on the server host writes it.',
+    'user.imported_password_retired': 'A command on the server host writes it.',
+    'key.kek_rotated': 'A command on the server host writes it.',
+    'key.rotated': 'The scheduled rotation writes it.',
+    'admin.break_glass_used': 'A command on the server host writes it.',
+    'admin.enrolment_completed': 'The enrolled admin causes it.',
+    'admin.access_imported': 'A command on the server host writes it.',
+    'webhook.subscription_disabled': 'The delivery of webhooks writes it.',
+  };
+
+  // #1890: an approved operation whose own event stands for its change must
+  // say there who approved it. A new admin type is a decision, not an omission.
+  it('gives every admin type an approvals member, but those no approved operation writes', () => {
+    const without = EVENT_TYPES.filter(
+      (definition: EventTypeDefinition) =>
+        definition.category === 'admin' &&
+        !Object.hasOwn(definition.data.shape, 'approvals')
+    ).map((definition) => definition.name);
+    expect(without.sort()).toEqual(Object.keys(WITHOUT_APPROVALS).sort());
+  });
+
+  describe.each([
+    ['user.enabled', { type: 'user', id: 'u-1' }, {}],
+    [
+      'user.session_revoked',
+      { type: 'user', id: 'u-1' },
+      {
+        sid: '0199f2b4-5e6f-7a7b-8c8d-9e0f1a2b3c4d',
+        reason: 'account_deleted',
+      },
+    ],
+    ['user.deleted', { type: 'user', id: 'u-1' }, {}],
+    ['user.verified', { type: 'user', id: 'u-1' }, { method: 'operator' }],
+    ['client.suspended', { type: 'client', id: 'notes-app' }, {}],
+    ['client.suspension_lifted', { type: 'client', id: 'notes-app' }, {}],
+    [
+      'client.first_party_changed',
+      { type: 'client', id: 'notes-app' },
+      { from: null, to: null, revokedTokenCount: 0 },
+    ],
+    [
+      'client.verified_domain_changed',
+      { type: 'client', id: 'notes-app' },
+      { from: null, to: 'example.com' },
+    ],
+    [
+      'key.emergency_retired',
+      undefined,
+      { keyId: 'kid-1', purpose: 'token_signing' },
+    ],
+    [
+      'key.next_created',
+      undefined,
+      {
+        purpose: 'token_signing',
+        created: [{ keyId: 'kid-2', algorithm: 'ES384' }],
+        activatesAt: '2026-10-31T09:30:00.000Z',
+      },
+    ],
+  ] as const)('the approvals of %s (#1890)', (name, subject, data) => {
+    const event = (approvals?: unknown) => ({
+      ...adminEvent(),
+      type: `urn:qauth:event:${name}:v1-rc.0`,
+      ...(subject === undefined ? {} : { subject }),
+      data: { ...data, ...(approvals === undefined ? {} : { approvals }) },
+    });
+    const approval = {
+      approverId: '0199f2b4-3c4d-7e5f-8a6b-7c8d9e0f1a2b',
+      credentialId: 'cred-requester-passkey',
+      approverCreatedBy: { type: 'system' },
+      approvedAt: '2026-10-24T09:29:00.000Z',
+    };
+
+    it('takes them, and stays valid without the member', () => {
+      expect(parseEvent(event([approval, approval])).data['approvals']).toEqual(
+        [approval, approval]
+      );
+      expect(parseEvent(event()).data).not.toHaveProperty('approvals');
+    });
+
+    it('refuses an empty list, too many, and a member an approval does not have', () => {
+      expect(() => parseEvent(event([]))).toThrow(EventValidationError);
+      expect(() =>
+        parseEvent(
+          event(Array.from({ length: ADMIN_APPROVALS_MAX + 1 }, () => approval))
+        )
+      ).toThrow(EventValidationError);
+      expect(() => parseEvent(event([{ ...approval, note: 'x' }]))).toThrow(
+        EventValidationError
+      );
+    });
   });
 
   it('reads the names in a diff as the resource’s: personal data passes, a masked secret too', () => {

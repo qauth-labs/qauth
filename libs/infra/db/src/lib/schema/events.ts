@@ -1,6 +1,7 @@
 import { sql } from 'drizzle-orm';
 import {
   bigint,
+  boolean,
   check,
   customType,
   index,
@@ -86,7 +87,7 @@ export const xid8 = customType<{ data: bigint; driverData: string }>({
  *
  * A trigger refuses every `UPDATE` on the table, for every role whose
  * statements fire it, the owner included. Deletes are the retention job's
- * (#536), through the function `events_delete_expired` (migration 0146,
+ * (#536), through the function `events_delete_expired` (migration 0147,
  * #1866), and no role holds `DELETE`: a writer holds `INSERT` only, and reads the chain head
  * and its own row through two functions (migration 0033, #827).
  *
@@ -232,7 +233,7 @@ export const events = pgTable(
  * anchor breaks the chain at that row. The job moves an anchor only forward
  * (a larger `seq`).
  *
- * Only `events_delete_expired` (migration 0146) writes it, as the table's
+ * Only `events_delete_expired` (migration 0147) writes it, as the table's
  * owner: no role holds a write grant (#1866). Like `events`, it references no realm: the anchor outlives the realm row.
  */
 export const eventChainAnchors = pgTable(
@@ -299,4 +300,33 @@ export const eventRetentionMarks = pgTable(
     ),
     check('event_retention_marks_seq_positive', sql`${t.seq} >= 1`),
   ]
+);
+
+/**
+ * The newest place a cursor in the plain form may name (issue #1868).
+ *
+ * Releases before 0.4.2 answered the position of the event API as plain text,
+ * and a reader may have stored one. Nothing authenticates that form, so a
+ * reader could make positions up and find by trial where the database's
+ * counters stand. Migration 0146 therefore records its own transaction id
+ * here, once, and the event API refuses a plain position after it. While the
+ * migration is open, no read's horizon lies after its transaction, so every
+ * plain cursor answered before it committed is at or before the limit.
+ *
+ * One row, which only the migration writes; the admin API reads it. Without
+ * the row, every plain cursor is refused.
+ */
+export const eventPlainCursorLimits = pgTable(
+  'event_plain_cursor_limits',
+  {
+    /** Always true: as the primary key, it keeps the table to one row. */
+    onlyRow: boolean('only_row').primaryKey().default(true),
+    /** The transaction of the migration: a plain position with a greater `xid` is refused. */
+    xid: xid8('xid').notNull(),
+    /** When the migration recorded it, in epoch milliseconds. */
+    createdAt: bigint('created_at', { mode: 'number' })
+      .notNull()
+      .default(EPOCH_MS_NOW),
+  },
+  (t) => [check('event_plain_cursor_limits_one_row', sql`${t.onlyRow}`)]
 );

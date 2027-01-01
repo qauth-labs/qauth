@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 
+import type * as SharedErrors from '@qauth-labs/shared-errors';
 import {
   requireDockerOrSkip,
   testPrimaryCredential,
@@ -59,6 +60,7 @@ const GRANTED = {
   token: 'valid',
   caller: 'viewer',
   query: 'valid',
+  cursor: 'start',
   typeCursor: 'issued',
 };
 const SIGNED_IN = 'urn:qauth:event:user.signed_in:v1-rc.0';
@@ -70,6 +72,7 @@ describe(`${flowId}, on the real server`, () => {
   let app: FastifyInstance;
   let admin: FastifyInstance;
   let realm: { readonly id: string; readonly issuer: string | null };
+  let signer: FastifyInstance['signer'];
 
   beforeAll(async () => {
     if (!(await requireDockerOrSkip())) return;
@@ -84,6 +87,7 @@ describe(`${flowId}, on the real server`, () => {
     );
     app = booted.app;
     admin = defined(booted.admin);
+    signer = admin.signer;
   }, 240_000);
 
   afterAll(async () => {
@@ -102,6 +106,7 @@ describe(`${flowId}, on the real server`, () => {
   afterEach(() => {
     vi.useRealTimers();
     vi.restoreAllMocks();
+    if (booted !== undefined) admin.signer = signer;
   });
 
   /** Another realm of the deployment, which `realm`'s admins hold nothing on. */
@@ -194,28 +199,84 @@ describe(`${flowId}, on the real server`, () => {
     });
   };
 
-  it('answers the events after the cursor, oldest first, with where to read on from', () =>
+  /** The cursor after the realm's first user event, as a read answers it. */
+  async function firstCursor(given: Given): Promise<string> {
+    const response = await read(given, { category: 'user', limit: '1' });
+    expect(response.statusCode, response.body).toBe(200);
+    return response.json<{ nextCursor: string }>().nextCursor;
+  }
+
+  /** The last place in `realmId`'s stream that a release before 0.4.2 could answer, as it wrote it. */
+  async function lastPlain(realmId: string): Promise<string> {
+    const { rows } = await app.dbPool.query<{ position: string }>(
+      `SELECT 'p1:' || $1::text || ':' || xid::text || ':0' AS position
+         FROM event_plain_cursor_limits`,
+      [realmId]
+    );
+    return Buffer.from(defined(rows[0]).position, 'utf8').toString('base64url');
+  }
+
+  it('answers the oldest events first, with where to read on from', () =>
     walk(
       {
         given: { ...GRANTED, operation: 'list' },
-        events: ['CALL', 'DONE'],
+        events: ['CALL', 'DONE', 'DONE'],
         ends: 'events_listed',
       },
       async ({ given }) => {
         const first = await signIn();
-        const second = await signIn();
+        await signIn();
         const answer = httpAnswer(
           await read(given, { category: 'user', limit: '1' })
         );
-        const { items, nextCursor } = answer.body;
-        expect(items.map(({ id }: { id: string }) => id)).toEqual([first]);
-        const next = await read(given, {
-          category: 'user',
-          cursor: nextCursor,
-        });
-        expect(
-          next.json<{ items: { id: string }[] }>().items.map(({ id }) => id)
-        ).toEqual([second]);
+        expect(answer.body.items.map(({ id }: { id: string }) => id)).toEqual([
+          first,
+        ]);
+        return answer;
+      }
+    ));
+
+  it('answers the events after a sealed cursor', () =>
+    walk(
+      {
+        given: { ...GRANTED, operation: 'list', cursor: 'sealed' },
+        events: ['CALL', 'DONE', 'DONE', 'DONE'],
+        ends: 'events_listed',
+      },
+      async ({ given }) => {
+        await signIn();
+        const second = await signIn();
+        const answer = httpAnswer(
+          await read(given, {
+            category: 'user',
+            cursor: await firstCursor(given),
+          })
+        );
+        expect(answer.body.items.map(({ id }: { id: string }) => id)).toEqual([
+          second,
+        ]);
+        return answer;
+      }
+    ));
+
+  it('answers the events after a cursor in the plain form of an earlier release', () =>
+    walk(
+      {
+        given: { ...GRANTED, operation: 'list', cursor: 'plain' },
+        events: ['CALL', 'DONE', 'DONE', 'DONE'],
+        ends: 'events_listed',
+      },
+      async ({ given }) => {
+        const first = await signIn();
+        const answer = httpAnswer(
+          await read(given, {
+            category: 'user',
+            cursor: await lastPlain(realm.id),
+          })
+        );
+        expect(answer.body.items.map(({ id }: { id: string }) => id)).toEqual([
+          first,
+        ]);
         return answer;
       }
     ));
@@ -335,39 +396,66 @@ describe(`${flowId}, on the real server`, () => {
       }
     ));
 
-  it('refuses a cursor another realm’s read answered', () =>
+  it('refuses a sealed cursor that was changed', () =>
     walk(
       {
-        given: { ...GRANTED, operation: 'list' },
+        given: { ...GRANTED, operation: 'list', cursor: 'sealed' },
         events: ['CALL', 'FAIL.refusedCursor'],
         ends: 'invalid_cursor.not_this_realm',
       },
       async ({ given }) => {
-        const { events } = app.repositories;
-        const page = await events.readStream(
-          await otherRealm(),
-          'latest',
-          1,
-          {}
+        await signIn();
+        const cursor = await firstCursor(given);
+        const other = cursor.at(-1) === 'A' ? 'B' : 'A';
+        return httpAnswer(
+          await read(given, { cursor: `${cursor.slice(0, -1)}${other}` })
         );
-        if (page.expired) throw new Error('the other realm lost no event');
+      }
+    ));
+
+  it('refuses a plain cursor that a release before 0.4.2 cannot have answered', () =>
+    walk(
+      {
+        given: { ...GRANTED, operation: 'list', cursor: 'plain' },
+        events: ['CALL', 'FAIL.refusedCursor'],
+        ends: 'invalid_cursor.not_this_realm',
+      },
+      async ({ given }) => {
+        // The event store's own position of this moment, after the migration.
+        const page = await app.repositories.events.readStream(
+          realm.id,
+          'latest',
+          1
+        );
+        if (page.expired) throw new Error('the realm lost no event');
         return httpAnswer(await read(given, { cursor: page.next }));
       }
+    ));
+
+  it('refuses another realm’s position, in the plain form of an earlier release', () =>
+    walk(
+      {
+        given: { ...GRANTED, operation: 'list', cursor: 'plain' },
+        events: ['CALL', 'DONE', 'FAIL.refusedCursor'],
+        ends: 'invalid_cursor.not_this_realm',
+      },
+      async ({ given }) =>
+        httpAnswer(
+          await read(given, { cursor: await lastPlain(await otherRealm()) })
+        )
     ));
 
   it('refuses a cursor older than an event the retention deleted', () =>
     walk(
       {
-        given: { ...GRANTED, operation: 'list' },
-        events: ['CALL', 'FAIL.expired'],
+        given: { ...GRANTED, operation: 'list', cursor: 'sealed' },
+        events: ['CALL', 'DONE', 'FAIL.expired'],
         ends: 'cursor_expired.retention_deleted',
       },
       async ({ given }) => {
         await signIn();
         const lost = await signIn();
-        const { nextCursor } = (
-          await read(given, { category: 'user', limit: '1' })
-        ).json<{ nextCursor: string }>();
+        const nextCursor = await firstCursor(given);
         // The mark the retention job leaves on the newest event it deletes.
         await app.dbPool.query(
           `INSERT INTO event_retention_marks (realm_id, category, xid, seq)
@@ -377,6 +465,83 @@ describe(`${flowId}, on the real server`, () => {
         return httpAnswer(
           await read(given, { category: 'user', cursor: nextCursor })
         );
+      }
+    ));
+
+  // The signer alone opens a cursor and seals the next one.
+  it.each([
+    ['open the cursor it is given', 'sealed', ['CALL', 'FAIL.unavailable']],
+    [
+      'seal the cursor to answer',
+      'start',
+      ['CALL', 'DONE', 'FAIL.unavailable'],
+    ],
+  ] as const)(
+    'asks the reader to come back when no signer can %s',
+    (_what, cursor, events) =>
+      walk(
+        {
+          given: { ...GRANTED, operation: 'list', cursor },
+          events,
+          ends: 'service_unavailable.no_signer',
+        },
+        async ({ given }) => {
+          await signIn();
+          const query: Record<string, string> =
+            cursor === 'sealed' ? { cursor: await firstCursor(given) } : {};
+          // What the client of the signer service throws, in the class of the
+          // booted server, whose modules the boot loaded anew.
+          const errors = await vi.importActual<typeof SharedErrors>(
+            '@qauth-labs/shared-errors'
+          );
+          const away = () =>
+            Promise.reject(
+              new errors.TemporarilyUnavailableError(3, {
+                reason: 'signer_unreachable',
+              })
+            );
+          admin.signer = { ...signer, encrypt: away, decrypt: away };
+          const answer = httpAnswer(await read(given, query));
+          expect(answer.headers['Retry-After']).toBe('3');
+          return answer;
+        }
+      )
+  );
+
+  it.each([
+    ['open the cursor', 'sealed', ['CALL', 'FAIL.server']],
+    ['seal the next one', 'start', ['CALL', 'DONE', 'FAIL.server']],
+  ] as const)('fails when the signer fails to %s', (_what, cursor, events) =>
+    walk(
+      {
+        given: { ...GRANTED, operation: 'list', cursor },
+        events,
+        ends: 'server_error.stream',
+      },
+      async ({ given }) => {
+        await signIn();
+        const query: Record<string, string> =
+          cursor === 'sealed' ? { cursor: await firstCursor(given) } : {};
+        const fails = () => Promise.reject(new Error('the signer failed'));
+        admin.signer = { ...signer, encrypt: fails, decrypt: fails };
+        return httpAnswer(await read(given, query));
+      }
+    )
+  );
+
+  it('fails when the store cannot say how far a plain cursor may lie', () =>
+    walk(
+      {
+        given: { ...GRANTED, operation: 'list', cursor: 'plain' },
+        events: ['CALL', 'FAIL.server'],
+        ends: 'server_error.stream',
+      },
+      async ({ given }) => {
+        const cursor = await lastPlain(realm.id);
+        const fault = failOnce(app.repositories.events, 'acceptsPlainPosition');
+        const response = await read(given, { cursor });
+        expect(fault.failed()).toBe(true);
+        return httpAnswer(response);
       }
     ));
 

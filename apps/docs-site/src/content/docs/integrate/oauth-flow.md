@@ -1177,9 +1177,14 @@ Rules and guarantees:
   `resource`, so for it that is not enough: the token must be its own, or of a
   client whose configured audience, which an operator sets, lists the agent.
 - **Down-scoping only.** `scope` must be a subset of the subject token's scope
-  (else `invalid_scope`); omit it to inherit the full set. `resource` /
+  (else `invalid_scope`); omit it to ask for the full set. `resource` /
   `audience` must fall within the subject token's `aud` (else `invalid_target`).
   Scope and audience are preserved or narrowed — **never widened**.
+- **The agent's registered scopes bound it too**, while the operator has
+  `AUTHORITY_TREE_ENABLED` on: a scope the agent is not registered for is refused
+  with `invalid_scope`, not dropped, so send `scope` to ask for less than the
+  subject token holds
+  ([Agent Authorization](/integrate/agent-authorization/#ask-for-less-than-the-subject-token-holds)).
 - **Lifetime never exceeds the subject token.** The delegated token's
   `expires_in` is clamped to `min(configured_lifespan, subject_token_remaining)`,
   so delegation can never outlast the authority it derives from.

@@ -720,6 +720,37 @@ describe('the mapping table of #540', () => {
   });
 });
 
+// #1890: who approved an admin operation is for the realm's admins alone.
+describe('the approvals of an admin event', () => {
+  const mapped = EVENT_TYPES.filter(
+    (definition: EventTypeDefinition) =>
+      typeof definition.ssf === 'object' &&
+      Object.hasOwn(definition.data.shape, 'approvals')
+  );
+
+  it('are in the types it is about', () => {
+    expect(mapped.map((definition) => definition.name).sort()).toEqual([
+      'key.emergency_retired',
+      'user.deleted',
+      'user.enabled',
+      'user.session_revoked',
+    ]);
+  });
+
+  it('are named by no SSF mapping', () => {
+    const naming = EVENT_TYPES.filter((definition: EventTypeDefinition) => {
+      const mapping = ssfMappingOf(definition);
+      return (
+        mapping?.session === 'approvals' ||
+        Object.values(mapping?.members ?? {}).some(
+          (source) => 'data' in source && source.data === 'approvals'
+        )
+      );
+    });
+    expect(naming).toEqual([]);
+  });
+});
+
 describe('ssfEventMembers', () => {
   const event = (overrides: Record<string, unknown> = {}) => ({
     time: '2026-10-30T09:30:00.900Z',

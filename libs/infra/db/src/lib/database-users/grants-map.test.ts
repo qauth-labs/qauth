@@ -385,6 +385,10 @@ describe('the grants map (#498)', () => {
     for (const role of ['web', 'api', 'signer', 'delivery'] as const) {
       expect(privilegesOf(role, 'event_retention_marks'), role).toEqual([]);
     }
+    // Written by migration 0146 alone (#1868).
+    expect(TABLE_GRANTS['event_plain_cursor_limits']).toEqual({
+      admin: ['SELECT'],
+    });
   });
 
   it("gives delivery its outbox and the retention job's tables, and nothing beyond them", () => {
@@ -430,7 +434,7 @@ describe('the grants map (#498)', () => {
     );
   });
 
-  it('lets delivery delete events and move a chain anchor through the function of 0146 alone (#1866)', () => {
+  it('lets delivery delete events and move a chain anchor through the function of 0147 alone (#1866)', () => {
     expect(privilegesOf('delivery', 'events')).toEqual(['SELECT']);
     expect(privilegesOf('delivery', 'event_chain_anchors')).toEqual(['SELECT']);
     for (const signature of EVENT_RETENTION_FUNCTIONS) {

@@ -49,19 +49,17 @@ export const adminApprovalSchema = z
     approverCreatedBy: z
       .strictObject({
         type: extensibleEnum(ACTOR_TYPES).describe(
-          'Who created the account: `user`, an admin; `client`, a service account; `operator_cli`, an operator on the server host, such as a break-glass enrolment; `system`, QAuth itself.'
+          '`user`: the admin who created the grant. `system`: no account is recorded for it, as for a grant by QAuth itself, by an operator on the server host, such as a break-glass enrolment, or by an account deleted since; the event does not tell these apart. QAuth writes no other value today.'
         ),
         id: z
           .string()
           .min(1)
           .max(255)
           .optional()
-          .describe(
-            "The creator's identifier: an account id, a `client_id`, or the operating-system user for `operator_cli`. Absent for `system`."
-          ),
+          .describe('The account id of that admin. Absent for `system`.'),
       })
       .describe(
-        "Who created the approver's account. The two-admin rule binds accounts, not people, so the event shows it."
+        'Who made the approver an admin: who created the grant it approves through. The two-admin rule binds accounts, not people, so the event shows it.'
       ),
     approvedAt: z.iso
       .datetime()
@@ -69,6 +67,29 @@ export const adminApprovalSchema = z
       .describe('When the approval was given, as an RFC 3339 time in UTC.'),
   })
   .describe('One approval of the operation.');
+
+/**
+ * The `approvals` member of an admin event an admin operation writes itself
+ * in place of `admin.change_applied` (#1890, ADR-019 Decision 7): the same
+ * approvals, in the same form. An event with none leaves the member out, so
+ * one stored before the member existed stays valid.
+ *
+ * The auth server fills it for every type that has it, from the approvals the
+ * call ran on (`userEventFor`). A type an approved operation writes itself
+ * needs the member, which a test of the registry holds. It is never sent to a
+ * Shared Signals receiver: no SSF mapping names it.
+ *
+ * @param absent - When the event has none, as the end of a sentence
+ */
+export const operationApprovals = (absent: string) =>
+  z
+    .array(adminApprovalSchema)
+    .min(1)
+    .max(ADMIN_APPROVALS_MAX)
+    .optional()
+    .describe(
+      `The approvals the admin operation ran on, both of a two-admin operation. Absent when ${absent}.`
+    );
 
 export const adminChangeApplied = defineEventType({
   name: 'admin.change_applied',

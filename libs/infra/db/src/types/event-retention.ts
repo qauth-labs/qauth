@@ -79,7 +79,7 @@ export type OldestEventTimes = Readonly<Record<EventCategory, number | null>>;
  * the realm's anchor in `event_chain_anchors`, in the batch's transaction,
  * so `verifyChain` still verifies from there.
  *
- * The rows are deleted by `events_delete_expired` (migration 0146, #1866),
+ * The rows are deleted by `events_delete_expired` (migration 0147, #1866),
  * which applies the realm's retention, at least 90 days for admin events and
  * 1 for user events, and the order and links of the chain itself. The
  * repository checks the content of the admin rows before it calls it.

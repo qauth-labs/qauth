@@ -247,9 +247,9 @@ At boot, each auth server node compares a digest of the keys below with the node
 
 ### Authority Tree
 
-| Key                      | Role       | Default | Since | Description                                                                                                                                                                                                                                                           |
-| ------------------------ | ---------- | ------- | ----- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `AUTHORITY_TREE_ENABLED` | deployment | `false` | 0.4.1 | Turn the Authority Tree (ADR-014) on, which is being built, so nothing is behind the switch yet; it needs `DPOP_ENABLED=true`, without which the server refuses to start, and `qauth realm check-authority-tree` lists the agent clients of a realm that it is about. |
+| Key                      | Role       | Default | Since | Description                                                                                                                                                                                                                                                                                                     |
+| ------------------------ | ---------- | ------- | ----- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `AUTHORITY_TREE_ENABLED` | deployment | `false` | 0.4.1 | Turn the Authority Tree (ADR-014) on, which is being built: so far, a token exchange then gives an agent only scopes it is registered for; it needs `DPOP_ENABLED=true`, without which the server refuses to start, and `qauth realm check-authority-tree` lists the agent clients of a realm that it is about. |
 
 ### Signing
 
