@@ -539,6 +539,12 @@
 >   and the reason is `node_revocation`.
 > - A node that ended itself and was answered `503` gets a `401` when it tries again: it has
 >   ended, and the repair job writes the denylist.
+> - A caller is told to try again (`503`) while what was used before, or the signing key of
+>   its token, cannot be checked. Nothing has ended then, and a `503` of the denylist looks
+>   the same.
+> - A program at the same address, or an agent of the same type in the tree, can use up a
+>   count of ADR-015 Decision 6 and so hold an end off. That is within the one-lifetime
+>   window the Decision names, and a node that cannot wait ends itself at `/oauth/revoke`.
 > - A proof carries no nonce here. It names the whole URL, so it is good for one id, once.
 >
 > Still open: the owner's leg and the kill switch. No other rule changed.
