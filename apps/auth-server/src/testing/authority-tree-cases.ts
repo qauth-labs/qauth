@@ -1,3 +1,4 @@
+import { AGENT_TASK_TYPE } from '@qauth-labs/shared-validation';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
 
 import { type DpopTestKey, sendWithDpopNonce } from './admin-dpop';
@@ -65,6 +66,8 @@ export interface CaseClient {
   readonly scopes: readonly string[];
   readonly key?: ClientAssertionKey;
   readonly dpopKey?: DpopTestKey;
+  /** Whether its requests carry what the tree reads while it is on ({@link TREE_PARAMETERS}). */
+  readonly sendsTreeParameters?: boolean;
 }
 
 /** What an agent type signs with while the Authority Tree is on. */
@@ -119,6 +122,23 @@ export function authorityTreeFixture(
   return recordingFile(FIXTURE_PREAMBLE, texts);
 }
 
+/** What an agent asks to do, and the most an operator registers its type for. */
+const RIGHTS = {
+  locations: ['https://git.example.com/acme/widgets'],
+  actions: ['contents:write'],
+};
+const AUTHORIZATION_DETAILS = JSON.stringify([
+  { type: AGENT_TASK_TYPE, purpose: 'Open the release PR', ...RIGHTS },
+]);
+/** The parameters the tree adds to a request (#1695, #1714), each in a form it takes or refuses while it is on. */
+const TREE_PARAMETERS = {
+  authorize: {
+    authorization_details: AUTHORIZATION_DETAILS,
+    qauth_binding_code: 'K7PX29QD',
+  },
+  token: { authorization_details: AUTHORIZATION_DETAILS },
+} as const;
+
 /** The agent type {@link AGENT_CLIENT} may start, when the cases give it a list (#1687). */
 const HELPER_ID = 'recorded-helper';
 
@@ -172,6 +192,7 @@ async function createClients(
             maxAgentMode: 'readonly' as const,
             idJagTargets: [FOREIGN_ISSUER, FOREIGN_RESOURCE],
             spawnAllowlist: startsHelper ? [client.id, HELPER_ID] : [],
+            registeredRights: client.sendsTreeParameters ? { git: RIGHTS } : {},
           }
         : {}),
       enabled: true,
@@ -225,6 +246,9 @@ export async function post(
       },
       payload: new URLSearchParams({
         ...form,
+        ...(client.sendsTreeParameters && url === '/oauth/token'
+          ? TREE_PARAMETERS.token
+          : {}),
         ...(await credentialOf(app, client)),
       }).toString(),
     });
@@ -258,6 +282,7 @@ export async function redeemCode(
       code_challenge_method: 'S256',
       state: 'recorded-state',
       nonce: 'recorded-nonce',
+      ...(client.sendsTreeParameters ? TREE_PARAMETERS.authorize : {}),
     }).toString()}`,
     headers: { cookie },
   });
@@ -289,19 +314,28 @@ export function memberOf(answer: Answer, name: string): string {
  * answer them by name, the ordinary client's first. With `agentKeys` the agent
  * is registered for `private_key_jwt`, signs its requests and proves its DPoP
  * key; nothing else of it differs. With `startsHelper` an operator lets it start
- * itself and another agent type (`spawn_allowlist`, #1687).
+ * itself and another agent type (`spawn_allowlist`, #1687). With
+ * `sendsTreeParameters` both clients send what the tree reads while it is on, and
+ * an operator registered the agent for the rights it asks for (#1701).
  */
 export async function answerAuthorityTreeCases(
   app: FastifyInstance,
   {
     agentKeys,
     startsHelper = false,
+    sendsTreeParameters = false,
   }: {
     readonly agentKeys?: AgentKeys;
     readonly startsHelper?: boolean;
+    readonly sendsTreeParameters?: boolean;
   } = {}
 ): Promise<Map<string, AnsweredCase>> {
-  const agentClient: CaseClient = { ...AGENT_CLIENT, ...agentKeys };
+  const appClient: CaseClient = { ...APP_CLIENT, sendsTreeParameters };
+  const agentClient: CaseClient = {
+    ...AGENT_CLIENT,
+    ...agentKeys,
+    sendsTreeParameters,
+  };
   const userId = await registerPasswordAccount(app, EMAIL);
   await createClients(app, userId, agentClient, startsHelper);
   const jar = await signInWithPassword(app, EMAIL);
@@ -368,7 +402,7 @@ export async function answerAuthorityTreeCases(
     return { subject, exchange, introspected };
   };
 
-  const ordinary = await commonCases(ORDINARY, APP_CLIENT);
+  const ordinary = await commonCases(ORDINARY, appClient);
   record(
     `${ORDINARY}: token exchange refused, not an agent`,
     await ordinary.exchange({})

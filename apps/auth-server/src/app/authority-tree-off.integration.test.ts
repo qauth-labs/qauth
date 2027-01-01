@@ -110,11 +110,12 @@ beforeAll(async () => {
   // The list of bearer resources is set, and changes no recorded answer (#1691).
   // That a token for a listed resource is bound then as before is in
   // `agent-type-dpop.integration.test.ts`. Nor does a `spawn_allowlist`, which
-  // gives the root of a tree more audiences (#1687).
+  // gives the root of a tree more audiences (#1687), nor what a client sends that
+  // the tree reads while it is on, whatever its operator registered it for (#1887).
   off = await answersWith(
     infra,
     { AGENT_BEARER_LEAF_RESOURCES: LISTED },
-    { startsHelper: true }
+    { startsHelper: true, sendsTreeParameters: true }
   );
   // An agent type of the tree authenticates by an assertion alone (#1673), and
   // proves a key (#1691); what it is answered then is what its secret is
