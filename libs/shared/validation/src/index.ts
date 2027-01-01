@@ -1,3 +1,5 @@
+export type * from './lib/agent-type';
+export * from './lib/agent-type';
 export type * from './lib/authority-tree-readiness';
 export * from './lib/authority-tree-readiness';
 export type * from './lib/authorization-response-parameters';

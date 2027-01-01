@@ -1,5 +1,5 @@
 /**
- * Seed-then-migrate test for migration 0147: the tree of a refresh-token
+ * Seed-then-migrate test for migration 0148: the tree of a refresh-token
  * family (#1672).
  *
  * A token from before it belongs to no tree, and so does one the previous
@@ -22,10 +22,10 @@ import { defined } from '@qauth-labs/shared-testing/defined';
 import { Pool } from 'pg';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
-const MIGRATION_IDX = 147;
+const MIGRATION_IDX = 148;
 const NOW = 1_800_000_000_000;
 
-describe('migration 0147 — the tree of a refresh-token family (seed-then-migrate)', () => {
+describe('migration 0148 — the tree of a refresh-token family (seed-then-migrate)', () => {
   let container: StartedPostgres | undefined;
   let pool: Pool;
   let seq = 0;

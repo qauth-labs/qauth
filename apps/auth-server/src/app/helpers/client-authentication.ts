@@ -5,6 +5,7 @@ import {
 } from '@qauth-labs/shared-errors';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 
+import { isTreeAgentType } from './agent-type';
 import { isCimdClientId } from './cimd';
 import {
   authenticateClientAssertion,
@@ -58,6 +59,10 @@ import { isClientUsable } from './client-status';
  * stored hash is a non-verifiable sentinel, so this is an explicit denial
  * rather than a reliance on the sentinel never matching.
  *
+ * An agent type is refused here too while the Authority Tree is on, whatever
+ * method its row names (ADR-014 §4(e), #1673): it never authenticates with a
+ * secret, and no hash is computed for one.
+ *
  * The secret check is shed rather than queued (#751): when
  * `PASSWORD_HASH_QUEUE_LIMIT` such checks already wait for a thread, it throws
  * {@link TemporarilyUnavailableError} (503 with `Retry-After`) before any hash
@@ -87,7 +92,10 @@ export async function authenticateClient(
   if (!client || !isClientUsable(client)) {
     throw new InvalidClientError();
   }
-  if (!acceptsClientSecret(client.tokenEndpointAuthMethod)) {
+  if (
+    !acceptsClientSecret(client.tokenEndpointAuthMethod) ||
+    isTreeAgentType(client)
+  ) {
     throw new InvalidClientError();
   }
   await options.beforeSecretCheck?.(client);
@@ -178,12 +186,23 @@ async function recordClientSecretUse(
 }
 
 /**
+ * Whether `client` may authenticate with its `client_id` alone: a public
+ * client, and never an agent type of the Authority Tree (#1673).
+ */
+function authenticatesByClientIdAlone(client: OAuthClientLike): boolean {
+  return client.tokenEndpointAuthMethod === 'none' && !isTreeAgentType(client);
+}
+
+/**
  * Authenticate a client for grant types that permit public clients:
  * `authorization_code` (PKCE-bound) and `refresh_token` (ownership-bound).
  *
  * OAuth 2.1 §4.1.3 / §4.3.1 / RFC 6749 §6: confidential clients present
  * full credentials (same rules as `authenticateClient`); public clients
  * (`token_endpoint_auth_method: 'none'`) present only `client_id`.
+ *
+ * An agent type is no public client while the Authority Tree is on, whatever
+ * method its row names (ADR-015 Decision 4, #1673).
  *
  * Returns the client row regardless of confidential-vs-public
  * classification. The caller MUST still enforce the grant-specific
@@ -224,7 +243,7 @@ export async function authenticateClientPublicOrConfidential(
   if (options.storedClientsOnly) {
     // A stored client only: no CIMD document is fetched or materialised.
     const stored = await findStoredClient(fastify, realm, bodyClientId);
-    if (!stored || stored.tokenEndpointAuthMethod !== 'none')
+    if (!stored || !authenticatesByClientIdAlone(stored))
       throw new InvalidClientError();
     return stored;
   }
@@ -235,8 +254,8 @@ export async function authenticateClientPublicOrConfidential(
   if (!client || !isClientUsable(client)) {
     throw new InvalidClientError();
   }
-  if (client.tokenEndpointAuthMethod !== 'none') {
-    // Confidential client missing its secret.
+  if (!authenticatesByClientIdAlone(client)) {
+    // A confidential client missing its credential.
     throw new InvalidClientError();
   }
   // `ResolvedClient` is a structural superset of `OAuthClientLike`, so the
@@ -306,6 +325,11 @@ export interface ClientAuthenticationOptions {
  * {@link authenticateClientAssertion}) and a `private_key_jwt` client is
  * rejected on the secret path (it fails {@link acceptsClientSecret} inside
  * {@link authenticateClient}).
+ *
+ * A third gate holds an agent type while the Authority Tree is on (ADR-015
+ * Decision 4, #1673). It reads the client, so each mechanism applies it once
+ * the client is known, and every endpoint that authenticates a client here
+ * follows it alike.
  *
  * Every failure is {@link InvalidClientError} (RFC 6749 §5.2 `invalid_client`)
  * so the caller keeps a single audit-log + error shape.

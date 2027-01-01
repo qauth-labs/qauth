@@ -6,6 +6,7 @@ import {
   UnauthorizedClientError,
 } from '@qauth-labs/shared-errors';
 import { DEVICE_VERIFICATION_PATH } from '@qauth-labs/shared-interaction-contract';
+import { isAgentTypeGrant } from '@qauth-labs/shared-validation';
 import type { FastifyInstance, FastifyReply } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 
@@ -23,6 +24,7 @@ import {
   RESOURCE_NOT_LISTED_REASON,
   unlistedAlgorithmResources,
 } from '../../helpers/access-token-algorithm';
+import { isTreeAgentType } from '../../helpers/agent-type';
 import {
   findExceedingAgentScopesForClient,
   type OAuthClientLike,
@@ -106,7 +108,9 @@ function tooManyRequests(
  *   Only a client the operator or its developer stored: a Client ID Metadata
  *   Document client is refused without its document being fetched.
  * - A client whose `grant_types` do not list the device grant is refused,
- *   `unauthorized_client`: the grant is a capability, never a default.
+ *   `unauthorized_client`: the grant is a capability, never a default. So is
+ *   an agent type while the Authority Tree is on, whatever its row lists
+ *   (ADR-014 §1, #1673).
  * - The scope and the resources are checked as at the authorization
  *   endpoint: an agent's scope beyond its mode is `invalid_scope`, a QAuth
  *   API audience the client does not list or resources that take different
@@ -255,7 +259,10 @@ export default async function (fastify: FastifyInstance) {
 
       // RFC 6749 §5.2 `unauthorized_client`, as RFC 8628 §3.2 answers an
       // error: the client is known, and may not use this grant.
-      if (!client.grantTypes.includes(DEVICE_CODE_GRANT_TYPE)) {
+      if (
+        !client.grantTypes.includes(DEVICE_CODE_GRANT_TYPE) ||
+        (isTreeAgentType(client) && !isAgentTypeGrant(DEVICE_CODE_GRANT_TYPE))
+      ) {
         return refuse(
           'unauthorized_client',
           'grant_type_not_allowed',

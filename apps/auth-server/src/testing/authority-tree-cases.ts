@@ -1,6 +1,12 @@
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
 
 import {
+  CLIENT_AUTHENTICATION_TYP,
+  clientAssertionFields,
+  type ClientAssertionKey,
+  clientJwks,
+} from './client-assertion';
+import {
   allowConsentStep,
   type CookieJar,
   decodeJwtClaims,
@@ -24,9 +30,14 @@ import {
  * exchanges and introspects.
  *
  * Two clients, one of each kind. The agent is an agent type (`max_agent_mode`
- * set) that also holds what the tree will refuse an agent type, a client secret
- * and `client_credentials` among it: with the switch off, all of it must work
- * as it does today. The ordinary client is one the tree never concerns.
+ * set) that also holds what the tree refuses an agent type, a client secret,
+ * `client_credentials` and an ID-JAG among it: with the switch off, all of it
+ * must work as it does today. The ordinary client is one the tree never
+ * concerns.
+ *
+ * With the switch on, an agent type authenticates by a strict client assertion
+ * alone (#1673). Given a key for the agent, the cases make the same requests
+ * with one, so that what the tree does not change is still compared.
  */
 
 /** The deployment settings the cases need besides the harness's. */
@@ -41,11 +52,13 @@ export const AUTHORITY_TREE_CASE_ENVIRONMENT: Readonly<Record<string, string>> =
 export const ORDINARY = 'ordinary client';
 export const AGENT = 'agent client';
 
-interface CaseClient {
+/** A client of the cases, which signs its requests with `key` when it has one. */
+export interface CaseClient {
   readonly id: string;
   readonly secret: string;
   readonly redirectUri: string;
   readonly scopes: readonly string[];
+  readonly key?: ClientAssertionKey;
 }
 
 const APP_CLIENT: CaseClient = {
@@ -54,18 +67,18 @@ const APP_CLIENT: CaseClient = {
   redirectUri: 'https://app.example.com/callback',
   scopes: ['openid', 'email', 'read:notes'],
 };
-const AGENT_CLIENT: CaseClient = {
+export const AGENT_CLIENT: CaseClient = {
   id: 'recorded-agent',
   secret: 'recorded-agent-secret-of-sufficient-length',
   redirectUri: 'https://agent.example.com/callback',
   scopes: ['openid', 'email', 'read:notes', 'agent:readonly'],
 };
 
-const TOKEN_EXCHANGE = 'urn:ietf:params:oauth:grant-type:token-exchange';
-const ACCESS_TOKEN = 'urn:ietf:params:oauth:token-type:access_token';
-const ID_JAG = 'urn:ietf:params:oauth:token-type:id-jag';
-const FOREIGN_ISSUER = 'https://as.partner.example.com';
-const FOREIGN_RESOURCE = 'https://mcp.partner.example.com/';
+export const TOKEN_EXCHANGE = 'urn:ietf:params:oauth:grant-type:token-exchange';
+export const ACCESS_TOKEN = 'urn:ietf:params:oauth:token-type:access_token';
+export const ID_JAG = 'urn:ietf:params:oauth:token-type:id-jag';
+export const FOREIGN_ISSUER = 'https://as.partner.example.com';
+export const FOREIGN_RESOURCE = 'https://mcp.partner.example.com/';
 
 /** The email of the person in every case. */
 const EMAIL = 'recorded@example.test';
@@ -98,16 +111,25 @@ export function authorityTreeFixture(
 }
 
 /** The clients, in the default realm, and the person's consent to each. */
-async function createClients(app: FastifyInstance, userId: string) {
+async function createClients(
+  app: FastifyInstance,
+  userId: string,
+  agentClient: CaseClient
+) {
   const realm = await app.repositories.realms.findByName(E2E_REALM_NAME);
   if (realm === undefined) throw new Error('the default realm is missing');
-  for (const client of [APP_CLIENT, AGENT_CLIENT]) {
-    const isAgent = client === AGENT_CLIENT;
+  for (const client of [APP_CLIENT, agentClient]) {
+    const isAgent = client === agentClient;
     const created = await app.repositories.oauthClients.create({
       realmId: realm.id,
       clientId: client.id,
       clientSecretHash: await app.passwordHasher.hashPassword(client.secret),
-      tokenEndpointAuthMethod: 'client_secret_post',
+      ...(client.key === undefined
+        ? { tokenEndpointAuthMethod: 'client_secret_post' as const }
+        : {
+            tokenEndpointAuthMethod: 'private_key_jwt' as const,
+            jwks: clientJwks(client.key),
+          }),
       name: isAgent ? 'Recorded agent' : 'Recorded app',
       redirectUris: [client.redirectUri],
       scopes: [...client.scopes],
@@ -139,8 +161,21 @@ async function createClients(app: FastifyInstance, userId: string) {
   }
 }
 
-/** Post `form` as `client`, with its secret. */
-async function post(
+/** What `client` authenticates with: a strict assertion of its key, or its secret. */
+export async function credentialOf(
+  app: FastifyInstance,
+  { id, secret, key }: CaseClient
+): Promise<Record<string, string>> {
+  if (key === undefined) return { client_id: id, client_secret: secret };
+  const realm = await app.repositories.realms.findByName(E2E_REALM_NAME);
+  if (!realm?.issuer) throw new Error('the default realm has no issuer');
+  return clientAssertionFields(key, id, realm.issuer, {
+    typ: CLIENT_AUTHENTICATION_TYP,
+  });
+}
+
+/** Post `form` as `client`, with its credential. */
+export async function post(
   app: FastifyInstance,
   url: string,
   client: CaseClient,
@@ -152,15 +187,14 @@ async function post(
     headers: { 'content-type': 'application/x-www-form-urlencoded' },
     payload: new URLSearchParams({
       ...form,
-      client_id: client.id,
-      client_secret: client.secret,
+      ...(await credentialOf(app, client)),
     }).toString(),
   });
   return { status: response.statusCode, body: response.body };
 }
 
 /** The answer to the code `client` gets for the person signed in in `jar`. */
-async function redeemCode(
+export async function redeemCode(
   app: FastifyInstance,
   client: CaseClient,
   jar: CookieJar
@@ -196,7 +230,7 @@ async function redeemCode(
 }
 
 /** The member `name` of a successful token answer. */
-function memberOf(answer: Answer, name: string): string {
+export function memberOf(answer: Answer, name: string): string {
   const value = (JSON.parse(answer.body) as Record<string, unknown>)[name];
   if (answer.status !== 200 || typeof value !== 'string') {
     throw new Error(`no ${name} in ${answer.status}: ${answer.body}`);
@@ -206,13 +240,18 @@ function memberOf(answer: Answer, name: string): string {
 
 /**
  * Make every case's request at `app`, whose database holds neither client, and
- * answer them by name, the ordinary client's first.
+ * answer them by name, the ordinary client's first. With `agentKey` the agent
+ * is registered for `private_key_jwt` and signs its requests; nothing else of
+ * it differs.
  */
 export async function answerAuthorityTreeCases(
-  app: FastifyInstance
+  app: FastifyInstance,
+  agentKey?: ClientAssertionKey
 ): Promise<Map<string, AnsweredCase>> {
+  const agentClient: CaseClient =
+    agentKey === undefined ? AGENT_CLIENT : { ...AGENT_CLIENT, key: agentKey };
   const userId = await registerPasswordAccount(app, EMAIL);
-  await createClients(app, userId);
+  await createClients(app, userId, agentClient);
   const jar = await signInWithPassword(app, EMAIL);
 
   const answered = new Map<string, AnsweredCase>();
@@ -263,7 +302,8 @@ export async function answerAuthorityTreeCases(
       `${name}: client_credentials`,
       await token({ grant_type: 'client_credentials', scope: 'read:notes' })
     );
-    await introspected('client_credentials', own);
+    // Refused to an agent type of the tree: no token to introspect.
+    if (own.status === 200) await introspected('client_credentials', own);
 
     const subject = memberOf(refreshed, 'access_token');
     const exchange = (form: Readonly<Record<string, string>>) =>
@@ -282,7 +322,7 @@ export async function answerAuthorityTreeCases(
     await ordinary.exchange({})
   );
 
-  const agent = await commonCases(AGENT, AGENT_CLIENT);
+  const agent = await commonCases(AGENT, agentClient);
   // A delegated token ends with its subject token, some seconds sooner than
   // the lifetime of a new one.
   const untilSubjectEnds: readonly Placeholder[] = [
