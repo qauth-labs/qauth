@@ -1,11 +1,11 @@
 # @qauth-labs/server-dpop
 
-The one DPoP proof verifier of QAuth's server ([RFC 9449](https://www.rfc-editor.org/rfc/rfc9449),
+The one DPoP proof verifier of QAuth's server, and the verifier of spawn assertions
+([below](#spawn-assertions)) ([RFC 9449](https://www.rfc-editor.org/rfc/rfc9449),
 [ADR-014 §3](../../../docs/adr/014-agent-authority-tree.md),
 [ADR-017 Decision 14](../../../docs/adr/017-first-party-login.md)). The token endpoint, the
 authorization challenge endpoint and `userinfo` check proofs with it. `@qauth-labs/resource-guard` has a verifier of its own, since the
-SDK depends on `jose` alone (#667); the two pass the same `dpop/proof` vectors. The admin API
-and the Authority Tree are not built yet; they are to use this verifier, not one of their own.
+SDK depends on `jose` alone (#667); the two pass the same `dpop/proof` vectors.
 
 It is a plain library: it imports `jose` and `node:crypto` and nothing else, no Fastify, no Redis
 client and no other workspace package (`src/lib/fastify-free.test.ts` holds that down). The auth
@@ -118,6 +118,35 @@ server each use their own secret, so neither accepts the other's nonces. Any oth
 `DpopNonceSource` interface. A process that serves several servers through one verifier passes the
 source of the server a request was sent to as the call's `nonces`; the auth server does so, with one
 source per realm (#716).
+
+## Spawn assertions
+
+An agent starts another under a DPoP key of that one's own by signing a spawn assertion with its own
+key ([ADR-014 §4](../../../docs/adr/014-agent-authority-tree.md), #1694): a JWT of the type
+`spawn-assertion+jwt`, in a format of QAuth's own. `verifySpawnAssertion` holds one to the token
+exchange it came with:
+
+```typescript
+import { verifySpawnAssertion } from '@qauth-labs/server-dpop';
+
+const { thumbprint, claims, scopes, targets } = await verifySpawnAssertion({
+  assertion, // the spawn_assertion parameter
+  issuer, // the realm's issuer identifier: the sole audience
+  // The subject token, its client, and the key it is bound to, which must have signed.
+  parent: { clientId, thumbprint: token.cnf.jkt, accessToken },
+  // The client that authenticated, and the key of its DPoP proof.
+  child: { clientId, thumbprint: proof.thumbprint },
+});
+```
+
+In this order: one compact JWS of at most 8192 characters; `typ`; an algorithm a proof may use; a public
+`jwk` by the rules above, which is the parent's key; no claim but the eleven it may have; `iss`, `sub`
+and `aud`; at most 60 seconds from `iat` to `exp`, with a clock up to 60 seconds off; `jti`; `ath`, the
+hash of the subject token; `cnf.jkt`, the child's key alone; `scope`, `resource` and `audience`; and
+last the signature. It rejects with a `SpawnAssertionError`, whose `reason` is for logs and events only.
+
+It does not say whether the assertion was used before. The caller records `thumbprint` and `claims.jti`
+for `SPAWN_ASSERTION_REPLAY_SECONDS`, after everything else has passed.
 
 ## Tests
 

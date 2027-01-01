@@ -26,6 +26,9 @@ if (fastify.dpop) {
 `error` is the code for the response and its `reason` is for logs and events only. With `error`
 `use_dpop_nonce`, its `nonce` is the response's `DPoP-Nonce` header.
 
+`verifySpawnAssertion`, the check of the other JWT a DPoP key signs for the token endpoint (ADR-014 §4,
+#1694), is re-exported too. It needs no Redis and no plugin; its caller uses the assertion up.
+
 Used proofs are recorded in Redis under `dpop-jti:` for the verifier's replay window. With Redis
 unavailable, every proof is refused.
 
