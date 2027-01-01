@@ -6,9 +6,10 @@ import {
   type AgentRootCeiling,
   agentRootCeilingSchema,
 } from '@qauth-labs/shared-validation';
-import { and, desc, eq, type InferSelectModel, sql } from 'drizzle-orm';
+import { and, desc, eq, type InferSelectModel, lt, or, sql } from 'drizzle-orm';
 
 import type { DbClient } from '../../types';
+import type { KeysetPage } from '../../types/repository';
 import { agents } from '../schema/agents';
 import type { AgentProfileVisibility } from '../schema/enums';
 import { EPOCH_MS_NOW } from '../schema/sql-helpers';
@@ -79,6 +80,42 @@ export interface AgentsRepository {
     tx?: DbClient
   ): Promise<AgentRecord[]>;
   /**
+   * One page of {@link listByOwner}'s rows, by `created_at` and then `id`, both
+   * descending.
+   */
+  pageByOwner(
+    realmId: string,
+    ownerUserId: string,
+    page: KeysetPage,
+    tx?: DbClient
+  ): Promise<AgentRecord[]>;
+  /**
+   * The agent `id` of the realm while the user owns it. Another person's agent
+   * is `undefined`, as one that does not exist.
+   */
+  findOwned(
+    realmId: string,
+    ownerUserId: string,
+    id: string,
+    tx?: DbClient
+  ): Promise<AgentRecord | undefined>;
+  /**
+   * {@link findOwned}, with the agent's row locked in `tx`: until it ends, no
+   * other change of the agent lands, and no first binding fixes its handle.
+   */
+  lockOwned(
+    realmId: string,
+    ownerUserId: string,
+    id: string,
+    tx: DbClient
+  ): Promise<AgentRecord | undefined>;
+  /** Whether the user owns an agent of the realm, active or not. */
+  ownsAny(
+    realmId: string,
+    ownerUserId: string,
+    tx?: DbClient
+  ): Promise<boolean>;
+  /**
    * Create an agent. Answers the new agent, or `'handle_taken'`, after which
    * `tx` holds a failed statement and must be rolled back. An owner of another
    * realm, a handle in another form and a ceiling in another shape throw.
@@ -133,6 +170,20 @@ const checkedCeiling = (ceiling: AgentRootCeiling | undefined) =>
  * @param defaultDb - The database a call without a transaction runs on.
  */
 export function createAgentsRepository(defaultDb: DbClient): AgentsRepository {
+  const ownedBy = (realmId: string, ownerUserId: string) =>
+    and(eq(agents.realmId, realmId), eq(agents.ownerUserId, ownerUserId));
+  const selectOwned = (
+    db: DbClient,
+    realmId: string,
+    ownerUserId: string,
+    id: string
+  ) =>
+    db
+      .select()
+      .from(agents)
+      .where(and(ownedBy(realmId, ownerUserId), eq(agents.id, id)))
+      .limit(1);
+
   return {
     async findById(realmId, id, tx) {
       if (!isUuid(realmId) || !isUuid(id)) return undefined;
@@ -159,10 +210,59 @@ export function createAgentsRepository(defaultDb: DbClient): AgentsRepository {
       return (tx ?? defaultDb)
         .select()
         .from(agents)
-        .where(
-          and(eq(agents.realmId, realmId), eq(agents.ownerUserId, ownerUserId))
-        )
+        .where(ownedBy(realmId, ownerUserId))
         .orderBy(desc(agents.createdAt), desc(agents.id));
+    },
+
+    async pageByOwner(realmId, ownerUserId, { limit, after }, tx) {
+      if (!isUuid(realmId) || !isUuid(ownerUserId)) return [];
+      return (tx ?? defaultDb)
+        .select()
+        .from(agents)
+        .where(
+          and(
+            ownedBy(realmId, ownerUserId),
+            after === undefined
+              ? undefined
+              : or(
+                  lt(agents.createdAt, after.at),
+                  and(eq(agents.createdAt, after.at), lt(agents.id, after.id))
+                )
+          )
+        )
+        .orderBy(desc(agents.createdAt), desc(agents.id))
+        .limit(limit);
+    },
+
+    async findOwned(realmId, ownerUserId, id, tx) {
+      if (!isUuid(realmId) || !isUuid(ownerUserId) || !isUuid(id))
+        return undefined;
+      const [row] = await selectOwned(
+        tx ?? defaultDb,
+        realmId,
+        ownerUserId,
+        id
+      );
+      return row;
+    },
+
+    async lockOwned(realmId, ownerUserId, id, tx) {
+      if (!isUuid(realmId) || !isUuid(ownerUserId) || !isUuid(id))
+        return undefined;
+      const [row] = await selectOwned(tx, realmId, ownerUserId, id).for(
+        'update'
+      );
+      return row;
+    },
+
+    async ownsAny(realmId, ownerUserId, tx) {
+      if (!isUuid(realmId) || !isUuid(ownerUserId)) return false;
+      const rows = await (tx ?? defaultDb)
+        .select({ id: agents.id })
+        .from(agents)
+        .where(ownedBy(realmId, ownerUserId))
+        .limit(1);
+      return rows.length > 0;
     },
 
     async create(realmId, agent, tx) {

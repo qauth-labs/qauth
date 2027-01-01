@@ -50,11 +50,12 @@ export const AGENT_ROOT_CEILING_LIMITS = Object.freeze({
  * A location or an action: what its adapter defines, compared as it is
  * written. The consent screen shows each one in full, on a line of its own, so
  * no two may look the same for what nobody sees: it holds no control,
- * formatting, line-breaking or invisible character and no lone surrogate, and
- * no white space around it.
+ * formatting, unassigned, private-use, line-breaking or invisible character and
+ * no lone surrogate, and no white space around it. Nor `<` or `>`, which no text
+ * of that screen or of the account API holds (ADR-019 Decision 6).
  */
 const RIGHT_PATTERN =
-  /^(?!\s)[^\p{Cc}\p{Cf}\p{Cs}\p{Zl}\p{Zp}\p{Default_Ignorable_Code_Point}]+(?<!\s)$/u;
+  /^(?!\s)[^<>\p{C}\p{Zl}\p{Zp}\p{Default_Ignorable_Code_Point}]+(?<!\s)$/u;
 
 /** A set of exact strings, as a list that holds each of them once. */
 const setOf = (member: z.ZodString, max: number) =>
@@ -105,3 +106,32 @@ export const agentRootCeilingSchema = z.strictObject({
 
 /** The most a tree rooted in an agent may ask for: {@link agentRootCeilingSchema}. */
 export type AgentRootCeiling = z.infer<typeof agentRootCeilingSchema>;
+
+/**
+ * Whether `ceiling` allows nothing that `bound` does not: each scope, each
+ * adapter, and each location and action of an adapter is in `bound` too. An
+ * adapter that `bound` does not name counts as more, also with empty lists.
+ */
+export function isWithinRootCeiling(
+  ceiling: AgentRootCeiling,
+  bound: AgentRootCeiling
+): boolean {
+  const within = (values: readonly string[], of: readonly string[]) => {
+    const allowed = new Set(of);
+    return values.every((value) => allowed.has(value));
+  };
+  return (
+    within(ceiling.scopes, bound.scopes) &&
+    Object.entries(ceiling.rights).every(([adapter, rights]) => {
+      // Own members only: an adapter may be named `constructor`.
+      const allowed = Object.hasOwn(bound.rights, adapter)
+        ? bound.rights[adapter]
+        : undefined;
+      return (
+        allowed !== undefined &&
+        within(rights.locations, allowed.locations) &&
+        within(rights.actions, allowed.actions)
+      );
+    })
+  );
+}
