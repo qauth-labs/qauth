@@ -2553,6 +2553,7 @@ describe('repository integration (real Postgres)', () => {
           clientId,
           clientSecretHash: 'secret-hash',
           name: clientId,
+          redirectUris: [],
           ...fields,
         });
 
