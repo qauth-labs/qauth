@@ -861,7 +861,9 @@ export async function runSeedProcess(
 
   // The server's switch, as its environment schema reads it: this process
   // holds the agent types it writes to the same rules (#1673).
-  const authorityTree = authorityTreeEnvSchema.safeParse(environ);
+  const authorityTree = authorityTreeEnvSchema
+    .pick({ AUTHORITY_TREE_ENABLED: true })
+    .safeParse(environ);
   if (!authorityTree.success) {
     io.err('AUTHORITY_TREE_ENABLED must be true or false.');
     return SEED_EXIT.usage;

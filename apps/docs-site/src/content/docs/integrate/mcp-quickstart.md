@@ -444,7 +444,9 @@ fresh proof of its key in the `DPoP` header, and the guard verifies the proof
 and refuses a bound token sent as `Bearer`. The tokens of a client marked
 `dpop_bound_access_tokens`, a token exchanged from a DPoP-bound subject token,
 and an access token issued for a `cnf`-bound ID-JAG are always bound, so a
-resource that takes them needs `dpop` on. A certificate-bound token is refused
+resource that takes them needs `dpop` on. So are the tokens of an agent type
+while the Authority Tree is on, unless the operator
+[listed the resource](/integrate/agent-authorization/#a-token-for-a-resource-that-takes-only-bearer). A certificate-bound token is refused
 in every mode.
 
 A delegated token, one an agent obtained by token exchange on someone's

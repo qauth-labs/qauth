@@ -42,6 +42,7 @@ const listed = (
   jwksUri: null,
   grantTypes: ['authorization_code', 'refresh_token'],
   scopes: [],
+  dpopBoundAccessTokens: true,
   ...changes,
 });
 
@@ -184,11 +185,12 @@ describe('qauth realm check-authority-tree', () => {
     expect((await check(routes, [], [noExec])).code).toBe(EXIT.ok);
   });
 
-  it("reports by the server's own rules: a secret, no key set, a grant no tree uses (#1673)", async () => {
+  it("reports by the server's own rules: a secret, no key set, a grant no tree uses, no DPoP (#1673, #1691)", async () => {
     const breaking = {
       tokenEndpointAuthMethod: 'client_secret_basic',
       jwks: null,
       grantTypes: ['authorization_code', 'client_credentials'],
+      dpopBoundAccessTokens: false,
     };
     const result = await check(
       {
@@ -208,6 +210,7 @@ describe('qauth realm check-authority-tree', () => {
           '    ! agent-type-auth-method: .*client_secret_basic.*',
           '    ! agent-type-key-set: .*',
           '    ! agent-type-grants: .*remove client_credentials',
+          '    ! agent-type-dpop: .*DPoP proof.*',
           '',
           'Agent clients without a max_agent_mode \\(1\\)',
           '  notes',

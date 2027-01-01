@@ -262,6 +262,7 @@ describe('selectSeedClients', () => {
         jwks_uri: `https://${client_id}.example.com/jwks.json`,
         grant_types: ['authorization_code', 'refresh_token'],
         redirect_uris: [`https://${client_id}.example.com/callback`],
+        dpop_bound_access_tokens: true,
         ...fields,
       });
     const clients = [

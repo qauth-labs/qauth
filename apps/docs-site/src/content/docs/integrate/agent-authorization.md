@@ -3,7 +3,7 @@ title: Agent Authorization
 description: How an AI agent acts on behalf of a user — the is_agent client type, RFC 8693 token exchange, scope modes, step-up authentication, and per-agent audit.
 sidebar:
   order: 6
-lastVerified: '2026-12-31'
+lastVerified: '2027-01-01'
 ---
 
 > ADR-007 §2 · epic #181 · the agent-native authorization layer.
@@ -172,9 +172,9 @@ Authority Tree
 the key alone gets no token. The operator turns that on with
 `AUTHORITY_TREE_ENABLED`, which is off by default.
 
-:::caution[Turning it on stops an agent type that uses a secret or `client_credentials`]
-Such an agent gets `invalid_client` or `unauthorized_client` from that moment,
-whatever its registration says. Before you turn the switch on,
+:::caution[Turning it on stops an agent type that uses a secret or `client_credentials`, or sends no DPoP proof]
+Such an agent gets `invalid_client`, `unauthorized_client` or `invalid_dpop_proof`
+from that moment, whatever its registration says. Before you turn the switch on,
 [list the clients it would stop](/operate/clients/#agent-clients-and-the-authority-tree)
 and change them.
 :::
@@ -198,9 +198,11 @@ While it is on, an agent type:
   `device_code` among them, is `unauthorized_client`, and so is
   `POST /oauth/device_authorization`.
 - **gets no ID-JAG** from a token exchange: `invalid_request`.
+- **sends a DPoP proof with each token request**, and gets tokens that are bound
+  to the key of that proof ([below](#the-key-an-agent-types-tokens-are-bound-to)).
 
-The same holds at the revocation and introspection endpoints, where an agent
-type authenticates too.
+The rules for the assertion hold at the revocation and introspection endpoints
+too, where an agent type authenticates as well.
 
 ```jsonc
 // The header and the claims of an agent type's assertion.
@@ -216,11 +218,11 @@ type authenticates too.
 ```
 
 **Treat `503 temporarily_unavailable` as "try again".** QAuth accepts an
-assertion once, and answers so while it cannot tell whether one was used.
-Nothing was issued. Wait the seconds `Retry-After` names, then send a new
-assertion with a new `jti`. While Redis is down altogether, the rate limits
-fail before QAuth reads the assertion, and every client gets
-`500 server_error`: try again after that too.
+assertion once and a DPoP proof once, and answers so while it cannot tell whether
+one was used. Nothing was issued. Wait the seconds `Retry-After` names, then send
+a new assertion and a new proof, each with a new `jti`. While Redis is down
+altogether, the rate limits fail before QAuth reads the assertion, and every client
+gets `500 server_error`: try again after that too.
 
 An agent client without a `max_agent_mode`, and every client that is no agent,
 authenticates and uses its grants as before. Two rules of the switch are for every
@@ -228,6 +230,98 @@ agent, with a mode or without: a delegated token holds
 [only scopes the agent is registered for](#ask-for-less-than-the-subject-token-holds),
 and a refresh issues
 [no audience that the person's approval did not](/operate/clients/#agent-clients-and-the-authority-tree).
+
+### The key an agent type's tokens are bound to
+
+While the Authority Tree is on, every token of an agent type is bound to a DPoP
+key (RFC 9449): `token_type` is `DPoP`, and the token names the key in `cnf.jkt`.
+Whoever copies the token cannot get another one for it without the key, nor use it
+at a resource server that checks the proof. So each token request of an agent type,
+for a code, a refresh or an exchange, carries a proof in the `DPoP` header. Without one it is `400 invalid_dpop_proof`, also when the client's
+registration says `dpop_bound_access_tokens: false`.
+
+The proof has to carry a nonce of the server (RFC 9449 §8). The first request has
+none, so it takes two:
+
+1. Send the request with a proof. The answer is `400 use_dpop_nonce`, with a nonce
+   in the `DPoP-Nonce` header. Nothing was issued, and the code or the refresh
+   token is not spent.
+2. Send it again with **a new proof that carries the nonce and a new client
+   assertion**. Each needs a `jti` of its own. The first assertion was used up by
+   the first request, since QAuth authenticates the client before it reads the
+   proof: the same one again is `401 invalid_client`.
+
+Each answer to a request whose proof was accepted has the next nonce in
+`DPoP-Nonce`. Keep it for the next request, and you need the first step again only
+when a nonce is too old.
+
+```jsonc
+// The header and the claims of the proof in the second request.
+{ "alg": "ES256", "typ": "dpop+jwt", "jwk": { "kty": "EC", "crv": "P-256", "x": "…", "y": "…" } }
+{
+  "htm": "POST",
+  "htu": "https://auth.example.com/oauth/token",
+  "iat": 1798761600,
+  "jti": "a2f4c6e8-1b3d-4f5a-8c7e-9d0b1a2c3e4f", // not the assertion's
+  "nonce": "…", // the value of DPoP-Nonce
+}
+```
+
+Keep the DPoP key apart from the key that signs the assertions. The assertion's
+key is the agent type's, and every process of it uses the same one. The DPoP key
+belongs to one process: make a new one for each, and never write it where a model
+can read it.
+
+An exchange of a token that is bound to a key takes a proof under that same key.
+Another key is `invalid_request`, and no proof `invalid_dpop_proof`. A refresh may
+prove another key, and the new token is then bound to that one: what protects the
+refresh token is the client assertion.
+
+### A token for a resource that takes only `Bearer`
+
+Some resources take a bearer token and refuse a bound one. An MCP server built on
+`@qauth-labs/resource-guard` does with its `dpop` option at `off`. With `accept` it
+does too when the MCP client in between can send only `Authorization: Bearer`, since
+no proof comes with the token. The operator lists such a resource in
+[`AGENT_BEARER_LEAF_RESOURCES`](/operate/configuration/). An agent type that then
+exchanges **its own token, under the same key, for that one resource alone**
+gets a token without `cnf`, and `token_type` is `Bearer`:
+
+```text
+grant_type=urn:ietf:params:oauth:grant-type:token-exchange
+subject_token=<the agent's own token>
+subject_token_type=urn:ietf:params:oauth:token-type:access_token
+resource=https://mcp.example.com/notes
+```
+
+The request still needs its proof. Every other token stays bound: one for the
+listed resource and a second audience, one for a resource that is not listed, and
+one made from another client's token.
+
+:::caution[A copy of such a token works]
+A bearer token of an agent is protected by its lifetime and its single audience
+alone. Whoever gets a copy can call that one resource, with the scopes of the
+token, until it expires. It cannot be exchanged for another token. Ask for it when
+you need it, with the fewest `scope` values that do, and keep it out of logs.
+
+It lives as long as any other access token of the agent, and never longer than the
+token it was made from: 15 minutes by default, 8 hours for a client in
+`development`. The operator can give the agent type
+[a shorter lifetime](/operate/clients/#token-lifetimes).
+:::
+
+For the operator: list a resource only when it takes a bearer token and refuses a
+bound one that comes without a proof. Do not list one that takes bound tokens alone
+(`dpop: 'required'`): it refuses the bearer token. Write the resource exactly as
+the token's `aud` has it, a slash at the end included. The server does not start with a value
+that is no absolute URI, has a fragment, or is the audience of one of QAuth's APIs
+(`urn:qauth:aud:`). A token for a client's `client_id`, or for a URL of QAuth
+itself such as its userinfo endpoint, stays bound though you list it.
+
+A resource that has never heard of DPoP, such as a database, reads a bound token as
+a bearer token and needs no entry. **The key protects nothing there**: a copy of
+the token works until it expires, as a listed resource's does. Give such a resource
+only a token that is for it alone.
 
 ---
 
