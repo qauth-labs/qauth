@@ -35,10 +35,11 @@ import { emitUserEvent } from './user-events';
  *
  * Every place where an account takes an agent calls {@link
  * assertVerifiedOwner}: today the dynamic registration of an agent client
- * attributed to a developer (`POST /oauth/register`); the agent routes of the
- * Authority Tree (#721) — creating an agent, accepting one by transfer,
- * rooting a tree in one, binding one to a platform, registering an agent-side
- * transmitter, approval channel or passkey — call it too.
+ * attributed to a developer (`POST /oauth/register`) and the creation of an
+ * agent (`POST /account/v1-rc.1/agents`, #1664); the other agent routes of the
+ * Authority Tree (#721) — accepting an agent by transfer, rooting a tree in
+ * one, binding one to a platform, registering an agent-side transmitter,
+ * approval channel or passkey — call it too.
  */
 
 /** What the check reads: the repositories, and what the provider catalog builds a provider with. */
@@ -51,7 +52,7 @@ export interface OwnerAccount {
 }
 
 /** What an account takes that only a verified owner may (the event's `action`). */
-export type AgentOwnershipAction = 'client_registration';
+export type AgentOwnershipAction = 'client_registration' | 'agent_creation';
 
 /**
  * The verified switch of the realm's upstream provider of `type`, while the

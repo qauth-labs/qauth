@@ -193,6 +193,44 @@ export class SelfDeletionConflictError extends Error {
 }
 
 /**
+ * A person's deletion of an account that owns an agent (#1664): `409`, the
+ * `conflict` problem document. Nobody deletes it until the deletion says what
+ * becomes of its agents (#1715); an admin gets the same answer
+ * (`AccountDeletionConflictError`).
+ */
+export class AgentOwnerDeletionError extends Error {
+  readonly statusCode = 409;
+  readonly code = 'CONFLICT';
+
+  constructor() {
+    super('The account owns an agent, so it is not deleted.');
+    this.name = 'AgentOwnerDeletionError';
+  }
+}
+
+/**
+ * A handle an agent cannot have (#1664): `409`, the `conflict` problem document.
+ *
+ * - `handle_taken`: another agent of the realm has it, or had it and is gone.
+ *   The two are one answer, so that nobody learns of an agent that is gone.
+ * - `handle_fixed`: the agent was bound to a platform once, and keeps the handle
+ *   it was bound under. The agent's own `handleFixed` says so to its owner.
+ */
+export class AgentHandleConflictError extends Error {
+  readonly statusCode = 409;
+  readonly code = 'CONFLICT';
+
+  constructor(refusal: 'handle_taken' | 'handle_fixed') {
+    super(
+      refusal === 'handle_taken'
+        ? 'The handle is taken in this realm.'
+        : 'The handle of an agent does not change once it was bound to a platform.'
+    );
+    this.name = 'AgentHandleConflictError';
+  }
+}
+
+/**
  * A change the realm's policy keeps for an admin (#690): `403`, the
  * `disabled_by_realm` problem document, such as a sign-in address change
  * where the realm's `accounts.allowIdentifierChange` is off, or a person's

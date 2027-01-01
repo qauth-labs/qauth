@@ -878,7 +878,7 @@ needs an approval of its own, as the first call did. A call that names the accou
 `ETag` in `If-Match` instead answers `412` once the account is gone, as any
 conditional request on a changed resource does: send a retry with `*`.
 
-Two accounts are refused with `409`, before anything is filed:
+Three accounts are refused with `409`, before anything is filed:
 
 - a service account's account: disable the service account with
   `pnpm nx run auth-server:service-accounts -- disable`
@@ -886,7 +886,10 @@ Two accounts are refused with `409`, before anything is filed:
   own path;
 - an account that holds an admin grant that is not revoked: removing an admin
   goes through the admin operations, under the two-admin rule, which deleting
-  the account would bypass. The caller's own account is one.
+  the account would bypass. The caller's own account is one;
+- an account that owns an [agent](/integrate/api-reference/#get-accountv1-rc1agents),
+  a deactivated one too. How such an account is deleted comes with
+  [#1715](https://github.com/qauth-labs/qauth/issues/1715).
 
 | Event                                                                             | When                                             |
 | --------------------------------------------------------------------------------- | ------------------------------------------------ |
@@ -934,6 +937,10 @@ Some accounts only an admin deletes, whatever the policy says: one that holds
 an admin grant that is not revoked, and one that owns the client of a service
 account. The account API answers `409` `conflict` for them. Revoke the grant,
 or remove the service account, first.
+
+An account that owns an [agent](/integrate/api-reference/#get-accountv1-rc1agents)
+is answered the same `409`, and an admin cannot delete it either until
+[#1715](https://github.com/qauth-labs/qauth/issues/1715).
 
 An account whose only ways in are linked accounts and wallets has no factor of
 its own that a fresh sign-in could prove, so its person cannot delete it either:

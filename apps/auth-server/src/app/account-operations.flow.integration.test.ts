@@ -345,6 +345,15 @@ describe('the account API’s guarded operations, on the real server', () => {
             )
           )
       );
+      await reaches({ account: 'agentOwner' }, 'conflict.owns_agent', () =>
+        refused({}, (_sid, userId) =>
+          app.repositories.agents.create(realmId, {
+            handle: `bot-${randomUUID().slice(0, 8)}`,
+            displayName: 'Release bot',
+            ownerUserId: userId,
+          })
+        )
+      );
       const allow = async (allowSelfDeletion: boolean) => {
         const { version } = defined(await app.policyStore.get(realmId));
         await app.policyStore.update(

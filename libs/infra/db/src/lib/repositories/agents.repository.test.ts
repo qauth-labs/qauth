@@ -102,6 +102,46 @@ describe('agents (#1654)', () => {
     expect(queries[0]?.values).not.toContain(OWNER_ID);
   });
 
+  it('finds and locks an agent by its owner, so nobody else’s is answered or held (#1664)', async () => {
+    const { db, queries } = createRecordingDb();
+    const agents = createAgentsRepository(db);
+
+    await agents.findOwned(REALM_ID, OWNER_ID, AGENT_ID);
+    await agents.lockOwned(REALM_ID, OWNER_ID, AGENT_ID, db);
+
+    const owned =
+      /from "agents" where \(\(.*"realm_id" = \$1 and .*"owner_user_id" = \$2\) and .*"id" = \$3\) limit \$4/;
+    expect(queries[0]?.text).toMatch(new RegExp(`${owned.source}$`));
+    expect(queries[1]?.text).toMatch(new RegExp(`${owned.source} for update$`));
+    for (const query of queries)
+      expect(query.values).toEqual([REALM_ID, OWNER_ID, AGENT_ID, 1]);
+  });
+
+  it('reads a page of an owner’s agents after the last one of the page before (#1664)', async () => {
+    const { db, queries } = createRecordingDb();
+    const agents = createAgentsRepository(db);
+
+    await agents.pageByOwner(REALM_ID, OWNER_ID, { limit: 3 });
+    await agents.pageByOwner(REALM_ID, OWNER_ID, {
+      limit: 3,
+      after: { at: 1_000, id: AGENT_ID },
+    });
+
+    expect(queries[0]?.values).toEqual([REALM_ID, OWNER_ID, 3]);
+    expect(queries[1]?.values).toEqual([
+      REALM_ID,
+      OWNER_ID,
+      1_000,
+      1_000,
+      AGENT_ID,
+      3,
+    ]);
+    for (const query of queries)
+      expect(query.text).toMatch(
+        /order by "agents"\."created_at" desc, "agents"\."id" desc limit \$\d+$/
+      );
+  });
+
   it.each([
     [
       'handle_taken',
@@ -222,6 +262,15 @@ describe('what is no id (#1654)', () => {
 
     expect(await agents.findById(realmId, agentId)).toBeUndefined();
     expect(await agents.listByOwner(realmId, agentId)).toEqual([]);
+    expect(await agents.pageByOwner(realmId, agentId, { limit: 1 })).toEqual(
+      []
+    );
+    expect(await agents.findOwned(realmId, OWNER_ID, agentId)).toBeUndefined();
+    expect(
+      await agents.lockOwned(realmId, OWNER_ID, agentId, db)
+    ).toBeUndefined();
+    expect(await agents.ownsAny(realmId, agentId)).toBe(false);
+    expect(await agents.countByOwner(realmId, agentId)).toBe(0);
     expect(await agents.update(realmId, agentId, {}, 1)).toBeUndefined();
     expect(await avatars.find(realmId, agentId)).toBeUndefined();
     expect(await avatars.findImage(realmId, agentId)).toBeUndefined();

@@ -10,6 +10,7 @@ import {
   previewAccountDeletion,
 } from '../../helpers/account-deletion';
 import {
+  AgentOwnerDeletionError,
   DisabledByRealmError,
   InsufficientUserAuthenticationError,
   SelfDeletionConflictError,
@@ -159,6 +160,8 @@ export function registerAccountDeletionRoutes(
           throw new DisabledByRealmError('the deletion of their account');
         case 'conflict':
           throw new SelfDeletionConflictError();
+        case 'owns_agent':
+          throw new AgentOwnerDeletionError();
         case 'signed_out':
           // The challenge of a sign-in that does not count, however recent.
           throw new InsufficientUserAuthenticationError(0);

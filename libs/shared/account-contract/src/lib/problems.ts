@@ -106,14 +106,15 @@ export const ACCOUNT_PROBLEM_CODES = {
     status: 403,
     type: 'forbidden',
     title: 'Forbidden',
-    description: 'The token lacks a scope the operation needs.',
+    description:
+      'The token lacks a scope the operation needs, which the `insufficient_scope` challenge then names; or, without that challenge, the account may not do this, as one that is not verified may not own an agent.',
   },
   delegated_token_refused: {
     status: 403,
     type: 'delegated-token-refused',
     title: 'Delegated token refused',
     description:
-      'The token is an act-chain token (RFC 8693 `act`), and the operation changes a credential, an identifier, the contact address or a linked account, or deletes the account: only the person may do that (ADR-019 Decision 7).',
+      'The token is an act-chain token (RFC 8693 `act`), and the operation changes a credential, an identifier, the contact address or a linked account, acts on the agents the person owns, or deletes the account: only the person may do that (ADR-019 Decision 7).',
   },
   disabled_by_realm: {
     status: 403,
@@ -180,7 +181,7 @@ export const ACCOUNT_PROBLEM_CODES = {
     type: 'unprocessable-content',
     title: 'Unprocessable content',
     description:
-      'The request is well formed, but its result fails a rule of the resource, such as a profile field the realm’s profile schema does not accept. `errors` names each field and why.',
+      'The request is well formed, but its result fails a rule of the resource, such as a profile field the realm’s profile schema does not accept or an agent’s root ceiling that would hold more than it did. `errors` names each field and why.',
   },
   weak_password: {
     status: 422,

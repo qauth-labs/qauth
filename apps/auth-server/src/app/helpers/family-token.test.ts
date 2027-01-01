@@ -20,7 +20,11 @@ import { decodeJwt, decodeProtectedHeader, importPKCS8, SignJWT } from 'jose';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 // The error handler reads the validated env; stub it so no env parse runs.
-vi.mock('../../config/env', () => ({ env: { NODE_ENV: 'test' } }));
+const env = vi.hoisted(() => ({
+  NODE_ENV: 'test',
+  AUTHORITY_TREE_ENABLED: false,
+}));
+vi.mock('../../config/env', () => ({ env }));
 
 // The real helper, watched: the default issuer rule must go through it.
 vi.mock('./realm-url', async (importOriginal) => {
@@ -204,6 +208,7 @@ async function localApp(
 }
 
 beforeEach(async () => {
+  env.AUTHORITY_TREE_ENABLED = false;
   findUserById.mockClear();
   findClientByClientId.mockClear();
   vi.mocked(realmIssuer).mockClear();
@@ -289,6 +294,7 @@ function mint(
     scope?: string;
     sub?: string;
     clientId?: string;
+    treeId?: string;
   },
   realm: TestRealm = REALM_A
 ) {
@@ -570,6 +576,52 @@ describe('requireFamilyToken (#509)', () => {
       }
     }
   );
+
+  // ADR-015 Decision 3: no token of a tree acts on what the person owns.
+  describe('a token of an Authority Tree (`tree_id`, #1664)', () => {
+    const treeId = '66666666-6666-4666-8666-666666666666';
+    const ofTree = (family: ApiFamily, act?: ActClaim) =>
+      mint({
+        aud: API_FAMILY_AUDIENCES[family],
+        treeId,
+        ...(act === undefined ? {} : { act }),
+      });
+
+    it.each(API_FAMILIES)(
+      'is refused on the %s family while the tree is on, a root without `act` included',
+      async (family) => {
+        env.AUTHORITY_TREE_ENABLED = true;
+        for (const act of [undefined, { sub: 'agent-client' }]) {
+          actChainCheck.mockClear();
+          const response = await call(
+            probePath(family, 'delegated'),
+            await ofTree(family, act)
+          );
+          expect(response.statusCode).toBe(401);
+          expect(response.headers['www-authenticate']).toContain(
+            'error="invalid_token"'
+          );
+          expect(actChainCheck).not.toHaveBeenCalled();
+        }
+        // The same token in no tree passes.
+        expect(
+          (
+            await call(
+              probePath(family, 'delegated'),
+              await mint({ aud: API_FAMILY_AUDIENCES[family] })
+            )
+          ).statusCode
+        ).toBe(200);
+      }
+    );
+
+    it('is any other token while the tree is off: the claim is not read', async () => {
+      for (const family of API_FAMILIES) {
+        const response = await call(probePath(family), await ofTree(family));
+        expect(response.statusCode, family).toBe(200);
+      }
+    });
+  });
 
   it('refuses a token with no audience, an expired one and a revoked one', async () => {
     const claims = familyClaims('account');

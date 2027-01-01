@@ -38,6 +38,7 @@ function harness(
     policy?: boolean;
     locks?: boolean;
     allowed?: boolean;
+    ownsAgent?: boolean;
     deletes?: boolean;
     address?: string | null;
     credentials?: ReadonlyArray<Record<string, unknown>>;
@@ -68,6 +69,7 @@ function harness(
       ),
       deleteOwnAccount: vi.fn(async () => options.deletes ?? true),
     },
+    agents: { ownsAny: vi.fn(async () => options.ownsAgent ?? false) },
     userCredentials: { findAllByUserId: vi.fn(async () => credentials) },
     userRecoveryCodes: {
       status: vi.fn(async () => ({ issued: true, confirmed: true, unused: 9 })),
@@ -197,6 +199,7 @@ describe('deleteOwnAccount (#692)', () => {
       users.lockForDeletion,
       sessions.findById,
       users.selfDeletionAllowed,
+      h.repositories.agents.ownsAny,
       users.ownContactAddress,
       sessions.revokeForUser,
       users.deleteOwnAccount,
@@ -282,6 +285,7 @@ describe('deleteOwnAccount (#692)', () => {
   it.each([
     ['the realm keeps deletions for an admin', { policy: false }, 'blocked'],
     ['only an admin deletes the account', { allowed: false }, 'conflict'],
+    ['the account owns an agent (#1664)', { ownsAgent: true }, 'owns_agent'],
     ['the account is gone already', { locks: false }, 'absent'],
     [
       'the token names no session, as a refreshed one',
@@ -385,6 +389,7 @@ describe('previewAccountDeletion (#692)', () => {
   it.each([
     ['the realm keeps deletions for an admin', { policy: false }],
     ['only an admin deletes the account', { allowed: false }],
+    ['the account owns an agent (#1664)', { ownsAgent: true }],
   ])(
     'says the person may not when %s, and still counts',
     async (_, options) => {

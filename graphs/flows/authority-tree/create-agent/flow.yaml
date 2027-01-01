@@ -1,0 +1,528 @@
+# Creating an agent through the account API (#1664; ADR-014 §13, ADR-015 Decisions 3, 6 and 8): POST
+# /account/v1-rc.1/agents, registered only while AUTHORITY_TREE_ENABLED is on.
+#
+# - The guard is the account API's (helpers/account-operation-guard.ts), as flows/account/unlink-wallet draws it: a
+#   sign-in at most five minutes old with the account's strongest bound factor, whose browser session is live, and no
+#   act-chain token. What the agents add is drawn first: no token of an Authority Tree, and a count by person.
+# - Whether the account may own an agent is drawn here as one read. Its rule, kind by kind of the primary identity, is
+#   the one core.registration-dcr draws (helpers/verified-owner.ts), and it never reads REQUIRE_VERIFIED_ACCOUNT.
+# - A first root ceiling asks for no more than the fresh sign-in: until the agent exists, no root can name it.
+# - Each exit is a final state named <error>.<cause>, one per distinct cause, with the response the caller gets.
+schema: delurio-graph/0
+kind: flow
+id: authority-tree.create-agent
+status: captured
+domain: qauth
+title: Create an agent
+summary: >-
+  A person creates an agent they own. The account API refuses a token of an agent, counts the person's calls, and asks
+  for a fresh sign-in with the account's strongest factor. Only an account whose primary identity is proved, or that an
+  operator verified, may own an agent: any other is refused and recorded. The agent and its event are written in one
+  transaction. A person owns a hundred agents at most, and the handle of another agent of the realm is refused.
+
+scope:
+  shows: the creation, from the request with a token of the account API to the response
+  world: open # what is not drawn is not ruled out; only `outOfView` and `assertions` are binding
+  outOfView:
+    - 'with AUTHORITY_TREE_ENABLED off, its default, the path answers as one that does not exist'
+    - 'the count by address, which runs before the token is read and answers 429 as the count by person does'
+    - "the account API's token guard, which answers a missing, invalid or foreign token and a missing scope"
+    - 'with RATE_LIMIT_ENABLED=false neither count is applied'
+    - 'each rule of the body: one it breaks is answered with the field and why'
+    - 'which proof the account lacks: the event says it, the answer does not'
+    - 'a failure to record user.agent_ownership_refused, which answers 500 and creates nothing'
+
+claims:
+  api:
+    - POST /account/v1-rc.1/agents
+
+context:
+  token:
+    values: [own, ofTree, delegated]
+    initial: any
+    say:
+      own: "the person's own token"
+      ofTree: 'a token of an Authority Tree (tree_id): a root, which names the person and has no act chain, or a node'
+      delegated: 'a token with an act chain (RFC 8693) and no tree_id: somebody acting for the person'
+  calls:
+    values: [within, over]
+    initial: any
+    say:
+      within: 'the person has creations left in this hour'
+      over: 'they have made as many as the route allows, those its rules refused included'
+  signIn:
+    values: [fresh, stale]
+    initial: any
+    say:
+      fresh: "the token's sign-in (auth_time) is at most five minutes old"
+      stale: 'it is older, or the token does not say when it signed in'
+  session:
+    values: [live, ended]
+    initial: any
+    say:
+      live: "the browser session the token names (sid) is a live one of the person's"
+      ended: 'it has ended since the sign-in, or the token names none, as a refreshed one does'
+  factor:
+    values: [strongest, weaker]
+    initial: any
+    say:
+      strongest: "the sign-in's amr holds the account's strongest bound factor: a passkey, else TOTP, else the password"
+      weaker: 'it does not'
+  body:
+    values: [fits, refused]
+    initial: any
+    say:
+      fits: 'a handle and a name, with a text, a visibility and a first ceiling or without'
+      refused: 'a member is missing, unknown or breaks its rule, such as a handle that reads as a UUID'
+  owner:
+    values: [verified, unverified]
+    initial: any
+    say:
+      verified: "the account's primary identity is proved, or an operator verified the account"
+      unverified: 'neither holds: the account has no primary identity, or nothing proves the one it has'
+  owned:
+    values: [room, full]
+    initial: any
+    say:
+      room: 'the person owns fewer agents than one may'
+      full: 'they own a hundred, the inactive ones included'
+  handle:
+    values: [free, taken]
+    initial: any
+    say:
+      free: 'no agent of the realm has it, and none that is gone had it last; an agent may have had it before a rename'
+      taken: 'another agent of the realm has it, or one that is gone had it last'
+  account:
+    values: [there, gone]
+    initial: any
+    say:
+      there: 'the account is there when the transaction locks it'
+      gone: 'a deletion of it committed after the token guard read it'
+  created: { values: [false, true], initial: false }
+
+guards:
+  ofTree: "token == 'ofTree'"
+  overLimit: "calls == 'over' and token != 'delegated'"
+  delegated: "token == 'delegated'"
+  stale: "signIn == 'stale'"
+  sessionEnded: "session == 'ended'"
+  weakerFactor: "factor == 'weaker'"
+  bodyRefused: "body == 'refused'"
+  unverified: "owner == 'unverified'"
+  accountGone: "account == 'gone'"
+  ownsFull: "owned == 'full'"
+  handleTaken: "handle == 'taken'"
+
+effects:
+  create: { set: { created: true } }
+
+failures:
+  readingSession: { from: sessionStore, unavailable: [5xx] }
+  readingFactors: { from: UserCredential.findAllByUserId, unavailable: [5xx] }
+  readingOwner: { from: UserCredential.findPrimaryByUserId, server: [5xx] }
+  creating: { from: Agent.create, server: [5xx] }
+
+# The main story: a verified person who has just signed in with their strongest factor creates an agent.
+main:
+  given:
+    token: own
+    calls: within
+    signIn: fresh
+    session: live
+    factor: strongest
+    body: fits
+    owner: verified
+    owned: room
+    handle: free
+    account: there
+  events: [CREATE, DONE, DONE, DONE, DONE]
+
+initial: idle
+states:
+  idle:
+    title: Wait for a request to create an agent
+    source: apps/auth-server/src/app/routes/account/agents.ts:271
+    on:
+      CREATE:
+        target: checkingTree
+        say: 'POST /account/v1-rc.1/agents with a token of the account API'
+        source: apps/auth-server/src/app/routes/account/agents.ts:272
+
+  checkingTree:
+    title: Refuse a token of an Authority Tree
+    description: >-
+      The first check of the verified token, whatever else it holds: a root's token names the person in sub and carries
+      no act, so nothing else tells it from the person's own (ADR-015 Decision 3). It is the same on every route of the
+      account and the developer API.
+    source: apps/auth-server/src/app/helpers/family-token.ts:161
+    always:
+      - guard: ofTree
+        target: invalid_access_token.of_tree
+        say: 'the token carries tree_id'
+        source: apps/auth-server/src/app/helpers/family-token.ts:161
+      - target: countingCall
+        say: "the token is in no tree, its subject is an active user of the realm, and it holds the family's write scope"
+
+  countingCall:
+    title: Count the person's call of this route
+    description: >-
+      Once the token is accepted and before the operation's own rules, so a call they refuse counts too. The count is the
+      person's alone, whatever client or sign-in the token came through, and no other route spends it (ADR-015 Decision
+      6). An act-chain token, which is refused next, spends none of it, so nobody who holds one keeps the person out.
+    source: apps/auth-server/src/app/helpers/account-agent-limits.ts:77
+    always:
+      - guard: overLimit
+        target: too_many_requests.person
+        say: 'the person is past the limit of the route'
+        source: apps/auth-server/src/app/helpers/account-agent-limits.ts:80
+      - target: checkingToken
+        say: 'within it, or an act-chain token'
+
+  checkingToken:
+    title: Refuse an act-chain token and a stale sign-in
+    source: apps/auth-server/src/app/helpers/account-operation-guard.ts:409
+    always:
+      - guard: delegated
+        target: delegated_token_refused.act_chain
+        say: 'a token with an act chain'
+        source: apps/auth-server/src/app/helpers/account-operation-guard.ts:410
+      - guard: stale
+        target: insufficient_user_authentication.too_old
+        say: 'a sign-in older than five minutes'
+        source: apps/auth-server/src/app/helpers/account-operation-guard.ts:423
+      - target: readingSession
+        say: 'a fresh sign-in'
+
+  readingSession:
+    title: Read the browser session behind the token
+    source: apps/auth-server/src/app/helpers/account-operation-guard.ts:441
+    invoke: { external: sessionStore }
+    on:
+      DONE:
+        target: checkingSession
+        say: 'the session the token names, and when the account was last told to sign in again'
+      FAIL.unavailable:
+        target: service_unavailable.factors
+        say: 'the database cannot answer'
+        source: apps/auth-server/src/app/helpers/account-operation-guard.ts:453
+
+  checkingSession:
+    title: Refuse a token whose session has ended
+    source: apps/auth-server/src/app/helpers/account-operation-guard.ts:456
+    always:
+      - guard: sessionEnded
+        target: insufficient_user_authentication.session_ended
+        say: 'the session ended since the sign-in, or the token names none'
+        source: apps/auth-server/src/app/helpers/account-operation-guard.ts:456
+      - target: readingFactors
+        say: 'the session is live'
+
+  readingFactors:
+    title: Read the account's bound factors
+    source: apps/auth-server/src/app/helpers/account-operation-guard.ts:468
+    invoke: { action: UserCredential.findAllByUserId }
+    on:
+      DONE:
+        target: checkingFactor
+        say: "the account's credentials"
+      FAIL.unavailable:
+        target: service_unavailable.factors
+        say: 'the database cannot answer'
+        source: apps/auth-server/src/app/helpers/account-operation-guard.ts:475
+
+  checkingFactor:
+    title: Ask for the account's strongest factor
+    source: apps/auth-server/src/app/helpers/account-operation-guard.ts:492
+    always:
+      - guard: weakerFactor
+        target: insufficient_user_authentication.strongest_factor
+        say: "the sign-in did not use the account's strongest factor"
+        source: apps/auth-server/src/app/helpers/account-operation-guard.ts:536
+      - target: checkingBody
+        say: 'the guard lets the request through'
+
+  checkingBody:
+    title: Check what the person says of the agent
+    source: apps/auth-server/src/app/routes/account/agents.ts:128
+    always:
+      - guard: bodyRefused
+        target: validation_error.body
+        say: 'a member is missing, unknown or breaks its rule'
+        source: apps/auth-server/src/app/routes/account/agents.ts:278
+      - target: readingOwner
+        say: 'the body fits'
+
+  readingOwner:
+    title: Read whether the account may own an agent
+    description: >-
+      The account's primary identity, the provider that vouches for it when it is an upstream one, and an operator's
+      verification (ADR-015 Decision 8). The database alone decides, so every process gives the same answer.
+    source: apps/auth-server/src/app/helpers/verified-owner.ts:136
+    invoke: { action: UserCredential.findPrimaryByUserId }
+    on:
+      DONE:
+        target: decidingOwner
+        say: 'the credential that created the account, or none'
+      FAIL.server:
+        target: server_error.owner
+        say: 'the database fails: nothing is written'
+
+  decidingOwner:
+    title: Refuse an account that is not verified
+    source: apps/auth-server/src/app/helpers/verified-owner.ts:137
+    always:
+      - guard: unverified
+        target: forbidden.unverified_owner
+        say: 'nothing proves the identity the account was created with'
+        source: apps/auth-server/src/app/helpers/verified-owner.ts:144
+      - target: creating
+        say: 'a verified owner'
+        source: apps/auth-server/src/app/helpers/verified-owner.ts:137
+
+  creating:
+    title: Create the agent and record it
+    description: >-
+      In one transaction: the account's row is locked, which a deletion of the account holds too, the person's agents are
+      counted, the agent is written and user.agent_created is recorded. The database refuses the handle of another agent
+      of the realm, also of one that is gone.
+    source: apps/auth-server/src/app/helpers/account-agents.ts:229
+    invoke: { action: Agent.create }
+    on:
+      DONE:
+        target: decidingCreation
+        say: 'the transaction answers: created, or refused with nothing written'
+      FAIL.server:
+        target: server_error.store
+        say: 'the database fails: nothing is created'
+
+  decidingCreation:
+    title: Answer as the transaction did
+    source: apps/auth-server/src/app/routes/account/agents.ts:283
+    always:
+      - guard: accountGone
+        target: invalid_access_token.account_gone
+        say: 'the account was deleted meanwhile'
+        source: apps/auth-server/src/app/helpers/account-agents.ts:234
+      - guard: ownsFull
+        target: forbidden.agent_limit
+        say: 'the person owns as many agents as one may'
+        source: apps/auth-server/src/app/helpers/account-agents.ts:241
+      - guard: handleTaken
+        target: conflict.handle_taken
+        say: 'another agent of the realm has the handle, or one that is gone had it last'
+        source: apps/auth-server/src/app/helpers/account-agents.ts:261
+      - target: created
+        effect: [create]
+        say: 'the agent is there, active, and the person owns it'
+
+  # Exits
+
+  created:
+    type: final
+    title: Answer the new agent
+    description: user.agent_created names the agent by its id and its handle.
+    source: apps/auth-server/src/app/routes/account/agents.ts:289
+    response:
+      status: 201
+      headers:
+        ETag: the version of the agent, which a change names
+        Cache-Control: no-store
+      body:
+        id: the agent's id
+        handle: the handle it was given
+        handleFixed: false
+        active: true
+
+  invalid_access_token.of_tree:
+    type: final
+    title: Refuse a token of an Authority Tree
+    response:
+      status: 401
+      headers:
+        WWW-Authenticate: the challenge of an invalid token
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#invalid-access-token
+        status: 401
+        code: invalid_access_token
+        trace_id: the request id
+
+  too_many_requests.person:
+    type: final
+    title: Refuse a call past the person's limit
+    response:
+      status: 429
+      headers:
+        Retry-After: the seconds to wait
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#too-many-requests
+        status: 429
+        code: too_many_requests
+        trace_id: the request id
+
+  delegated_token_refused.act_chain:
+    type: final
+    title: Refuse an act-chain token
+    description: request.account_operation_refused is recorded with the reason delegated_token.
+    response:
+      status: 403
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#delegated-token-refused
+        status: 403
+        code: delegated_token_refused
+        trace_id: the request id
+
+  insufficient_user_authentication.too_old:
+    type: final
+    title: Ask for a fresh sign-in
+    description: request.account_operation_refused is recorded with the reason authentication_too_old.
+    response:
+      status: 401
+      headers:
+        WWW-Authenticate: 'Bearer error="insufficient_user_authentication", max_age="300"'
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#insufficient-user-authentication
+        status: 401
+        code: insufficient_user_authentication
+        max_age: 300
+        trace_id: the request id
+
+  insufficient_user_authentication.session_ended:
+    type: final
+    title: Ask for a sign-in once the session behind the token ended
+    description: request.account_operation_refused is recorded with the reason session_ended.
+    response:
+      status: 401
+      headers:
+        WWW-Authenticate: 'Bearer error="insufficient_user_authentication", max_age="0"'
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#insufficient-user-authentication
+        status: 401
+        code: insufficient_user_authentication
+        max_age: 0
+        trace_id: the request id
+
+  insufficient_user_authentication.strongest_factor:
+    type: final
+    title: Ask for a sign-in with the account's strongest factor
+    description: request.account_operation_refused is recorded with the reason strongest_factor_missing.
+    response:
+      status: 401
+      headers:
+        WWW-Authenticate: 'Bearer error="insufficient_user_authentication", max_age="0"'
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#insufficient-user-authentication
+        status: 401
+        code: insufficient_user_authentication
+        max_age: 0
+        trace_id: the request id
+
+  validation_error.body:
+    type: final
+    title: Answer a body that breaks a rule
+    response:
+      status: 400
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#validation-error
+        status: 400
+        code: validation_error
+        errors: each refused member and why
+        trace_id: the request id
+
+  forbidden.unverified_owner:
+    type: final
+    title: Refuse an agent to an account that is not verified
+    description: >-
+      user.agent_ownership_refused is recorded once, with the action agent_creation, the reason and the kind of the
+      primary identity. The answer does not say which proof is missing, and names no scope: no token lifts it.
+    response:
+      status: 403
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#forbidden
+        status: 403
+        code: forbidden
+        trace_id: the request id
+
+  forbidden.agent_limit:
+    type: final
+    title: Refuse one agent more than a person may own
+    description: 'The detail says how many. An agent is never deleted, so the inactive ones count.'
+    response:
+      status: 403
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#forbidden
+        status: 403
+        code: forbidden
+        trace_id: the request id
+
+  conflict.handle_taken:
+    type: final
+    title: Refuse the handle of another agent
+    description: 'Whether its agent is there, private or gone: one answer, so nobody learns of an agent that is gone.'
+    response:
+      status: 409
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#conflict
+        status: 409
+        code: conflict
+        trace_id: the request id
+
+  invalid_access_token.account_gone:
+    type: final
+    title: Answer a token whose account was deleted
+    response:
+      status: 401
+      headers:
+        WWW-Authenticate: the challenge of an invalid token
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#invalid-access-token
+        status: 401
+        code: invalid_access_token
+        trace_id: the request id
+
+  service_unavailable.factors:
+    type: final
+    title: Answer a guard that cannot read the session or the account's factors
+    response:
+      status: 503
+      headers:
+        Retry-After: the seconds to wait
+      body:
+        status: 503
+        code: service_unavailable
+        trace_id: the request id
+
+  server_error.owner:
+    type: final
+    title: Fail on a database error while the owner is read
+    response:
+      status: 500
+      body: the error handler's problem document, with the trace id
+
+  server_error.store:
+    type: final
+    title: Fail on a database error
+    response:
+      status: 500
+      body: the error handler's problem document, with the trace id
+
+assertions:
+  - id: no-agent-past-the-limit
+    never: 'created and ownsFull'
+    say: 'Nobody owns more than a hundred agents'
+    source: apps/auth-server/src/app/helpers/account-agents.ts:241
+  - id: no-agent-makes-an-agent
+    never: "created and token != 'own'"
+    say: 'Neither a token of a tree nor one with an act chain creates an agent'
+    source: apps/auth-server/src/app/helpers/family-token.ts:161
+  - id: no-agent-without-a-verified-owner
+    never: 'created and unverified'
+    say: 'An account whose identity nobody proved owns no agent'
+    source: apps/auth-server/src/app/helpers/account-agents.ts:228
+  - id: no-agent-on-a-stale-sign-in
+    never: 'created and (stale or sessionEnded or weakerFactor)'
+    say: "Only a fresh sign-in with the account's strongest factor, whose session is live, creates one"
+    source: apps/auth-server/src/app/helpers/account-operation-guard.ts:423
+  - id: a-taken-handle-is-given-to-nobody
+    never: "created and handle == 'taken'"
+    say: 'No two agents of a realm have one handle, and the last one of an agent that is gone goes to no other'
+    source: apps/auth-server/src/app/helpers/account-agents.ts:261

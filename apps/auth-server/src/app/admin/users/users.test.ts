@@ -428,6 +428,7 @@ function deletionRequestFor(
   options: {
     serviceAccount?: unknown;
     grants?: unknown[];
+    ownsAgent?: boolean;
     transaction?: unknown;
   } = {}
 ) {
@@ -444,6 +445,7 @@ function deletionRequestFor(
           findByUser: vi.fn(async () => options.serviceAccount),
         },
         adminGrants: { listByUser: vi.fn(async () => options.grants ?? []) },
+        agents: { ownsAny: vi.fn(async () => options.ownsAgent ?? false) },
       },
     },
   } as unknown as FastifyRequest & {
@@ -452,6 +454,7 @@ function deletionRequestFor(
         users: { findById: ReturnType<typeof vi.fn> };
         serviceAccounts: { findByUser: ReturnType<typeof vi.fn> };
         adminGrants: { listByUser: ReturnType<typeof vi.fn> };
+        agents: { ownsAny: ReturnType<typeof vi.fn> };
       };
     };
   };
@@ -643,6 +646,13 @@ describe('the account users.delete meets (#681)', () => {
     expect(former.account).not.toBeNull();
   });
 
+  it('refuses an account that owns an agent, so no approval is filed for it (#1664)', async () => {
+    const owner = await loadDeletion(
+      deletionRequestFor(userRow(), [], { ownsAgent: true })
+    ).catch((error: unknown) => error);
+    expect(owner).toMatchObject({ statusCode: 409, refusal: 'agent_owner' });
+  });
+
   it("reads in the handler's transaction when it runs inside one", async () => {
     const tx = { id: 'handler-tx' };
     const request = deletionRequestFor(userRow(), [], { transaction: tx });
@@ -658,6 +668,11 @@ describe('the account users.delete meets (#681)', () => {
     expect(
       request.server.repositories.adminGrants.listByUser
     ).toHaveBeenCalledWith(REALM, USER, tx);
+    expect(request.server.repositories.agents.ownsAny).toHaveBeenCalledWith(
+      REALM,
+      USER,
+      tx
+    );
   });
 });
 
@@ -701,6 +716,7 @@ describe('the version of the whole account If-Match may name (#1835)', () => {
           },
           serviceAccounts: { findByUser: async () => undefined },
           adminGrants: { listByUser: async () => [] },
+          agents: { ownsAny: async () => false },
           userRecoveryCodes: { currentSet: async () => undefined },
           userAttributes: { listForAccount: async () => [] },
         },
