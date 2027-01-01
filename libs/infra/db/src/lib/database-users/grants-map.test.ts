@@ -104,6 +104,21 @@ describe('the grants map (#498)', () => {
     });
   });
 
+  it('lets api keep the agents and web show one, deletes none, and keeps the retired handles from every role (#1654)', () => {
+    expect(TABLE_GRANTS['agents']).toEqual({
+      web: ['SELECT'],
+      api: ['SELECT', 'INSERT', 'UPDATE'],
+    });
+    expect(TABLE_GRANTS['agent_avatars']).toEqual({
+      web: ['SELECT'],
+      api: ['SELECT', 'INSERT', 'UPDATE', 'DELETE'],
+    });
+    expect(TABLE_GRANTS['agent_bindings']).toEqual({
+      api: ['SELECT', 'INSERT', 'DELETE'],
+    });
+    expect(TABLE_GRANTS['agent_handles_retired']).toEqual({});
+  });
+
   it('gives the bulk required-action jobs to admin alone, which never deletes one (#700)', () => {
     expect(TABLE_GRANTS['required_action_jobs']).toEqual({
       admin: ['SELECT', 'INSERT', 'UPDATE'],

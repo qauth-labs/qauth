@@ -5,6 +5,9 @@ import {
   type AdminEnrolmentsRepository,
   type AdminGrantsRepository,
   type AdminRolesRepository,
+  type AgentAvatarsRepository,
+  type AgentBindingsRepository,
+  type AgentsRepository,
   type AgentTokenLedgerRepository,
   type ApiKeysRepository,
   type AuthorizationCodesRepository,
@@ -15,6 +18,9 @@ import {
   createAdminEnrolmentsRepository,
   createAdminGrantsRepository,
   createAdminRolesRepository,
+  createAgentAvatarsRepository,
+  createAgentBindingsRepository,
+  createAgentsRepository,
   createAgentTokenLedgerRepository,
   createApiKeysRepository,
   createAuditLogsRepository,
@@ -259,6 +265,18 @@ declare module 'fastify' {
        */
       agentTokenLedger: AgentTokenLedgerRepository;
       /**
+       * The agents of each realm (ADR-014 §13, #1654): each a record a person
+       * owns, which a tree can root in.
+       */
+      agents: AgentsRepository;
+      /** The agents' avatars (#1654): at most one each, a re-encoded PNG. */
+      agentAvatars: AgentAvatarsRepository;
+      /**
+       * The identities the agents act as on other platforms (ADR-014 §13,
+       * #1654): at most one per agent and platform.
+       */
+      agentBindings: AgentBindingsRepository;
+      /**
        * The published keys of each realm (`realm_public_keys`, #491): public
        * material every service role reads. A process without the signer
        * verifies a realm's tokens and serves its JWKS with them (#495).
@@ -410,6 +428,9 @@ const ALL_REPOSITORIES: Readonly<Record<RepositoryName, true>> = {
   adminApprovals: true,
   adminActSessions: true,
   agentTokenLedger: true,
+  agents: true,
+  agentAvatars: true,
+  agentBindings: true,
   realmPublicKeys: true,
   realmSecrets: true,
   realmSessionRevocations: true,
@@ -556,6 +577,9 @@ export const databasePlugin = fp<DatabasePluginOptions>(
       adminApprovals: () => createAdminApprovalsRepository(database.db),
       adminActSessions: () => createAdminActSessionsRepository(database.db),
       agentTokenLedger: () => createAgentTokenLedgerRepository(database.db),
+      agents: () => createAgentsRepository(database.db),
+      agentAvatars: () => createAgentAvatarsRepository(database.db),
+      agentBindings: () => createAgentBindingsRepository(database.db),
       realmPublicKeys: () => createRealmPublicKeysRepository(database.db),
       realmSecrets: () => createRealmSecretsRepository(database.db),
       realmSessionRevocations: () =>

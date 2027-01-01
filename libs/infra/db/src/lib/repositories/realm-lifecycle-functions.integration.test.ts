@@ -31,6 +31,9 @@ import {
 } from './admin-enrolments.repository';
 import { createAdminGrantsRepository } from './admin-grants.repository';
 import type { AdminRoleCatalog } from './admin-roles.repository';
+import { createAgentAvatarsRepository } from './agent-avatars.repository';
+import { createAgentBindingsRepository } from './agent-bindings.repository';
+import { createAgentsRepository } from './agents.repository';
 import { type IntegrationDb, setupIntegrationDb } from './integration-setup';
 import { createRealmsRepository } from './realms.repository';
 import { createUsersRepository } from './users.repository';
@@ -177,6 +180,87 @@ describe("the realm lifecycle's functions (real Postgres, #694)", () => {
     // An id of no realm, and a value that is no id, delete nothing.
     await expect(repository.delete(randomUUID())).resolves.toBe(false);
     await expect(repository.delete('not-a-realm')).resolves.toBe(false);
+  });
+
+  it('deletes the agents of a realm with it, and touches none when it deletes no realm (#1654)', async () => {
+    const operator = await realm('ops-agents', true);
+    const kept = await realm('kept-agents');
+    const tenant = await realm('tenant-agents');
+
+    /** An agent with everything that hangs on it, and a retired handle beside it. */
+    async function populate(realmId: string): Promise<void> {
+      const ownerUserId = await account(realmId);
+      const agent = await createAgentsRepository(db()).create(realmId, {
+        handle: 'release-bot',
+        displayName: 'Release bot',
+        ownerUserId,
+      });
+      assert(agent !== 'handle_taken');
+      await createAgentAvatarsRepository(db()).put(
+        realmId,
+        agent.id,
+        {
+          width: 1,
+          height: 1,
+          image: Buffer.from('png'),
+          sha256: 'a'.repeat(64),
+        },
+        null
+      );
+      await createAgentBindingsRepository(db()).create(realmId, agent.id, {
+        platform: 'github',
+        externalId: agent.id,
+        upstreamId: null,
+        externalLogin: null,
+        externalEmail: null,
+        adapterRef: 'main',
+        proof: {},
+      });
+      await pool().query(
+        `INSERT INTO agent_handles_retired (realm_id, handle) VALUES ($1, 'gone')`,
+        [realmId]
+      );
+    }
+
+    /** How many rows each table holds of the realm. */
+    async function rowsOf(realmId: string): Promise<Record<string, number>> {
+      const counts: Record<string, number> = {};
+      for (const table of [
+        'users',
+        'agents',
+        'agent_avatars',
+        'agent_bindings',
+        'agent_handles_retired',
+      ]) {
+        const { rows } = await pool().query<{ count: number }>(
+          `SELECT count(*)::int AS count FROM ${table} WHERE realm_id = $1`,
+          [realmId]
+        );
+        counts[table] = rows[0]?.count ?? -1;
+      }
+      return counts;
+    }
+
+    const each = (count: number) => ({
+      users: count,
+      agents: count,
+      agent_avatars: count,
+      agent_bindings: count,
+      agent_handles_retired: count,
+    });
+    for (const id of [operator, kept, tenant]) await populate(id);
+    const repository = createRealmsRepository(db());
+
+    await expect(repository.delete(operator)).resolves.toBe(false);
+    expect(await rowsOf(operator)).toEqual(each(1));
+
+    await expect(repository.delete(tenant)).resolves.toBe(true);
+    expect(await rowsOf(tenant)).toEqual(each(0));
+    expect(await rowsOf(kept)).toEqual(each(1));
+
+    // The only realm beside the operator realm is refused before its agents go.
+    await expect(repository.delete(kept)).resolves.toBe(false);
+    expect(await rowsOf(kept)).toEqual(each(1));
   });
 
   it("removes a realm's endpoint host, never its issuer host or another realm's", async () => {
