@@ -179,7 +179,9 @@ Turned on, it does this so far:
   ([what a resource server sees](/operate/token-checks/#what-the-answer-says-of-an-agents-token)).
 - Grants from before the switch, and those of a client that says it is an agent
   only since the approval, stay as they are: no `tree_id`, and an audience that
-  follows the client's.
+  follows the client's. An agent approved in the five minutes before the switch,
+  whose code is redeemed after it, does get a tree: one that holds no more than
+  the screen showed. Nobody is mailed about it.
 
 Turned off again, a tree ends when its agent next refreshes, with
 `invalid_grant`, and it stays ended when you turn the switch on again: the
