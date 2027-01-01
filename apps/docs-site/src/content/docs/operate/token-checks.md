@@ -168,6 +168,16 @@ agent did something, in which tree, and through which agents it got there.
 
 The answer names no key of a token above, and no scope of one.
 
+It also has `authorization_details` when the person approved the agent for
+certain actions at certain places
+([what an agent asks for](/integrate/agent-authorization/#say-what-the-agent-is-going-to-do)).
+The token itself carries the same. QAuth checks neither its `actions` nor its
+`locations` when the agent calls you: a resource server that knows them may hold
+the agent to them, beside `scope` and `aud` and never in their place. An agent's
+token without the member was approved with none, or came from an exchange, which
+passes none on yet. Show `purpose` and `task` as the agent's own words, and
+decide nothing by them.
+
 ## Signals shorten the window
 
 With the [SSF transmitter](/operate/ssf-transmitter/) on (experimental, off

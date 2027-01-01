@@ -89,6 +89,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   answer is what it was.
   [Token checks](https://docs.qauth.dev/operate/token-checks/#what-the-answer-says-of-an-agents-token)
   says how a resource server reads it.
+- **An agent says what it is going to do, and the person sees it before they
+  approve** ([#1695], ADR-014 §5, §11, RFC 9396). With `AUTHORITY_TREE_ENABLED` on,
+  `/oauth/authorize` takes `authorization_details` from an agent type: up to eight
+  objects of the one type `https://schemas.qauth.dev/agent-task/v1-rc.0`, each with
+  the `actions` it asks for, the `locations` it asks them at, a `purpose` and a
+  `task` label. The consent screen shows every action and every place, and the
+  agent's own words in a box that says the app wrote them. The token response, the
+  access token, its row in the ledger and introspection then carry the same
+  objects, also after each refresh. A `session_ref` is shown and recorded in the
+  ledger, and is in no token. Any other client, type or value is refused with
+  `invalid_authorization_details` before anyone signs in, and the token endpoint
+  refuses the parameter with `invalid_request`. An exchanged token carries none
+  yet. Discovery lists the type in `authorization_details_types_supported`. With
+  the switch off, its default, the parameter is ignored and nothing changes.
+  Migration 0149 adds three empty columns
+  ([upgrade note](https://docs.qauth.dev/operate/upgrades/#what-an-agent-asks-to-do)).
+  [Say what the agent is going to do](https://docs.qauth.dev/integrate/agent-authorization/#say-what-the-agent-is-going-to-do)
+  has every member and its limits.
 - **A person is told by mail of a new agent with access to their account**
   ([#1688], ADR-020 §3, ADR-014 §1). With `AUTHORITY_TREE_ENABLED` on, each
   approval of an AI agent on the consent screen sends the new notice
@@ -11399,6 +11417,7 @@ It adds migrations 0068 and 0069.
 [#1686]: https://github.com/qauth-labs/qauth/issues/1686
 [#1688]: https://github.com/qauth-labs/qauth/issues/1688
 [#1690]: https://github.com/qauth-labs/qauth/issues/1690
+[#1695]: https://github.com/qauth-labs/qauth/issues/1695
 [#1811]: https://github.com/qauth-labs/qauth/issues/1811
 [#1837]: https://github.com/qauth-labs/qauth/issues/1837
 [#1848]: https://github.com/qauth-labs/qauth/issues/1848

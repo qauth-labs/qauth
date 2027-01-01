@@ -229,6 +229,67 @@ agent, with a mode or without: a delegated token holds
 and a refresh issues
 [no audience that the person's approval did not](/operate/clients/#agent-clients-and-the-authority-tree).
 
+### Say what the agent is going to do
+
+While the Authority Tree is on, an agent type can say in its authorization
+request what it asks to do and where, in `authorization_details` (RFC 9396). The
+person sees it on the consent screen, and the tokens of the grant carry it. No
+other client may send it.
+
+The value is a JSON array of 1 to 8 objects, in at most 4096 bytes before it is
+URL-encoded:
+
+```json
+[
+  {
+    "type": "https://schemas.qauth.dev/agent-task/v1-rc.0",
+    "purpose": "Open the release PR",
+    "task": "pr-open",
+    "locations": ["https://git.example.com/acme/widgets"],
+    "actions": ["contents:read", "pull_requests:write"],
+    "session_ref": "widgets-7"
+  }
+]
+```
+
+| Member        | What it says                                                                   | Limits                                                                           |
+| ------------- | ------------------------------------------------------------------------------ | -------------------------------------------------------------------------------- |
+| `type`        | The one type QAuth takes.                                                      | Required, exactly as above.                                                      |
+| `actions`     | What the agent asks to do. Each holds at every one of the object's locations.  | 1 to 32 different strings of 1 to 128 printable ASCII characters without spaces. |
+| `locations`   | Where it asks to do it.                                                        | 1 to 32 different strings of 1 to 512 printable ASCII characters without spaces. |
+| `purpose`     | What it is for, in the agent's words.                                          | 1 to 200 bytes of printable text in Unicode NFC.                                 |
+| `task`        | A short label of the task.                                                     | 1 to 64 lower-case letters, digits and hyphens, no hyphen first.                 |
+| `session_ref` | Your program's own id of its session, so that the person knows which one asks. | 1 to 128 printable ASCII characters. In no token.                                |
+
+- `actions` and `locations` come together or not at all. An object with one of
+  them is refused, and so is one with nothing but its `type`.
+- Every object of a request has the same `purpose` and the same `task`, and at
+  most one value of `session_ref`. Use a second object for other actions at other
+  places.
+- QAuth changes no string. A `purpose` in another Unicode form than NFC, with an
+  invisible character or a line break, is refused and not repaired.
+- **`purpose`, `task` and `session_ref` are words for people.** QAuth shows them
+  in a box that says the app wrote them, and decides nothing by them. Do the same
+  where you read them, and write no secret in them: the server logs `purpose` and
+  `task`.
+
+Everything else is refused at your `redirect_uri` with
+`error=invalid_authorization_details`, before the person signs in, and
+`error_description` names the object and the member that is wrong. That holds
+for another `type`, a member QAuth does not know, and a client that is no agent
+type.
+
+The token response has `authorization_details` with what the person approved,
+and so have the access token and the answer of introspection, each without
+`session_ref`. A refresh returns the same again. Do not send the parameter to
+the token endpoint: a code, a refresh token and an exchange with it are refused
+with `invalid_request`. A token from an exchange carries no
+`authorization_details` yet.
+
+Discovery lists the type in `authorization_details_types_supported` while the
+server takes it. A server with the switch off ignores the parameter: look for
+the member before you rely on it.
+
 ---
 
 ## 2. Token Exchange (RFC 8693) — on-behalf-of delegation
