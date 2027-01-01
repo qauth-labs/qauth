@@ -34,9 +34,11 @@ vi.mock('./egress-get', () => ({ egressGet }));
 
 import { defined } from '@qauth-labs/shared-testing/defined';
 
+import { dpopTestKey } from '../../testing/admin-dpop';
 import { blockedEgress, failedEgress } from '../../testing/egress';
 import { testPolicyStore } from '../../testing/realm-policies';
 import { testRealm } from '../../testing/request-realm';
+import { spawnAssertion } from '../../testing/spawn-assertion';
 import type { CimdPolicy } from './cimd-policy';
 import {
   authenticateClientAssertion,
@@ -620,6 +622,40 @@ describe('authenticateClientAssertion — rejected', () => {
       expect(
         stub.repositories.oauthClients.findByClientId
       ).not.toHaveBeenCalled();
+    }
+  );
+
+  // ADR-014 §4 (#1694): of one type that starts another of its own, so `iss` and
+  // `sub` are the one client, and signed with a key that was registered for it.
+  it.each([
+    ['as it is signed', {}, 'client_assertion typ names another kind of JWT'],
+    [
+      'under the type of a client assertion',
+      { header: { typ: 'client-authentication+jwt' } },
+      'client_assertion must not carry its own key material',
+    ],
+  ])(
+    'rejects a spawn assertion that holds, %s',
+    async (_how, parts, description) => {
+      const key = await dpopTestKey();
+      const stub = fastifyStub(clientRow({ jwks: jwkSet(key.jwk) }));
+      const assertion = await spawnAssertion(
+        {
+          parent: { clientId: CLIENT_ID, token: 'a.b.c', key },
+          child: {
+            clientId: CLIENT_ID,
+            thumbprint: (await dpopTestKey()).thumbprint,
+          },
+          issuer: ISSUER,
+          scope: 'read:notes',
+        },
+        parts
+      );
+
+      await expect(
+        authenticateClientAssertion(asFastify(stub), REALM, creds(assertion))
+      ).rejects.toMatchObject({ errorDescription: description });
+      expect(stub.redis.set).not.toHaveBeenCalled();
     }
   );
 

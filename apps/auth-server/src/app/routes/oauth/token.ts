@@ -7,6 +7,7 @@ import type {
   ActClaim,
 } from '@qauth-labs/fastify-plugin-jwt';
 import {
+  ActorUnauthorizedError,
   InvalidClientError,
   InvalidDpopProofError,
   InvalidGrantError,
@@ -61,8 +62,10 @@ import { isAdminScope } from '../../helpers/admin-scopes';
 import { actDepth, MAX_DELEGATION_DEPTH } from '../../helpers/agent-audit';
 import { grantedAgentTask } from '../../helpers/agent-task';
 import {
+  assertTreeTakes,
   isNarrow,
   recordTreeToken,
+  SpawnRefusedError,
   TreeEndedError,
   type TreeToken,
 } from '../../helpers/agent-token-ledger';
@@ -179,6 +182,12 @@ import {
 } from '../../helpers/scope-catalog';
 import { highestAgentModeInScopes } from '../../helpers/scope-modes';
 import { serviceAccountRefusal } from '../../helpers/service-accounts';
+import {
+  checkSpawnAssertion,
+  mayStart,
+  SpawnAssertionRefusedError,
+  spendSpawnAssertion,
+} from '../../helpers/spawn-assertion';
 import { ensureMinimumResponseTime } from '../../helpers/timing';
 import {
   resolveClientRoleClaims,
@@ -858,6 +867,7 @@ export default async function (fastify: FastifyInstance) {
         if (
           error instanceof InvalidGrantError ||
           error instanceof InvalidTargetError ||
+          error instanceof ActorUnauthorizedError ||
           error instanceof InvalidClientError ||
           error instanceof InvalidScopeError ||
           error instanceof InvalidRequestError ||
@@ -4227,33 +4237,72 @@ function arrayToAud(values: string[]): string | string[] {
 }
 
 /**
+ * Run `check`, a step of GATE 3d (ADR-014 §4, #1694) or the record of a token in
+ * its tree, and answer its refusal. Every one is `invalid_request`, as for any
+ * subject token that is not acceptable (RFC 8693 §2.2.2), and is recorded with its
+ * own reason. A store that does not answer is no refusal: `503`, recorded too.
+ *
+ * @param emitFailure - records the refusal, with its OAuth `error` and its reason
+ */
+async function refusedByTree<Result>(
+  check: () => Promise<Result>,
+  emitFailure: (error: string, reason: string) => Promise<void>
+): Promise<Result> {
+  try {
+    return await check();
+  } catch (error) {
+    if (error instanceof TreeEndedError) {
+      await emitFailure(
+        'invalid_request',
+        'subject_token_authority_tree_ended'
+      );
+      throw new InvalidRequestError(
+        'subject_token belongs to an Authority Tree that has ended'
+      );
+    }
+    if (
+      error instanceof SpawnRefusedError ||
+      error instanceof SpawnAssertionRefusedError
+    ) {
+      await emitFailure('invalid_request', error.reason);
+      throw new InvalidRequestError(error.message);
+    }
+    if (error instanceof TemporarilyUnavailableError) {
+      const reason = error.details?.['reason'];
+      if (typeof reason === 'string')
+        await emitFailure(oauthErrorCode(error), reason);
+    }
+    throw error;
+  }
+}
+
+/**
  * Record what an exchange minted in an Authority Tree (ADR-014 §2, §6, #1686):
  * the row of the token and the `token.issued` event commit together, or neither
  * does and the token is not handed out. A subject token whose tree has ended, or
  * that the ledger does not know, is refused as a revoked one is (RFC 8693
- * §2.2.2).
+ * §2.2.2), and so is a node the tree does not take.
  *
  * @param recordIssued - writes the event in the transaction it is given
  * @param emitFailure - records the refusal, with its OAuth `error` and its reason
+ * @param spend - uses up what the exchange may use once, after both are written
  */
-async function recordTreeExchange(
+function recordTreeExchange(
   fastify: FastifyInstance,
   token: TreeToken,
   recordIssued: (tx: EventTransaction) => Promise<unknown>,
-  emitFailure: (error: string, reason: string) => Promise<void>
+  emitFailure: (error: string, reason: string) => Promise<void>,
+  spend: () => Promise<void> = async () => undefined
 ): Promise<void> {
-  try {
-    await fastify.db.transaction(async (tx) => {
-      await recordTreeToken(fastify, token, tx);
-      await recordIssued(tx);
-    });
-  } catch (error) {
-    if (!(error instanceof TreeEndedError)) throw error;
-    await emitFailure('invalid_request', 'subject_token_authority_tree_ended');
-    throw new InvalidRequestError(
-      'subject_token belongs to an Authority Tree that has ended'
-    );
-  }
+  return refusedByTree(
+    () =>
+      fastify.db.transaction(async (tx) => {
+        await recordTreeToken(fastify, token, tx);
+        await recordIssued(tx);
+        await spend();
+      }),
+    emitFailure
+  );
 }
 
 /**
@@ -4300,6 +4349,25 @@ async function isBearerLeaf(
 }
 
 /**
+ * Bound the delegation: each re-exchange nests another `act`, growing the JWT
+ * unboundedly. Refused once the chain would exceed `MAX_DELEGATION_DEPTH`.
+ */
+async function refuseTooDeepDelegation(
+  ctx: HandlerContext<TokenExchangeTokenExchangeBody>,
+  depth: number,
+  userId?: string
+): Promise<void> {
+  if (depth <= MAX_DELEGATION_DEPTH) return;
+  await emitRequestFailed(
+    ctx,
+    'invalid_request',
+    'delegation_too_deep',
+    userId
+  );
+  throw new InvalidRequestError('delegation chain exceeds the maximum depth');
+}
+
+/**
  * Handle the OAuth 2.0 Token Exchange grant (RFC 8693) — QAuth's agent
  * on-behalf-of delegation (ADR-007 §2). An **agent** client presents a user's
  * `subject_token` and receives a delegated access token whose `sub` is the
@@ -4333,9 +4401,17 @@ async function isBearerLeaf(
  * No refresh token is issued — a delegated token is intentionally short-lived
  * and the agent re-exchanges as needed.
  *
- * The token is bound to the key of the request's proof, when it has one, and a
- * bound subject token is exchanged under its own key alone (ADR-015 Decision 5).
- * The one exception is {@link isBearerLeaf}.
+ * The token is bound to the key of the request's proof, when it has one, with the
+ * one exception of {@link isBearerLeaf}. A bound subject token is exchanged under
+ * its own key alone (ADR-015 Decision 5), or under another by GATE 3d.
+ *
+ * GATE 3d — spawn (ADR-014 §4, #1694), while `AUTHORITY_TREE_ENABLED` is on: a
+ * bound subject token moves to another key only with a spawn assertion, signed with
+ * the key it is bound to, that names this client, that key and the most it may have
+ * ({@link checkSpawnAssertion}); the operator lets the one agent type start the
+ * other ({@link mayStart}, `actor_unauthorized` otherwise); and the tree of the
+ * subject token goes on and takes the node, with an assertion or without
+ * ({@link assertTreeTakes}).
  *
  * GATE 4c — agent scope-mode cap (ADR-007 §2, #184, wired now that #182/#183/
  * #184 are merged): on top of the generic preserve/narrow logic, any reserved
@@ -4604,10 +4680,8 @@ async function handleTokenExchange(
   // holder of its key: the request must carry a proof under the key its
   // `cnf.jkt` names, whether the exchange mints a delegated token or an
   // ID-JAG. Otherwise the agent's secret and a copied subject token would buy
-  // a bearer credential, the downgrade the binding exists to prevent. A proof
-  // under another key is refused too: moving a token to a new key takes the
-  // spawn assertion of ADR-014 P1b, which this server does not accept yet.
-  // While DPoP is off the binding cannot be checked, so the token is refused.
+  // a bearer credential, the downgrade the binding exists to prevent. While DPoP
+  // is off the binding cannot be checked, so the token is refused.
   if (subjectPayload.cnf !== undefined) {
     if (!fastify.dpop) {
       await emitRequestFailed(
@@ -4621,16 +4695,90 @@ async function handleTokenExchange(
       await emitRequestFailed(ctx, 'invalid_dpop_proof', 'dpop_missing_proof');
       throw new InvalidDpopProofError();
     }
-    if (ctx.dpopThumbprint !== subjectPayload.cnf.jkt) {
-      await emitRequestFailed(
-        ctx,
-        'invalid_request',
-        'subject_token_key_mismatch'
-      );
-      throw new InvalidRequestError(
-        'subject_token is bound to another DPoP key'
+  }
+
+  // GATE 3d — what moves a token to another key, and whether its tree goes on
+  // (ADR-014 §4, #1694), all of it behind the Authority Tree's switch. A proof
+  // under another key than the subject token's takes a spawn assertion: the
+  // statement, signed with the key the subject token is bound to, that its holder
+  // starts this client under this key. Without one, and always while the tree is
+  // off, such a request is refused.
+  //
+  // Everything in here is `invalid_request`. What the policy of the two types says
+  // comes after every other check of that code (ADR-014 §4, "Errors").
+  const emitFailure = (error: string, reason: string) =>
+    emitRequestFailed(ctx, error, reason);
+  // Sent without a value is not sent (RFC 6749 §3.2).
+  const spawnAssertion =
+    env.AUTHORITY_TREE_ENABLED && body.spawn_assertion !== ''
+      ? body.spawn_assertion
+      : undefined;
+  const spawn =
+    spawnAssertion === undefined
+      ? undefined
+      : await refusedByTree(
+          () =>
+            checkSpawnAssertion(fastify, {
+              assertion: spawnAssertion,
+              hasActorToken: body.actor_token !== undefined,
+              issuer: realmIssuer(requestRealm(request)),
+              subject: {
+                token: body.subject_token,
+                clientId: subjectPayload.clientId,
+                cnf: subjectPayload.cnf,
+              },
+              clientId: client.clientId,
+              proofKey: ctx.dpopThumbprint,
+            }),
+          emitFailure
+        );
+  if (
+    spawn === undefined &&
+    subjectPayload.cnf !== undefined &&
+    ctx.dpopThumbprint !== subjectPayload.cnf.jkt
+  ) {
+    await emitRequestFailed(
+      ctx,
+      'invalid_request',
+      'subject_token_key_mismatch'
+    );
+    throw new InvalidRequestError('subject_token is bound to another DPoP key');
+  }
+
+  // Build the RFC 8693 §4.1 `act` claim. The current actor (the authenticated
+  // agent) is the outermost `act`; any pre-existing delegation chain on the
+  // subject token is nested beneath it. This reflects the *real* actor — the
+  // agent's own client_id — not an unverified self-declaration.
+  const act: ActClaim = {
+    sub: client.clientId,
+    ...(subjectPayload.act ? { act: subjectPayload.act } : {}),
+  };
+  const depth = actDepth(act);
+
+  // The subject token's row in the ledger, and the node this exchange would join
+  // or start. Asked again under the tree's locks when the token is recorded.
+  const parentJti = subjectPayload.jti;
+  const spawnReceipt = spawn?.claims;
+  if (env.AUTHORITY_TREE_ENABLED) {
+    const { treeId } = subjectPayload;
+    if (treeId !== undefined) {
+      await refusedByTree(
+        () =>
+          assertTreeTakes(fastify, {
+            realmId: ctx.realmId,
+            treeId,
+            proofKey: ctx.dpopThumbprint,
+            clientId: client.clientId,
+            mint: {
+              kind: mintingIdJag ? 'id-jag' : 'exchange',
+              parentJti,
+              spawnReceipt,
+            },
+          }),
+        emitFailure
       );
     }
+    await refuseTooDeepDelegation(ctx, depth);
   }
 
   // A `client_credentials` token names no user: its `sub` is its own
@@ -4700,14 +4848,36 @@ async function handleTokenExchange(
     }
   }
 
+  // GATE 3d, its policy half: the operator says which agent types each type may
+  // start, its own among them. First of the refusals that are no `invalid_request`.
+  if (
+    spawn !== undefined &&
+    !(await mayStart(fastify, ctx.realmId, subjectPayload.clientId, client))
+  ) {
+    await emitRequestFailed(
+      ctx,
+      'actor_unauthorized',
+      'agent_type_not_in_spawn_allowlist',
+      user.id
+    );
+    throw new ActorUnauthorizedError(
+      'the agent type of the subject_token may not start this client'
+    );
+  }
+
   // GATE 4a — scope narrowing. The delegated token's scope is the subject
   // token's scope, optionally narrowed by the request. Up-scoping is rejected.
+  // A spawn assertion is a second bound: the request may not pass it either, and
+  // a request that names no scope asks for all of the assertion's.
   const subjectScopes = subjectPayload.scope
     ? subjectPayload.scope.split(/\s+/).filter((s) => s.length > 0)
     : [];
+  const namedScopes = (body.scope ?? '')
+    .split(/\s+/)
+    .filter((s) => s.length > 0);
+  const requested = namedScopes.length > 0 ? namedScopes : spawn?.scopes;
   let grantedScopes: string[];
-  if (body.scope !== undefined && body.scope.trim().length > 0) {
-    const requested = body.scope.split(/\s+/).filter((s) => s.length > 0);
+  if (requested !== undefined) {
     const extraneous = requested.filter((s) => !subjectScopes.includes(s));
     if (extraneous.length > 0) {
       await emitRequestFailed(
@@ -4718,6 +4888,21 @@ async function handleTokenExchange(
       );
       throw new InvalidScopeError(
         `${extraneous.join(' ')} not in subject_token scope`
+      );
+    }
+    const ungranted =
+      spawn === undefined
+        ? []
+        : requested.filter((s) => !spawn.scopes.includes(s));
+    if (ungranted.length > 0) {
+      await emitRequestFailed(
+        ctx,
+        'invalid_scope',
+        'scope_exceeds_spawn_assertion',
+        user.id
+      );
+      throw new InvalidScopeError(
+        `${ungranted.join(' ')} not in spawn_assertion scope`
       );
     }
     // Dedupe so a repeated scope cannot bloat the minted claim.
@@ -4786,10 +4971,14 @@ async function handleTokenExchange(
   // delegated token's `aud` is the subject token's `aud`, optionally narrowed
   // by `resource` and/or `audience`. Any value outside the subject token's
   // audience set is rejected (`invalid_target`) — never widen. Deduped to keep
-  // the minted claim bounded.
-  const requestedTargets = [
+  // the minted claim bounded. A spawn assertion that names any bounds them as it
+  // bounds the scopes.
+  const namedTargets = [
     ...new Set([...(body.resource ?? []), ...(body.audience ?? [])]),
   ];
+  const spawnTargets = spawn?.targets ?? [];
+  const requestedTargets =
+    namedTargets.length > 0 ? namedTargets : spawnTargets;
   let effectiveAudience: string[];
   if (requestedTargets.length > 0) {
     const extra = requestedTargets.filter((t) => !subjectAudience.includes(t));
@@ -4804,7 +4993,21 @@ async function handleTokenExchange(
         'requested resource/audience is outside the subject token'
       );
     }
-    effectiveAudience = requestedTargets;
+    if (
+      spawnTargets.length > 0 &&
+      requestedTargets.some((target) => !spawnTargets.includes(target))
+    ) {
+      await emitRequestFailed(
+        ctx,
+        'invalid_target',
+        'audience_outside_spawn_assertion',
+        user.id
+      );
+      throw new InvalidTargetError(
+        'requested resource/audience is outside the spawn_assertion'
+      );
+    }
+    effectiveAudience = [...requestedTargets];
   } else {
     // Preserve the subject token's audience verbatim. The subject `aud` is
     // always present (signing falls back to client_id) and was asserted to
@@ -4812,27 +5015,8 @@ async function handleTokenExchange(
     effectiveAudience = subjectAudience;
   }
 
-  // Build the RFC 8693 §4.1 `act` claim. The current actor (the authenticated
-  // agent) is the outermost `act`; any pre-existing delegation chain on the
-  // subject token is nested beneath it. This reflects the *real* actor — the
-  // agent's own client_id — not an unverified self-declaration.
-  const act: ActClaim = {
-    sub: client.clientId,
-    ...(subjectPayload.act ? { act: subjectPayload.act } : {}),
-  };
-
-  // Bound delegation depth: each re-exchange nests another `act`, growing the
-  // JWT unboundedly. Reject once the chain would exceed MAX_DELEGATION_DEPTH.
-  const depth = actDepth(act);
-  if (depth > MAX_DELEGATION_DEPTH) {
-    await emitRequestFailed(
-      ctx,
-      'invalid_request',
-      'delegation_too_deep',
-      user.id
-    );
-    throw new InvalidRequestError('delegation chain exceeds the maximum depth');
-  }
+  // Asked above already while the Authority Tree is on.
+  await refuseTooDeepDelegation(ctx, depth, user.id);
 
   const aud = arrayToAud(effectiveAudience);
   // The agent itself must list a QAuth API audience (#509). An admin acts as
@@ -5038,7 +5222,7 @@ async function handleTokenExchange(
   // and nobody holds it. In no tree, the event is all there is to write, and it
   // follows the check.
   if (treeId !== undefined) {
-    const { jti, clientId } = subjectPayload;
+    const { clientId } = subjectPayload;
     await recordTreeExchange(
       fastify,
       {
@@ -5049,16 +5233,21 @@ async function handleTokenExchange(
         proofKey: ctx.dpopThumbprint,
         mint:
           subjectPayload.treeId !== undefined
-            ? { kind: 'exchange', parentJti: jti }
+            ? { kind: 'exchange', parentJti, spawnReceipt }
             : {
                 kind: 'root',
-                ...(jti === undefined || clientId === undefined
+                spawnReceipt,
+                ...(parentJti === undefined || clientId === undefined
                   ? {}
-                  : { origin: { jti, clientId } }),
+                  : { origin: { jti: parentJti, clientId } }),
               },
       },
       recordIssued,
-      (error, reason) => emitRequestFailed(ctx, error, reason, user.id)
+      (error, reason) => emitRequestFailed(ctx, error, reason, user.id),
+      // Last, so that a request refused before has spent nothing.
+      spawn === undefined
+        ? undefined
+        : () => spendSpawnAssertion(fastify, spawn)
     );
   }
 

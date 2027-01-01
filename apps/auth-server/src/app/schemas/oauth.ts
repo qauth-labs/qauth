@@ -454,6 +454,21 @@ const unusedAuthorizationDetailsSchema = z.unknown().optional().meta({
 });
 
 /**
+ * `spawn_assertion` on a token exchange (ADR-014 §4(b), #1694): the statement by
+ * which an agent starts another under a key of that one's own. Taken here in any
+ * shape and read only while `AUTHORITY_TREE_ENABLED` is on, by
+ * `checkSpawnAssertion`, which refuses everything but one compact JWT of at most
+ * 8192 characters. With the switch off a request that carries it goes on as one
+ * without it.
+ */
+const spawnAssertionParamSchema = z.unknown().optional().meta({
+  type: 'string',
+  maxLength: 8192,
+  description:
+    'QAuth’s spawn assertion, one compact JWT of the type `spawn-assertion+jwt`: signed by the agent whose token `subject_token` is, with the DPoP key that token is bound to, it lets the client that authenticates have a token under the other DPoP key it proves. Good for one exchange and for a minute at most. Refused with `invalid_request` when it does not hold, when `subject_token` is bound to no key or to the key of this request, and beside an `actor_token`; with `actor_unauthorized` when the operator does not let the one agent type start the other. Read only while the server has the Authority Tree on, and ignored otherwise.',
+});
+
+/**
  * RFC 7636 §4.2 `code_challenge`: `43*128unreserved`. The bound
  * `mintAuthorizationCode` holds every code to, applied at the edge so a
  * request it would refuse is a 400, never a server error.
@@ -636,6 +651,9 @@ export const tokenExchangeRefreshBodySchema = z.object({
  *   — {@link TOKEN_TYPE_ID_JAG}, which asks QAuth to MINT an ID-JAG for the
  *   third-party resource AS named by `audience` (ADR-011).
  *
+ * - `spawn_assertion` (OPTIONAL, ADR-014 §4): what lets the token move to another
+ *   DPoP key than the one `subject_token` is bound to. It is no `actor_token`.
+ *
  * Token-type *values* are validated in the handler (not the schema) so an
  * unsupported type surfaces as RFC 6749 §5.2 `invalid_request` rather than a
  * generic Zod validation error, per RFC 8693 §2.2.2. The existing
@@ -681,6 +699,7 @@ export const tokenExchangeTokenExchangeBodySchema = z.object({
   // audience. Enforced in the handler. On the ID-JAG mint path this is the MCP
   // server the assertion authorizes access to (the assertion's `resource`).
   resource: resourceParamSchema,
+  spawn_assertion: spawnAssertionParamSchema,
   authorization_details: unusedAuthorizationDetailsSchema,
   ...clientAuthenticationFields,
 });
