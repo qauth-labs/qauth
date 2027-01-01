@@ -1192,7 +1192,7 @@ the raw type, then says when QAuth emits it. The admin API lists every type with
 
 ### token.revoked v1-rc.0
 
-**Token revoked.** A client revoked a token at the RFC 7009 revocation endpoint.
+**Token revoked.** A client revoked a token at the RFC 7009 revocation endpoint, or a node of an Authority Tree ended itself, a node below it or its tree.
 
 - Identifier: `urn:qauth:event:token.revoked:v1-rc.0`
 - Category: `user` · Severity: `info` · Since: v0.2.0
@@ -1206,7 +1206,7 @@ the raw type, then says when QAuth emits it. The admin API lists every type with
 
 ### token.revocation_failed v1-rc.0
 
-**Token revocation refused.** The revocation endpoint refused a request, for example on failed client authentication.
+**Token revocation refused.** The revocation endpoint, or the API of the nodes of an Authority Tree, refused a request, for example on failed client authentication.
 
 - Identifier: `urn:qauth:event:token.revocation_failed:v1-rc.0`
 - Category: `user` · Severity: `warning` · Since: v0.2.0

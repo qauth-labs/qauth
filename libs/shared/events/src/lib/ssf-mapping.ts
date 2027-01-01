@@ -216,7 +216,7 @@ export const QAUTH_SSF_EVENTS: readonly SsfEventDefinition[] = Object.freeze<
     name: 'token-revoked',
     definedIn: 'QAuth',
     description:
-      'A client revoked a token of the subject at the RFC 7009 revocation endpoint. The SET goes to the stream of that client only. QAuth defines it because no CAEP event matches: `session-revoked` would say the whole session ended, and `credential-change` is about a credential the subject authenticates with.',
+      'A client revoked a token of the subject at the RFC 7009 revocation endpoint, or a node of an Authority Tree ended tokens of the subject. The SET goes to the stream of that client only. QAuth defines it because no CAEP event matches: `session-revoked` would say the whole session ended, and `credential-change` is about a credential the subject authenticates with.',
     members: {
       token_type_hint: {
         kind: 'string',
