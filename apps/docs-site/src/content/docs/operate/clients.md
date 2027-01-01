@@ -167,6 +167,19 @@ Turned on, it does this so far:
   list in the `aud` of the token a person's approval gives it, and of each refresh:
   no agent that the `aud` leaves out may exchange the token
   ([which agents it may start](#which-agents-an-agent-type-may-start)).
+- An agent type starts an agent of its list under a DPoP key of that one's own, by
+  signing a statement that names it. Without one, a token that is bound to a key
+  never goes to another
+  ([how an agent does it](/integrate/agent-authorization/#start-another-agent)).
+- A tree goes at most four agents deep, and has at most
+  [`AGENT_TREE_MAX_LIVE_NODES`](/operate/configuration/) live nodes, 200 by default.
+  A node is an agent under a key of its own, or one token that was asked for with no
+  key. **An agent without a mode that sends no DPoP proof uses one place for each
+  exchange** until that token expires. What the tree does not take is refused with
+  `invalid_request`, and the event has the reason `spawn_too_deep` or
+  `spawn_too_many_nodes`.
+- A DPoP key belongs to one client in a tree, and to the children of one agent. An
+  exchange under a key that another client of the tree proved is refused.
 - Each token of a tree, and each ID-JAG made from one, gets a row in the table
   `agent_token_ledger`: what it is for, the token it was made from, and the DPoP
   key its request proved. The row holds no token and no secret, and is kept for
@@ -203,9 +216,9 @@ approves the agent anew.
 
 An agent starts another one by having it exchange its token, and a token exchange
 takes a token only from a client the token's `aud` names. `spawn_allowlist` is
-where you say which agent types those may be. The exchange also takes a proof under
-the DPoP key of the token, so an agent that has a key of its own
-[cannot be started yet](/integrate/agent-authorization/#the-agents-an-agent-may-start).
+where you say which agent types those may be. It is asked again at each start: the
+agent that starts another signs for it, and the server takes that only for a type on
+the list ([how](/integrate/agent-authorization/#start-another-agent)).
 The list is a member of a client in the
 [realm file](/reference/realm-file/#clients), so the
 [seed command](/operate/docker/#first-party-clients-adr-017) writes it. The admin
@@ -228,7 +241,8 @@ the change, and its apply refuses it.
   name, and the agent gets only those it named. When you change the list while the
   screen is open, the person is asked again on a new one. One you add after the
   approval waits for the next.
-- **One you take off is gone at the agent's next refresh.**
+- **One you take off is not started any more**, nor is one that runs renewed: both are
+  refused with `actor_unauthorized`. It leaves the `aud` at the agent's next refresh.
 - **An entry that is no agent type any more gives nothing.** It stays in the list
   and is left out of each token, until it is an agent type again. A file that
   still names it is refused. So is one that names a client of the file which the

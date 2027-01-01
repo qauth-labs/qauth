@@ -12,8 +12,8 @@
 > agent type's strict assertion and its grants (§1, §4(e), #1673), the DPoP key
 > its tokens are bound to, with the leaf that is not
 > (§3, #1691), the agent types it may start in its root's `aud` and on the
-> consent step (§11, #1687), and GATE 4d's scope half on the delegation branch
-> (§4(d), #753). Parts it builds on have shipped: DPoP, client
+> consent step (§11, #1687), the spawn assertion and GATE 3d (§4, #1694), and
+> GATE 4d's scope half on the delegation branch (§4(d), #753). Parts it builds on have shipped: DPoP, client
 > assertions at introspection and revocation, passkeys, security-event streams
 > and `resource-guard`. Every fork takes the fail-closed option, every new
 > surface is inert until an operator provisions
@@ -278,7 +278,8 @@
 > - A root's `aud`, its resources counted, holds at most the 20 values a consent
 >   step shows. A request for more is `invalid_target`.
 >
-> GATE 3d (§4, #1694) is not built, so nothing reads the list at an exchange. What
+> GATE 3d (§4, #1694) is not built, so nothing reads the list at an exchange. (#1694:
+> it is built, and reads it.) What
 > bounds who may exchange a token of the tree is its `aud`, and its key (§3): no
 > agent exchanges it under a key of its own yet. No other rule changed.
 >
@@ -373,6 +374,37 @@
 >   lifetime.
 > - The step says whether the grant continues a tree (§1). Nothing sends it yet (#1759),
 >   and the line of the agent itself comes with #1696.
+>
+> **Amended 2027-01-01 (#1694):** the spawn assertion and GATE 3d (§4) are built,
+> behind the switch, with the new error `actor_unauthorized`. What the record left
+> open:
+>
+> - The assertion has the claims §4(b) names and no other. One that it does not know
+>   refuses it, `authorization_details` until #1710 reads them. `scope` may be empty,
+>   which is none. The signer's clock may be 60 seconds off either way, as a DPoP
+>   proof's may.
+> - It is refused under the subject token's own key, with a subject token that is bound
+>   to no key and beside an `actor_token`. With a bound subject token in no tree, it
+>   starts the root of a new one, whose row keeps the receipt.
+> - A `spawn_allowlist` counts at the exchange as it does for the `aud` (#1687): it is
+>   read then, and both clients must be agent types. The `aud` of a child is not
+>   narrowed to the types on its own list: that list is asked when the child starts one.
+> - What the key names is asked on every exchange in a tree, with an assertion or
+>   without, and so are the two limits. A revoked node is one with any revoked token. A
+>   node whose last token has expired is not renewed by an assertion, which is stricter
+>   than §4: the parent starts the child again under a new key. An agent whose token is
+>   bound to no key needs no assertion, and may come back to its expired node with the
+>   key it keeps.
+> - A tree has at most `AGENT_TREE_MAX_LIVE_NODES` nodes with a token that is neither
+>   revoked nor expired (200 by default, from 1 to 1000), the root's among them. A
+>   renewal of a live node is not counted; a node that comes back after it expired is. A
+>   token under no key is a node by itself (§2). An ID-JAG is none.
+> - The ledger is asked twice: before the policy of the two types, so that every
+>   `invalid_request` comes first, and again under the locks when the row is written.
+>   The assertion's `jti` is spent last, in that transaction.
+>
+> The `act` of §3 (#1700) is not built: a child of the same type still adds an actor. No
+> other rule changed.
 
 ## Context
 
