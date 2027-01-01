@@ -21,7 +21,8 @@
 -- new child can appear, and one read of the tree finds them all. It takes no
 -- advisory lock, since it also runs where rows are locked already. A caller that
 -- starts from the ledger takes the person's token lock exclusively before the
--- call. Without it a rotation under way leaves a live refresh token behind.
+-- call, as every other end of a refresh family does: a rotation under way commits
+-- first, and the next one waits.
 --
 -- It refuses a REPEATABLE READ or SERIALIZABLE transaction: its snapshot may be
 -- older than the last child.
