@@ -877,6 +877,7 @@ export default async function (fastify: FastifyInstance) {
           error instanceof InvalidGrantError ||
           error instanceof InvalidTargetError ||
           error instanceof ActorUnauthorizedError ||
+          error instanceof InvalidAuthorizationDetailsError ||
           error instanceof InvalidClientError ||
           error instanceof InvalidScopeError ||
           error instanceof InvalidRequestError ||
