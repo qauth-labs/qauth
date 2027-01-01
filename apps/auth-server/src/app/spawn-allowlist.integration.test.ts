@@ -441,6 +441,11 @@ describe('with AUTHORITY_TREE_ENABLED=true (#1687, real containers)', () => {
       error: 'invalid_target',
       reason: 'consent_step_unshowable',
     });
+    // The client learns it at its redirect URI, before anyone is asked (#1714).
+    expect(refused.statusCode, refused.body).toBe(302);
+    const told = new URL(String(refused.headers['location']));
+    expect(told.href.split('?')[0]).toBe(agentOf('lead').redirectUri);
+    expect(told.searchParams.get('error')).toBe('invalid_target');
     // One resource fewer fits: 3 of them, the type and its 16.
     const { params } = await approve(app, jar, 'lead', resources.slice(1));
     expect(params['audience']).toEqual(['lead', ...types]);

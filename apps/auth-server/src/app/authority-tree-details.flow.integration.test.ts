@@ -84,6 +84,8 @@ const ASKED = {
   type,
 };
 const RIGHTS = { locations: ASKED.locations, actions: ASKED.actions };
+/** What the ceiling of the tree has beside what an agent asks to do (#1714). */
+const CEILING = { agents: [], max_depth: 4, continues: false };
 /** An action and a place that a page must show as text. */
 const MARKUP = '<img/src=x/onerror=alert(1)>';
 
@@ -279,7 +281,12 @@ describe.each([true, false])(
       const asked = await ask([ASKED]);
       await walk({ events: ['ASK'], ends: 'showingWhatIsAsked' }, async () => {
         expect(await shownAgent(asked)).toEqual({
-          tree: { purpose: ASKED.purpose, task: ASKED.task, rights: [RIGHTS] },
+          tree: {
+            ...CEILING,
+            purpose: ASKED.purpose,
+            task: ASKED.task,
+            rights: [{ adapters: ['git'], ...RIGHTS }],
+          },
         });
         return httpAnswer(
           await browserOf(app)(new CookieJar(), {
@@ -348,7 +355,7 @@ describe.each([true, false])(
     it('takes an object that holds a session_ref alone, and grants nothing for it', async () => {
       const asked = await ask([{ type, session_ref: 'only' }]);
       expect(await shownAgent(asked)).toEqual({
-        tree: { session_ref: 'only', rights: [] },
+        tree: { ...CEILING, session_ref: 'only', rights: [] },
       });
 
       const tokens = await answeredBy(
@@ -376,8 +383,11 @@ describe.each([true, false])(
       ]);
       expect(await shownAgent(asked)).toEqual({
         tree: {
+          ...CEILING,
           purpose: MARKUP,
-          rights: [{ locations: [MARKUP], actions: [MARKUP] }],
+          rights: [
+            { adapters: ['markup'], locations: [MARKUP], actions: [MARKUP] },
+          ],
         },
       });
     });
