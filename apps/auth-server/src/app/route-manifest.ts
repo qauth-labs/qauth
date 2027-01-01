@@ -528,6 +528,25 @@ export const ROUTE_MANIFEST: readonly RouteModule[] = [
     load: () => import('./routes/account'),
   },
   {
+    // What a node of an Authority Tree does to its own tree (ADR-015 Decision 3,
+    // #1712): registers nothing while AUTHORITY_TREE_ENABLED is off.
+    module: 'agent',
+    prefix: '/agent/v1-rc.0',
+    roles: ['api'],
+    // The `jwks_uri` of an agent type is read through the egress client.
+    plugins: ['dpop', 'egress', 'jwt'],
+    repositories: [
+      'adminGrants',
+      'agentTokenLedger',
+      'events',
+      'oauthClients',
+      'protectedResources',
+      'refreshTokens',
+      'users',
+    ],
+    load: () => import('./routes/agent'),
+  },
+  {
     module: 'assets/ui',
     prefix: '/assets',
     roles: ['api'],
