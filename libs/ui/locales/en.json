@@ -2815,6 +2815,30 @@
     "message": "It may keep working until you revoke it, or until {duration} after you signed in, whichever comes first.",
     "description": "Under that notice: how long the agent may keep acting once allowed. {duration} is a length of time in your language, such as \"30 days\" or \"1 day and 2 hours\"."
   },
+  "ceremony.consent.agent.says": {
+    "message": "The app wrote this itself. This service does not check it:",
+    "description": "The title of a box that holds what an AI agent says it is about to do, in its own words."
+  },
+  "ceremony.consent.agent.says.task": {
+    "message": "Task: <task></task>",
+    "description": "In that box: a short label the app gave its task. The page puts the label between the <task> tags; keep the tags, with nothing between them."
+  },
+  "ceremony.consent.agent.says.session": {
+    "message": "Session: <session></session>",
+    "description": "In that box: the id the app gives the session it runs in, so that a person with several open can tell which one asks. The page puts the id between the <session> tags; keep the tags, with nothing between them."
+  },
+  "ceremony.consent.rights.heading": {
+    "message": "What the agent asks to do, and where",
+    "description": "The heading of the list of what an AI agent may do once allowed: technical names of actions and of the places it may act in."
+  },
+  "ceremony.consent.rights.actions": {
+    "message": "It may do all of this:",
+    "description": "Above a list of actions in that list, by their technical names, such as \"contents:read\"."
+  },
+  "ceremony.consent.rights.locations": {
+    "message": "In all of these places:",
+    "description": "Above a list of places in that list, mostly web addresses: the app may do each action above in each of them."
+  },
   "ceremony.consent.scopes.heading": {
     "message": "The app asks to",
     "description": "The heading of the list of what the app may do once allowed. Each item of the list is an action, such as \"View your email address\"."

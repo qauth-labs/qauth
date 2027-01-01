@@ -993,22 +993,18 @@ export const AGENT_LIMITS = Object.freeze({
   ceilingScopes: 64,
   ceilingScopeMaxLength: 128,
   ceilingAdapters: 16,
-  ceilingLocations: 100,
-  ceilingActions: 100,
-  ceilingLocationMaxLength: 2048,
-  ceilingActionMaxLength: 256,
+  ceilingLocations: 64,
+  ceilingActions: 64,
+  ceilingLocationMaxLength: 512,
+  ceilingActionMaxLength: 128,
   ceilingBytes: 16_384,
 });
 
-/** What a screen shows as nothing though its category is a letter or a mark: fillers and selectors. */
-const INVISIBLE = `${FILLERS}\\u034F\\u17B4\\u17B5\\u180B-\\u180D\\u180F\\uFE00-\\uFE0F\\u{E0100}-\\u{E01EF}`;
-
 /**
- * A location or an action of a root ceiling: display text that holds none of
- * {@link INVISIBLE} either. A ceiling is compared by the string and read by a
- * person, so no two may look the same.
+ * A location or an action of a root ceiling: printable ASCII without a space or
+ * a markup bracket, so no two of them look the same to the person who reads one.
  */
-const AGENT_RIGHT_PATTERN = `^[^<>\\p{C}\\p{Z}${INVISIBLE}](?:[^<>\\p{C}\\p{Zl}\\p{Zp}${INVISIBLE}]*[^<>\\p{C}\\p{Z}${INVISIBLE}])?$`;
+const AGENT_RIGHT_PATTERN = '^[!-;=?-~]+$';
 
 const agentRight = (maxLength: number, description: string): JsonSchema => ({
   type: 'string',
@@ -1081,8 +1077,8 @@ const ceilingActions = setOf(
 const adapterName: JsonSchema = {
   type: 'string',
   minLength: 1,
-  maxLength: 63,
-  pattern: '^[a-z][a-z0-9_-]{0,62}$',
+  maxLength: 32,
+  pattern: '^[a-z0-9][a-z0-9-]{0,31}$',
   description: 'The name of a credential adapter, such as `code-host`.',
 };
 

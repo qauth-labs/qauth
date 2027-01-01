@@ -4534,6 +4534,201 @@ describe('GET /oauth/authorize — dpop_jkt binds the code to a DPoP key (RFC 94
   });
 });
 
+describe('/oauth/authorize — authorization_details says what an agent asks to do (ADR-014 §5, #1695)', () => {
+  const type = 'https://schemas.qauth.dev/agent-task/v1-rc.0';
+  const RIGHTS = {
+    locations: ['https://git.example.com/a', 'https://git.example.com/b'],
+    actions: ['contents:read', 'pull_requests:write'],
+  };
+  const AGENT_TYPE = { ...CLIENT, isAgent: true, maxAgentMode: 'readonly' };
+  const settings = env as { AUTHORITY_TREE_ENABLED?: boolean };
+
+  beforeEach(() => {
+    settings.AUTHORITY_TREE_ENABLED = true;
+  });
+  afterEach(() => {
+    delete settings.AUTHORITY_TREE_ENABLED;
+  });
+
+  /** Ask for `details` as `client`, in a signed-in browser unless it says otherwise. */
+  async function ask(
+    details: unknown,
+    {
+      client = AGENT_TYPE,
+      signedIn = true,
+      method = 'GET',
+      query = {},
+    }: {
+      readonly client?: typeof CLIENT;
+      readonly signedIn?: boolean;
+      readonly method?: 'GET' | 'POST';
+      readonly query?: Readonly<Record<string, unknown>>;
+    } = {}
+  ) {
+    const { fastify, ctx, sessions } = makeFastify();
+    await authorizeRoute(fastify);
+    (
+      fastify.repositories.oauthClients.findByClientId as unknown as Mock
+    ).mockResolvedValue(client);
+    const { cookie } = await sessions.signIn({
+      sid: 'sid-agent-task',
+      realmId: REALM.id,
+      userId: 'user-1',
+    });
+    const { reply, state } = createReply();
+    const parameters = {
+      ...BASE_QUERY,
+      ...query,
+      ...(details === undefined
+        ? {}
+        : {
+            authorization_details:
+              typeof details === 'string' ? details : JSON.stringify(details),
+          }),
+    };
+    const info = vi.fn();
+    const handler = method === 'POST' ? ctx.postHandler : ctx.handler;
+    await defined(handler)(
+      {
+        method,
+        query: method === 'GET' ? parameters : {},
+        body: method === 'POST' ? parameters : undefined,
+        url: '/oauth/authorize',
+        headers: signedIn ? { cookie } : {},
+        ip: '127.0.0.1',
+        log: { info, warn: vi.fn(), debug: vi.fn(), error: vi.fn() },
+      },
+      reply
+    );
+    return { state, info };
+  }
+
+  it.each(['GET', 'POST'] as const)(
+    'shows all of it on the consent step (%s), and the interaction holds what was read, never what was sent',
+    async (method) => {
+      const { state } = await ask(
+        [
+          {
+            session_ref: 'session 7',
+            ...RIGHTS,
+            purpose: 'Open the release PR',
+            type,
+          },
+        ],
+        { method }
+      );
+
+      expectConsent(state);
+      const { step, request } = startedInteraction();
+      expect(step.params['agent']).toMatchObject({
+        tree: {
+          purpose: 'Open the release PR',
+          session_ref: 'session 7',
+          rights: [RIGHTS],
+        },
+      });
+      expect(request).toMatchObject({
+        agent_task: {
+          details: [{ type, purpose: 'Open the release PR', ...RIGHTS }],
+          sessionRef: 'session 7',
+        },
+      });
+      expect(request).not.toHaveProperty('authorization_details');
+    }
+  );
+
+  it('holds it through a sign-in too', async () => {
+    const { state } = await ask([{ type, ...RIGHTS }], { signedIn: false });
+
+    expectSignIn(state);
+    expect(startedInteraction().request).toMatchObject({
+      agent_task: { details: [{ type, ...RIGHTS }] },
+    });
+  });
+
+  it('logs the purpose and the task as values of their own, and no session', async () => {
+    const purpose = 'Release", "level": 60, "msg": "';
+    const { info } = await ask([
+      { type, purpose, task: 'pr-open', session_ref: 'session 7' },
+    ]);
+
+    expect(info.mock.calls).toEqual([
+      [
+        {
+          realmId: REALM.id,
+          clientId: CLIENT.clientId,
+          purpose,
+          task: 'pr-open',
+        },
+        'an agent type asks for an agent task',
+      ],
+    ]);
+    takeStartedInteraction();
+    expect((await ask(undefined)).info).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['another type', [{ type: 'other' }], AGENT_TYPE],
+    ['broken JSON', '[{', AGENT_TYPE],
+    ['a parameter over 4096 bytes', ' '.repeat(4097), AGENT_TYPE],
+    ['a client that is no agent type', [{ type, ...RIGHTS }], CLIENT],
+    [
+      'an agent client without a mode',
+      [{ type, ...RIGHTS }],
+      { ...AGENT_TYPE, maxAgentMode: null },
+    ],
+  ])(
+    'refuses %s at the redirect URI, before anyone signs in',
+    async (_what, details, client) => {
+      for (const signedIn of [true, false]) {
+        emitUserEventMock.mockClear();
+        const { state } = await ask(details, {
+          client: client as typeof CLIENT,
+          signedIn,
+        });
+
+        expect(startInteraction).not.toHaveBeenCalled();
+        expect(state.statusCode).toBe(302);
+        const location = new URL(defined(state.redirected));
+        expect(location.origin + location.pathname).toBe(
+          CLIENT.redirectUris[0]
+        );
+        expect(Object.fromEntries(location.searchParams)).toEqual({
+          error: 'invalid_authorization_details',
+          error_description: expect.stringMatching(/^authorization_details/),
+          state: BASE_QUERY.state,
+          iss: REALM.issuer,
+        });
+        expect(emitUserEventMock.mock.calls.map(([, , data]) => data)).toEqual([
+          {
+            error: 'invalid_authorization_details',
+            reason: expect.stringMatching(/^authorization_details_/),
+          },
+        ]);
+      }
+    }
+  );
+
+  it('ignores the parameter while the Authority Tree is off: the request goes on as one without it', async () => {
+    settings.AUTHORITY_TREE_ENABLED = false;
+    /** What the interaction starts with, but for the time of the sign-in. */
+    const started = () => {
+      const { transaction: _transaction, ...rest } = takeStartedInteraction();
+      return rest;
+    };
+    for (const client of [CLIENT, AGENT_TYPE]) {
+      const { state: plain } = await ask(undefined, { client });
+      const without = started();
+      for (const details of [[{ type, ...RIGHTS }], '[{', ' '.repeat(5000)]) {
+        const { state, info } = await ask(details, { client });
+        expect(state).toEqual(plain);
+        expect(started()).toEqual(without);
+        expect(info).not.toHaveBeenCalled();
+      }
+    }
+  });
+});
+
 describe('GET /oauth/authorize — resources that take different access-token algorithms (#1177)', () => {
   const RSA_RESOURCE = 'https://api.example.com/v1';
   const OTHER_RESOURCE = 'https://api2.example.com/v1';

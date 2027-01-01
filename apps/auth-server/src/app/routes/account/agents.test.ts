@@ -13,6 +13,7 @@ import {
   AGENT_HANDLE_PATTERN,
   AGENT_RIGHT_PATTERN,
   AGENT_ROOT_CEILING_LIMITS,
+  CREDENTIAL_ADAPTER_NAME_PATTERN,
 } from '@qauth-labs/shared-validation';
 import Fastify, { type FastifyInstance, type RouteOptions } from 'fastify';
 import {
@@ -424,15 +425,15 @@ describe('the contract', () => {
     expect(Object.keys(patch).sort()).toEqual([...AGENT_FIELDS].sort());
   });
 
-  it('takes the locations and actions the contract takes, and no others', () => {
-    const text = JSON.stringify(contract.ACCOUNT_OPENAPI);
+  it('takes the adapters, locations and actions the contract takes, and no others', () => {
     const { rights } = (
-      JSON.parse(text) as {
+      contract.ACCOUNT_OPENAPI as unknown as {
         components: {
           schemas: {
             AgentRootCeiling: {
               properties: {
                 rights: {
+                  propertyNames: { pattern: string };
                   additionalProperties: {
                     properties: Record<
                       'locations' | 'actions',
@@ -447,16 +448,15 @@ describe('the contract', () => {
       }
     ).components.schemas.AgentRootCeiling.properties;
     const { locations, actions } = rights.additionalProperties.properties;
-    expect(actions.items.pattern).toBe(locations.items.pattern);
-    const specified = new RegExp(locations.items.pattern, 'u');
-    const differing: string[] = [];
-    for (let code = 0; code <= 0x10ffff; code += 1) {
-      const character = String.fromCodePoint(code);
-      for (const value of [`a${character}b`, character])
-        if (specified.test(value) !== AGENT_RIGHT_PATTERN.test(value))
-          differing.push(code.toString(16));
-    }
-    expect(differing).toEqual([]);
+    expect({
+      adapter: rights.propertyNames.pattern,
+      location: locations.items.pattern,
+      action: actions.items.pattern,
+    }).toEqual({
+      adapter: CREDENTIAL_ADAPTER_NAME_PATTERN.source,
+      location: AGENT_RIGHT_PATTERN.source,
+      action: AGENT_RIGHT_PATTERN.source,
+    });
   });
 });
 

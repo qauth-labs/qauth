@@ -7,11 +7,12 @@
 > **Proposed 2026-09-21, accepted 2026-10-11.** Of what this record adds, these
 > exist: the switch and its readiness report for operators (#1660) and, behind
 > the switch, `tree_id` (§1, #1679), the ledger's rows (§2, #1686), what
-> introspection says of them (§2, §6, #1690), an agent type's strict assertion
-> and its grants (§1, §4(e), #1673), the DPoP key its tokens are bound to, with
-> the leaf that is not (§3, #1691), the agent types it may start in its root's
-> `aud` and on the consent step (§11, #1687), and GATE 4d's scope half on the delegation
-> branch (§4(d), #753). Parts it builds on have shipped: DPoP, client
+> introspection says of them (§2, §6, #1690), the `authorization_details` of a
+> root (§5, §11, #1695), an agent type's strict assertion and its grants (§1,
+> §4(e), #1673), the DPoP key its tokens are bound to, with the leaf that is not
+> (§3, #1691), the agent types it may start in its root's `aud` and on the
+> consent step (§11, #1687), and GATE 4d's scope half on the delegation branch
+> (§4(d), #753). Parts it builds on have shipped: DPoP, client
 > assertions at introspection and revocation, passkeys, security-event streams
 > and `resource-guard`. Every fork takes the fail-closed option, every new
 > surface is inert until an operator provisions
@@ -286,6 +287,39 @@
 > parts. A token with a `tree_id` and no row is inactive, as one whose row carries
 > `revoked_at` is (§6), for every caller: §2 said so of the answer to a node
 > alone. No other rule changed.
+>
+> **Amended 2027-01-01 (#1695):** the `authorization_details` of a root (§5), behind
+> the switch, from an agent type alone. The type's limits are complete here:
+>
+> - A request holds 1 to 8 objects in at most 4096 bytes. An object holds 1 to 32
+>   `locations` of at most 512 bytes and 1 to 32 `actions` of at most 128, each
+>   once, in printable ASCII without spaces, and both lists or neither. Every
+>   object of a request has the same `purpose` and the same `task`.
+> - "Printable" leaves out every character of the Unicode category Other, the
+>   line separators, every character that is drawn as nothing, such as a variation
+>   selector or a Hangul filler, and more than four combining marks in a row. A
+>   `purpose` outside NFC is refused, and no string is changed.
+> - `session_ref` is a member of a request alone: the asking program's id of its
+>   own session, 1 to 128 printable ASCII characters. The consent step shows it as
+>   the application's word, and the root's ledger row has it (§2). No token and no
+>   answer does.
+> - The claim and introspection hold every object, for every audience. §5 filters
+>   the claim to the audience (RFC 9396 §9.1), which needs a map from a location
+>   to a resource server that nothing holds yet. Until then the audiences of one
+>   root learn of each other's locations.
+> - The token endpoint takes the parameter on no grant of a tree and refuses it
+>   with `invalid_request`. An exchange takes it once a child can ask for a part
+>   of its parent's (#1710), and a delegated token carries none until then: a
+>   resource server that holds an agent to its details refuses a token of a tree
+>   without any.
+> - The consent step carries the rights and the agent's words in `agent.tree`. The
+>   finish reads the request again and refuses one that the step did not show as
+>   it is, with `invalid_authorization_details`.
+>
+> `registered_rights` and an agent's `root_ceiling` are not built: until they are,
+> the person's approval is the only bound of a root's rights. Grouping the rights
+> by adapter, and the rest of the screen of §11, come with their own parts
+> (#1714). No other rule changed.
 
 ## Context
 

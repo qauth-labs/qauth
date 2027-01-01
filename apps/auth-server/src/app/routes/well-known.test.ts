@@ -156,6 +156,36 @@ describe('GET /.well-known/oauth-authorization-server', () => {
     }
   });
 
+  it.each([
+    [undefined, undefined],
+    [false, undefined],
+    [true, ['https://schemas.qauth.dev/agent-task/v1-rc.0']],
+  ])(
+    'with AUTHORITY_TREE_ENABLED=%s gives %s as authorization_details_types_supported, on both documents (#1695)',
+    async (on, types) => {
+      mockEnv['AUTHORITY_TREE_ENABLED'] = on;
+      const app = await buildApp();
+      try {
+        for (const url of [
+          '/.well-known/oauth-authorization-server',
+          '/.well-known/openid-configuration',
+        ]) {
+          const body = (await app.inject({ method: 'GET', url })).json<
+            Record<string, unknown>
+          >();
+          expect(body['authorization_details_types_supported'], url).toEqual(
+            types
+          );
+          expect('authorization_details_types_supported' in body, url).toBe(
+            on === true
+          );
+        }
+      } finally {
+        await app.close();
+      }
+    }
+  );
+
   it('does not advertise ID-JAG when the flag is unset (fail-closed default, ADR-011)', async () => {
     // `mockEnv` is empty, so `env.ID_JAG_ENABLED` is undefined — the served
     // document must look exactly as it does with an explicit `false`.

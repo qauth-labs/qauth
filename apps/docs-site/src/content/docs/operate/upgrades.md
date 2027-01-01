@@ -4503,6 +4503,23 @@ Nothing checks the grant at boot. Without it the job fails with `permission deni
 with `AUTHORITY_TREE_ENABLED` on, every request for a token of a tree, and every
 introspection of one, is answered `500 server_error`. Nothing else fails.
 
+### What an agent asks to do
+
+Migration 0150 adds three nullable columns for what an agent type asks to do
+([#1695](https://github.com/qauth-labs/qauth/issues/1695),
+[the parameter](/integrate/agent-authorization/#say-what-the-agent-is-going-to-do)):
+`authorization_details` and `session_ref` to `authorization_codes`, and
+`authorization_details` to `refresh_tokens`. It reads no row, so it is done at once. The previous
+release keeps running on the new schema, and no role needs a new grant. The columns are filled only
+with `AUTHORITY_TREE_ENABLED` on.
+
+- **Turn the switch on only once every node runs this release.** A node of the previous one ignores
+  `authorization_details`: a person who approves an agent there does not see what it asks for. And a
+  grant that such a node refreshes loses it for good.
+- **A consent page of your own** shows the new member `agent.tree` of the consent step, as text and
+  in full. It comes only with the switch on
+  ([Interaction API](/reference/interaction-api/)).
+
 ### The notice of a new agent grant
 
 With `AUTHORITY_TREE_ENABLED` on, a person is told by mail of each AI agent they approve
@@ -4518,7 +4535,7 @@ switch off, its default, nothing is sent.
 
 ### The tables of a realm's agents
 
-Migration 0150 adds the empty tables `agents`, `agent_avatars`, `agent_bindings` and
+Migration 0151 adds the empty tables `agents`, `agent_avatars`, `agent_bindings` and
 `agent_handles_retired` ([#1654](https://github.com/qauth-labs/qauth/issues/1654)). They hold
 the agents a person owns, each one's picture, the identity it acts as on another platform, and the
 handles no agent of a realm gets again. With `AUTHORITY_TREE_ENABLED` on, a person creates and

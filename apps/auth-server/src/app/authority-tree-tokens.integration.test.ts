@@ -10,6 +10,7 @@ import {
 } from '@qauth-labs/shared-account-contract';
 import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
 import { defined } from '@qauth-labs/shared-testing/defined';
+import { AGENT_TASK_TYPE } from '@qauth-labs/shared-validation';
 import type { FastifyInstance } from 'fastify';
 import { SignJWT } from 'jose';
 import {
@@ -512,6 +513,24 @@ describe('with AUTHORITY_TREE_ENABLED=true (#1679, real containers)', () => {
     expect(await ledgerKinds(app)).toEqual(['id-jag', 'root']);
   });
 
+  it('refuses an ID-JAG that carries authorization_details, also of the type an agent may ask for (#1695)', async () => {
+    const { realm, userId } = world;
+    const idp = await createFakeIdJagIssuer(IDP);
+    egressGet.mockImplementation((_fastify: unknown, url: string) =>
+      idp.fetch(url)
+    );
+    const refused = await post(app, AGENT, {
+      grant_type: JWT_BEARER,
+      assertion: await idJagOf(idp, realm, userId, {
+        authorization_details: [{ type: AGENT_TASK_TYPE, purpose: 'Look' }],
+      }),
+    });
+
+    expect(refused.statusCode, refused.body).toBe(400);
+    expect(refused.json()).toMatchObject({ error: 'invalid_grant' });
+    expect(await recordedReason(app)).toBe('unsupported_constraint');
+  });
+
   /** The tokens of a device the person approved for the agent, as the code-entry page records it. */
   async function approvedDevice(
     realmId: string,
@@ -574,7 +593,8 @@ describe('with AUTHORITY_TREE_ENABLED=true (#1679, real containers)', () => {
   async function idJagOf(
     idp: FakeIdJagIssuer,
     realm: TreeWorld['realm'],
-    userId: string
+    userId: string,
+    more: Readonly<Record<string, unknown>> = {}
   ): Promise<string> {
     const subject = 'directory-person-1';
     expect(
@@ -599,6 +619,7 @@ describe('with AUTHORITY_TREE_ENABLED=true (#1679, real containers)', () => {
       scope: 'read:notes',
       iat: now,
       exp: now + 120,
+      ...more,
     })
       .setProtectedHeader({
         alg: 'EdDSA',

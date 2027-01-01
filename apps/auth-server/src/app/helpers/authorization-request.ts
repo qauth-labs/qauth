@@ -1,5 +1,8 @@
 import { UnauthorizedClientError } from '@qauth-labs/shared-errors';
-import { resolveFirstPartyProfile } from '@qauth-labs/shared-validation';
+import {
+  type AgentTaskRequest,
+  resolveFirstPartyProfile,
+} from '@qauth-labs/shared-validation';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 
 import { env } from '../../config/env';
@@ -14,6 +17,7 @@ import {
   RESOURCE_NOT_LISTED_REASON,
   unlistedAlgorithmResources,
 } from './access-token-algorithm';
+import { readAgentTask } from './agent-task';
 import { mintAuthorizationCode } from './authorization-code';
 import type { AuthorizationErrorParams } from './authorization-error';
 import {
@@ -50,6 +54,7 @@ import {
   type EnvironmentPolicy,
   resolveEnvironmentPolicy,
 } from './environment-policy';
+import type { InteractionRequest } from './interaction-record';
 import {
   buildRedirectUrl,
   isAllowedRedirectUriScheme,
@@ -87,11 +92,11 @@ import { emitUserEvent, type UserEventOptions } from './user-events';
  *
  * 1. {@link checkAuthorizationRequest}: the client, its redirect URI, the
  *    environment policy, the grant and response type, then `dpop_jkt`, then
- *    whether the `resource` values take one access-token algorithm (#1177).
- *    These need no user. A failure of the first four is a `400` that never
- *    redirects (a `503` for a CIMD document that could not be fetched now,
- *    #1178); a malformed `dpop_jkt` and resources that take different
- *    algorithms are an error for the client's `redirect_uri`.
+ *    `authorization_details` (#1695), then whether the `resource` values take
+ *    one access-token algorithm (#1177). These need no user. A failure of the
+ *    first four is a `400` that never redirects (a `503` for a CIMD document
+ *    that could not be fetched now, #1178); each of the last three is an error
+ *    for the client's `redirect_uri`.
  * 2. {@link decideAuthorization}, for the browser session the request comes
  *    with (or none): `prompt=none` without a session, the agent scope cap, the
  *    scope allowlist, the QAuth API audiences, the consent, the step-up gate,
@@ -135,6 +140,8 @@ export interface AuthorizationTarget {
   readonly policy: EnvironmentPolicy;
   /** The DPoP key thumbprint the code is bound to (RFC 9449 §10), or `null`. */
   readonly dpopJkt: string | null;
+  /** What an agent type asks to do (ADR-014 §5), or `null` when it does not say. */
+  readonly agentTask: AgentTaskRequest | null;
   /** Who the events name until a user is known: the requesting client. */
   readonly clientEvent: UserEventOptions;
 }
@@ -150,7 +157,14 @@ export type CheckedAuthorizationRequest =
     };
 
 /** What {@link checkAuthorizationClient} established: the client may be answered at its redirect URI. */
-export type AuthorizationClientTarget = Omit<AuthorizationTarget, 'dpopJkt'>;
+export type AuthorizationClientTarget = Omit<
+  AuthorizationTarget,
+  'dpopJkt' | 'agentTask'
+>;
+
+/** An authorization request as the endpoint read it, or as an interaction holds it. */
+type AuthorizationRequestParameters = AuthorizeQuery &
+  Pick<InteractionRequest, 'agent_task'>;
 
 /**
  * The first checks of an authorization request, the ones that read only its
@@ -316,8 +330,9 @@ export async function checkAuthorizationClient(
 /**
  * The checks of an authorization request that need no user, in the
  * endpoint's order: those of {@link checkAuthorizationClient}, then
- * `dpop_jkt`, then whether the `resource` values take one access-token
- * algorithm (#1177). Each refusal is audited (`authorization.failed`).
+ * `dpop_jkt`, then `authorization_details` (#1695), then whether the `resource`
+ * values take one access-token algorithm (#1177). Each refusal is audited
+ * (`authorization.failed`).
  *
  * @throws every refusal {@link checkAuthorizationClient} throws, marked as it
  *   marks them
@@ -325,7 +340,7 @@ export async function checkAuthorizationClient(
 export async function checkAuthorizationRequest(
   fastify: FastifyInstance,
   request: FastifyRequest,
-  query: AuthorizeQuery
+  query: AuthorizationRequestParameters
 ): Promise<CheckedAuthorizationRequest> {
   const { realm, iss, client, policy, clientEvent } =
     await checkAuthorizationClient(fastify, request, query);
@@ -348,6 +363,30 @@ export async function checkAuthorizationRequest(
       params: {
         error: 'invalid_request',
         error_description: MALFORMED_DPOP_JKT_DESCRIPTION,
+        state: query.state ?? undefined,
+        iss,
+      },
+    };
+  }
+
+  // ADR-014 §5 (#1695): what an agent asks to do. One that QAuth does not know
+  // is refused before anyone signs in, never dropped (rfc9396@rfc9396 §5): the
+  // person would approve less than the agent asked for, or more.
+  const agentTask = readAgentTask(query, client);
+  if ('refused' in agentTask) {
+    const { reason, problem } = agentTask.refused;
+    await emitUserEvent(
+      request,
+      'urn:qauth:event:authorization.failed:v1-rc.0',
+      { error: 'invalid_authorization_details', reason },
+      clientEvent
+    );
+    return {
+      kind: 'refused',
+      client,
+      params: {
+        error: 'invalid_authorization_details',
+        error_description: problem,
         state: query.state ?? undefined,
         iss,
       },
@@ -416,6 +455,7 @@ export async function checkAuthorizationRequest(
       client,
       policy,
       dpopJkt: dpopJkt.kind === 'bound' ? dpopJkt.jkt : null,
+      agentTask: agentTask.task,
       clientEvent,
     },
   };
@@ -900,6 +940,8 @@ export async function decideAuthorization(
         // an agent's code: `canSkipConsent` refuses every agent client.
         remembered: true,
         agentClient: isAgentClient(client),
+        // None here, for the same reason: what an agent asks for is always shown.
+        agentTask: target.agentTask,
         // #958: the waiver, when it is what let the code through, which
         // `canSkipConsent` tries before any stored consent. /oauth/token then
         // starts a refresh family for the code under the administrative

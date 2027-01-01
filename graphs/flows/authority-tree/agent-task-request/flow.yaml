@@ -1,0 +1,438 @@
+# What an agent asks to do in authorization_details (RFC 9396), from its authorization request to the tokens of the grant,
+# while the Authority Tree is on (AUTHORITY_TREE_ENABLED, off by default; ADR-014 §5 and §11, #1695). One type is known,
+# https://schemas.qauth.dev/agent-task/v1-rc.0, and only an agent type may send it.
+#
+# - The flow draws what is the parameter's own. What a request without it does is not drawn a second time:
+#   core.authorization draws the checks around it and the sign-in, core.consent the step and its answer, core.token and
+#   core.token-exchange the grants.
+# - The client's own words go three ways. The rights, the purpose and the task label are in every token of the grant. The
+#   session_ref is on the consent step and on the ledger's root row, and in no token. Nothing keeps the text that was sent.
+# - Each refusal at the endpoint has one code, invalid_authorization_details, and says in error_description what is wrong
+#   and where, never a value the client sent. It goes to the redirect_uri of a client an operator provisioned, before
+#   anyone signs in; for any other client it is shown on the issuer, as core.authorization draws for every such error.
+# - The exit in camelCase is no answer: the request goes on as one without the parameter.
+schema: delurio-graph/0
+kind: flow
+id: authority-tree.agent-task-request
+status: captured
+domain: qauth
+title: Show a person what an agent asks to do, and put it in the agent's tokens
+summary: >-
+  An agent type says in its authorization request what it wants to do and where: its rights, and in its own words a
+  purpose, a label for the task and the id of its session. Anything but that one type within its limits is refused before
+  anyone signs in. The person sees every right on the consent step, apart from the agent's words. What they approve is
+  bound to the code. The token response, the access token, the ledger and introspection then say the same objects, and
+  each refresh says them again. The token endpoint takes no such parameter, and an exchanged token has none yet.
+
+scope:
+  shows: >-
+    the authorization_details of one authorization request, from /oauth/authorize through the consent step to the code,
+    refresh token and token exchange grants
+  world: open # what is not drawn is not ruled out; only `outOfView` and `assertions` are binding
+  outOfView:
+    - 'the sign-in before the consent step, which holds what was read and shows none of it (core.authorization)'
+    - 'the other answers of the consent step and the other checks of an allowed one (core.consent): a denial, a client
+      that is no agent any more, scopes or resources the client may not have by now, and a step that showed something else
+      than the request asks for'
+    - 'every other check of the three grants (core.token, core.token-exchange), which run after the one drawn here'
+    - 'introspection, one token judged and one answer: it says authorization_details as the token carries them'
+    - 'the same parameter on a grant no tree uses, which is ignored, and in an identity assertion (ID-JAG), which is
+      refused whatever its type'
+
+claims:
+  api:
+    - GET /oauth/authorize
+    - POST /oauth/authorize
+    - POST /oauth/token
+
+context:
+  treeOn:
+    values: [true, false]
+    initial: any
+    say:
+      true: 'AUTHORITY_TREE_ENABLED is on'
+      false: 'it is off, as it is by default'
+  asker:
+    values: [agentType, otherClient]
+    initial: any
+    say:
+      agentType: 'an agent client whose max_agent_mode an operator set'
+      otherClient: 'any other client, an agent client without a mode among them'
+  # The checks run in this order and each refuses on its own, so one variable says which of them the parameter fails.
+  parameter:
+    values: [conforming, oversized, notJson, notConforming]
+    initial: any
+    say:
+      conforming: '1 to 8 objects of the one type, each within the limits'
+      oversized: 'more than 4096 bytes, or the parameter more than once'
+      notJson: 'no JSON'
+      notConforming: >-
+        another type, an unknown member or a caused_by, a value of another JSON type or outside its limits, one of
+        locations and actions without the other, or objects that differ in purpose, task or session_ref
+  asksForRights:
+    values: [true, false]
+    initial: any
+    say:
+      true: 'an object says locations and actions, or a purpose or a task: the grant has authorization_details'
+      false: 'the request holds a session_ref alone: the person sees it, and the grant has no authorization_details'
+  # what an operator changed while the step was shown
+  since:
+    values: [nothing, noAgentType]
+    initial: any
+    say:
+      nothing: 'the client is an agent type still'
+      noAgentType: "an operator took the client's max_agent_mode away"
+  sentWithCode:
+    values: [false, true]
+    initial: any
+    say:
+      true: 'the agent sends authorization_details with the code too'
+      false: 'it sends the code alone'
+  sentLater:
+    values: [false, true]
+    initial: any
+    say:
+      true: 'the agent sends authorization_details with the refresh token, or with the exchange'
+      false: 'it does not'
+  # what the walk has done so far, for the assertions
+  shown:
+    values: [true, false]
+    initial: false
+    say:
+      true: 'a person saw what the agent asks to do'
+      false: 'nobody did'
+
+guards:
+  treeOff: 'not treeOn'
+  notAgentType: "asker == 'otherClient'"
+  oversized: "parameter == 'oversized'"
+  notJson: "parameter == 'notJson'"
+  notConforming: "parameter == 'notConforming'"
+  changedSince: "since == 'noAgentType'"
+
+effects:
+  show: { set: { shown: true } }
+
+# The main story: a person approves the release agent's two rights, and the agent's tokens say so.
+main:
+  given:
+    treeOn: true
+    asker: agentType
+    parameter: conforming
+    asksForRights: true
+    since: nothing
+    sentWithCode: false
+    sentLater: false
+  events: [ASK, ALLOW, REDEEM, REFRESH]
+
+initial: idle
+states:
+  idle:
+    title: Wait for a request with authorization_details
+    source: apps/auth-server/src/app/helpers/authorization-request.ts:375
+    on:
+      ASK:
+        target: readingParameter
+        say: 'a client sends authorization_details to /oauth/authorize'
+        source: apps/auth-server/src/app/helpers/authorization-request.ts:375
+
+  readingParameter:
+    title: Read what the client asks to do
+    description: >-
+      After the client, its redirect URI and its dpop_jkt are checked, and before anything about the user. The parameter
+      is measured before it is parsed, and no string of it is changed: a purpose outside Unicode NFC is refused and not
+      repaired (RFC 9396 §12).
+    source: apps/auth-server/src/app/helpers/agent-task.ts:42
+    always:
+      - guard: treeOff
+        target: requestGoesOn
+        say: 'the parameter is ignored, whatever it holds and whoever sends it'
+        source: apps/auth-server/src/app/helpers/agent-task.ts:48
+      - guard: notAgentType
+        target: invalid_authorization_details.not_agent_type
+        say: 'the client is no agent type; authorization.failed is recorded'
+        source: apps/auth-server/src/app/helpers/agent-task.ts:49
+      - guard: oversized
+        target: invalid_authorization_details.oversized
+        say: 'the parameter is too long, or there are two; authorization.failed is recorded'
+        source: libs/shared/validation/src/lib/agent-task.ts:179
+      - guard: notJson
+        target: invalid_authorization_details.not_json
+        say: 'the parameter is no JSON; authorization.failed is recorded'
+        source: libs/shared/validation/src/lib/agent-task.ts:190
+      - guard: notConforming
+        target: invalid_authorization_details.not_conforming
+        say: 'an object is not what the type allows; authorization.failed is recorded'
+        source: libs/shared/validation/src/lib/agent-task.ts:194
+      - target: showingWhatIsAsked
+        effect: [show]
+        say: 'the request goes on to the consent step, by a sign-in where there is none yet'
+        source: apps/auth-server/src/app/routes/oauth/authorize.ts:218
+
+  showingWhatIsAsked:
+    title: Show the person what the agent asks to do
+    description: >-
+      The consent step's params.agent.tree: each right with its actions and its places, in full, and apart from them the
+      purpose, the task label and the session_ref, as the app's own words. An agent always gets the step (ADR-015
+      Decision 11). The log has the purpose and the task label as JSON values of their own, and the interaction holds what
+      was read, never the text that was sent.
+    source: apps/auth-server/src/app/helpers/agent-task.ts:74
+    response:
+      status: 200
+      headers:
+        Content-Type: application/json; charset=utf-8
+        Cache-Control: no-store
+      body:
+        step: 'urn:qauth:ia:consent:v1-rc.0'
+    on:
+      ALLOW:
+        target: readingAgain
+        say: 'the person allows it'
+        source: apps/auth-server/src/app/helpers/authorization-interaction.ts:1086
+
+  readingAgain:
+    title: Read again who asks
+    description: The request is checked again as the endpoint checks it, before anything is granted.
+    source: apps/auth-server/src/app/helpers/authorization-interaction.ts:1108
+    always:
+      - guard: changedSince
+        target: invalid_authorization_details.no_agent_type_any_more
+        say: 'the client is no agent type any more; authorization.failed is recorded'
+        source: apps/auth-server/src/app/helpers/authorization-interaction.ts:1141
+      - target: heldByCode
+        say: 'what the step showed is bound to the code'
+        source: apps/auth-server/src/app/helpers/authorization-interaction.ts:1394
+
+  heldByCode:
+    title: Hold what was approved until the code is redeemed
+    description: 'authorization_codes.authorization_details and .session_ref.'
+    source: apps/auth-server/src/app/helpers/authorization-code.ts:500
+    on:
+      REDEEM:
+        - guard: sentWithCode
+          target: invalid_request.sent_with_code
+          say: 'the code returns all that was approved, so it takes no authorization_details; the code is not spent'
+          source: apps/auth-server/src/app/routes/oauth/token.ts:651
+        - guard: asksForRights
+          target: grantHasDetails
+          say: 'the tokens carry what was approved; the root row of the ledger has it too, with the session_ref'
+          source: apps/auth-server/src/app/routes/oauth/token.ts:2140
+        - target: sessionRecordedAlone
+          say: 'the root row of the ledger has the session_ref, and the tokens carry nothing'
+          source: apps/auth-server/src/app/routes/oauth/token.ts:2393
+
+  grantHasDetails:
+    title: Answer the code with what the person approved
+    source: apps/auth-server/src/app/routes/oauth/token.ts:2452
+    response:
+      status: 200
+      headers:
+        Content-Type: application/json; charset=utf-8
+        Cache-Control: no-store
+        Pragma: no-cache
+      body:
+        access_token: a JWT whose authorization_details claim says the same objects
+        authorization_details:
+          - type: https://schemas.qauth.dev/agent-task/v1-rc.0
+    on:
+      REFRESH:
+        - guard: sentLater
+          target: invalid_request.sent_with_refresh_token
+          say: 'a refresh returns all that was approved, so it takes no authorization_details; the token stays usable'
+          source: apps/auth-server/src/app/routes/oauth/token.ts:651
+        - target: tokens_refreshed
+          say: 'the new token carries the same objects, whatever the refresh narrows'
+          source: apps/auth-server/src/app/routes/oauth/token.ts:3935
+      EXCHANGE:
+        - guard: sentLater
+          target: invalid_request.sent_with_exchange
+          say: 'an exchange cannot ask for a part of them yet (#1710)'
+          source: apps/auth-server/src/app/routes/oauth/token.ts:651
+        - target: token_exchanged
+          say: 'the delegated token carries none'
+          source: apps/auth-server/src/app/routes/oauth/token.ts:4973
+
+  # Exits: the request goes on
+
+  requestGoesOn:
+    type: final
+    title: Go on as a request without the parameter
+    source: apps/auth-server/src/app/helpers/agent-task.ts:48
+
+  # Exits: tokens
+
+  tokens_refreshed:
+    type: final
+    title: Answer a refresh with the same authorization_details
+    source: apps/auth-server/src/app/routes/oauth/token.ts:4201
+    response:
+      status: 200
+      headers:
+        Content-Type: application/json; charset=utf-8
+        Cache-Control: no-store
+        Pragma: no-cache
+      body:
+        access_token: a JWT whose authorization_details claim says the same objects
+        refresh_token: the next refresh token of the family
+        authorization_details:
+          - type: https://schemas.qauth.dev/agent-task/v1-rc.0
+
+  token_exchanged:
+    type: final
+    title: Answer an exchange with a token that has no authorization_details
+    source: apps/auth-server/src/app/routes/oauth/token.ts:5093
+    response:
+      status: 200
+      headers:
+        Content-Type: application/json; charset=utf-8
+        Cache-Control: no-store
+        Pragma: no-cache
+      body:
+        access_token: a JWT with no authorization_details claim
+        issued_token_type: urn:ietf:params:oauth:token-type:access_token
+
+  sessionRecordedAlone:
+    type: final
+    title: Answer with tokens that say nothing of the task
+    source: apps/auth-server/src/app/routes/oauth/token.ts:2393
+    response:
+      status: 200
+      headers:
+        Content-Type: application/json; charset=utf-8
+        Cache-Control: no-store
+        Pragma: no-cache
+      body:
+        access_token: a JWT with no authorization_details claim
+        token_type: DPoP # the key an agent type proves (authority-tree.agent-type-request)
+
+  # Exits: refused at the authorization endpoint, at the client's redirect_uri
+
+  invalid_authorization_details.not_agent_type:
+    type: final
+    title: Refuse a client that is no agent type
+    redirect: error
+    code: invalid_authorization_details
+    source: apps/auth-server/src/app/helpers/authorization-error.ts:132
+    response:
+      status: 302
+      headers:
+        Location: >-
+          redirect_uri with error=invalid_authorization_details, error_description=authorization_details is taken only from an agent type of this server, state when the request had
+          one, and iss
+        Cache-Control: no-store
+
+  invalid_authorization_details.oversized:
+    type: final
+    title: Refuse a parameter that is too long or repeated
+    redirect: error
+    code: invalid_authorization_details
+    source: apps/auth-server/src/app/helpers/authorization-error.ts:132
+    response:
+      status: 302
+      headers:
+        Location: >-
+          redirect_uri with error=invalid_authorization_details, error_description=authorization_details must be given once, in at most 4096 bytes, state when the request had
+          one, and iss
+        Cache-Control: no-store
+
+  invalid_authorization_details.not_json:
+    type: final
+    title: Refuse a parameter that is no JSON
+    redirect: error
+    code: invalid_authorization_details
+    source: apps/auth-server/src/app/helpers/authorization-error.ts:132
+    response:
+      status: 302
+      headers:
+        Location: >-
+          redirect_uri with error=invalid_authorization_details, error_description=authorization_details is not valid JSON, state when the request had
+          one, and iss
+        Cache-Control: no-store
+
+  invalid_authorization_details.not_conforming:
+    type: final
+    title: Refuse an object that is not what the type allows
+    redirect: error
+    code: invalid_authorization_details
+    source: apps/auth-server/src/app/helpers/authorization-error.ts:132
+    response:
+      status: 302
+      headers:
+        Location: >-
+          redirect_uri with error=invalid_authorization_details, error_description=the place in authorization_details and the rule it breaks, state when the request had
+          one, and iss
+        Cache-Control: no-store
+
+  invalid_authorization_details.no_agent_type_any_more:
+    type: final
+    title: Refuse a client that stopped being an agent type while the person read
+    redirect: error
+    code: invalid_authorization_details
+    source: apps/auth-server/src/app/helpers/authorization-interaction.ts:1141
+    response:
+      status: '200; for a form post whose redirect_uri is on the realm origin, 303 with the same URL in Location'
+      headers:
+        Content-Type: 'for a form post, text/html; charset=utf-8; for a JSON answer, application/json; charset=utf-8'
+        Cache-Control: no-store
+      body: >-
+        for a form post, the leave page (#619), whose refresh and link lead to redirect_uri with
+        error=invalid_authorization_details, error_description=authorization_details is taken only from an agent type of
+        this server, state when the request had one, and iss; for a JSON answer, { result: redirect, location: the same
+        URL }
+
+  # Exits: refused at the token endpoint, with nothing spent
+
+  invalid_request.sent_with_code:
+    type: final
+    title: Refuse authorization_details beside a code
+    code: invalid_request
+    source: apps/auth-server/src/app/routes/oauth/token.ts:665
+    response:
+      status: 400
+      headers:
+        Content-Type: application/json; charset=utf-8
+        Cache-Control: no-store
+        Pragma: no-cache
+      body:
+        error: invalid_request
+        error_description: authorization_details is not taken on this grant
+
+  invalid_request.sent_with_refresh_token:
+    type: final
+    title: Refuse authorization_details beside a refresh token
+    code: invalid_request
+    source: apps/auth-server/src/app/routes/oauth/token.ts:665
+    response:
+      status: 400
+      headers:
+        Content-Type: application/json; charset=utf-8
+        Cache-Control: no-store
+        Pragma: no-cache
+      body:
+        error: invalid_request
+        error_description: authorization_details is not taken on this grant
+
+  invalid_request.sent_with_exchange:
+    type: final
+    title: Refuse authorization_details on a token exchange
+    code: invalid_request
+    source: apps/auth-server/src/app/routes/oauth/token.ts:665
+    response:
+      status: 400
+      headers:
+        Content-Type: application/json; charset=utf-8
+        Cache-Control: no-store
+        Pragma: no-cache
+      body:
+        error: invalid_request
+        error_description: authorization_details is not taken on this grant
+
+assertions:
+  - id: no-token-says-what-nobody-saw
+    never: "state in ['grantHasDetails', 'tokens_refreshed', 'sessionRecordedAlone'] and not shown"
+    say: 'No token of the grant carries a right, and no ledger row a session, that a person was not shown first'
+    source: apps/auth-server/src/app/helpers/authorization-interaction.ts:1276
+  - id: only-an-agent-type-is-shown
+    never: "shown and (not treeOn or asker != 'agentType' or parameter != 'conforming')"
+    say: 'A person is shown what a client asks to do only for an agent type, and only as the type allows'
+    source: apps/auth-server/src/app/helpers/agent-task.ts:49

@@ -6,7 +6,7 @@
 #   no fresh sign-in, since nothing it changes lets an agent do more.
 # - The root ceiling only shrinks here. Raising it takes a passkey (#1723).
 # - The handle changes until the agent is bound to a platform for the first time. From then on commits and profiles out
-#   there name it, so it stays, also when the binding is gone (migration 0150).
+#   there name it, so it stays, also when the binding is gone (migration 0151).
 # - The deactivation and the reactivation are changes of one member, with no If-Match and an event of their own; they have
 #   no steps to draw (graphs/claims.yaml).
 # - Each exit is a final state named <error>.<cause>, one per distinct cause, with the response the caller gets.

@@ -24,7 +24,7 @@ import { assertVerifiedOwner } from './verified-owner';
  * - Only a verified account creates one (`assertVerifiedOwner`).
  * - The handle changes until the agent is bound for the first time, and no two
  *   agents of a realm have one, those that are gone included. The database holds
- *   both rules (migration 0150).
+ *   both rules (migration 0151).
  * - The root ceiling only shrinks here. Raising it takes a passkey (#1723). The
  *   one an agent is created with widens nothing: until it exists, no root can
  *   name it, and a root that names no agent is bounded by its type and the

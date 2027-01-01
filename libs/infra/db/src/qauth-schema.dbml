@@ -556,7 +556,7 @@ Table "agent_bindings" {
   "id" uuid [pk, default: `uuidv7()`]
   "agent_id" uuid [not null]
   "realm_id" uuid [not null]
-  "platform" varchar(63) [not null, note: "The name of the credential adapter: ^[a-z][a-z0-9_-]{0,62}$ (CHECK)"]
+  "platform" varchar(32) [not null, note: "The name of the credential adapter: ^[a-z0-9][a-z0-9-]{0,31}$ (CHECK)"]
   "external_id" varchar(255) [not null, note: "The platform's id of the identity that acts"]
   "upstream_id" varchar(255) [note: "The platform's id of the application it belongs to"]
   "external_login" varchar(255)

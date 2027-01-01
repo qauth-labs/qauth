@@ -291,6 +291,13 @@ function withAudienceMapper(fastify: FastifyInstance, resource: string): void {
   ]);
 }
 
+/** What a person approved an agent for (#1695), its members in the order QAuth gives them. */
+const AGENT_TASK = {
+  type: 'https://schemas.qauth.dev/agent-task/v1-rc.0',
+  locations: ['https://git.example.com/acme/widgets'],
+  actions: ['contents:read', 'pull_requests:write'],
+} as const;
+
 /** The agent types of the realm, as `agentTypesAmong` finds those of a `spawn_allowlist` (#1687). */
 function withAgentTypes(fastify: FastifyInstance, ...types: string[]): void {
   Object.assign(fastify.repositories.oauthClients, {
@@ -3854,6 +3861,82 @@ describe('POST /oauth/token route — authorization_code grant', () => {
       expect(ledgerTokens()).toEqual([]);
     });
 
+    it('puts what the person approved the agent for on the token, the answer and the refresh row, and the session in the ledger alone (#1695)', async () => {
+      const { locations, actions } = AGENT_TASK;
+      // As the database gives the members of an object back.
+      const stored = [{ type: AGENT_TASK.type, actions, locations }];
+      const stub = treeStub({
+        authorizationDetails: stored,
+        sessionRef: 'session 7',
+      });
+
+      const answer = await redeem(stub);
+
+      expect(answer).toHaveProperty('authorization_details', [AGENT_TASK]);
+      expect(JSON.stringify(answer)).toContain(JSON.stringify([AGENT_TASK]));
+      expect(JSON.stringify(answer)).not.toContain('session 7');
+      const [signed] = signedAccessTokens(stub.fastify);
+      expect(signed).toMatchObject({ authorizationDetails: [AGENT_TASK] });
+      expect(JSON.stringify(signed)).not.toContain('session 7');
+      expect(storedTokens(stub.fastify)).toEqual([
+        expect.objectContaining({ authorizationDetails: [AGENT_TASK] }),
+      ]);
+      expect(ledgerTokens()).toEqual([
+        expect.objectContaining({
+          mint: { kind: 'root', sessionRef: 'session 7' },
+        }),
+      ]);
+    });
+
+    it('says nothing of them for a grant that has none, or once the tree is off (#1695)', async () => {
+      const none = treeStub();
+      expect(await redeem(none)).not.toHaveProperty('authorization_details');
+      expect(signedAccessTokens(none.fastify)[0]).not.toHaveProperty(
+        'authorizationDetails'
+      );
+      expect(storedTokens(none.fastify)).toEqual([
+        expect.objectContaining({ authorizationDetails: null }),
+      ]);
+
+      const off = treeStub({ authorizationDetails: [AGENT_TASK] });
+      mockEnv['AUTHORITY_TREE_ENABLED'] = false;
+      expect(await redeem(off)).not.toHaveProperty('authorization_details');
+      expect(storedTokens(off.fastify)).toEqual([
+        expect.objectContaining({ treeId: null, authorizationDetails: null }),
+      ]);
+    });
+
+    it('takes no authorization_details with the code, and spends nothing for it (#1695)', async () => {
+      const stub = treeStub();
+
+      await expect(
+        redeem(stub, baseRequest({ authorization_details: '[]' }))
+      ).rejects.toThrow(InvalidRequestError);
+
+      expect(
+        stub.fastify.repositories.authorizationCodes.markUsed
+      ).not.toHaveBeenCalled();
+      expect(emittedData(TOKEN_REQUEST_FAILED)).toEqual([
+        {
+          grantType: 'authorization_code',
+          error: 'invalid_request',
+          reason: 'authorization_details_not_taken',
+        },
+      ]);
+    });
+
+    it.each([
+      ['without a value', true, ''],
+      ['while the tree is off', false, 'whatever'],
+    ])('ignores the parameter %s (#1695)', async (_case, on, value) => {
+      const stub = treeStub();
+      mockEnv['AUTHORITY_TREE_ENABLED'] = on;
+
+      expect(
+        await redeem(stub, baseRequest({ authorization_details: value }))
+      ).toHaveProperty('access_token');
+    });
+
     it('records the root with its event, once the refresh token is stored (#1686)', async () => {
       const stub = treeStub();
 
@@ -7394,6 +7477,40 @@ describe('POST /oauth/token route — refresh_token grant', () => {
       }
     );
 
+    it('goes on with what the person approved the agent for, whatever the refresh narrows (#1695)', async () => {
+      const stub = treeStub({ authorizationDetails: [AGENT_TASK] });
+
+      const answer = await refresh(stub, { resource: undefined });
+
+      expect(answer).toHaveProperty('authorization_details', [AGENT_TASK]);
+      const { token, row } = issued(stub.fastify);
+      expect(token).toMatchObject({ authorizationDetails: [AGENT_TASK] });
+      expect(row).toMatchObject({ authorizationDetails: [AGENT_TASK] });
+
+      const none = treeStub();
+      expect(await refresh(none)).not.toHaveProperty('authorization_details');
+      expect(issued(none.fastify).row).toMatchObject({
+        authorizationDetails: null,
+      });
+    });
+
+    it('takes no authorization_details with the refresh token, and ends nothing for it (#1695)', async () => {
+      const stub = treeStub();
+
+      await expect(
+        refresh(stub, { authorization_details: '[]' })
+      ).rejects.toThrow(InvalidRequestError);
+
+      expectNothingSpent(stub.fastify);
+      expect(emittedData(TOKEN_REQUEST_FAILED)).toEqual([
+        {
+          grantType: 'refresh_token',
+          error: 'invalid_request',
+          reason: 'authorization_details_not_taken',
+        },
+      ]);
+    });
+
     it('records the token with its event, once the rotated token is stored (#1686)', async () => {
       const stub = treeStub();
 
@@ -10416,6 +10533,30 @@ describe('POST /oauth/token route — token-exchange grant (RFC 8693, ADR-007 §
         );
       }
     );
+
+    it('gives the delegated token no authorization_details, and takes none for it (#1695)', async () => {
+      const { fastify, ctx, subjectPayload } = treeStub(TREE_ID);
+      Object.assign(subjectPayload, { authorizationDetails: [AGENT_TASK] });
+
+      await expect(
+        invoke(fastify, ctx, exchangeRequest({ authorization_details: '[]' }))
+      ).rejects.toThrow(InvalidRequestError);
+      expect(emittedData(TOKEN_REQUEST_FAILED)).toEqual([
+        {
+          grantType: GRANT,
+          error: 'invalid_request',
+          reason: 'authorization_details_not_taken',
+        },
+      ]);
+
+      expect(await invoke(fastify, ctx, exchangeRequest())).not.toHaveProperty(
+        'authorization_details'
+      );
+      expect(signedAccessTokens(fastify)).toHaveLength(1);
+      expect(signedAccessTokens(fastify)[0]).not.toHaveProperty(
+        'authorizationDetails'
+      );
+    });
 
     it('records no origin of a subject token without a jti, which an old release signed (#1686)', async () => {
       const { fastify, ctx, subjectPayload } = treeStub();

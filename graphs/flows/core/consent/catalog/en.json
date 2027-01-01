@@ -30,6 +30,12 @@
   "Consent.audience.heading": "Where the access can be used",
   "Consent.resource": "{resource} (named by the app)",
   "Consent.audience": "{audience}",
+  "Consent.rights.heading": "What the agent asks to do, and where",
+  "Consent.right": "It may do all of this: {action} In all of these places: {place}",
+  "Consent.agent.says": "The app wrote this itself. This service does not check it:",
+  "Consent.agent.says.purpose": "{purpose}",
+  "Consent.agent.says.task": "Task: {task}",
+  "Consent.agent.says.session": "Session: {session}",
   "Consent.remember": "Remember this decision",
   "Consent.deny": "Deny",
   "Consent.allow": "Allow"

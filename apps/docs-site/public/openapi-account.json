@@ -5120,27 +5120,27 @@
                                 "type": "object",
                                 "propertyNames": {
                                   "type": "string",
-                                  "pattern": "^[a-z][a-z0-9_-]{0,62}$"
+                                  "pattern": "^[a-z0-9][a-z0-9-]{0,31}$"
                                 },
                                 "additionalProperties": {
                                   "type": "object",
                                   "properties": {
                                     "locations": {
-                                      "maxItems": 100,
+                                      "maxItems": 64,
                                       "type": "array",
                                       "items": {
                                         "type": "string",
-                                        "maxLength": 2048,
-                                        "pattern": "^(?!\\s)[^<>\\p{C}\\p{Zl}\\p{Zp}\\p{Default_Ignorable_Code_Point}]+(?<!\\s)$"
+                                        "maxLength": 512,
+                                        "pattern": "^[!-;=?-~]+$"
                                       }
                                     },
                                     "actions": {
-                                      "maxItems": 100,
+                                      "maxItems": 64,
                                       "type": "array",
                                       "items": {
                                         "type": "string",
-                                        "maxLength": 256,
-                                        "pattern": "^(?!\\s)[^<>\\p{C}\\p{Zl}\\p{Zp}\\p{Default_Ignorable_Code_Point}]+(?<!\\s)$"
+                                        "maxLength": 128,
+                                        "pattern": "^[!-;=?-~]+$"
                                       }
                                     }
                                   },
@@ -5327,27 +5327,27 @@
                         "type": "object",
                         "propertyNames": {
                           "type": "string",
-                          "pattern": "^[a-z][a-z0-9_-]{0,62}$"
+                          "pattern": "^[a-z0-9][a-z0-9-]{0,31}$"
                         },
                         "additionalProperties": {
                           "type": "object",
                           "properties": {
                             "locations": {
-                              "maxItems": 100,
+                              "maxItems": 64,
                               "type": "array",
                               "items": {
                                 "type": "string",
-                                "maxLength": 2048,
-                                "pattern": "^(?!\\s)[^<>\\p{C}\\p{Zl}\\p{Zp}\\p{Default_Ignorable_Code_Point}]+(?<!\\s)$"
+                                "maxLength": 512,
+                                "pattern": "^[!-;=?-~]+$"
                               }
                             },
                             "actions": {
-                              "maxItems": 100,
+                              "maxItems": 64,
                               "type": "array",
                               "items": {
                                 "type": "string",
-                                "maxLength": 256,
-                                "pattern": "^(?!\\s)[^<>\\p{C}\\p{Zl}\\p{Zp}\\p{Default_Ignorable_Code_Point}]+(?<!\\s)$"
+                                "maxLength": 128,
+                                "pattern": "^[!-;=?-~]+$"
                               }
                             }
                           },
@@ -5446,27 +5446,27 @@
                           "type": "object",
                           "propertyNames": {
                             "type": "string",
-                            "pattern": "^[a-z][a-z0-9_-]{0,62}$"
+                            "pattern": "^[a-z0-9][a-z0-9-]{0,31}$"
                           },
                           "additionalProperties": {
                             "type": "object",
                             "properties": {
                               "locations": {
-                                "maxItems": 100,
+                                "maxItems": 64,
                                 "type": "array",
                                 "items": {
                                   "type": "string",
-                                  "maxLength": 2048,
-                                  "pattern": "^(?!\\s)[^<>\\p{C}\\p{Zl}\\p{Zp}\\p{Default_Ignorable_Code_Point}]+(?<!\\s)$"
+                                  "maxLength": 512,
+                                  "pattern": "^[!-;=?-~]+$"
                                 }
                               },
                               "actions": {
-                                "maxItems": 100,
+                                "maxItems": 64,
                                 "type": "array",
                                 "items": {
                                   "type": "string",
-                                  "maxLength": 256,
-                                  "pattern": "^(?!\\s)[^<>\\p{C}\\p{Zl}\\p{Zp}\\p{Default_Ignorable_Code_Point}]+(?<!\\s)$"
+                                  "maxLength": 128,
+                                  "pattern": "^[!-;=?-~]+$"
                                 }
                               }
                             },
@@ -5685,27 +5685,27 @@
                           "type": "object",
                           "propertyNames": {
                             "type": "string",
-                            "pattern": "^[a-z][a-z0-9_-]{0,62}$"
+                            "pattern": "^[a-z0-9][a-z0-9-]{0,31}$"
                           },
                           "additionalProperties": {
                             "type": "object",
                             "properties": {
                               "locations": {
-                                "maxItems": 100,
+                                "maxItems": 64,
                                 "type": "array",
                                 "items": {
                                   "type": "string",
-                                  "maxLength": 2048,
-                                  "pattern": "^(?!\\s)[^<>\\p{C}\\p{Zl}\\p{Zp}\\p{Default_Ignorable_Code_Point}]+(?<!\\s)$"
+                                  "maxLength": 512,
+                                  "pattern": "^[!-;=?-~]+$"
                                 }
                               },
                               "actions": {
-                                "maxItems": 100,
+                                "maxItems": 64,
                                 "type": "array",
                                 "items": {
                                   "type": "string",
-                                  "maxLength": 256,
-                                  "pattern": "^(?!\\s)[^<>\\p{C}\\p{Zl}\\p{Zp}\\p{Default_Ignorable_Code_Point}]+(?<!\\s)$"
+                                  "maxLength": 128,
+                                  "pattern": "^[!-;=?-~]+$"
                                 }
                               }
                             },
@@ -5888,7 +5888,7 @@
                         "type": "object",
                         "propertyNames": {
                           "type": "string",
-                          "pattern": "^[a-z][a-z0-9_-]{0,62}$"
+                          "pattern": "^[a-z0-9][a-z0-9-]{0,31}$"
                         },
                         "additionalProperties": {
                           "anyOf": [
@@ -5896,21 +5896,21 @@
                               "type": "object",
                               "properties": {
                                 "locations": {
-                                  "maxItems": 100,
+                                  "maxItems": 64,
                                   "type": "array",
                                   "items": {
                                     "type": "string",
-                                    "maxLength": 2048,
-                                    "pattern": "^(?!\\s)[^<>\\p{C}\\p{Zl}\\p{Zp}\\p{Default_Ignorable_Code_Point}]+(?<!\\s)$"
+                                    "maxLength": 512,
+                                    "pattern": "^[!-;=?-~]+$"
                                   }
                                 },
                                 "actions": {
-                                  "maxItems": 100,
+                                  "maxItems": 64,
                                   "type": "array",
                                   "items": {
                                     "type": "string",
-                                    "maxLength": 256,
-                                    "pattern": "^(?!\\s)[^<>\\p{C}\\p{Zl}\\p{Zp}\\p{Default_Ignorable_Code_Point}]+(?<!\\s)$"
+                                    "maxLength": 128,
+                                    "pattern": "^[!-;=?-~]+$"
                                   }
                                 }
                               },
@@ -6023,27 +6023,27 @@
                           "type": "object",
                           "propertyNames": {
                             "type": "string",
-                            "pattern": "^[a-z][a-z0-9_-]{0,62}$"
+                            "pattern": "^[a-z0-9][a-z0-9-]{0,31}$"
                           },
                           "additionalProperties": {
                             "type": "object",
                             "properties": {
                               "locations": {
-                                "maxItems": 100,
+                                "maxItems": 64,
                                 "type": "array",
                                 "items": {
                                   "type": "string",
-                                  "maxLength": 2048,
-                                  "pattern": "^(?!\\s)[^<>\\p{C}\\p{Zl}\\p{Zp}\\p{Default_Ignorable_Code_Point}]+(?<!\\s)$"
+                                  "maxLength": 512,
+                                  "pattern": "^[!-;=?-~]+$"
                                 }
                               },
                               "actions": {
-                                "maxItems": 100,
+                                "maxItems": 64,
                                 "type": "array",
                                 "items": {
                                   "type": "string",
-                                  "maxLength": 256,
-                                  "pattern": "^(?!\\s)[^<>\\p{C}\\p{Zl}\\p{Zp}\\p{Default_Ignorable_Code_Point}]+(?<!\\s)$"
+                                  "maxLength": 128,
+                                  "pattern": "^[!-;=?-~]+$"
                                 }
                               }
                             },
@@ -6302,27 +6302,27 @@
                           "type": "object",
                           "propertyNames": {
                             "type": "string",
-                            "pattern": "^[a-z][a-z0-9_-]{0,62}$"
+                            "pattern": "^[a-z0-9][a-z0-9-]{0,31}$"
                           },
                           "additionalProperties": {
                             "type": "object",
                             "properties": {
                               "locations": {
-                                "maxItems": 100,
+                                "maxItems": 64,
                                 "type": "array",
                                 "items": {
                                   "type": "string",
-                                  "maxLength": 2048,
-                                  "pattern": "^(?!\\s)[^<>\\p{C}\\p{Zl}\\p{Zp}\\p{Default_Ignorable_Code_Point}]+(?<!\\s)$"
+                                  "maxLength": 512,
+                                  "pattern": "^[!-;=?-~]+$"
                                 }
                               },
                               "actions": {
-                                "maxItems": 100,
+                                "maxItems": 64,
                                 "type": "array",
                                 "items": {
                                   "type": "string",
-                                  "maxLength": 256,
-                                  "pattern": "^(?!\\s)[^<>\\p{C}\\p{Zl}\\p{Zp}\\p{Default_Ignorable_Code_Point}]+(?<!\\s)$"
+                                  "maxLength": 128,
+                                  "pattern": "^[!-;=?-~]+$"
                                 }
                               }
                             },
@@ -6531,27 +6531,27 @@
                           "type": "object",
                           "propertyNames": {
                             "type": "string",
-                            "pattern": "^[a-z][a-z0-9_-]{0,62}$"
+                            "pattern": "^[a-z0-9][a-z0-9-]{0,31}$"
                           },
                           "additionalProperties": {
                             "type": "object",
                             "properties": {
                               "locations": {
-                                "maxItems": 100,
+                                "maxItems": 64,
                                 "type": "array",
                                 "items": {
                                   "type": "string",
-                                  "maxLength": 2048,
-                                  "pattern": "^(?!\\s)[^<>\\p{C}\\p{Zl}\\p{Zp}\\p{Default_Ignorable_Code_Point}]+(?<!\\s)$"
+                                  "maxLength": 512,
+                                  "pattern": "^[!-;=?-~]+$"
                                 }
                               },
                               "actions": {
-                                "maxItems": 100,
+                                "maxItems": 64,
                                 "type": "array",
                                 "items": {
                                   "type": "string",
-                                  "maxLength": 256,
-                                  "pattern": "^(?!\\s)[^<>\\p{C}\\p{Zl}\\p{Zp}\\p{Default_Ignorable_Code_Point}]+(?<!\\s)$"
+                                  "maxLength": 128,
+                                  "pattern": "^[!-;=?-~]+$"
                                 }
                               }
                             },

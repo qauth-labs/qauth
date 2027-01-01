@@ -5,8 +5,10 @@ import {
   AGENT_HANDLE_UUID_PATTERN,
   AGENT_ROOT_CEILING_LIMITS,
   agentRootCeilingSchema,
+  CREDENTIAL_ADAPTER_NAME_PATTERN,
   isWithinRootCeiling,
 } from './agent-principal';
+import { AGENT_TASK_TYPE, agentTaskDetailsSchema } from './agent-task';
 
 describe('an agent’s handle (#1654)', () => {
   it.each(['release-bot', '42', 'a1', '0-', 'x'.repeat(63)])(
@@ -40,6 +42,22 @@ describe('an agent’s handle (#1654)', () => {
   });
 });
 
+describe('the name of a credential adapter (#1654, #1701)', () => {
+  it.each(['vault', 'a', '1vault', 'acme-vault', 'x'.repeat(32)])(
+    'takes %s',
+    (name) => {
+      expect(CREDENTIAL_ADAPTER_NAME_PATTERN.test(name)).toBe(true);
+    }
+  );
+
+  it.each(['Vault', 'acme_vault', '-vault', '', 'x'.repeat(33), 'a\n'])(
+    'refuses %j',
+    (name) => {
+      expect(CREDENTIAL_ADAPTER_NAME_PATTERN.test(name)).toBe(false);
+    }
+  );
+});
+
 describe('agentRootCeilingSchema (#1654)', () => {
   const ceiling = {
     scopes: ['openid', 'repo:read'],
@@ -53,11 +71,6 @@ describe('agentRootCeilingSchema (#1654)', () => {
 
   it('takes a ceiling as it is, and the empty one', () => {
     expect(agentRootCeilingSchema.parse(ceiling)).toEqual(ceiling);
-    const words = {
-      scopes: [],
-      rights: { files: { locations: ['Şirket/Q1 raporu', 'a'], actions: [] } },
-    };
-    expect(agentRootCeilingSchema.parse(words)).toEqual(words);
     const empty = { scopes: [], rights: {} };
     expect(agentRootCeilingSchema.parse(empty)).toEqual(empty);
   });
@@ -65,6 +78,8 @@ describe('agentRootCeilingSchema (#1654)', () => {
   const withRights = (rights: unknown) => ({ scopes: [], rights });
   const withLocations = (...locations: unknown[]) =>
     withRights({ github: { locations, actions: [] } });
+  const withActions = (...actions: unknown[]) =>
+    withRights({ vault: { locations: [], actions } });
 
   it.each<[string, unknown]>([
     ['no scopes', { rights: {} }],
@@ -84,22 +99,49 @@ describe('agentRootCeilingSchema (#1654)', () => {
     ],
     ['an empty location', withLocations('')],
     ['a location twice', withLocations('a', 'a')],
-    ['a location of two lines', withLocations('a\nb')],
-    ['a location that turns the text', withLocations('a\u202Eb')],
-    ['a location with a hidden character', withLocations('a\u200Bb')],
-    ['a location that is a blank letter', withLocations('\u3164')],
-    ['a location with a space at its end', withLocations('a ')],
-    ['a location with a space before it', withLocations(' a')],
-    ['a location with a line separator', withLocations('a\u2028b')],
-    ['half a character', withLocations('a\uD800')],
+    ['an action twice', withActions('a', 'a')],
   ])('refuses %s', (_name, value) => {
     expect(agentRootCeilingSchema.safeParse(value).success).toBe(false);
+  });
+
+  it.each([
+    'https://git.example.com/acme/widgets',
+    'contents:read',
+    'a b',
+    ' a',
+    'a\nb',
+    'Şirket',
+    'a\u200Bb',
+    'a\u202Eb',
+    'x'.repeat(128),
+    'x'.repeat(129),
+    'x'.repeat(512),
+    'x'.repeat(513),
+  ])(
+    'holds %j as a right where a request may ask for it, and only there',
+    (right) => {
+      const isAsked = (locations: string[], actions: string[]) =>
+        agentTaskDetailsSchema.safeParse([
+          { type: AGENT_TASK_TYPE, locations, actions },
+        ]).success;
+      const isHeld = (value: unknown) =>
+        agentRootCeilingSchema.safeParse(value).success;
+
+      expect(isHeld(withLocations(right))).toBe(isAsked([right], ['read']));
+      expect(isHeld(withActions(right))).toBe(isAsked(['place'], [right]));
+    }
+  );
+
+  it.each(['<', '>'])('takes no right with %s', (bracket) => {
+    const right = `a${bracket}b`;
+    for (const value of [withLocations(right), withActions(right)])
+      expect(agentRootCeilingSchema.safeParse(value).success).toBe(false);
   });
 
   it('counts its lists and its adapters', () => {
     const many = (count: number) =>
       Array.from({ length: count }, (_, index) => `v${index}`);
-    const { scopes, adapters, locations } = AGENT_ROOT_CEILING_LIMITS;
+    const { scopes, adapters, locations, actions } = AGENT_ROOT_CEILING_LIMITS;
     const adaptersOf = (count: number) =>
       withRights(
         Object.fromEntries(
@@ -115,24 +157,20 @@ describe('agentRootCeilingSchema (#1654)', () => {
     expect(accepts(adaptersOf(adapters + 1))).toBe(false);
     expect(accepts(withLocations(...many(locations)))).toBe(true);
     expect(accepts(withLocations(...many(locations + 1)))).toBe(false);
+    expect(accepts(withActions(...many(actions)))).toBe(true);
+    expect(accepts(withActions(...many(actions + 1)))).toBe(false);
   });
 
   it('counts the bytes of the whole', () => {
     const { bytes, locationMaxLength } = AGENT_ROOT_CEILING_LIMITS;
-    // Seven locations of two bytes a letter, and what is left filled to the byte.
-    const long = Array.from({ length: 7 }, (_, index) =>
-      `${index}`.padEnd(1000, 'ş')
+    // Thirty-one of the longest locations, and one that fills the rest to the byte.
+    const long = Array.from({ length: 31 }, (_, index) =>
+      `${index}`.padEnd(locationMaxLength, 'x')
     );
+    const filled = (size: number) => withLocations(...long, 'a'.repeat(size));
     const sizeOf = (value: unknown) =>
       new TextEncoder().encode(JSON.stringify(value)).length;
-    const left = bytes - sizeOf(withLocations(...long, ''));
-    const filled = (size: number) => {
-      const last = 'a'.repeat(Math.min(size, locationMaxLength));
-      const rest = size - last.length;
-      return rest === 0
-        ? withLocations(...long, last)
-        : withLocations(...long, last, 'b'.repeat(rest - 3));
-    };
+    const left = bytes - sizeOf(filled(0));
     expect(sizeOf(filled(left))).toBe(bytes);
     expect(agentRootCeilingSchema.safeParse(filled(left)).success).toBe(true);
     expect(agentRootCeilingSchema.safeParse(filled(left + 1)).success).toBe(

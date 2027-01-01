@@ -127,6 +127,20 @@ export function declared<T extends z.ZodType>(schema: T): T {
   return schema.meta({ 'x-qauth-declared': true });
 }
 
+/**
+ * A value the client declared that is shown letter for letter (the contract's
+ * `verbatim`): what an AI agent asks to do.
+ */
+export function verbatim(
+  pattern: string,
+  maxLength: number,
+  description: string
+) {
+  return declared(
+    matching(z.string().min(1).max(maxLength, STOP_AT_MAX), pattern)
+  ).meta({ description });
+}
+
 /** A string from a closed set. */
 export function closedEnum<const T extends readonly [string, ...string[]]>(
   values: T,

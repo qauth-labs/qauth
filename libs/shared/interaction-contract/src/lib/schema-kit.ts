@@ -73,6 +73,36 @@ export function displayText(
 }
 
 /**
+ * {@link DISPLAY_TEXT_PATTERN} for text shown letter for letter: it may hold `<`
+ * and `>`, and spaces at its ends, but it is never blank.
+ */
+export const VERBATIM_TEXT_PATTERN = `^\\p{Zs}*[^\\p{C}\\p{Z}${FILLERS}][^\\p{C}\\p{Zl}\\p{Zp}${FILLERS}]*$`;
+
+/** Printable ASCII, with no space: an exact string another system compares. */
+export const VERBATIM_TOKEN_PATTERN = '^[!-~]+$';
+
+/**
+ * A value the client declared that the person must see exactly as it is: what an
+ * AI agent asks to do, and what it says of itself (ADR-014 §5). It is a right, or
+ * the words a right is asked with, so nothing of it is refused or cut for the
+ * screen's sake. The one kind of response string that may hold `<` and `>`: a
+ * page shows it as text, and marks it as declared by the app.
+ */
+export function verbatim(
+  pattern: string,
+  maxLength: number,
+  description: string
+): JsonSchema {
+  return declared({
+    type: 'string',
+    minLength: 1,
+    maxLength,
+    pattern,
+    description,
+  });
+}
+
+/**
  * The tags a message of QAuth's pages may hold: the parts a page fills in itself, such as the
  * address in `Sent to <account></account>`. A name alone, never an attribute: the page renders
  * each one, so none is markup of the answer.

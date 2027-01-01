@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 
+import type { AgentTaskDetail } from '@qauth-labs/shared-validation';
 import type { FastifyInstance } from 'fastify';
 import { decodeJwt } from 'jose';
 
@@ -40,6 +41,8 @@ export type TreeMint =
       readonly kind: 'root';
       /** The subject token, itself in no tree, of the exchange that starts this one. */
       readonly origin?: { readonly jti: string; readonly clientId: string };
+      /** The id the agent gave its own session in the authorization request (#1695). No token has it. */
+      readonly sessionRef?: string;
     }
   | { readonly kind: 'refresh' }
   | {
@@ -83,6 +86,7 @@ type Position = Pick<
   | 'parentNodeId'
   | 'originJti'
   | 'originClientId'
+  | 'sessionRef'
 >;
 
 /**
@@ -132,6 +136,7 @@ async function positionOf(
       depth: 0,
       originJti: mint.origin?.jti,
       originClientId: mint.origin?.clientId,
+      sessionRef: mint.sessionRef,
     };
   }
 
@@ -188,7 +193,11 @@ export async function recordTreeToken(
   const ledger = fastify.repositories.agentTokenLedger;
   // Not verified: this process signed it a moment ago. The table refuses a row
   // that lacks a member the casts below promise.
-  const claims = decodeJwt<{ client_id: string; scope?: string }>(token.token);
+  const claims = decodeJwt<{
+    client_id: string;
+    scope?: string;
+    authorization_details?: AgentTaskDetail[];
+  }>(token.token);
   await ledger.insert(
     {
       ...(await positionOf(ledger, token, claims.client_id, tx)),
@@ -200,6 +209,7 @@ export async function recordTreeToken(
       instanceJkt: token.proofKey,
       scope: claims.scope?.split(' ') ?? [],
       aud: [claims.aud ?? []].flat(),
+      authorizationDetails: claims.authorization_details,
       issuedAt: (claims.iat as number) * 1000,
       expiresAt: (claims.exp as number) * 1000,
     },

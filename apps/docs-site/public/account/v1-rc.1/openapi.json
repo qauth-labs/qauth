@@ -12974,8 +12974,8 @@
             "propertyNames": {
               "type": "string",
               "minLength": 1,
-              "maxLength": 63,
-              "pattern": "^[a-z][a-z0-9_-]{0,62}$",
+              "maxLength": 32,
+              "pattern": "^[a-z0-9][a-z0-9-]{0,31}$",
               "description": "The name of a credential adapter, such as `code-host`."
             },
             "additionalProperties": {
@@ -12988,12 +12988,12 @@
                   "items": {
                     "type": "string",
                     "minLength": 1,
-                    "maxLength": 2048,
-                    "pattern": "^[^<>\\p{C}\\p{Z}\\u115F\\u1160\\u3164\\uFFA0\\u034F\\u17B4\\u17B5\\u180B-\\u180D\\u180F\\uFE00-\\uFE0F\\u{E0100}-\\u{E01EF}](?:[^<>\\p{C}\\p{Zl}\\p{Zp}\\u115F\\u1160\\u3164\\uFFA0\\u034F\\u17B4\\u17B5\\u180B-\\u180D\\u180F\\uFE00-\\uFE0F\\u{E0100}-\\u{E01EF}]*[^<>\\p{C}\\p{Z}\\u115F\\u1160\\u3164\\uFFA0\\u034F\\u17B4\\u17B5\\u180B-\\u180D\\u180F\\uFE00-\\uFE0F\\u{E0100}-\\u{E01EF}])?$",
+                    "maxLength": 512,
+                    "pattern": "^[!-;=?-~]+$",
                     "description": "A location, in the words of its adapter. Compared exactly: nothing in it is a pattern."
                   },
                   "minItems": 0,
-                  "maxItems": 100,
+                  "maxItems": 64,
                   "uniqueItems": true
                 },
                 "actions": {
@@ -13002,12 +13002,12 @@
                   "items": {
                     "type": "string",
                     "minLength": 1,
-                    "maxLength": 256,
-                    "pattern": "^[^<>\\p{C}\\p{Z}\\u115F\\u1160\\u3164\\uFFA0\\u034F\\u17B4\\u17B5\\u180B-\\u180D\\u180F\\uFE00-\\uFE0F\\u{E0100}-\\u{E01EF}](?:[^<>\\p{C}\\p{Zl}\\p{Zp}\\u115F\\u1160\\u3164\\uFFA0\\u034F\\u17B4\\u17B5\\u180B-\\u180D\\u180F\\uFE00-\\uFE0F\\u{E0100}-\\u{E01EF}]*[^<>\\p{C}\\p{Z}\\u115F\\u1160\\u3164\\uFFA0\\u034F\\u17B4\\u17B5\\u180B-\\u180D\\u180F\\uFE00-\\uFE0F\\u{E0100}-\\u{E01EF}])?$",
+                    "maxLength": 128,
+                    "pattern": "^[!-;=?-~]+$",
                     "description": "An action, in the words of its adapter. Compared exactly: nothing in it is a pattern."
                   },
                   "minItems": 0,
-                  "maxItems": 100,
+                  "maxItems": 64,
                   "uniqueItems": true
                 }
               },
@@ -13175,8 +13175,8 @@
                 "propertyNames": {
                   "type": "string",
                   "minLength": 1,
-                  "maxLength": 63,
-                  "pattern": "^[a-z][a-z0-9_-]{0,62}$",
+                  "maxLength": 32,
+                  "pattern": "^[a-z0-9][a-z0-9-]{0,31}$",
                   "description": "The name of a credential adapter, such as `code-host`."
                 },
                 "additionalProperties": {
@@ -13192,12 +13192,12 @@
                       "items": {
                         "type": "string",
                         "minLength": 1,
-                        "maxLength": 2048,
-                        "pattern": "^[^<>\\p{C}\\p{Z}\\u115F\\u1160\\u3164\\uFFA0\\u034F\\u17B4\\u17B5\\u180B-\\u180D\\u180F\\uFE00-\\uFE0F\\u{E0100}-\\u{E01EF}](?:[^<>\\p{C}\\p{Zl}\\p{Zp}\\u115F\\u1160\\u3164\\uFFA0\\u034F\\u17B4\\u17B5\\u180B-\\u180D\\u180F\\uFE00-\\uFE0F\\u{E0100}-\\u{E01EF}]*[^<>\\p{C}\\p{Z}\\u115F\\u1160\\u3164\\uFFA0\\u034F\\u17B4\\u17B5\\u180B-\\u180D\\u180F\\uFE00-\\uFE0F\\u{E0100}-\\u{E01EF}])?$",
+                        "maxLength": 512,
+                        "pattern": "^[!-;=?-~]+$",
                         "description": "A location, in the words of its adapter. Compared exactly: nothing in it is a pattern."
                       },
                       "minItems": 0,
-                      "maxItems": 100,
+                      "maxItems": 64,
                       "uniqueItems": true
                     },
                     "actions": {
@@ -13206,12 +13206,12 @@
                       "items": {
                         "type": "string",
                         "minLength": 1,
-                        "maxLength": 256,
-                        "pattern": "^[^<>\\p{C}\\p{Z}\\u115F\\u1160\\u3164\\uFFA0\\u034F\\u17B4\\u17B5\\u180B-\\u180D\\u180F\\uFE00-\\uFE0F\\u{E0100}-\\u{E01EF}](?:[^<>\\p{C}\\p{Zl}\\p{Zp}\\u115F\\u1160\\u3164\\uFFA0\\u034F\\u17B4\\u17B5\\u180B-\\u180D\\u180F\\uFE00-\\uFE0F\\u{E0100}-\\u{E01EF}]*[^<>\\p{C}\\p{Z}\\u115F\\u1160\\u3164\\uFFA0\\u034F\\u17B4\\u17B5\\u180B-\\u180D\\u180F\\uFE00-\\uFE0F\\u{E0100}-\\u{E01EF}])?$",
+                        "maxLength": 128,
+                        "pattern": "^[!-;=?-~]+$",
                         "description": "An action, in the words of its adapter. Compared exactly: nothing in it is a pattern."
                       },
                       "minItems": 0,
-                      "maxItems": 100,
+                      "maxItems": 64,
                       "uniqueItems": true
                     }
                   },

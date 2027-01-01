@@ -1,3 +1,7 @@
+import {
+  VERBATIM_TEXT_PATTERN,
+  VERBATIM_TOKEN_PATTERN,
+} from '@qauth-labs/shared-interaction-contract';
 import { z } from 'zod';
 
 import { defineStep } from '../grammar';
@@ -13,6 +17,7 @@ import {
   integerEnum,
   matching,
   object,
+  verbatim,
 } from '../zod-kit';
 import { accountIdentifier, identifierPersonal } from './shared';
 
@@ -30,6 +35,47 @@ const SCOPE_TOKEN_PATTERN = '^[!#-;=?-\\[\\]-~]+$';
 /** RFC 8628 §6.1: eight characters of the base-20 consonant alphabet, shown as `XXXX-XXXX`. */
 const USER_CODE_PATTERN =
   '^[BCDFGHJKLMNPQRSTVWXZ]{4}-[BCDFGHJKLMNPQRSTVWXZ]{4}$';
+
+/** What an agent asks to do (ADR-014 §5 and §11, #1695). */
+const agentTree = object(
+  {
+    purpose: verbatim(
+      VERBATIM_TEXT_PATTERN,
+      200,
+      'What the agent says it wants to do. The agent wrote it, so the screen shows it in a box that says so, apart from the rights and never in their place.'
+    ).optional(),
+    task: verbatim(
+      '^[a-z0-9][a-z0-9-]*$',
+      64,
+      'The agent’s own label for its task. No rule reads it.'
+    ).optional(),
+    session_ref: verbatim(
+      '^[ -~]+$',
+      128,
+      'The id the program gives its own session, so that a person with several open can tell which one asks. It proves nothing. No token has it.'
+    ).optional(),
+    rights: array(
+      object({
+        locations: array(
+          verbatim(VERBATIM_TOKEN_PATTERN, 512, 'One place.'),
+          1,
+          32,
+          'Where the agent may act.'
+        ),
+        actions: array(
+          verbatim(VERBATIM_TOKEN_PATTERN, 128, 'One action.'),
+          1,
+          32,
+          'What it may do at each of them.'
+        ),
+      }),
+      0,
+      8,
+      'The rights the agent asks for, in the order of the request. In each entry, every one of `actions` at every one of `locations`. Empty when the request asks for none. The strings are those of the system that gives access, such as a git host; QAuth compares them exactly and does not explain them.'
+    ),
+  },
+  'What the agent asks to do, as its authorization request said it in `authorization_details` (RFC 9396). Absent when the request said nothing. All of it comes from the client: the screen shows each string as text.'
+);
 
 export const consent = defineStep({
   name: 'consent',
@@ -86,8 +132,9 @@ export const consent = defineStep({
           Number.MAX_SAFE_INTEGER,
           'The realm’s `sso_max_lifespan`, in seconds: the agent may keep working until the person revokes it, or until this long after they signed in, whichever comes first. Absent when the realm sets none: until the person revokes it.'
         ).optional(),
+        tree: agentTree.optional(),
       },
-      'Present when the client is an AI agent (ADR-014 §11, ADR-015 Decision 11): the screen says, in QAuth’s own words, that the app is an AI agent and how long it may keep working once allowed. Nothing in it comes from the client.'
+      'Present when the client is an AI agent (ADR-014 §11, ADR-015 Decision 11): the screen says, in QAuth’s own words, that the app is an AI agent and how long it may keep working once allowed. Nothing in it but `tree` comes from the client.'
     ).optional(),
     remember_default: z.boolean().meta({
       description: 'Whether "remember this decision" starts checked.',

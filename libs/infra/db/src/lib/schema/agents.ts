@@ -173,7 +173,7 @@ export const agentBindings = pgTable(
     agentId: uuid('agent_id').notNull(),
     realmId: uuid('realm_id').notNull(),
     /** The name of the credential adapter. */
-    platform: varchar('platform', { length: 63 }).notNull(),
+    platform: varchar('platform', { length: 32 }).notNull(),
     /** The platform's id of the identity that acts, as text: some exceed a safe integer. */
     externalId: varchar('external_id', { length: 255 }).notNull(),
     /** The platform's id of the application the identity belongs to. */

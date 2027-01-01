@@ -349,6 +349,61 @@ describe('signAccessToken', () => {
     }
   );
 
+  describe('the authorization_details of an agent’s token (#1695)', () => {
+    const DETAILS = [
+      {
+        type: 'https://schemas.qauth.dev/agent-task/v1-rc.0' as const,
+        purpose: 'Open the release PR',
+        locations: ['https://git.example.com/acme/widgets'],
+        actions: ['contents:read'],
+      },
+    ];
+    async function signAndVerify(authorizationDetails?: unknown) {
+      const { privateKey, publicKey } = await generateEdDSAKeyPair();
+      const token = await signAccessToken(
+        {
+          sub: 'user-1',
+          clientId: 'root-agent',
+          authorizationDetails: authorizationDetails as typeof DETAILS,
+        },
+        privateKey,
+        'https://auth.example.com',
+        900
+      );
+      return {
+        claims: decodeJwt(token),
+        verified: verifyAccessToken(token, publicKey),
+      };
+    }
+
+    it('are carried as they are, and read back', async () => {
+      const { claims, verified } = await signAndVerify(DETAILS);
+      expect(JSON.stringify(claims['authorization_details'])).toBe(
+        JSON.stringify(DETAILS)
+      );
+      expect((await verified).authorizationDetails).toEqual(DETAILS);
+    });
+
+    it('are left out when there are none', async () => {
+      const { claims, verified } = await signAndVerify();
+      expect(claims).not.toHaveProperty('authorization_details');
+      expect(await verified).not.toHaveProperty('authorizationDetails');
+    });
+
+    it.each([
+      ['another type', [{ type: 'payment_initiation' }]],
+      [
+        'one list of rights alone',
+        [{ type: DETAILS[0]?.type, actions: ['a'] }],
+      ],
+      ['no object', []],
+      ['a string', 'all'],
+    ])('refuse the token when they hold %s', async (_case, value) => {
+      const { verified } = await signAndVerify(value);
+      await expect(verified).rejects.toThrow('malformed claims');
+    });
+  });
+
   it('carries the client’s declared name as client_name beside client_id, and round-trips it (#1148)', async () => {
     const { privateKey, publicKey } = await generateEdDSAKeyPair();
     const token = await signAccessToken(
