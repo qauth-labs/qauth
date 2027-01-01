@@ -14,6 +14,10 @@ import {
   ORDINARY,
 } from '../testing/authority-tree-cases';
 import {
+  type ClientAssertionKey,
+  clientAssertionKey,
+} from '../testing/client-assertion';
+import {
   baseEnvironment,
   bootAuthServer,
   type E2eInfrastructure,
@@ -40,8 +44,9 @@ import {
  * client is answered: it then takes that case out of the agent's comparison
  * below, and says in a test of its own what the case answers instead. The
  * ordinary client's cases stay the fixture's for good. So far the agent's
- * access tokens that come of its code carry a `tree_id` (#1679), and the
- * introspection of each has the members of its tree (#1690).
+ * access tokens that come of its code carry a `tree_id` (#1679), the
+ * introspection of each has the members of its tree (#1690), and an agent
+ * type gets no `client_credentials` token and no ID-JAG (#1673).
  *
  * Locally the suite skips when no Docker daemon is reachable; on CI it fails
  * (`requireDockerOrSkip`).
@@ -60,7 +65,8 @@ let recorded: ReadonlyMap<string, string>;
 /** Every case's answer of a server booted with `environment` and nothing in its database. */
 async function answersWith(
   started: E2eInfrastructure,
-  environment: Readonly<Record<string, string>>
+  environment: Readonly<Record<string, string>>,
+  agentKey?: ClientAssertionKey
 ): Promise<Cases> {
   const server = await bootAuthServer({
     ...baseEnvironment(started, jwt),
@@ -74,7 +80,7 @@ async function answersWith(
       environment['AUTHORITY_TREE_ENABLED'] === 'true'
     );
     await resetE2eState(server.app);
-    return await answerAuthorityTreeCases(server.app);
+    return await answerAuthorityTreeCases(server.app, agentKey);
   } finally {
     await server.close();
   }
@@ -98,10 +104,13 @@ beforeAll(async () => {
   infra = await startE2eInfrastructure();
   jwt = await generateJwtPem();
   off = await answersWith(infra, {});
-  on = await answersWith(infra, {
-    AUTHORITY_TREE_ENABLED: 'true',
-    DPOP_ENABLED: 'true',
-  });
+  // An agent type of the tree authenticates by an assertion alone (#1673);
+  // what it is answered then is what its secret is answered today.
+  on = await answersWith(
+    infra,
+    { AUTHORITY_TREE_ENABLED: 'true', DPOP_ENABLED: 'true' },
+    await clientAssertionKey()
+  );
   recorded = readFixture(off);
 }, 300_000);
 
@@ -183,14 +192,20 @@ describe('with AUTHORITY_TREE_ENABLED=true', () => {
     expectRecorded(on, ORDINARY);
   });
 
+  /** The cases the tree answers an agent type otherwise (#1673), and the token one of them no longer gives. */
+  const CLIENT_CREDENTIALS = `${AGENT}: client_credentials`;
+  const NO_TOKEN = `${AGENT}: introspection of the client_credentials access token`;
+  const ID_JAG = `${AGENT}: token exchange minting an ID-JAG`;
+
   // GATE 4d (#753) changes none of them: the agent is registered for every
   // scope its exchanges ask for. What it refuses is in
   // token-exchange-registered-scopes.flow.integration.test.ts.
-  it('answers every case of the agent client as recorded, but for the tree_id of the access tokens that come of its code and their introspection', () => {
+  it('answers every other case of the agent client as recorded, but for the tree_id of the access tokens that come of its code', () => {
     const trees = new Map<string, string | undefined>();
-    const withoutTreeId: Cases = new Map(
+    const otherwise = [CLIENT_CREDENTIALS, ID_JAG, ...INTROSPECTED_IN_A_TREE];
+    const others: Cases = new Map(
       [...on]
-        .filter(([name]) => !INTROSPECTED_IN_A_TREE.includes(name))
+        .filter(([name]) => !otherwise.includes(name))
         .map(([name, answered]) => {
           const found = TREE_ID.exec(answered.text);
           if (found !== null) trees.set(name, found[2]);
@@ -201,11 +216,30 @@ describe('with AUTHORITY_TREE_ENABLED=true', () => {
         })
     );
 
-    expectRecorded(withoutTreeId, AGENT);
+    expectRecorded(others, AGENT);
+    expect([...recorded.keys()].filter((name) => !on.has(name))).toEqual([
+      NO_TOKEN,
+    ]);
     expect([...trees.keys()]).toEqual(IN_A_TREE);
-    const [treeId, ...others] = new Set(trees.values());
+    const [treeId, ...otherTrees] = new Set(trees.values());
     expect(treeId).toMatch(/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/);
-    expect(others).toEqual([]);
+    expect(otherTrees).toEqual([]);
+  });
+
+  it.each([
+    [CLIENT_CREDENTIALS, { error: 'unauthorized_client' }],
+    [
+      ID_JAG,
+      {
+        error: 'invalid_request',
+        error_description: 'unsupported requested_token_type',
+      },
+    ],
+  ])('refuses %s, which the fixture answers', (name, body) => {
+    const { answer } = defined(on.get(name));
+    expect(answer.status).toBe(400);
+    expect(JSON.parse(answer.body)).toEqual(body);
+    expect(recorded.get(name)).toBeDefined();
   });
 
   // What the members say is in authority-tree-introspection.integration.test.ts.

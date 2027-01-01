@@ -474,7 +474,7 @@ describe('createOAuthClientsRepository.findPkceWaivingClients', () => {
   });
 });
 
-// #1660 (ADR-014): the boot warning's read of the agent clients, every
+// #1660, #1673 (ADR-014): the boot warnings' read of the agent clients, every
 // realm's, bounded and read only.
 describe('createOAuthClientsRepository.findAgentClients', () => {
   it('reads the settings the Authority Tree judges, of agent clients alone, those with a mode first, bounded', async () => {
@@ -486,7 +486,7 @@ describe('createOAuthClientsRepository.findAgentClients', () => {
     expect(queries).toHaveLength(1);
     const sql = defined(queries[0]).text.toLowerCase();
     expect(sql).toBe(
-      'select "is_agent", "max_agent_mode", "grant_types", "scopes" from "oauth_clients" where "oauth_clients"."is_agent" = $1 order by "oauth_clients"."max_agent_mode" is null, "oauth_clients"."id" asc limit $2'
+      'select "realms"."name", "oauth_clients"."client_id", "oauth_clients"."is_agent", "oauth_clients"."max_agent_mode", "oauth_clients"."token_endpoint_auth_method", case when "oauth_clients"."jwks" is not null then true end, "oauth_clients"."jwks_uri", "oauth_clients"."grant_types", "oauth_clients"."scopes" from "oauth_clients" inner join "realms" on "realms"."id" = "oauth_clients"."realm_id" where "oauth_clients"."is_agent" = $1 order by "oauth_clients"."max_agent_mode" is null, "oauth_clients"."id" asc limit $2'
     );
     expect(queries[0]?.values).toEqual([true, 1001]);
   });

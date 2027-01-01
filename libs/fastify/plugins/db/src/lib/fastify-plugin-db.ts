@@ -178,7 +178,8 @@ declare module 'fastify' {
        * The retention job's access to the event store (#536): the realms
        * with events and their retention, the offered bound, the batch
        * delete that keeps the admin chain's anchor, and the oldest event of
-       * each category for `/metrics`. Deleting needs the retention role's
+       * each category for `/metrics`. Deleting goes through a function that
+       * applies the retention itself (#1866), and needs the retention role's
        * grants (`eventRetentionGrantStatements`).
        */
       eventRetention: EventRetentionRepository;

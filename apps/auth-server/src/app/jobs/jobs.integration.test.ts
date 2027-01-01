@@ -11,11 +11,13 @@ import { defined } from '@qauth-labs/shared-testing/defined';
 import Fastify, { type FastifyInstance } from 'fastify';
 import {
   afterAll,
+  afterEach,
   beforeAll,
   beforeEach,
   describe,
   expect,
   it,
+  type MockInstance,
   vi,
 } from 'vitest';
 
@@ -604,6 +606,34 @@ describe('job runner on a real Postgres', () => {
       adminEventRetentionDays: 365,
     };
 
+    /**
+     * The clock the nodes' event stores write by. The database's clock decides
+     * what is old enough to go (#1866), so the events are written in the past
+     * and the job runs now. An event store takes `Date.now` as it is when the
+     * store is built, so the spy stands before any node starts.
+     */
+    let clock: MockInstance<typeof Date.now>;
+    beforeEach(() => {
+      clock = vi.spyOn(Date, 'now');
+    });
+    afterEach(() => {
+      clock.mockRestore();
+    });
+
+    /** Run `write` with the event stores' clock `daysAgo` days back. */
+    async function writtenDaysAgo<T>(
+      daysAgo: number,
+      write: () => Promise<T>
+    ): Promise<T> {
+      const at = Date.now() - daysAgo * DAY;
+      clock.mockImplementation(() => at);
+      try {
+        return await write();
+      } finally {
+        clock.mockReset();
+      }
+    }
+
     /** A node's database and metrics plugins, with a pool of its own. */
     async function retentionNode(): Promise<FastifyInstance> {
       if (!postgres) throw new Error('database not started');
@@ -638,19 +668,33 @@ describe('job runner on a real Postgres', () => {
       });
     }
 
+    /** A realm with events of both categories, all written `daysAgo` days ago. */
     async function seed(
       app: FastifyInstance,
       userEvents: number,
-      adminEvents: number
+      adminEvents: number,
+      daysAgo = 0
     ) {
       const realm = await app.repositories.realms.create({
         name: `realm-${randomUUID()}`,
       });
+      await writtenDaysAgo(daysAgo, async () => {
+        await writeEvents(app, realm.id, userEvents, adminEvents);
+      });
+      return realm.id;
+    }
+
+    async function writeEvents(
+      app: FastifyInstance,
+      realm: string,
+      userEvents: number,
+      adminEvents: number
+    ) {
       for (let i = 0; i < userEvents; i += 1) {
         const userId = randomUUID();
         await app.repositories.events.emitInOwnTransaction({
           type: 'urn:qauth:event:user.signed_in:v1-rc.0',
-          realm: realm.id,
+          realm,
           actor: { type: 'user', id: userId },
           subject: { type: 'user', id: userId },
           data: { method: 'password' },
@@ -659,16 +703,15 @@ describe('job runner on a real Postgres', () => {
       for (let i = 0; i < adminEvents; i += 1) {
         await app.db.transaction((tx) =>
           app.repositories.events.emitAdminEvent(tx, {
-            realm: realm.id,
+            realm,
             actor: { type: 'user', id: randomUUID() },
             operation: 'realms.mail.write',
-            target: { type: 'realm', id: realm.id },
+            target: { type: 'realm', id: realm },
             before: { fromName: 'QAuth' },
             after: { fromName: `Ops ${i}` },
           })
         );
       }
-      return realm.id;
     }
 
     async function counts(realmId: string) {
@@ -686,36 +729,42 @@ describe('job runner on a real Postgres', () => {
 
     it("deletes each realm's events past its retention, and the admin chain verifies from its anchor", async () => {
       const app = await retentionNode();
-      const realm = await seed(app, 3, 3);
-      const written = Date.now();
+      const young = await seed(app, 3, 3, 89);
+      const middle = await seed(app, 3, 3, 91);
+      const old = await seed(app, 3, 3, 366);
 
-      await run(app, written + 89 * DAY);
-      expect(await counts(realm)).toEqual({ user: 3, admin: 3 });
-
-      await run(app, written + 91 * DAY);
-      expect(await counts(realm)).toEqual({ admin: 3 });
-
-      await run(app, written + 366 * DAY);
+      await run(app, Date.now());
+      expect(await counts(young)).toEqual({ user: 3, admin: 3 });
+      expect(await counts(middle)).toEqual({ admin: 3 });
       // The head stays: the next admin event follows it.
-      expect(await counts(realm)).toEqual({ admin: 1 });
-      expect(await app.repositories.events.verifyChain(realm)).toMatchObject({
+      expect(await counts(old)).toEqual({ admin: 1 });
+      expect(await app.repositories.events.verifyChain(old)).toMatchObject({
         ok: true,
         rowsChecked: 1,
       });
 
       const metrics = await app.metrics.registry.metrics();
       expect(metrics).toMatch(
-        /^qauth_events_retention_deleted_total\{category="user",app="auth-server"\} 3$/m
+        /^qauth_events_retention_deleted_total\{category="user",app="auth-server"\} 6$/m
       );
       expect(metrics).toMatch(
         /^qauth_events_retention_deleted_total\{category="admin",app="auth-server"\} 2$/m
       );
+      // The oldest user event left is 89 days old: 7689600 seconds and the test's own.
       expect(metrics).toMatch(
-        /^qauth_events_oldest_age_seconds\{category="user",app="auth-server"\} 0$/m
+        /^qauth_events_oldest_age_seconds\{category="user",app="auth-server"\} 7689\d{3}(\.\d+)?$/m
       );
       expect(metrics).toMatch(
         /^qauth_events_oldest_age_seconds\{category="admin",app="auth-server"\} \d+(\.\d+)?$/m
       );
+    });
+
+    it('deletes nothing early on a node whose clock runs ahead (#1866)', async () => {
+      const app = await retentionNode();
+      const realm = await seed(app, 3, 3, 89);
+
+      await run(app, Date.now() + 400 * DAY);
+      expect(await counts(realm)).toEqual({ user: 3, admin: 3 });
     });
 
     it('lets the position and pending deliveries of a kind no node serves hold nothing back', async () => {
@@ -732,13 +781,15 @@ describe('job runner on a real Postgres', () => {
         now: Date.now(),
       });
       const userId = randomUUID();
-      const eventId = await app.repositories.events.emitInOwnTransaction({
-        type: 'urn:qauth:event:user.signed_in:v1-rc.0',
-        realm,
-        actor: { type: 'user', id: userId },
-        subject: { type: 'user', id: userId },
-        data: { method: 'password' },
-      });
+      const eventId = await writtenDaysAgo(91, () =>
+        app.repositories.events.emitInOwnTransaction({
+          type: 'urn:qauth:event:user.signed_in:v1-rc.0',
+          realm,
+          actor: { type: 'user', id: userId },
+          subject: { type: 'user', id: userId },
+          data: { method: 'password' },
+        })
+      );
       await app.repositories.eventDeliveries.fanOut({
         ...left,
         now: Date.now(),
@@ -746,7 +797,6 @@ describe('job runner on a real Postgres', () => {
       expect(
         await app.repositories.eventDeliveries.listForEvent(eventId)
       ).toHaveLength(1);
-      const later = Date.now() + 91 * DAY;
       const job = (unservedKinds: string[]) =>
         createEventRetentionJob({
           retention: app.repositories.eventRetention,
@@ -755,7 +805,7 @@ describe('job runner on a real Postgres', () => {
           fallback: FALLBACK,
         }).run({
           signal: new AbortController().signal,
-          now: () => later,
+          now: () => Date.now(),
           log: {
             info: vi.fn(),
             warn: vi.fn(),
@@ -774,17 +824,17 @@ describe('job runner on a real Postgres', () => {
       const nodesAtOnce = [await retentionNode(), await retentionNode()];
       const realms: string[] = [];
       for (let i = 0; i < 4; i += 1)
-        realms.push(await seed(defined(nodesAtOnce[0]), 6, 4));
-      const later = Date.now() + 400 * DAY;
+        realms.push(await seed(defined(nodesAtOnce[0]), 6, 4, 400));
+      const now = Date.now();
       const logs = nodesAtOnce.map(() => ({
         info: vi.fn(),
         warn: vi.fn(),
         error: vi.fn(),
       }));
 
-      await Promise.all(nodesAtOnce.map((app, i) => run(app, later, logs[i])));
+      await Promise.all(nodesAtOnce.map((app, i) => run(app, now, logs[i])));
       // A realm one instance held was left to it: the next run finishes it.
-      await run(defined(nodesAtOnce[0]), later, logs[0]);
+      await run(defined(nodesAtOnce[0]), now, logs[0]);
 
       for (const realm of realms) {
         expect(await counts(realm)).toEqual({ admin: 1 });

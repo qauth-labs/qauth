@@ -26,19 +26,23 @@ const LIST = `GET /admin/v1-rc.0/realms/${REALM_ID}/clients?limit=200`;
 const key = serviceAccountKeyFile();
 const credentials = { QAUTH_KEY_FILE: key.path, QAUTH_CLIENT_ID: CLIENT_ID };
 
+/** A client as `clients.list` answers one: ready for the tree, but for `changes`. */
 const listed = (
   client_id: string,
   isAgent: boolean,
   maxAgentMode: string | null,
-  grantTypes: string[] = ['client_credentials'],
-  scopes: string[] = []
+  changes: Record<string, unknown> = {}
 ) => ({
   client_id,
   name: client_id,
   isAgent,
   maxAgentMode,
-  grantTypes,
-  scopes,
+  tokenEndpointAuthMethod: 'private_key_jwt',
+  jwks: { keys: [{ kty: 'OKP', crv: 'Ed25519', x: 'x' }] },
+  jwksUri: null,
+  grantTypes: ['authorization_code', 'refresh_token'],
+  scopes: [],
+  ...changes,
 });
 
 const page = (items: unknown[], nextCursor: string | null = null): Handler => {
@@ -47,7 +51,11 @@ const page = (items: unknown[], nextCursor: string | null = null): Handler => {
 
 const noExec: AuthorityTreeRule = ({ maxAgentMode }) =>
   maxAgentMode === 'exec'
-    ? { name: 'no-exec', message: 'it may exec\nlower its mode' }
+    ? {
+        name: 'no-exec',
+        field: 'maxAgentMode',
+        message: 'it may exec\nlower its mode',
+      }
     : null;
 
 /** Run the command, by the server's own rules or by `rules`. */
@@ -106,13 +114,16 @@ describe('qauth realm check-authority-tree', () => {
 
   // #753: with the tree on, a delegated token holds only scopes its agent is registered for.
   it('marks an agent client that may exchange tokens and is registered for no scope, and not one that is', async () => {
-    const exchange = ['urn:ietf:params:oauth:grant-type:token-exchange'];
+    const grantTypes = ['urn:ietf:params:oauth:grant-type:token-exchange'];
     const result = await check(
       {
         [LIST]: page([
-          listed('bare', true, null, exchange),
-          listed('lead', true, 'readonly', exchange, ['read:docs']),
-          listed('portal', false, null, exchange),
+          listed('bare', true, null, { grantTypes }),
+          listed('lead', true, 'readonly', {
+            grantTypes,
+            scopes: ['read:docs'],
+          }),
+          listed('portal', false, null, { grantTypes }),
         ]),
       },
       ['--exit-code']
@@ -173,6 +184,40 @@ describe('qauth realm check-authority-tree', () => {
     expect((await check(routes, [], [noExec])).code).toBe(EXIT.ok);
   });
 
+  it("reports by the server's own rules: a secret, no key set, a grant no tree uses (#1673)", async () => {
+    const breaking = {
+      tokenEndpointAuthMethod: 'client_secret_basic',
+      jwks: null,
+      grantTypes: ['authorization_code', 'client_credentials'],
+    };
+    const result = await check(
+      {
+        [LIST]: page([
+          listed('worker', true, 'exec', breaking),
+          listed('notes', true, null, breaking),
+          listed('portal', false, null, breaking),
+        ]),
+      },
+      ['--exit-code']
+    );
+    expect(result.code).toBe(EXIT.changesPending);
+    expect(result.stdout).toMatch(
+      new RegExp(
+        [
+          '  worker, mode exec',
+          '    ! agent-type-auth-method: .*client_secret_basic.*',
+          '    ! agent-type-key-set: .*',
+          '    ! agent-type-grants: .*remove client_credentials',
+          '',
+          'Agent clients without a max_agent_mode \\(1\\)',
+          '  notes',
+          '',
+          'AUTHORITY_TREE_ENABLED=true would stop 1 of them: mend each line marked ! first.',
+        ].join('\n')
+      )
+    );
+  });
+
   it('says so, and exits 0 with --exit-code, when no client has a problem', async () => {
     const result = await check(
       { [LIST]: page([listed('lead', true, 'readonly')]) },
@@ -207,12 +252,19 @@ describe('qauth realm check-authority-tree', () => {
       { items: {}, nextCursor: null },
       { items: [], nextCursor: 7 },
       { items: [{ client_id: 'lead', isAgent: true }], nextCursor: null },
-      {
-        items: [{ ...listed('lead', true, null), scopes: undefined }],
+      // A server that answers less than the rules read is not judged by them.
+      ...[
+        'tokenEndpointAuthMethod',
+        'jwks',
+        'jwksUri',
+        'grantTypes',
+        'scopes',
+      ].map((missing) => ({
+        items: [listed('lead', true, 'exec', { [missing]: undefined })],
         nextCursor: null,
-      },
+      })),
       {
-        items: [{ ...listed('lead', true, null), grantTypes: 'all' }],
+        items: [listed('lead', true, null, { grantTypes: 'all' })],
         nextCursor: null,
       },
     ]) {

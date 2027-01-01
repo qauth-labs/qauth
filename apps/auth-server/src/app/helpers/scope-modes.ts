@@ -1,3 +1,5 @@
+import { AGENT_MODES, type AgentMode } from '@qauth-labs/shared-validation';
+
 /**
  * Agent scope modes (ADR-007 §2, issue #184).
  *
@@ -41,10 +43,11 @@
  *     outcome.
  */
 
-/** Canonical agent scope-mode identifiers, lowest → highest privilege. */
-export const AGENT_MODES = ['readonly', 'admin', 'exec'] as const;
-
-export type AgentMode = (typeof AGENT_MODES)[number];
+/**
+ * Canonical agent scope-mode identifiers, lowest → highest privilege: the
+ * list `isAgentType` reads, so what is a mode here makes an agent type there.
+ */
+export { AGENT_MODES, type AgentMode };
 
 /** Reserved scope prefix for agent modes. */
 export const AGENT_SCOPE_PREFIX = 'agent:';
