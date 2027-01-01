@@ -1,27 +1,36 @@
 import { DpopProofError } from '@qauth-labs/fastify-plugin-dpop';
 import {
   InvalidDpopProofError,
-  JWTInvalidError,
+  TemporarilyUnavailableError,
   UseDpopNonceError,
 } from '@qauth-labs/shared-errors';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-// `user-events` reads the parsed environment at import; none of it is used here.
-vi.mock('../../config/env', () => ({ env: {} }));
+// Only the Authority Tree's switch is read here.
+const { ENV } = vi.hoisted(() => ({ ENV: { AUTHORITY_TREE_ENABLED: false } }));
+vi.mock('../../config/env', () => ({ env: ENV }));
 
 import {
-  dpopEventReason,
   dpopRefusalError,
   readAuthorizationDpopJkt,
-  verifyResourceRequestProof,
   verifyTokenRequestProof,
 } from './dpop';
-import { failureData } from './user-events';
 
 /** DPoP-bound tokens (RFC 9449, #480): the app's side of the shared verifier. */
 
 const JKT = '0ZcOCORZNYy-DWpqq30jZyJGHTN0d2HglBV3uiguA4I';
+
+/** An agent type whose row does not say that it sends proofs (ADR-014 §3, #1691). */
+const AGENT_TYPE = {
+  isAgent: true,
+  maxAgentMode: 'readonly',
+  dpopBoundAccessTokens: false,
+};
+
+beforeEach(() => {
+  ENV.AUTHORITY_TREE_ENABLED = false;
+});
 
 function fastifyWith(
   verifyRequest?: (...args: unknown[]) => Promise<unknown>
@@ -37,16 +46,6 @@ function fastifyWith(
 function requestWith(headers: Record<string, string> = {}): FastifyRequest {
   return { headers, log: { warn: vi.fn() } } as unknown as FastifyRequest;
 }
-
-describe('dpopEventReason', () => {
-  it('prefixes the verifier reason and turns it into snake_case', () => {
-    expect(dpopEventReason('missing-proof')).toBe('dpop_missing_proof');
-    expect(dpopEventReason('replay-store-unavailable')).toBe(
-      'dpop_replay_store_unavailable'
-    );
-    expect(dpopEventReason('htu')).toBe('dpop_htu');
-  });
-});
 
 describe('dpopRefusalError', () => {
   it('answers a nonce refusal with use_dpop_nonce and the nonce, any other with invalid_dpop_proof', () => {
@@ -65,6 +64,32 @@ describe('dpopRefusalError', () => {
       message: 'invalid_dpop_proof',
       statusCode: 400,
     });
+  });
+});
+
+describe('dpopRefusalError, while the store of used proofs does not answer', () => {
+  const refusal = new DpopProofError('replay-store-unavailable');
+
+  it('tells an agent type of the Authority Tree to try again (#1691)', () => {
+    ENV.AUTHORITY_TREE_ENABLED = true;
+    const refused = dpopRefusalError(refusal, AGENT_TYPE);
+    expect(refused).toBeInstanceOf(TemporarilyUnavailableError);
+    expect(refused).toMatchObject({ statusCode: 503, retryAfterSeconds: 5 });
+    // Any other refusal of its proof is what every client is told.
+    expect(
+      dpopRefusalError(new DpopProofError('replayed'), AGENT_TYPE)
+    ).toBeInstanceOf(InvalidDpopProofError);
+  });
+
+  it('tells every other client invalid_dpop_proof', () => {
+    expect(dpopRefusalError(refusal, AGENT_TYPE)).toBeInstanceOf(
+      InvalidDpopProofError
+    );
+    ENV.AUTHORITY_TREE_ENABLED = true;
+    for (const client of [undefined, { ...AGENT_TYPE, maxAgentMode: null }])
+      expect(dpopRefusalError(refusal, client)).toBeInstanceOf(
+        InvalidDpopProofError
+      );
   });
 });
 
@@ -161,88 +186,32 @@ describe('verifyTokenRequestProof (RFC 9449 §5)', () => {
       expect(reply.headers).toEqual({ 'DPoP-Nonce': 'next' });
     }
   });
-});
 
-describe('verifyResourceRequestProof (RFC 9449 §7.1)', () => {
-  const claims = { sub: 'user-1', clientId: 'client-1', cnf: { jkt: JKT } };
-
-  it('checks the proof against the token hash and the bound key', async () => {
-    const verifyRequest = vi.fn(async () => ({ thumbprint: JKT }));
-    const request = requestWith();
-    await verifyResourceRequestProof(
-      fastifyWith(verifyRequest),
-      request,
-      'the.token',
-      claims
-    );
-    expect(verifyRequest).toHaveBeenCalledWith(request, {
-      accessToken: 'the.token',
-      expectedThumbprint: JKT,
-    });
-  });
-
-  it('answers a refused proof with a 401 invalid_dpop_proof, its reason kept for the event', async () => {
-    const fastify = fastifyWith(async () => {
-      throw new DpopProofError('ath');
-    });
-    const error = await verifyResourceRequestProof(
-      fastify,
-      requestWith(),
-      't',
-      claims
-    ).catch((caught: unknown) => caught);
-    expect(error).toBeInstanceOf(InvalidDpopProofError);
-    expect((error as InvalidDpopProofError).statusCode).toBe(401);
-    expect(failureData(error)).toEqual({
-      error: 'invalid_dpop_proof',
-      reason: 'dpop_ath',
-    });
-  });
-
-  it('answers a proof under another key with invalid_token (RFC 9449 Figure 16)', async () => {
-    const fastify = fastifyWith(async () => {
-      throw new DpopProofError('key-mismatch');
-    });
-    const error = await verifyResourceRequestProof(
-      fastify,
-      requestWith(),
-      't',
-      claims
-    ).catch((caught: unknown) => caught);
-    expect(error).toBeInstanceOf(JWTInvalidError);
-    expect(failureData(error)).toEqual({
-      error: 'invalid_token',
-      reason: 'dpop_key_mismatch',
-    });
-  });
-
-  it('lets an unexpected failure through untouched', async () => {
-    const boom = new Error('boom');
-    const fastify = fastifyWith(async () => {
-      throw boom;
-    });
-    await expect(
-      verifyResourceRequestProof(fastify, requestWith(), 't', claims)
-    ).rejects.toBe(boom);
-  });
-
-  it('refuses a token bound to no key, or a server with DPoP off', async () => {
-    const verifyRequest = vi.fn();
-    await expect(
-      verifyResourceRequestProof(
+  it('requires a proof with a nonce of an agent type while the Authority Tree is on, whatever its row says (#1691)', async () => {
+    const verifyRequest = vi.fn(async () => ({
+      thumbprint: JKT,
+      nextNonce: 'next',
+    }));
+    const check = (client: object) =>
+      verifyTokenRequestProof(
         fastifyWith(verifyRequest),
         requestWith(),
-        't',
-        {
-          sub: 'u',
-          clientId: 'c',
-        }
-      )
-    ).rejects.toBeInstanceOf(JWTInvalidError);
-    await expect(
-      verifyResourceRequestProof(fastifyWith(), requestWith(), 't', claims)
-    ).rejects.toBeInstanceOf(JWTInvalidError);
+        replyWith(),
+        client
+      );
+
+    await expect(check(AGENT_TYPE)).resolves.toBeUndefined();
+    ENV.AUTHORITY_TREE_ENABLED = true;
+    for (const maxAgentMode of [null, 'a-mode-of-a-later-release'])
+      await expect(
+        check({ ...AGENT_TYPE, maxAgentMode })
+      ).resolves.toBeUndefined();
     expect(verifyRequest).not.toHaveBeenCalled();
+
+    await expect(check(AGENT_TYPE)).resolves.toBe(JKT);
+    expect(verifyRequest).toHaveBeenCalledExactlyOnceWith(expect.anything(), {
+      requireNonce: true,
+    });
   });
 });
 

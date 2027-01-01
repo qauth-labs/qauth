@@ -96,7 +96,8 @@ export type OAuthClientLike = {
    * RFC 9449 §5.2 `dpop_bound_access_tokens` (#480): while `DPOP_ENABLED` is
    * on, the token endpoint refuses this client's requests that carry no DPoP
    * proof. Operator-set through the seed manifest only. Optional for older
-   * callers; absent ⇒ DPoP stays optional for the client.
+   * callers; absent ⇒ DPoP stays optional for the client. While the Authority
+   * Tree is on, an agent type owes a proof whatever this says (#1691).
    */
   dpopBoundAccessTokens?: boolean;
   /**

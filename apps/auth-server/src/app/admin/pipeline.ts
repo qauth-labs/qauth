@@ -45,7 +45,7 @@ import {
   ApprovalRequiredError,
   ApprovalUnavailableError,
 } from '../helpers/approval-required';
-import { verifyResourceRequestProof } from '../helpers/dpop';
+import { verifyResourceRequestProof } from '../helpers/dpop-resource';
 import { requireFamilyToken } from '../helpers/family-token';
 import {
   FRESH_AUTHENTICATION_MAX_AGE_SECONDS,
