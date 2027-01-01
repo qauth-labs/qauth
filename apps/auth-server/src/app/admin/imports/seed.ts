@@ -32,10 +32,16 @@ import {
   adminViewOf,
   authenticatesWithSecret,
   storedClientOf,
+  withBoundAgentTypes,
 } from './client-fields';
+import { agentTypesWith, spawnAllowlistIssues } from './clients-section';
 import { IMPORT_OPERATION_IDS } from './operations';
 import { type ImportPlan, planImport } from './plan';
-import type { ImportState } from './section';
+import {
+  ImportPlanError,
+  type ImportPlanIssue,
+  type ImportState,
+} from './section';
 import {
   type ImportStateServer,
   normalizedClientOf,
@@ -71,7 +77,8 @@ import {
  *   (#1511) are not read, and stay as they are. While the Authority Tree is on
  *   (`AUTHORITY_TREE_ENABLED` of the seed's own environment), so is an entry
  *   that would store an agent type the tree refuses (ADR-014 §1, #1673), by
- *   the rules the admin API and an import hold one to.
+ *   the rules the admin API and an import hold one to, and one that does not say
+ *   whether its tokens are DPoP-bound says so (#1691).
  * - **The other sections** (`cimd_clients`, `resources`, `system_client`)
  *   are applied as the seed always applied them, each entry converged on the
  *   file. The import plans `resources` too (#605), but the seed keeps its
@@ -178,6 +185,25 @@ export function withVouchedClients(
       [...state.unmanagedClients].filter(([clientId]) => !ids.has(clientId))
     ),
   };
+}
+
+/**
+ * `state` with every agent type of the realm a `spawn_allowlist` of `clients`
+ * names (#1687), which a run reads apart: it reads only the clients the file
+ * lists.
+ */
+export async function withSpawnTargets(
+  server: Pick<SeedServer, 'repositories'>,
+  state: ImportState,
+  clients: readonly RealmFileClient[],
+  tx: ImportTransaction
+): Promise<ImportState> {
+  const named = await server.repositories.oauthClients.agentTypesAmong(
+    state.realmId,
+    clients.flatMap((entry) => entry.spawn_allowlist ?? []),
+    tx
+  );
+  return { ...state, agentTypes: new Set([...state.agentTypes, ...named]) };
 }
 
 /**
@@ -298,16 +324,45 @@ export function seedPlanFile(
 }
 
 /**
+ * What is wrong with the `spawn_allowlist` of every `clients` entry of the
+ * file, whatever the run does with the entry, each at its place in the file
+ * (#1687).
+ *
+ * An entry the run writes may name what is an agent type once it has: not one
+ * whose own entry the run refuses, such as a developer's client. One it does
+ * not write may name any of the file too, so a run that skips both says so
+ * and no more.
+ */
+function seedSpawnAllowlistIssues(
+  state: ImportState,
+  file: RealmFile,
+  selection: SeedSelection
+): ImportPlanIssue[] {
+  const clients = file.clients ?? [];
+  const written = new Set(selection.planned);
+  const after = agentTypesWith(state.agentTypes, selection.planned);
+  const named = new Set([...after, ...agentTypesWith([], clients)]);
+  return clients.flatMap((entry, index) =>
+    spawnAllowlistIssues(entry, index, written.has(entry) ? after : named)
+  );
+}
+
+/**
  * The plan of what `selection` takes from `file`. It never prunes, and names
  * nothing that only the realm has (`onlyInRealm`, #1839): `state` holds only
  * the clients the file names, and the planned file leaves out the ones the
  * run skips or refuses, so an item it lacks may well be in the file.
+ *
+ * @throws ImportPlanError also for a `spawn_allowlist` of an entry the run
+ *   skips or refuses, which the planned file leaves out (#1687)
  */
 export function seedPlan(
   state: ImportState,
   file: RealmFile,
   selection: SeedSelection
 ): ImportPlan {
+  const issues = seedSpawnAllowlistIssues(state, file, selection);
+  if (issues.length > 0) throw new ImportPlanError(issues);
   return {
     ...planImport(state, seedPlanFile(file, selection), { prune: false }),
     onlyInRealm: [],
@@ -782,6 +837,7 @@ const READ_COMMITTED = { isolationLevel: 'read committed' } as const;
  * @throws SeedRealmNotFoundError when the file's realm does not exist
  * @throws SeedPoliciesNotStoredError when the file has `policies` and the
  *   realm's are not stored yet
+ * @throws ImportPlanError when the file cannot be planned
  * @throws PlanChangedError, ImportApplyError, the policy store's and the
  *   repositories' errors: nothing is changed
  */
@@ -789,7 +845,10 @@ export async function runSeed(
   server: SeedServer,
   options: SeedOptions
 ): Promise<SeedResult> {
-  const { file, mode, run } = options;
+  const { mode, run } = options;
+  const file = options.authorityTreeEnabled
+    ? withBoundAgentTypes(options.file)
+    : options.file;
   const actor: ImportActor = { type: 'operator_cli', id: run.operator.name };
   const reserved = {
     systemClientId: options.systemClientId,
@@ -829,7 +888,7 @@ export async function runSeed(
       if (row !== undefined) vouchedRows.push(row);
     }
     const state = withVouchedClients(
-      read,
+      await withSpawnTargets(server, read, clients, tx),
       vouchedRows.map((row) => normalizedClientOf(row))
     );
     const selection = selectSeedClients(

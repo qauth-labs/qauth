@@ -601,6 +601,8 @@ describe('POST /api/clients (create) — #86', () => {
         responseTypes: [],
         idJagTargets: ['https://as.partner.example'],
         id_jag_targets: ['https://as.partner.example'],
+        spawnAllowlist: ['reviewer'],
+        spawn_allowlist: ['reviewer'],
       },
     });
     await route(ctx, 'POST /').handler(request, createReply().reply);
@@ -610,6 +612,8 @@ describe('POST /api/clients (create) — #86', () => {
         .calls[0]
     )[0];
     expect(created.idJagTargets).toEqual([]);
+    // Nor the agent types an agent type may start (ADR-014 §11, #1687).
+    expect(created.spawnAllowlist).toEqual([]);
   });
 
   it("never stores a developer's dpop_bound_access_tokens (RFC 9449 §5.2, #480 — seed manifest only)", async () => {
@@ -1183,6 +1187,12 @@ describe('PATCH /api/clients/:id (update) — #88', () => {
       await expect(
         (await patch(secret, { maxAgentMode: null })).answered
       ).resolves.toMatchObject(secret);
+      // Its row does not say that it sends DPoP proofs, which no owner may set
+      // (#1691): that refuses no change of theirs.
+      const grants = { grantTypes: ['authorization_code', 'refresh_token'] };
+      await expect(
+        (await patch(grants, { dpopBoundAccessTokens: false })).answered
+      ).resolves.toMatchObject(grants);
       // Stored before the switch was on: its owner may still rename it.
       await expect(
         (await patch({ name: 'Renamed' }, secret)).answered
@@ -1284,7 +1294,11 @@ describe('PATCH /api/clients/:id (update) — #88', () => {
 
     const request = authedRequest({
       params: { id: '0190a000-0000-7000-8000-000000000001' },
-      body: { name: 'Renamed', idJagTargets: ['https://as.partner.example'] },
+      body: {
+        name: 'Renamed',
+        idJagTargets: ['https://as.partner.example'],
+        spawnAllowlist: ['reviewer'],
+      },
     });
     await route(ctx, 'PATCH /:id').handler(request, createReply().reply);
 

@@ -112,6 +112,7 @@ function resetMockEnv(): void {
     TOKEN_RATE_WINDOW: 60,
     // The Authority Tree (ADR-014, #1660) is off unless a test turns it on.
     AUTHORITY_TREE_ENABLED: false,
+    AGENT_BEARER_LEAF_RESOURCES: [] as string[],
     // ADR-011 defaults: OFF, and an EMPTY allowlist.
     ID_JAG_ENABLED: false,
     ID_JAG_TRUSTED_ISSUERS: [] as string[],
@@ -216,19 +217,20 @@ function keyedClient<T extends object>(client: T) {
  * and that send no secret.
  */
 async function assertionOf(
-  clientId: string
+  clientId: string,
+  header: { typ?: string } = {}
 ): Promise<Record<string, string | undefined>> {
   if (adminClientKey === undefined)
     throw new Error('the admin client key is made before the tests');
   const now = Math.floor(Date.now() / 1000);
   const assertion = await new SignJWT({})
-    .setProtectedHeader({ alg: 'ES256', kid: 'admin-client-key' })
+    .setProtectedHeader({ alg: 'ES256', kid: 'admin-client-key', ...header })
     .setIssuer(clientId)
     .setSubject(clientId)
     .setAudience(REALM.issuer as string)
     .setJti(`jti-${Math.random().toString(36).slice(2)}`)
     .setIssuedAt(now)
-    .setExpirationTime(now + 120)
+    .setExpirationTime(now + 60)
     .sign(adminClientKey.privateKey);
   return {
     client_secret: undefined,
@@ -287,6 +289,14 @@ function withAudienceMapper(fastify: FastifyInstance, resource: string): void {
   ).mockResolvedValue([
     { id: 'mapper-1', definition: { type: 'audience', resource } },
   ]);
+}
+
+/** The agent types of the realm, as `agentTypesAmong` finds those of a `spawn_allowlist` (#1687). */
+function withAgentTypes(fastify: FastifyInstance, ...types: string[]): void {
+  Object.assign(fastify.repositories.oauthClients, {
+    agentTypesAmong: async (_realmId: string, clientIds: readonly string[]) =>
+      types.filter((type) => clientIds.includes(type)),
+  });
 }
 
 /** What the route asked the ledger of an Authority Tree to record, in order (#1686). */
@@ -3690,6 +3700,129 @@ describe('POST /oauth/token route — authorization_code grant', () => {
       expect(storedTokens(stub.fastify)).toEqual([
         expect.objectContaining({ grantedAud: aud }),
       ]);
+    });
+
+    describe('whose client is an agent type that may start others (§11, #1687)', () => {
+      const API = 'https://api.example.com';
+      const NOTES = 'https://notes.example.com';
+
+      /** The stub of its code, in a realm where `gone` is no agent type any more. */
+      function leadStub(
+        code: Record<string, unknown> = {},
+        client: Record<string, unknown> = {}
+      ) {
+        const stub = treeStub(
+          {
+            spawnAudience: ['lead', 'reviewer', 'gone', 'tester'],
+            ...code,
+          },
+          {
+            ...keyedClient({ clientId: 'lead' }),
+            maxAgentMode: 'readonly',
+            spawnAllowlist: ['reviewer', 'gone', 'tester'],
+            ...client,
+          }
+        );
+        withAgentTypes(stub.fastify, 'tester', 'reviewer');
+        return stub;
+      }
+
+      const redeemAs = async (stub: ReturnType<typeof leadStub>) =>
+        redeem(
+          stub,
+          withProof(
+            stub.fastify,
+            baseRequest({
+              client_id: 'lead',
+              ...(await assertionOf('lead', {
+                typ: 'client-authentication+jwt',
+              })),
+            })
+          )
+        );
+
+      it('adds it and them to the aud of the token, of the family and of the event', async () => {
+        const stub = leadStub();
+
+        await redeemAs(stub);
+
+        const aud = [API, 'lead', 'reviewer', 'tester'];
+        expect(signedAccessTokens(stub.fastify)).toEqual([
+          expect.objectContaining({ aud }),
+        ]);
+        expect(storedTokens(stub.fastify)).toEqual([
+          expect.objectContaining({ grantedAud: aud }),
+        ]);
+        expect(emittedData(TOKEN_ISSUED)).toEqual([
+          expect.objectContaining({ audience: aud }),
+        ]);
+      });
+
+      it('adds them after the resources the code is bound to, and keeps those the family’s only ones', async () => {
+        const stub = leadStub({ resource: [NOTES] });
+        (
+          stub.fastify.repositories.oauthConsents.findActive as unknown as Mock
+        ).mockResolvedValue({
+          id: 'consent-uuid-1',
+          scopes: ['openid', 'read:foo'],
+          resourceScopes: { [NOTES]: ['openid', 'read:foo'] },
+          revokedAt: null,
+        });
+
+        await redeemAs(stub);
+
+        const aud = [NOTES, 'lead', 'reviewer', 'tester'];
+        expect(signedAccessTokens(stub.fastify)).toEqual([
+          expect.objectContaining({ aud }),
+        ]);
+        expect(storedTokens(stub.fastify)).toEqual([
+          expect.objectContaining({ grantedAud: aud, resource: [NOTES] }),
+        ]);
+      });
+
+      it('refuses a QAuth API audience that is the name of a type, as one named otherwise', async () => {
+        const stub = leadStub(
+          { spawnAudience: ['lead', ADMIN_API_AUDIENCE] },
+          { spawnAllowlist: [ADMIN_API_AUDIENCE] }
+        );
+        withAgentTypes(stub.fastify, ADMIN_API_AUDIENCE);
+
+        await expect(redeemAs(stub)).rejects.toThrow(InvalidTargetError);
+
+        expect(signedAccessTokens(stub.fastify)).toEqual([]);
+        expect(
+          stub.fastify.repositories.authorizationCodes.markUsed
+        ).not.toHaveBeenCalled();
+      });
+
+      it('leaves out a type listed since the approval, which the consent step did not show', async () => {
+        const stub = leadStub({ spawnAudience: ['lead', 'reviewer'] });
+
+        await redeemAs(stub);
+
+        const aud = [API, 'lead', 'reviewer'];
+        expect(signedAccessTokens(stub.fastify)).toEqual([
+          expect.objectContaining({ aud }),
+        ]);
+        expect(storedTokens(stub.fastify)).toEqual([
+          expect.objectContaining({ grantedAud: aud }),
+        ]);
+      });
+
+      it.each<[string, Record<string, unknown>, Record<string, unknown>]>([
+        ['with an empty list', {}, { spawnAllowlist: [] }],
+        ['whose consent step showed none', { spawnAudience: null }, {}],
+        ['that is no agent type any more', {}, { maxAgentMode: null }],
+        ['whose code starts no tree', { agentClient: false }, {}],
+      ])('adds nothing for one %s', async (_case, code, client) => {
+        const stub = leadStub(code, client);
+
+        await redeemAs(stub);
+
+        expect(signedAccessTokens(stub.fastify)).toEqual([
+          expect.objectContaining({ aud: API }),
+        ]);
+      });
     });
 
     it.each<
@@ -7347,6 +7480,92 @@ describe('POST /oauth/token route — refresh_token grant', () => {
       expect(issued(stub.fastify).token).toMatchObject({ aud: [A, B] });
     });
 
+    describe('of an agent type that may start others (ADR-014 §11, #1687)', () => {
+      /** Its family, whose grant issued `aud`, in a realm with the agent types of the case. */
+      function leadStub(
+        grantedAud: readonly string[],
+        spawnAllowlist: readonly string[],
+        types: readonly string[] = ['reviewer', 'tester']
+      ) {
+        const stub = treeStub(
+          { grantedAud },
+          {
+            ...keyedClient({ clientId: 'lead' }),
+            maxAgentMode: 'readonly',
+            audience: [A],
+            spawnAllowlist,
+          }
+        );
+        withAgentTypes(stub.fastify, ...types);
+        return stub;
+      }
+
+      const refreshAs = async (stub: ReturnType<typeof leadStub>) =>
+        refresh(
+          stub,
+          {
+            client_id: 'lead',
+            ...(await assertionOf('lead', {
+              typ: 'client-authentication+jwt',
+            })),
+          },
+          true
+        );
+
+      it.each<[string, string[], string[], string[] | undefined, unknown]>([
+        [
+          'the types its grant issued',
+          [A, 'lead', 'reviewer'],
+          ['reviewer'],
+          undefined,
+          [A, 'lead', 'reviewer'],
+        ],
+        [
+          'no type added to its list since',
+          [A, 'lead', 'reviewer'],
+          ['reviewer', 'tester'],
+          undefined,
+          [A, 'lead', 'reviewer'],
+        ],
+        [
+          'no type taken off its list since',
+          [A, 'lead', 'reviewer', 'tester'],
+          ['tester'],
+          undefined,
+          [A, 'lead', 'tester'],
+        ],
+        [
+          'no type that is none any more',
+          [A, 'lead', 'reviewer', 'tester'],
+          ['reviewer', 'tester'],
+          ['tester'],
+          [A, 'lead', 'tester'],
+        ],
+        [
+          'none once its list is empty, its own name neither',
+          [A, 'lead', 'reviewer'],
+          [],
+          undefined,
+          A,
+        ],
+        [
+          'none for a grant that had none, whatever its list is now',
+          [A],
+          ['reviewer'],
+          undefined,
+          A,
+        ],
+      ])('issues %s', async (_case, granted, list, types, aud) => {
+        const stub = leadStub(granted, list, types);
+
+        await refreshAs(stub);
+
+        const { token, row } = issued(stub.fastify);
+        expect(token).toMatchObject({ aud });
+        expect(row).toMatchObject({ grantedAud: granted });
+      });
+    });
+
     it('takes the signing algorithm from the audience it issues, not from one added since', async () => {
       const stub = treeStub(
         { grantedAud: [A] },
@@ -10322,6 +10541,162 @@ describe('POST /oauth/token route — token-exchange grant (RFC 8693, ADR-007 §
         ]);
       }
     );
+  });
+
+  describe('the key an agent type’s token is bound to (ADR-014 §3, #1691)', () => {
+    const LISTED = 'https://mcp.example.com/notes';
+    const OTHER = 'https://api.example.com';
+    const BOUND = { cnf: { jkt: PROOF_KEY } };
+    const ANOTHER_CLIENT = 'urn:example:reviewer';
+
+    /** An agent type and a token of a tree that is its own and bound to {@link PROOF_KEY}, with the resource listed. */
+    function agentTypeStub(
+      subject: Record<string, unknown> = {},
+      client: Record<string, unknown> = {}
+    ) {
+      mockEnv['AUTHORITY_TREE_ENABLED'] = true;
+      mockEnv['AGENT_BEARER_LEAF_RESOURCES'] = [LISTED];
+      const stub = setupExchangeStub({
+        maxAgentMode: 'readonly',
+        subjectAud: [LISTED, OTHER],
+      });
+      const agent = {
+        ...keyedClient(stub.client),
+        scopes: ['read:docs', 'write:docs'],
+        ...client,
+      };
+      // No client of the realm has a URL for its client_id.
+      (
+        stub.fastify.repositories.oauthClients.findByClientId as unknown as Mock
+      ).mockImplementation(async (_realmId: string, id: string) =>
+        id.startsWith('https:') ? undefined : agent
+      );
+      Object.assign(stub.subjectPayload, {
+        jti: '0b7c1d2e-3f40-4a51-8b62-9c73ad84be95',
+        treeId: TREE_ID,
+        clientId: AGENT_CLIENT_ID,
+        ...BOUND,
+        ...subject,
+      });
+      return stub;
+    }
+
+    /** What the exchange for `body` under {@link PROOF_KEY} answers, and the claims it signed. */
+    async function exchange(
+      { fastify, ctx }: ReturnType<typeof agentTypeStub>,
+      body: Record<string, unknown>
+    ) {
+      const answer = await invoke(
+        fastify,
+        ctx,
+        withProof(
+          fastify,
+          exchangeRequest({
+            ...(await assertionOf(AGENT_CLIENT_ID, {
+              typ: 'client-authentication+jwt',
+            })),
+            ...body,
+          })
+        )
+      );
+      return { answer, claims: defined(signedAccessTokens(fastify)[0]) };
+    }
+
+    it('gives a narrow to one listed resource as Bearer, with no cnf, and its row the key', async () => {
+      const { answer, claims } = await exchange(agentTypeStub(), {
+        resource: [LISTED],
+      });
+
+      expect(answer).toMatchObject({ token_type: 'Bearer' });
+      expect(claims).toMatchObject({ aud: LISTED, treeId: TREE_ID });
+      expect(claims).not.toHaveProperty('cnf');
+      expect(ledgerTokens()).toEqual([
+        expect.objectContaining({
+          proofKey: PROOF_KEY,
+          mint: {
+            kind: 'exchange',
+            parentJti: '0b7c1d2e-3f40-4a51-8b62-9c73ad84be95',
+          },
+        }),
+      ]);
+    });
+
+    it.each<
+      [
+        string,
+        Record<string, unknown>,
+        Record<string, unknown>,
+        Record<string, unknown>,
+      ]
+    >([
+      [
+        'one more audience beside the listed resource',
+        { resource: [LISTED, OTHER] },
+        {},
+        {},
+      ],
+      ['the whole audience of the subject token', {}, {}, {}],
+      ['a resource that is not listed', { resource: [OTHER] }, {}, {}],
+      [
+        'a listed resource written another way',
+        { resource: [`${LISTED}/`] },
+        { aud: [`${LISTED}/`, AGENT_CLIENT_ID] },
+        {},
+      ],
+      [
+        "a listed resource from another client's token",
+        { resource: [LISTED] },
+        { clientId: 'another-agent' },
+        {},
+      ],
+      [
+        'a listed resource from a token that is bound to no key',
+        { resource: [LISTED] },
+        { cnf: undefined },
+        {},
+      ],
+      [
+        'a listed resource from a token in no tree',
+        { resource: [LISTED] },
+        { treeId: undefined },
+        {},
+      ],
+      [
+        'a listed resource for an agent client without a mode',
+        { resource: [LISTED] },
+        {},
+        { maxAgentMode: null },
+      ],
+    ])('binds the token of %s', async (_what, body, subject, client) => {
+      const { answer, claims } = await exchange(
+        agentTypeStub(subject, client),
+        body
+      );
+      expect(answer).toMatchObject({ token_type: 'DPoP' });
+      expect(claims).toMatchObject(BOUND);
+    });
+
+    // A client may exchange a token that is for it, and userinfo takes one that
+    // is for it: neither may get a token that a copy is enough for.
+    it.each([
+      ['the client_id of another client', ANOTHER_CLIENT],
+      ['the issuer of the realm', REALM.issuer as string],
+      ['an endpoint of the realm', `${REALM.issuer}/oauth/userinfo`],
+    ])('binds a token for %s, though it is listed', async (_what, listed) => {
+      const stub = agentTypeStub({ aud: [listed, AGENT_CLIENT_ID] });
+      mockEnv['AGENT_BEARER_LEAF_RESOURCES'] = [listed];
+      const { answer, claims } = await exchange(stub, { resource: [listed] });
+      expect(answer).toMatchObject({ token_type: 'DPoP' });
+      expect(claims).toMatchObject({ aud: listed, ...BOUND });
+    });
+
+    it('binds every token while the switch is off, whatever is listed', async () => {
+      const stub = agentTypeStub({ treeId: undefined });
+      mockEnv['AUTHORITY_TREE_ENABLED'] = false;
+      const { answer, claims } = await exchange(stub, { resource: [LISTED] });
+      expect(answer).toMatchObject({ token_type: 'DPoP' });
+      expect(claims).toMatchObject(BOUND);
+    });
   });
 
   // GATE 3a — a subject or actor token that was revoked through /oauth/revoke

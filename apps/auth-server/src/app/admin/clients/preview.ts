@@ -8,6 +8,7 @@ import type { PreviewedChange } from '../change-preview';
 import {
   applyClientPatch,
   classificationOfClientChange,
+  type ClientPatchOptions,
   directionOfClientChange,
   reviewedClientFields,
 } from './fields';
@@ -69,7 +70,8 @@ export interface ClientPatchPreview {
 
 /**
  * Preview `body`, a merge patch of the client `clientId` of the realm
- * `realmId`, against `state`, as `clients.update` reads it.
+ * `realmId`, against `state`, as `clients.update` reads it and, with `options`,
+ * writes it.
  *
  * @throws {Error} when the registry holds no `clients.update`
  */
@@ -77,7 +79,8 @@ export function previewClientPatch(
   registry: OperationRegistry,
   params: { readonly realmId: string; readonly clientId: string },
   body: unknown,
-  state: AdminClient
+  state: AdminClient,
+  options: ClientPatchOptions = {}
 ): ClientPatchPreview {
   const update = registry.get(CLIENT_OPERATION_IDS.update);
   if (update === undefined) {
@@ -85,7 +88,7 @@ export function previewClientPatch(
       `The admin operation registry holds no ${CLIENT_OPERATION_IDS.update}`
     );
   }
-  const { client } = applyClientPatch(state, body);
+  const { client } = applyClientPatch(state, body, options);
   const classification = classifyRequest(
     registry,
     update,

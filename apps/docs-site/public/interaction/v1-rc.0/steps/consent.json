@@ -134,7 +134,7 @@
         },
         "audience": {
           "type": "array",
-          "description": "Where the tokens may be used when the request named no resource indicator: the audience an operator configured for the client, exactly the tokens’ `aud`. For any client but the system client it leaves out the QAuth API audiences (`urn:qauth:aud:`), which a user’s token then gets only when the request names them. Absent when the request named resources, which are then the audience, and when the tokens are for the client itself.",
+          "description": "Where the tokens may be used beside `resources`: the two lists together are exactly the tokens’ `aud`. When the request named no resource indicator, it holds the audience an operator configured for the client. For any client but the system client that leaves out the QAuth API audiences (`urn:qauth:aud:`), which a user’s token then gets only when the request names them. For an AI agent that an operator lets start other agents (ADR-014 §11), it also holds the `client_id` of the agent and of each of those, whether or not the request named resources: a screen shows both lists. Absent when the request named resources and nothing is beside them, and when the tokens are for the client itself.",
           "minItems": 1,
           "maxItems": 20,
           "items": {

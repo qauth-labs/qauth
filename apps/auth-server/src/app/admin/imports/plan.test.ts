@@ -77,6 +77,7 @@ function stateOf(edit: Partial<ImportState> = {}): ImportState {
       ],
       ['dev-app', 'a client a developer owns'],
     ]),
+    agentTypes: new Set(),
     scopes: [],
     roles: [],
     groups: [],
@@ -313,6 +314,126 @@ describe('the plan of a fixture state and file (#518)', () => {
         'the system client'
       );
     }
+  });
+
+  describe('the agent types a client may start (ADR-014 §11, #1687)', () => {
+    const agentType = (client_id: string, fields = {}) => ({
+      client_id,
+      name: client_id,
+      grant_types: ['authorization_code', 'refresh_token'],
+      redirect_uris: [`https://${client_id}.example.com/callback`],
+      token_endpoint_auth_method: 'private_key_jwt',
+      jwks_uri: `https://${client_id}.example.com/jwks.json`,
+      is_agent: true,
+      max_agent_mode: 'readonly',
+      ...fields,
+    });
+    const leadOf = (spawn_allowlist: string[], fields = {}) =>
+      agentType('lead', { spawn_allowlist, ...fields });
+
+    /** What the plan of `clients` refuses, in a realm with a `reviewer` of its own and a developer's agent type. */
+    function issuesOf(
+      clients: readonly Record<string, unknown>[],
+      prune = false
+    ) {
+      const state = stateOf({
+        clients: [client(APP), client(agentType('reviewer'))],
+        unmanagedClients: new Map([['dev-agent', 'a client a developer owns']]),
+        agentTypes: new Set(['reviewer', 'dev-agent']),
+      });
+      try {
+        planImport(state, fileOf({ clients }), { prune });
+        return [];
+      } catch (error) {
+        if (!(error instanceof ImportPlanError)) throw error;
+        return error.issues.map(({ pointer, message }) => [
+          pointer,
+          message.split(':')[0],
+        ]);
+      }
+    }
+    const NO_TYPE = 'names no agent type (is_agent with a max_agent_mode)';
+
+    it('are of the realm or of the file, whoever manages them, the client itself among them', () => {
+      expect(
+        issuesOf([
+          leadOf(['reviewer', 'dev-agent', 'tester', 'lead']),
+          agentType('tester'),
+        ])
+      ).toEqual([]);
+    });
+
+    it('are refused where one is no agent type, each by its place in the file', () => {
+      expect(
+        issuesOf([
+          leadOf(['reviewer', 'notes-app', 'nobody', 'self-made']),
+          APP,
+          // An agent client without a mode is no agent type.
+          agentType('self-made', { max_agent_mode: undefined }),
+        ])
+      ).toEqual([
+        ['/clients/0/spawn_allowlist/1', NO_TYPE],
+        ['/clients/0/spawn_allowlist/2', NO_TYPE],
+        ['/clients/0/spawn_allowlist/3', NO_TYPE],
+      ]);
+    });
+
+    it('are refused where the import itself makes one none', () => {
+      const ceased = agentType('reviewer', { is_agent: false });
+      expect(issuesOf([leadOf(['reviewer']), ceased])).toEqual([
+        ['/clients/0/spawn_allowlist/0', NO_TYPE],
+      ]);
+      // The prune deletes the realm's reviewer, and leaves a developer's.
+      expect(issuesOf([leadOf(['reviewer', 'dev-agent'])], true)).toEqual([
+        ['/clients/0/spawn_allowlist/0', NO_TYPE],
+      ]);
+    });
+
+    it.each([
+      ['an ordinary client', { is_agent: false }],
+      ['an agent client without a mode', { max_agent_mode: undefined }],
+    ])('are refused on %s, and an empty list is not', (_case, fields) => {
+      expect(issuesOf([leadOf(['reviewer'], fields)])).toEqual([
+        [
+          '/clients/0/spawn_allowlist',
+          'lists agent types to start on a client that is no agent type',
+        ],
+      ]);
+      expect(issuesOf([leadOf([], fields)])).toEqual([]);
+    });
+
+    it('loosen with one added and tighten with one taken off, each a security change', () => {
+      const types = ['lead', 'reviewer', 'tester'];
+      const planOf = (before: string[], after: string[]) =>
+        planImport(
+          stateOf({
+            clients: [client(leadOf(before))],
+            agentTypes: new Set(types),
+          }),
+          fileOf({ clients: [leadOf(after)] })
+        );
+      expect(
+        planOf(['reviewer'], ['tester', 'reviewer']).changes
+      ).toMatchObject([
+        {
+          key: 'lead',
+          path: 'spawn_allowlist',
+          op: 'update',
+          before: ['reviewer'],
+          after: ['reviewer', 'tester'],
+          direction: 'loosening',
+          class: 'security',
+          effects: ['token-content'],
+        },
+      ]);
+      expect(planOf(['reviewer', 'tester'], ['tester'])).toMatchObject({
+        class: 'security',
+        approvalRequired: true,
+        changes: [{ direction: 'tightening' }],
+      });
+      // A set: its order says nothing.
+      expect(planOf(types, [...types].reverse()).changes).toEqual([]);
+    });
   });
 
   it('plans a change of a client the realm already manages, whatever its id', () => {
@@ -665,21 +786,32 @@ describe('the class of a plan (#518)', () => {
     });
   });
 
-  it('classifies a field no admin operation writes as a security change, both ways', () => {
-    const targets = { ...SIGNED, id_jag_targets: ['https://as.example.com'] };
-    for (const [before, after] of [
-      [SIGNED, targets],
-      [targets, SIGNED],
-    ]) {
-      expect(
-        changeOfField('id_jag_targets', defined(before), defined(after))
-      ).toMatchObject({
-        class: 'security',
-        effects: ['token-content'],
-        permissions: ['clients.security'],
-      });
+  it.each([
+    ['id_jag_targets', SIGNED, ['https://as.example.com']],
+    // The agent types an agent type may start (ADR-014 §11, #1687): itself here.
+    [
+      'spawn_allowlist',
+      { ...SIGNED, is_agent: true, max_agent_mode: 'exec' },
+      [SIGNED.client_id],
+    ],
+  ])(
+    'classifies %s, which no admin operation writes, as a security change, both ways',
+    (field, client, list) => {
+      const targets = { ...client, [field]: list };
+      for (const [before, after] of [
+        [client, targets],
+        [targets, client],
+      ]) {
+        expect(
+          changeOfField(field, defined(before), defined(after))
+        ).toMatchObject({
+          class: 'security',
+          effects: ['token-content'],
+          permissions: ['clients.security'],
+        });
+      }
     }
-  });
+  );
 
   it('makes every change of a client that holds an admin scope a security change with administration', () => {
     const admin = {

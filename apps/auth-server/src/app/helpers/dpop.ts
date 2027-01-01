@@ -1,19 +1,20 @@
-import {
-  DpopProofError,
-  type DpopRejectionReason,
-} from '@qauth-labs/fastify-plugin-dpop';
-import type { JWTPayload } from '@qauth-labs/fastify-plugin-jwt';
+import type { DpopProofError } from '@qauth-labs/fastify-plugin-dpop';
 import {
   InvalidDpopProofError,
-  JWTInvalidError,
+  TemporarilyUnavailableError,
   UseDpopNonceError,
 } from '@qauth-labs/shared-errors';
+import type { AgentTypeSettings } from '@qauth-labs/shared-validation';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 
-import { withEventReason } from './user-events';
+import { isTreeAgentType } from './agent-type';
+import { REPLAY_STORE_RETRY_AFTER_SECONDS } from './client-assertion';
 
 /**
- * DPoP-bound tokens (RFC 9449; ADR-014 §3, ADR-017 phase F3, issue #480).
+ * DPoP-bound tokens (RFC 9449; ADR-014 §3, ADR-017 phase F3, issue #480), where
+ * a client asks for one: the token endpoint, the authorization endpoint and the
+ * authorization challenge endpoint. `dpop-resource.ts` has what a protected
+ * resource checks, for listeners that read no configuration of their own.
  *
  * `fastify.dpop` is the shared verifier, or `null` while `DPOP_ENABLED` is
  * off; then nothing here reads a `DPoP` header and every response is the one
@@ -21,23 +22,24 @@ import { withEventReason } from './user-events';
  */
 
 /**
- * The `reason` of a failure event for a refused proof: `dpop_` and the
- * verifier's reason in `snake_case`, such as `dpop_replayed`. The wire answer
- * names no reason.
- */
-export function dpopEventReason(reason: DpopRejectionReason): string {
-  return `dpop_${reason.replaceAll('-', '_')}`;
-}
-
-/**
  * What a refused proof is answered with at an endpoint that authenticates a
  * client: `use_dpop_nonce` with the nonce to use (RFC 9449 §8), or
  * `invalid_dpop_proof` (§5). Both are 400, and neither says which check
  * failed.
+ *
+ * An agent type of the Authority Tree is told to try again (`503`) while the
+ * store of used proofs does not answer (#1691), as it is when that of used
+ * assertions does not: it runs unattended, and reads `invalid_dpop_proof` as
+ * final.
  */
 export function dpopRefusalError(
-  refusal: DpopProofError
-): InvalidDpopProofError | UseDpopNonceError {
+  refusal: DpopProofError,
+  client?: AgentTypeSettings
+): InvalidDpopProofError | UseDpopNonceError | TemporarilyUnavailableError {
+  if (refusal.reason === 'replay-store-unavailable' && isTreeAgentType(client))
+    return new TemporarilyUnavailableError(REPLAY_STORE_RETRY_AFTER_SECONDS, {
+      reason: 'dpop_replay_store_unavailable',
+    });
   return refusal.error === 'use_dpop_nonce' && refusal.nonce !== undefined
     ? new UseDpopNonceError(refusal.nonce)
     : new InvalidDpopProofError();
@@ -51,13 +53,15 @@ export function dpopRefusalError(
  * key.
  *
  * A proof is checked when the request carries a `DPoP` header, and required
- * when the client is registered with `dpop_bound_access_tokens` (§5.2): such a
- * client's request without one is refused with `missing-proof`. Otherwise, and
- * always while DPoP is off, there is nothing to check and the tokens are
- * Bearer tokens.
+ * when the client is registered with `dpop_bound_access_tokens` (§5.2) or is an
+ * agent type of the Authority Tree, whatever its row says (ADR-014 §3, #1691):
+ * such a client's request without one is refused with `missing-proof`.
+ * Otherwise, and always while DPoP is off, there is nothing to check and the
+ * tokens are Bearer tokens.
  *
- * A proof from a `native_backend` client must carry a nonce of its realm
- * (RFC 9449 §8, #716): one without, or with an old one, is refused with
+ * A proof from a `native_backend` client or from such an agent type must carry
+ * a nonce of its realm (RFC 9449 §8, #716): one without, or with an old one, is
+ * refused with
  * `use_dpop_nonce`, and one that passes sets the next nonce on `reply`, as the
  * `DPoP-Nonce` header of whatever the request is answered (§8.2). Every other
  * client's proof is checked without a nonce, and such a client is handed none,
@@ -74,62 +78,25 @@ export async function verifyTokenRequestProof(
   fastify: FastifyInstance,
   request: FastifyRequest,
   reply: Pick<FastifyReply, 'header'>,
-  client: { dpopBoundAccessTokens?: boolean; firstPartyProfile?: string | null }
+  client: AgentTypeSettings & {
+    dpopBoundAccessTokens?: boolean;
+    firstPartyProfile?: string | null;
+  }
 ): Promise<string | undefined> {
   if (!fastify.dpop) return undefined;
+  const agentType = isTreeAgentType(client);
   if (
     request.headers['dpop'] === undefined &&
-    client.dpopBoundAccessTokens !== true
+    client.dpopBoundAccessTokens !== true &&
+    !agentType
   ) {
     return undefined;
   }
   const { thumbprint, nextNonce } = await fastify.dpop.verifyRequest(request, {
-    requireNonce: client.firstPartyProfile === 'native_backend',
+    requireNonce: agentType || client.firstPartyProfile === 'native_backend',
   });
   if (nextNonce !== undefined) reply.header('DPoP-Nonce', nextNonce);
   return thumbprint;
-}
-
-/**
- * Check the `DPoP` proof of a request to one of this server's protected
- * resources that came with `Authorization: DPoP <token>` (RFC 9449 §7.1): the
- * JWT plugin's `verifyDpopProof`, called by `requireJwt` after the token
- * verified.
- *
- * The proof must be for this request's method and URL, carry the token's hash
- * as `ath`, and be signed by the key the token's `cnf.jkt` names. A proof
- * under another key is `invalid_token` (the token is not bound to it, RFC 9449
- * Figure 16); any other refusal is `invalid_dpop_proof`. Both are 401 with a
- * `DPoP` challenge, and the reason goes only to the log and the event.
- */
-export async function verifyResourceRequestProof(
-  fastify: FastifyInstance,
-  request: FastifyRequest,
-  token: string,
-  claims: JWTPayload
-): Promise<void> {
-  if (!fastify.dpop || claims.cnf === undefined) {
-    throw new JWTInvalidError('The access token is not bound to a DPoP key');
-  }
-  try {
-    await fastify.dpop.verifyRequest(request, {
-      accessToken: token,
-      expectedThumbprint: claims.cnf.jkt,
-    });
-  } catch (error) {
-    if (!(error instanceof DpopProofError)) throw error;
-    // A replay store outage refuses every proof: the server's error, not the
-    // caller's.
-    request.log[error.reason === 'replay-store-unavailable' ? 'error' : 'warn'](
-      { reason: error.reason },
-      'DPoP proof refused at a protected resource'
-    );
-    const refusal =
-      error.reason === 'key-mismatch'
-        ? new JWTInvalidError('Invalid DPoP key binding')
-        : new InvalidDpopProofError(undefined, { atResource: true });
-    throw withEventReason(refusal, dpopEventReason(error.reason));
-  }
 }
 
 /** The form of a `dpop_jkt`: a base64url RFC 7638 SHA-256 JWK thumbprint. */

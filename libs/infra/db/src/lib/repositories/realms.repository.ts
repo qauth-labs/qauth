@@ -1407,7 +1407,7 @@ export function createRealmsRepository(
 
     /**
      * Delete a realm by ID, with everything in it, through the function of
-     * migration 0149 (`realms_delete`, #694): the admin role's database user
+     * migration 0150 (`realms_delete`, #694): the admin role's database user
      * deletes no realm through a table grant. Never the operator realm. The
      * function deletes the realm's agents first (#1654): their owners cannot
      * be deleted under them.

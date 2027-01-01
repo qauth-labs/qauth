@@ -66,6 +66,7 @@ function stateOf(held: Record<string, unknown> = {}): ImportState {
     setSecrets: [],
     clients: [...(file.clients ?? [])],
     unmanagedClients: new Map(),
+    agentTypes: new Set(),
     scopes: [],
     roles: [],
     groups: [],

@@ -6,6 +6,7 @@ import {
   NotFoundError,
   UniqueConstraintError,
 } from '@qauth-labs/shared-errors';
+import { isAgentType } from '@qauth-labs/shared-validation';
 import {
   and,
   asc,
@@ -236,6 +237,7 @@ const IMPORT_UPDATE_COLUMNS: ReadonlySet<string> = new Set<
   'responseTypes',
   'tokenEndpointAuthMethod',
   'idJagTargets',
+  'spawnAllowlist',
   'jwks',
   'jwksUri',
   'webauthnAllowedOrigins',
@@ -428,6 +430,36 @@ export function createOAuthClientsRepository(
         )
         .limit(1);
       return client;
+    },
+
+    /**
+     * Those of `clientIds` that name an agent type of the realm now (#1687).
+     *
+     * @param realmId - Realm the request was resolved to
+     * @param clientIds - The `client_id`s to look for
+     * @param tx - Optional transaction client
+     * @returns The `client_id` of each agent type among them
+     */
+    async agentTypesAmong(
+      realmId: string,
+      clientIds: readonly string[],
+      tx?: DbClient
+    ): Promise<string[]> {
+      if (clientIds.length === 0) return [];
+      const rows = await (tx ?? defaultDb)
+        .select({
+          clientId: oauthClients.clientId,
+          isAgent: oauthClients.isAgent,
+          maxAgentMode: oauthClients.maxAgentMode,
+        })
+        .from(oauthClients)
+        .where(
+          and(
+            eq(oauthClients.realmId, realmId),
+            inArray(oauthClients.clientId, [...new Set(clientIds)])
+          )
+        );
+      return rows.filter(isAgentType).map(({ clientId }) => clientId);
     },
 
     /**
@@ -1103,6 +1135,7 @@ export function createOAuthClientsRepository(
           jwksUri: oauthClients.jwksUri,
           grantTypes: oauthClients.grantTypes,
           scopes: oauthClients.scopes,
+          dpopBoundAccessTokens: oauthClients.dpopBoundAccessTokens,
         })
         .from(oauthClients)
         .innerJoin(realms, eq(realms.id, oauthClients.realmId))

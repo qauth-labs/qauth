@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto';
 
-import type { FastifyInstance } from 'fastify';
+import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
 import {
   calculateJwkThumbprint,
   CompactSign,
@@ -87,6 +87,26 @@ export async function dpopProof(
   return new CompactSign(new TextEncoder().encode(JSON.stringify(claims)))
     .setProtectedHeader({ typ: 'dpop+jwt', alg: 'ES256', jwk: key.jwk })
     .sign(key.privateKey);
+}
+
+/**
+ * Make a request under `key` as RFC 9449 §8 has a client make one: with a proof
+ * without a nonce, and, when the answer asks for one (`use_dpop_nonce`), once
+ * more with a new proof that carries it. `send` makes one request with the header
+ * it is given. It is called for each, so that it signs a new client assertion.
+ */
+export async function sendWithDpopNonce(
+  key: DpopTestKey,
+  target: Pick<ProofOptions, 'method' | 'url'>,
+  send: (headers: { readonly dpop: string }) => Promise<LightMyRequestResponse>
+): Promise<LightMyRequestResponse> {
+  const asked = await send({ dpop: await dpopProof(key, target) });
+  const nonce = asked.headers['dpop-nonce'];
+  if (asked.statusCode !== 400 || nonce === undefined) return asked;
+  const { error } = asked.json<{ error?: unknown }>();
+  return error === 'use_dpop_nonce'
+    ? send({ dpop: await dpopProof(key, { ...target, claims: { nonce } }) })
+    : asked;
 }
 
 /** The key of each token {@link signBoundAccessToken} minted. */

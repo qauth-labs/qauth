@@ -27,7 +27,7 @@ import { CONSENT_STEP } from './steps';
  * - The scopes, each with the realm's words for it when it has any and its
  *   value, a dangerous scope marked "High risk" and a sensitive one
  *   "Sensitive"; then where the tokens can be used: the resources the request
- *   named, marked as named by the app, or the audience the operator set, or
+ *   named, marked as named by the app, and the audience the operator set, or
  *   the app itself.
  * - "Remember this decision", checked as the read's `remember_default` says,
  *   and Allow and Deny: two submit buttons of one form, the same size, so
@@ -234,46 +234,36 @@ function Scopes({ scopes }: { readonly scopes: ConsentParams['scopes'] }) {
 
 /**
  * Where the tokens can be used (the token audience): the resource indicators
- * the request named, marked as named by the app; else the audience the
- * operator set for the client; else the app alone.
+ * the request named, marked as named by the app, then the rest of the audience,
+ * which an operator set: the client's own, or the agents an AI agent may start
+ * (ADR-014 §11). The app alone when the read names neither.
  */
 function Audience({ params }: { readonly params: ConsentParams }) {
   const { t, rich } = useTranslator();
-  if (params.resources.length > 0) {
-    return (
-      <ul
-        className="text-body flex flex-col gap-1 text-sm"
-        aria-labelledby="consent-audience"
-      >
-        {params.resources.map((resource, index) => (
-          <li key={index} data-resource="">
-            {rich('ceremony.consent.resource.declared', {
-              resource: () => (
-                <code className="font-mono wrap-anywhere">
-                  {plainText(resource)}
-                </code>
-              ),
-            })}
-          </li>
-        ))}
-      </ul>
-    );
-  }
-  if (params.audience !== undefined && params.audience.length > 0) {
-    return (
-      <ul
-        className="text-body flex flex-col gap-1 text-sm"
-        aria-labelledby="consent-audience"
-      >
-        {params.audience.map((audience, index) => (
-          <li key={index} data-audience="">
-            <code className="font-mono wrap-anywhere">
-              {plainText(audience)}
-            </code>
-          </li>
-        ))}
-      </ul>
-    );
-  }
-  return <Text size="sm">{t('ceremony.consent.audience.self')}</Text>;
+  const audience = params.audience ?? [];
+  if (params.resources.length === 0 && audience.length === 0)
+    return <Text size="sm">{t('ceremony.consent.audience.self')}</Text>;
+  return (
+    <ul
+      className="text-body flex flex-col gap-1 text-sm"
+      aria-labelledby="consent-audience"
+    >
+      {params.resources.map((resource, index) => (
+        <li key={`resource-${index}`} data-resource="">
+          {rich('ceremony.consent.resource.declared', {
+            resource: () => (
+              <code className="font-mono wrap-anywhere">
+                {plainText(resource)}
+              </code>
+            ),
+          })}
+        </li>
+      ))}
+      {audience.map((value, index) => (
+        <li key={`audience-${index}`} data-audience="">
+          <code className="font-mono wrap-anywhere">{plainText(value)}</code>
+        </li>
+      ))}
+    </ul>
+  );
 }

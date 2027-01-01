@@ -74,6 +74,12 @@ export interface ImportState {
    */
   readonly unmanagedClients: ReadonlyMap<string, string>;
   /**
+   * The `client_id`s of the agent types (`isAgentType`) among the clients this
+   * read covers, whoever manages them: what a client's `spawn_allowlist` may
+   * name (#1687) beside the agent types of the file.
+   */
+  readonly agentTypes: ReadonlySet<string>;
+  /**
    * Why a file may not create a client with `clientId`, or `undefined`: an
    * id the server keeps for a client no realm file manages, such as the
    * system client's or a CIMD `client_id`, which no operator client takes.

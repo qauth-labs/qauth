@@ -37,6 +37,7 @@ entities:
         remembered: true # the stored consent stands for later requests
         agentClient: false
         consentBasis: user
+        spawnAudience: null # the client may start no other agent
         expiresAt: 1792919160000 # five minutes after the mint
         used: false
         usedAt: null
@@ -64,6 +65,7 @@ entities:
         remembered: true
         agentClient: false
         consentBasis: user
+        spawnAudience: null
         expiresAt: 1792919160000
         used: true
         usedAt: 1792918861000
@@ -91,7 +93,7 @@ actions:
     # /oauth/authorize, and the finish of its interaction), with no route and no actor policy; mintAuthorizationCode is
     # the one place every code is minted (ADR-017 Decision 10). The authorization challenge endpoint mints there too, a
     # code of another shape (issuedVia authorization_challenge, no redirectUri), which no flow invokes yet
-    source: apps/auth-server/src/app/helpers/authorization-code.ts:348
+    source: apps/auth-server/src/app/helpers/authorization-code.ts:355
     body:
       type: object
       # every binding is required, null where the request has none, so no mint site can drop one
@@ -115,6 +117,7 @@ actions:
         - remembered
         - agentClient
         - consentBasis
+        - spawnAudience
         - session
       properties:
         issuedVia: { const: authorize } # a code of the redirect flow
@@ -144,6 +147,9 @@ actions:
         # administrative consent, user for every other mint; /oauth/token starts an administrative code's refresh
         # family only while the client's profile resolves, no scope is dangerous and the code's session is live
         consentBasis: { enum: [user, administrative] }
+        # #1687: itself and the agent types an agent type may start, as the consent step showed them; /oauth/token adds no
+        # other to the token's aud. Null where no step showed any
+        spawnAudience: { type: [array, 'null'], items: { type: string } }
         # the browser session the code is issued under (#549), as { realmId, sid }: its sid is stored on the code, and
         # the client is recorded on it. After a registration or a reset, a logout-only session the mint writes itself
         # (#1144). Null for a code no session backs
@@ -155,7 +161,7 @@ actions:
           The browser session the code would be issued under ended first: a sign-out committed before the mint took
           the session's row FOR SHARE, so no live session records the client and no code is written. Its callers
           answer login_required, or the sign-in.
-        source: apps/auth-server/src/app/helpers/authorization-code.ts:435
+        source: apps/auth-server/src/app/helpers/authorization-code.ts:442
       consent_withdrawn:
         note: >-
           Only the consent skip of /oauth/authorize refuses so. It reads the consent again FOR SHARE in the mint's
@@ -178,7 +184,7 @@ actions:
   AuthorizationCode.consume:
     # internal: invoked by core.token, with no route and no actor policy. It is one transaction of the token endpoint:
     # the code is spent, and the refresh token it starts is stored, or neither is
-    source: apps/auth-server/src/app/routes/oauth/token.ts:2276
+    source: apps/auth-server/src/app/routes/oauth/token.ts:2301
     body:
       type: object
       required: [id]

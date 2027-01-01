@@ -10,7 +10,7 @@ import {
   type AuthorityTreeRule,
 } from './authority-tree-readiness';
 
-/** What the Authority Tree asks of a client (ADR-014, issues #1660 and #1673). */
+/** What the Authority Tree asks of a client (ADR-014, issues #1660, #1673 and #1691). */
 
 const EXCHANGE = 'urn:ietf:params:oauth:grant-type:token-exchange';
 
@@ -25,6 +25,7 @@ const client = (
   jwksUri: null,
   grantTypes: ['authorization_code', 'refresh_token', EXCHANGE],
   scopes: ['read:docs'],
+  dpopBoundAccessTokens: true,
   ...changes,
 });
 
@@ -33,6 +34,7 @@ const BREAKING = {
   tokenEndpointAuthMethod: 'client_secret_basic',
   jwks: null,
   grantTypes: ['authorization_code', 'client_credentials'],
+  dpopBoundAccessTokens: false,
 };
 
 const problemsOf = (changes: Partial<AuthorityTreeClient>) =>
@@ -86,7 +88,7 @@ describe('authorityTreeReadiness', () => {
   });
 });
 
-describe('the rules for an agent type (#1673)', () => {
+describe('the rules for an agent type (#1673, #1691)', () => {
   it.each(['client_secret_basic', 'client_secret_post', 'none', 'another'])(
     'finds the authentication method %s',
     (tokenEndpointAuthMethod) => {
@@ -129,11 +131,24 @@ describe('the rules for an agent type (#1673)', () => {
     ]);
   });
 
+  it('finds one whose tokens its row leaves unbound, and no agent client without a mode', () => {
+    const unbound = { dpopBoundAccessTokens: false };
+    expect(problemsOf(unbound)).toEqual([
+      {
+        name: 'agent-type-dpop',
+        field: 'dpopBoundAccessTokens',
+        message: expect.stringContaining('DPoP proof'),
+      },
+    ]);
+    expect(problemsOf({ ...unbound, maxAgentMode: null })).toEqual([]);
+  });
+
   it('finds each problem of one that breaks them all, and none in an agent client without a mode', () => {
     expect(problemsOf(BREAKING)?.map(({ name }) => name)).toEqual([
       'agent-type-auth-method',
       'agent-type-key-set',
       'agent-type-grants',
+      'agent-type-dpop',
     ]);
     expect(problemsOf({ ...BREAKING, maxAgentMode: null })).toEqual([]);
   });
@@ -190,7 +205,12 @@ describe('the rule for an agent client that may exchange tokens (#753)', () => {
 describe('agentTypeProblems, for a client that is written (#1673)', () => {
   it('has the problems of an agent type, and none for another client', () => {
     expect(agentTypeProblems(client(BREAKING)).map(({ name }) => name)).toEqual(
-      ['agent-type-auth-method', 'agent-type-key-set', 'agent-type-grants']
+      [
+        'agent-type-auth-method',
+        'agent-type-key-set',
+        'agent-type-grants',
+        'agent-type-dpop',
+      ]
     );
     expect(agentTypeProblems(client({ ...BREAKING, isAgent: false }))).toEqual(
       []

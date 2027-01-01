@@ -1048,8 +1048,15 @@
     {
       "idx": 149,
       "version": "7",
-      "when": 1798805798459,
-      "tag": "0149_agents",
+      "when": 1798778672095,
+      "tag": "0149_spawn_allowlist",
+      "breakpoints": true
+    },
+    {
+      "idx": 150,
+      "version": "7",
+      "when": 1798806183292,
+      "tag": "0150_agents",
       "breakpoints": true
     }
   ]

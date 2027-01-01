@@ -362,6 +362,7 @@ describe('round 0', () => {
         authTime,
         amr: ['pwd'],
         consentBasis: 'administrative',
+        spawnAudience: null,
         remembered: true,
         // No browser holds a session here: the code names a logout-only
         // session of the app's sign-in (#665), which its refresh family is

@@ -1,5 +1,5 @@
 {
-  "id": "c2287d03-3554-47ab-b06f-38e91166a77c",
+  "id": "d3b374b8-c8aa-4d74-a411-630b3d6c3242",
   "prevId": "6ac6562e-6ae6-44e5-a245-f31bac90249a",
   "version": "7",
   "dialect": "postgresql",
@@ -1401,425 +1401,6 @@
       },
       "isRLSEnabled": false
     },
-    "public.agent_avatars": {
-      "name": "agent_avatars",
-      "schema": "",
-      "columns": {
-        "agent_id": {
-          "name": "agent_id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "realm_id": {
-          "name": "realm_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "width": {
-          "name": "width",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "height": {
-          "name": "height",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "image": {
-          "name": "image",
-          "type": "bytea",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "sha256": {
-          "name": "sha256",
-          "type": "varchar(64)",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "(EXTRACT(EPOCH FROM NOW())::bigint * 1000)"
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {
-        "agent_avatars_agent_realm_fk": {
-          "name": "agent_avatars_agent_realm_fk",
-          "tableFrom": "agent_avatars",
-          "tableTo": "agents",
-          "columnsFrom": ["agent_id", "realm_id"],
-          "columnsTo": ["id", "realm_id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "agent_avatars_dimensions": {
-          "name": "agent_avatars_dimensions",
-          "value": "\"agent_avatars\".\"width\" between 1 and 1024 and \"agent_avatars\".\"height\" between 1 and 1024"
-        },
-        "agent_avatars_image_size": {
-          "name": "agent_avatars_image_size",
-          "value": "octet_length(\"agent_avatars\".\"image\") between 1 and 524288"
-        },
-        "agent_avatars_sha256_hex": {
-          "name": "agent_avatars_sha256_hex",
-          "value": "\"agent_avatars\".\"sha256\" ~ '^[0-9a-f]{64}$'"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.agent_bindings": {
-      "name": "agent_bindings",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "uuidv7()"
-        },
-        "agent_id": {
-          "name": "agent_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "realm_id": {
-          "name": "realm_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "platform": {
-          "name": "platform",
-          "type": "varchar(63)",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "external_id": {
-          "name": "external_id",
-          "type": "varchar(255)",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "upstream_id": {
-          "name": "upstream_id",
-          "type": "varchar(255)",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "external_login": {
-          "name": "external_login",
-          "type": "varchar(255)",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "external_email": {
-          "name": "external_email",
-          "type": "varchar(320)",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "adapter_ref": {
-          "name": "adapter_ref",
-          "type": "varchar(255)",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "proof": {
-          "name": "proof",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "bound_at": {
-          "name": "bound_at",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "(EXTRACT(EPOCH FROM NOW())::bigint * 1000)"
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {
-        "agent_bindings_agent_realm_fk": {
-          "name": "agent_bindings_agent_realm_fk",
-          "tableFrom": "agent_bindings",
-          "tableTo": "agents",
-          "columnsFrom": ["agent_id", "realm_id"],
-          "columnsTo": ["id", "realm_id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {
-        "agent_bindings_agent_platform_unique": {
-          "name": "agent_bindings_agent_platform_unique",
-          "nullsNotDistinct": false,
-          "columns": ["agent_id", "platform"]
-        },
-        "agent_bindings_realm_adapter_ref_unique": {
-          "name": "agent_bindings_realm_adapter_ref_unique",
-          "nullsNotDistinct": false,
-          "columns": ["realm_id", "platform", "adapter_ref"]
-        },
-        "agent_bindings_external_id_unique": {
-          "name": "agent_bindings_external_id_unique",
-          "nullsNotDistinct": false,
-          "columns": ["platform", "external_id"]
-        }
-      },
-      "policies": {},
-      "checkConstraints": {
-        "agent_bindings_platform_format": {
-          "name": "agent_bindings_platform_format",
-          "value": "\"agent_bindings\".\"platform\" ~ '^[a-z][a-z0-9_-]{0,62}$'"
-        },
-        "agent_bindings_ids_not_empty": {
-          "name": "agent_bindings_ids_not_empty",
-          "value": "\"agent_bindings\".\"external_id\" <> '' AND \"agent_bindings\".\"adapter_ref\" <> ''"
-        },
-        "agent_bindings_proof_object": {
-          "name": "agent_bindings_proof_object",
-          "value": "jsonb_typeof(\"agent_bindings\".\"proof\") = 'object'"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.agent_handles_retired": {
-      "name": "agent_handles_retired",
-      "schema": "",
-      "columns": {
-        "realm_id": {
-          "name": "realm_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "handle": {
-          "name": "handle",
-          "type": "varchar(63)",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "retired_at": {
-          "name": "retired_at",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "(EXTRACT(EPOCH FROM NOW())::bigint * 1000)"
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {
-        "agent_handles_retired_realm_id_realms_id_fk": {
-          "name": "agent_handles_retired_realm_id_realms_id_fk",
-          "tableFrom": "agent_handles_retired",
-          "tableTo": "realms",
-          "columnsFrom": ["realm_id"],
-          "columnsTo": ["id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {
-        "agent_handles_retired_pk": {
-          "name": "agent_handles_retired_pk",
-          "columns": ["realm_id", "handle"]
-        }
-      },
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "public.agents": {
-      "name": "agents",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "uuidv7()"
-        },
-        "realm_id": {
-          "name": "realm_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "handle": {
-          "name": "handle",
-          "type": "varchar(63)",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "handle_fixed": {
-          "name": "handle_fixed",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": false
-        },
-        "display_name": {
-          "name": "display_name",
-          "type": "varchar(100)",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "description": {
-          "name": "description",
-          "type": "varchar(500)",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "active": {
-          "name": "active",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": true
-        },
-        "profile_visibility": {
-          "name": "profile_visibility",
-          "type": "agent_profile_visibility",
-          "typeSchema": "public",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'public'"
-        },
-        "root_ceiling": {
-          "name": "root_ceiling",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'{\"scopes\": [], \"rights\": {}}'::jsonb"
-        },
-        "owner_user_id": {
-          "name": "owner_user_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "version": {
-          "name": "version",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 1
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "(EXTRACT(EPOCH FROM NOW())::bigint * 1000)"
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "(EXTRACT(EPOCH FROM NOW())::bigint * 1000)"
-        }
-      },
-      "indexes": {
-        "idx_agents_owner": {
-          "name": "idx_agents_owner",
-          "columns": [
-            {
-              "expression": "owner_user_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "created_at",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "agents_realm_id_realms_id_fk": {
-          "name": "agents_realm_id_realms_id_fk",
-          "tableFrom": "agents",
-          "tableTo": "realms",
-          "columnsFrom": ["realm_id"],
-          "columnsTo": ["id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "agents_owner_realm_fk": {
-          "name": "agents_owner_realm_fk",
-          "tableFrom": "agents",
-          "tableTo": "users",
-          "columnsFrom": ["owner_user_id", "realm_id"],
-          "columnsTo": ["id", "realm_id"],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {
-        "agents_realm_handle_unique": {
-          "name": "agents_realm_handle_unique",
-          "nullsNotDistinct": false,
-          "columns": ["realm_id", "handle"]
-        },
-        "agents_id_realm_id_unique": {
-          "name": "agents_id_realm_id_unique",
-          "nullsNotDistinct": false,
-          "columns": ["id", "realm_id"]
-        }
-      },
-      "policies": {},
-      "checkConstraints": {
-        "agents_handle_format": {
-          "name": "agents_handle_format",
-          "value": "\"agents\".\"handle\" ~ '^[a-z0-9][a-z0-9-]{1,62}$'"
-        },
-        "agents_handle_not_uuid": {
-          "name": "agents_handle_not_uuid",
-          "value": "\"agents\".\"handle\" !~ '^([0-9a-f]{4}-?){7}[0-9a-f]{4}$'"
-        },
-        "agents_display_name_not_empty": {
-          "name": "agents_display_name_not_empty",
-          "value": "\"agents\".\"display_name\" <> ''"
-        },
-        "agents_root_ceiling_shape": {
-          "name": "agents_root_ceiling_shape",
-          "value": "jsonb_typeof(\"agents\".\"root_ceiling\") = 'object' AND jsonb_typeof(\"agents\".\"root_ceiling\" -> 'scopes') IS NOT DISTINCT FROM 'array' AND jsonb_typeof(\"agents\".\"root_ceiling\" -> 'rights') IS NOT DISTINCT FROM 'object'"
-        },
-        "agents_version_positive": {
-          "name": "agents_version_positive",
-          "value": "\"agents\".\"version\" > 0"
-        }
-      },
-      "isRLSEnabled": false
-    },
     "public.audit_logs": {
       "name": "audit_logs",
       "schema": "",
@@ -2940,6 +2521,13 @@
           "primaryKey": false,
           "notNull": false
         },
+        "spawn_allowlist": {
+          "name": "spawn_allowlist",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'[]'::jsonb"
+        },
         "environment": {
           "name": "environment",
           "type": "environment",
@@ -3277,6 +2865,10 @@
         "oauth_clients_id_jag_targets_is_array": {
           "name": "oauth_clients_id_jag_targets_is_array",
           "value": "jsonb_typeof(\"oauth_clients\".\"id_jag_targets\") = 'array'"
+        },
+        "oauth_clients_spawn_allowlist_is_list": {
+          "name": "oauth_clients_spawn_allowlist_is_list",
+          "value": "(jsonb_typeof(\"oauth_clients\".\"spawn_allowlist\") = 'array' AND NOT jsonb_path_exists(\"oauth_clients\".\"spawn_allowlist\", 'strict $[*] ? (@.type() != \"string\")')) AND jsonb_array_length(\"oauth_clients\".\"spawn_allowlist\") <= 16"
         },
         "oauth_clients_client_credentials_scopes_is_array": {
           "name": "oauth_clients_client_credentials_scopes_is_array",
@@ -8915,6 +8507,12 @@
           "notNull": true,
           "default": "'user'"
         },
+        "spawn_audience": {
+          "name": "spawn_audience",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
         "expires_at": {
           "name": "expires_at",
           "type": "bigint",
@@ -9096,6 +8694,10 @@
         "authorization_codes_code_challenge_method_paired": {
           "name": "authorization_codes_code_challenge_method_paired",
           "value": "(\"authorization_codes\".\"code_challenge\" IS NULL) = (\"authorization_codes\".\"code_challenge_method\" IS NULL)"
+        },
+        "authorization_codes_spawn_audience_is_list": {
+          "name": "authorization_codes_spawn_audience_is_list",
+          "value": "\"authorization_codes\".\"spawn_audience\" IS NULL OR (jsonb_typeof(\"authorization_codes\".\"spawn_audience\") = 'array' AND NOT jsonb_path_exists(\"authorization_codes\".\"spawn_audience\", 'strict $[*] ? (@.type() != \"string\")'))"
         }
       },
       "isRLSEnabled": false
@@ -10963,11 +10565,6 @@
       "name": "agent_mode",
       "schema": "public",
       "values": ["readonly", "admin", "exec"]
-    },
-    "public.agent_profile_visibility": {
-      "name": "agent_profile_visibility",
-      "schema": "public",
-      "values": ["public", "private"]
     },
     "public.agent_token_kind": {
       "name": "agent_token_kind",

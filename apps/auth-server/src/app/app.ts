@@ -86,9 +86,9 @@ import {
   createDeploymentNodeList,
   type DeploymentNodeList,
 } from './helpers/deployment-nodes';
-import { verifyResourceRequestProof } from './helpers/dpop';
 import { logBearerNativeBackendClients } from './helpers/dpop-binding-warning';
 import { realmDpopNonces } from './helpers/dpop-nonces';
+import { verifyResourceRequestProof } from './helpers/dpop-resource';
 import { createEngineMailer } from './helpers/engine-mail';
 import type { EventLogQueueLimits } from './helpers/event-log-queue';
 import {

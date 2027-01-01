@@ -375,6 +375,7 @@ function columnsOf(client: StoredClient) {
     tokenEndpointAuthMethod: client.token_endpoint_auth_method as never,
     isAgent: client.is_agent as boolean,
     maxAgentMode: client.max_agent_mode as never,
+    spawnAllowlist: client.spawn_allowlist as string[],
     idJagTargets: client.id_jag_targets as string[],
     jwks: client.jwks as never,
     jwksUri: client.jwks_uri as string | null,
