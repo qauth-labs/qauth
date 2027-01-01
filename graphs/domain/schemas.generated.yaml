@@ -49,6 +49,7 @@ schemas:
         maxProperties: 16
     required: [scopes, rights]
     additionalProperties: false
+    $comment: "unrepresentable: refinement"
     source: libs/shared/validation/src/lib/agent-principal.ts
   ApiKey:
     type: object
