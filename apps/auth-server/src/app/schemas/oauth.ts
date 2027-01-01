@@ -899,6 +899,45 @@ export const revokeRequestSchema = z.object({
 export type RevokeRequest = z.infer<typeof revokeRequestSchema>;
 
 /**
+ * Where a token stands in its Authority Tree (ADR-014 §2, #1690): a member of
+ * QAuth's own (RFC 7662 §2.2), which is not the registered JWT claim
+ * `delegation`. Open: members are added to it. An entry of `chain` is closed,
+ * so that no other member of a token above, such as its key or its scope, gets
+ * into an answer by mistake.
+ */
+const qauthDelegationSchema = z.looseObject({
+  node_id: z.string().meta({
+    description:
+      'The node the token belongs to: the holder of its key, or the token by itself when it was made under none. A token narrowed under the same key stays in its node, and so does a refresh of the tree’s first token.',
+  }),
+  parent_jti: z.string().optional().meta({
+    description:
+      'The `jti` of the token this one was made from: the last of `chain`. Absent for a token made from none: the first of a tree, and each refresh of it.',
+  }),
+  depth: z.number().meta({
+    description: 'How many nodes are above the token’s: 0 for the first node.',
+  }),
+  revoked: z.boolean().meta({
+    description:
+      'Always false in an active answer: a token that was revoked is not active.',
+  }),
+  chain: z
+    .array(
+      z.object({
+        jti: z.string(),
+        client_id: z.string(),
+        issued_at: z.number().meta({
+          description: 'When the token was issued, in seconds, as `iat` is.',
+        }),
+      })
+    )
+    .meta({
+      description:
+        'The tokens this one comes from, root first and without the token itself. It has an entry for each token and `act` names actors, so the two do not match by position. For audit and display, never for an access decision.',
+    }),
+});
+
+/**
  * Token introspection response body.
  * RFC 7662 2.2.
  */
@@ -952,6 +991,31 @@ export const introspectResponseSchema = z.object({
    */
   [PQC_HBS_SIGNATURE_MEMBER]: z.string().optional(),
   [PQC_HBS_HEADER_ALG_MEMBER]: z.string().optional(),
+  /**
+   * The members of a token of an Authority Tree (ADR-014 §2, #1690). Absent
+   * for every other token, and while `AUTHORITY_TREE_ENABLED` is off.
+   */
+  jti: z.string().optional().meta({
+    description:
+      'The token’s own `jti`. Answered only for a token of an Authority Tree, as `tree_id`, `token_use`, `act` and `qauth_delegation` are.',
+  }),
+  tree_id: z.string().optional().meta({
+    description:
+      'The Authority Tree the token belongs to: the token’s own `tree_id`, the same on every token of the tree.',
+  }),
+  token_use: z.string().optional().meta({
+    description: 'The token’s own `token_use`: `access`.',
+  }),
+  // Loose, and its nested actors unread: the answer repeats the token's claim,
+  // with the members this schema does not know.
+  act: z.looseObject({ sub: z.string() }).optional().meta({
+    description:
+      'The token’s own `act` (RFC 8693 §4.1), when it has one: the newest actor, with the actor before it in a nested `act`. For audit and display, never for an access decision.',
+  }),
+  qauth_delegation: qauthDelegationSchema.optional().meta({
+    description:
+      'Where the token stands in its Authority Tree, by QAuth’s record of it.',
+  }),
 });
 
 export type IntrospectResponse = z.infer<typeof introspectResponseSchema>;

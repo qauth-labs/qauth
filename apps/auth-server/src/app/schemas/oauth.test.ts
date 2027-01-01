@@ -11,6 +11,7 @@ import {
   dynamicClientRegistrationRequestSchema,
   idJagTokenResponseSchema,
   introspectRequestSchema,
+  introspectResponseSchema,
   JWT_BEARER_GRANT_TYPE,
   resourceParamSchema,
   revokeRequestSchema,
@@ -354,6 +355,35 @@ describe('tokenEndpointResponseSchema', () => {
  * `exactUrl()` instead, so the value reaches the exact-string comparison as
  * sent, or the request is refused.
  */
+describe('introspectResponseSchema — a token of an Authority Tree (ADR-014 §2, #1690)', () => {
+  const above = { jti: 'above', client_id: 'agent', issued_at: 1_800_000_000 };
+
+  it("keeps a member added to qauth_delegation, and drops all but three of a token's above", () => {
+    const answer = (entry: object) => ({
+      active: true,
+      qauth_delegation: {
+        node_id: 'node',
+        depth: 1,
+        revoked: false,
+        chain: [entry],
+        agent: 'an-agent',
+      },
+    });
+
+    expect(
+      introspectResponseSchema.parse(
+        answer({ ...above, jkt: 'k'.repeat(43), scope: 'read' })
+      )
+    ).toEqual(answer(above));
+  });
+
+  it('asks for none of the members', () => {
+    expect(introspectResponseSchema.parse({ active: true })).toEqual({
+      active: true,
+    });
+  });
+});
+
 describe('redirect_uri and resource reach the handler as sent (exactUrl)', () => {
   const authorize = {
     response_type: 'code',
