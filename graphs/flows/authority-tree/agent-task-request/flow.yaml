@@ -303,7 +303,7 @@ states:
         Pragma: no-cache
       body:
         access_token: a JWT with no authorization_details claim
-        token_type: Bearer
+        token_type: DPoP # the key an agent type proves (authority-tree.agent-type-request)
 
   # Exits: refused at the authorization endpoint, at the client's redirect_uri
 

@@ -556,8 +556,9 @@ describe.each([true, false])(
         await introspected(exchanged),
       ])
         expect(answer).not.toHaveProperty('authorization_details');
+      // The same client under the same key: it stays in the node (ADR-014 §4).
       expect(await rowOf(exchanged)).toMatchObject({
-        kind: 'spawn',
+        kind: 'narrow',
         authorizationDetails: null,
         sessionRef: null,
       });
