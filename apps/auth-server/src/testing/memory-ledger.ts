@@ -16,6 +16,7 @@ export interface MemoryLedger {
     Ledger,
     | 'insert'
     | 'findByJti'
+    | 'findPath'
     | 'findRoot'
     | 'findNode'
     | 'countLiveNodes'
@@ -58,6 +59,34 @@ export function memoryLedger(
         answer('find parent', tx, byJti(realmId, jti)),
       lockByJti: (realmId, jti, tx) =>
         answer('lock parent', tx, byJti(realmId, jti)),
+      findPath: (realmId, jti, tx) => {
+        const token = byJti(realmId, jti);
+        const above: LedgerRow[] = [];
+        for (let row = token; typeof row?.parentJti === 'string';) {
+          row = byJti(realmId, row.parentJti);
+          if (row !== undefined) above.unshift(row);
+        }
+        const path = token === undefined ? [] : [...above, token];
+        const started = path
+          .map(({ kind }) => kind === 'narrow')
+          .lastIndexOf(false);
+        return answer(
+          'find path',
+          tx,
+          token && {
+            nodeId: token.nodeId,
+            parentJti: token.parentJti ?? null,
+            depth: token.depth,
+            revokedAt: token.revokedAt,
+            ancestors: above.map(({ jti, clientId, issuedAt }) => ({
+              jti,
+              clientId,
+              issuedAt,
+            })),
+            narrows: path.length - 1 - started,
+          }
+        );
+      },
       findRoot: (realmId, treeId, tx) =>
         answer('find root', tx, rootOf(realmId, treeId)),
       lockRoot: (realmId, treeId, tx) =>

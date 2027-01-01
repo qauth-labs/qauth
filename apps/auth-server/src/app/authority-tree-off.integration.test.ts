@@ -45,9 +45,10 @@ import {
  * ordinary client's cases stay the fixture's for good. So far the agent's
  * access tokens that come of its code carry a `tree_id` (#1679), the
  * introspection of each has the members of its tree (#1690), an agent type gets
- * no `client_credentials` token and no ID-JAG (#1673), and its tokens are bound
- * to the key it proves (#1691). One with a `spawn_allowlist` gets more
- * audiences, in `spawn-allowlist.integration.test.ts` (#1687).
+ * no `client_credentials` token and no ID-JAG (#1673), its tokens are bound to
+ * the key it proves (#1691), and those of a tree live at most 300 seconds
+ * (#1703). One with a `spawn_allowlist` gets more audiences, in
+ * `spawn-allowlist.integration.test.ts` (#1687).
  *
  * Locally the suite skips when no Docker daemon is reachable; on CI it fails
  * (`requireDockerOrSkip`).
@@ -56,6 +57,11 @@ import {
 const FIXTURE = join(__dirname, 'authority-tree-off.fixture.txt');
 /** A resource that the cases name. */
 const LISTED = 'https://other.example.com/';
+/** What an operator may list it in, which only the tree reads. */
+const LISTS = {
+  AGENT_BEARER_LEAF_RESOURCES: LISTED,
+  AGENT_RESOURCE_REVOCATION_WINDOWS: `${LISTED}|10`,
+};
 
 type Cases = ReadonlyMap<string, AnsweredCase>;
 
@@ -109,20 +115,16 @@ beforeAll(async () => {
   if (!(await requireDockerOrSkip())) return;
   infra = await startE2eInfrastructure();
   jwt = await generateJwtPem();
-  // The list of bearer resources is set, and changes no recorded answer (#1691).
+  // The lists of resources are set, and change no recorded answer (#1691, #1703).
   // That a token for a listed resource is bound then as before is in
-  // `agent-type-dpop.integration.test.ts`. Nor does a `spawn_allowlist`, which
-  // gives the root of a tree more audiences (#1687).
-  off = await answersWith(
-    infra,
-    { AGENT_BEARER_LEAF_RESOURCES: LISTED },
-    { startsHelper: true }
-  );
-  offAsked = await answersWith(
-    infra,
-    { AGENT_BEARER_LEAF_RESOURCES: LISTED },
-    { startsHelper: true, sendsTreeParameters: true }
-  );
+  // `agent-type-dpop.integration.test.ts`, and that it lives as long in
+  // `authority-tree-lifetimes.integration.test.ts`. Nor does a `spawn_allowlist`,
+  // which gives the root of a tree more audiences (#1687).
+  off = await answersWith(infra, LISTS, { startsHelper: true });
+  offAsked = await answersWith(infra, LISTS, {
+    startsHelper: true,
+    sendsTreeParameters: true,
+  });
   // An agent type of the tree authenticates by an assertion alone (#1673), and
   // proves a key (#1691); what it is answered then is what its secret is
   // answered today.
@@ -140,7 +142,7 @@ afterAll(async () => {
   for (const name of [
     ...Object.keys(AUTHORITY_TREE_CASE_ENVIRONMENT),
     'AUTHORITY_TREE_ENABLED',
-    'AGENT_BEARER_LEAF_RESOURCES',
+    ...Object.keys(LISTS),
     'DPOP_ENABLED',
   ])
     delete process.env[name];
@@ -204,6 +206,11 @@ const IN_A_TREE = [
   `${AGENT}: token exchange, delegated access token`,
 ];
 
+/** The actor of such a token (ADR-014 §3, #1700), and what the recorded one of a delegated token is. */
+const ACTOR =
+  '"act":{"iss":"https://auth.example.com","sub":"recorded-agent","sub_profile":"ai_agent"}';
+const RECORDED_ACTOR = '"act":{"sub":"recorded-agent"}';
+
 /** The introspections of those tokens by the agent. */
 const INTROSPECTED_IN_A_TREE = [
   'authorization_code',
@@ -219,6 +226,15 @@ const unbound = (text: string): string =>
   text
     .replaceAll('"token_type":"DPoP"', '"token_type":"Bearer"')
     .replaceAll(`,"cnf":{"jkt":"${keys.dpopKey.thumbprint}"}`, '');
+
+/**
+ * `text` as it would be for an access token that lives as long as any other
+ * client's, and not the 300 seconds a tree allows in production (§6, #1703).
+ */
+const uncapped = (text: string): string =>
+  text
+    .replace('"expires_in":300', '"expires_in":900')
+    .replace('"exp":<iat + 300>', '"exp":<iat + 900>');
 
 /** What such an introspection answers after the recorded members (ADR-014 §2). */
 const TREE_MEMBERS = /,"jti":"<uuid>","tree_id":.*(?=}$)/;
@@ -236,19 +252,28 @@ describe('with AUTHORITY_TREE_ENABLED=true', () => {
   // GATE 4d (#753) changes none of them: the agent is registered for every
   // scope its exchanges ask for. What it refuses is in
   // token-exchange-registered-scopes.flow.integration.test.ts.
-  it('answers every other case of the agent client as recorded, but for the tree_id and the key of the access tokens that come of its code', () => {
+  it('answers every other case of the agent client as recorded, but for the tree_id, the actor, the key and the lifetime of the access tokens that come of its code', () => {
     const trees = new Map<string, string | undefined>();
+    const named: string[] = [];
     const bound: string[] = [];
+    const capped: string[] = [];
     const otherwise = [CLIENT_CREDENTIALS, ID_JAG, ...INTROSPECTED_IN_A_TREE];
     const others: Cases = new Map(
       [...on]
         .filter(([name]) => !otherwise.includes(name))
         .map(([name, answered]) => {
-          const text = unbound(answered.text);
-          if (text !== answered.text) bound.push(name);
+          const long = uncapped(answered.text);
+          if (long !== answered.text) capped.push(name);
+          const text = unbound(long);
+          if (text !== long) bound.push(name);
           const found = TREE_ID.exec(text);
           if (found !== null) trees.set(name, found[2]);
-          return [name, { ...answered, text: text.replace(TREE_ID, '$1') }];
+          if (text.includes(ACTOR)) named.push(name);
+          // With the switch off the exchange alone names an actor.
+          const actor = name.includes('delegated')
+            ? text.replace(ACTOR, RECORDED_ACTOR)
+            : text.replace(`,${ACTOR}`, '');
+          return [name, { ...answered, text: actor.replace(TREE_ID, '$1') }];
         })
     );
 
@@ -257,7 +282,10 @@ describe('with AUTHORITY_TREE_ENABLED=true', () => {
       NO_TOKEN,
     ]);
     expect([...trees.keys()]).toEqual(IN_A_TREE);
+    expect(named).toEqual(IN_A_TREE);
     expect(bound).toEqual(IN_A_TREE);
+    // The delegated token is recorded as one that ends with its subject token.
+    expect(capped).toEqual(IN_A_TREE.slice(0, 2));
     const [treeId, ...otherTrees] = new Set(trees.values());
     expect(treeId).toMatch(/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/);
     expect(otherTrees).toEqual([]);
@@ -283,7 +311,7 @@ describe('with AUTHORITY_TREE_ENABLED=true', () => {
   it('answers the introspection of those access tokens as recorded, and then the members of their tree', () => {
     for (const name of INTROSPECTED_IN_A_TREE) {
       const { answer, text } = defined(on.get(name));
-      expect(unbound(text).replace(TREE_MEMBERS, ''), name).toBe(
+      expect(uncapped(unbound(text)).replace(TREE_MEMBERS, ''), name).toBe(
         recorded.get(name)
       );
 
@@ -293,7 +321,7 @@ describe('with AUTHORITY_TREE_ENABLED=true', () => {
         'jti',
         'tree_id',
         'token_use',
-        ...(name.includes('delegated') ? ['act'] : []),
+        'act',
         'qauth_delegation',
       ]);
     }

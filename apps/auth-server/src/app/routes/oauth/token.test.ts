@@ -114,6 +114,7 @@ function resetMockEnv(): void {
     // The Authority Tree (ADR-014, #1660) is off unless a test turns it on.
     AUTHORITY_TREE_ENABLED: false,
     AGENT_BEARER_LEAF_RESOURCES: [] as string[],
+    AGENT_RESOURCE_REVOCATION_WINDOWS: [],
     // ADR-011 defaults: OFF, and an EMPTY allowlist.
     ID_JAG_ENABLED: false,
     ID_JAG_TRUSTED_ISSUERS: [] as string[],
@@ -312,6 +313,38 @@ function withAgentTypes(fastify: FastifyInstance, ...types: string[]): void {
 /** What the route asked the ledger of an Authority Tree to record, in order (#1686). */
 function ledgerTokens(): unknown[] {
   return recordTreeTokenMock.mock.calls.map(([, token]) => token);
+}
+
+/** `request` at the stub's realm, which lets a client be as lax as development. */
+const atLaxRealm = <T extends object>(request: T) => ({
+  ...request,
+  realm: testRealm({
+    id: REALM.id,
+    name: 'default',
+    maxEnvironmentLaxity: 'development',
+  }),
+});
+
+/** An agent's environment, and the seconds a token of a tree lives there at most (ADR-014 §6, #1703). */
+const TREE_LIFETIMES: readonly [string, number][] = [
+  ['production', 300],
+  ['staging', 300],
+  ['development', 900],
+];
+
+/** List each resource with its seconds in `AGENT_RESOURCE_REVOCATION_WINDOWS` (#1703). */
+function withRevocationWindows(windows: Readonly<Record<string, number>>) {
+  mockEnv['AGENT_RESOURCE_REVOCATION_WINDOWS'] = Object.entries(windows).map(
+    ([resource, seconds]) => ({ resource, seconds })
+  );
+}
+
+/** How long the last token issued lives: what is signed, answered and recorded is one number. */
+function issuedLifetime(fastify: FastifyInstance, answer: unknown): unknown {
+  const signed = signedAccessTokens(fastify).at(-1)?.['expiresInOverride'];
+  expect(answer).toMatchObject({ expires_in: signed });
+  expect(emittedData(TOKEN_ISSUED).at(-1)).toMatchObject({ expiresIn: signed });
+  return signed;
 }
 
 /** The transaction of the one `token.issued` event, or `undefined` when it was written alone. */
@@ -3656,11 +3689,26 @@ describe('POST /oauth/token route — authorization_code grant', () => {
           grantedAud: ['https://api.example.com'],
         }),
       ]);
-      expect(
-        (stub.fastify.jwtUtils.signIdToken as unknown as Mock).mock
-          .calls[0]?.[1]
-      ).not.toHaveProperty('treeId');
+      const idToken = (stub.fastify.jwtUtils.signIdToken as unknown as Mock)
+        .mock.calls[0]?.[1];
+      expect(idToken).not.toHaveProperty('treeId');
+      expect(idToken).not.toHaveProperty('act');
     });
+
+    it.each([true, false])(
+      'names its own agent as the actor, also when the client says is_agent=%s now (ADR-014 §3, #1700)',
+      async (isAgent) => {
+        const stub = treeStub({}, { isAgent });
+
+        await redeem(stub);
+
+        expect(signedAccessTokens(stub.fastify)[0]?.['act']).toEqual({
+          iss: REALM.issuer,
+          sub: stub.client.clientId,
+          sub_profile: 'ai_agent',
+        });
+      }
+    );
 
     it('starts another tree at each redemption', async () => {
       const stub = treeStub();
@@ -3696,6 +3744,62 @@ describe('POST /oauth/token route — authorization_code grant', () => {
         }),
       ]);
     });
+
+    it.each(TREE_LIFETIMES)(
+      'lets its token live at most what a tree allows in %s, %i seconds (#1703)',
+      async (environment, seconds) => {
+        const stub = treeStub({}, { environment });
+
+        const answer = await redeem(stub, atLaxRealm(baseRequest()));
+
+        expect(issuedLifetime(stub.fastify, answer)).toBe(seconds);
+      }
+    );
+
+    it("keeps the realm's own lifetime where that is shorter (#1703)", async () => {
+      const stub = treeStub();
+      Object.assign(stub.fastify, {
+        policyStore: testPolicyStore({ accessTokenLifespanSeconds: 120 }),
+      });
+
+      const answer = await redeem(stub, {
+        ...baseRequest(),
+        realm: REALM_WITH_POLICIES,
+      });
+
+      expect(issuedLifetime(stub.fastify, answer)).toBe(120);
+    });
+
+    it('holds its token to the window of a resource that a token mapper added (#1703)', async () => {
+      const stub = treeStub({}, { environment: 'development' });
+      withAudienceMapper(stub.fastify, 'https://mapped.example.com');
+      withRevocationWindows({ 'https://mapped.example.com': 60 });
+
+      const answer = await redeem(stub, atLaxRealm(baseRequest()));
+
+      expect(issuedLifetime(stub.fastify, answer)).toBe(60);
+      // The ID token is read once, at sign-in: no window is for it.
+      expect(
+        (stub.fastify.jwtUtils.signIdToken as unknown as Mock).mock
+          .calls[0]?.[1]
+      ).toMatchObject({ expiresInOverride: 900 });
+    });
+
+    it.each([
+      ['for a client that is no agent', true, { agentClient: false }],
+      ['while the tree is off', false, {}],
+    ])(
+      'leaves a token %s its lifetime, for a listed resource too (#1703)',
+      async (_case, on, code) => {
+        const stub = treeStub(code);
+        mockEnv['AUTHORITY_TREE_ENABLED'] = on;
+        withRevocationWindows({ 'https://api.example.com': 60 });
+
+        const answer = await redeem(stub);
+
+        expect(issuedLifetime(stub.fastify, answer)).toBe(900);
+      }
+    );
 
     it('stores the audience it issued, with the one a token mapper added', async () => {
       const stub = treeStub();
@@ -3857,6 +3961,7 @@ describe('POST /oauth/token route — authorization_code grant', () => {
 
       expect(await redeem(stub)).toHaveProperty('refresh_token');
 
+      expect(signedAccessTokens(stub.fastify)[0]).not.toHaveProperty('act');
       expect(signedAccessTokens(stub.fastify)[0]).not.toHaveProperty('treeId');
       expect(storedTokens(stub.fastify)).toEqual([
         expect.objectContaining({ treeId: null, grantedAud: null }),
@@ -7418,10 +7523,11 @@ describe('POST /oauth/token route — refresh_token grant', () => {
     async function refresh(
       { fastify, ctx }: Pick<ReturnType<typeof treeStub>, 'fastify' | 'ctx'>,
       body: Record<string, unknown> = {},
-      prove = false
+      prove = false,
+      at = <T extends object>(request: T): T => request
     ) {
       if (!ctx.handler) await tokenRoute(fastify);
-      const request = refreshRequest(body);
+      const request = at(refreshRequest(body));
       return defined(ctx.handler)(
         prove ? withProof(fastify, request) : request,
         createReply()
@@ -7459,6 +7565,15 @@ describe('POST /oauth/token route — refresh_token grant', () => {
         const { token, row } = issued(stub.fastify);
         expect(token).toMatchObject({ treeId: TREE_ID, aud: [A, B] });
         expect(row).toMatchObject({ treeId: TREE_ID, grantedAud: [A, B] });
+        // The actor its code grant wrote, and nothing of it stored (#1700).
+        expect(JSON.stringify(token['act'])).toBe(
+          JSON.stringify({
+            iss: REALM.issuer,
+            sub: stub.agent.clientId,
+            sub_profile: 'ai_agent',
+          })
+        );
+        expect(row).not.toHaveProperty('act');
       }
     );
 
@@ -7474,11 +7589,40 @@ describe('POST /oauth/token route — refresh_token grant', () => {
 
         const { token, row } = issued(stub.fastify);
         expect(token).not.toHaveProperty('treeId');
+        expect(token).not.toHaveProperty('act');
         expect(token).toMatchObject({ aud: [A, LATER] });
         expect(row).toMatchObject({ treeId: null, grantedAud: null });
         expect(ledgerTokens()).toEqual([]);
       }
     );
+
+    it.each(TREE_LIFETIMES)(
+      'lets its token live at most what a tree allows in %s, %i seconds (#1703)',
+      async (environment, seconds) => {
+        const stub = treeStub({}, { environment });
+
+        const answer = await refresh(stub, {}, false, atLaxRealm);
+
+        expect(issuedLifetime(stub.fastify, answer)).toBe(seconds);
+      }
+    );
+
+    it('holds its token to the shortest window of the audience it is issued for, and of no other (#1703)', async () => {
+      const stub = treeStub({}, { audience: [A, B, LATER] });
+      withRevocationWindows({ [A]: 200, [B]: 60, [LATER]: 10 });
+
+      const answer = await refresh(stub);
+
+      expect(issued(stub.fastify).token).toMatchObject({ aud: [A, B] });
+      expect(issuedLifetime(stub.fastify, answer)).toBe(60);
+    });
+
+    it('leaves a token of a family of no tree its lifetime, for a listed resource too (#1703)', async () => {
+      const stub = treeStub({ treeId: null, grantedAud: null });
+      withRevocationWindows({ [A]: 60 });
+
+      expect(issuedLifetime(stub.fastify, await refresh(stub))).toBe(900);
+    });
 
     it('goes on with what the person approved the agent for, whatever the refresh narrows (#1695)', async () => {
       const stub = treeStub({ authorizationDetails: [AGENT_TASK] });
@@ -10649,6 +10793,216 @@ describe('POST /oauth/token route — token-exchange grant (RFC 8693, ADR-007 §
       ]);
     });
 
+    describe('how long it lives (§6, #1703)', () => {
+      const LISTED = 'https://r.example';
+      const OTHER = 'https://api.example.com';
+      const HOUR = 3_600;
+
+      /** The stub of an agent in development, and a subject token for both resources with `left` seconds. */
+      function lifetimeStub(
+        treeId: string | undefined,
+        left = HOUR,
+        environment = 'development'
+      ) {
+        const stub = treeStub(treeId);
+        Object.assign(stub.client, { environment });
+        Object.assign(stub.subjectPayload, {
+          aud: [LISTED, OTHER, AGENT_CLIENT_ID],
+          exp: Math.floor(Date.now() / 1000) + left,
+        });
+        return stub;
+      }
+
+      const exchangedLifetime = async (
+        { fastify, ctx }: ReturnType<typeof treeStub>,
+        body: Record<string, unknown> = {}
+      ) =>
+        issuedLifetime(
+          fastify,
+          await invoke(fastify, ctx, atLaxRealm(exchangeRequest(body)))
+        );
+
+      it.each(
+        TREE_LIFETIMES.flatMap(([environment, seconds]) => [
+          [environment, seconds, 'of a tree', TREE_ID] as const,
+          [environment, seconds, 'that starts one', undefined] as const,
+        ])
+      )(
+        'is at most what a tree allows in %s, %i seconds, from a subject token %s',
+        async (environment, seconds, _from, treeId) => {
+          expect(
+            await exchangedLifetime(lifetimeStub(treeId, HOUR, environment))
+          ).toBe(seconds);
+        }
+      );
+
+      it('is at most the window of a listed resource, and as it was for another one', async () => {
+        withRevocationWindows({ [LISTED]: 60 });
+
+        expect(
+          await exchangedLifetime(lifetimeStub(TREE_ID), { resource: [LISTED] })
+        ).toBe(60);
+        // A node's own token names the listed resource too.
+        expect(await exchangedLifetime(lifetimeStub(TREE_ID))).toBe(60);
+        expect(
+          await exchangedLifetime(lifetimeStub(TREE_ID), { resource: [OTHER] })
+        ).toBe(900);
+      });
+
+      it('is no longer for a window that is longer', async () => {
+        withRevocationWindows({ [LISTED]: 900, [`${OTHER}/`]: 10 });
+
+        expect(
+          await exchangedLifetime(lifetimeStub(TREE_ID, HOUR, 'production'))
+        ).toBe(300);
+      });
+
+      it('is never more than the subject token has left', async () => {
+        withRevocationWindows({ [LISTED]: 60 });
+
+        const seconds = await exchangedLifetime(lifetimeStub(TREE_ID, 40));
+        expect(seconds).toBeLessThanOrEqual(40);
+        expect(seconds).toBeGreaterThan(30);
+      });
+
+      it('is what it was while the tree is off, for a listed resource too', async () => {
+        const stub = lifetimeStub(undefined, HOUR, 'production');
+        mockEnv['AUTHORITY_TREE_ENABLED'] = false;
+        withRevocationWindows({ [LISTED]: 60 });
+
+        expect(await exchangedLifetime(stub, { resource: [LISTED] })).toBe(900);
+      });
+    });
+
+    describe('and its actors (ADR-014 §4, #1700)', () => {
+      const actor = (sub: string) => ({
+        iss: ISSUER,
+        sub,
+        sub_profile: 'ai_agent',
+      });
+
+      /** The `act` of what the agent gets for a subject token with `act`. */
+      async function actorsAfter(act: unknown, treeId?: string) {
+        const { fastify, ctx, subjectPayload } = treeStub(treeId);
+        Object.assign(subjectPayload, act === undefined ? {} : { act });
+        await invoke(fastify, ctx, exchangeRequest());
+        return defined(signedAccessTokens(fastify)[0])['act'];
+      }
+
+      it('copies the chain of a token whose newest actor is the agent, as it is', async () => {
+        for (const own of [
+          actor(AGENT_CLIENT_ID),
+          { ...actor(AGENT_CLIENT_ID), act: actor('lead') },
+          // From before the switch, and one with a member QAuth does not know.
+          { sub: AGENT_CLIENT_ID, act: { sub: 'lead' } },
+          { later: 1, ...actor(AGENT_CLIENT_ID) },
+        ])
+          expect(JSON.stringify(await actorsAfter(own, TREE_ID))).toBe(
+            JSON.stringify(own)
+          );
+      });
+
+      it('adds the agent to any other, and to a token that names none', async () => {
+        expect(await actorsAfter(undefined)).toEqual(actor(AGENT_CLIENT_ID));
+        for (const before of [actor('lead'), { sub: 'lead' }])
+          expect(await actorsAfter(before, TREE_ID)).toEqual({
+            ...actor(AGENT_CLIENT_ID),
+            act: before,
+          });
+      });
+
+      it('counts the actors of the new token: four stay four, and a fifth is refused', async () => {
+        const four = (newest: string) => ({
+          ...actor(newest),
+          act: {
+            ...actor('c'),
+            act: { ...actor('b'), act: actor('a') },
+          },
+        });
+        expect(await actorsAfter(four(AGENT_CLIENT_ID), TREE_ID)).toEqual(
+          four(AGENT_CLIENT_ID)
+        );
+        expect(emittedData(TOKEN_ISSUED)).toEqual([
+          expect.objectContaining({ delegationDepth: 4 }),
+        ]);
+
+        await expect(actorsAfter(four('d'), TREE_ID)).rejects.toThrow(
+          InvalidRequestError
+        );
+        expect(emittedData(TOKEN_REQUEST_FAILED)).toEqual([
+          {
+            grantType: GRANT,
+            error: 'invalid_request',
+            reason: 'delegation_too_deep',
+          },
+        ]);
+      });
+
+      it('never passes a may_act on', async () => {
+        const { fastify, ctx, subjectPayload } = treeStub(TREE_ID);
+        Object.assign(subjectPayload, { may_act: { sub: 'someone' } });
+        await invoke(fastify, ctx, exchangeRequest());
+        expect(
+          JSON.stringify(
+            (fastify.jwtUtils.signAccessToken as unknown as Mock).mock.calls[0]
+          )
+        ).not.toContain('may_act');
+      });
+
+      describe('with an actor token that has a chain of its own', () => {
+        async function withActorToken(act: unknown, on = true) {
+          const stub = treeStub(on ? TREE_ID : undefined);
+          mockEnv['AUTHORITY_TREE_ENABLED'] = on;
+          (
+            stub.fastify.jwtUtils.verifyOwnAccessToken as unknown as Mock
+          ).mockImplementation(async (_realm: unknown, token: string) =>
+            token === 'actor.jwt.token'
+              ? { ...stub.subjectPayload, jti: 'actor-jti', act }
+              : stub.subjectPayload
+          );
+          return {
+            fastify: stub.fastify,
+            answer: invoke(
+              stub.fastify,
+              stub.ctx,
+              exchangeRequest({
+                actor_token: 'actor.jwt.token',
+                actor_token_type: ACCESS_TOKEN_TYPE,
+              })
+            ),
+          };
+        }
+
+        it('is refused, and takes one without', async () => {
+          const { fastify, answer } = await withActorToken({ sub: 'x' });
+          await expect(answer).rejects.toThrow(InvalidRequestError);
+          expect(signedAccessTokens(fastify)).toEqual([]);
+          expect(emittedData(TOKEN_REQUEST_FAILED)).toEqual([
+            {
+              grantType: GRANT,
+              error: 'invalid_request',
+              reason: 'actor_token_delegated',
+            },
+          ]);
+
+          const without = await withActorToken(undefined);
+          await without.answer;
+          // The actor is the client all the same, never what the token says.
+          expect(signedAccessTokens(without.fastify)[0]?.['act']).toEqual(
+            actor(AGENT_CLIENT_ID)
+          );
+        });
+
+        it('is taken while the tree is off, as it was', async () => {
+          const { fastify, answer } = await withActorToken({ sub: 'x' }, false);
+          await answer;
+          expect(signedAccessTokens(fastify)[0]?.['act']).toEqual({
+            sub: AGENT_CLIENT_ID,
+          });
+        });
+      });
+    });
+
     it('starts a new one at each exchange of a subject token in none', async () => {
       const { fastify, ctx } = treeStub();
 
@@ -10723,6 +11077,7 @@ describe('POST /oauth/token route — token-exchange grant (RFC 8693, ADR-007 §
         scopes: ['read:docs', 'write:docs'],
         ...client,
       };
+      withAgentTypes(stub.fastify);
       // No client of the realm has a URL for its client_id.
       (
         stub.fastify.repositories.oauthClients.findByClientId as unknown as Mock

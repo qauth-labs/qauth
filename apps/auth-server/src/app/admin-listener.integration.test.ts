@@ -813,6 +813,14 @@ describe('the admin listener and its pipeline (#511, real containers)', () => {
         await sign({ aud: API_FAMILY_AUDIENCES.account }),
         // A delegated token.
         await sign({ act: { sub: 'agent' } }),
+        // One that names its own agent, as the root of an Authority Tree does (#1700).
+        await sign({
+          act: {
+            iss: operator.issuer,
+            sub: 'admin-console',
+            sub_profile: 'ai_agent',
+          },
+        }),
         // Not a token at all.
         'not-a-token',
       ];

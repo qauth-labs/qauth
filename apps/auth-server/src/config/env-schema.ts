@@ -185,8 +185,9 @@ export const envSchema = z
     ...dpopEnvSchema.shape,
     // The Authority Tree (ADR-014, #1660): AUTHORITY_TREE_ENABLED, off by
     // default, the one switch of all of it. It needs DPOP_ENABLED: below. And
-    // AGENT_LEDGER_RETENTION_DAYS (#1672), how long its ledger is kept, and
-    // AGENT_TREE_MAX_LIVE_NODES (#1694), how many nodes a tree may have.
+    // AGENT_LEDGER_RETENTION_DAYS (#1672), how long its ledger is kept,
+    // AGENT_TREE_MAX_LIVE_NODES (#1694), how many nodes a tree may have, and
+    // AGENT_RESOURCE_REVOCATION_WINDOWS (#1703), where its tokens live shorter.
     ...authorityTreeEnvSchema.shape,
     // The Shared Signals Framework transmitter (ADR-018 §3, #410):
     // SSF_TRANSMITTER_ENABLED, off by default; each realm has its own switch too.

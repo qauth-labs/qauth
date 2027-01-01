@@ -582,6 +582,60 @@ describe('the nodes a tree takes (ADR-014 §4, GATE 3d, #1694)', () => {
     ).toBe(4);
   });
 
+  it('narrows a token eight times in a row and no ninth, and starts again once the node is renewed (#1700)', async () => {
+    const tree = await withChild();
+    const { asked, mint, from, spawn, root } = tree;
+    const request = { clientId: 'reviewer', proofKey: KEY };
+    /** The last of eight narrows, each of the one before. */
+    const narrowedFrom = async (token: Row): Promise<Row> => {
+      let last = token;
+      for (let times = 1; times <= 8; times++) {
+        last = await mint(from(last), request);
+        expect(last).toMatchObject({ kind: 'narrow', nodeId: token.nodeId });
+        expect(last.depth).toBe(token.depth);
+      }
+      return last;
+    };
+
+    asked.length = 0;
+    const eighth = await narrowedFrom(tree.child);
+    // The path is read for a narrow of a narrow alone, after the locks.
+    expect(asked.slice(0, 7)).toEqual([
+      'lock root',
+      'lock parent',
+      'insert narrow',
+      'lock root',
+      'lock parent',
+      'find path',
+      'insert narrow',
+    ]);
+    await expectRefused(tree, from(eighth), request, 'narrowed_too_often');
+    // One narrowed seven times goes on, and so does the token all came from.
+    await mint(from(tree.child), request);
+
+    await narrowedFrom(await mint(spawn(root), request));
+    // The root's own, and again after its refresh.
+    const own = { proofKey: OTHER_KEY };
+    for (const token of [root, await mint({ kind: 'refresh' }, own)]) {
+      let last = token;
+      for (let times = 1; times <= 8; times++)
+        last = await mint(from(last), own);
+      await expectRefused(tree, from(last), own, 'narrowed_too_often');
+    }
+  });
+
+  it('starts a child of a token that was narrowed eight times', async () => {
+    const { mint, from, spawn, child } = await withChild();
+    const request = { clientId: 'reviewer', proofKey: KEY };
+    let last = child;
+    for (let times = 1; times <= 8; times++)
+      last = await mint(from(last), request);
+
+    expect(await mint(spawn(last), { proofKey: 'n'.repeat(43) })).toMatchObject(
+      { kind: 'spawn', depth: 2 }
+    );
+  });
+
   describe('with AGENT_TREE_MAX_LIVE_NODES=3', () => {
     /** The root, a child under {@link KEY} and a token under no key. */
     async function fullTree() {

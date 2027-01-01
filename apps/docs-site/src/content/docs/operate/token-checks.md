@@ -3,7 +3,7 @@ title: Token checks at resource servers
 description: When a resource server verifies a QAuth access token itself and when it asks QAuth, how long a revoked token keeps working under each, the introspection cache rule, and what QAuth records.
 sidebar:
   order: 6
-lastVerified: '2026-12-08'
+lastVerified: '2027-01-01'
 ---
 
 A resource server in front of QAuth checks each access token in one of two
@@ -48,12 +48,61 @@ To shorten the window on reads, shorten the lifetime of the clients whose
 tokens the resource server accepts. A cache cannot shorten it: a server that
 verifies locally accepts the token until `exp`, whatever it caches.
 
-Agents get a shorter lifetime once the Authority Tree ships.
-[ADR-014](/reference/records/adr/014-agent-authority-tree/) §6 sets
-`agentAccessTokenLifespan`, 300 seconds in `production` and `staging` and 900
-seconds in `development`, for every token in an agent's tree. That part is not
-built yet. Until it is, an agent client's tokens take the same lifetimes as any
-other client's.
+### The window of an agent's token
+
+With the Authority Tree on
+([`AUTHORITY_TREE_ENABLED`](/operate/clients/#agent-clients-and-the-authority-tree),
+off by default), an agent's token that carries
+[`tree_id`](/integrate/agent-authorization/#the-tree_id-claim) lives at most **300
+seconds**, or 900 for a `development` client, and shorter where the realm or the
+client says so ([ADR-014](/reference/records/adr/014-agent-authority-tree/) §6). So a
+server that verifies it locally takes a revoked one for that long at most. One that
+introspects takes it for as long as it keeps the answer, as for every other token.
+
+That is for a token that was ended: revoking one
+[ends its agent and every agent below it](/integrate/agent-authorization/#end-an-agent-and-everything-it-started)
+too. Withdrawing a consent, or revoking the refresh token, makes no access token
+inactive that was issued already
+([what a revocation reaches](/integrate/oauth-flow/#what-revocation-reaches)): it works
+until it expires, also where it is introspected.
+
+**A server that needs less asks its operator for a window of its own.** The operator
+lists the server's resource indicator in
+[`AGENT_RESOURCE_REVOCATION_WINDOWS`](/operate/configuration/), with the seconds after
+a `|`, from 10 to 900, or 300 without them:
+
+```bash
+AGENT_RESOURCE_REVOCATION_WINDOWS="https://api.example.com/payments|60 https://api.example.com/notes"
+```
+
+Every token of a tree whose `aud` names the resource then lives at most that long, in
+`development` too. Before you list one:
+
+- **Write it exactly as the token's `aud` has it**, a slash at the end included. The
+  server does not start with an entry that is no absolute URI, has a fragment, is the
+  audience of one of QAuth's APIs (`urn:qauth:aud:`), comes twice or has another
+  number. It cannot tell that an entry matches no token: read the `aud` of one.
+- **It shortens the agent's own token too**, when that names the resource, and with it
+  every token the agent makes of it, for other resources as well. The agent then
+  renews that often: with a window of 60 seconds at least once a minute, for itself and
+  for each agent it started.
+- **It is for tokens with a `tree_id` alone.** Every other token that names the
+  resource keeps the lifetime of its client: an ordinary client's, any agent's while the
+  Authority Tree is off, and with it on also an agent's
+  - from an approval before you turned it on, for as long as the agent refreshes that
+    grant;
+  - from a device's approval, an administrator's consent, `client_credentials` or the
+    JWT-bearer grant.
+
+  If you promise the window for those too, shorten
+  [that client's lifetimes](/operate/clients/#token-lifetimes). An ID-JAG made from a
+  token of a tree keeps its own lifetime too, and the server that takes it decides how
+  long its token lives.
+
+- A window never makes a token live longer: one of 900 does nothing in `production`,
+  where a tree allows 300.
+
+A token issued before you add an entry keeps its lifetime.
 
 ## The introspection cache
 
@@ -164,10 +213,10 @@ agent did something, in which tree, and through which agents it got there.
 - **`chain` and `act` are for audit and display, never for an access decision.**
   Decide by the token's `scope`, `aud` and `sub`.
 - **They do not match by position.** `chain` has an entry for each token, root
-  first. `act` names actors, newest first, and the two can differ in length: by
-  the [design](/reference/records/adr/014-agent-authority-tree/), only another
-  type of agent adds an actor, while every token adds an entry. So far each
-  exchange adds an actor too.
+  first. `act` names actors, newest first, and the two can differ in length: only
+  another type of agent adds an actor, while every token adds an entry. An agent
+  that narrows its token, and one that starts an agent of its own type, adds an
+  entry alone ([the shape of `act`](/integrate/agent-authorization/#the-act-claim-shape)).
 - **A refreshed root starts the chain.** When an agent refreshes the first token
   of its tree and then makes a token of it, the chain of that one starts at the
   refresh. Two tokens of one tree may so have chains that start at different

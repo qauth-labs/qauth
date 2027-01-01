@@ -16,6 +16,7 @@ import {
 import { type DpopTestKey, dpopTestKey } from '../testing/admin-dpop';
 import {
   AGENT,
+  APP,
   buildTree,
   type BuiltToken,
   createTreeWorld,
@@ -379,9 +380,10 @@ describe('with AUTHORITY_TREE_ENABLED=true (#1694, real containers)', () => {
   );
 
   it('takes an assertion for a move to another key alone: not under the own key, not beside an actor token, not for an unbound token', async () => {
-    const { root, unbound } = await buildTree(app, world, {
+    const { root, unbound, ordinary } = await buildTree(app, world, {
       root: { client: lead, key },
       unbound: {},
+      ordinary: { client: APP },
     });
 
     expectRefusal(
@@ -392,7 +394,7 @@ describe('with AUTHORITY_TREE_ENABLED=true (#1694, real containers)', () => {
     expectRefusal(
       await spawn(root, reviewer, {
         form: {
-          actor_token: root.access_token,
+          actor_token: ordinary.access_token,
           actor_token_type: 'urn:ietf:params:oauth:token-type:access_token',
         },
       }),
@@ -559,6 +561,14 @@ describe('with AUTHORITY_TREE_ENABLED=true (#1694, real containers)', () => {
       four: { from: 'three', key: keys[3] },
     });
     expect(four.row).toMatchObject({ kind: 'spawn', depth: 4 });
+    // All of one type, which is one actor however deep it is (#1700).
+    expect(JSON.stringify(four.claims['act'])).toBe(
+      JSON.stringify({
+        iss: world.realm.issuer,
+        sub: lead.id,
+        sub_profile: 'ai_agent',
+      })
+    );
 
     expectRefusal(
       await spawn(four, lead, { under: defined(keys[4]) }),

@@ -1135,7 +1135,11 @@ itself.
 
 An **agent** client exchanges a user's access token (`subject_token`) for a
 delegated access token whose `sub` is the user and whose `act` (actor) claim
-identifies the agent. Chained delegation nests `act` (RFC 8693 §4.1).
+identifies the agent. Chained delegation nests `act` (RFC 8693 §4.1). While the
+operator has `AUTHORITY_TREE_ENABLED` on, each actor has an `iss` and a
+`sub_profile` too, an agent that exchanges its own token adds none, and the token
+of the agent's authorization code has the claim as well
+([Agent Authorization](/integrate/agent-authorization/#the-act-claim-shape)).
 
 ```bash
 curl -s -X POST http://localhost:3000/oauth/token \
@@ -1210,9 +1214,13 @@ Rules and guarantees:
   `urn:ietf:params:oauth:token-type:access_token` is supported for
   `subject_token_type` / `actor_token_type` / `requested_token_type`; anything
   else returns `invalid_request`. An optional `actor_token` (the acting party)
-  requires `actor_token_type` when present.
+  requires `actor_token_type` when present. While `AUTHORITY_TREE_ENABLED` is on, one
+  with an `act` of its own is `invalid_request`.
 - **Bounded delegation depth.** Chained re-exchanges are capped (the nested
-  `act` chain may not exceed 4 actors); deeper requests get `invalid_request`.
+  `act` chain may not exceed 4 actors); deeper requests get `invalid_request`. While
+  `AUTHORITY_TREE_ENABLED` is on, so does the ninth exchange in a row by which an agent
+  narrows its own token
+  ([Agent Authorization](/integrate/agent-authorization/#narrow-your-own-token)).
 - **No refresh token** is issued — a delegated token is short-lived; the agent
   re-exchanges as needed.
 - Every exchange (success and failure) is recorded as an event
@@ -1640,7 +1648,8 @@ Every way of ending a grant stops new tokens being minted from it:
 They are stateless JWTs and stay valid until `exp` wherever they are accepted:
 at resource servers that verify them locally, at introspection, at
 `/oauth/userinfo`, and as a token-exchange `subject_token`. Only an access token
-revoked by value, at `/oauth/revoke`, or by a replay of the grant it came from,
+revoked at `/oauth/revoke`, by value or with the agent it belongs to, or by a replay
+of the grant it came from,
 is refused before then, and only where the denylist is consulted: introspection,
 userinfo, token exchange and QAuth's own bearer-protected routes, not a resource
 server that verifies the JWT locally. A replay revokes the access tokens QAuth
@@ -1654,6 +1663,9 @@ development client, each at most a day, and at most its
 `tokens.adminAccessTokenLifespanSeconds` (600 s by default, at most 900 s) for a
 token whose audience is the admin API, which is also bound to a DPoP key ([API
 conventions](/reference/api-conventions/#the-dpop-check-of-the-admin-listener)).
+With the Authority Tree on, an agent's token that carries `tree_id` lives at most
+300 seconds, 900 for a development client
+([why](/operate/token-checks/#the-window-of-an-agents-token)).
 A delegated token from token exchange, and an ID-JAG minted from one, never
 outlive the subject token they were derived from.
 

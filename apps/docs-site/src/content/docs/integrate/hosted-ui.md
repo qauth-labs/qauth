@@ -444,7 +444,9 @@ the line leaves to this description:
   family's end stop refreshes; an access token already issued works until it
   expires, after the realm's access token lifetime
   (`tokens.accessTokenLifespanSeconds`, 15 minutes by default) or, for a
-  `development` client, its `tokens.developmentAccessTokenLifespanSeconds`.
+  `development` client, its `tokens.developmentAccessTokenLifespanSeconds`. With
+  the Authority Tree on, an agent's lives at most 300 seconds, or 900 in
+  `development`.
 - **The limit is the one the screen states.** It is the realm's limit when
   the consent step starts. A limit the operator changes later applies
   to the family as the Refresh Token section describes, not as the screen said.

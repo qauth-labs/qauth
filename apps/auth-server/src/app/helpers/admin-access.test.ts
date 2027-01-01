@@ -1,4 +1,4 @@
-import type { JWTPayload } from '@qauth-labs/fastify-plugin-jwt';
+import type { ActClaim, JWTPayload } from '@qauth-labs/fastify-plugin-jwt';
 import Fastify, { type FastifyInstance, type FastifyRequest } from 'fastify';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -199,6 +199,51 @@ describe('isAdminActChain (#523)', () => {
     ).toBe(false);
     expect(isAdminActChain(undefined)).toBe(false);
     expect(isAdminActChain(null)).toBe(false);
+  });
+
+  /** An agent as the Authority Tree names it (#1700). */
+  const agent = (sub: string, act?: ActClaim): ActClaim => ({
+    iss: OPERATOR.issuer,
+    sub,
+    sub_profile: 'ai_agent',
+    ...(act === undefined ? {} : { act }),
+  });
+  /** A chain of `length` agents. */
+  const agents = (length: number): ActClaim =>
+    Array.from({ length }).reduce<ActClaim | undefined>(
+      (inner, _, index) => agent(`agent-${index}`, inner),
+      undefined
+    ) as ActClaim;
+
+  it.each<[string, ActClaim, boolean]>([
+    ['an agent', agent('lead'), false],
+    ['two agents', agent('reviewer', agent('lead')), false],
+    ['an agent over an old one', agent('reviewer', { sub: 'lead' }), false],
+    [
+      'an agent with a second profile',
+      { ...agent('lead'), sub_profile: 'service ai_agent' },
+      false,
+    ],
+    ['an admin under an agent', agent('reviewer', ACT), true],
+    [
+      'an admin with no client under an agent',
+      agent('reviewer', { sub: ADMIN_ID, iss: OPERATOR.issuer }),
+      true,
+    ],
+    [
+      'an actor with an issuer and another profile',
+      { ...agent('lead'), sub_profile: 'ai_agent_supervisor' },
+      true,
+    ],
+    [
+      'an actor with a client, whatever its profile',
+      { ...agent('lead'), client_id: 'admin-console' },
+      true,
+    ],
+    ['16 agents', agents(16), false],
+    ['17 agents, which is too deep to read', agents(17), true],
+  ])('says whether an admin is in the chain of %s', (_what, act, admin) => {
+    expect(isAdminActChain(act)).toBe(admin);
   });
 });
 

@@ -64,6 +64,7 @@ import {
   type AdminIssuanceRequest,
 } from '../../helpers/admin-issuance';
 import { isAdminScope } from '../../helpers/admin-scopes';
+import { agentActor, withActor } from '../../helpers/agent-actor';
 import { actDepth, MAX_DELEGATION_DEPTH } from '../../helpers/agent-audit';
 import { grantedAgentTask, readAgentTaskPart } from '../../helpers/agent-task';
 import {
@@ -192,6 +193,7 @@ import {
   mayStart,
   SpawnAssertionRefusedError,
   spendSpawnAssertion,
+  typesOutsideItsList,
 } from '../../helpers/spawn-assertion';
 import { ensureMinimumResponseTime } from '../../helpers/timing';
 import {
@@ -1125,26 +1127,44 @@ function accessTokenLifespanForPolicy(
 }
 
 /**
- * The access token lifetime of a token with `aud`: the tier's
- * ({@link accessTokenLifespanForPolicy}), and for a token whose audience
- * names the admin API at most the realm's `tokens.adminAccessTokenLifespanSeconds`
- * (ADR-019 Decision 7: admin tokens are short-lived, at most 900 s), whatever
- * the client's tier gives. Callers pass it as the signed `exp` override and as
- * the response `expires_in`, as for the tier's.
+ * The access token lifetime of a token with `aud`, the shortest of:
+ *
+ * - the tier's ({@link accessTokenLifespanForPolicy});
+ * - for a token whose audience names the admin API, the realm's
+ *   `tokens.adminAccessTokenLifespanSeconds` (ADR-019 Decision 7: admin tokens are
+ *   short-lived, at most 900 s), whatever the client's tier gives;
+ * - for a token of an Authority Tree, one with a `treeId`, the policy's
+ *   `agentAccessTokenLifespan`, and the window of each resource in its audience
+ *   that `AGENT_RESOURCE_REVOCATION_WINDOWS` lists (ADR-014 §6, #1703): a resource
+ *   that checks the token by itself learns of a revocation only when it expires.
+ *
+ * `aud` is the audience the token is signed with, the token mappers' included.
+ * Callers pass the result as the signed `exp` override and as the response
+ * `expires_in`, as for the tier's.
  */
 function accessTokenLifespanFor(
   lifetimes: TokenLifetimes,
   policy: EnvironmentPolicy,
-  aud: string | readonly string[]
+  aud: string | readonly string[],
+  treeId?: string
 ): number {
-  const tierSeconds = accessTokenLifespanForPolicy(lifetimes, policy);
-  return [aud].flat().includes(API_FAMILY_AUDIENCES.admin)
-    ? Math.min(
-        tierSeconds,
-        lifetimes.adminAccessTokenLifespanSeconds,
-        ADMIN_ACCESS_TOKEN_MAX_LIFESPAN_SECONDS
-      )
-    : tierSeconds;
+  const audience = [aud].flat();
+  const caps = [accessTokenLifespanForPolicy(lifetimes, policy)];
+  if (audience.includes(API_FAMILY_AUDIENCES.admin)) {
+    caps.push(
+      lifetimes.adminAccessTokenLifespanSeconds,
+      ADMIN_ACCESS_TOKEN_MAX_LIFESPAN_SECONDS
+    );
+  }
+  if (treeId !== undefined) {
+    caps.push(
+      policy.agentAccessTokenLifespan,
+      ...env.AGENT_RESOURCE_REVOCATION_WINDOWS.filter(({ resource }) =>
+        audience.includes(resource)
+      ).map(({ seconds }) => seconds)
+    );
+  }
+  return Math.min(...caps);
 }
 
 /** What a replay's `token.request_failed` adds: the family it revoked, and how much of it. */
@@ -2162,16 +2182,6 @@ async function handleAuthorizationCode(
     effectiveResource,
     spawnAudience
   );
-  // Access-token lifespan under the environment policy (ADR-008 §5, #197):
-  // `short` (staging/production baseline) vs `long` (development convenience),
-  // mapped to concrete seconds in one place, and at most the admin ceiling for
-  // the admin API's audience. Passed both as the signed `exp` override and the
-  // response `expires_in` so they always agree.
-  const accessTokenExpiresIn = accessTokenLifespanFor(
-    ctx.tokenLifetimes,
-    policy,
-    aud
-  );
   // Not burned on a refusal, like a `resource` outside the binding: the client
   // may redeem the code again with a `resource` that names no such audience.
   await assertReservedAudiencesListed(ctx, aud, user.id);
@@ -2239,6 +2249,18 @@ async function handleAuthorizationCode(
     signing: accessTokenSigning,
     resources: effectiveResource,
   });
+  // Access-token lifespan under the environment policy (ADR-008 §5, #197):
+  // `short` (staging/production baseline) vs `long` (development convenience),
+  // mapped to concrete seconds in one place, at most the admin ceiling for the
+  // admin API's audience, and at most what a tree and its resources allow. Passed
+  // both as the signed `exp` override and the response `expires_in` so they always
+  // agree.
+  const accessTokenExpiresIn = accessTokenLifespanFor(
+    ctx.tokenLifetimes,
+    policy,
+    tokenAud,
+    treeId
+  );
 
   // Signed before the transaction below, so that no database connection or
   // row lock is held while a hybrid token waits on the SLH-DSA signing pool
@@ -2263,7 +2285,9 @@ async function handleAuthorizationCode(
       ...dpopConfirmation(ctx),
       ...signIn,
       ...accountSessionClaim(aud, authCode.sessionId),
-      ...(treeId === undefined ? {} : { treeId }),
+      ...(treeId === undefined
+        ? {}
+        : { treeId, act: requestingActor(request, client) }),
       ...(authorizationDetails === undefined ? {} : { authorizationDetails }),
       additionalClaims: mapped.accessToken,
       expiresInOverride: accessTokenExpiresIn,
@@ -3974,12 +3998,6 @@ async function handleRefreshToken(
       'the client may use no audience this refresh token was granted for'
     );
   }
-  // Access-token lifespan under the environment policy (ADR-008 §5, #197).
-  const accessTokenExpiresIn = accessTokenLifespanFor(
-    ctx.tokenLifetimes,
-    policy,
-    aud
-  );
   await assertReservedAudiencesListed(ctx, aud, user.id);
   // The algorithm the resources ask for (#1177), read again on every
   // refresh: a resource that changed its algorithm since gets the new one,
@@ -4062,6 +4080,14 @@ async function handleRefreshToken(
       resources: effectiveResource,
     })
   );
+  // Access-token lifespan under the environment policy (ADR-008 §5, #197), and at
+  // most what the family's tree and the token's resources allow (ADR-014 §6).
+  const accessTokenExpiresIn = accessTokenLifespanFor(
+    ctx.tokenLifetimes,
+    policy,
+    tokenAud,
+    treeId
+  );
 
   // Signed before the transaction below, so that no database connection or
   // row lock is held while a hybrid token waits on the SLH-DSA signing pool
@@ -4083,7 +4109,10 @@ async function handleRefreshToken(
       // The family's sign-in, as the code exchange put it on the first
       // access token (#662), its upstream provider included (#1176).
       ...recordedSignIn(storedToken),
-      ...(treeId === undefined ? {} : { treeId }),
+      // The tree's alone decides: what the client says it is now does not.
+      ...(treeId === undefined
+        ? {}
+        : { treeId, act: requestingActor(request, client) }),
       ...(authorizationDetails === undefined ? {} : { authorizationDetails }),
       additionalClaims: mapped.accessToken,
       expiresInOverride: accessTokenExpiresIn,
@@ -4313,6 +4342,37 @@ function recordTreeExchange(
 }
 
 /**
+ * The client of this request as an actor (ADR-014 §3, #1700): the only one of the
+ * token of a tree's root, and the one an exchange adds. Only while
+ * `AUTHORITY_TREE_ENABLED` is on.
+ */
+function requestingActor(
+  request: FastifyRequest,
+  client: Pick<OAuthClientLike, 'clientId'>
+): ActClaim {
+  return agentActor(realmIssuer(requestRealm(request)), client.clientId);
+}
+
+/**
+ * Whether an exchange narrows the client's own token of a tree under the key that
+ * token is bound to, and so stays with the agent that holds it ({@link isNarrow}).
+ * One of a token in no tree starts a tree, whoever asks.
+ */
+function narrowsOwnToken(
+  { client, dpopThumbprint }: HandlerContext<unknown>,
+  subject: SubjectTokenPayload
+): boolean {
+  return (
+    subject.treeId !== undefined &&
+    isNarrow(
+      { clientId: subject.clientId, instanceJkt: subject.cnf?.jkt },
+      client.clientId,
+      dpopThumbprint
+    )
+  );
+}
+
+/**
  * Whether an exchange gives a leaf that is bound to no key, answered
  * `token_type: Bearer` and without `cnf` (ADR-014 §3, #1691): an agent type
  * narrows its own token, under the token's key, to exactly one resource, which
@@ -4331,16 +4391,11 @@ async function isBearerLeaf(
   subject: SubjectTokenPayload,
   audience: readonly string[]
 ): Promise<boolean> {
-  const { client, dpopThumbprint, fastify, realmId, request } = ctx;
+  const { client, fastify, realmId, request } = ctx;
   const [resource, ...others] = audience;
   if (
     !isTreeAgentType(client) ||
-    subject.treeId === undefined ||
-    !isNarrow(
-      { clientId: subject.clientId, instanceJkt: subject.cnf?.jkt },
-      client.clientId,
-      dpopThumbprint
-    ) ||
+    !narrowsOwnToken(ctx, subject) ||
     resource === undefined ||
     others.length > 0 ||
     !env.AGENT_BEARER_LEAF_RESOURCES.includes(resource) ||
@@ -4404,8 +4459,9 @@ async function exchangedAgentTask(
 }
 
 /**
- * Bound the delegation: each re-exchange nests another `act`, growing the JWT
- * unboundedly. Refused once the chain would exceed `MAX_DELEGATION_DEPTH`.
+ * Bound the delegation: each actor an exchange adds nests another `act`, growing
+ * the JWT unboundedly. Refused once the chain of the new token would exceed
+ * `MAX_DELEGATION_DEPTH`. How deep its tree goes is another count, the ledger's.
  */
 async function refuseTooDeepDelegation(
   ctx: HandlerContext<TokenExchangeTokenExchangeBody>,
@@ -4466,7 +4522,8 @@ async function refuseTooDeepDelegation(
  * ({@link checkSpawnAssertion}); the operator lets the one agent type start the
  * other ({@link mayStart}, `actor_unauthorized` otherwise); and the tree of the
  * subject token goes on and takes the node, with an assertion or without
- * ({@link assertTreeTakes}).
+ * ({@link assertTreeTakes}). The `aud` of what an agent type gets for another's
+ * token names no type that its own list leaves out ({@link typesOutsideItsList}).
  *
  * GATE 4c — agent scope-mode cap (ADR-007 §2, #184, wired now that #182/#183/
  * #184 are merged): on top of the generic preserve/narrow logic, any reserved
@@ -4673,6 +4730,12 @@ async function handleTokenExchange(
     await emitRequestFailed(ctx, 'invalid_request', 'actor_token_revoked');
     throw new InvalidRequestError('actor_token has been revoked');
   }
+  // Nor does an actor token bring a chain of its own into the new token (ADR-014
+  // §4, #1700). While the tree is off such a chain is passed over, as it was.
+  if (env.AUTHORITY_TREE_ENABLED && actorPayload?.act !== undefined) {
+    await emitRequestFailed(ctx, 'invalid_request', 'actor_token_delegated');
+    throw new InvalidRequestError('actor_token has an act claim of its own');
+  }
 
   // GATE 3c — bind the subject token to the requesting agent (RFC 8693 leaves
   // authorisation to AS policy; epic #181 default-deny). The subject token MUST
@@ -4806,11 +4869,15 @@ async function handleTokenExchange(
   // Build the RFC 8693 §4.1 `act` claim. The current actor (the authenticated
   // agent) is the outermost `act`; any pre-existing delegation chain on the
   // subject token is nested beneath it. This reflects the *real* actor — the
-  // agent's own client_id — not an unverified self-declaration.
-  const act: ActClaim = {
-    sub: client.clientId,
-    ...(subjectPayload.act ? { act: subjectPayload.act } : {}),
-  };
+  // agent's own client_id — not an unverified self-declaration. While the
+  // Authority Tree is on, an agent that is the newest actor already adds none
+  // (ADR-014 §4, #1700).
+  const act: ActClaim = env.AUTHORITY_TREE_ENABLED
+    ? withActor(subjectPayload.act, requestingActor(request, client))
+    : {
+        sub: client.clientId,
+        ...(subjectPayload.act ? { act: subjectPayload.act } : {}),
+      };
   const depth = actDepth(act);
 
   // The subject token's row in the ledger, and the node this exchange would join
@@ -5018,6 +5085,7 @@ async function handleTokenExchange(
       user,
       grantedScopes,
       subject: subjectPayload,
+      act,
       proofKey: ctx.dpopThumbprint,
       realmId: ctx.realmId,
       emitFailure: (error, reason) =>
@@ -5072,6 +5140,32 @@ async function handleTokenExchange(
     // contain this agent above — so there is no agent-default fallback here.
     effectiveAudience = subjectAudience;
   }
+  // Of the agent types in it, the token of a child names those its own type may
+  // start and no other (ADR-014 §4, #1700). One that the request or its assertion
+  // names is refused, and one that came with the subject token's is left out. The
+  // audience is never empty then: it was the subject token's, which names the child.
+  const unlisted = narrowsOwnToken(ctx, subjectPayload)
+    ? []
+    : await typesOutsideItsList(
+        fastify,
+        ctx.realmId,
+        client,
+        effectiveAudience
+      );
+  if (unlisted.length > 0 && requestedTargets.length > 0) {
+    await emitRequestFailed(
+      ctx,
+      'invalid_target',
+      'audience_outside_spawn_allowlist',
+      user.id
+    );
+    throw new InvalidTargetError(
+      'requested resource/audience is an agent type this client may not start'
+    );
+  }
+  effectiveAudience = effectiveAudience.filter(
+    (target) => !unlisted.includes(target)
+  );
 
   // Asked above already while the Authority Tree is on.
   await refuseTooDeepDelegation(ctx, depth, user.id);
@@ -5167,6 +5261,12 @@ async function handleTokenExchange(
   const scopeString =
     issuedScopes.length > 0 ? issuedScopes.join(' ') : undefined;
 
+  // The subject token's Authority Tree goes on; a subject token in none, such as
+  // an ordinary app's, starts a new one (ADR-014 §1, #1679).
+  const treeId = env.AUTHORITY_TREE_ENABLED
+    ? treeIdFor(subjectPayload.treeId)
+    : undefined;
+
   // Clamp lifespan so the delegated token NEVER outlives the subject token's
   // authority (and so it cannot be re-exchanged to extend it indefinitely).
   // `exp` is in seconds; verifyOwnAccessToken already rejected an expired token,
@@ -5174,11 +5274,13 @@ async function handleTokenExchange(
   // The configured ceiling is the environment-policy lifespan (ADR-008 §5,
   // #197): a `development` delegated token may match the longer dev TTL, but is
   // still clamped to the subject token's remaining lifetime (a HARD floor — the
-  // delegated token can never outlive the authority it was derived from).
+  // delegated token can never outlive the authority it was derived from). In a
+  // tree the ceiling is ADR-014 §6's, with the windows of its resources (#1703).
   const configuredLifespan = accessTokenLifespanFor(
     ctx.tokenLifetimes,
     policy,
-    aud
+    aud,
+    treeId
   );
   const subjectRemaining =
     subjectPayload.exp !== undefined
@@ -5216,11 +5318,6 @@ async function handleTokenExchange(
     scopes: issuedScopes,
   });
 
-  // The subject token's Authority Tree goes on; a subject token in none, such as
-  // an ordinary app's, starts a new one (ADR-014 §1, #1679).
-  const treeId = env.AUTHORITY_TREE_ENABLED
-    ? treeIdFor(subjectPayload.treeId)
-    : undefined;
   // RFC 9449 §5 (#480): the delegated token is bound to the agent's proof key,
   // which for a bound subject token is the subject's own key (checked above).
   // All but a bearer leaf of an agent type: the ledger keeps its key.
@@ -5823,11 +5920,12 @@ async function mintIdJagForExchange(args: {
   grantedScopes: string[];
   /** The subject token: the assertion never outlives its `exp`. */
   subject: {
-    readonly act?: ActClaim;
     readonly exp?: number;
     readonly jti?: string;
     readonly treeId?: string;
   };
+  /** The actors the assertion is derived through, this client the newest. */
+  act: ActClaim;
   /** The thumbprint of the request's DPoP proof key, when it proved one. */
   proofKey: string | undefined;
   /** The realm the client authenticated in, for the `token.issued` event. */
@@ -5843,6 +5941,7 @@ async function mintIdJagForExchange(args: {
     user,
     grantedScopes,
     subject,
+    act,
     realmId,
     emitFailure,
   } = args;
@@ -5911,10 +6010,6 @@ async function mintIdJagForExchange(args: {
   // either ignore or reject it), but the CHAIN still exists — the subject token
   // may already be a delegated token — and an unbounded re-exchange loop must
   // not become reachable just because the issued artefact happens to be smaller.
-  const act: ActClaim = {
-    sub: client.clientId,
-    ...(subject.act ? { act: subject.act } : {}),
-  };
   const depth = actDepth(act);
   if (depth > MAX_DELEGATION_DEPTH) {
     await emitFailure('invalid_request', 'delegation_too_deep');

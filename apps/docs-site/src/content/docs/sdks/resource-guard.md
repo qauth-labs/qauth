@@ -199,9 +199,13 @@ app.get(
 );
 ```
 
-An empty list means the token is not delegated. `allowDelegation: false` refuses every delegated
-token, and `maxActDepth` (4 by default) caps the chain. [Agent authorization](/integrate/agent-authorization/)
-explains how QAuth mints these tokens.
+An empty list means the token is not delegated. `maxActDepth` (4 by default) caps the chain.
+
+`allowDelegation: false` refuses every token that has `act`. While the operator has the
+[Authority Tree](/integrate/agent-authorization/#the-act-claim-shape) on, **that is every token of a
+tree, the first one too**: the token an agent gets from a person's approval names that agent in
+`act`, as does each refresh of it. So leave the option at `true` for a resource that agents call.
+[Agent authorization](/integrate/agent-authorization/) explains how QAuth mints these tokens.
 
 ## The JWKS rule
 

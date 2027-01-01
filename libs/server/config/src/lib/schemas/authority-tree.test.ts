@@ -4,8 +4,9 @@ import { authorityTreeEnvSchema } from './authority-tree';
 
 /**
  * The Authority Tree's switch (ADR-014 "Decision", issue #1660), its ledger's
- * retention (#1672), the resources that get a bearer leaf (§3, #1691) and the
- * most nodes of a tree (#1694).
+ * retention (#1672), the resources that get a bearer leaf (§3, #1691), the most
+ * nodes of a tree (#1694) and the resources with a revocation window of their own
+ * (§6, #1703).
  */
 
 const parse = (env: Record<string, string>) =>
@@ -117,6 +118,66 @@ describe('authorityTreeEnvSchema', () => {
       [
         ['AGENT_BEARER_LEAF_RESOURCES'],
         expect.stringContaining(`${value} ${problem}`),
+      ],
+    ]);
+  });
+
+  const windows = (value: string) =>
+    authorityTreeEnvSchema.parse({ AGENT_RESOURCE_REVOCATION_WINDOWS: value })
+      .AGENT_RESOURCE_REVOCATION_WINDOWS;
+
+  it('gives no resource a window of its own when unset or blank', () => {
+    expect(
+      authorityTreeEnvSchema.parse({}).AGENT_RESOURCE_REVOCATION_WINDOWS
+    ).toEqual([]);
+    for (const value of ['', ' ', ' , \n'])
+      expect(windows(value), JSON.stringify(value)).toEqual([]);
+  });
+
+  it('takes resources separated by spaces or commas, as written, for the seconds after the last | or for 300', () => {
+    expect(
+      windows(
+        'https://r.example/mcp|60, https://R.example/mcp/\nurn:example:db|10,https://r.example|900 https://r.example/a|b|120'
+      )
+    ).toEqual([
+      { resource: 'https://r.example/mcp', seconds: 60 },
+      { resource: 'https://R.example/mcp/', seconds: 300 },
+      { resource: 'urn:example:db', seconds: 10 },
+      { resource: 'https://r.example', seconds: 900 },
+      { resource: 'https://r.example/a|b', seconds: 120 },
+    ]);
+  });
+
+  const NO_SECONDS =
+    'has no whole number of seconds from 10 to 900 after its last |';
+  it.each([
+    ['not-a-uri', 'is not an absolute URI'],
+    ['not-a-uri|60', 'is not an absolute URI'],
+    ['|60', 'is empty'],
+    ['https://r.example/#x', 'has a fragment'],
+    ['https://r.example/#x|60', 'has a fragment'],
+    ['urn:qauth:aud:account:v1-rc.1|60', 'is a QAuth API audience'],
+    ['https://r.example|5', NO_SECONDS],
+    ['https://r.example|9', NO_SECONDS],
+    ['https://r.example|901', NO_SECONDS],
+    ['https://r.example|x', NO_SECONDS],
+    ['https://r.example|', NO_SECONDS],
+    ['https://r.example|60.5', NO_SECONDS],
+    ['https://r.example|6e1', NO_SECONDS],
+    ['https://r.example|-60', NO_SECONDS],
+    ['https://fine.example', 'lists a resource twice'],
+    ['https://fine.example|60', 'lists a resource twice'],
+  ])('refuses the revocation window %s, and names it', (entry, problem) => {
+    const result = authorityTreeEnvSchema.safeParse({
+      AGENT_RESOURCE_REVOCATION_WINDOWS: `https://fine.example ${entry}`,
+    });
+    expect(result.success).toBe(false);
+    expect(
+      result.error?.issues.map(({ path, message }) => [path, message])
+    ).toEqual([
+      [
+        ['AGENT_RESOURCE_REVOCATION_WINDOWS'],
+        expect.stringContaining(`${entry} ${problem}`),
       ],
     ]);
   });

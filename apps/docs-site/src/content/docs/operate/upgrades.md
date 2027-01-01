@@ -4609,6 +4609,61 @@ before.
   its own. An agent that exchanges such tokens makes a new key for each.
 - A client of the token endpoint may see the new error `actor_unauthorized`.
 
+### A tree's access tokens live at most five minutes
+
+With `AUTHORITY_TREE_ENABLED` on, every access token that carries `tree_id` lives at
+most 300 seconds, or 900 for a `development` client
+([#1703](https://github.com/qauth-labs/qauth/issues/1703),
+[why](/operate/token-checks/#the-window-of-an-agents-token)). Until now it lived as long
+as any other client's, 15 minutes by default and 8 hours in `development`. There is no
+migration, and with the switch off, its default, nothing changes.
+
+- **Look at how your agents renew.** One that reads `expires_in` needs nothing. One that
+  counts on 15 minutes gets `401` from the resources after five. An agent whose approval
+  was not remembered has no refresh token, and now stops after five minutes.
+- **To promise a resource less**, list it in `AGENT_RESOURCE_REVOCATION_WINDOWS`, with the
+  same value on every node. An agent whose own token names that resource renews it that
+  often.
+- A node of an earlier release gives the longer lifetime until you upgrade it.
+
+### The actors of an agent's tokens
+
+With `AUTHORITY_TREE_ENABLED` on, `act` names the agents a token came through from the
+one the person approved ([#1700](https://github.com/qauth-labs/qauth/issues/1700),
+[the shape](/integrate/agent-authorization/#the-act-claim-shape)). There is no migration,
+and with the switch off, its default, every token is as it was.
+
+- **Run this release on every node before you turn the switch on.** A node of an earlier
+  release takes an agent's new actor for an admin who acts for the person. Its account
+  API refuses such a token with `401`, and its events name a user as the actor. Where
+  the switch is on already, that goes on after the rollout for tokens an earlier node
+  exchanged meanwhile: it copies an actor without the member that says it is an agent.
+  So wait for the longest lifetime of an agent's access token after the last earlier
+  node has stopped, 15 minutes by default, before you rely on either.
+- **The token of an approval has `act` now**, and so has each refresh of it. What refuses a
+  token with `act` refuses these too: the account API's operations that take no
+  agent, the developer and admin APIs, and a resource server with
+  `allowDelegation: false` in
+  [`@qauth-labs/resource-guard`](/sdks/resource-guard/#delegated-tokens).
+- **A chain of five different types no longer fits.** The approved agent is the first of
+  the four actors now, where it was none. Starting the fifth is `invalid_request`, with the
+  reason `delegation_too_deep`. Agents of one type count once, and may still go four deep.
+  A token that an earlier release issued to the approved agent has no `act`, so the
+  chain of what is made of it starts at the next agent until that token expires.
+- **An exchange by the same agent adds no actor.** A consumer that counted exchanges by
+  the length of `act`, or of `delegationChain` in an event, counts agents now. Each
+  token is an entry of `qauth_delegation.chain`
+  ([Token checks](/operate/token-checks/#what-the-answer-says-of-an-agents-token)).
+- **Three more requests are refused that were not**, all with a reason in the event
+  `token.request_failed`: the ninth narrow in a row (`narrowed_too_often`), an
+  `actor_token` with an `act` of its own (`actor_token_delegated`), and the audience of an
+  agent type that is not on the list of the agent that asks
+  (`audience_outside_spawn_allowlist`).
+- **A started agent's `aud` no longer names every type its starter's did.** When an agent
+  two levels down is refused with `invalid_request` and the reason
+  `subject_token_audience_mismatch`, put its type on the
+  [list](/operate/clients/#which-agents-an-agent-type-may-start) of each type above it.
+
 ### What an exchange passes on of an agent's rights
 
 With `AUTHORITY_TREE_ENABLED` on, a token exchange takes `authorization_details`: an

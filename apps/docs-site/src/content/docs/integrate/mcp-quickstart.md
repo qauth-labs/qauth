@@ -452,8 +452,10 @@ in every mode.
 A delegated token, one an agent obtained by token exchange on someone's
 behalf, names its actors in `act`. The guard hands them to the route as
 `tokenClaims.actors`, the current actor first; it refuses a chain deeper than
-`maxActDepth` (4 by default, the most QAuth mints), and every delegated token
-when `allowDelegation` is `false`.
+`maxActDepth` (4 by default, the most QAuth mints), and every token with `act`
+when `allowDelegation` is `false`. While the Authority Tree is on, that is also
+the token an agent got from a person's approval, which
+[names the agent itself](/integrate/agent-authorization/#the-act-claim-shape).
 
 ---
 

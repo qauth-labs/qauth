@@ -69,6 +69,11 @@ export interface AgentTokenPath extends Pick<
 > {
   /** Root first, without the token itself: none for a root or a refresh, which have no parent. */
   readonly ancestors: readonly AgentTokenAncestor[];
+  /**
+   * How many times in a row its node narrowed to get it, this token included: 0
+   * for one the node was started, renewed or refreshed with (ADR-014 §4, #1700).
+   */
+  readonly narrows: number;
 }
 
 /** What ends in a tree, by whose hand and why (ADR-014 §6, #1702). */
@@ -320,27 +325,32 @@ export function createAgentTokenLedgerRepository(
         jti: string;
         node_id: string;
         parent_jti: string | null;
+        kind: AgentTokenLedgerRow['kind'];
         client_id: string;
         depth: number;
         issued_at: string;
         revoked_at: string | null;
       }>(sql`
         with recursive "path" as (
-          select "jti", "node_id", "parent_jti", "client_id", "depth", "issued_at", "revoked_at",
-                 0 as "above"
+          select "jti", "node_id", "parent_jti", "kind", "client_id", "depth", "issued_at",
+                 "revoked_at", 0 as "above"
             from ${agentTokenLedger}
            where "realm_id" = ${realmId} and "jti" = ${jti}
           union all
-          select "parent"."jti", "parent"."node_id", "parent"."parent_jti", "parent"."client_id",
-                 "parent"."depth", "parent"."issued_at", "parent"."revoked_at", "path"."above" + 1
+          select "parent"."jti", "parent"."node_id", "parent"."parent_jti", "parent"."kind",
+                 "parent"."client_id", "parent"."depth", "parent"."issued_at",
+                 "parent"."revoked_at", "path"."above" + 1
             from "path" join ${agentTokenLedger} as "parent" on "parent"."jti" = "path"."parent_jti"
            where "parent"."realm_id" = ${realmId}
         )
-        select "jti", "node_id", "parent_jti", "client_id", "depth", "issued_at", "revoked_at"
+        select "jti", "node_id", "parent_jti", "kind", "client_id", "depth", "issued_at", "revoked_at"
           from "path" order by "above" desc
       `);
       const token = rows.at(-1);
       if (token === undefined) return undefined;
+      const started = rows
+        .map(({ kind }) => kind === 'narrow')
+        .lastIndexOf(false);
       return {
         nodeId: token.node_id,
         parentJti: token.parent_jti,
@@ -351,6 +361,7 @@ export function createAgentTokenLedgerRepository(
           clientId: row.client_id,
           issuedAt: Number(row.issued_at),
         })),
+        narrows: rows.length - 1 - started,
       };
     },
 

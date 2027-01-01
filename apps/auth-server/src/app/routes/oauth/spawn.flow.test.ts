@@ -29,6 +29,7 @@ const { ENV } = vi.hoisted(() => ({
   ENV: {
     AUTHORITY_TREE_ENABLED: true,
     AGENT_BEARER_LEAF_RESOURCES: [],
+    AGENT_RESOURCE_REVOCATION_WINDOWS: [],
     AGENT_TREE_MAX_LIVE_NODES: 200,
     ID_JAG_ENABLED: false,
     TOKEN_RATE_LIMIT: 60,
@@ -89,10 +90,15 @@ import tokenRoute from './token';
  * `spawn-assertion.integration.test.ts` and
  * `agent-task-part.integration.test.ts` make the same requests to a booted server,
  * where the locks are real.
+ *
+ * With them the exits of `core.token-exchange` that only an agent type of a server
+ * with the tree on meets (#1700), and which actors a token names after each way to
+ * get it.
  */
 
 const { id, walk } = flowWalks('authority-tree/spawn');
 const part = flowWalks('authority-tree/agent-task-part');
+const exchange = flowWalks('core/token-exchange');
 
 const REALM = testRealm({ id: 'realm-1' });
 const ISSUER = REALM.issuer as string;
@@ -140,6 +146,14 @@ function signed(claims: Record<string, unknown>): string {
     ...claims,
   }).encode();
 }
+
+/** An actor as the tree names an agent (ADR-014 §3), with the one before it. */
+const actor = (sub: string, before?: object) => ({
+  iss: ISSUER,
+  sub,
+  sub_profile: 'ai_agent',
+  ...(before && { act: before }),
+});
 
 const agentType = (clientId: string, spawnAllowlist: string[] = []) => ({
   id: `row-${clientId}`,
@@ -193,6 +207,12 @@ beforeEach(async () => {
     oauthClients: {
       findByClientId: vi.fn(async (_realmId: string, clientId: string) =>
         clients.get(clientId)
+      ),
+      agentTypesAmong: vi.fn(
+        async (_realmId: string, clientIds: readonly string[]) =>
+          clientIds
+            .filter((clientId) => clients.get(clientId)?.['isAgent'] === true)
+            .map((clientId) => ({ clientId, name: clientId }))
       ),
     },
     protectedResources: { listForRequest: vi.fn(async () => []) },
@@ -257,6 +277,7 @@ async function root(claims: Record<string, unknown> = {}): Promise<Agent> {
     scope: 'read:notes write:notes',
     tree_id: TREE,
     cnf: { jkt: leadKey.thumbprint },
+    act: actor('lead'),
     ...claims,
   });
   const { jti, iat, exp } = decodeJwt(token);
@@ -395,10 +416,11 @@ describe(`${id}: an agent is started`, () => {
       expect(signAccessToken.mock.calls[0]?.[1]).toMatchObject({
         clientId: 'reviewer',
         treeId: TREE,
-        aud: AUD,
+        // The resources and itself: a reviewer may start no other type (#1700).
+        aud: ['reviewer', NOTES, TASKS],
         scope: 'read:notes write:notes',
         cnf: { jkt: childKey.thumbprint },
-        act: { sub: 'reviewer' },
+        act: actor('reviewer', actor('lead')),
         expiresNotAfter: decodeJwt(lead.token).exp,
       });
       expect(store.rows.at(-1)).toMatchObject({
@@ -491,8 +513,11 @@ describe(`${id}: the assertion`, () => {
     [
       'withActorToken',
       'spawn_assertion_with_actor_token',
-      async (lead: Agent): Promise<Request> => ({
-        form: { actor_token: lead.token, actor_token_type: ACCESS_TOKEN },
+      async (): Promise<Request> => ({
+        form: {
+          actor_token: signed({ client_id: 'lead' }),
+          actor_token_type: ACCESS_TOKEN,
+        },
       }),
       {},
     ],
@@ -525,7 +550,7 @@ describe(`${id}: the assertion`, () => {
         },
         async () => {
           const lead = await root(claims);
-          const answer = await start(lead, await request(lead));
+          const answer = await start(lead, await request());
           expect(reasons()).toEqual([
             assertion === 'refused' ? 'spawn_assertion_typ' : exit,
           ]);
@@ -761,6 +786,12 @@ describe(`${id}: what the operator and the assertion allow`, () => {
       'audience_outside_spawn_assertion',
       { parts: { claims: { resource: NOTES } }, form: { resource: TASKS } },
     ],
+    [
+      'unlistedType',
+      'invalid_target.type_not_startable',
+      'audience_outside_spawn_allowlist',
+      { form: { audience: 'tester' } },
+    ],
   ])(
     'gives nothing for %s, and leaves the assertion unused',
     async (bounds, exit, reason, request) => {
@@ -817,9 +848,29 @@ describe(`${id}: what the operator and the assertion allow`, () => {
     ]);
   });
 
+  it('refuses a type the assertion names too, which the child may not start', async () => {
+    const parts = { claims: { audience: ['reviewer', 'tester'] } };
+    const answer = await start(await root(), { parts });
+    expect(answer.body).toMatchObject({ error: 'invalid_target' });
+    expect(reasons()).toEqual(['audience_outside_spawn_allowlist']);
+  });
+
+  it('gives a child the types of both lists, by name or without one', async () => {
+    defined(clients.get('reviewer'))['spawnAllowlist'] = ['tester', 'writer'];
+    const lead = await root();
+    await start(lead);
+    await start(lead, { form: { audience: ['tester', 'reviewer'] } });
+    expect(
+      signAccessToken.mock.calls.map(([, claims]) => claims['aud'])
+    ).toEqual([
+      ['reviewer', 'tester', NOTES, TASKS],
+      ['tester', 'reviewer'],
+    ]);
+  });
+
   it('tells a chain of four actors before the policy of the two types', async () => {
     const act = ['a', 'b', 'c', 'd'].reduce<object | undefined>(
-      (inner, sub) => ({ sub, ...(inner && { act: inner }) }),
+      (inner, sub) => actor(sub, inner),
       undefined
     );
     const answer = await start(await root({ act }), { child: 'tester' });
@@ -1214,5 +1265,173 @@ describe(`${part.id}: what the new token may do`, () => {
       'actor_unauthorized'
     );
     expect(await error(wrong)).toBe('invalid_authorization_details');
+  });
+});
+
+describe('the actors of a tree (ADR-014 §4, #1700)', () => {
+  /** `agent`'s exchange of its own token under its own key. */
+  const narrow = (agent: Agent, form?: Form) =>
+    start(agent, {
+      child: agent.clientId,
+      under: agent.key,
+      parts: null,
+      form,
+    });
+
+  async function narrowed(agent: Agent): Promise<Agent> {
+    const answer = await narrow(agent);
+    expect(answer.status, JSON.stringify(answer.body)).toBe(200);
+    const { access_token: token } = answer.body as { access_token: string };
+    vi.mocked(emitUserEvent).mockClear();
+    return { ...agent, token };
+  }
+
+  /** The `act` of a token, as JSON text. */
+  const actors = ({ token }: Agent) => JSON.stringify(decodeJwt(token)['act']);
+
+  it('grow with each other type alone: a narrow and a child of the same type leave them as they are', async () => {
+    // A type further down is on the list of each one above it.
+    defined(clients.get('lead'))['spawnAllowlist'] = [
+      'lead',
+      'reviewer',
+      'tester',
+    ];
+    defined(clients.get('reviewer'))['spawnAllowlist'] = ['tester'];
+    const lead = await root();
+    const teammate = await started(lead, { child: 'lead', under: otherKey });
+    const reviewer = await started(teammate);
+    const tester = await started(reviewer, {
+      child: 'tester',
+      under: await dpopTestKey(),
+    });
+
+    for (const same of [teammate, await narrowed(lead)])
+      expect(actors(same)).toBe(actors(lead));
+    expect(actors(await narrowed(reviewer))).toBe(actors(reviewer));
+    expect(decodeJwt(tester.token)['act']).toEqual(
+      actor('tester', actor('reviewer', actor('lead')))
+    );
+    expect(store.rows.map(({ kind, depth }) => [kind, depth])).toEqual([
+      ['root', 0],
+      ['spawn', 1],
+      ['spawn', 2],
+      ['spawn', 3],
+      ['narrow', 0],
+      ['narrow', 2],
+    ]);
+  });
+
+  it('are as many at four leads below a lead, and the fifth is too deep all the same', async () => {
+    const lead = await root();
+    let last = lead;
+    for (let depth = 1; depth <= 4; depth++)
+      last = await started(last, { child: 'lead', under: await dpopTestKey() });
+
+    expect(actors(last)).toBe(actors(lead));
+    await start(last, { child: 'lead', under: otherKey });
+    expect(reasons()).toEqual(['spawn_too_deep']);
+  });
+
+  it('keep the audience of a token that is narrowed, its types among it', async () => {
+    const lead = await root();
+    await narrow(lead);
+    await narrow(lead, { audience: ['lead', 'tester'] });
+    expect(
+      signAccessToken.mock.calls.map(([, claims]) => claims['aud'])
+    ).toEqual([AUD, ['lead', 'tester']]);
+  });
+
+  it(`${exchange.id}: refuses the ninth narrow in a row, and writes no row`, async () => {
+    await exchange.walk(
+      {
+        given: { subject: 'narrowedTooOften' },
+        events: ['EXCHANGE_TOKEN', 'DONE', 'DONE'],
+        ends: 'invalid_request.subject_token_narrowed_too_often',
+      },
+      async () => {
+        let last = await root();
+        for (let times = 1; times <= 8; times++) last = await narrowed(last);
+        const before = store.rows.length;
+
+        const answer = await narrow(last);
+
+        expect(reasons()).toEqual(['narrowed_too_often']);
+        expect(store.rows).toHaveLength(before);
+        return answer;
+      }
+    );
+  });
+
+  describe(`${exchange.id}: a token in no tree`, () => {
+    /** What `reviewer` gets for the token of an ordinary app that names it and a tester, in which it may name `audience`. */
+    async function fromAnApp(form?: Form) {
+      clients.set('app', {
+        ...agentType('app'),
+        isAgent: false,
+        maxAgentMode: null,
+      });
+      const token = signed({
+        client_id: 'app',
+        aud: ['reviewer', 'tester', NOTES],
+        scope: 'read:notes',
+      });
+      return start(
+        { clientId: 'app', token, key: otherKey },
+        { parts: null, form }
+      );
+    }
+
+    it('gives an agent type no audience of a type it may not start', async () => {
+      await exchange.walk(
+        {
+          given: { delegation: 'unlistedType' },
+          events: ['EXCHANGE_TOKEN', 'DONE', 'DONE'],
+          ends: 'invalid_target.type_not_startable',
+        },
+        async () => {
+          const answer = await fromAnApp({ audience: 'tester' });
+          expect(reasons()).toEqual(['audience_outside_spawn_allowlist']);
+          expect(signAccessToken).not.toHaveBeenCalled();
+          return answer;
+        }
+      );
+    });
+
+    it('starts a tree whose root leaves such a type out when nobody named it', async () => {
+      expect((await fromAnApp()).status).toBe(200);
+      expect(signAccessToken.mock.calls[0]?.[1]).toMatchObject({
+        aud: ['reviewer', NOTES],
+        act: actor('reviewer'),
+      });
+      expect(kinds()).toEqual(['root']);
+    });
+
+    it('holds an agent type to its list for its own token too, which is no narrow', async () => {
+      const lead = await root({ tree_id: undefined });
+      await start(lead, { child: 'lead', under: leadKey, parts: null });
+      expect(signAccessToken.mock.calls[0]?.[1]).toMatchObject({
+        aud: ['lead', 'reviewer', NOTES, TASKS],
+      });
+    });
+  });
+
+  it(`${exchange.id}: refuses an actor token that has actors of its own`, async () => {
+    await exchange.walk(
+      {
+        given: { actor: 'delegated' },
+        events: ['EXCHANGE_TOKEN', 'DONE', 'DONE', 'DONE'],
+        ends: 'invalid_request.actor_token_delegated',
+      },
+      async () => {
+        const lead = await root();
+        const answer = await narrow(lead, {
+          actor_token: lead.token,
+          actor_token_type: ACCESS_TOKEN,
+        });
+        expect(reasons()).toEqual(['actor_token_delegated']);
+        expect(kinds()).toEqual(['root']);
+        return answer;
+      }
+    );
   });
 });

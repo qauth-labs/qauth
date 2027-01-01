@@ -178,6 +178,12 @@ Turned on, it does this so far:
   exchange** until that token expires. What the tree does not take is refused with
   `invalid_request`, and the event has the reason `spawn_too_deep` or
   `spawn_too_many_nodes`.
+- Every access token of a tree lives at most 300 seconds, or 900 for a `development`
+  client, whatever longer lifetime the realm or the client has. So an agent refreshes
+  more often, and one whose approval was not remembered works for that long alone. A
+  resource you list in
+  [`AGENT_RESOURCE_REVOCATION_WINDOWS`](/operate/configuration/) gets tokens that live
+  shorter still ([how long a revocation takes](/operate/token-checks/#the-window-of-an-agents-token)).
 - A DPoP key belongs to one client in a tree, and to the children of one agent. An
   exchange under a key that another client of the tree proved is refused.
 - Each token of a tree, and each ID-JAG made from one, gets a row in the table
@@ -249,6 +255,10 @@ the change, and its apply refuses it.
   name, and the agent gets only those it named. When you change the list while the
   screen is open, the person is asked again on a new one. One you add after the
   approval waits for the next.
+- **An agent that is started gets only the types on its own list** in its token, of
+  those its starter's token names. So a type that is to run two levels down goes on
+  the list of each type above it: with `lead` to start `reviewer` and `reviewer` to
+  start `tester`, `tester` is on both lists.
 - **One you take off is not started any more**, nor is one that runs renewed: both are
   refused with `actor_unauthorized`. It leaves the `aud` at the agent's next refresh.
 - **An entry that is no agent type any more gives nothing.** It stays in the list
@@ -417,6 +427,8 @@ lifetimes of its own, shorter than the realm's (`422` for a longer one);
 `null` takes the realm's. A move to another environment is checked against
 the lifetimes of that environment's tier. The token endpoint issues the shorter of the two,
 so a client never outlives a realm whose lifetimes were shortened after it.
+An agent's token of an Authority Tree lives shorter than both where
+[the tree allows less](/operate/token-checks/#the-window-of-an-agents-token).
 
 ### The introspection budget
 

@@ -77,8 +77,10 @@ export interface ValidatedToken {
   /**
    * The actors of a delegated token (RFC 8693 §4.1 `act`, #667), the current
    * actor first, each earlier one after it: the agent that presents the token
-   * on behalf of `sub`, then the actor it was delegated from, and so on.
-   * Empty for a token that is not delegated. The guard refuses a chain deeper
+   * on behalf of `sub`, then the actor it was delegated from, and so on. While
+   * QAuth's Authority Tree is on, the token an agent got from a person's
+   * approval names that agent too, and two agents of one type after each other
+   * are one actor. Empty for a token that names none. The guard refuses a chain deeper
    * than `maxActDepth`, any chain when `allowDelegation` is `false`, and a
    * link that names no actor, so the list is the whole chain. RFC 8693 §4.1
    * has a resource decide on the current actor alone (`actors[0]`); the rest
@@ -89,12 +91,14 @@ export interface ValidatedToken {
 
 /**
  * One actor of a delegated token's `act` chain (RFC 8693 §4.1, ADR-014 §3).
- * In a token-exchange token QAuth names the actor's `client_id` in `sub`, and
- * no `iss`: the actor is a client of the token's own issuer. An admin
- * act-chain token names the acting user in `sub`, with its issuer in `iss`.
+ * QAuth names an agent by its `client_id` in `sub`, a client of the token's own
+ * issuer. It names that issuer in `iss` while its Authority Tree is on, and
+ * leaves it out otherwise, so one chain may hold actors with an `iss` and
+ * without. An admin who acts for a user is named by the account's id in `sub`
+ * and its issuer in `iss`, in a token for QAuth's account API alone.
  */
 export interface TokenActor {
-  /** The actor's identifier at its issuer: a `client_id` in a token-exchange token. */
+  /** The actor's identifier at its issuer: the `client_id` of an agent. */
   sub: string;
   /** The issuer of `sub`, when the link names one. */
   iss?: string;
@@ -522,7 +526,9 @@ export interface ResourceGuardConfig {
    * Whether a delegated token (one with `act`) is accepted at all. Defaults
    * to `true`. A resource that must act only for tokens issued to the caller
    * itself sets `false`, and every token with `act` is refused
-   * (`invalid_token`).
+   * (`invalid_token`). While QAuth's Authority Tree is on, that is every token
+   * of an agent a person approved: the first of a tree names its own agent in
+   * `act`, as each one made from it does.
    */
   allowDelegation?: boolean;
 

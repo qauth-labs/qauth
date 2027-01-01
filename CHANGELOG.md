@@ -114,6 +114,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Migration 0149 adds the list, empty for every client, and to an authorization code
   the agents its consent screen showed. Without a list, and with the switch off, its
   default, no token changes.
+- **`act` names the agents a token came through, from the first one on** ([#1700],
+  ADR-014 §3, §4). With `AUTHORITY_TREE_ENABLED` on, the access token of an agent's
+  approval and each refresh of it name that agent in `act`, with the realm's issuer
+  (`iss`) and the `sub_profile` `ai_agent`. Before, the first agent was gone from the
+  chain at the first exchange. An exchange adds an actor only when another agent takes
+  over: an agent that narrows its own token and one that starts an agent of its own
+  type leave `act` as it is, so the limit of four actors counts agents and not
+  exchanges, the approved one among them. An agent may narrow a token eight times in a
+  row, and starts again once it is renewed. An `actor_token` with an `act` of its own is
+  refused. The `aud` of a started agent names only the agent types on its own
+  `spawn_allowlist`. **What refuses a token with `act` refuses every token of a tree
+  now**, a resource server with `allowDelegation: false` among it. With the switch off,
+  its default, nothing changes
+  ([upgrade note](https://docs.qauth.dev/operate/upgrades/#the-actors-of-an-agents-tokens)).
 - **An agent starts another under a key of that one's own** ([#1694], ADR-014 §4). A
   token that is bound to a DPoP key went to no other key, so no agent could start one
   that has its own. With `AUTHORITY_TREE_ENABLED` on, the token exchange takes
@@ -151,6 +165,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   ([upgrade note](https://docs.qauth.dev/operate/upgrades/#what-an-exchange-passes-on-of-an-agents-rights)).
   [Name what each new token may do](https://docs.qauth.dev/integrate/agent-authorization/#name-what-each-new-token-may-do)
   has the rules.
+- **The access tokens of an Authority Tree live at most five minutes** ([#1703], ADR-014 §6, ADR-008
+  §5). A resource that checks a token by itself accepts it until it expires, so its
+  lifetime is the time a revocation may take there. With `AUTHORITY_TREE_ENABLED` on,
+  every access token that carries `tree_id` lives at most 300 seconds, or 900 for a
+  `development` client. A shorter lifetime of the realm, the client or the subject token
+  still wins. **`AGENT_RESOURCE_REVOCATION_WINDOWS`**, empty by default, lists the
+  resources that need less, as in `https://r.example|60`, from 10 to 900 seconds or 300
+  without a number: a token of a tree whose `aud` names one lives at most that long, in
+  every environment. **An agent whose own token names such a resource renews that often**,
+  since everything it makes of that token ends with it. A token of an ordinary client
+  keeps its lifetime. With the switch off, its default, nothing changes
+  ([upgrade note](https://docs.qauth.dev/operate/upgrades/#a-trees-access-tokens-live-at-most-five-minutes)).
+  [Token checks](https://docs.qauth.dev/operate/token-checks/#the-window-of-an-agents-token)
+  says how long a revocation takes, and what to know before you list a resource.
 - **Revoking an agent's token ends the agent with everything it started** ([#1702],
   ADR-014 §6, ADR-015 Decision 1). With `AUTHORITY_TREE_ENABLED` on, `/oauth/revoke`
   takes an access token that carries `tree_id` for its node: every token got under the
@@ -11548,10 +11576,12 @@ It adds migrations 0068 and 0069.
 [#1691]: https://github.com/qauth-labs/qauth/issues/1691
 [#1694]: https://github.com/qauth-labs/qauth/issues/1694
 [#1695]: https://github.com/qauth-labs/qauth/issues/1695
+[#1700]: https://github.com/qauth-labs/qauth/issues/1700
 [#1887]: https://github.com/qauth-labs/qauth/issues/1887
 [#1701]: https://github.com/qauth-labs/qauth/issues/1701
 [#1702]: https://github.com/qauth-labs/qauth/issues/1702
 [#1710]: https://github.com/qauth-labs/qauth/issues/1710
+[#1703]: https://github.com/qauth-labs/qauth/issues/1703
 [#1714]: https://github.com/qauth-labs/qauth/issues/1714
 [#1811]: https://github.com/qauth-labs/qauth/issues/1811
 [#1837]: https://github.com/qauth-labs/qauth/issues/1837

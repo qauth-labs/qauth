@@ -11,8 +11,9 @@
 > root (§5, §11, #1695) within its type's `registered_rights` (§5, #1701), an
 > agent type's strict assertion and its grants (§1, §4(e), #1673), the DPoP key
 > its tokens are bound to, with the leaf that is not
-> (§3, #1691), the agent types it may start in its root's `aud` and on the
-> consent step (§11, #1687), the spawn assertion and GATE 3d (§4, #1694), the
+> (§3, #1691), how long its tokens live (§6, #1703), the agent types it may start in
+> its root's `aud` and on the consent step (§11, #1687), the spawn assertion and GATE 3d
+> (§4, #1694), the actors of `act` and what an exchange adds to them (§3, §4, #1700), the
 > `authorization_details` of a child and of a narrow with GATE 4d's rights half
 > (§4(d), §5, #1710), its scope half on the delegation branch (§4(d), #753), and the
 > cascade of RFC 7009 revocation (§6, #1702). Parts it builds on have shipped: DPoP, client
@@ -391,6 +392,7 @@
 > - A `spawn_allowlist` counts at the exchange as it does for the `aud` (#1687): it is
 >   read then, and both clients must be agent types. The `aud` of a child is not
 >   narrowed to the types on its own list: that list is asked when the child starts one.
+>   (#1700: it is narrowed to them.)
 > - What the key names is asked on every exchange in a tree, with an assertion or
 >   without, and so are the two limits. A revoked node is one with any revoked token. A
 >   node whose last token has expired is not renewed by an assertion, which is stricter
@@ -406,8 +408,52 @@
 >   The assertion's `jti` is spent last, in that transaction, so a used one is told only
 >   when nothing else is wrong.
 >
-> The `act` of §3 (#1700) is not built: a child of the same type still adds an actor. No
-> other rule changed.
+> The `act` of §3 (#1700) is not built: a child of the same type still adds an actor.
+> (#1700: it is built, and such a child adds none.) No other rule changed.
+>
+> **Amended 2027-01-01 (#1703):** the lifetimes of §6 are built, behind the switch:
+> `agentAccessTokenLifespan` of the environment policy, and the cap of a resource, which
+> an operator lists in `AGENT_RESOURCE_REVOCATION_WINDOWS`. What the record left open:
+>
+> - An entry is `<resource>` for 300 seconds or `<resource>|<seconds>` for 10 to 900. It
+>   is a list of its own beside `AGENT_BEARER_LEAF_RESOURCES`, since a resource with a
+>   short window may well take a bound token.
+> - **The cap is for every token that names the resource, and not for a leaf alone** (§6):
+>   the resource may accept any token with its identifier in `aud`, a node's too. A root
+>   that names it is renewed that often, and all that is made of it ends with it.
+> - The `aud` that counts is the one the token is signed with, so a resource that a token
+>   mapper adds counts as well.
+> - The first token of a tree that an exchange starts from an ordinary app's token is
+>   capped like a root. An ID-JAG is no access token: it keeps `ID_JAG_ISSUED_LIFETIME`.
+> - A shorter lifetime of the realm or the client still wins.
+>
+> No other rule changed.
+>
+> **Amended 2027-01-01 (#1700):** the actors of `act` (§3, §4) are built, behind the
+> switch: the root names its own agent, an exchange adds another client alone, and an
+> `actor_token` with an `act` is refused. What the record left open:
+>
+> - The narrows in a row are the `narrow` rows from the subject token's own up to the
+>   first row of another kind, read along `parent_jti` under the locks of the mint. The
+>   ninth is refused before anything is signed, and has no row.
+> - The types in the `aud` of a child (§4, "Narrow versus spawn") are held to its own
+>   `spawn_allowlist` at every exchange of an agent type but a narrow, one that starts
+>   a new tree among them, also from the agent's own token. A type that the request or
+>   the spawn assertion names is asked for by name, and is `invalid_target` when the list
+>   leaves it out. One that came with the parent's `aud` is left out. The child's own
+>   type is always allowed, so that it can narrow its token. So a type that is started
+>   two levels down is on the list of each type above it.
+> - What is an agent type in an `aud` is decided by the clients of the realm at that
+>   moment. Every other value is a resource, which GATE 4b alone bounds.
+> - An administrator's chain is told by a `client_id`, or by an `iss` on an actor whose
+>   `sub_profile` does not hold `ai_agent` (§3). A chain of more than 16 actors still
+>   counts as one.
+> - An ID-JAG carries no `act`. Its event and its depth count the actors by the same
+>   rule as an access token's.
+> - Inherited actors keep the order of their members too, so that an unchanged `act` is
+>   the same text.
+>
+> No other rule changed.
 >
 > **Amended 2027-01-01 (#1710):** the `authorization_details` of a child and of a narrow
 > (§5), and the rights half of GATE 4d (§4(d)), are built, behind the switch. What the
@@ -1447,7 +1493,8 @@ declares a written revocation window is capped at that window, in every
 environment. The operator lists such a resource with its cap, as
 `AGENT_BEARER_LEAF_RESOURCES` is set, and a listed resource's cap defaults to
 300 s; the leaf lives for the shorter of the cap and
-`agentAccessTokenLifespan`. An OS-level authority manager is such a resource
+`agentAccessTokenLifespan`. _Amended 2027-01-01 (#1703):_ the cap is for a node's
+token that names the resource too. An OS-level authority manager is such a resource
 (§10): its cap is the number that manager writes down as its window.
 
 That window is QAuth's; a resource server's own cache comes on top of it. A

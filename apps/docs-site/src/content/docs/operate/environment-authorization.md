@@ -63,6 +63,7 @@ before production.
 | `localhostRedirectAllowed`       | ✅          | ❌      | ❌         |
 | `pkceRequired`                   | recommended | ✅      | ✅         |
 | `accessTokenLifespanTier`        | long        | short   | short      |
+| `agentAccessTokenLifespan`       | 900 s       | 300 s   | 300 s      |
 | `refreshRotationRequired`        | ❌          | ✅      | ✅         |
 | `rateLimitTier`                  | lenient     | lenient | strict     |
 | `openDynamicRegistration`        | open        | gated   | gated      |
@@ -122,6 +123,10 @@ one place:
   development convenience, to its `tokens.developmentAccessTokenLifespanSeconds`
   (default `28800`). Both are realm policies, which `ACCESS_TOKEN_LIFESPAN` and
   `DEV_ACCESS_TOKEN_LIFESPAN` only seed for a new realm.
+- **An agent's access-token lifespan** — `agentAccessTokenLifespan` is a number of
+  the profile and no tier: the most an access token of an
+  [Authority Tree](/operate/token-checks/#the-window-of-an-agents-token) lives, with
+  `AUTHORITY_TREE_ENABLED` on. A shorter lifetime of the realm or the client wins.
 - **Rate limits** — `strict` vs `lenient` select between configured per-window
   caps (`RATE_LIMIT_MAX` / `RATE_LIMIT_WINDOW` and the per-endpoint limits); only
   the cap moves with environment, the window is unchanged.
