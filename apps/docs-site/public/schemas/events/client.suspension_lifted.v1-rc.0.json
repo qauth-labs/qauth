@@ -145,7 +145,68 @@
     },
     "data": {
       "type": "object",
-      "properties": {},
+      "properties": {
+        "approvals": {
+          "description": "The approvals the admin operation ran on, both of a two-admin operation. Absent when the operator tool on the server host lifted it.",
+          "minItems": 1,
+          "maxItems": 16,
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "approverId": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 255,
+                "description": "The account id of the admin who approved the operation."
+              },
+              "credentialId": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 1400,
+                "description": "The id of the passkey credential the approval was given with. The rule that an approver uses a credential not registered to the requester is checked against it."
+              },
+              "approverCreatedBy": {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "description": "`user`: the admin who created the grant. `system`: no account is recorded for it, as for a grant by QAuth itself, by an operator on the server host, such as a break-glass enrolment, or by an account deleted since; the event does not tell these apart. QAuth writes no other value today.",
+                    "x-extensible-enum": [
+                      "user",
+                      "client",
+                      "system",
+                      "operator_cli"
+                    ]
+                  },
+                  "id": {
+                    "description": "The account id of that admin. Absent for `system`.",
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 255
+                  }
+                },
+                "required": [
+                  "type"
+                ],
+                "description": "Who made the approver an admin: who created the grant it approves through. The two-admin rule binds accounts, not people, so the event shows it."
+              },
+              "approvedAt": {
+                "description": "When the approval was given, as an RFC 3339 time in UTC.",
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+              }
+            },
+            "required": [
+              "approverId",
+              "credentialId",
+              "approverCreatedBy"
+            ],
+            "description": "One approval of the operation."
+          }
+        }
+      },
       "description": "The type's own payload. Its schema is the type's."
     }
   },

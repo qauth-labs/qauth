@@ -23,7 +23,9 @@ describe('baseEnvSchema TRUST_PROXY', () => {
   });
 
   it('rejects a hop count, which cannot tell a proxy from a direct client', () => {
-    expect(() => trustProxy('1')).toThrow(/not a hop count/);
+    expect(() => trustProxy('1')).toThrow(
+      /TRUST_PROXY takes .* not a hop count/
+    );
     expect(() => trustProxy('0')).toThrow(/not a hop count/);
   });
 
@@ -43,7 +45,9 @@ describe('baseEnvSchema TRUST_PROXY', () => {
   });
 
   it('rejects malformed entries', () => {
-    expect(() => trustProxy('10.0.0.0/33')).toThrow(/invalid: 10.0.0.0\/33/);
+    expect(() => trustProxy('10.0.0.0/33')).toThrow(
+      /"TRUST_PROXY entries .* invalid: 10.0.0.0\/33/
+    );
     expect(() => trustProxy('proxy.internal')).toThrow(
       /invalid: proxy.internal/
     );

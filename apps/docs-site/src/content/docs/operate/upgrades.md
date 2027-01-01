@@ -152,6 +152,10 @@ more:
 - to 0.4.2, a look at your webhook receivers and scripts that read admin events:
   they get more of them
   ([Every change through the admin API writes an admin event](#every-change-through-the-admin-api-writes-an-admin-event));
+- to 0.4.2 too, a look at what reads your events through the admin API: stop it
+  for the upgrade, and see how much room it has for a cursor; and, where you apply
+  the roles' grants by hand, one grant of the `admin` role
+  ([The event API's cursor is sealed](#the-event-apis-cursor-is-sealed));
 - to 0.4.2, a look at your realm files, where a job runs
   `qauth realm diff --exit-code`
   ([The realm drift check counts what only the realm has](#the-realm-drift-check-counts-what-only-the-realm-has));
@@ -161,9 +165,9 @@ more:
 - to 0.4.2 too, a look at the host names of the consoles and the developer portal,
   where one of them also answers plain `http`
   ([The consoles and the portal tell browsers to use `https`](#the-consoles-and-the-portal-tell-browsers-to-use-https));
-- to 0.4.2 too, a look at the proxy in front of the admin listener, where there is
-  one
-  ([The admin and developer APIs count before they read](#the-admin-and-developer-apis-count-before-they-read));
+- to 0.4.2 too, the address of the proxy in front of the admin listener, where
+  there is one, in a new setting
+  ([The admin listener counts each client of a proxy you name](#the-admin-listener-counts-each-client-of-a-proxy-you-name));
 - to 0.4.2 of `@qauth-labs/resource-guard`, a look at the addresses you gave it,
   where one of them redirects or is plain `http`
   ([resource-guard follows no redirect and warns about plain `http`](#resource-guard-follows-no-redirect-and-warns-about-plain-http));
@@ -4462,7 +4466,7 @@ and ends as failed.
 
 ### The agent token ledger
 
-Migration 0146 adds the empty table `agent_token_ledger`, which will record every token
+Migration 0147 adds the empty table `agent_token_ledger`, which will record every token
 minted in an [Authority Tree](/operate/clients/#agent-clients-and-the-authority-tree)
 ([#1672](https://github.com/qauth-labs/qauth/issues/1672)), and two nullable columns to
 `refresh_tokens`, `tree_id` and `granted_aud`. Nothing writes the table yet, and the two columns are
@@ -5116,6 +5120,30 @@ receiver that reads `initiating_entity` of these events: one that acts only on
 an event recorded before the upgrade and sent after it has the new value
 ([Common members](/reference/ssf-events/#common-members)).
 
+### More admin events name their approvals
+
+From 0.4.2, an admin event that an operation writes itself, in place of
+`admin.change_applied`, says who approved the operation
+([#1890](https://github.com/qauth-labs/qauth/issues/1890)). There is no
+migration and no setting.
+
+- **`data.approvals` is new** in `user.deleted`, `user.session_revoked`,
+  `user.enabled`, `user.verified`, `key.next_created`, `key.emergency_retired`,
+  `client.suspended`, `client.suspension_lifted`, `client.first_party_changed`
+  and `client.verified_domain_changed`. It has the form it has in
+  `admin.change_applied`: for each approval the approver, the passkey credential,
+  who made the approver an admin, and the time.
+- **It is absent when the change ran on no approval:** a change by the person, by
+  a job or by a command on the server host, and an operation that needs none.
+  Events stored before the upgrade do not have it either; the admin audit log
+  holds their approvals.
+- **Before the upgrade,** check a receiver that refuses members it does not know,
+  such as one that expects `data` of `user.deleted` to be empty. The published
+  JSON Schemas allow new members, so a copy you saved still accepts the events.
+- **Who sees it.** The approvals go where the event goes: the admin API, webhooks
+  and the telemetry export. A webhook's receiver then learns the account id and
+  the passkey credential id of each approver. A Shared Signals receiver does not.
+
 ### The consoles and the portal tell browsers to use `https`
 
 From 0.4.2, the account console, the admin console and the developer portal send
@@ -5264,11 +5292,81 @@ turns it off.
   It is kept as long as the realm's other admin events (`retention.adminEventDays`, 365 days unless
   set), so the event store grows with your admin activity.
 
+### The event API's cursor is sealed
+
+_Only for a deployment whose events something reads through the admin API
+(`events.list`, [Reading events](/integrate/reading-events/)), such as a SIEM._
+
+The `nextCursor` of `events.list` was plain base64url text. Whoever decoded it
+read two counters of the whole server, which grow with the activity of every
+realm. From 0.4.2 on, the cursor is encrypted with the realm's `data_at_rest` key
+([#1868](https://github.com/qauth-labs/qauth/issues/1868)). The order of the
+events, the filters and what a cursor means stay the same. A cursor that a reader
+stored before the upgrade still works, and the page it gets answers a new one.
+
+Nothing authenticates an old cursor. A reader could make some up and find the two
+counters by trial. So migration 0146 records the number of the transaction it runs
+in, in the new table `event_plain_cursor_limits`, and an old cursor that names a
+later transaction gets `400 invalid_cursor`. Every old cursor answered before the
+migration ended is still read. The migration changes and locks no other table.
+There is no setting, and the signer nodes and the others may be upgraded in any
+order. Before the upgrade, look at four things:
+
+- **The readers during a rolling upgrade.** Stop them before the migration runs,
+  and start them again when every node that serves the admin API runs the new
+  release: each then reads on from the cursor it has. Of a reader that goes on
+  meanwhile, two cursors are refused with `400 invalid_cursor`:
+  - an old one that a node of the previous release answered after the migration,
+    once the reader had read everything from before it. No new node takes it, also
+    later. The reader goes back to a cursor it stored before the migration, or
+    starts from `earliest`. It then gets events that it has already read, and knows
+    them by their `id`. One that starts from `latest` misses some;
+  - a new one that it sends to a node of the previous release. It is good again
+    once a new node gets it.
+
+  After a return to the previous release a reader needs a cursor from before the
+  upgrade, and what that release answers then is refused when you upgrade again.
+
+- **A grant of the `admin` role.** A deployment whose migration runner grants the
+  roles' database users
+  ([above](#each-role-can-connect-as-a-database-user-of-its-own)), or whose roles
+  connect as the one user that owns the tables, needs nothing. One that applies
+  the grants by hand runs `db:grants`, or this, before the new version starts:
+
+  ```sql
+  GRANT SELECT ON TABLE "event_plain_cursor_limits" TO <admin_role>;
+  ```
+
+  Nothing checks the grants at boot. Without it a read from an old cursor fails
+  with `500` and logs `permission denied`. The cursor stays good.
+
+- **The room for a cursor.** A new one has about 240 characters, and never more
+  than 512; an old one had 107 at most. A reader that keeps it in a shorter
+  database column cannot store it.
+- **The key of a realm made outside the admin API.** The default realm gets a
+  `data_at_rest` key at start, and a realm that the admin API creates gets one with
+  it. For a realm without one, `events.list` now answers `500`. This finds them:
+
+  ```sql
+  SELECT r.name FROM realms r
+  WHERE NOT EXISTS (
+    SELECT 1 FROM realm_keys k
+    WHERE k.realm_id = r.id AND k.purpose = 'data_at_rest' AND k.status = 'active'
+  );
+  ```
+
+  Create the key with
+  [`auth-server:keys:create`](/operate/keys/#adding-a-key-auth-serverkeyscreate):
+  `--realm=<realm> --purpose=data_at_rest --algorithm=A256GCM`.
+
+Where the roles run as services of their own, a page of events now needs the
+signer: while it does not answer, `events.list` answers `503` with `Retry-After`.
+
 ### The admin and developer APIs count before they read
 
 From 0.4.2, two answers of these APIs change
 ([#1867](https://github.com/qauth-labs/qauth/issues/1867)). There is no
-migration and no setting.
+migration, and no setting turns this off.
 
 **An object with too many members gets one error,** as a list did before. The
 server counts the members before it reads them. Before, it read all of them
@@ -5298,9 +5396,40 @@ address and stay far below this number.
 there is one, as in every deployment that serves the admin API over `https`. The
 address is the one that connects to the listener, so all callers behind the proxy
 share the count, and anyone who can reach the proxy can fill it and keep your
-admins out. Let only your admins' network and the admin console reach the proxy,
-and limit the requests of each client there. With the Compose file of the
-consoles only the admin console reaches the listener, so nothing changes there.
+admins out. So [name the proxy](#the-admin-listener-counts-each-client-of-a-proxy-you-name),
+let only your admins' network and the admin console reach it, and limit the
+requests of each client there. With the Compose file of the consoles only the
+admin console reaches the listener, so nothing changes there.
+
+### The admin listener counts each client of a proxy you name
+
+From 0.4.2, `ADMIN_API_TRUST_PROXY` names the proxies in front of the admin
+listener ([#1931](https://github.com/qauth-labs/qauth/issues/1931)). It is off by
+default, and then nothing changes: every caller behind a proxy has the proxy's
+address, in the counts of the listener and in the admin events. There is no
+migration.
+
+Where a proxy is in front of the admin listener, do this with the upgrade:
+
+1. Make sure that the proxy sets `X-Forwarded-For` to the address that connected
+   to it, or appends that address, as nginx does with
+   `proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;`. One that passes
+   the client's header on as it came would let each client choose its address.
+   The address goes there without a port: with one, as some load balancers write
+   it, all clients share the counts as before.
+2. Set `ADMIN_API_TRUST_PROXY` to the proxy's own address, such as `10.0.4.12`.
+   Whoever connects from a listed address can choose the client's address, so
+   list no range that others connect from. `true` and a hop count stop the start.
+3. Give every node that holds `admin` the same value: a node whose value differs
+   from a running one's does not start
+   ([Settings every node shares](/operate/service-roles/#settings-every-node-shares)).
+   To set it later, while nodes of 0.4.2 run, use `CONFIG_DIGEST_ROLLOUT=true`
+   for the change.
+
+Each client of the proxy then has counts of its own
+([Limits](/reference/admin-api/#limits)), and an admin event records the client's
+address. Events from before keep the proxy's. `TRUST_PROXY` does not count for this
+listener: a proxy in front of both goes into both settings.
 
 ### A linked wallet follows its account's address
 

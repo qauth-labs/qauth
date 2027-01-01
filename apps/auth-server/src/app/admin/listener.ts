@@ -184,10 +184,15 @@ export interface AdminServerOptions {
  * - every answer carries the security headers, those of the root itself
  *   included (`plugins/security-headers.ts`, #1854);
  * - every request has an id the server made ({@link adminRequestId});
- * - no proxy is trusted: `request.ip`, which keys the per-address ceiling, is
- *   the TCP peer. `TRUST_PROXY` names the public listener's proxies, and a
- *   caller in that range could otherwise pick a new address per request with
- *   `X-Forwarded-For` and escape the ceiling.
+ * - `request.ip`, which keys the per-address ceilings and which an admin event
+ *   records, is the TCP peer, unless ADMIN_API_TRUST_PROXY names it (#1931):
+ *   then it is the client that proxy reports in `X-Forwarded-For`. A caller at
+ *   a named address can pick a new one per request and escape the ceilings, so
+ *   the setting names the proxy alone, and it never falls back to
+ *   `TRUST_PROXY`, which names the public listener's proxies. Fastify then
+ *   takes `request.host` and `request.protocol` from that proxy too, but no
+ *   answer, check or link of the listener reads them (the request's log line
+ *   shows the host): a DPoP proof is checked against ADMIN_API_BASE_URL.
  *
  * No HEAD route is added for a GET route: the admin API serves none.
  */
@@ -201,7 +206,7 @@ export function createAdminServer(
     requestIdHeader: false,
     genReqId: adminRequestId,
     logController: new LogController({ requestIdLogLabel: 'reqId' }),
-    trustProxy: false,
+    trustProxy: env.ADMIN_API_TRUST_PROXY,
     routerOptions: { ignoreTrailingSlash: true },
     exposeHeadRoutes: false,
     ...requestDeadlineOptions(env.REQUEST_TIMEOUT_MS),

@@ -412,6 +412,8 @@ services:
       ADMIN_API_BASE_URL:
       ADMIN_API_HOST:
       ADMIN_API_PORT:
+      # A proxy of your own in front of that listener; unset, it trusts none.
+      ADMIN_API_TRUST_PROXY:
 
       # Passkeys (#655). Off unless set; admins sign in with nothing else.
       WEBAUTHN_ENABLED:

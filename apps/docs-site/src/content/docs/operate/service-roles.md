@@ -3,7 +3,7 @@ title: Service roles
 description: Run the auth server as one process, or split it into web, api, admin, signer and delivery processes with SERVICE_ROLES, and keep keys on the signer only.
 sidebar:
   order: 12
-lastVerified: '2026-12-25'
+lastVerified: '2026-12-31'
 ---
 
 The auth server is one codebase that starts as one or more **service roles**
@@ -228,9 +228,10 @@ the way again: a restarted signer is used again with no restart of its
 callers. A call that fails answers `503` with `temporarily_unavailable`, so
 while the signer is down a request that needs a signature, an encryption or a
 cookie key answers `503`: token issuance, an ID-JAG assertion, a browser page
-that sets a signed cookie. An event delivery waits meanwhile: the `delivery`
-role holds it without spending an attempt and offers it again every 30
-seconds.
+that sets a signed cookie, a page of the
+[event API](/integrate/reading-events/), whose cursor is sealed. An event
+delivery waits meanwhile: the `delivery` role holds it without spending an
+attempt and offers it again every 30 seconds.
 
 What reads public keys keeps working through an outage. A process without the
 signer reads each realm's verification keys and JWKS from the keys the realm
@@ -374,7 +375,8 @@ the node list during the last two minutes (the `deployment_nodes` table).
   (`KEY_ROTATION_PERIOD_DAYS`, `KEY_PREPUBLISH_DAYS`,
   `KEY_RETIRED_RETENTION_DAYS`) between nodes holding `signer`, the
   `EVENT_DELIVERY_*` retry keys between nodes holding `delivery`,
-  `ADMIN_API_ENABLED` and `ADMIN_API_BASE_URL` between nodes holding `admin`,
+  `ADMIN_API_ENABLED`, `ADMIN_API_BASE_URL` and `ADMIN_API_TRUST_PROXY` between
+  nodes holding `admin`,
   `AUTH_METHOD_PLUGINS` and `PLUGIN_API_ENABLED` between nodes holding `web`,
   which loads the plugins, or `admin`, which reads their manifests, and a route's own rate limits between nodes
   holding `web`, `api` or `admin`, which serve the routes.
@@ -419,7 +421,10 @@ any address, behind a load balancer that terminates TLS and forwards to
 `ADMIN_API_HOST` and `ADMIN_API_PORT`: a proof binds an admin call to its
 method and URL, not to its body, so in production `ADMIN_API_BASE_URL` must be
 `https`, unless both it and `ADMIN_API_HOST` name loopback, for a listener
-reached from the machine alone. It grants nothing for a caller's network position: every
+reached from the machine alone. Name the load balancer's address in
+`ADMIN_API_TRUST_PROXY`, and have it write each client's address, without a
+port, to `X-Forwarded-For`, or all its clients share the listener's counts of
+refused calls ([Limits](/reference/admin-api/#limits)). The listener grants nothing for a caller's network position: every
 admin call needs a DPoP-bound admin token, except
 `GET /admin/v1-rc.0/openapi.json`
 ([API conventions](/reference/api-conventions/#the-admin-listener)). The public

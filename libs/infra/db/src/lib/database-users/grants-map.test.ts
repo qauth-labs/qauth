@@ -390,6 +390,10 @@ describe('the grants map (#498)', () => {
     for (const role of ['web', 'api', 'signer', 'delivery'] as const) {
       expect(privilegesOf(role, 'event_retention_marks'), role).toEqual([]);
     }
+    // Written by migration 0146 alone (#1868).
+    expect(TABLE_GRANTS['event_plain_cursor_limits']).toEqual({
+      admin: ['SELECT'],
+    });
   });
 
   it("gives delivery its outbox and the retention job's tables, and nothing beyond them", () => {

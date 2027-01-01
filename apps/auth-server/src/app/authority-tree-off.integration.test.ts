@@ -172,6 +172,9 @@ describe('with AUTHORITY_TREE_ENABLED=true', () => {
     expectRecorded(on, ORDINARY);
   });
 
+  // GATE 4d (#753) changes none of them: the agent is registered for every
+  // scope its exchanges ask for. What it refuses is in
+  // token-exchange-registered-scopes.flow.integration.test.ts.
   it('answers every case of the agent client as recorded, but for the tree_id of the access tokens that come of its code', () => {
     const trees = new Map<string, string | undefined>();
     const withoutTreeId: Cases = new Map(

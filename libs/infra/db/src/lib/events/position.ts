@@ -3,14 +3,19 @@
  *
  * Events are read in `(xid, seq)` order: the writing transaction's id, then
  * the row's insertion number. A position is the `(xid, seq)` of the last event
- * a reader has, and reading on returns the events after it. The cursor API
- * (#539) hands it to its callers as the cursor, and the delivery role (#460)
- * keeps it as its own place.
+ * a reader has, and reading on returns the events after it. The delivery role
+ * (#460) and the retention job (#536) work with it as it is.
  *
  * It is opaque: callers store and pass it back, and never build or read one.
  * It names its realm, so a position taken from one realm is refused when
- * another realm is read. It carries no secret: it only selects a place in a
- * stream its holder may already read.
+ * another realm is read.
+ *
+ * It is plain text, and both numbers count for the whole database, so they
+ * tell how busy every realm is. It never leaves the server as it is: the
+ * event API (#539) seals it into the cursor it answers (#1868). A release
+ * before 0.4.2 answered it as the cursor, so a reader may still send one, and
+ * this layout stays readable, up to the transaction of the migration that came
+ * with the sealed form (`acceptsPlainPosition`).
  */
 
 declare const EVENT_POSITION: unique symbol;

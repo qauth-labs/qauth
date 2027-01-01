@@ -71,8 +71,19 @@ It reads `clients.list` and changes nothing
 - the **agent clients without a mode**, those that registered themselves among
   them;
 - under each client, on a line marked `!`, what turning the switch on would
-  stop. No such rule is in this release yet: each part of the tree that needs
-  one brings it.
+  stop. Each part of the tree that needs such a rule brings it. This release has
+  one:
+
+| Line                      | What it means                                                                                                           | What to do                                                                                                                           |
+| ------------------------- | ----------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| `exchange-without-scopes` | The client may exchange tokens and is registered for no scope, so its exchange of a token with scopes would be refused. | If you know the client, add the scopes it delegates to its `scopes`. Nothing, if registered resources open to it define all of them. |
+
+While registration is open, anyone can register such a client. Give no scope to
+one you do not know: its exchanges are then refused, as they should be.
+
+The report does not see an agent that is registered for some scopes and
+exchanges tokens with others: before you turn the switch on, compare each
+agent's `scopes` with what it delegates.
 
 With `--exit-code` it exits 4 while a client has a line marked `!`. While the
 switch is off and there is such a client, each boot of a server that serves the
@@ -98,6 +109,8 @@ Turned on, it does this so far:
   again once the client has one back. That happens too to a client that had no
   `audience` when it was approved, whose tokens name the client itself, once you
   give it one.
+- A token exchange gives an agent only scopes it is registered for
+  ([Agent Authorization](/integrate/agent-authorization/#ask-for-less-than-the-subject-token-holds)).
 - Grants from before the switch, and those of a client that says it is an agent
   only since the approval, stay as they are: no `tree_id`, and an audience that
   follows the client's.

@@ -20,7 +20,7 @@ export const AUTHORITY_TREE_KEYS = defineKeys([
     owner: 'authority-tree',
     default: 'false',
     since: '0.4.1',
-    docs: 'Turn the Authority Tree (ADR-014) on, which is being built: so far the access tokens an agent gets by the authorization code of a person’s approval, and those made of them, name their tree in `tree_id`, and a refresh of one issues no audience added since the approval; a refresh while it is off again ends its tree for good, so change it on every node at once; it needs `DPOP_ENABLED=true`, without which the server refuses to start, and `qauth realm check-authority-tree` lists the agent clients of a realm that it is about.',
+    docs: 'Turn the Authority Tree (ADR-014) on, which is being built: so far the access tokens an agent gets by the authorization code of a person’s approval, and those made of them, name their tree in `tree_id`, a refresh of one issues no audience added since the approval, and a token exchange gives an agent only scopes it is registered for; a refresh while it is off again ends its tree for good, so change it on every node at once; it needs `DPOP_ENABLED=true`, without which the server refuses to start, and `qauth realm check-authority-tree` lists the agent clients of a realm that it is about.',
   },
   {
     name: 'AGENT_LEDGER_RETENTION_DAYS',

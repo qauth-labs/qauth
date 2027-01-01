@@ -35,9 +35,10 @@ export interface ClientAddressSource {
  * in the well-known translation prefix 64:ff9b::/96 stands for one IPv4
  * client and is keyed per address.
  *
- * The address comes from `request.ip` (which honours TRUST_PROXY), falling
- * back to the socket peer. This is a bucket key only: audit events and
- * session / device records keep the exact `request.ip`.
+ * The address comes from `request.ip` (which honours TRUST_PROXY, or
+ * ADMIN_API_TRUST_PROXY on the admin listener), falling back to the socket
+ * peer. This is a bucket key only: audit events and session / device records
+ * keep the exact `request.ip`.
  *
  * Typed structurally so it can be passed straight to `keyGenerator`.
  */

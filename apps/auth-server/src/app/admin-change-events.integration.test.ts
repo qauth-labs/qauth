@@ -22,6 +22,7 @@ import {
   signBoundAccessToken,
 } from '../testing/admin-dpop';
 import type { TestApprovalFactor } from '../testing/approval-factor';
+import { auditedApprovals } from '../testing/audited-approvals';
 import {
   baseEnvironment,
   bootAuthServer,
@@ -33,6 +34,7 @@ import {
   resetE2eState,
   startE2eInfrastructure,
 } from '../testing/e2e-harness';
+import { ageAdminAccount } from '../testing/two-admin';
 import { API_FAMILY_AUDIENCES } from './api-conventions/families';
 import { ADMIN_SCOPE_LIST } from './helpers/admin-scopes';
 
@@ -46,9 +48,14 @@ import { ADMIN_SCOPE_LIST } from './helpers/admin-scopes';
  *   the actor, the target, the diff and the approvals;
  * - an operation that writes an admin event of its own writes no second one,
  *   unless its event tells only a part of the change;
+ * - such an event names the approvals its call ran on, as the audit row does,
+ *   and none for a call that needed none (#1890; `keys.rotate` and
+ *   `keys.retire` are in `admin-realm-keys.integration.test.ts`);
  * - a call that is refused, or that changes nothing, writes none;
  * - a transaction that fails after the event stores neither;
  * - an import of more changes than one diff holds succeeds and writes one;
+ * - each records the address of the client behind the proxy that
+ *   `ADMIN_API_TRUST_PROXY` names, and any other caller's own (#1931);
  * - the realm's event chain verifies after each.
  *
  * That every other route writes one is held by the unit test over the
@@ -63,6 +70,9 @@ const ALL_ADMIN_SCOPES = ADMIN_SCOPE_LIST.join(' ');
 const MERGE_PATCH = 'application/merge-patch+json';
 const CHANGE_APPLIED = 'urn:qauth:event:admin.change_applied:v1-rc.0';
 
+/** The proxy in front of the admin listener; the other tests connect from loopback. */
+const PROXY = '192.0.2.10';
+
 interface DiffEntry {
   path: string;
   before?: unknown;
@@ -74,6 +84,7 @@ interface AdminEventRow {
   type: string;
   actor_type: string;
   actor_id: string;
+  request_ip: string | null;
   data: {
     operation: string;
     target: { type: string; id: string };
@@ -107,7 +118,11 @@ describe('the admin event of a change (#1841, real containers)', () => {
   beforeAll(async () => {
     if (!dockerUp || !infra || !jwt) return;
     booted = await bootAuthServer(
-      { ...baseEnvironment(infra, jwt), ...ADMIN_LISTENER_ENVIRONMENT },
+      {
+        ...baseEnvironment(infra, jwt),
+        ...ADMIN_LISTENER_ENVIRONMENT,
+        ADMIN_API_TRUST_PROXY: PROXY,
+      },
       // The server's own operation registry and admin routes.
       { adminListener: async () => ({}) }
     );
@@ -185,11 +200,13 @@ describe('the admin event of a change (#1841, real containers)', () => {
     url: string,
     by: Admin,
     payload?: unknown,
-    headers: Record<string, string> = {}
+    headers: Record<string, string> = {},
+    remoteAddress = '127.0.0.1'
   ): Promise<LightMyRequestResponse> {
     return admin().inject({
       method,
       url,
+      remoteAddress,
       headers: {
         ...(await adminCallHeaders(by.token, method, url)),
         ...(payload === undefined
@@ -204,24 +221,28 @@ describe('the admin event of a change (#1841, real containers)', () => {
     });
   }
 
-  /** File `operation` as the security admin, and approve it alone with the test factor. */
-  async function approval(
+  /** File `operation` as the security admin, for the approvals it needs. */
+  async function file(
     operation: string,
     body: unknown,
     params: Record<string, string> = {}
-  ): Promise<{ 'qauth-approval': string }> {
+  ): Promise<string> {
     const filed = await send('POST', path('/approvals'), securityAdmin, {
       operation,
       params,
       ...(body === undefined ? {} : { body }),
     });
     expect(filed.statusCode, filed.body).toBe(201);
-    const approvalId = filed.json<{ id: string }>().id;
+    return filed.json<{ id: string }>().id;
+  }
+
+  /** Give `approvalId` the approval of `by` with the test factor, and answer its status. */
+  async function approve(approvalId: string, by: Admin): Promise<string> {
     const engine = await import('./admin/approvals/engine');
     const decision = {
       realmId: realm.id,
       approvalId,
-      approver: securityAdmin.approver,
+      approver: by.approver,
       sessionIssuedAtMs: Date.now(),
     };
     const { challenge } = await engine.startApproval(
@@ -229,17 +250,28 @@ describe('the admin event of a change (#1841, real containers)', () => {
       test.factor,
       decision
     );
-    await engine.completeApproval(app(), test.factor, {
+    const { status } = await engine.completeApproval(app(), test.factor, {
       ...decision,
-      response: test.answer(challenge, securityAdmin.approver),
+      response: test.answer(challenge, by.approver),
     });
+    return status;
+  }
+
+  /** File `operation` as the security admin, and approve it alone with the test factor. */
+  async function approval(
+    operation: string,
+    body: unknown,
+    params: Record<string, string> = {}
+  ): Promise<{ 'qauth-approval': string }> {
+    const approvalId = await file(operation, body, params);
+    await approve(approvalId, securityAdmin);
     return { 'qauth-approval': approvalId };
   }
 
   /** The realm's events of the category `admin`, oldest first. */
   async function adminEvents(): Promise<AdminEventRow[]> {
     const { rows } = await app().dbPool.query<AdminEventRow>(
-      `SELECT type, actor_type, actor_id, data FROM events
+      `SELECT type, actor_type, actor_id, request_ip, data FROM events
         WHERE realm_id = $1 AND category = 'admin' ORDER BY seq`,
       [realm.id]
     );
@@ -268,6 +300,7 @@ describe('the admin event of a change (#1841, real containers)', () => {
     type: CHANGE_APPLIED,
     actor_type: 'user',
     actor_id: securityAdmin.userId,
+    request_ip: '127.0.0.1',
     data: expect.objectContaining({
       operation,
       target,
@@ -414,6 +447,271 @@ describe('the admin event of a change (#1841, real containers)', () => {
     expect(await eventsOf(disable, 200)).toEqual([]);
   });
 
+  describe('the approvals in an event the operation writes itself (#1890)', () => {
+    const own = (name: string) => `urn:qauth:event:${name}:v1-rc.0`;
+
+    /** A call of an operation whose own events tell its whole change. */
+    interface OwnCall {
+      readonly method: 'POST' | 'PATCH' | 'DELETE';
+      readonly path: string;
+      readonly params: Record<string, string>;
+      readonly body?: unknown;
+      readonly status: number;
+      /** The types of the admin events it writes, in order. */
+      readonly events: readonly string[];
+    }
+
+    /** A live browser session of the account. */
+    async function session(userId: string): Promise<string> {
+      const { id } = await app().repositories.sessions.create({
+        realmId: realm.id,
+        userId,
+        authTime: Date.now() - 1_000,
+        amr: ['pwd'],
+        assuranceLevel: null,
+        ipAddress: '192.0.2.44',
+        userAgent: 'Mozilla/5.0 (Test)',
+        expiresAt: Date.now() + 3_600_000,
+      });
+      return id;
+    }
+
+    /** A client the operator runs, which may become first party. */
+    async function client(
+      scopes: readonly string[] = ['openid']
+    ): Promise<string> {
+      const { id } = await app().repositories.oauthClients.create({
+        realmId: realm.id,
+        clientId: `client-${randomUUID()}`,
+        clientSecretHash: 'unused-private-key-jwt-client',
+        tokenEndpointAuthMethod: 'private_key_jwt',
+        jwks: {
+          keys: [
+            {
+              kty: 'OKP',
+              crv: 'Ed25519',
+              x: '11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo',
+            },
+          ],
+        },
+        name: 'Notes',
+        redirectUris: ['https://notes.example.com/callback'],
+        grantTypes: ['authorization_code', 'refresh_token'],
+        responseTypes: ['code'],
+        scopes: [...scopes],
+        provisionedByOperator: true,
+      });
+      return id;
+    }
+
+    /** A write that needs no approval, as the security admin. */
+    async function write(rest: string, body?: unknown): Promise<void> {
+      const done = await send('POST', path(rest), securityAdmin, body, {
+        'if-match': '*',
+      });
+      expect(done.statusCode, done.body).toBe(200);
+    }
+
+    /** What each operation of the issue's table is called with. */
+    const CALLS: Readonly<Record<string, () => Promise<OwnCall>>> = {
+      'users.delete': async () => {
+        const userId = await account();
+        await session(userId);
+        await session(userId);
+        return {
+          method: 'DELETE',
+          path: `/users/${userId}`,
+          params: { userId },
+          status: 204,
+          events: [
+            own('user.session_revoked'),
+            own('user.session_revoked'),
+            own('user.deleted'),
+          ],
+        };
+      },
+      'users.enable': async () => {
+        const userId = await account();
+        await write(`/users/${userId}/disable`);
+        return {
+          method: 'POST',
+          path: `/users/${userId}/enable`,
+          params: { userId },
+          status: 200,
+          events: [own('user.enabled')],
+        };
+      },
+      'users.verify': async () => {
+        const userId = await account();
+        return {
+          method: 'POST',
+          path: `/users/${userId}/verification`,
+          params: { userId },
+          body: {},
+          status: 200,
+          events: [own('user.verified')],
+        };
+      },
+      'users.sessions.revokeAll': async () => {
+        const userId = await account();
+        await session(userId);
+        return {
+          method: 'POST',
+          path: `/users/${userId}/sessions/revoke-all`,
+          params: { userId },
+          body: {},
+          status: 200,
+          events: [own('user.session_revoked')],
+        };
+      },
+      'clients.enable': async () => {
+        const clientId = await client();
+        await write(`/clients/${clientId}/disable`, {});
+        return {
+          method: 'POST',
+          path: `/clients/${clientId}/enable`,
+          params: { clientId },
+          body: {},
+          status: 200,
+          events: [own('client.suspension_lifted')],
+        };
+      },
+      // A client that obtains admin tokens: its suspension is a security operation.
+      'clients.disable': async () => {
+        const clientId = await client(['openid', 'qauth:admin:read']);
+        return {
+          method: 'POST',
+          path: `/clients/${clientId}/disable`,
+          params: { clientId },
+          body: {},
+          status: 200,
+          events: [own('client.suspended')],
+        };
+      },
+      'clients.update': async () => {
+        const clientId = await client();
+        return {
+          method: 'PATCH',
+          path: `/clients/${clientId}`,
+          params: { clientId },
+          body: {
+            firstPartyProfile: 'web_redirect',
+            firstPartyReason: 'The operator runs the app.',
+            verifiedDomain: 'notes.example.com',
+          },
+          status: 200,
+          events: [
+            own('client.first_party_changed'),
+            own('client.verified_domain_changed'),
+          ],
+        };
+      },
+    };
+
+    /** Send `call` on `approvalId`. */
+    const run = (call: OwnCall, approvalId: string) =>
+      send(call.method, path(call.path), securityAdmin, call.body, {
+        'if-match': '*',
+        'qauth-approval': approvalId,
+      });
+
+    it.each(Object.keys(CALLS))(
+      '%s names them in each of its events, as its audit row does, and writes no admin.change_applied',
+      async (operation) => {
+        const call = await defined(CALLS[operation])();
+        const approvalId = await file(operation, call.body, call.params);
+        expect(await approve(approvalId, securityAdmin)).toBe('approved');
+        const written = await eventsOf(
+          () => run(call, approvalId),
+          call.status
+        );
+
+        expect(written.map(({ type }) => type)).toEqual(call.events);
+        const audited = await auditedApprovals(
+          app().dbPool,
+          realm.id,
+          operation
+        );
+        expect(audited).toEqual([
+          expect.objectContaining({ approverId: securityAdmin.userId }),
+        ]);
+        for (const { data } of written) {
+          expect(data.approvals).toEqual(audited);
+        }
+      }
+    );
+
+    it('names both approvals of a two-admin deletion', async () => {
+      const second = await adminWith('security-admin');
+      await ageAdminAccount(app().dbPool, second.userId);
+      const policies = defined(await app().policyStore.get(realm.id));
+      await app().policyStore.update(
+        realm.id,
+        { admin: { twoAdminMandatoryOperations: ['users.delete'] } },
+        { expectedVersion: policies.version }
+      );
+      app().realmHostCache.clear();
+
+      const call = await defined(CALLS['users.delete'])();
+      const approvalId = await file('users.delete', call.body, call.params);
+      expect(await approve(approvalId, securityAdmin)).toBe('pending');
+      expect(await approve(approvalId, second)).toBe('approved');
+      const written = await eventsOf(() => run(call, approvalId), call.status);
+
+      expect(written.map(({ type }) => type)).toEqual(call.events);
+      const audited = await auditedApprovals(
+        app().dbPool,
+        realm.id,
+        'users.delete'
+      );
+      expect(audited.map(({ approverId }) => approverId)).toEqual([
+        securityAdmin.userId,
+        second.userId,
+      ]);
+      for (const { data } of written) {
+        expect(data.approvals).toEqual(audited);
+      }
+    });
+
+    it('leaves the member out of the events of a call that needed no approval', async () => {
+      const userId = await account();
+      await session(userId);
+      const clientId = await client();
+      const written = [
+        ...(await eventsOf(
+          () =>
+            send(
+              'POST',
+              path(`/users/${userId}/disable`),
+              securityAdmin,
+              undefined,
+              { 'if-match': '*' }
+            ),
+          200
+        )),
+        ...(await eventsOf(
+          () =>
+            send(
+              'POST',
+              path(`/clients/${clientId}/disable`),
+              securityAdmin,
+              {},
+              { 'if-match': '*' }
+            ),
+          200
+        )),
+      ];
+      expect(written.map(({ type }) => type)).toEqual([
+        own('user.disabled'),
+        own('user.session_revoked'),
+        own('client.suspended'),
+      ]);
+      for (const { data } of written) {
+        expect(data).not.toHaveProperty('approvals');
+      }
+    });
+  });
+
   it('writes none for a call that is refused, fails validation, or changes nothing', async () => {
     const role = await createRole('support');
     const url = path(`/roles/${role.id}`);
@@ -494,6 +792,28 @@ describe('the admin event of a change (#1841, real containers)', () => {
       [realm.id]
     );
     expect(rows).toEqual([]);
+  });
+
+  it('records the address of the client behind the proxy, and the own address of a caller that is not listed (#1931)', async () => {
+    const addressOf = async (name: string, connects: string) => {
+      const written = await eventsOf(
+        () =>
+          send(
+            'POST',
+            path('/roles'),
+            securityAdmin,
+            { name },
+            // The first entry is one the client sent itself.
+            { 'x-forwarded-for': '198.51.100.1, 203.0.113.7' },
+            connects
+          ),
+        201
+      );
+      expect(written).toHaveLength(1);
+      return defined(written[0]).request_ip;
+    };
+    expect(await addressOf('proxied', PROXY)).toBe('203.0.113.7');
+    expect(await addressOf('direct', '198.51.100.7')).toBe('198.51.100.7');
   });
 
   it('writes one for an import of more changes than one diff holds, and says how many it leaves out', async () => {

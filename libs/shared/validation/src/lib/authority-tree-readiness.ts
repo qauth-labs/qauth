@@ -18,6 +18,10 @@ export interface AuthorityTreeClient {
   readonly isAgent: boolean;
   /** The highest agent mode an operator allowed the client, or null. */
   readonly maxAgentMode: string | null;
+  /** The grant types the client is registered for. */
+  readonly grantTypes: readonly string[];
+  /** The scopes the client is registered for. */
+  readonly scopes: readonly string[];
 }
 
 /** One reason the Authority Tree would stop a client. */
@@ -33,12 +37,34 @@ export type AuthorityTreeRule = (
   client: AuthorityTreeClient
 ) => AuthorityTreeProblem | null;
 
+/** The grant type of a token exchange (RFC 8693). */
+const TOKEN_EXCHANGE_GRANT_TYPE =
+  'urn:ietf:params:oauth:grant-type:token-exchange';
+
 /**
- * Every rule of the Authority Tree, for an agent client. None yet: each part
- * of the tree that would stop a client adds its rule here (#1673, #1691,
- * #753).
+ * An agent that may exchange tokens and is registered for no scope (#753). With
+ * the tree on, a delegated token holds only scopes the agent is registered for
+ * (GATE 4d, ADR-014 §4(d)), so its exchange of a token with scopes is refused.
+ * A scope that a registered resource defines is the exception: the resource
+ * decides it, and the client's settings do not say which resources are open to
+ * it.
  */
-export const AUTHORITY_TREE_RULES: readonly AuthorityTreeRule[] = [];
+const exchangeWithoutScopes: AuthorityTreeRule = ({ grantTypes, scopes }) =>
+  grantTypes.includes(TOKEN_EXCHANGE_GRANT_TYPE) && scopes.length === 0
+    ? {
+        name: 'exchange-without-scopes',
+        message:
+          'it may exchange tokens and is registered for no scope, so an exchange of a token with scopes would be refused: if you know the client, add the scopes it delegates to its scopes, unless registered resources define all of them',
+      }
+    : null;
+
+/**
+ * Every rule of the Authority Tree, for an agent client. Each part of the tree
+ * that would stop a client adds its rule here (#1673 and #1691 are to come).
+ */
+export const AUTHORITY_TREE_RULES: readonly AuthorityTreeRule[] = [
+  exchangeWithoutScopes,
+];
 
 /**
  * What an agent client is to the tree. An agent type is an agent client whose

@@ -190,6 +190,9 @@ export const TABLE_GRANTS: TableGrants = Object.freeze({
   event_deliveries: { api: SI, admin: SI, delivery: SIU },
   event_delivery_attempts: { admin: S, delivery: I },
   event_delivery_positions: { delivery: SIUD },
+  // The newest transaction a cursor in the plain form may name (#1868):
+  // written once, by migration 0146, and read by the event API, on `admin`.
+  event_plain_cursor_limits: { admin: S },
   // Per realm and category, the newest event deleted (#539): moved by a
   // trigger on `events` in every deleting statement, as the table's owner,
   // so no role writes it; read by the event API, on `admin`, to refuse a

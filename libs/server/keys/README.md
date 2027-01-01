@@ -680,6 +680,7 @@ one of them. The contexts in use:
 | `delivery:…`                    | An event destination's credentials.                                              | `api`        | `delivery`   |
 | `realm_secrets:mail.…`          | A realm's mail transport secret.                                                 | `api`        | `api`, `web` |
 | `upstream-oidc:client-secret:…` | An upstream provider's client secret.                                            | `api`        | `api`, `web` |
+| `admin-sealed-value:…`          | An admin operation's secret (#984), or the event API's cursor (#1868).           | `admin`      | `admin`      |
 | `auth-method-plugin:…`          | An authentication-method plugin's secret.                                        | `api`        | `api`, `web` |
 | `oid4vp-response-key:<kid>`     | An OID4VP request's ephemeral response-decryption key, until the wallet answers. | `web`        | `api`        |
 | `totp-secret:<realm>:<user>`    | An account's TOTP secret, which a code is checked against (#653).                | `api`, `web` | `api`, `web` |

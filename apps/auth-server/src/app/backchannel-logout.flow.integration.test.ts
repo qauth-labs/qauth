@@ -453,6 +453,9 @@ describe(`${id}, an app is told that a session it served ended`, () => {
         async () => {
           await signOut(who);
           await vi.waitFor(async () => {
+            // Until the attempt has met the signer, a delivery the fan-out just stored can pass for held:
+            // it is due at the fan-out's own clock, which can be past the one read here.
+            expect(signer.fails).toBeUndefined();
             const [held] = await rows<{
               attempts: number;
               error: string | null;
@@ -463,7 +466,6 @@ describe(`${id}, an app is told that a session it served ended`, () => {
             );
             expect(held).toEqual({ attempts: 0, error: null });
           }, POLL);
-          expect(signer.fails).toBeUndefined();
           expect(relyingParty.requests).toHaveLength(0);
           // A held delivery comes due after thirty seconds: here at once.
           await rows(
