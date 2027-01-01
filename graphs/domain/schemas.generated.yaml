@@ -14,6 +14,36 @@ schemas:
         description: "A name for the secret, such as the deployment that uses it: 1 to 64 characters, no control or invisible formatting character (Unicode Cc and Cf, such as a bidirectional override). Defaults to `Secret` and the day it is added (UTC), as `Secret 2026-12-14`."
     additionalProperties: false
     source: apps/auth-server/src/app/schemas/client-secrets.ts
+  AgentRootCeiling:
+    type: object
+    properties:
+      scopes:
+        maxItems: 64
+        type: array
+        items: { type: string, maxLength: 128, pattern: "^[!#$%&'()*+,\\-./0-9:;=?@A-Z[\\]^_`a-z{|}~]+$" }
+        $comment: "unrepresentable: refinement"
+      rights:
+        type: object
+        propertyNames: { type: string, pattern: "^[a-z][a-z0-9_-]{0,62}$" }
+        additionalProperties:
+          type: object
+          properties:
+            locations:
+              maxItems: 100
+              type: array
+              items: { type: string, maxLength: 2048, pattern: "^[^\\p{Cc}\\p{Cf}\\p{Cs}\\p{Zl}\\p{Zp}]+$" }
+              $comment: "unrepresentable: refinement"
+            actions:
+              maxItems: 100
+              type: array
+              items: { type: string, maxLength: 256, pattern: "^[^\\p{Cc}\\p{Cf}\\p{Cs}\\p{Zl}\\p{Zp}]+$" }
+              $comment: "unrepresentable: refinement"
+          required: [locations, actions]
+          additionalProperties: false
+        maxProperties: 16
+    required: [scopes, rights]
+    additionalProperties: false
+    source: libs/shared/validation/src/lib/agent-principal.ts
   ApiKey:
     type: object
     properties:

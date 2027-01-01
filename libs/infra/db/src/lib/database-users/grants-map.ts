@@ -159,10 +159,27 @@ export const TABLE_GRANTS: TableGrants = Object.freeze({
   // Custom admin roles (#510): the admin API creates, changes and deletes a
   // realm's through migration 0096's functions alone (#1320).
   admin_roles: { web: S, api: S, admin: S },
+  // The avatars of a realm's agents (#1654, ADR-014 §13): `web` shows one on
+  // the consent step of a tree that roots in the agent; the account API, on
+  // `api`, stores and deletes its owner's.
+  agent_avatars: { web: S, api: SIUD },
+  // The platform identities of the agents (#1654): the account API, on `api`,
+  // makes and removes them, and the credential service there reads them at
+  // every use. Nothing updates one.
+  agent_bindings: { api: SID },
+  // The handles no agent gets again (#1654): read by the trigger
+  // `agents_handle_not_retired`, as the table's owner. No role holds anything
+  // on it, so none can free a handle or list those of people who are gone.
+  agent_handles_retired: {},
   // The agent token ledger (#1672): the token endpoint, on `api`, records each
   // token of an Authority Tree and locks its rows, which takes UPDATE; the
   // purge job, on `api` too, deletes the rows past the retention.
   agent_token_ledger: { api: SIUD },
+  // The agents of a realm (#1654, ADR-014 §13): their owners create and change
+  // them in the account API, on `api`, and the authorization endpoint, on
+  // `web`, reads the one a request names. No role deletes one: an agent is
+  // retired with `active`, and its id and handle stay taken.
+  agents: { web: S, api: SIU },
   // The developer API's client API keys.
   api_keys: { api: SIU },
   // Read-only since #458 and read by nothing at run time.

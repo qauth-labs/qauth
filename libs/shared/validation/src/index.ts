@@ -1,3 +1,5 @@
+export type * from './lib/agent-principal';
+export * from './lib/agent-principal';
 export type * from './lib/agent-type';
 export * from './lib/agent-type';
 export type * from './lib/authority-tree-readiness';
