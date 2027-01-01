@@ -271,8 +271,9 @@ states:
       token exchange keeps the audience it narrowed to, the JWT bearer grant the assertion's one resource (EMA §5.1),
       a named resource its consent, and userinfo has no audience to add to. Only a resource open to the client,
       signed with the realm's own algorithm and defining none of the token's scopes, and never to a token for a QAuth
-      API. The consent step shows the resources it adds.
-    source: apps/auth-server/src/app/helpers/mapped-audiences.ts:142
+      API. The consent step shows the resources it adds, and that of an agent's tree the agent beside them where it has
+      no audience of its own (ADR-014 §11).
+    source: apps/auth-server/src/app/helpers/mapped-audiences.ts:151
     always:
       - guard: "grant in ['exchange', 'jwtBearer', 'userinfo']"
         target: nothing_added
@@ -285,7 +286,7 @@ states:
       - guard: "resourceFit != 'fits'"
         target: nothing_added
         say: 'the resource would not accept the token or would read a scope not granted to it, or the token is for a QAuth API'
-        source: apps/auth-server/src/app/helpers/mapped-audiences.ts:157
+        source: apps/auth-server/src/app/helpers/mapped-audiences.ts:166
       - target: audience_added
         effect: [addAudience]
         say: "the resource joins aud after the token's own audience"

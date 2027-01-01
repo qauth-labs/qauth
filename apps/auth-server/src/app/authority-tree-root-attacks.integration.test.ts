@@ -75,6 +75,10 @@ const ISSUER = defined(REQUIRED_TEST_ENVIRONMENT['JWT_ISSUER']);
 /** The resource that takes only `Bearer`. */
 const LISTED = 'https://mcp.example.com/notes';
 const OTHER = 'https://api.example.com/tasks';
+/** A registered resource that a token mapper adds to an agent's tokens. */
+const MAPPED = 'https://reports.example.com/';
+/** The agent type that gets it. */
+const BARE = 'tree-bare';
 const SETTINGS: Readonly<Record<string, string>> = {
   ...TREE_SETTINGS,
   AGENT_BEARER_LEAF_RESOURCES: LISTED,
@@ -437,6 +441,56 @@ describe('with AUTHORITY_TREE_ENABLED=true (#1887, real containers)', () => {
     ])
       expect(body, ofTheRoot).not.toContain(ofTheRoot);
   });
+
+  it.each<[string, readonly string[], Form, readonly string[]]>([
+    ['its own audience', [OTHER], {}, [OTHER, MAPPED]],
+    ['no audience of its own', [], {}, [BARE, MAPPED]],
+    ['a resource of the request', [OTHER], { resource: LISTED }, [LISTED]],
+  ])(
+    'issues a root with %s for the places its consent step showed, also where a token mapper adds one',
+    async (_what, audience, parameters, places) => {
+      const bare: TreeClient = { ...reviewer, id: BARE };
+      await registerAgentType(app, world, bare, audience);
+      const { realm } = world;
+      const { id: oauthClientId } = defined(
+        await app.repositories.oauthClients.findByClientId(realm.id, BARE)
+      );
+      await app.repositories.protectedResources.create(realm.id, MAPPED, {
+        scopes: [],
+        anyClient: true,
+        clientIds: [],
+        accessTokenSigningAlg: null,
+      });
+      const mapper = await app.repositories.tokenMappers.create(
+        realm.id,
+        { oauthClientId },
+        {
+          name: 'reports',
+          definition: { type: 'audience', resource: MAPPED },
+        }
+      );
+      expect(mapper.ok).toBe(true);
+
+      const asked = await askApproval(app, world, bare, parameters);
+
+      const { params } = await readInteractionStep(
+        app,
+        asked.interaction().interactionId
+      );
+      const shown = defined(params[CONSENT]) as {
+        resources: string[];
+        audience?: string[];
+      };
+      expect([...shown.resources, ...(shown.audience ?? [])]).toEqual(places);
+      const root = await tokensOf(
+        app,
+        bare,
+        await allowApproval(app, bare, asked),
+        { key }
+      );
+      expect([claimsOf(root)['aud']].flat()).toEqual(places);
+    }
+  );
 
   it('takes no name of its own records from a request: neither rights, nor agents, nor another tree', async () => {
     const first = await rootOf();
