@@ -186,8 +186,10 @@ export const sidesDiffer = ({ before, after }: ChangeEventSides): boolean =>
   !isDeepStrictEqual(before, after);
 
 /**
- * The approvals a change ran on, as its `admin.change_applied` event shows
- * them. Who made the approver an admin is the account that created its
+ * The approvals a change ran on, as its admin event shows them, the
+ * `admin.change_applied` the pipeline writes or one the operation writes
+ * itself (`userEventFor`, #1890); none for a request that is no admin call or
+ * ran without one. Who made the approver an admin is the account that created its
  * grant; `null` there, the operator CLI or QAuth itself, or an account
  * deleted since, reads as `system`: the record does not tell them apart.
  */

@@ -1310,6 +1310,35 @@ describe('the SETs of mapped event types (#540)', () => {
       }
     );
 
+    // #1890: the approvals are for the realm's admins, never for a receiver.
+    it.each(
+      mapped
+        .filter((definition) =>
+          Object.hasOwn(definition.data.shape, 'approvals')
+        )
+        .map((definition) => [definition.type] as const)
+    )('%s tells a receiver nothing of the approvals', async (type) => {
+      const sample = sampleOf(type);
+      const approved: EventEnvelope = {
+        ...sample,
+        data: {
+          ...sample.data,
+          approvals: [
+            {
+              approverId: '0192a000-0000-7000-8000-0000000000a7',
+              credentialId: 'approver-passkey',
+              approverCreatedBy: { type: 'system' },
+              approvedAt: TIME,
+            },
+          ],
+        },
+      };
+      const { claims } = await signed(approved);
+      expect(claims).toBeDefined();
+      expect(claims).toEqual((await signed(sample)).claims);
+      expect(JSON.stringify(claims)).not.toContain('approver');
+    });
+
     it('has a sample of every mapped type', () => {
       expect(Object.keys(SAMPLES).sort()).toEqual(
         mapped.map((definition) => definition.type).sort()
