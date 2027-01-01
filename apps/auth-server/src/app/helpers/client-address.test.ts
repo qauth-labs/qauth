@@ -221,6 +221,13 @@ describe('rate-limit key functions in the app', () => {
     'agentPersonRateLimitKey',
   ]);
 
+  // A node of an Authority Tree (#1712) is counted by address, and once it has shown
+  // which one it is by its client and its tree.
+  const NODE_KEY_FUNCTIONS = new Set([
+    'realmRateLimitKey',
+    'clientAndTreeRateLimitKey',
+  ]);
+
   it('derive every key from realmRateLimitKey, or on the admin listener from its own key functions', () => {
     const appDir = resolveAppDir();
     const files = readdirSync(appDir, {
@@ -256,7 +263,9 @@ describe('rate-limit key functions in the app', () => {
                             : file ===
                                 join('helpers', 'account-agent-limits.ts')
                               ? AGENT_KEY_FUNCTIONS
-                              : PUBLIC_KEY_FUNCTIONS;
+                              : file === join('routes', 'agent', 'index.ts')
+                                ? NODE_KEY_FUNCTIONS
+                                : PUBLIC_KEY_FUNCTIONS;
       for (const match of source.matchAll(/keyGenerator\s*:\s*([^,\n}]+)/g)) {
         keyGenerators += 1;
         if (!allowed.has(defined(match[1]).trim()))
