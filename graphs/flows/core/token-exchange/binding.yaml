@@ -27,6 +27,9 @@
 # - what fails in the server: the store of the signatures or the registrations of a token's audience
 #   (temporarily_unavailable.signature_store), the denylist (server_error.denylist), the signer (FAIL.busy,
 #   FAIL.unreachable, FAIL.server of delegatingToken) and the database (server_error.store);
+# - a scope the agent is not registered for (invalid_scope.scope_not_registered), refused only with
+#   AUTHORITY_TREE_ENABLED=true, which the throwaway server has not
+#   (apps/auth-server/src/app/token-exchange-registered-scopes.flow.integration.test.ts);
 # - those whose scenario says why it is skipped.
 # That the token names the agent as its actor is not seen here: a binding reads no claim of a token.
 schema: delurio-graph/0

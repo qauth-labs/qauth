@@ -43,6 +43,9 @@
 > **Amended 2026-12-16 (#432):** the link behind gate 14 is built. The admin API links an
 > enterprise subject to an account, one at a time or as an import, and removes it. Gate 14 and its
 > paragraph now say how, and the consequence that nothing creates the link is replaced.
+>
+> **Amended 2026-12-31 (#753):** GATE 4d also runs when an exchange mints an access token, while
+> `AUTHORITY_TREE_ENABLED` is on. §3 says how. Nothing changed for an ID-JAG.
 
 ## Context
 
@@ -319,8 +322,8 @@ the administrator-defined policy of EMA §4.1, in the form QAuth already has. Th
 **The Authority Tree closes this path for agent types.** [ADR-014](./014-agent-authority-tree.md)
 decides that, with `AUTHORITY_TREE_ENABLED` on, an agent type is refused at the exchange
 GATE 2 when it asks for an ID-JAG ([ADR-015](./015-agent-tree-hardening.md), question 3).
-That flag is not in the code yet. Until it ships, any agent client with the
-token-exchange grant and a target allowlist can mint.
+That refusal is not in the code yet. Until it ships, any agent client with the
+token-exchange grant and a target allowlist can mint, whatever the flag says.
 
 > **Amended 2026-10-19: GATE 4d applies at the mint.** The maintainer decided that the
 > scopes an ID-JAG carries must pass the same allowlist check the agent's other grants
@@ -340,6 +343,18 @@ token-exchange grant and a target allowlist can mint.
 > QAuth's trust domain and cannot be revoked: a limit that arrives later never reaches
 > an assertion already minted. The delegation branch is unchanged. Its tokens stay
 > inside the subject token's audience, and GATE 4d reaches that branch with ADR-014.
+
+> **Amended 2026-12-31: GATE 4d on the delegation branch (#753).** With
+> `AUTHORITY_TREE_ENABLED` on, an exchange that mints an access token runs the check of
+> the ID-JAG mint, the same function, for every subject token. A scope outside the agent's
+> registration is refused with `invalid_scope` and never dropped, and an agent with an
+> empty `scopes` list gets no token with a scope of its own list. Two things differ from
+> the mint. The check runs after the audience is narrowed (GATE 4b), because a scope that
+> a registered protected resource defines counts by that resource's rule, as at a refresh:
+> the token must be for the resource, and the resource open to the agent. And it waits for
+> the flag, because operators need to register the missing scopes first;
+> `qauth realm check-authority-tree` names the agents that have none. With the flag off,
+> the branch is as it was.
 
 Per RFC 8693 §2.2.1 the response carries the assertion in `access_token`,
 `issued_token_type: urn:ietf:params:oauth:token-type:id-jag`, and
