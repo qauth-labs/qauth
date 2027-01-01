@@ -5,22 +5,24 @@ import {
   TemporarilyUnavailableError,
 } from '@qauth-labs/shared-errors';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
-import { describe, expect, it, type Mock, vi } from 'vitest';
+import { afterEach, describe, expect, it, type Mock, vi } from 'vitest';
 
 import { clientSecretsStub } from '../../testing/client-secrets';
 
 // client-auth → client-resolution → cimd pulls in the env module; stub it so
 // the real env-schema parse (which needs DB/EMAIL vars) does not run in tests.
 // The CIMD switch and trust policy are the realm's (#534), not keys here.
-vi.mock('../../config/env', () => ({
-  env: {
+const { mockEnv } = vi.hoisted(() => ({
+  mockEnv: {
     CIMD_CACHE_DEFAULT_TTL: 300,
     CIMD_CACHE_MAX_TTL: 3600,
     CIMD_MAX_DOCUMENT_BYTES: 65536,
     CIMD_FETCH_TIMEOUT_MS: 5000,
     REDIRECT_URI_CUSTOM_SCHEMES: [] as string[],
+    AUTHORITY_TREE_ENABLED: false,
   },
 }));
+vi.mock('../../config/env', () => ({ env: mockEnv }));
 
 import { testRealm } from '../../testing/request-realm';
 import { CLIENT_ASSERTION_TYPE_JWT_BEARER } from '../schemas/oauth';
@@ -34,6 +36,7 @@ import {
   resolveAudience,
   resolveUserGrantAudience,
   SHED_CLIENT_SECRET_RETRY_AFTER_SECONDS,
+  spawnAudienceOf,
   toAgentScopeContext,
   unlistedReservedAudiences,
   validateScopes,
@@ -879,6 +882,141 @@ describe('resolveUserGrantAudience (#509)', () => {
         audience: 'x' as unknown as string[],
       })
     ).toBe('app');
+  });
+});
+
+describe('the audience of the root of an Authority Tree (ADR-014 §11, #1687)', () => {
+  const API = 'https://api.example.com';
+  const LEAD = {
+    id: 'c',
+    clientId: 'lead',
+    clientSecretHash: '',
+    enabled: true,
+    grantTypes: ['authorization_code'],
+    scopes: [],
+    audience: null as string[] | null,
+    isAgent: true,
+    maxAgentMode: 'exec' as const,
+  };
+
+  /** A realm whose agent types are `types`. */
+  function realmOf(...types: string[]) {
+    const agentTypesAmong = vi.fn(async (_realm: string, ids: string[]) =>
+      types.filter((type) => ids.includes(type)).reverse()
+    );
+    return {
+      agentTypesAmong,
+      server: {
+        repositories: { oauthClients: { agentTypesAmong } },
+      } as unknown as FastifyInstance,
+    };
+  }
+
+  afterEach(() => {
+    mockEnv.AUTHORITY_TREE_ENABLED = false;
+  });
+
+  it('is the type itself, then the agent types it may start, in the order of its list', async () => {
+    mockEnv.AUTHORITY_TREE_ENABLED = true;
+    const { server, agentTypesAmong } = realmOf('reviewer', 'tester');
+    expect(
+      await spawnAudienceOf(server, 'realm-1', {
+        ...LEAD,
+        spawnAllowlist: ['reviewer', 'tester'],
+      })
+    ).toEqual(['lead', 'reviewer', 'tester']);
+    expect(agentTypesAmong).toHaveBeenCalledWith('realm-1', [
+      'reviewer',
+      'tester',
+    ]);
+    // A list that names the type itself names it once.
+    expect(
+      await spawnAudienceOf(server, 'realm-1', {
+        ...LEAD,
+        spawnAllowlist: ['reviewer', 'lead'],
+      })
+    ).toEqual(['lead', 'reviewer']);
+  });
+
+  it('leaves an entry out that is no agent type now, and still names the type itself', async () => {
+    mockEnv.AUTHORITY_TREE_ENABLED = true;
+    const lead = { ...LEAD, spawnAllowlist: ['reviewer', 'tester'] };
+    expect(
+      await spawnAudienceOf(realmOf('tester').server, 'realm-1', lead)
+    ).toEqual(['lead', 'tester']);
+    expect(await spawnAudienceOf(realmOf().server, 'realm-1', lead)).toEqual([
+      'lead',
+    ]);
+  });
+
+  it.each<[string, boolean, Partial<OAuthClientLike>]>([
+    ['while the tree is off', false, { spawnAllowlist: ['reviewer'] }],
+    ['for an empty list', true, { spawnAllowlist: [] }],
+    ['for a client read without the column', true, {}],
+    [
+      'for a client that is no agent any more',
+      true,
+      { spawnAllowlist: ['reviewer'], isAgent: false },
+    ],
+    [
+      'for an agent client without a mode',
+      true,
+      { spawnAllowlist: ['reviewer'], maxAgentMode: null },
+    ],
+  ])('is empty %s, and reads nothing', async (_case, on, client) => {
+    mockEnv.AUTHORITY_TREE_ENABLED = on;
+    const { server, agentTypesAmong } = realmOf('reviewer');
+    expect(
+      await spawnAudienceOf(server, 'realm-1', { ...LEAD, ...client })
+    ).toEqual([]);
+    expect(agentTypesAmong).not.toHaveBeenCalled();
+  });
+
+  it.each<[string, string[] | null, string[] | undefined, string | string[]]>([
+    [
+      'after the resources of the grant',
+      [API],
+      ['https://notes.example.com', 'https://tasks.example.com'],
+      [
+        'https://notes.example.com',
+        'https://tasks.example.com',
+        'lead',
+        'reviewer',
+      ],
+    ],
+    ['after the client’s own audience', [API], [], [API, 'lead', 'reviewer']],
+    [
+      'once, where the audience names one already',
+      ['reviewer', API, 'lead'],
+      undefined,
+      ['reviewer', API, 'lead'],
+    ],
+    [
+      'after the client id of a client with no audience',
+      null,
+      [],
+      ['lead', 'reviewer'],
+    ],
+  ])('comes %s', (_case, audience, resource, expected) => {
+    expect(
+      resolveUserGrantAudience({ ...LEAD, audience }, resource, [
+        'lead',
+        'reviewer',
+      ])
+    ).toEqual(expected);
+  });
+
+  it('leaves the aud as it is without one, a string a string', () => {
+    for (const audience of [null, [API], [API, 'https://b.example.com']]) {
+      const client = { ...LEAD, audience };
+      expect(resolveUserGrantAudience(client, [], [])).toEqual(
+        resolveUserGrantAudience(client)
+      );
+    }
+    expect(resolveUserGrantAudience({ ...LEAD, audience: [API] }, [], [])).toBe(
+      API
+    );
+    expect(resolveUserGrantAudience(LEAD, undefined, ['lead'])).toBe('lead');
   });
 });
 

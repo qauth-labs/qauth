@@ -127,6 +127,13 @@ export interface ResolvedClient {
    */
   maxAgentMode: AgentMode | null;
   /**
+   * ADR-014 §11 (#1687) the agent types this agent type may start, by
+   * `client_id`. Operator-set through a realm file only; `[]` for every DCR,
+   * developer-API and CIMD row. Read through `spawnAudienceOf`. Optional so a
+   * partially shaped object type-checks; absent reads as none.
+   */
+  spawnAllowlist?: string[];
+  /**
    * ADR-008 §2 (#196/#197) the client's declared environment / policy profile.
    * Surfaced here so the authorize / token / consent handlers that already
    * consume the resolved client can resolve the effective environment policy

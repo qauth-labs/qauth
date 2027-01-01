@@ -40,6 +40,7 @@ import { liveBrowserSession } from './browser-session';
 import { cimdPolicyOf } from './cimd-policy';
 import {
   findExceedingAgentScopesForClient,
+  spawnAudienceOf,
   unlistedReservedAudiences,
   userGrantDefaultAudience,
 } from './client-auth';
@@ -339,6 +340,12 @@ export interface ConsentStepSubject {
    * itself.
    */
   readonly clientAudience: readonly string[];
+  /**
+   * What the tokens' `aud` holds beside that, or beside the resources the
+   * request names, when the approval starts an Authority Tree
+   * (`spawnAudienceOf`, #1687). Left out, or empty, for any other.
+   */
+  readonly spawnAudience?: readonly string[];
   /** Whether the client is an AI agent (`isAgentClient`, fail-closed). */
   readonly agent: boolean;
   /** The realm's `sso_max_lifespan`, in seconds, `null` when it sets none. */
@@ -367,6 +374,9 @@ export interface ConsentStepSubject {
     | undefined;
 }
 
+/** How many values of the tokens' `aud` a consent step shows, when it shows more than the resources. */
+const CONSENT_AUDIENCE_MAX = 20;
+
 /** The catalog every realm starts with: the system scopes, with QAuth's texts in English. */
 const shippedCatalogScope = (scope: string) =>
   catalogScopeDisplay(scope, SYSTEM_SCOPE_CATALOG, []);
@@ -386,7 +396,11 @@ const shippedCatalogScope = (scope: string) =>
  *   dangerous is the server's own classification (`isDangerousScope`).
  * - `audience`: where the tokens may be used when the request names no
  *   resource, exactly the `aud` `/oauth/token` gives them from the client's
- *   configured audience (the resources are the audience otherwise).
+ *   configured audience (the resources are the audience otherwise). For an
+ *   agent type that may start others (ADR-014 §11, #1687), also itself and
+ *   those types, beside the resources too: resources and audience together are
+ *   then the `aud` the approval gives, and no more than
+ *   {@link CONSENT_AUDIENCE_MAX} values.
  * - `agent`: present for an AI agent client (ADR-014 §11): the screen names it
  *   as one in QAuth's words, and says how long it may keep working, from the
  *   realm's `sso_max_lifespan`. Nothing in it comes from the client.
@@ -397,10 +411,13 @@ export function consentStep(
   resources: readonly string[],
   subject: ConsentStepSubject
 ): InteractionStep | 'invalid_scope' | 'invalid_target' {
-  const audience =
-    resources.length === 0 && subject.clientAudience.length > 0
-      ? [...subject.clientAudience]
-      : undefined;
+  const beside = [
+    ...new Set([
+      ...(resources.length === 0 ? subject.clientAudience : []),
+      ...(subject.spawnAudience ?? []),
+    ]),
+  ].filter((value) => !resources.includes(value));
+  const audience = beside.length > 0 ? beside : undefined;
   const step = (where: {
     readonly resources: readonly string[];
     readonly audience?: readonly string[];
@@ -444,6 +461,11 @@ export function consentStep(
     }
   };
   if (!shows(step({ resources: [] }))) return 'invalid_scope';
+  if (
+    audience !== undefined &&
+    resources.length + audience.length > CONSENT_AUDIENCE_MAX
+  )
+    return 'invalid_target';
   const full = step({
     resources,
     ...(audience === undefined ? {} : { audience }),
@@ -582,6 +604,9 @@ export async function authorizationInteractionStart(
       defaultAudience: userGrantDefaultAudience(client),
       resources: outcome.resources,
     }),
+    // And the agent types its tokens may be exchanged by (#1687), as the code
+    // grant adds them.
+    spawnAudience: await spawnAudienceOf(fastify, target.realm.id, client),
     agent: isAgentClient(client),
     ssoMaxLifespan: target.realm.ssoMaxLifespan,
     resourceScope: (scope) =>
@@ -972,6 +997,14 @@ function shownResources(step: InteractionStep): string[] {
   return [...(step.params['resources'] as readonly string[])];
 }
 
+/** The values of the tokens' `aud` a consent step shows. */
+function shownAudience(step: InteractionStep): readonly unknown[] {
+  return [
+    ...shownResources(step),
+    ...((step.params['audience'] as readonly string[] | undefined) ?? []),
+  ];
+}
+
 /** Whether a consent step named its client as an AI agent. */
 function shownAsAgent(step: InteractionStep): boolean {
   return step.params['agent'] !== undefined;
@@ -1001,7 +1034,8 @@ function sameSet(a: readonly string[], b: readonly string[]): boolean {
  *    checked again: `invalid_scope` / `invalid_target`, no code.
  * 5. A client that changed whether it is an AI agent since the step was shown
  *    gets nothing: the request is decided again, so the person sees the step
- *    the client needs now (ADR-014 §11).
+ *    the client needs now (ADR-014 §11). So does an agent type that may start
+ *    an agent type the step did not show (#1687).
  * 6. The grant is the scope set the step showed, which the interaction holds,
  *    never a field of the answer; it must still be in the client's allowlist,
  *    and the resources must be the request's (`consent_scope_mismatch`,
@@ -1147,14 +1181,22 @@ export async function finishConsent(
   // the step did not name as one, or a client it named as one that is no
   // longer, gets nothing, and the request is decided again, so the person
   // sees the step the client needs now.
-  if (shownAsAgent(step) !== isAgentClient(client)) {
+  // Nor for an audience the step left out (#1687): an operator may have let
+  // the client start another agent type since, and the code grant would put it
+  // in the token's `aud`.
+  const shown = shownAudience(step);
+  const spawnAudienceAdded = (
+    await spawnAudienceOf(fastify, realm.id, client)
+  ).some((value) => !shown.includes(value));
+  if (shownAsAgent(step) !== isAgentClient(client) || spawnAudienceAdded) {
     request.log.warn(
       {
         realmId: realm.id,
         clientId: client.clientId,
         shownAsAgent: shownAsAgent(step),
+        spawnAudienceAdded,
       },
-      'the client changed whether it is an agent since its consent step; deciding the request again'
+      'the client changed whether it is an agent, or which agents it may start, since its consent step; deciding the request again'
     );
     const outcome = await decideAuthorization(
       fastify,

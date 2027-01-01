@@ -128,6 +128,7 @@ const CLIENT = {
   verifiedDomain: null as string | null,
   isAgent: false,
   maxAgentMode: null as string | null,
+  spawnAllowlist: [] as string[],
   firstPartyProfile: null as string | null,
   firstPartyPolicy: null as Record<string, unknown> | null,
   tokenEndpointAuthMethod: 'client_secret_basic',
@@ -175,6 +176,8 @@ const realmRequest = {
 /** The transaction the code, the grant and the events commit in (#549). */
 const TX = { tx: true };
 const upsertGrant = vi.fn();
+/** The agent types among the `client_id`s of a `spawn_allowlist` (#1687). */
+const agentTypesAmong = vi.fn();
 /** The account a registered transaction names (#640): enabled, never disabled. */
 const findUser = vi.fn();
 /** Its session epoch (#642): never reset, unless a test says otherwise. */
@@ -193,6 +196,7 @@ const fastify = {
     // No audience mapper (#703): the consent shows the client's own audience.
     tokenMappers: { listForToken: async () => [] },
     oauthConsents: { upsertGrant },
+    oauthClients: { agentTypesAmong },
     users: { findById: findUser },
     userRequiredActions: { listForUser: async () => [] },
     userSessionEpochs: { find: findEpoch },
@@ -484,6 +488,65 @@ describe('consentStep', () => {
         clientAudience.join(' ').slice(0, 80)
       ).toBe('invalid_target');
     }
+  });
+
+  describe('for an agent type that may start others (ADR-014 §11, #1687)', () => {
+    const spawnAudience = ['lead', 'reviewer', 'tester'];
+    const paramsOf = (
+      resources: readonly string[],
+      subject: Partial<ConsentStepSubject>
+    ) =>
+      (
+        consentStep(['email'], resources, {
+          ...SUBJECT,
+          agent: true,
+          ...subject,
+        }) as InteractionStep
+      ).params;
+
+    it('shows it and them beside the resources, which stay the request’s', () => {
+      expect(
+        paramsOf(['https://api.example.com/v1'], {
+          // The client's own audience gives the tokens nothing then.
+          clientAudience: ['https://notes.example.com'],
+          spawnAudience,
+        })
+      ).toMatchObject({
+        resources: ['https://api.example.com/v1'],
+        audience: spawnAudience,
+      });
+    });
+
+    it('shows them after the client’s own audience, each value once', () => {
+      expect(
+        paramsOf([], {
+          clientAudience: ['https://api.example.com', 'reviewer'],
+          spawnAudience,
+        })['audience']
+      ).toEqual(['https://api.example.com', 'reviewer', 'lead', 'tester']);
+    });
+
+    it('is invalid_target for an aud of more than 20 values, the resources counted', () => {
+      const resources = Array.from(
+        { length: 16 },
+        (_, i) => `https://api${i}.example.com/`
+      );
+      const subject = (length: number) => ({
+        ...SUBJECT,
+        agent: true,
+        spawnAudience: Array.from({ length }, (_, i) => `type-${i}`),
+      });
+      expect(consentStep(['email'], resources, subject(4))).toMatchObject({
+        params: { resources, audience: subject(4).spawnAudience },
+      });
+      expect(consentStep(['email'], resources, subject(5))).toBe(
+        'invalid_target'
+      );
+      // Without one, the resources alone are bounded as before.
+      expect(consentStep(['email'], resources, subject(0))).toMatchObject({
+        params: { resources },
+      });
+    });
   });
 
   it('names an AI agent client as one, with the realm’s maximum lifespan when it sets one', () => {
@@ -945,6 +1008,51 @@ describe('authorizationInteractionStart', () => {
       )
     ).rejects.toBeInstanceOf(InvalidRequestError);
   });
+
+  it.each<[string, string[], string[], string[]]>([
+    [
+      'the resources of the request',
+      ['https://api.example.com/v1'],
+      ['https://api.example.com/v1'],
+      ['notes-app', 'reviewer'],
+    ],
+    [
+      'the client’s own audience',
+      [],
+      [],
+      ['https://own.example.com', 'notes-app', 'reviewer'],
+    ],
+  ])(
+    'shows an agent type and those it may start beside %s, as the code grant adds them (#1687)',
+    async (_case, resources, shownResources, audience) => {
+      env.AUTHORITY_TREE_ENABLED = true;
+      try {
+        agentTypesAmong.mockResolvedValue(['reviewer']);
+        expect(
+          await authorizationInteractionStart(
+            fastify,
+            { kind: 'consent', scopes: ['email'], resources },
+            REQUEST,
+            targetOf({
+              audience: ['https://own.example.com'],
+              isAgent: true,
+              maxAgentMode: 'readonly',
+              spawnAllowlist: ['reviewer', 'gone'],
+            }) as never,
+            SESSION as never
+          )
+        ).toMatchObject({
+          step: { params: { resources: shownResources, audience } },
+        });
+        expect(agentTypesAmong).toHaveBeenCalledWith(REALM.id, [
+          'reviewer',
+          'gone',
+        ]);
+      } finally {
+        env.AUTHORITY_TREE_ENABLED = false;
+      }
+    }
+  );
 
   it('answers the error, with state and iss, for a consent the step cannot show', async () => {
     expect(
@@ -2811,6 +2919,80 @@ describe('finishConsent', () => {
       },
     ]);
     expectNothingGranted();
+  });
+
+  describe('an agent type whose list of types to start changed since the step (ADR-014 §11, #1687)', () => {
+    const LEAD = {
+      isAgent: true,
+      maxAgentMode: 'readonly',
+      spawnAllowlist: ['reviewer', 'tester'],
+    };
+    /** The answer to a step that showed what `spawnAudience` holds. */
+    const answeredAt = (
+      spawnAudience: readonly string[],
+      resources: readonly string[] = []
+    ) =>
+      answered({
+        query: { resource: [...resources] },
+        step: stepFor(['openid', 'email'], resources, {
+          agent: true,
+          spawnAudience,
+        }),
+      });
+
+    beforeEach(() => {
+      env.AUTHORITY_TREE_ENABLED = true;
+      agentTypesAmong.mockResolvedValue(['reviewer', 'tester']);
+      decideAuthorization.mockResolvedValue({
+        kind: 'consent',
+        scopes: ['openid', 'email'],
+        resources: [],
+      });
+    });
+    afterEach(() => {
+      env.AUTHORITY_TREE_ENABLED = false;
+    });
+
+    it('grants nothing for a type the step left out, and shows the step again with it', async () => {
+      const { raw } = await decide(answeredAt(['notes-app', 'reviewer']), {
+        client: LEAD,
+      });
+
+      expectNothingGranted();
+      expect(raw).toBe(`${ISS}${ceremonyPagePath(NEXT_ID)}`);
+      expect(continueInteraction.mock.calls[0]?.[3]).toMatchObject({
+        step: {
+          name: CONSENT_STEP,
+          params: { audience: ['notes-app', 'reviewer', 'tester'] },
+        },
+      });
+    });
+
+    it.each<[string, readonly string[], readonly string[]]>([
+      ['every type it showed', ['notes-app', 'reviewer', 'tester'], []],
+      [
+        'fewer types than it showed',
+        ['notes-app', 'reviewer', 'tester', 'taken-off'],
+        [],
+      ],
+      [
+        'a type it showed as a resource of the request',
+        ['notes-app', 'reviewer'],
+        ['https://tester.example.com/'],
+      ],
+    ])('mints the code for %s', async (_case, shown, resources) => {
+      if (resources.length > 0)
+        agentTypesAmong.mockResolvedValue(['reviewer', ...resources]);
+      const { location } = await decide(answeredAt(shown, resources), {
+        client: {
+          ...LEAD,
+          spawnAllowlist: ['reviewer', 'tester', ...resources],
+        },
+      });
+
+      expect(location.searchParams.get('code')).toBe('c0de');
+      expect(decideAuthorization).not.toHaveBeenCalled();
+    });
   });
 
   describe('a client that changed whether it is an agent since the step (ADR-014 §11, #845)', () => {
