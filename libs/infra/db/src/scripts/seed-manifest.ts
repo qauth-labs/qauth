@@ -215,7 +215,8 @@ export const clientSpecSchema = z
     // uses DPoP at the token endpoint, so a token request without a proof is
     // refused while DPOP_ENABLED is on. Operator-set only, like
     // `max_agent_mode`: no registration path accepts it. Omitted ⇒ true for a
-    // `native_backend` client (ADR-017 question 24, #716), false for any other.
+    // `native_backend` client (ADR-017 question 24, #716) and, while the Authority
+    // Tree is on, for an agent type (#1691), false for any other.
     dpop_bound_access_tokens: z.boolean().optional(),
     // ADR-019 Decision 6 (#593): the domain consent, device-code entry, logout
     // and the account console show first for this client, above the name it
