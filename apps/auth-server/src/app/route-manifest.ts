@@ -794,6 +794,8 @@ export const ROUTE_MANIFEST: readonly RouteModule[] = [
     plugins: ['dpop', 'egress', 'jwt', 'password', 'pkce'],
     repositories: [
       'adminGrants',
+      // One row per token of an Authority Tree, and no token without it (#1686).
+      'agentTokenLedger',
       'authorizationCodes',
       'events',
       'oauthClientSecrets',

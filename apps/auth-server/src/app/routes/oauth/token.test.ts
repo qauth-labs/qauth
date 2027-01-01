@@ -63,6 +63,14 @@ vi.mock('../../helpers/grant-access-tokens', () => ({
   revokeGrantAccessTokens: vi.fn(async () => 0),
 }));
 
+// So has the ledger of an Authority Tree's tokens (#1686), in Postgres.
+vi.mock('../../helpers/agent-token-ledger', async (importOriginal) => ({
+  ...(await importOriginal<
+    typeof import('../../helpers/agent-token-ledger')
+  >()),
+  recordTreeToken: vi.fn(async () => undefined),
+}));
+
 vi.mock('../../helpers/timing', () => ({
   ensureMinimumResponseTime: vi.fn().mockResolvedValue(undefined),
 }));
@@ -134,6 +142,10 @@ import { createMemoryInteractionRedis } from '../../../testing/interaction-redis
 import { testPolicyStore } from '../../../testing/realm-policies';
 import { supplyRequestRealm, testRealm } from '../../../testing/request-realm';
 import {
+  recordTreeToken,
+  TreeEndedError,
+} from '../../helpers/agent-token-ledger';
+import {
   decideDeviceAuthorization,
   deviceCodeHash,
   startDeviceAuthorization,
@@ -149,6 +161,7 @@ import tokenRoute from './token';
 const emitUserEventMock = vi.mocked(emitUserEvent);
 const recordGrantAccessTokenMock = vi.mocked(recordGrantAccessToken);
 const revokeGrantAccessTokensMock = vi.mocked(revokeGrantAccessTokens);
+const recordTreeTokenMock = vi.mocked(recordTreeToken);
 /** The realm and client a replay's revoked access tokens are kept under (#607). */
 const DENYLIST_OWNER = {
   realmId: expect.any(String),
@@ -276,6 +289,37 @@ function withAudienceMapper(fastify: FastifyInstance, resource: string): void {
   ]);
 }
 
+/** What the route asked the ledger of an Authority Tree to record, in order (#1686). */
+function ledgerTokens(): unknown[] {
+  return recordTreeTokenMock.mock.calls.map(([, token]) => token);
+}
+
+/** The transaction of the one `token.issued` event, or `undefined` when it was written alone. */
+function issuedEventTransaction(): unknown {
+  const issued = emitUserEventMock.mock.calls.filter(
+    ([, type]) => type === TOKEN_ISSUED
+  );
+  expect(issued).toHaveLength(1);
+  return issued[0]?.[3]?.tx;
+}
+
+/** The thumbprint the stub's DPoP verifier finds under a request's proof. */
+const PROOF_KEY = 'p'.repeat(43);
+
+/** `request`, with a DPoP proof the stub's verifier takes as one under {@link PROOF_KEY}. */
+function withProof(
+  fastify: FastifyInstance,
+  request: { headers: Record<string, string> }
+) {
+  Object.assign(fastify, {
+    dpop: {
+      algorithms: ['ES256'],
+      verifyRequest: async () => ({ thumbprint: PROOF_KEY }),
+    },
+  });
+  return { ...request, headers: { ...request.headers, dpop: 'proof.jwt' } };
+}
+
 /** The `data` of every event of the given type the route emitted. */
 function emittedData(type: string): unknown[] {
   return emitUserEventMock.mock.calls
@@ -299,6 +343,8 @@ beforeEach(() => {
   emitUserEventMock.mockClear();
   recordGrantAccessTokenMock.mockClear();
   revokeGrantAccessTokensMock.mockClear();
+  recordTreeTokenMock.mockClear();
+  vi.mocked(recordDelegatedAccessToken).mockClear();
 });
 
 afterEach(() => {
@@ -3561,12 +3607,12 @@ describe('POST /oauth/token route — authorization_code grant', () => {
       return stub;
     }
 
-    async function redeem({
-      fastify,
-      ctx,
-    }: Pick<ReturnType<typeof treeStub>, 'fastify' | 'ctx'>) {
+    async function redeem(
+      { fastify, ctx }: Pick<ReturnType<typeof treeStub>, 'fastify' | 'ctx'>,
+      request: ReturnType<typeof withProof> = baseRequest()
+    ) {
       if (!ctx.handler) await tokenRoute(fastify);
-      return defined(ctx.handler)(baseRequest(), createReply());
+      return defined(ctx.handler)(request, createReply());
     }
 
     const storedTokens = (fastify: FastifyInstance) =>
@@ -3671,6 +3717,43 @@ describe('POST /oauth/token route — authorization_code grant', () => {
       expect(signedAccessTokens(stub.fastify)[0]).not.toHaveProperty('treeId');
       expect(storedTokens(stub.fastify)).toEqual([
         expect.objectContaining({ treeId: null, grantedAud: null }),
+      ]);
+      expect(ledgerTokens()).toEqual([]);
+    });
+
+    it('records the root with its event, once the refresh token is stored (#1686)', async () => {
+      const stub = treeStub();
+
+      await redeem(stub, withProof(stub.fastify, baseRequest()));
+
+      expect(ledgerTokens()).toEqual([
+        {
+          token: 'signed.jwt.token',
+          realmId: REALM.id,
+          userId: 'user-uuid-1',
+          treeId: signedAccessTokens(stub.fastify)[0]?.['treeId'],
+          proofKey: PROOF_KEY,
+          mint: { kind: 'root' },
+        },
+      ]);
+      expect(recordTreeTokenMock.mock.calls[0]?.[2]).toBe(
+        issuedEventTransaction()
+      );
+      // The order of the locks: the family's rows before the tree's.
+      expect(recordTreeTokenMock).toHaveBeenCalledAfter(
+        stub.fastify.repositories.refreshTokens.create as unknown as Mock
+      );
+    });
+
+    it('answers no token whose row cannot be written (#1686)', async () => {
+      const stub = treeStub();
+      recordTreeTokenMock.mockRejectedValueOnce(new Error('no row'));
+
+      await expect(redeem(stub)).rejects.toThrow('no row');
+
+      expect(emittedData(TOKEN_ISSUED)).toEqual([]);
+      expect(emittedData(TOKEN_REQUEST_FAILED)).toEqual([
+        { grantType: 'authorization_code', error: 'server_error' },
       ]);
     });
 
@@ -7115,10 +7198,15 @@ describe('POST /oauth/token route — refresh_token grant', () => {
 
     async function refresh(
       { fastify, ctx }: Pick<ReturnType<typeof treeStub>, 'fastify' | 'ctx'>,
-      body: Record<string, unknown> = {}
+      body: Record<string, unknown> = {},
+      prove = false
     ) {
       if (!ctx.handler) await tokenRoute(fastify);
-      return defined(ctx.handler)(refreshRequest(body), createReply());
+      const request = refreshRequest(body);
+      return defined(ctx.handler)(
+        prove ? withProof(fastify, request) : request,
+        createReply()
+      );
     }
 
     /** The one access token signed and the one refresh row stored. */
@@ -7169,6 +7257,62 @@ describe('POST /oauth/token route — refresh_token grant', () => {
         expect(token).not.toHaveProperty('treeId');
         expect(token).toMatchObject({ aud: [A, LATER] });
         expect(row).toMatchObject({ treeId: null, grantedAud: null });
+        expect(ledgerTokens()).toEqual([]);
+      }
+    );
+
+    it('records the token with its event, once the rotated token is stored (#1686)', async () => {
+      const stub = treeStub();
+
+      await refresh(stub, {}, true);
+
+      expect(ledgerTokens()).toEqual([
+        {
+          token: 'new.access.jwt',
+          realmId: REALM.id,
+          userId: 'user-uuid-rt',
+          treeId: TREE_ID,
+          proofKey: PROOF_KEY,
+          mint: { kind: 'refresh' },
+        },
+      ]);
+      expect(recordTreeTokenMock.mock.calls[0]?.[2]).toBe(
+        issuedEventTransaction()
+      );
+      // The order of the locks: the family's rows before the tree's.
+      expect(recordTreeTokenMock).toHaveBeenCalledAfter(
+        stub.fastify.repositories.refreshTokens.create as unknown as Mock
+      );
+    });
+
+    it.each([
+      [
+        'refuses a refresh in a tree that has ended',
+        new TreeEndedError(),
+        InvalidGrantError,
+        { error: 'invalid_grant', reason: 'authority_tree_ended' },
+      ],
+      [
+        'answers no token whose row cannot be written',
+        new Error('no row'),
+        'no row',
+        { error: 'server_error' },
+      ],
+    ])(
+      '%s, and ends no family for it (#1686)',
+      async (_case, failure, thrown, event) => {
+        const stub = treeStub();
+        recordTreeTokenMock.mockRejectedValueOnce(failure);
+
+        await expect(refresh(stub)).rejects.toThrow(thrown);
+
+        expect(
+          stub.fastify.repositories.refreshTokens.revokeFamily
+        ).not.toHaveBeenCalled();
+        expect(emittedData(TOKEN_ISSUED)).toEqual([]);
+        expect(emittedData(TOKEN_REQUEST_FAILED)).toEqual([
+          { grantType: 'refresh_token', ...event },
+        ]);
       }
     );
 
@@ -10001,14 +10145,122 @@ describe('POST /oauth/token route — token-exchange grant (RFC 8693, ADR-007 §
   }
 
   describe('the Authority Tree of a delegated token (ADR-014 §1, #1679)', () => {
+    const SUBJECT_JTI = '0b7c1d2e-3f40-4a51-8b62-9c73ad84be95';
+
     function treeStub(treeId?: string) {
       mockEnv['AUTHORITY_TREE_ENABLED'] = true;
       const stub = setupExchangeStub();
       // Registered for what the subject token carries: GATE 4d (#753).
       stub.client.scopes = ['read:docs', 'write:docs'];
-      if (treeId !== undefined) Object.assign(stub.subjectPayload, { treeId });
+      Object.assign(stub.subjectPayload, {
+        jti: SUBJECT_JTI,
+        ...(treeId === undefined ? {} : { treeId }),
+      });
       return stub;
     }
+
+    it.each([
+      [
+        'of a tree, as made from it',
+        TREE_ID,
+        { kind: 'exchange', parentJti: SUBJECT_JTI },
+      ],
+      [
+        'of none, as the root it is the origin of',
+        undefined,
+        {
+          kind: 'root',
+          origin: { jti: SUBJECT_JTI, clientId: 'original-app-client' },
+        },
+      ],
+    ])(
+      'records what comes of a subject token %s, with its event (#1686)',
+      async (_case, subjectTree, mint) => {
+        const { fastify, ctx } = treeStub(subjectTree);
+
+        await invoke(fastify, ctx, withProof(fastify, exchangeRequest()));
+
+        const [signed] = signedAccessTokens(fastify);
+        expect(ledgerTokens()).toEqual([
+          {
+            token: 'delegated.jwt',
+            realmId: REALM.id,
+            userId: 'user-uuid-subject',
+            treeId: signed?.['treeId'],
+            proofKey: PROOF_KEY,
+            mint,
+          },
+        ]);
+        expect(signed?.['treeId']).toEqual(subjectTree ?? RANDOM_UUID);
+        expect(recordTreeTokenMock.mock.calls[0]?.[2]).toBe(
+          issuedEventTransaction()
+        );
+      }
+    );
+
+    it('records no origin of a subject token without a jti, which an old release signed (#1686)', async () => {
+      const { fastify, ctx, subjectPayload } = treeStub();
+      Object.assign(subjectPayload, { jti: undefined });
+
+      await invoke(fastify, ctx, exchangeRequest());
+
+      expect(ledgerTokens()).toEqual([
+        expect.objectContaining({
+          proofKey: undefined,
+          mint: { kind: 'root' },
+        }),
+      ]);
+    });
+
+    it.each([
+      [
+        'refuses a subject token whose tree has ended',
+        new TreeEndedError(),
+        InvalidRequestError,
+        {
+          error: 'invalid_request',
+          reason: 'subject_token_authority_tree_ended',
+        },
+      ],
+      [
+        'answers no token whose row cannot be written',
+        new Error('no row'),
+        'no row',
+        { error: 'server_error' },
+      ],
+    ])('%s (#1686)', async (_case, failure, thrown, event) => {
+      const { fastify, ctx } = treeStub(TREE_ID);
+      recordTreeTokenMock.mockRejectedValueOnce(failure);
+
+      await expect(invoke(fastify, ctx, exchangeRequest())).rejects.toThrow(
+        thrown
+      );
+
+      expect(recordDelegatedAccessToken).not.toHaveBeenCalled();
+      expect(emittedData(TOKEN_ISSUED)).toEqual([]);
+      expect(emittedData(TOKEN_REQUEST_FAILED)).toEqual([
+        { grantType: GRANT, ...event },
+      ]);
+    });
+
+    it('still refuses a subject token revoked while its row was written (#1686)', async () => {
+      const { fastify, ctx } = treeStub(TREE_ID);
+      recordTreeTokenMock.mockImplementationOnce(async () => {
+        await fastify.redis.set(`revoked-access-token:${SUBJECT_JTI}`, '1');
+      });
+
+      await expect(invoke(fastify, ctx, exchangeRequest())).rejects.toThrow(
+        InvalidRequestError
+      );
+
+      expect(emittedData(TOKEN_REQUEST_FAILED)).toEqual([
+        {
+          grantType: GRANT,
+          error: 'invalid_request',
+          reason: 'subject_token_revoked',
+        },
+      ]);
+    });
 
     it("goes on with the subject token's", async () => {
       const { fastify, ctx } = treeStub(TREE_ID);
@@ -10039,6 +10291,8 @@ describe('POST /oauth/token route — token-exchange grant (RFC 8693, ADR-007 §
       await invoke(fastify, ctx, exchangeRequest());
 
       expect(signedAccessTokens(fastify)[0]).not.toHaveProperty('treeId');
+      expect(ledgerTokens()).toEqual([]);
+      expect(issuedEventTransaction()).toBeUndefined();
     });
 
     it.each([
@@ -12882,12 +13136,78 @@ describe('POST /oauth/token — ID-JAG MINT (token exchange, ADR-011)', () => {
     return handler(req, createReply());
   }
 
-  it('leaves the Authority Tree of the subject token out of the ID-JAG (ADR-014 §1, #1679)', async () => {
+  const SUBJECT_JTI = '0b7c1d2e-3f40-4a51-8b62-9c73ad84be95';
+
+  /** The stub of a subject token in `treeId`, or in no tree, with the Authority Tree on. */
+  async function setupTreeMintStub(treeId?: string) {
     mockEnv['ID_JAG_ENABLED'] = true;
     mockEnv['AUTHORITY_TREE_ENABLED'] = true;
-    const { fastify, ctx } = setupMintStub();
-    const verify = fastify.jwtUtils.verifyOwnAccessToken as unknown as Mock;
-    verify.mockResolvedValue({ ...(await verify()), treeId: TREE_ID });
+    const stub = setupMintStub();
+    const verify = stub.fastify.jwtUtils
+      .verifyOwnAccessToken as unknown as Mock;
+    verify.mockResolvedValue({
+      ...(await verify()),
+      jti: SUBJECT_JTI,
+      ...(treeId === undefined ? {} : { treeId }),
+    });
+    return stub;
+  }
+
+  it('records an ID-JAG made from a token of a tree with its event (ADR-014 §2, #1686)', async () => {
+    const { fastify, ctx } = await setupTreeMintStub(TREE_ID);
+
+    const { access_token: assertion } = (await invoke(
+      fastify,
+      ctx,
+      withProof(fastify, mintRequest())
+    )) as { access_token: string };
+
+    expect(ledgerTokens()).toEqual([
+      {
+        token: assertion,
+        realmId: MINT_REALM.id,
+        userId: 'user-uuid-subject',
+        treeId: TREE_ID,
+        proofKey: PROOF_KEY,
+        mint: { kind: 'id-jag', parentJti: SUBJECT_JTI },
+      },
+    ]);
+    expect(recordTreeTokenMock.mock.calls[0]?.[2]).toBe(
+      issuedEventTransaction()
+    );
+  });
+
+  it('records no row for an ID-JAG made from a token in no tree (#1686)', async () => {
+    const { fastify, ctx } = await setupTreeMintStub();
+
+    await invoke(fastify, ctx, mintRequest());
+
+    expect(ledgerTokens()).toEqual([]);
+    expect(issuedEventTransaction()).toBeUndefined();
+  });
+
+  it('gives no ID-JAG for a token whose tree has ended, nor one whose row cannot be written (#1686)', async () => {
+    const { fastify, ctx } = await setupTreeMintStub(TREE_ID);
+    recordTreeTokenMock.mockRejectedValueOnce(new TreeEndedError());
+    await expect(invoke(fastify, ctx, mintRequest())).rejects.toThrow(
+      InvalidRequestError
+    );
+    recordTreeTokenMock.mockRejectedValueOnce(new Error('no row'));
+    await expect(invoke(fastify, ctx, mintRequest())).rejects.toThrow('no row');
+
+    expect(emittedData(TOKEN_ISSUED)).toEqual([]);
+    expect(emittedData(TOKEN_REQUEST_FAILED)).toEqual([
+      {
+        grantType: TOKEN_EXCHANGE_GRANT,
+        error: 'invalid_request',
+        reason: 'subject_token_authority_tree_ended',
+      },
+      { grantType: TOKEN_EXCHANGE_GRANT, error: 'server_error' },
+    ]);
+  });
+
+  it('leaves the Authority Tree of the subject token out of the ID-JAG (ADR-014 §1, #1679)', async () => {
+    const { fastify, ctx } = await setupTreeMintStub(TREE_ID);
 
     const { access_token: assertion } = (await invoke(
       fastify,
