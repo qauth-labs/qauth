@@ -151,8 +151,7 @@ describe('what each role loads (the boot-time list)', () => {
    */
   const UNUSED: readonly RepositoryName[] = [
     'auditLogs',
-    // The account API's agent routes will be the first to read them (#1654).
-    'agents',
+    // No route reads an agent's picture or its bindings yet (#1654).
     'agentAvatars',
     'agentBindings',
   ];
@@ -215,6 +214,8 @@ describe('what each role loads (the boot-time list)', () => {
       // The operator-realm split enrols the new operator realm's first admin (#694).
       'adminEnrolments',
       'adminApprovals',
+      // Whether an account an admin deletes owns an agent (#1664).
+      'agents',
       'realmPublicKeys',
       'realmSecrets',
       // The realm-wide sign-outs an admin or a key retirement starts (#1510).

@@ -19,6 +19,7 @@ export {
   operationCodes,
   operationErrors,
   operationNamed,
+  operationStability,
 } from './lib/operations';
 export {
   ACCOUNT_PROBLEM_CODES,
@@ -31,6 +32,7 @@ export {
   problemTypeUri,
 } from './lib/problems';
 export {
+  AGENT_LIMITS,
   DELETION_CONFIRMATION,
   TEXT_OVERRIDE_KEY_MAX_LENGTH,
   TEXT_OVERRIDE_KEY_PATTERN,

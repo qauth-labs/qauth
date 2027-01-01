@@ -1657,6 +1657,65 @@ start is `403` `disabled_by_realm`, and an address another account's password to
 `409` `conflict`. Needs a fresh sign-in with the account's strongest factor and refuses an act-chain
 token. Errors: `400`, `401`, `403`, `404`, `409`, `503`.
 
+### `GET /account/v1-rc.1/agents`
+
+The agents the user owns (#1664), active and inactive, newest first, a page at a time (`limit`,
+`cursor`). **Experimental**: this operation and the five below are served only while the operator has
+`AUTHORITY_TREE_ENABLED` on (it is off by default), and are a path that does not exist otherwise.
+
+An agent is a record of the realm with an owner: its `id`; its `handle`, unique in the realm;
+`handleFixed`, `true` from its first binding to a platform identity on, after which the handle stays;
+`displayName`, `description` and `profileVisibility` (`public`, or `private` for the owner alone);
+`active`; its `rootCeiling`, the most a tree that starts in it may ever ask for, as `scopes` and `rights` by
+adapter, at most 16 KiB as JSON; `createdAt` and `updatedAt`. All six operations refuse an act-chain token, and a token that
+carries [`tree_id`](/integrate/agent-authorization/#the-tree_id-claim) is refused on every operation
+of this API with `401`. Past the limit of calls per address or per person, each answers `429`.
+Errors: `400`, `401`, `403`, `429`.
+
+### `POST /account/v1-rc.1/agents`
+
+Create an agent the user owns: a JSON body of `handle` and `displayName`, and optionally
+`description`, `profileVisibility` (`public` when left out) and a first `rootCeiling` (empty when left
+out, which allows nothing; no operation raises it afterwards). Only a [verified account](/integrate/agent-authorization/#an-agents-owner-is-a-verified-account)
+may: another is `403` `forbidden`, and its refusal is the event
+[`user.agent_ownership_refused`](/reference/events/#useragent_ownership_refused-v1-rc0). A person owns
+at most 100 agents, the inactive ones included; one more is `403` `forbidden` too. The handle of
+another agent of the realm, also of one that is gone, is `409` `conflict`. Records
+[`user.agent_created`](/reference/events/#useragent_created-v1-rc0). Needs a fresh sign-in with the
+account's strongest factor. An account whose only ways in are linked accounts and wallets has none a
+sign-in could prove, so it is `401` however recent the sign-in, until its person adds a passkey. At
+most 20 an hour for each person. **`201 Created`** with the agent and its
+`ETag`. Errors: `400`, `401`, `403`, `409`, `429`, `503`.
+
+### `GET /account/v1-rc.1/agents/{agentId}`
+
+One agent of the user, with its `ETag`. Another person's is `404`, as on every operation below.
+Errors: `400`, `401`, `403`, `404`, `429`.
+
+### `PATCH /account/v1-rc.1/agents/{agentId}`
+
+Change `handle`, `displayName`, `description`, `profileVisibility` or `rootCeiling` with a JSON Merge
+Patch (`application/merge-patch+json`); `If-Match` must name the agent's `ETag`: `428` without it,
+`412` when the agent changed since. The root ceiling only shrinks: one that holds a scope, an
+adapter, a location or an action the stored one does not is `422` `unprocessable_content`, and
+nothing is stored. A new handle is `409` `conflict` when it is taken, and for an agent whose handle
+is fixed. The old handle is free for others at once. A change records [`user.agent_changed`](/reference/events/#useragent_changed-v1-rc0), which
+names the members and no value. Needs no fresh sign-in. Answers the agent after the change. Errors:
+`400`, `401`, `403`, `404`, `409`, `412`, `415`, `422`, `428`, `429`.
+
+### `POST /account/v1-rc.1/agents/{agentId}/deactivate`
+
+Make the agent inactive: no new tree may start in it. Its handle stays taken. Records
+[`user.agent_deactivated`](/reference/events/#useragent_deactivated-v1-rc0); an agent that is
+inactive already stays as it is. Needs no fresh sign-in. Answers the agent. Errors: `400`, `401`, `403`,
+`404`, `429`.
+
+### `POST /account/v1-rc.1/agents/{agentId}/reactivate`
+
+Make an inactive agent active again. Records
+[`user.agent_reactivated`](/reference/events/#useragent_reactivated-v1-rc0); an active one stays as
+it is. Needs no fresh sign-in. Answers the agent. Errors: `400`, `401`, `403`, `404`, `429`.
+
 ### `GET /account/v1-rc.1/notification-preferences`
 
 The [security notices](/operate/security-notices/) the account gets (#693). `delivery` is `email`, or
@@ -1684,7 +1743,8 @@ codes as one, each linked account or wallet), and the developer `clients` and wo
 the account owns. `allowed` says whether the person can delete it: `false` when the realm keeps
 deletions for an admin (`accounts.allowSelfDeletion` off), and for an account only an admin
 deletes: one that holds an admin role, owns the client of a service account, or signs in only
-through a linked account or wallet, which proves no factor. The counts are a preview: the deletion removes what the account holds when it runs.
+through a linked account or wallet, which proves no factor. It is `false` too for an account that owns
+an [agent](#get-accountv1-rc1agents), which an admin cannot delete either yet. The counts are a preview: the deletion removes what the account holds when it runs.
 Takes an act-chain token. Errors: `401`, `403`.
 
 ### `POST /account/v1-rc.1/deletion`
@@ -1696,8 +1756,8 @@ logout for every app it signed in to, and the account goes with every row keyed 
 credentials, consents, refresh tokens, codes and attributes, and the clients and API keys it owns
 as a developer. Audit records and events keep its id. The mail that says the account was deleted
 goes to its contact address, if it has one. A realm that keeps deletions for an admin answers
-`403` `disabled_by_realm`; an account that holds an admin role, or owns the client of a service
-account, is `409` `conflict`. The token names no account afterwards, so its next use is `401`.
+`403` `disabled_by_realm`; an account that holds an admin role, owns the client of a service
+account, or owns an [agent](#get-accountv1-rc1agents), is `409` `conflict`. The token names no account afterwards, so its next use is `401`.
 Needs a fresh sign-in with the account's strongest factor and refuses an act-chain token. The
 browser session the token names in `sid` must still be live: a token whose session has ended, or a
 refreshed one, which names none, gets the step-up challenge with `max_age="0"`.

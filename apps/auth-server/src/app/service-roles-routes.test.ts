@@ -258,6 +258,13 @@ const ROUTES_ADDED_SINCE: readonly string[] = [
   'GET /interaction/v1-rc.0/wallet/link',
   'GET /interaction/v1-rc.0/wallet/return',
   'POST /interaction/v1-rc.0/wallet/link/confirm',
+  // The account API's agents (#1664), while the Authority Tree is on.
+  'GET /account/v1-rc.1/agents',
+  'POST /account/v1-rc.1/agents',
+  'GET /account/v1-rc.1/agents/:agentId',
+  'PATCH /account/v1-rc.1/agents/:agentId',
+  'POST /account/v1-rc.1/agents/:agentId/deactivate',
+  'POST /account/v1-rc.1/agents/:agentId/reactivate',
 ];
 
 /**
@@ -319,7 +326,7 @@ const PINNED_OPERATIONS: ReadonlySet<string> = new Set(
 
 /** The keys a boot sets or clears, restored after the file. */
 const BOOT_KEYS =
-  /^(OID4VP_|WALLET_|ACR_|WEBAUTHN_|SSF_|JWT_|KEK|SERVICE_ROLES$|SIGNER_URL$|SIGNER_SAN$|INTERNAL_|AUTH_METHOD_PLUGINS$|PLUGIN_API_ENABLED$)/;
+  /^(OID4VP_|WALLET_|ACR_|WEBAUTHN_|SSF_|JWT_|KEK|SERVICE_ROLES$|SIGNER_URL$|SIGNER_SAN$|INTERNAL_|DPOP_|AUTHORITY_TREE_|AUTH_METHOD_PLUGINS$|PLUGIN_API_ENABLED$)/;
 
 /** The environment of a deployment with every route-registering switch on. */
 function maximalEnvironment(serviceRoles: string): Record<string, string> {
@@ -378,6 +385,8 @@ function maximalEnvironment(serviceRoles: string): Record<string, string> {
     RATE_LIMIT_ENABLED: 'false',
     METRICS_ENABLED: 'true',
     SSF_TRANSMITTER_ENABLED: 'true',
+    DPOP_ENABLED: 'true',
+    AUTHORITY_TREE_ENABLED: 'true',
     WALLET_FEDERATION_ENABLED: 'true',
     OID4VP_VERIFIER_PROFILE: 'oid4vp-1.0-base',
     OID4VP_SUBJECT_RESOLUTION: 'asserted-lookup',

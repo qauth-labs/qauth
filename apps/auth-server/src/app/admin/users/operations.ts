@@ -318,7 +318,9 @@ export interface AccountDeletionState {
  * an account that holds an admin grant not revoked: a grant whose custom role
  * is disabled counts too, since enabling the role again would give it back.
  * Removing an admin is the administration's own operation, under the
- * two-admin rule (#521), which deleting the account would bypass.
+ * two-admin rule (#521), which deleting the account would bypass. Nor one that
+ * owns an agent, active or not, whatever `AUTHORITY_TREE_ENABLED` says (#1664):
+ * the database keeps the owner while the agent is there.
  *
  * @throws AccountDeletionConflictError naming the refusal
  */
@@ -344,6 +346,8 @@ async function refuseUndeletableAccount(
   if (grants.some((grant) => grant.revokedAt === null)) {
     throw new AccountDeletionConflictError('administrator');
   }
+  if (await server.repositories.agents.ownsAny(realmId, user.id, tx))
+    throw new AccountDeletionConflictError('agent_owner');
 }
 
 /**
@@ -351,7 +355,7 @@ async function refuseUndeletableAccount(
  * when given: `account: null` when the realm holds none with that id.
  *
  * @throws AccountDeletionConflictError for a service account's account, and
- *   for an account that holds an admin grant
+ *   for an account that holds an admin grant or owns an agent
  */
 export async function readAccountDeletionState(
   server: StateServer,

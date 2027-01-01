@@ -1,11 +1,13 @@
 import type { FastifyInstance } from 'fastify';
 
+import { env } from '../../../config/env';
 import { MERGE_PATCH_MEDIA_TYPE } from '../../api-conventions/conditional-requests';
 import { createAccountFactors } from '../../helpers/account-factors';
 import { registerAccountRequestCounts } from '../../helpers/account-request-counts';
 import { registerAdminActChainAudit } from '../../helpers/admin-access';
 import { createEngineMailer } from '../../helpers/engine-mail';
 import { registerAccountAddressRoutes } from './addresses';
+import { registerAccountAgentRoutes } from './agents';
 import { registerAccountConsentRoutes } from './consents';
 import { registerAccountDeletionRoutes } from './deletion';
 import { registerAccountLinkedAccountRoutes } from './linked-accounts';
@@ -36,7 +38,8 @@ import { registerAccountWalletRoutes } from './wallets';
  * the linked wallets and their removal (#1507); then the notification
  * preferences, which security notices the account receives (#693); then the
  * profile and its change (#698); then the realm's texts for the account
- * console (#1599).
+ * console (#1599); then, while `AUTHORITY_TREE_ENABLED` is on, the agents the
+ * person owns (#1664).
  *
  * Every route is guarded by `requireFamilyToken('account')` (#509): a token
  * whose only audience is `urn:qauth:aud:account:v1-rc.1`, as the account
@@ -48,8 +51,10 @@ import { registerAccountWalletRoutes } from './wallets';
  * (`accountOperation`) checks it with the operation's own rules. The account
  * family accepts a delegated token (RFC 8693 `act`); a route that changes a
  * credential, an identifier, the contact address or a linked account, or
- * deletes the account, refuses one itself. Revoking a consent and ending
- * a session are none of these. The routes follow the API conventions
+ * deletes the account, refuses one itself, and so does every route of the
+ * person's agents. Revoking a consent and ending a session are none of these.
+ * While the Authority Tree is on, no route takes a token of a tree (`tree_id`).
+ * The routes follow the API conventions
  * (`reference/api-conventions.md`).
  *
  * The requests count for the sign-in their token names, not for the address
@@ -101,4 +106,6 @@ export default async function (fastify: FastifyInstance) {
   registerAccountDeletionRoutes(fastify, mailer);
   registerAccountNotificationPreferenceRoutes(fastify);
   registerAccountTextOverrideRoutes(fastify);
+  // Off, the paths answer as ones that do not exist.
+  if (env.AUTHORITY_TREE_ENABLED) registerAccountAgentRoutes(fastify);
 }

@@ -25,7 +25,10 @@ import { emitUserEvent } from './user-events';
  * administration's own operation, under the two-admin rule (ADR-019 Decision
  * 7, #521), and a deletion here would go past it. Nor is one that owns a
  * client a service account is bound to, which would go with it. The rule is
- * the database's (`users_self_deletion_allowed`, migration 0120).
+ * the database's (`users_self_deletion_allowed`, migration 0120). An account
+ * that owns an agent is not deleted either, by its person or by an admin
+ * (#1664): the database keeps the owner while the agent is there, and what a
+ * deletion does with the agents is #1715's.
  *
  * **From a session that is still live.** An access token outlives the browser
  * session it came through, so a person who signs out everywhere, or changes
@@ -93,18 +96,26 @@ export async function previewAccountDeletion(
   now: number = Date.now()
 ): Promise<AccountDeletionPreview> {
   const { repositories } = fastify;
-  const [mayBeDeleted, sessions, consents, methods, clients, apiKeys] =
-    await Promise.all([
-      repositories.users.selfDeletionAllowed(realm.id, userId),
-      repositories.sessions.countLiveForUser(realm.id, userId, {
-        now,
-        defaultMaxLifespanMs: env.SESSION_COOKIE_TTL * 1000,
-      }),
-      repositories.oauthConsents.countActiveForUser(realm.id, userId),
-      readSignInMethods(fastify, realm.id, userId, now),
-      repositories.oauthClients.countByDeveloper(realm.id, userId),
-      repositories.apiKeys.countActiveByDeveloper(realm.id, userId),
-    ]);
+  const [
+    mayBeDeleted,
+    ownsAgent,
+    sessions,
+    consents,
+    methods,
+    clients,
+    apiKeys,
+  ] = await Promise.all([
+    repositories.users.selfDeletionAllowed(realm.id, userId),
+    repositories.agents.ownsAny(realm.id, userId),
+    repositories.sessions.countLiveForUser(realm.id, userId, {
+      now,
+      defaultMaxLifespanMs: env.SESSION_COOKIE_TTL * 1000,
+    }),
+    repositories.oauthConsents.countActiveForUser(realm.id, userId),
+    readSignInMethods(fastify, realm.id, userId, now),
+    repositories.oauthClients.countByDeveloper(realm.id, userId),
+    repositories.apiKeys.countActiveByDeveloper(realm.id, userId),
+  ]);
   // `pwd` is also what the guard asks of an account that holds no factor.
   const canProveFactor =
     methods.requiredFactor !== 'pwd' || methods.password.set;
@@ -119,6 +130,7 @@ export async function previewAccountDeletion(
   return {
     allowed:
       mayBeDeleted &&
+      !ownsAgent &&
       canProveFactor &&
       accountPoliciesOf(fastify, realm).allowSelfDeletion,
     sessions: upTo('sessions', sessions),
@@ -156,6 +168,8 @@ export type AccountDeletionResult =
   | { readonly kind: 'blocked' }
   /** An admin's account, or one a service account rests on: only an admin deletes it. */
   | { readonly kind: 'conflict' }
+  /** The account owns an agent: nobody deletes it (#1664). */
+  | { readonly kind: 'owns_agent' }
   /** The session behind the token has ended, or the token names none: a fresh sign-in is needed. */
   | { readonly kind: 'signed_out' }
   /** Another call deleted the account first: the token names none any more. */
@@ -211,7 +225,10 @@ export async function deleteOwnAccount(
     async (
       tx
     ): Promise<
-      Deleted | { readonly kind: 'absent' | 'signed_out' | 'conflict' }
+      | Deleted
+      | {
+          readonly kind: 'absent' | 'signed_out' | 'conflict' | 'owns_agent';
+        }
     > => {
       if (!(await repositories.users.lockForDeletion(realm.id, userId, tx))) {
         return { kind: 'absent' };
@@ -223,6 +240,9 @@ export async function deleteOwnAccount(
       ) {
         return { kind: 'conflict' };
       }
+      // Under the lock, which an agent's creation waits for.
+      if (await repositories.agents.ownsAny(realm.id, userId, tx))
+        return { kind: 'owns_agent' };
       const contactAddress = await repositories.users.ownContactAddress(
         realm.id,
         userId,

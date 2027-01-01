@@ -16,7 +16,7 @@ import {
   clientCredentialRefusal,
   issuedToEarlierClient,
 } from './client-validity';
-import { assertGrantedScopes } from './family-token';
+import { assertGrantedScopes, isTreeToken } from './family-token';
 import {
   getOrCreateSystemClient,
   isPortalTokenBeforeScopes,
@@ -31,6 +31,7 @@ interface ManagementTokenClaims {
   aud?: string | string[];
   act?: unknown;
   iat?: number;
+  treeId?: string;
 }
 
 /**
@@ -100,6 +101,8 @@ async function managementClientOf(
  *   contract: ADR-018 §5). So a portal token minted before the upgrade is
  *   refused here, expired or not, and its developer signs in again.
  * - No `act` claim: a delegated token acts for an agent, never the developer.
+ * - No `tree_id` claim while the Authority Tree is on (`isTreeToken`, #1664):
+ *   such a token is an agent's, a root's too, which carries no `act`.
  * - `sub` names a user that still exists and is enabled. The token outlives
  *   the login that minted it by up to its lifetime, and an account disabled
  *   in between must not keep managing its clients — the same gate every
@@ -126,6 +129,11 @@ export async function assertManagementToken(
 ): Promise<void> {
   if (!claims) {
     throw new JWTInvalidError('Missing JWT payload');
+  }
+  if (await isTreeToken(claims)) {
+    throw new JWTInvalidError(
+      'A token of an Authority Tree cannot use the management API'
+    );
   }
 
   const management = await managementClientOf(fastify, realm, claims.clientId);

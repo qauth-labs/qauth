@@ -43,15 +43,21 @@ export const AGENT_ROOT_CEILING_LIMITS = Object.freeze({
   /** The longest location, and the longest action, a request may ask for (#1695). */
   locationMaxLength: 512,
   actionMaxLength: 128,
+  /** The most bytes of the whole ceiling as JSON: a list of agents carries each one's. */
+  bytes: 16_384,
 });
 
 /**
  * A location or an action, as `authorization_details` of the type `agent-task`
  * name it (ADR-014 §5): printable ASCII without spaces, compared as it is. An
  * entry in any other form would allow nothing, since no request can ask for it.
+ * Nor does a ceiling take `<` or `>`, which a request may hold: no text of the
+ * account API has them (ADR-019 Decision 6), and no location or action needs them.
  */
+export const AGENT_RIGHT_PATTERN = /^[!-;=?-~]+$/;
+
 const rightOf = (maxLength: number) =>
-  z.string().regex(new RegExp(`^[!-~]{1,${maxLength}}$`));
+  z.string().max(maxLength).regex(AGENT_RIGHT_PATTERN);
 
 /** A set of exact strings, as a list that holds each of them once. */
 const setOf = (member: z.ZodString, max: number) =>
@@ -68,31 +74,69 @@ const setOf = (member: z.ZodString, max: number) =>
  * set of exact strings: nothing in it is a pattern, and its order says
  * nothing. What it does not name is not allowed.
  */
-export const agentRootCeilingSchema = z.strictObject({
-  scopes: setOf(
-    z
-      .string()
-      .max(AGENT_ROOT_CEILING_LIMITS.scopeMaxLength)
-      .regex(SCOPE_VALUE_PATTERN),
-    AGENT_ROOT_CEILING_LIMITS.scopes
-  ),
-  rights: boundedRecord(
-    z.record(
-      z.string().regex(CREDENTIAL_ADAPTER_NAME_PATTERN),
-      z.strictObject({
-        locations: setOf(
-          rightOf(AGENT_ROOT_CEILING_LIMITS.locationMaxLength),
-          AGENT_ROOT_CEILING_LIMITS.locations
-        ),
-        actions: setOf(
-          rightOf(AGENT_ROOT_CEILING_LIMITS.actionMaxLength),
-          AGENT_ROOT_CEILING_LIMITS.actions
-        ),
-      })
+export const agentRootCeilingSchema = z
+  .strictObject({
+    scopes: setOf(
+      z
+        .string()
+        .max(AGENT_ROOT_CEILING_LIMITS.scopeMaxLength)
+        .regex(SCOPE_VALUE_PATTERN),
+      AGENT_ROOT_CEILING_LIMITS.scopes
     ),
-    AGENT_ROOT_CEILING_LIMITS.adapters
-  ),
-});
+    rights: boundedRecord(
+      z.record(
+        z.string().regex(CREDENTIAL_ADAPTER_NAME_PATTERN),
+        z.strictObject({
+          locations: setOf(
+            rightOf(AGENT_ROOT_CEILING_LIMITS.locationMaxLength),
+            AGENT_ROOT_CEILING_LIMITS.locations
+          ),
+          actions: setOf(
+            rightOf(AGENT_ROOT_CEILING_LIMITS.actionMaxLength),
+            AGENT_ROOT_CEILING_LIMITS.actions
+          ),
+        })
+      ),
+      AGENT_ROOT_CEILING_LIMITS.adapters
+    ),
+  })
+  .refine(
+    (ceiling) =>
+      new TextEncoder().encode(JSON.stringify(ceiling)).length <=
+      AGENT_ROOT_CEILING_LIMITS.bytes,
+    {
+      message: `is longer than ${AGENT_ROOT_CEILING_LIMITS.bytes} bytes as JSON`,
+    }
+  );
 
 /** The most a tree rooted in an agent may ask for: {@link agentRootCeilingSchema}. */
 export type AgentRootCeiling = z.infer<typeof agentRootCeilingSchema>;
+
+/**
+ * Whether `ceiling` allows nothing that `bound` does not: each scope, each
+ * adapter, and each location and action of an adapter is in `bound` too. An
+ * adapter that `bound` does not name counts as more, also with empty lists.
+ */
+export function isWithinRootCeiling(
+  ceiling: AgentRootCeiling,
+  bound: AgentRootCeiling
+): boolean {
+  const within = (values: readonly string[], of: readonly string[]) => {
+    const allowed = new Set(of);
+    return values.every((value) => allowed.has(value));
+  };
+  return (
+    within(ceiling.scopes, bound.scopes) &&
+    Object.entries(ceiling.rights).every(([adapter, rights]) => {
+      // Own members only: an adapter may be named `constructor`.
+      const allowed = Object.hasOwn(bound.rights, adapter)
+        ? bound.rights[adapter]
+        : undefined;
+      return (
+        allowed !== undefined &&
+        within(rights.locations, allowed.locations) &&
+        within(rights.actions, allowed.actions)
+      );
+    })
+  );
+}

@@ -3,7 +3,7 @@
   "info": {
     "title": "QAuth Account API",
     "version": "v1-rc.1",
-    "description": "The account API is how a signed-in person manages their own account (ADR-019 Decision 7): the profile, the sign-in methods, the sessions, the security log, the addresses, the connected apps, the notices and deleting the account. The account console calls it from its backend, with the person’s access token.\n\n## Status\n\n- This document is the contract, published before the implementation. The auth server serves twenty-seven of its operations today: `account.consents.list` and `account.consents.delete`, `account.linkedAccounts.list` and `account.linkedAccounts.delete`, `account.wallets.list` and `account.wallets.delete`, `account.signInMethods.get` and `account.password.change`, `account.passkeys.list`, `account.passkeys.get`, `account.passkeys.update` and `account.passkeys.delete`, `account.totp.enrollment.create`, `account.totp.enrollment.confirm` and `account.totp.delete`, `account.recoveryCodes.get` and `account.recoveryCodes.regenerate`, `account.sessions.list`, `account.sessions.delete` and `account.sessions.endAll`, `account.securityLog.list` and `account.securityLog.report`, `account.addresses.get`, `account.addressChange.create` and `account.addressChange.confirm`, and `account.deletion.get` and `account.deletion.create`; the others arrive with the account console’s backend. The served operations still answer errors with the auth server’s general problem document, which may carry `detail` and `errors[].message`; the implementation of this contract narrows them to its problem document. It also narrows what the two consent operations send beyond that: `client_name` is the name the client registered, which no display rule has checked, so a console names an app by `client`; and the path accepts an id in capital letters.\n- The account console calls `account.consents.*` for a person’s connected apps (ADR-020 §3). They replaced `GET /consents`, `DELETE /consents/{id}`, `GET /api/consents` and `DELETE /api/consents/{id}`, which are removed.\n- No other API lists a person’s own consents: the developer API had the same two operations for the developer portal, and they are removed (#1512).\n\n## Tokens\n\n- The callers are backends, such as the account console’s, that hold a person’s access token whose only audience is `urn:qauth:aud:account:v1-rc.1`, sent as a Bearer token or, while the server’s DPoP support is on, a DPoP-bound one. No cookie authenticates a call, and the server sends no CORS headers. Each operation names the audience in `x-qauth-audience`.\n- The token’s subject is an enabled user of the request’s realm, and every operation acts on that user’s own account only. A resource of another account answers `not_found`, as one that does not exist.\n- Each operation names the permission it needs in `x-qauth-permission` and its class in `x-qauth-class`. The token needs the account scope of that class: `qauth:account:read` for a `read` operation, `qauth:account:write` for a `write` one. The two are independent, so a caller that reads and writes asks for both. A token without it gets 403 `forbidden` with `WWW-Authenticate: Bearer realm=\"OAuth\", error=\"insufficient_scope\", scope=\"<the scope>\"`, or, for a request in the `DPoP` scheme, `WWW-Authenticate: DPoP error=\"insufficient_scope\", scope=\"<the scope>\", algs=\"<the proof algorithms>\"`, before any other rule of the operation. QAuth issues these scopes only to a client whose audience an operator set to `urn:qauth:aud:account:v1-rc.1`.\n\n## Fresh authentication\n\n- An operation whose `x-qauth-fresh-authentication` is `strongest-factor` needs a sign-in at most 300 seconds old (the token’s `auth_time`) whose `amr` holds the account’s strongest bound factor: `pop` when a passkey is bound, else `otp` when an authenticator app is, else `pwd`.\n- `strongest-factor-or-recovery-code` also accepts a sign-in of the same age that used a recovery code in place of a lost second factor. Only the two halves of a rebind after a lost factor take it (ADR-017 Decision 8): removing a passkey or the authenticator app, and binding a new authenticator app.\n- Otherwise the operation answers 401 `insufficient_user_authentication` (RFC 9470 §3) with the challenge `WWW-Authenticate: Bearer error=\"insufficient_user_authentication\", max_age=\"300\"` when the sign-in is too old, or `max_age=\"0\"` when it is recent but lacks the strongest factor. The problem document carries the same `max_age`. The caller sends the person to the authorization endpoint with that `max_age`, and repeats the call with the new token. That sign-in ends with the account’s strongest bound factor, since a sign-in completes only once the transaction has proved it (ADR-017, the downgrade rule).\n\n## Act-chain tokens\n\n- An act-chain token (RFC 8693 `act`: an admin or an agent acting for the person) never counts as the person’s fresh authentication.\n- An operation whose `x-qauth-act-chain` is `refused` answers an act-chain token with 403 `delegated_token_refused`, before any fresh-authentication check, so a delegated caller never gets a challenge it cannot meet. Every operation that changes a credential, an identifier, the contact address or a linked account refuses one, and so do deleting the account and reporting a sign-in as not the person’s.\n\n## Rules\n\n- Typed data from the auth server’s own records, never HTML. Every string a response carries is an enum, a constant or a bounded value with a pattern. A display value has no markup bracket, no control, format, private-use or unassigned character, no line separator, and no space at either end, and `x-qauth-display` says where it comes from.\n- A request takes no unbounded text: a value the person types, such as a profile value or a passkey’s name, is a bounded display value too. A password is the one exception: it takes any character, appears only in a request (`writeOnly`) and is never shown.\n- Every error is an RFC 9457 problem document (`application/problem+json`) with a stable `code` and a `trace_id`, and no prose: no `detail`, no `instance`, and field errors as reason codes. Each error response lists the codes it may carry in `x-qauth-problem-codes`, a closed list per operation.\n- A list pages by cursor: `limit` (1 to 200, default 50) and `cursor`, the opaque `nextCursor` of the previous page, which is `null` on the last page.\n- An update is a JSON Merge Patch (RFC 7396, `application/merge-patch+json`) sent with `If-Match`, the `ETag` of the resource’s last read. A stale value answers 412 `precondition_failed`, a missing one 428 `precondition_required`.\n- Every answer carries `Cache-Control: no-store`.\n- The security log keeps an entry for 90 days by default, a realm setting. Its `kind` is a closed list, built from QAuth’s events through an allow list.\n\n## Versioning\n\n- The path and the audience carry the major version. Until QAuth 1.0.0 it is a release candidate, `/account/v1-rc.<M>` and `urn:qauth:aud:account:v1-rc.<M>` (today `/account/v1-rc.1`), and nothing about it is promised: a breaking change raises `<M>` for both. The release that ships 1.0.0 serves `/account/v1`.\n- Within a major version, changes are additive only: new operations, new optional request members, new response members, and new values of an extensible set (problem codes, field error reasons, password rejection reasons, profile field types, security notices).\n- A client ignores response members it does not know, and treats a problem code it does not know by its HTTP status. A request with a member the operation does not declare is refused.\n- The published schemas close response objects (`additionalProperties: false`) to describe this version exactly. A later version may add members, so a client must not validate responses strictly against an older schema, and ignores the members it does not know.\n- Removing or renaming a member, changing a type, tightening validation, changing a status code, removing an operation, changing what an operation asks of the token (`x-qauth-fresh-authentication`, `x-qauth-act-chain`) and adding to a closed set, such as the security log’s kinds, need a new major version.\n- A successor major version is served beside the previous one for at least 12 months, and the previous one stays until the next major release of QAuth.",
+    "description": "The account API is how a signed-in person manages their own account (ADR-019 Decision 7): the profile, the sign-in methods, the sessions, the security log, the addresses, the connected apps, the agents the person owns, the notices and deleting the account. The account console calls it from its backend, with the person’s access token.\n\n## Status\n\n- This document is the contract, published before the implementation. The auth server serves twenty-seven of its operations today: `account.consents.list` and `account.consents.delete`, `account.linkedAccounts.list` and `account.linkedAccounts.delete`, `account.wallets.list` and `account.wallets.delete`, `account.signInMethods.get` and `account.password.change`, `account.passkeys.list`, `account.passkeys.get`, `account.passkeys.update` and `account.passkeys.delete`, `account.totp.enrollment.create`, `account.totp.enrollment.confirm` and `account.totp.delete`, `account.recoveryCodes.get` and `account.recoveryCodes.regenerate`, `account.sessions.list`, `account.sessions.delete` and `account.sessions.endAll`, `account.securityLog.list` and `account.securityLog.report`, `account.addresses.get`, `account.addressChange.create` and `account.addressChange.confirm`, and `account.deletion.get` and `account.deletion.create`; the others arrive with the account console’s backend. The served operations still answer errors with the auth server’s general problem document, which may carry `detail` and `errors[].message`; the implementation of this contract narrows them to its problem document. It also narrows what the two consent operations send beyond that: `client_name` is the name the client registered, which no display rule has checked, so a console names an app by `client`; and the path accepts an id in capital letters.\n- An operation whose `x-qauth-stability` is `experimental` is served only while the operator has its switch on, and answers `not_found` otherwise, as a path that does not exist. The `account.agents.*` operations are, behind `AUTHORITY_TREE_ENABLED`. Until one is `stable`, a release may change it without a new version of the API.\n- The account console calls `account.consents.*` for a person’s connected apps (ADR-020 §3). They replaced `GET /consents`, `DELETE /consents/{id}`, `GET /api/consents` and `DELETE /api/consents/{id}`, which are removed.\n- No other API lists a person’s own consents: the developer API had the same two operations for the developer portal, and they are removed (#1512).\n\n## Tokens\n\n- The callers are backends, such as the account console’s, that hold a person’s access token whose only audience is `urn:qauth:aud:account:v1-rc.1`, sent as a Bearer token or, while the server’s DPoP support is on, a DPoP-bound one. No cookie authenticates a call, and the server sends no CORS headers. Each operation names the audience in `x-qauth-audience`.\n- The token’s subject is an enabled user of the request’s realm, and every operation acts on that user’s own account only. A resource of another account answers `not_found`, as one that does not exist.\n- Each operation names the permission it needs in `x-qauth-permission` and its class in `x-qauth-class`. The token needs the account scope of that class: `qauth:account:read` for a `read` operation, `qauth:account:write` for a `write` one. The two are independent, so a caller that reads and writes asks for both. A token without it gets 403 `forbidden` with `WWW-Authenticate: Bearer realm=\"OAuth\", error=\"insufficient_scope\", scope=\"<the scope>\"`, or, for a request in the `DPoP` scheme, `WWW-Authenticate: DPoP error=\"insufficient_scope\", scope=\"<the scope>\", algs=\"<the proof algorithms>\"`, before any other rule of the operation. QAuth issues these scopes only to a client whose audience an operator set to `urn:qauth:aud:account:v1-rc.1`.\n- No operation takes a token of an Authority Tree, one that carries `tree_id`: it is an agent’s, and answers 401 `invalid_access_token`, whatever else it holds (ADR-015 Decision 3). A server whose Authority Tree is off does not read the claim.\n\n## Fresh authentication\n\n- An operation whose `x-qauth-fresh-authentication` is `strongest-factor` needs a sign-in at most 300 seconds old (the token’s `auth_time`) whose `amr` holds the account’s strongest bound factor: `pop` when a passkey is bound, else `otp` when an authenticator app is, else `pwd`.\n- `strongest-factor-or-recovery-code` also accepts a sign-in of the same age that used a recovery code in place of a lost second factor. Only the two halves of a rebind after a lost factor take it (ADR-017 Decision 8): removing a passkey or the authenticator app, and binding a new authenticator app.\n- Otherwise the operation answers 401 `insufficient_user_authentication` (RFC 9470 §3) with the challenge `WWW-Authenticate: Bearer error=\"insufficient_user_authentication\", max_age=\"300\"` when the sign-in is too old, or `max_age=\"0\"` when it is recent but lacks the strongest factor. The problem document carries the same `max_age`. The caller sends the person to the authorization endpoint with that `max_age`, and repeats the call with the new token. That sign-in ends with the account’s strongest bound factor, since a sign-in completes only once the transaction has proved it (ADR-017, the downgrade rule).\n\n## Act-chain tokens\n\n- An act-chain token (RFC 8693 `act`: an admin or an agent acting for the person) never counts as the person’s fresh authentication.\n- An operation whose `x-qauth-act-chain` is `refused` answers an act-chain token with 403 `delegated_token_refused`, before any fresh-authentication check, so a delegated caller never gets a challenge it cannot meet. Every operation that changes a credential, an identifier, the contact address or a linked account refuses one, and so do deleting the account, reporting a sign-in as not the person’s, and every operation on the person’s agents, the reads included.\n\n## Rules\n\n- Typed data from the auth server’s own records, never HTML. Every string a response carries is an enum, a constant or a bounded value with a pattern. A display value has no markup bracket, no control, format, private-use or unassigned character, no line separator, and no space at either end, and `x-qauth-display` says where it comes from.\n- A request takes no unbounded text: a value the person types, such as a profile value or a passkey’s name, is a bounded display value too. A password is the one exception: it takes any character, appears only in a request (`writeOnly`) and is never shown.\n- Every error is an RFC 9457 problem document (`application/problem+json`) with a stable `code` and a `trace_id`, and no prose: no `detail`, no `instance`, and field errors as reason codes. Each error response lists the codes it may carry in `x-qauth-problem-codes`, a closed list per operation.\n- A list pages by cursor: `limit` (1 to 200, default 50) and `cursor`, the opaque `nextCursor` of the previous page, which is `null` on the last page.\n- An update is a JSON Merge Patch (RFC 7396, `application/merge-patch+json`) sent with `If-Match`, the `ETag` of the resource’s last read. A stale value answers 412 `precondition_failed`, a missing one 428 `precondition_required`.\n- Every answer carries `Cache-Control: no-store`.\n- The security log keeps an entry for 90 days by default, a realm setting. Its `kind` is a closed list, built from QAuth’s events through an allow list.\n\n## Versioning\n\n- The path and the audience carry the major version. Until QAuth 1.0.0 it is a release candidate, `/account/v1-rc.<M>` and `urn:qauth:aud:account:v1-rc.<M>` (today `/account/v1-rc.1`), and nothing about it is promised: a breaking change raises `<M>` for both. The release that ships 1.0.0 serves `/account/v1`.\n- Within a major version, changes are additive only: new operations, new optional request members, new response members, and new values of an extensible set (problem codes, field error reasons, password rejection reasons, profile field types, security notices).\n- A client ignores response members it does not know, and treats a problem code it does not know by its HTTP status. A request with a member the operation does not declare is refused.\n- The published schemas close response objects (`additionalProperties: false`) to describe this version exactly. A later version may add members, so a client must not validate responses strictly against an older schema, and ignores the members it does not know.\n- Removing or renaming a member, changing a type, tightening validation, changing a status code, removing an operation, changing what an operation asks of the token (`x-qauth-fresh-authentication`, `x-qauth-act-chain`) and adding to a closed set, such as the security log’s kinds, need a new major version.\n- A successor major version is served beside the previous one for at least 12 months, and the previous one stays until the next major release of QAuth.",
     "license": {
       "name": "Apache-2.0",
       "identifier": "Apache-2.0"
@@ -47,6 +47,10 @@
     {
       "name": "Connected apps",
       "description": "The apps the person consented to, and their revocation."
+    },
+    {
+      "name": "Agents",
+      "description": "The agents the person owns."
     },
     {
       "name": "Account",
@@ -7972,6 +7976,2038 @@
         }
       }
     },
+    "/account/v1-rc.1/agents": {
+      "get": {
+        "operationId": "account.agents.list",
+        "summary": "List the agents",
+        "description": "The agents the person owns, active or not, newest first. Served while `AUTHORITY_TREE_ENABLED` is on.\n\nToken: audience `urn:qauth:aud:account:v1-rc.1`; no fresh authentication; an act-chain token is refused.",
+        "tags": [
+          "Agents"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "dpopAuth": []
+          }
+        ],
+        "x-qauth-stability": "experimental",
+        "x-qauth-class": "read",
+        "x-qauth-permission": "agents.read",
+        "x-qauth-audience": "urn:qauth:aud:account:v1-rc.1",
+        "x-qauth-fresh-authentication": "none",
+        "x-qauth-act-chain": "refused",
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "How many items a page holds at most.",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 200,
+              "default": 50
+            },
+            "example": 20
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "description": "Where the page starts: the previous page’s `nextCursor`. Absent for the first page.",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 512,
+              "pattern": "^[A-Za-z0-9_-]+$",
+              "description": "The `nextCursor` of the previous page. Opaque: a client never builds or changes one."
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "A page of agents.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentPage"
+                },
+                "example": {
+                  "items": [
+                    {
+                      "id": "019b2d4e-6f7a-7b8c-9d0e-1f2a3b4c5d6e",
+                      "handle": "release-bot",
+                      "handleFixed": false,
+                      "displayName": "Release bot",
+                      "description": "Prepares the releases of the widgets.",
+                      "profileVisibility": "public",
+                      "active": true,
+                      "rootCeiling": {
+                        "scopes": [
+                          "openid"
+                        ],
+                        "rights": {
+                          "code-host": {
+                            "locations": [
+                              "https://git.example.com/acme/widgets"
+                            ],
+                            "actions": [
+                              "contents:read",
+                              "pull_requests:write"
+                            ]
+                          }
+                        }
+                      },
+                      "createdAt": "2027-01-04T10:12:00Z",
+                      "updatedAt": "2027-01-04T10:12:00Z"
+                    }
+                  ],
+                  "nextCursor": null
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request: `bad_request` or `validation_error` or `invalid_cursor`.",
+            "x-qauth-problem-codes": [
+              "bad_request",
+              "validation_error",
+              "invalid_cursor"
+            ],
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "examples": {
+                  "bad_request": {
+                    "$ref": "#/components/examples/bad_request"
+                  },
+                  "validation_error": {
+                    "$ref": "#/components/examples/validation_error"
+                  },
+                  "invalid_cursor": {
+                    "$ref": "#/components/examples/invalid_cursor"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized: `unauthorized` or `access_token_expired` or `invalid_access_token` or `invalid_dpop_proof`.",
+            "x-qauth-problem-codes": [
+              "unauthorized",
+              "access_token_expired",
+              "invalid_access_token",
+              "invalid_dpop_proof"
+            ],
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              },
+              "WWW-Authenticate": {
+                "$ref": "#/components/headers/Challenge"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "examples": {
+                  "unauthorized": {
+                    "$ref": "#/components/examples/unauthorized"
+                  },
+                  "access_token_expired": {
+                    "$ref": "#/components/examples/access_token_expired"
+                  },
+                  "invalid_access_token": {
+                    "$ref": "#/components/examples/invalid_access_token"
+                  },
+                  "invalid_dpop_proof": {
+                    "$ref": "#/components/examples/invalid_dpop_proof"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden: `forbidden` or `delegated_token_refused`.",
+            "x-qauth-problem-codes": [
+              "forbidden",
+              "delegated_token_refused"
+            ],
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              },
+              "WWW-Authenticate": {
+                "$ref": "#/components/headers/ScopeChallenge"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "examples": {
+                  "forbidden": {
+                    "$ref": "#/components/examples/forbidden"
+                  },
+                  "delegated_token_refused": {
+                    "$ref": "#/components/examples/delegated_token_refused"
+                  }
+                }
+              }
+            }
+          },
+          "421": {
+            "description": "Misdirected Request: `misdirected_request`.",
+            "x-qauth-problem-codes": [
+              "misdirected_request"
+            ],
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "examples": {
+                  "misdirected_request": {
+                    "$ref": "#/components/examples/misdirected_request"
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests: `too_many_requests`.",
+            "x-qauth-problem-codes": [
+              "too_many_requests"
+            ],
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              },
+              "Retry-After": {
+                "$ref": "#/components/headers/RetryAfter"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "examples": {
+                  "too_many_requests": {
+                    "$ref": "#/components/examples/too_many_requests"
+                  }
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error: `internal_error`.",
+            "x-qauth-problem-codes": [
+              "internal_error"
+            ],
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "examples": {
+                  "internal_error": {
+                    "$ref": "#/components/examples/internal_error"
+                  }
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable: `service_unavailable`.",
+            "x-qauth-problem-codes": [
+              "service_unavailable"
+            ],
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "examples": {
+                  "service_unavailable": {
+                    "$ref": "#/components/examples/service_unavailable"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "account.agents.create",
+        "summary": "Create an agent",
+        "description": "Create an agent the person owns. It starts active. Only a verified account owns one (ADR-015 Decision 8): an account whose primary identity, the credential that created it, is not proved gets `forbidden`, whatever the realm asks for at sign-in. A person owns at most 100 agents, the inactive ones included, and one more is `forbidden` too. The handle of another agent of the realm, also of one that is gone, is `conflict`. A first `rootCeiling` needs no more than the fresh sign-in: until the agent exists, no tree can name it. Served while `AUTHORITY_TREE_ENABLED` is on.\n\nToken: audience `urn:qauth:aud:account:v1-rc.1`; fresh authentication with the account’s strongest factor (at most 300 seconds old); an act-chain token is refused.",
+        "tags": [
+          "Agents"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "dpopAuth": []
+          }
+        ],
+        "x-qauth-stability": "experimental",
+        "x-qauth-class": "write",
+        "x-qauth-permission": "agents.write",
+        "x-qauth-audience": "urn:qauth:aud:account:v1-rc.1",
+        "x-qauth-fresh-authentication": "strongest-factor",
+        "x-qauth-act-chain": "refused",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AgentCreateRequest"
+              },
+              "example": {
+                "handle": "release-bot",
+                "displayName": "Release bot",
+                "description": "Prepares the releases of the widgets.",
+                "rootCeiling": {
+                  "scopes": [
+                    "openid"
+                  ],
+                  "rights": {
+                    "code-host": {
+                      "locations": [
+                        "https://git.example.com/acme/widgets"
+                      ],
+                      "actions": [
+                        "contents:read",
+                        "pull_requests:write"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "The new agent.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              },
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Agent"
+                },
+                "example": {
+                  "id": "019b2d4e-6f7a-7b8c-9d0e-1f2a3b4c5d6e",
+                  "handle": "release-bot",
+                  "handleFixed": false,
+                  "displayName": "Release bot",
+                  "description": "Prepares the releases of the widgets.",
+                  "profileVisibility": "public",
+                  "active": true,
+                  "rootCeiling": {
+                    "scopes": [
+                      "openid"
+                    ],
+                    "rights": {
+                      "code-host": {
+                        "locations": [
+                          "https://git.example.com/acme/widgets"
+                        ],
+                        "actions": [
+                          "contents:read",
+                          "pull_requests:write"
+                        ]
+                      }
+                    }
+                  },
+                  "createdAt": "2027-01-04T10:12:00Z",
+                  "updatedAt": "2027-01-04T10:12:00Z"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request: `bad_request` or `validation_error`.",
+            "x-qauth-problem-codes": [
+              "bad_request",
+              "validation_error"
+            ],
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "examples": {
+                  "bad_request": {
+                    "$ref": "#/components/examples/bad_request"
+                  },
+                  "validation_error": {
+                    "$ref": "#/components/examples/validation_error"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized: `unauthorized` or `access_token_expired` or `invalid_access_token` or `invalid_dpop_proof` or `insufficient_user_authentication`.",
+            "x-qauth-problem-codes": [
+              "unauthorized",
+              "access_token_expired",
+              "invalid_access_token",
+              "invalid_dpop_proof",
+              "insufficient_user_authentication"
+            ],
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              },
+              "WWW-Authenticate": {
+                "$ref": "#/components/headers/Challenge"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "examples": {
+                  "unauthorized": {
+                    "$ref": "#/components/examples/unauthorized"
+                  },
+                  "access_token_expired": {
+                    "$ref": "#/components/examples/access_token_expired"
+                  },
+                  "invalid_access_token": {
+                    "$ref": "#/components/examples/invalid_access_token"
+                  },
+                  "invalid_dpop_proof": {
+                    "$ref": "#/components/examples/invalid_dpop_proof"
+                  },
+                  "insufficient_user_authentication": {
+                    "$ref": "#/components/examples/insufficient_user_authentication"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden: `forbidden` or `delegated_token_refused`.",
+            "x-qauth-problem-codes": [
+              "forbidden",
+              "delegated_token_refused"
+            ],
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              },
+              "WWW-Authenticate": {
+                "$ref": "#/components/headers/ScopeChallenge"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "examples": {
+                  "forbidden": {
+                    "$ref": "#/components/examples/forbidden"
+                  },
+                  "delegated_token_refused": {
+                    "$ref": "#/components/examples/delegated_token_refused"
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict: `conflict`.",
+            "x-qauth-problem-codes": [
+              "conflict"
+            ],
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "examples": {
+                  "conflict": {
+                    "$ref": "#/components/examples/conflict"
+                  }
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Payload Too Large: `content_too_large`.",
+            "x-qauth-problem-codes": [
+              "content_too_large"
+            ],
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "examples": {
+                  "content_too_large": {
+                    "$ref": "#/components/examples/content_too_large"
+                  }
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Unsupported Media Type: `unsupported_media_type`.",
+            "x-qauth-problem-codes": [
+              "unsupported_media_type"
+            ],
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "examples": {
+                  "unsupported_media_type": {
+                    "$ref": "#/components/examples/unsupported_media_type"
+                  }
+                }
+              }
+            }
+          },
+          "421": {
+            "description": "Misdirected Request: `misdirected_request`.",
+            "x-qauth-problem-codes": [
+              "misdirected_request"
+            ],
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "examples": {
+                  "misdirected_request": {
+                    "$ref": "#/components/examples/misdirected_request"
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests: `too_many_requests`.",
+            "x-qauth-problem-codes": [
+              "too_many_requests"
+            ],
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              },
+              "Retry-After": {
+                "$ref": "#/components/headers/RetryAfter"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "examples": {
+                  "too_many_requests": {
+                    "$ref": "#/components/examples/too_many_requests"
+                  }
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error: `internal_error`.",
+            "x-qauth-problem-codes": [
+              "internal_error"
+            ],
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "examples": {
+                  "internal_error": {
+                    "$ref": "#/components/examples/internal_error"
+                  }
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable: `service_unavailable`.",
+            "x-qauth-problem-codes": [
+              "service_unavailable"
+            ],
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "examples": {
+                  "service_unavailable": {
+                    "$ref": "#/components/examples/service_unavailable"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/account/v1-rc.1/agents/{agentId}": {
+      "get": {
+        "operationId": "account.agents.get",
+        "summary": "Read an agent",
+        "description": "One agent of the person, with the `ETag` a change names. Another person’s agent is `not_found`, as one that does not exist. Served while `AUTHORITY_TREE_ENABLED` is on.\n\nToken: audience `urn:qauth:aud:account:v1-rc.1`; no fresh authentication; an act-chain token is refused.",
+        "tags": [
+          "Agents"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "dpopAuth": []
+          }
+        ],
+        "x-qauth-stability": "experimental",
+        "x-qauth-class": "read",
+        "x-qauth-permission": "agents.read",
+        "x-qauth-audience": "urn:qauth:aud:account:v1-rc.1",
+        "x-qauth-fresh-authentication": "none",
+        "x-qauth-act-chain": "refused",
+        "parameters": [
+          {
+            "name": "agentId",
+            "in": "path",
+            "required": true,
+            "description": "The agent’s id.",
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "minLength": 36,
+              "maxLength": 36,
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+              "description": "The agent’s id."
+            },
+            "example": "019b2d4e-6f7a-7b8c-9d0e-1f2a3b4c5d6e"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The agent.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              },
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Agent"
+                },
+                "example": {
+                  "id": "019b2d4e-6f7a-7b8c-9d0e-1f2a3b4c5d6e",
+                  "handle": "release-bot",
+                  "handleFixed": false,
+                  "displayName": "Release bot",
+                  "description": "Prepares the releases of the widgets.",
+                  "profileVisibility": "public",
+                  "active": true,
+                  "rootCeiling": {
+                    "scopes": [
+                      "openid"
+                    ],
+                    "rights": {
+                      "code-host": {
+                        "locations": [
+                          "https://git.example.com/acme/widgets"
+                        ],
+                        "actions": [
+                          "contents:read",
+                          "pull_requests:write"
+                        ]
+                      }
+                    }
+                  },
+                  "createdAt": "2027-01-04T10:12:00Z",
+                  "updatedAt": "2027-01-04T10:12:00Z"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request: `bad_request` or `validation_error`.",
+            "x-qauth-problem-codes": [
+              "bad_request",
+              "validation_error"
+            ],
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "examples": {
+                  "bad_request": {
+                    "$ref": "#/components/examples/bad_request"
+                  },
+                  "validation_error": {
+                    "$ref": "#/components/examples/validation_error"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized: `unauthorized` or `access_token_expired` or `invalid_access_token` or `invalid_dpop_proof`.",
+            "x-qauth-problem-codes": [
+              "unauthorized",
+              "access_token_expired",
+              "invalid_access_token",
+              "invalid_dpop_proof"
+            ],
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              },
+              "WWW-Authenticate": {
+                "$ref": "#/components/headers/Challenge"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "examples": {
+                  "unauthorized": {
+                    "$ref": "#/components/examples/unauthorized"
+                  },
+                  "access_token_expired": {
+                    "$ref": "#/components/examples/access_token_expired"
+                  },
+                  "invalid_access_token": {
+                    "$ref": "#/components/examples/invalid_access_token"
+                  },
+                  "invalid_dpop_proof": {
+                    "$ref": "#/components/examples/invalid_dpop_proof"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden: `forbidden` or `delegated_token_refused`.",
+            "x-qauth-problem-codes": [
+              "forbidden",
+              "delegated_token_refused"
+            ],
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              },
+              "WWW-Authenticate": {
+                "$ref": "#/components/headers/ScopeChallenge"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "examples": {
+                  "forbidden": {
+                    "$ref": "#/components/examples/forbidden"
+                  },
+                  "delegated_token_refused": {
+                    "$ref": "#/components/examples/delegated_token_refused"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found: `not_found`.",
+            "x-qauth-problem-codes": [
+              "not_found"
+            ],
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "examples": {
+                  "not_found": {
+                    "$ref": "#/components/examples/not_found"
+                  }
+                }
+              }
+            }
+          },
+          "421": {
+            "description": "Misdirected Request: `misdirected_request`.",
+            "x-qauth-problem-codes": [
+              "misdirected_request"
+            ],
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "examples": {
+                  "misdirected_request": {
+                    "$ref": "#/components/examples/misdirected_request"
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests: `too_many_requests`.",
+            "x-qauth-problem-codes": [
+              "too_many_requests"
+            ],
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              },
+              "Retry-After": {
+                "$ref": "#/components/headers/RetryAfter"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "examples": {
+                  "too_many_requests": {
+                    "$ref": "#/components/examples/too_many_requests"
+                  }
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error: `internal_error`.",
+            "x-qauth-problem-codes": [
+              "internal_error"
+            ],
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "examples": {
+                  "internal_error": {
+                    "$ref": "#/components/examples/internal_error"
+                  }
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable: `service_unavailable`.",
+            "x-qauth-problem-codes": [
+              "service_unavailable"
+            ],
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "examples": {
+                  "service_unavailable": {
+                    "$ref": "#/components/examples/service_unavailable"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "operationId": "account.agents.update",
+        "summary": "Change an agent",
+        "description": "Change the handle, the texts, who sees the profile, or the root ceiling. The handle changes until the agent is bound to a platform for the first time; after that a change of it is `conflict`, as is the handle of another agent of the realm, also of one that is gone. A handle it gave up is free for others at once. The root ceiling only shrinks here: one that adds a scope, an adapter, a location or an action is `unprocessable_content`, and nothing of the patch is stored. A list in it replaces the stored one, and `null` takes an adapter away. Served while `AUTHORITY_TREE_ENABLED` is on.\n\nToken: audience `urn:qauth:aud:account:v1-rc.1`; no fresh authentication; an act-chain token is refused.",
+        "tags": [
+          "Agents"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "dpopAuth": []
+          }
+        ],
+        "x-qauth-stability": "experimental",
+        "x-qauth-class": "write",
+        "x-qauth-permission": "agents.write",
+        "x-qauth-audience": "urn:qauth:aud:account:v1-rc.1",
+        "x-qauth-fresh-authentication": "none",
+        "x-qauth-act-chain": "refused",
+        "parameters": [
+          {
+            "name": "agentId",
+            "in": "path",
+            "required": true,
+            "description": "The agent’s id.",
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "minLength": 36,
+              "maxLength": 36,
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+              "description": "The agent’s id."
+            },
+            "example": "019b2d4e-6f7a-7b8c-9d0e-1f2a3b4c5d6e"
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "required": true,
+            "description": "The `ETag` of the resource’s last read. A stale value answers 412, a missing one 428.",
+            "schema": {
+              "type": "string",
+              "minLength": 2,
+              "maxLength": 128,
+              "pattern": "^(?:W/)?\"[!#-~]*\"$"
+            },
+            "example": "\"5d41402abc4b2a76\""
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/merge-patch+json": {
+              "schema": {
+                "$ref": "#/components/schemas/AgentPatch"
+              },
+              "example": {
+                "displayName": "Release reader",
+                "rootCeiling": {
+                  "rights": {
+                    "code-host": {
+                      "actions": [
+                        "contents:read"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The changed agent.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              },
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Agent"
+                },
+                "example": {
+                  "id": "019b2d4e-6f7a-7b8c-9d0e-1f2a3b4c5d6e",
+                  "handle": "release-bot",
+                  "handleFixed": false,
+                  "displayName": "Release reader",
+                  "description": "Prepares the releases of the widgets.",
+                  "profileVisibility": "public",
+                  "active": true,
+                  "rootCeiling": {
+                    "scopes": [
+                      "openid"
+                    ],
+                    "rights": {
+                      "code-host": {
+                        "locations": [
+                          "https://git.example.com/acme/widgets"
+                        ],
+                        "actions": [
+                          "contents:read"
+                        ]
+                      }
+                    }
+                  },
+                  "createdAt": "2027-01-04T10:12:00Z",
+                  "updatedAt": "2027-01-05T08:30:00Z"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request: `bad_request` or `validation_error`.",
+            "x-qauth-problem-codes": [
+              "bad_request",
+              "validation_error"
+            ],
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "examples": {
+                  "bad_request": {
+                    "$ref": "#/components/examples/bad_request"
+                  },
+                  "validation_error": {
+                    "$ref": "#/components/examples/validation_error"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized: `unauthorized` or `access_token_expired` or `invalid_access_token` or `invalid_dpop_proof`.",
+            "x-qauth-problem-codes": [
+              "unauthorized",
+              "access_token_expired",
+              "invalid_access_token",
+              "invalid_dpop_proof"
+            ],
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              },
+              "WWW-Authenticate": {
+                "$ref": "#/components/headers/Challenge"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "examples": {
+                  "unauthorized": {
+                    "$ref": "#/components/examples/unauthorized"
+                  },
+                  "access_token_expired": {
+                    "$ref": "#/components/examples/access_token_expired"
+                  },
+                  "invalid_access_token": {
+                    "$ref": "#/components/examples/invalid_access_token"
+                  },
+                  "invalid_dpop_proof": {
+                    "$ref": "#/components/examples/invalid_dpop_proof"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden: `forbidden` or `delegated_token_refused`.",
+            "x-qauth-problem-codes": [
+              "forbidden",
+              "delegated_token_refused"
+            ],
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              },
+              "WWW-Authenticate": {
+                "$ref": "#/components/headers/ScopeChallenge"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "examples": {
+                  "forbidden": {
+                    "$ref": "#/components/examples/forbidden"
+                  },
+                  "delegated_token_refused": {
+                    "$ref": "#/components/examples/delegated_token_refused"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found: `not_found`.",
+            "x-qauth-problem-codes": [
+              "not_found"
+            ],
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "examples": {
+                  "not_found": {
+                    "$ref": "#/components/examples/not_found"
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict: `conflict`.",
+            "x-qauth-problem-codes": [
+              "conflict"
+            ],
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "examples": {
+                  "conflict": {
+                    "$ref": "#/components/examples/conflict"
+                  }
+                }
+              }
+            }
+          },
+          "412": {
+            "description": "Precondition Failed: `precondition_failed`.",
+            "x-qauth-problem-codes": [
+              "precondition_failed"
+            ],
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "examples": {
+                  "precondition_failed": {
+                    "$ref": "#/components/examples/precondition_failed"
+                  }
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Payload Too Large: `content_too_large`.",
+            "x-qauth-problem-codes": [
+              "content_too_large"
+            ],
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "examples": {
+                  "content_too_large": {
+                    "$ref": "#/components/examples/content_too_large"
+                  }
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Unsupported Media Type: `unsupported_media_type`.",
+            "x-qauth-problem-codes": [
+              "unsupported_media_type"
+            ],
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "examples": {
+                  "unsupported_media_type": {
+                    "$ref": "#/components/examples/unsupported_media_type"
+                  }
+                }
+              }
+            }
+          },
+          "421": {
+            "description": "Misdirected Request: `misdirected_request`.",
+            "x-qauth-problem-codes": [
+              "misdirected_request"
+            ],
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "examples": {
+                  "misdirected_request": {
+                    "$ref": "#/components/examples/misdirected_request"
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity: `unprocessable_content`.",
+            "x-qauth-problem-codes": [
+              "unprocessable_content"
+            ],
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "examples": {
+                  "unprocessable_content": {
+                    "$ref": "#/components/examples/unprocessable_content"
+                  }
+                }
+              }
+            }
+          },
+          "428": {
+            "description": "Precondition Required: `precondition_required`.",
+            "x-qauth-problem-codes": [
+              "precondition_required"
+            ],
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "examples": {
+                  "precondition_required": {
+                    "$ref": "#/components/examples/precondition_required"
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests: `too_many_requests`.",
+            "x-qauth-problem-codes": [
+              "too_many_requests"
+            ],
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              },
+              "Retry-After": {
+                "$ref": "#/components/headers/RetryAfter"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "examples": {
+                  "too_many_requests": {
+                    "$ref": "#/components/examples/too_many_requests"
+                  }
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error: `internal_error`.",
+            "x-qauth-problem-codes": [
+              "internal_error"
+            ],
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "examples": {
+                  "internal_error": {
+                    "$ref": "#/components/examples/internal_error"
+                  }
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable: `service_unavailable`.",
+            "x-qauth-problem-codes": [
+              "service_unavailable"
+            ],
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "examples": {
+                  "service_unavailable": {
+                    "$ref": "#/components/examples/service_unavailable"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/account/v1-rc.1/agents/{agentId}/deactivate": {
+      "post": {
+        "operationId": "account.agents.deactivate",
+        "summary": "Deactivate an agent",
+        "description": "Make an agent inactive: no new Authority Tree roots in it. It stays in the list, and its handle stays taken. One that is inactive stays as it is. Served while `AUTHORITY_TREE_ENABLED` is on.\n\nToken: audience `urn:qauth:aud:account:v1-rc.1`; no fresh authentication; an act-chain token is refused.",
+        "tags": [
+          "Agents"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "dpopAuth": []
+          }
+        ],
+        "x-qauth-stability": "experimental",
+        "x-qauth-class": "write",
+        "x-qauth-permission": "agents.write",
+        "x-qauth-audience": "urn:qauth:aud:account:v1-rc.1",
+        "x-qauth-fresh-authentication": "none",
+        "x-qauth-act-chain": "refused",
+        "parameters": [
+          {
+            "name": "agentId",
+            "in": "path",
+            "required": true,
+            "description": "The agent’s id.",
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "minLength": 36,
+              "maxLength": 36,
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+              "description": "The agent’s id."
+            },
+            "example": "019b2d4e-6f7a-7b8c-9d0e-1f2a3b4c5d6e"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The inactive agent.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              },
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Agent"
+                },
+                "example": {
+                  "id": "019b2d4e-6f7a-7b8c-9d0e-1f2a3b4c5d6e",
+                  "handle": "release-bot",
+                  "handleFixed": false,
+                  "displayName": "Release bot",
+                  "description": "Prepares the releases of the widgets.",
+                  "profileVisibility": "public",
+                  "active": false,
+                  "rootCeiling": {
+                    "scopes": [
+                      "openid"
+                    ],
+                    "rights": {
+                      "code-host": {
+                        "locations": [
+                          "https://git.example.com/acme/widgets"
+                        ],
+                        "actions": [
+                          "contents:read",
+                          "pull_requests:write"
+                        ]
+                      }
+                    }
+                  },
+                  "createdAt": "2027-01-04T10:12:00Z",
+                  "updatedAt": "2027-01-05T08:30:00Z"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request: `bad_request` or `validation_error`.",
+            "x-qauth-problem-codes": [
+              "bad_request",
+              "validation_error"
+            ],
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "examples": {
+                  "bad_request": {
+                    "$ref": "#/components/examples/bad_request"
+                  },
+                  "validation_error": {
+                    "$ref": "#/components/examples/validation_error"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized: `unauthorized` or `access_token_expired` or `invalid_access_token` or `invalid_dpop_proof`.",
+            "x-qauth-problem-codes": [
+              "unauthorized",
+              "access_token_expired",
+              "invalid_access_token",
+              "invalid_dpop_proof"
+            ],
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              },
+              "WWW-Authenticate": {
+                "$ref": "#/components/headers/Challenge"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "examples": {
+                  "unauthorized": {
+                    "$ref": "#/components/examples/unauthorized"
+                  },
+                  "access_token_expired": {
+                    "$ref": "#/components/examples/access_token_expired"
+                  },
+                  "invalid_access_token": {
+                    "$ref": "#/components/examples/invalid_access_token"
+                  },
+                  "invalid_dpop_proof": {
+                    "$ref": "#/components/examples/invalid_dpop_proof"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden: `forbidden` or `delegated_token_refused`.",
+            "x-qauth-problem-codes": [
+              "forbidden",
+              "delegated_token_refused"
+            ],
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              },
+              "WWW-Authenticate": {
+                "$ref": "#/components/headers/ScopeChallenge"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "examples": {
+                  "forbidden": {
+                    "$ref": "#/components/examples/forbidden"
+                  },
+                  "delegated_token_refused": {
+                    "$ref": "#/components/examples/delegated_token_refused"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found: `not_found`.",
+            "x-qauth-problem-codes": [
+              "not_found"
+            ],
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "examples": {
+                  "not_found": {
+                    "$ref": "#/components/examples/not_found"
+                  }
+                }
+              }
+            }
+          },
+          "421": {
+            "description": "Misdirected Request: `misdirected_request`.",
+            "x-qauth-problem-codes": [
+              "misdirected_request"
+            ],
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "examples": {
+                  "misdirected_request": {
+                    "$ref": "#/components/examples/misdirected_request"
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests: `too_many_requests`.",
+            "x-qauth-problem-codes": [
+              "too_many_requests"
+            ],
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              },
+              "Retry-After": {
+                "$ref": "#/components/headers/RetryAfter"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "examples": {
+                  "too_many_requests": {
+                    "$ref": "#/components/examples/too_many_requests"
+                  }
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error: `internal_error`.",
+            "x-qauth-problem-codes": [
+              "internal_error"
+            ],
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "examples": {
+                  "internal_error": {
+                    "$ref": "#/components/examples/internal_error"
+                  }
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable: `service_unavailable`.",
+            "x-qauth-problem-codes": [
+              "service_unavailable"
+            ],
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "examples": {
+                  "service_unavailable": {
+                    "$ref": "#/components/examples/service_unavailable"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/account/v1-rc.1/agents/{agentId}/reactivate": {
+      "post": {
+        "operationId": "account.agents.reactivate",
+        "summary": "Reactivate an agent",
+        "description": "Make an inactive agent active again: a new Authority Tree may root in it. One that is active stays as it is. Served while `AUTHORITY_TREE_ENABLED` is on.\n\nToken: audience `urn:qauth:aud:account:v1-rc.1`; no fresh authentication; an act-chain token is refused.",
+        "tags": [
+          "Agents"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "dpopAuth": []
+          }
+        ],
+        "x-qauth-stability": "experimental",
+        "x-qauth-class": "write",
+        "x-qauth-permission": "agents.write",
+        "x-qauth-audience": "urn:qauth:aud:account:v1-rc.1",
+        "x-qauth-fresh-authentication": "none",
+        "x-qauth-act-chain": "refused",
+        "parameters": [
+          {
+            "name": "agentId",
+            "in": "path",
+            "required": true,
+            "description": "The agent’s id.",
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "minLength": 36,
+              "maxLength": 36,
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+              "description": "The agent’s id."
+            },
+            "example": "019b2d4e-6f7a-7b8c-9d0e-1f2a3b4c5d6e"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The active agent.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              },
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Agent"
+                },
+                "example": {
+                  "id": "019b2d4e-6f7a-7b8c-9d0e-1f2a3b4c5d6e",
+                  "handle": "release-bot",
+                  "handleFixed": false,
+                  "displayName": "Release bot",
+                  "description": "Prepares the releases of the widgets.",
+                  "profileVisibility": "public",
+                  "active": true,
+                  "rootCeiling": {
+                    "scopes": [
+                      "openid"
+                    ],
+                    "rights": {
+                      "code-host": {
+                        "locations": [
+                          "https://git.example.com/acme/widgets"
+                        ],
+                        "actions": [
+                          "contents:read",
+                          "pull_requests:write"
+                        ]
+                      }
+                    }
+                  },
+                  "createdAt": "2027-01-04T10:12:00Z",
+                  "updatedAt": "2027-01-05T08:30:00Z"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request: `bad_request` or `validation_error`.",
+            "x-qauth-problem-codes": [
+              "bad_request",
+              "validation_error"
+            ],
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "examples": {
+                  "bad_request": {
+                    "$ref": "#/components/examples/bad_request"
+                  },
+                  "validation_error": {
+                    "$ref": "#/components/examples/validation_error"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized: `unauthorized` or `access_token_expired` or `invalid_access_token` or `invalid_dpop_proof`.",
+            "x-qauth-problem-codes": [
+              "unauthorized",
+              "access_token_expired",
+              "invalid_access_token",
+              "invalid_dpop_proof"
+            ],
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              },
+              "WWW-Authenticate": {
+                "$ref": "#/components/headers/Challenge"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "examples": {
+                  "unauthorized": {
+                    "$ref": "#/components/examples/unauthorized"
+                  },
+                  "access_token_expired": {
+                    "$ref": "#/components/examples/access_token_expired"
+                  },
+                  "invalid_access_token": {
+                    "$ref": "#/components/examples/invalid_access_token"
+                  },
+                  "invalid_dpop_proof": {
+                    "$ref": "#/components/examples/invalid_dpop_proof"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden: `forbidden` or `delegated_token_refused`.",
+            "x-qauth-problem-codes": [
+              "forbidden",
+              "delegated_token_refused"
+            ],
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              },
+              "WWW-Authenticate": {
+                "$ref": "#/components/headers/ScopeChallenge"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "examples": {
+                  "forbidden": {
+                    "$ref": "#/components/examples/forbidden"
+                  },
+                  "delegated_token_refused": {
+                    "$ref": "#/components/examples/delegated_token_refused"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found: `not_found`.",
+            "x-qauth-problem-codes": [
+              "not_found"
+            ],
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "examples": {
+                  "not_found": {
+                    "$ref": "#/components/examples/not_found"
+                  }
+                }
+              }
+            }
+          },
+          "421": {
+            "description": "Misdirected Request: `misdirected_request`.",
+            "x-qauth-problem-codes": [
+              "misdirected_request"
+            ],
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "examples": {
+                  "misdirected_request": {
+                    "$ref": "#/components/examples/misdirected_request"
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests: `too_many_requests`.",
+            "x-qauth-problem-codes": [
+              "too_many_requests"
+            ],
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              },
+              "Retry-After": {
+                "$ref": "#/components/headers/RetryAfter"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "examples": {
+                  "too_many_requests": {
+                    "$ref": "#/components/examples/too_many_requests"
+                  }
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error: `internal_error`.",
+            "x-qauth-problem-codes": [
+              "internal_error"
+            ],
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "examples": {
+                  "internal_error": {
+                    "$ref": "#/components/examples/internal_error"
+                  }
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable: `service_unavailable`.",
+            "x-qauth-problem-codes": [
+              "service_unavailable"
+            ],
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "examples": {
+                  "service_unavailable": {
+                    "$ref": "#/components/examples/service_unavailable"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/account/v1-rc.1/deletion": {
       "get": {
         "operationId": "account.deletion.get",
@@ -8205,7 +10241,7 @@
       "post": {
         "operationId": "account.deletion.create",
         "summary": "Delete the account",
-        "description": "Delete the account at once: every row keyed to it, its sessions and refresh-token families, with a back-channel logout to every app for its `sub`, and the developer clients and API keys it owns. Audit records stay, detached from the account. The \"account deleted\" notice goes to its address, if any. A realm that turned self-deletion off answers `disabled_by_realm`; then only an admin deletes. An account that holds an admin role, or owns the client of a service account, is `conflict`: only an admin deletes it. The browser session the token names in `sid` must still be live: a token whose session has ended, or a refreshed one, which names none, gets the step-up challenge.\n\nToken: audience `urn:qauth:aud:account:v1-rc.1`; fresh authentication with the account’s strongest factor (at most 300 seconds old); an act-chain token is refused.",
+        "description": "Delete the account at once: every row keyed to it, its sessions and refresh-token families, with a back-channel logout to every app for its `sub`, and the developer clients and API keys it owns. Audit records stay, detached from the account. The \"account deleted\" notice goes to its address, if any. A realm that turned self-deletion off answers `disabled_by_realm`; then only an admin deletes. An account that holds an admin role, or owns the client of a service account, is `conflict`: only an admin deletes it. So is one that owns an agent, which nobody deletes. The browser session the token names in `sid` must still be live: a token whose session has ended, or a refreshed one, which names none, gets the step-up challenge.\n\nToken: audience `urn:qauth:aud:account:v1-rc.1`; fresh authentication with the account’s strongest factor (at most 300 seconds old); an act-chain token is refused.",
         "tags": [
           "Account"
         ],
@@ -9104,7 +11140,7 @@
         }
       },
       "ScopeChallenge": {
-        "description": "With `forbidden`: the `insufficient_scope` challenge, whose `scope` names the scopes the operation needs (RFC 6750 §3.1). Absent with the other codes.",
+        "description": "With `forbidden`: for a scope the token lacks, the `insufficient_scope` challenge, whose `scope` names the scopes the operation needs (RFC 6750 §3.1), and otherwise a challenge that names no error. Absent with the other codes.",
         "schema": {
           "type": "string",
           "minLength": 1,
@@ -10824,13 +12860,378 @@
         ],
         "additionalProperties": false
       },
+      "Agent": {
+        "type": "object",
+        "description": "An agent the person owns (ADR-014 §13): a record a tree can root in. It is no account and no client, and it holds no credential.",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "minLength": 36,
+            "maxLength": 36,
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+            "description": "The agent’s id."
+          },
+          "handle": {
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 63,
+            "pattern": "^[a-z0-9][a-z0-9-]{1,62}$",
+            "not": {
+              "type": "string",
+              "pattern": "^(?:[0-9a-f]{4}-?){7}[0-9a-f]{4}$"
+            },
+            "description": "The agent’s name in the realm. No other agent of the realm has it, and none gets it once this one is gone."
+          },
+          "handleFixed": {
+            "type": "boolean",
+            "description": "Whether the handle can change no more: the agent is bound to a platform, or was."
+          },
+          "displayName": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100,
+            "pattern": "^[^<>\\p{C}\\p{Z}\\u115F\\u1160\\u3164\\uFFA0](?:[^<>\\p{C}\\p{Zl}\\p{Zp}\\u115F\\u1160\\u3164\\uFFA0]*[^<>\\p{C}\\p{Z}\\u115F\\u1160\\u3164\\uFFA0])?$",
+            "x-qauth-display": "account",
+            "description": "The name people read."
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "minLength": 1,
+            "maxLength": 500,
+            "pattern": "^[^<>\\p{C}\\p{Z}\\u115F\\u1160\\u3164\\uFFA0](?:[^<>\\p{C}\\p{Zl}\\p{Zp}\\u115F\\u1160\\u3164\\uFFA0]*[^<>\\p{C}\\p{Z}\\u115F\\u1160\\u3164\\uFFA0])?$",
+            "x-qauth-display": "account",
+            "description": "What the agent does; `null` for none."
+          },
+          "profileVisibility": {
+            "type": "string",
+            "enum": [
+              "public",
+              "private"
+            ],
+            "description": "Who may see the agent’s profile: everybody, or, when `private`, nobody but its owner."
+          },
+          "active": {
+            "type": "boolean",
+            "description": "Whether a new Authority Tree may root in it. An agent is never deleted: it is deactivated."
+          },
+          "rootCeiling": {
+            "$ref": "#/components/schemas/AgentRootCeiling"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "maxLength": 30,
+            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?Z$",
+            "description": "When it was created."
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time",
+            "maxLength": 30,
+            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?Z$",
+            "description": "When its owner last changed it."
+          }
+        },
+        "required": [
+          "id",
+          "handle",
+          "handleFixed",
+          "displayName",
+          "description",
+          "profileVisibility",
+          "active",
+          "rootCeiling",
+          "createdAt",
+          "updatedAt"
+        ],
+        "additionalProperties": false
+      },
+      "AgentRootCeiling": {
+        "type": "object",
+        "description": "The most an Authority Tree that roots in the agent may ask for. What it does not name is not allowed, and the consent screen decides within it. The order of a list says nothing. As JSON it is at most 16384 bytes.",
+        "properties": {
+          "scopes": {
+            "type": "array",
+            "description": "The scopes.",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128,
+              "pattern": "^[!#-;=?-\\[\\]-~]+$",
+              "description": "A scope: an RFC 6749 §3.3 `scope-token` without `<` and `>`, which no QAuth scope holds."
+            },
+            "minItems": 0,
+            "maxItems": 64,
+            "uniqueItems": true
+          },
+          "rights": {
+            "type": "object",
+            "description": "The rights, by credential adapter.",
+            "propertyNames": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 32,
+              "pattern": "^[a-z0-9][a-z0-9-]{0,31}$",
+              "description": "The name of a credential adapter, such as `code-host`."
+            },
+            "additionalProperties": {
+              "type": "object",
+              "description": "What the agent may do through one credential adapter.",
+              "properties": {
+                "locations": {
+                  "type": "array",
+                  "description": "Where the agent may act.",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 512,
+                    "pattern": "^[!-;=?-~]+$",
+                    "description": "A location, in the words of its adapter. Compared exactly: nothing in it is a pattern."
+                  },
+                  "minItems": 0,
+                  "maxItems": 64,
+                  "uniqueItems": true
+                },
+                "actions": {
+                  "type": "array",
+                  "description": "What the agent may do there.",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 128,
+                    "pattern": "^[!-;=?-~]+$",
+                    "description": "An action, in the words of its adapter. Compared exactly: nothing in it is a pattern."
+                  },
+                  "minItems": 0,
+                  "maxItems": 64,
+                  "uniqueItems": true
+                }
+              },
+              "required": [
+                "locations",
+                "actions"
+              ],
+              "additionalProperties": false
+            },
+            "maxProperties": 16
+          }
+        },
+        "required": [
+          "scopes",
+          "rights"
+        ],
+        "additionalProperties": false
+      },
+      "AgentPage": {
+        "type": "object",
+        "description": "A page of the person’s agents, newest first.",
+        "properties": {
+          "items": {
+            "type": "array",
+            "description": "This page’s items, at most `limit`.",
+            "items": {
+              "$ref": "#/components/schemas/Agent"
+            },
+            "minItems": 0,
+            "maxItems": 200
+          },
+          "nextCursor": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "minLength": 1,
+            "maxLength": 512,
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "description": "The cursor of the next page; `null` on the last page."
+          }
+        },
+        "required": [
+          "items",
+          "nextCursor"
+        ],
+        "additionalProperties": false
+      },
+      "AgentCreateRequest": {
+        "type": "object",
+        "description": "A new agent. Without a `rootCeiling` no tree can root in it, and this API raises none afterwards: a change only lowers it.",
+        "properties": {
+          "handle": {
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 63,
+            "pattern": "^[a-z0-9][a-z0-9-]{1,62}$",
+            "not": {
+              "type": "string",
+              "pattern": "^(?:[0-9a-f]{4}-?){7}[0-9a-f]{4}$"
+            },
+            "description": "The agent’s name in the realm: 2 to 63 lower-case letters, digits and `-`, not starting with `-`, and nothing that reads as a UUID."
+          },
+          "displayName": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100,
+            "pattern": "^[^<>\\p{C}\\p{Z}\\u115F\\u1160\\u3164\\uFFA0](?:[^<>\\p{C}\\p{Zl}\\p{Zp}\\u115F\\u1160\\u3164\\uFFA0]*[^<>\\p{C}\\p{Z}\\u115F\\u1160\\u3164\\uFFA0])?$",
+            "x-qauth-display": "account",
+            "description": "The name people read."
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "minLength": 1,
+            "maxLength": 500,
+            "pattern": "^[^<>\\p{C}\\p{Z}\\u115F\\u1160\\u3164\\uFFA0](?:[^<>\\p{C}\\p{Zl}\\p{Zp}\\u115F\\u1160\\u3164\\uFFA0]*[^<>\\p{C}\\p{Z}\\u115F\\u1160\\u3164\\uFFA0])?$",
+            "x-qauth-display": "account",
+            "description": "What the agent does; `null` for none."
+          },
+          "profileVisibility": {
+            "type": "string",
+            "enum": [
+              "public",
+              "private"
+            ],
+            "description": "Who may see the agent’s profile: everybody, or, when `private`, nobody but its owner.",
+            "default": "public"
+          },
+          "rootCeiling": {
+            "$ref": "#/components/schemas/AgentRootCeiling"
+          }
+        },
+        "required": [
+          "handle",
+          "displayName"
+        ],
+        "additionalProperties": false
+      },
+      "AgentPatch": {
+        "type": "object",
+        "description": "A JSON Merge Patch (RFC 7396) of an agent.",
+        "properties": {
+          "handle": {
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 63,
+            "pattern": "^[a-z0-9][a-z0-9-]{1,62}$",
+            "not": {
+              "type": "string",
+              "pattern": "^(?:[0-9a-f]{4}-?){7}[0-9a-f]{4}$"
+            },
+            "description": "The new handle, until the agent is bound to a platform for the first time. The old one is free for others at once."
+          },
+          "displayName": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100,
+            "pattern": "^[^<>\\p{C}\\p{Z}\\u115F\\u1160\\u3164\\uFFA0](?:[^<>\\p{C}\\p{Zl}\\p{Zp}\\u115F\\u1160\\u3164\\uFFA0]*[^<>\\p{C}\\p{Z}\\u115F\\u1160\\u3164\\uFFA0])?$",
+            "x-qauth-display": "account",
+            "description": "The name people read."
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "minLength": 1,
+            "maxLength": 500,
+            "pattern": "^[^<>\\p{C}\\p{Z}\\u115F\\u1160\\u3164\\uFFA0](?:[^<>\\p{C}\\p{Zl}\\p{Zp}\\u115F\\u1160\\u3164\\uFFA0]*[^<>\\p{C}\\p{Z}\\u115F\\u1160\\u3164\\uFFA0])?$",
+            "x-qauth-display": "account",
+            "description": "What the agent does; `null` for none."
+          },
+          "profileVisibility": {
+            "type": "string",
+            "enum": [
+              "public",
+              "private"
+            ],
+            "description": "Who may see the agent’s profile: everybody, or, when `private`, nobody but its owner."
+          },
+          "rootCeiling": {
+            "type": "object",
+            "description": "A lower ceiling. A list replaces the stored one, and what is left out stays.",
+            "properties": {
+              "scopes": {
+                "type": "array",
+                "description": "The scopes.",
+                "items": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 128,
+                  "pattern": "^[!#-;=?-\\[\\]-~]+$",
+                  "description": "A scope: an RFC 6749 §3.3 `scope-token` without `<` and `>`, which no QAuth scope holds."
+                },
+                "minItems": 0,
+                "maxItems": 64,
+                "uniqueItems": true
+              },
+              "rights": {
+                "type": "object",
+                "description": "The changed rights, by credential adapter.",
+                "propertyNames": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 32,
+                  "pattern": "^[a-z0-9][a-z0-9-]{0,31}$",
+                  "description": "The name of a credential adapter, such as `code-host`."
+                },
+                "additionalProperties": {
+                  "type": [
+                    "object",
+                    "null"
+                  ],
+                  "description": "The adapter’s lower rights; `null` takes the adapter away.",
+                  "properties": {
+                    "locations": {
+                      "type": "array",
+                      "description": "Where the agent may act.",
+                      "items": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 512,
+                        "pattern": "^[!-;=?-~]+$",
+                        "description": "A location, in the words of its adapter. Compared exactly: nothing in it is a pattern."
+                      },
+                      "minItems": 0,
+                      "maxItems": 64,
+                      "uniqueItems": true
+                    },
+                    "actions": {
+                      "type": "array",
+                      "description": "What the agent may do there.",
+                      "items": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 128,
+                        "pattern": "^[!-;=?-~]+$",
+                        "description": "An action, in the words of its adapter. Compared exactly: nothing in it is a pattern."
+                      },
+                      "minItems": 0,
+                      "maxItems": 64,
+                      "uniqueItems": true
+                    }
+                  },
+                  "additionalProperties": false
+                },
+                "maxProperties": 16
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "additionalProperties": false
+      },
       "DeletionPreview": {
         "type": "object",
         "description": "What deleting the account removes. Audit and event records stay, apart from the account (ADR-018 §3).",
         "properties": {
           "allowed": {
             "type": "boolean",
-            "description": "Whether the person can delete the account themselves. `false` when the realm turned self-deletion off, and for an account only an admin deletes whatever the realm says: one that holds an admin role, owns the client of a service account, or signs in only through a linked account or wallet, which proves no factor."
+            "description": "Whether the person can delete the account themselves. `false` when the realm turned self-deletion off, and for an account only an admin deletes whatever the realm says: one that holds an admin role, owns the client of a service account, or signs in only through a linked account or wallet, which proves no factor. `false` too for an account that owns an agent, which nobody deletes."
           },
           "sessions": {
             "type": "integer",

@@ -1600,7 +1600,7 @@ states:
       The endpoint itself answers invalid_client for it; the problem document here says invalid_request, since
       invalid_client is a 401's code.
     redirect: never
-    source: apps/auth-server/src/app/api-conventions/error-classes.ts:441
+    source: apps/auth-server/src/app/api-conventions/error-classes.ts:443
     response:
       status: 400
       headers:

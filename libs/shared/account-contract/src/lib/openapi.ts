@@ -10,6 +10,7 @@ import {
   type AccountOperation,
   EXAMPLE_TRACE_ID,
   operationErrors,
+  operationStability,
 } from './operations';
 import {
   ACCOUNT_PROBLEM_CODES,
@@ -31,6 +32,10 @@ import {
   addressChangeRequestSchema,
   addressChangeSchema,
   addressesSchema,
+  agentCreateRequestSchema,
+  agentPatchSchema,
+  agentRootCeilingSchema,
+  agentSchema,
   clientReferenceSchema,
   connectedAppSchema,
   consentSchema,
@@ -82,7 +87,9 @@ import { SECURITY_LOG_KINDS } from './security-log';
  *   `strongest-factor-or-recovery-code` (`identifiers.ts`);
  * - `x-qauth-act-chain`: `accepted` or `refused`;
  * - `x-qauth-class`, `x-qauth-permission` and `x-qauth-stability`, as every
- *   API family operation (`reference/api-conventions` on the docs site);
+ *   API family operation (`reference/api-conventions` on the docs site); an
+ *   operation that only a switch registers is `experimental`, every other
+ *   `stable`;
  * - its error responses, each naming the codes it may carry
  *   (`x-qauth-problem-codes`) with one example per code;
  * - one example request (its parameters and body) and one example response.
@@ -301,7 +308,7 @@ function operationObject(operation: AccountOperation) {
     description: `${operation.description}\n\n${tokenSentence(operation)}`,
     tags: [operation.tag],
     security: ACCOUNT_SECURITY,
-    'x-qauth-stability': 'stable',
+    'x-qauth-stability': operationStability(operation),
     'x-qauth-class': operation.class,
     'x-qauth-permission': operation.permission,
     'x-qauth-audience': ACCOUNT_API_AUDIENCE,
@@ -335,7 +342,7 @@ const bullets = (lines: readonly string[]) =>
 /** `info.description`: what the API is, its rules and its versioning rules. */
 export function documentDescription(): string {
   return [
-    'The account API is how a signed-in person manages their own account (ADR-019 Decision 7): the profile, the sign-in methods, the sessions, the security log, the addresses, the connected apps, the notices and deleting the account. The account console calls it from its backend, with the person’s access token.',
+    'The account API is how a signed-in person manages their own account (ADR-019 Decision 7): the profile, the sign-in methods, the sessions, the security log, the addresses, the connected apps, the agents the person owns, the notices and deleting the account. The account console calls it from its backend, with the person’s access token.',
     `## Status\n\n${bullets(STATUS_RULES)}`,
     `## Tokens\n\n${bullets(TOKEN_RULES)}`,
     `## Fresh authentication\n\n${bullets(FRESH_AUTHENTICATION_RULES_TEXT)}`,
@@ -425,7 +432,7 @@ export function buildAccountOpenApi(): OpenApiDocument {
         },
         ScopeChallenge: {
           description:
-            'With `forbidden`: the `insufficient_scope` challenge, whose `scope` names the scopes the operation needs (RFC 6750 §3.1). Absent with the other codes.',
+            'With `forbidden`: for a scope the token lacks, the `insufficient_scope` challenge, whose `scope` names the scopes the operation needs (RFC 6750 §3.1), and otherwise a challenge that names no error. Absent with the other codes.',
           schema: {
             type: 'string',
             minLength: 1,
@@ -472,6 +479,11 @@ export function buildAccountOpenApi(): OpenApiDocument {
         Consent: consentSchema,
         ConnectedApp: connectedAppSchema,
         ConsentPage: PAGES.ConsentPage,
+        Agent: agentSchema,
+        AgentRootCeiling: agentRootCeilingSchema,
+        AgentPage: PAGES.AgentPage,
+        AgentCreateRequest: agentCreateRequestSchema,
+        AgentPatch: agentPatchSchema,
         DeletionPreview: deletionPreviewSchema,
         DeletionRequest: deletionRequestSchema,
         NotificationPreferences: notificationPreferencesSchema,

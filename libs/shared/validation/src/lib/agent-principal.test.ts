@@ -5,6 +5,7 @@ import {
   AGENT_HANDLE_UUID_PATTERN,
   AGENT_ROOT_CEILING_LIMITS,
   agentRootCeilingSchema,
+  isWithinRootCeiling,
 } from './agent-principal';
 import {
   agentRightsSchema,
@@ -135,6 +136,12 @@ describe('agentRootCeilingSchema (#1654)', () => {
     }
   );
 
+  it.each(['<', '>'])('takes no right with %s', (bracket) => {
+    const right = `a${bracket}b`;
+    for (const value of [withLocations(right), withActions(right)])
+      expect(agentRootCeilingSchema.safeParse(value).success).toBe(false);
+  });
+
   it('gives rights as registered rights do, and always says where (#1701)', () => {
     const { rights } = agentRootCeilingSchema.parse(ceiling);
     expect(agentRightsSchema.parse(rights)).toEqual(rights);
@@ -175,5 +182,72 @@ describe('agentRootCeilingSchema (#1654)', () => {
     expect(accepts(withLocations(...many(locations + 1)))).toBe(false);
     expect(accepts(withActions(...many(actions)))).toBe(true);
     expect(accepts(withActions(...many(actions + 1)))).toBe(false);
+  });
+
+  it('counts the bytes of the whole', () => {
+    const { bytes, locationMaxLength } = AGENT_ROOT_CEILING_LIMITS;
+    // Thirty-one of the longest locations, and one that fills the rest to the byte.
+    const long = Array.from({ length: 31 }, (_, index) =>
+      `${index}`.padEnd(locationMaxLength, 'x')
+    );
+    const filled = (size: number) => withLocations(...long, 'a'.repeat(size));
+    const sizeOf = (value: unknown) =>
+      new TextEncoder().encode(JSON.stringify(value)).length;
+    const left = bytes - sizeOf(filled(0));
+    expect(sizeOf(filled(left))).toBe(bytes);
+    expect(agentRootCeilingSchema.safeParse(filled(left)).success).toBe(true);
+    expect(agentRootCeilingSchema.safeParse(filled(left + 1)).success).toBe(
+      false
+    );
+  });
+});
+
+describe('isWithinRootCeiling (#1664)', () => {
+  const bound = {
+    scopes: ['repo:read', 'repo:write'],
+    rights: {
+      github: { locations: ['acme/a', 'acme/b'], actions: ['read', 'write'] },
+    },
+  };
+  const github = (locations: string[], actions: string[]) => ({
+    scopes: [],
+    rights: { github: { locations, actions } },
+  });
+
+  it.each([
+    ['the same ceiling', bound],
+    [
+      'the same sets in another order',
+      { ...bound, scopes: ['repo:write', 'repo:read'] },
+    ],
+    ['fewer scopes', { ...bound, scopes: ['repo:read'] }],
+    ['fewer locations and actions', github(['acme/b'], ['read'])],
+    ['nothing', { scopes: [], rights: {} }],
+  ])('takes %s', (_what, ceiling) => {
+    expect(isWithinRootCeiling(ceiling, bound)).toBe(true);
+  });
+
+  it.each([
+    ['a scope', { ...bound, scopes: ['repo:read', 'repo:admin'] }],
+    ['a scope in another case', { ...bound, scopes: ['Repo:read'] }],
+    ['a location', github(['acme/a', 'acme/c'], ['read'])],
+    ['an action', github(['acme/a'], ['admin'])],
+    [
+      'an adapter',
+      {
+        scopes: [],
+        rights: { gitlab: { locations: ['acme/a'], actions: ['read'] } },
+      },
+    ],
+    [
+      'an adapter with nothing in it',
+      { scopes: [], rights: { gitlab: { locations: [], actions: [] } } },
+    ],
+    [
+      'an adapter named as a member every object has',
+      { scopes: [], rights: { constructor: { locations: [], actions: [] } } },
+    ],
+  ])('refuses one that adds %s', (_what, ceiling) => {
+    expect(isWithinRootCeiling(ceiling, bound)).toBe(false);
   });
 });

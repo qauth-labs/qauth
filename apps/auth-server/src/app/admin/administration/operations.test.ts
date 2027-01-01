@@ -83,6 +83,7 @@ interface Fakes {
     disabledAt: number | null;
   };
   roleGrants?: { live: number; revoked: number };
+  ownsAgent?: boolean;
   realms?: string[];
   credentials?: Array<{ id: string; providerType: string }>;
   recoveryCodes?: { issuedAt: number; unused: number };
@@ -109,6 +110,7 @@ function serverWith(
         listByUser: async () => fakes.grants ?? [],
         countByRole: async () => fakes.roleGrants ?? { live: 0, revoked: 0 },
       },
+      agents: { ownsAny: async () => fakes.ownsAgent ?? false },
       adminRoles: {
         findById: async (_realmId: string, id: string) =>
           fakes.role?.id === id ? fakes.role : undefined,
@@ -520,6 +522,19 @@ describe('what admins.delete meets (#1320)', () => {
         )
       )
     ).toEqual({ conflict: 'service_account' });
+    // Nobody deletes the owner of an agent yet (#1664).
+    expect(
+      await refusalOf(
+        readAdminDeletionState(
+          serverWith({
+            ownsAgent: true,
+            grants: [liveGrant({ revokedAt: CREATED + 1 })],
+          }),
+          TENANT.id,
+          ACCOUNT
+        )
+      )
+    ).toEqual({ conflict: 'agent_owner' });
     const state = await readAdminDeletionState(
       serverWith({ grants: [liveGrant({ revokedAt: CREATED + 1 })] }),
       TENANT.id,

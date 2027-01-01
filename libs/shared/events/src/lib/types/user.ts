@@ -1068,10 +1068,13 @@ export const userIdJagSubjectUnlinked = defineEventType({
 
 /**
  * What QAuth refused an account because it is not a verified owner (ADR-015
- * Decision 8, #846). `client_registration` is the only one so far; the agent
- * routes of the Authority Tree (#721) add theirs.
+ * Decision 8, #846): the registration of an agent client, or the creation of an
+ * agent (#1664). The other routes of the Authority Tree (#721) add theirs.
  */
-export const AGENT_OWNERSHIP_ACTIONS = ['client_registration'] as const;
+export const AGENT_OWNERSHIP_ACTIONS = [
+  'client_registration',
+  'agent_creation',
+] as const;
 
 /**
  * Why an account is not a verified owner (`VERIFIED_OWNER_REFUSAL_REASONS` of
@@ -1110,7 +1113,7 @@ export const userAgentOwnershipRefused = defineEventType({
   subject: 'user',
   data: z.strictObject({
     action: extensibleEnum(AGENT_OWNERSHIP_ACTIONS).describe(
-      '`client_registration`: an RFC 7591 dynamic registration of an agent client (`is_agent: true`) with the account’s developer access token, which would have made the account the client’s owner. The set may grow in a minor release.'
+      '`client_registration`: an RFC 7591 dynamic registration of an agent client (`is_agent: true`) with the account’s developer access token, which would have made the account the client’s owner. `agent_creation`: the creation of an agent through the account API (`account.agents.create`), which the account would have owned. The set may grow in a minor release.'
     ),
     reason: extensibleEnum(AGENT_OWNERSHIP_REFUSAL_REASONS).describe(
       '`no_primary_identity`: the account has no primary credential (it was removed). `account_not_verified`: its primary identity is not proved by its kind’s rule (a password whose mailbox code was never entered, a passkey registered without user verification, an upstream identity whose provider’s verified switch is off or that the realm no longer offers, or a type with no proof); `primaryIdentity` says which kind. The set may grow in a minor release.'
@@ -1119,6 +1122,100 @@ export const userAgentOwnershipRefused = defineEventType({
       'The kind of the account’s primary identity: `password`, `passkey`, `wallet`, `upstream`, `other`, or `none` when it has none. The set may grow in a minor release.'
     ),
   }),
+});
+
+/** The release the events about an agent first ship in. */
+const AGENTS_RELEASE = 'v0.4.1' as const;
+
+/**
+ * An agent's handle, as the realm's agents have them (`AGENT_HANDLE_PATTERN` of
+ * shared-validation, which a test of the auth server holds to this).
+ */
+export const AGENT_HANDLE = /^[a-z0-9][a-z0-9-]{1,62}$/;
+
+/** The members of an agent its owner may change, as the account API names them. */
+export const AGENT_FIELDS = [
+  'handle',
+  'displayName',
+  'description',
+  'profileVisibility',
+  'rootCeiling',
+] as const;
+
+/** The id and the handle every event about an agent names it by. */
+const agentMembers = () => ({
+  agentId: recordId('The agent’s id.'),
+  handle: z
+    .string()
+    .regex(AGENT_HANDLE)
+    .describe(
+      'The agent’s handle, its name in the realm, once the change was made.'
+    ),
+});
+
+export const userAgentCreated = defineEventType({
+  name: 'user.agent_created',
+  version: 1,
+  rc: 0,
+  title: 'Agent created',
+  description:
+    'A person created an agent through the account API (`account.agents.create`), after a fresh sign-in with the account’s strongest factor, and owns it (ADR-014 §13). Only a verified account may. The subject is the owner. Emitted only while `AUTHORITY_TREE_ENABLED` is on.',
+  category: 'user',
+  severity: 'info',
+  since: AGENTS_RELEASE,
+  subject: 'user',
+  data: z.strictObject(agentMembers()),
+});
+
+export const userAgentChanged = defineEventType({
+  name: 'user.agent_changed',
+  version: 1,
+  rc: 0,
+  title: 'Agent changed',
+  description:
+    'The owner of an agent changed it through the account API (`account.agents.update`): its handle, its texts, who sees its profile, or its root ceiling, which a change here only lowers. The subject is the owner. Emitted only while `AUTHORITY_TREE_ENABLED` is on.',
+  category: 'user',
+  severity: 'info',
+  since: AGENTS_RELEASE,
+  subject: 'user',
+  data: z.strictObject({
+    ...agentMembers(),
+    fields: z
+      .array(extensibleEnum(AGENT_FIELDS))
+      .min(1)
+      .max(16)
+      .describe(
+        'The members of the agent that changed. Never their values, but for the handle. The set may grow in a minor release.'
+      ),
+  }),
+});
+
+export const userAgentDeactivated = defineEventType({
+  name: 'user.agent_deactivated',
+  version: 1,
+  rc: 0,
+  title: 'Agent deactivated',
+  description:
+    'The owner of an agent deactivated it through the account API (`account.agents.deactivate`): it roots no new Authority Tree. Its handle stays taken. The subject is the owner. Emitted only while `AUTHORITY_TREE_ENABLED` is on.',
+  category: 'user',
+  severity: 'info',
+  since: AGENTS_RELEASE,
+  subject: 'user',
+  data: z.strictObject(agentMembers()),
+});
+
+export const userAgentReactivated = defineEventType({
+  name: 'user.agent_reactivated',
+  version: 1,
+  rc: 0,
+  title: 'Agent reactivated',
+  description:
+    'The owner of a deactivated agent made it active again through the account API (`account.agents.reactivate`): a new Authority Tree may root in it. The subject is the owner. Emitted only while `AUTHORITY_TREE_ENABLED` is on.',
+  category: 'user',
+  severity: 'info',
+  since: AGENTS_RELEASE,
+  subject: 'user',
+  data: z.strictObject(agentMembers()),
 });
 
 /**
@@ -1306,6 +1403,10 @@ export const USER_EVENT_TYPES = [
   userIdJagSubjectLinked,
   userIdJagSubjectUnlinked,
   userAgentOwnershipRefused,
+  userAgentCreated,
+  userAgentChanged,
+  userAgentDeactivated,
+  userAgentReactivated,
   userVerified,
   userImported,
   userPasswordRehashed,
