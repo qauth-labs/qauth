@@ -763,7 +763,7 @@ export interface ConsentParams {
       session_ref?: string;
       /** The rights the agent asks for, in the order of the request. In each entry, every one of `actions` at every one of `locations`. Empty when the request asks for none. The strings are those of the system that gives access, such as a git host; QAuth compares them exactly and does not explain them. */
       rights: Array<{
-        /** The systems that may give the agent these rights, by the name of their credential adapter, such as `github`: each one the operator registered the agent for the whole entry with. */
+        /** The systems that may give the agent these rights, by the name of their credential adapter, such as `code-host`: each one the operator registered the agent for the whole entry with. */
         adapters: string[];
         /** Where the agent may act. */
         locations: string[];
