@@ -18,7 +18,7 @@ export const DEFAULT_AGENT_LEDGER_RETENTION_DAYS = 90;
 /** The trees one batch of the first purge deletes at most. */
 export const AGENT_LEDGER_PURGE_TREES = 100;
 
-/** The rows one batch of the second purge deletes at most. */
+/** The rows one batch of the second purge deletes at most, and of the third. */
 export const AGENT_LEDGER_PURGE_ROWS = 1000;
 
 /** The repository the job deletes from. */
@@ -32,7 +32,8 @@ export type AgentLedgerPurgeRepositories = Pick<
  * the trees that ended, each whole, then the old rows of the trees that go on.
  * What such a tree still needs stays, however old: its root row, and every row
  * an unexpired one descends from. A refresh family can live longer than the
- * retention, so without the second purge its old rows would never go.
+ * retention, so without the second purge its old rows would never go. Last go the
+ * records of what ended in a tree (`agent_tree_ends`, #1702), by their own age.
  *
  * It runs whatever `AUTHORITY_TREE_ENABLED` says, so the rows written while the
  * switch was on still go.
@@ -89,7 +90,16 @@ export function createAgentLedgerPurgeJob(
           limit: AGENT_LEDGER_PURGE_ROWS,
         })
       );
-      log.info({ deleted: { endedTrees, oldRows } }, 'agent ledger purged');
+      const oldEnds = await drain(({ expiredBefore }) =>
+        repositories.agentTokenLedger.deleteOldEnds({
+          expiredBefore,
+          limit: AGENT_LEDGER_PURGE_ROWS,
+        })
+      );
+      log.info(
+        { deleted: { endedTrees, oldRows, oldEnds } },
+        'agent ledger purged'
+      );
     },
   });
 }

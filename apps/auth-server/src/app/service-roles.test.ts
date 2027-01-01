@@ -358,7 +358,7 @@ describe('what each role loads (the boot-time list)', () => {
 });
 
 describe('the jobs of each role', () => {
-  it('places purge-expired, the SSF subject sweep, the expiry of poll streams’ SETs and the purge of the agent token ledger on api, event retention on delivery, the approval expiry, the approval purge and the realm sign-out on admin, the interaction sweep and the session expiry and purge on web, and the key rotation and the webhook secret overlap on signer', () => {
+  it('places purge-expired, the SSF subject sweep, the expiry of poll streams’ SETs, the purge of the agent token ledger and the repair of the denylist from it on api, event retention on delivery, the approval expiry, the approval purge and the realm sign-out on admin, the interaction sweep and the session expiry and purge on web, and the key rotation and the webhook secret overlap on signer', () => {
     expect(
       Object.fromEntries(SERVER_JOBS.map((job) => [job.name, job.role]))
     ).toEqual({
@@ -367,6 +367,7 @@ describe('the jobs of each role', () => {
       'ssf-subject-sweep': 'api',
       'ssf-poll-set-expiry': 'api',
       'agent-ledger-purge': 'api',
+      'agent-denylist-repair': 'api',
       'approval-expiry': 'admin',
       'approval-purge': 'admin',
       'realm-sign-out': 'admin',
@@ -462,6 +463,7 @@ describe('the jobs of each role', () => {
       'ssf-subject-sweep',
       'ssf-poll-set-expiry',
       'agent-ledger-purge',
+      'agent-denylist-repair',
     ]);
     expect(() => serverJobs(fastify, {}, ['delivery'])).toThrow(
       'read eventRetention'

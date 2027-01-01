@@ -6,6 +6,11 @@ import {
 import type { FastifyInstance } from 'fastify';
 
 import {
+  AGENT_DENYLIST_REPAIR_JOB_NAME,
+  AGENT_DENYLIST_REPAIR_ROLE,
+  createAgentDenylistRepairJob,
+} from './agent-denylist-repair';
+import {
   AGENT_LEDGER_PURGE_JOB_NAME,
   AGENT_LEDGER_PURGE_ROLE,
   createAgentLedgerPurgeJob,
@@ -84,6 +89,7 @@ import {
 } from './webhook-secret-overlap';
 
 export * from './advisory-lock';
+export * from './agent-denylist-repair';
 export * from './agent-ledger-purge';
 export * from './approval-expiry';
 export * from './approval-purge';
@@ -201,6 +207,13 @@ export const SERVER_JOBS: readonly ServerJobPlacement[] = [
         fastify.repositories,
         settings.agentLedgerRetentionDays ?? DEFAULT_AGENT_LEDGER_RETENTION_DAYS
       ),
+  },
+  {
+    // The denylist, from what the ledger has revoked (#1702).
+    name: AGENT_DENYLIST_REPAIR_JOB_NAME,
+    role: AGENT_DENYLIST_REPAIR_ROLE,
+    repositories: ['agentTokenLedger'],
+    create: (fastify) => createAgentDenylistRepairJob(fastify),
   },
   {
     // The approvals for security operations that expired unused (#901):
