@@ -6,6 +6,7 @@ import {
 } from '@qauth-labs/fastify-plugin-realm-policy';
 import {
   firstPartyPolicySchema,
+  isAgentType,
   isReservedQauthScope,
   normaliseVerifiedDomain,
   type SecurityEffect,
@@ -457,6 +458,12 @@ export function mergePatch(target: unknown, patch: unknown): unknown {
   return result;
 }
 
+/** What {@link applyClientPatch} reads of the deployment. */
+export interface ClientPatchOptions {
+  /** `AUTHORITY_TREE_ENABLED`: whether an agent type has DPoP on by default (#1691). */
+  readonly authorityTreeEnabled?: boolean;
+}
+
 /** A client once a patch is applied, and what the patch named. */
 export interface AppliedClientPatch {
   /** The client the patch makes, normalised as it would be stored. */
@@ -489,11 +496,17 @@ export interface AppliedClientPatch {
  * - DPoP is on by default for a `native_backend` client (ADR-017 question 24,
  *   #716): a client that takes the profile gets `dpopBoundAccessTokens: true`
  *   unless the patch names it, and `null` gives such a client that default.
+ * - So it is, with `authorityTreeEnabled`, for a client that becomes an agent
+ *   type (ADR-014 §3, #1691). What is written and its preview are computed with
+ *   it. The classification and an approval's lines have no configuration to
+ *   read, and go without: this default only tightens, so it needs nothing more,
+ *   and the token endpoint binds an agent type whatever is stored.
  * - The back-channel logout URI says who set it: `admin`.
  */
 export function applyClientPatch(
   state: AdminClient,
-  body: unknown
+  body: unknown,
+  { authorityTreeEnabled = false }: ClientPatchOptions = {}
 ): AppliedClientPatch {
   const patch = isPlainObject(body) ? body : {};
   const named = new Set(Object.keys(patch));
@@ -577,11 +590,15 @@ export function applyClientPatch(
       client['firstPartyPolicy'] = shownFirstPartyPolicy(policy.data);
   }
 
-  if (
-    profile === 'native_backend' &&
+  /** The client as the patch makes it a kind that has DPoP on by default. */
+  const takesDpop = (isKind: (of: AdminClient) => boolean): boolean =>
+    isKind(client as AdminClient) &&
     (named.has('dpopBoundAccessTokens')
       ? patch['dpopBoundAccessTokens'] === null
-      : state.firstPartyProfile !== 'native_backend')
+      : !isKind(state));
+  if (
+    takesDpop((of) => of.firstPartyProfile === 'native_backend') ||
+    (authorityTreeEnabled && takesDpop(isAgentType))
   ) {
     client['dpopBoundAccessTokens'] = true;
   }

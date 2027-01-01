@@ -7,6 +7,7 @@ import {
   UnprocessableContentError,
   type UnprocessableField,
 } from '../../helpers/api-request-errors';
+import { withBoundAgentTypes } from './client-fields';
 import { FILE_SOURCE, type ImportPlan, planImport, withheldFile } from './plan';
 import {
   PROMOTION_REFUSED_MESSAGE,
@@ -192,7 +193,8 @@ export interface ImportRealm {
 /** What {@link planOfRequest} answers. */
 export interface RequestPlan {
   /**
-   * The file the plan was made from: the request's, or for a promotion the
+   * The file the plan was made from: the request's, with the defaults this
+   * deployment adds (`withBoundAgentTypes`), or for a promotion the
    * sandbox's with each withheld value as the realm holds it, which is what
    * the apply writes and its client checks read.
    */
@@ -250,6 +252,14 @@ async function stateOf(
     }
     throw error;
   }
+}
+
+/** The realm file of `body` ({@link parsedFileOf}), with what this deployment writes where it is silent. */
+async function plannedFileOf(body: ImportRequestBody): Promise<RealmFile> {
+  const file = parsedFileOf(body);
+  // Imported here as in `reservedClientIds`.
+  const { env } = await import('../../../config/env');
+  return env.AUTHORITY_TREE_ENABLED ? withBoundAgentTypes(file) : file;
 }
 
 /** The ids of clients the server keeps, which no realm file creates. */
@@ -372,7 +382,7 @@ export async function planOfRequest(
   if (body.source !== undefined) {
     return promotionPlanOf(request, realm, body.source, prune, options);
   }
-  const file = parsedFileOf(body);
+  const file = await plannedFileOf(body);
   // The realm's fault, not the file's: the pointer names the whole request.
   const state = await stateOf(
     request,

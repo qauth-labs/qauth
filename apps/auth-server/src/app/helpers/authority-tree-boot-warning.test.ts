@@ -13,7 +13,7 @@ import { NATIVE_BACKEND_CLIENTS_NAMED } from './native-backend-boot-warning';
 /**
  * The boot's lines about the agent clients that break the Authority Tree's
  * rules: how many while the switch is off (#1660), and which while it is on
- * (#1673).
+ * (#1673, #1691).
  */
 
 type Agent = Awaited<
@@ -33,6 +33,7 @@ const agent = (changes: Partial<Agent> = {}): Agent => ({
   jwksUri: null,
   grantTypes: ['authorization_code', 'refresh_token'],
   scopes: [],
+  dpopBoundAccessTokens: true,
   ...changes,
 });
 /** What makes an agent client break the one rule that is not about agent types alone (#753). */
@@ -97,10 +98,13 @@ describe('logAuthorityTreeProblems, while the switch is off', () => {
       agent(EXCHANGING),
       agent({ ...EXCHANGING, maxAgentMode: null }),
       agent({ ...EXCHANGING, scopes: ['read:docs'] }),
+      // #1691: it is registered as a client that may send no DPoP proof.
+      agent({ dpopBoundAccessTokens: false }),
+      agent({ dpopBoundAccessTokens: false, maxAgentMode: null }),
     ]);
     expect(warn).toHaveBeenCalledExactlyOnceWith(
-      { clients: 4 },
-      authorityTreeWarning(4, false)
+      { clients: 5 },
+      authorityTreeWarning(5, false)
     );
   });
 
@@ -174,6 +178,7 @@ describe('logRefusedAgentTypes, while the switch is on', () => {
       }),
       agent(),
       agent({ realmName: 'meadow', clientId: 'without-keys', jwks: null }),
+      agent({ clientId: 'unbound', dpopBoundAccessTokens: false }),
       agent({ grantTypes: ['client_credentials'], maxAgentMode: null }),
     ]);
     expect(findAgentClients).toHaveBeenCalledExactlyOnceWith(
@@ -197,6 +202,14 @@ describe('logRefusedAgentTypes, while the switch is on', () => {
           problems: ['agent-type-key-set'],
         },
         expect.stringContaining('the agent type without-keys of realm meadow'),
+      ],
+      [
+        {
+          realm: 'forest',
+          clientId: 'unbound',
+          problems: ['agent-type-dpop'],
+        },
+        expect.stringContaining('needs a DPoP proof'),
       ],
     ]);
   });
