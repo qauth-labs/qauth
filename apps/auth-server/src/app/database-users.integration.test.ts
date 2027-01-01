@@ -135,6 +135,8 @@ const DEPLOYMENT_SETTINGS: Readonly<Record<string, string>> = Object.freeze({
   ...ADMIN_LISTENER_ENVIRONMENT,
   AUTH_METHOD_PLUGINS: PLUGIN_PACKAGE,
   PLUGIN_API_ENABLED: 'true',
+  // The account API's agents (#1664).
+  AUTHORITY_TREE_ENABLED: 'true',
 });
 
 /** The plugin package's stand-in, for every process that loads plugins. */
@@ -614,6 +616,123 @@ describe('each service role on a database user of its own (#498)', () => {
       expect(rows.map(({ data }) => data)).toEqual([recorded, recorded]);
       expectNoPermissionError();
     }
+
+    /**
+     * What the creation of an agent through the account API (#1664) answers
+     * `userId` on the two processes. The account holds a passkey beside its
+     * upstream identity: the creation asks for a fresh sign-in with a factor.
+     */
+    async function createAgentOnBoth(userId: string) {
+      const { app } = defined(fixture);
+      const { id: realmId } = await defaultRealm();
+      await app.repositories.userCredentials.create({
+        userId,
+        realmId,
+        providerType: 'webauthn',
+        externalSub: `cm9sZXMtcGFzc2tleS0${accounts}`,
+        credentialData: {
+          public_key: 'pQECAyYgASFYIK_voW-Xypst',
+          algorithm: -7,
+          sign_count: 0,
+          transports: ['internal'],
+          backup_eligible: true,
+          backed_up: true,
+          aaguid: '00000000-0000-0000-0000-000000000000',
+          rp_id: 'auth.example.com',
+          user_handle: 'dXNlci1oYW5kbGU',
+          nickname: null,
+          created_at: Date.now(),
+          last_used_at: null,
+          sign_counter_regressed_at: null,
+        },
+      });
+      const signIn = {
+        authTime: (Math.floor(Date.now() / 1000) - 5) * 1000,
+        amr: ['pop'],
+      };
+      const token = await signTestAccessToken(
+        app,
+        { id: realmId },
+        {
+          sub: userId,
+          clientId: 'account-console',
+          aud: API_FAMILY_AUDIENCES.account,
+          scope: `${API_FAMILY_SCOPES.account.read} ${API_FAMILY_SCOPES.account.write}`,
+          ...signIn,
+          sid: await signedInSession(app, realmId, userId, signIn),
+        }
+      );
+      const statuses: number[] = [];
+      for (const [index, server] of [app, role('api')].entries()) {
+        const response = await server.inject({
+          method: 'POST',
+          url: `${ACCOUNT}/agents`,
+          headers: { authorization: `Bearer ${token}` },
+          payload: {
+            handle: `roles-agent-${accounts}-${index}`,
+            displayName: 'Roles agent',
+          },
+        });
+        statuses.push(response.statusCode);
+        if (response.statusCode !== 201) continue;
+        // Each statement of the other routes, on the same process.
+        const path = `${ACCOUNT}/agents/${json<{ id: string }>(response).id}`;
+        for (const [method, url, extra] of [
+          ['GET', `${ACCOUNT}/agents`, {}],
+          ['GET', path, {}],
+          [
+            'PATCH',
+            path,
+            {
+              payload: '{"displayName":"Renamed"}',
+              headers: {
+                'content-type': 'application/merge-patch+json',
+                'if-match': '*',
+              },
+            },
+          ],
+          ['POST', `${path}/deactivate`, {}],
+        ] as const) {
+          const answer = await server.inject({
+            method,
+            url,
+            ...extra,
+            headers: {
+              ...('headers' in extra ? extra.headers : {}),
+              authorization: `Bearer ${token}`,
+            },
+          });
+          expect(answer.statusCode, `${method} ${url}: ${answer.body}`).toBe(
+            200
+          );
+        }
+      }
+      return statuses;
+    }
+
+    it('creates one through the account API on both processes, or on neither (#1664)', async () => {
+      await savePluginState({ enabled: true, marksVerified: true });
+      expect(await createAgentOnBoth(await pluginAccount(PLUGIN_TYPE))).toEqual(
+        [201, 201]
+      );
+
+      const unvouched = await pluginAccount('other_sso');
+      expect(await createAgentOnBoth(unvouched)).toEqual([403, 403]);
+      const { rows } = await defined(fixture).app.dbPool.query<{
+        data: unknown;
+      }>(
+        `SELECT data FROM events
+          WHERE type = 'urn:qauth:event:user.agent_ownership_refused:v1-rc.0' AND subject_id = $1`,
+        [unvouched]
+      );
+      const recorded = {
+        action: 'agent_creation',
+        reason: 'account_not_verified',
+        primaryIdentity: 'upstream',
+      };
+      expect(rows.map(({ data }) => data)).toEqual([recorded, recorded]);
+      expectNoPermissionError();
+    });
 
     it('may own one on both processes while the realm has the plugin on with its verified switch on', async () => {
       await savePluginState({ enabled: true, marksVerified: true });

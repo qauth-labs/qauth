@@ -579,6 +579,14 @@ describe('DELETE /admin/v1-rc.0/realms/{realmId}/users/{userId}', () => {
       }
     ));
 
+  /** An agent the account owns (#1664), which keeps the account. */
+  const createAgent = (realmId: string, ownerUserId: string) =>
+    app().repositories.agents.create(realmId, {
+      handle: `bot-${randomUUID().slice(0, 8)}`,
+      displayName: 'Release bot',
+      ownerUserId,
+    });
+
   // Another request changes the account right before this one takes its lock.
   it.each<{
     what: string;
@@ -603,6 +611,12 @@ describe('DELETE /admin/v1-rc.0/realms/{realmId}/users/{userId}', () => {
       ends: 'conflict.administrator',
       change: async (userId) =>
         grant(await homeRealm(), userId, { kind: 'built-in', name: 'viewer' }),
+    },
+    {
+      what: 'its person created an agent',
+      underLock: 'gotAgent',
+      ends: 'conflict.agent_owner',
+      change: async (userId) => createAgent(await homeRealm(), userId),
     },
     {
       what: 'a passkey was added',
@@ -727,6 +741,16 @@ describe('DELETE /admin/v1-rc.0/realms/{realmId}/users/{userId}', () => {
       given: { account: 'administrator' },
       ends: 'conflict.administrator',
       of: async () => (await adminOf(await homeRealm(), 'viewer')).userId,
+    },
+    {
+      what: 'an account that owns an agent',
+      given: { account: 'agentOwner' },
+      ends: 'conflict.agent_owner',
+      of: async () => {
+        const { userId } = await victim();
+        await createAgent(await homeRealm(), userId);
+        return userId;
+      },
     },
     {
       what: 'the ETag users.get answered before the account changed',
