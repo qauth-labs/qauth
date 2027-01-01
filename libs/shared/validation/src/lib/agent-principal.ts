@@ -25,13 +25,14 @@ export const AGENT_HANDLE_PATTERN = /^[a-z0-9][a-z0-9-]{1,62}$/;
 export const AGENT_HANDLE_UUID_PATTERN = /^([0-9a-f]{4}-?){7}[0-9a-f]{4}$/;
 
 /**
- * The name of a credential adapter: a lower-case letter, then letters, digits,
- * `_` or `-`. A root ceiling gives rights by it, and a binding names its
- * platform by it, so one platform never has two spellings.
+ * The name of a credential adapter: 1 to 32 lower-case letters, digits and `-`,
+ * not starting with `-`. A root ceiling gives rights by it, as an agent type's
+ * registered rights do (#1701), and a binding names its platform by it, so one
+ * platform never has two spellings.
  */
-export const CREDENTIAL_ADAPTER_NAME_PATTERN = /^[a-z][a-z0-9_-]{0,62}$/;
+export const CREDENTIAL_ADAPTER_NAME_PATTERN = /^[a-z0-9][a-z0-9-]{0,31}$/;
 
-/** The bounds of a root ceiling. */
+/** The bounds of a root ceiling: for its rights, those of registered rights (#1701). */
 export const AGENT_ROOT_CEILING_LIMITS = Object.freeze({
   /** The most scopes: as many as the consent step lists. */
   scopes: PROTECTED_RESOURCE_LIMITS.scopes,
@@ -40,21 +41,20 @@ export const AGENT_ROOT_CEILING_LIMITS = Object.freeze({
   /** The most credential adapters it gives rights at. */
   adapters: 16,
   /** The most locations, and the most actions, of one adapter. */
-  locations: 100,
-  actions: 100,
-  locationMaxLength: 2048,
-  actionMaxLength: 256,
+  locations: 64,
+  actions: 64,
+  /** The longest location, and the longest action, a request may ask for (#1695). */
+  locationMaxLength: 512,
+  actionMaxLength: 128,
 });
 
 /**
- * A location or an action: what its adapter defines, compared as it is
- * written. The consent screen shows each one in full, on a line of its own, so
- * no two may look the same for what nobody sees: it holds no control,
- * formatting, line-breaking or invisible character and no lone surrogate, and
- * no white space around it.
+ * A location or an action, as `authorization_details` of the type `agent-task`
+ * name it (ADR-014 §5): printable ASCII without spaces, compared as it is. An
+ * entry in any other form would allow nothing, since no request can ask for it.
  */
-const RIGHT_PATTERN =
-  /^(?!\s)[^\p{Cc}\p{Cf}\p{Cs}\p{Zl}\p{Zp}\p{Default_Ignorable_Code_Point}]+(?<!\s)$/u;
+const rightOf = (maxLength: number) =>
+  z.string().regex(new RegExp(`^[!-~]{1,${maxLength}}$`));
 
 /** A set of exact strings, as a list that holds each of them once. */
 const setOf = (member: z.ZodString, max: number) =>
@@ -84,17 +84,11 @@ export const agentRootCeilingSchema = z.strictObject({
       z.string().regex(CREDENTIAL_ADAPTER_NAME_PATTERN),
       z.strictObject({
         locations: setOf(
-          z
-            .string()
-            .max(AGENT_ROOT_CEILING_LIMITS.locationMaxLength)
-            .regex(RIGHT_PATTERN),
+          rightOf(AGENT_ROOT_CEILING_LIMITS.locationMaxLength),
           AGENT_ROOT_CEILING_LIMITS.locations
         ),
         actions: setOf(
-          z
-            .string()
-            .max(AGENT_ROOT_CEILING_LIMITS.actionMaxLength)
-            .regex(RIGHT_PATTERN),
+          rightOf(AGENT_ROOT_CEILING_LIMITS.actionMaxLength),
           AGENT_ROOT_CEILING_LIMITS.actions
         ),
       })

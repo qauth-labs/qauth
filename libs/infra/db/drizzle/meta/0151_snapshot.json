@@ -1,5 +1,5 @@
 {
-  "id": "2c9db7bc-ff14-4311-b13e-e6bdeac9cb23",
+  "id": "85add59e-f943-4fc0-801d-77207e61549d",
   "prevId": "092510e4-fa64-4022-93e2-f243c3709a0b",
   "version": "7",
   "dialect": "postgresql",
@@ -1505,7 +1505,7 @@
         },
         "platform": {
           "name": "platform",
-          "type": "varchar(63)",
+          "type": "varchar(32)",
           "primaryKey": false,
           "notNull": true
         },
@@ -1587,7 +1587,7 @@
       "checkConstraints": {
         "agent_bindings_platform_format": {
           "name": "agent_bindings_platform_format",
-          "value": "\"agent_bindings\".\"platform\" ~ '^[a-z][a-z0-9_-]{0,62}$'"
+          "value": "\"agent_bindings\".\"platform\" ~ '^[a-z0-9][a-z0-9-]{0,31}$'"
         },
         "agent_bindings_ids_not_empty": {
           "name": "agent_bindings_ids_not_empty",

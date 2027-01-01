@@ -52,7 +52,7 @@ CREATE TABLE "agent_bindings" (
 	"id" uuid PRIMARY KEY DEFAULT uuidv7() NOT NULL,
 	"agent_id" uuid NOT NULL,
 	"realm_id" uuid NOT NULL,
-	"platform" varchar(63) NOT NULL,
+	"platform" varchar(32) NOT NULL,
 	"external_id" varchar(255) NOT NULL,
 	"upstream_id" varchar(255),
 	"external_login" varchar(255),
@@ -63,7 +63,7 @@ CREATE TABLE "agent_bindings" (
 	CONSTRAINT "agent_bindings_agent_platform_unique" UNIQUE("agent_id","platform"),
 	CONSTRAINT "agent_bindings_realm_adapter_ref_unique" UNIQUE("realm_id","platform","adapter_ref"),
 	CONSTRAINT "agent_bindings_external_id_unique" UNIQUE("platform","external_id"),
-	CONSTRAINT "agent_bindings_platform_format" CHECK ("agent_bindings"."platform" ~ '^[a-z][a-z0-9_-]{0,62}$'),
+	CONSTRAINT "agent_bindings_platform_format" CHECK ("agent_bindings"."platform" ~ '^[a-z0-9][a-z0-9-]{0,31}$'),
 	CONSTRAINT "agent_bindings_ids_not_empty" CHECK ("agent_bindings"."external_id" <> '' AND "agent_bindings"."adapter_ref" <> ''),
 	CONSTRAINT "agent_bindings_proof_object" CHECK (jsonb_typeof("agent_bindings"."proof") = 'object')
 );
