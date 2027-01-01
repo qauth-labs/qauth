@@ -375,6 +375,14 @@ Everything else is refused at your `redirect_uri` with
 for another `type`, a member QAuth does not know, and a client that is no agent
 type.
 
+**Your agent may ask only for what the operator
+[registered its type for](/operate/clients/#what-an-agent-type-may-ever-hold)**, and
+for no right at all before they did. A request for more is refused the same way,
+with one difference: `error_description` does not say which action or place was too
+much. Ask the operator, who can read it in the event of the refusal. They can take a
+right away while the person is reading the consent screen. Then the answer is this
+error and no code.
+
 The token response has `authorization_details` with what the person approved,
 and so have the access token and the answer of introspection, each without
 `session_ref`. A refresh returns the same again. Do not send the parameter to
