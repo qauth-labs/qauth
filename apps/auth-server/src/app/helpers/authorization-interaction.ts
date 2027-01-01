@@ -8,17 +8,13 @@ import {
   ceremonyPagePath,
   stepUrn,
 } from '@qauth-labs/shared-interaction-contract';
-import type { AgentTaskRequest } from '@qauth-labs/shared-validation';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 
-import { env } from '../../config/env';
 import { MINT_TRANSACTION } from '../constants';
 import type { AuthorizeQuery } from '../schemas/oauth';
 import { accountPoliciesOf } from './account-policies';
 import { accountCredentialRefusal } from './account-validity';
 import { tellOfAgentGrant } from './agent-grant-notice';
-import { agentTaskTree, showedAgentTask } from './agent-task';
-import { codeStartsTree } from './authority-tree';
 import { asksForSetUp, asksForWalletLink } from './authorization-actions';
 import { mintAuthorizationCode } from './authorization-code';
 import {
@@ -30,6 +26,7 @@ import {
   type AuthorizationTarget,
   checkAuthorizationRequest,
   decideAuthorization,
+  requestedGrant,
 } from './authorization-request';
 import {
   type AuthorizationSubject,
@@ -42,7 +39,7 @@ import { liveBrowserSession } from './browser-session';
 import { cimdPolicyOf } from './cimd-policy';
 import {
   findExceedingAgentScopesForClient,
-  spawnAudienceOf,
+  spawningOf,
   unlistedReservedAudiences,
   userGrantDefaultAudience,
 } from './client-auth';
@@ -76,6 +73,7 @@ import {
   uiLocalesOf,
 } from './protected-resources';
 import { buildRealmUrl, realmIssuer } from './realm-url';
+import { refreshFamilyEnd } from './refresh-family';
 import { registrationSwitchAllowed } from './registration';
 import { requestRealm } from './request-realm';
 import {
@@ -88,6 +86,13 @@ import { highestAgentModeInScopes } from './scope-modes';
 import { readSessionSideRecord } from './session-side-record';
 import { stepUpWindowMs } from './sign-in-policy';
 import { evaluateStepUp, isDangerousScope, parsePromptMode } from './step-up';
+import {
+  approvalStartsTree,
+  showedCeiling,
+  shownEnd,
+  type TreeCeiling,
+  treeCeiling,
+} from './tree-ceiling';
 import { offeredUpstreamProviders } from './upstream-providers';
 import { emitUserEvent, type UserEventOptions } from './user-events';
 import { resolveWalletLoginCapabilityIn } from './wallet-login-request';
@@ -270,6 +275,7 @@ export async function switchedSignInStep(
           iss: realmIssuer(realm),
           client: checked.client,
           agentTask: null,
+          bindingCode: null,
         };
   const start = await authorizationInteractionStart(
     fastify,
@@ -314,7 +320,9 @@ export function registrationInteractionStart(
  * of it (a consent, a sign-in a dangerous scope asks for) is not a
  * registration again.
  */
-export function withoutCreatePrompt(query: AuthorizeQuery): AuthorizeQuery {
+export function withoutCreatePrompt(
+  query: InteractionRequest
+): InteractionRequest {
   if (query.prompt !== 'create') return query;
   const held = { ...query };
   delete held.prompt;
@@ -330,8 +338,8 @@ export function withoutCreatePrompt(query: AuthorizeQuery): AuthorizeQuery {
  * dangerous scope asks for again) is not the chooser's.
  */
 export function withoutSelectAccountPrompt(
-  query: AuthorizeQuery
-): AuthorizeQuery {
+  query: InteractionRequest
+): InteractionRequest {
   if (query.prompt !== 'select_account') return query;
   const held = { ...query };
   delete held.prompt;
@@ -350,13 +358,13 @@ export interface ConsentStepSubject {
   /**
    * What the tokens' `aud` holds beside that, or beside the resources the
    * request names, when the approval starts an Authority Tree
-   * (`spawnAudienceOf`, #1687). Left out, or empty, for any other.
+   * (`spawningOf`, #1687). Left out, or empty, for any other.
    */
   readonly spawnAudience?: readonly string[];
   /** Whether the client is an AI agent (`isAgentClient`, fail-closed). */
   readonly agent: boolean;
-  /** What an agent type asks to do (ADR-014 §5), or `null` when it does not say. */
-  readonly agentTask: AgentTaskRequest | null;
+  /** The ceiling of the Authority Tree the approval starts (#1714). Left out when it starts none. */
+  readonly tree?: TreeCeiling;
   /** The realm's `sso_max_lifespan`, in seconds, `null` when it sets none. */
   readonly ssoMaxLifespan: number | null;
   /**
@@ -412,9 +420,8 @@ const shippedCatalogScope = (scope: string) =>
  *   {@link CONSENT_AUDIENCE_MAX} values.
  * - `agent`: present for an AI agent client (ADR-014 §11): the screen names it
  *   as one in QAuth's words, and says how long it may keep working, from the
- *   realm's `sso_max_lifespan`. Its `tree` is what the agent asks to do (#1695),
- *   the one part that comes from the client: every right, or the request is
- *   refused.
+ *   realm's `sso_max_lifespan`. Its `tree` is the ceiling of the tree the
+ *   approval starts (#1695, #1714): the whole of it, or the request is refused.
  * - "Remember this decision" starts checked.
  */
 export function consentStep(
@@ -433,11 +440,11 @@ export function consentStep(
     ]),
   ].filter((value) => !resources.includes(value));
   const audience = beside.length > 0 ? beside : undefined;
-  const tree = agentTaskTree(subject.agentTask);
+  const { tree } = subject;
   const step = (where: {
     readonly resources: readonly string[];
     readonly audience?: readonly string[];
-    readonly tree?: Record<string, unknown>;
+    readonly tree?: TreeCeiling;
   }): InteractionStep => ({
     name: CONSENT_STEP,
     params: {
@@ -463,7 +470,7 @@ export function consentStep(
               ...(subject.ssoMaxLifespan === null
                 ? {}
                 : { max_lifespan: subject.ssoMaxLifespan }),
-              ...(where.tree === undefined ? {} : { tree: where.tree }),
+              ...(where.tree === undefined ? {} : { tree: { ...where.tree } }),
             },
           }
         : {}),
@@ -525,6 +532,142 @@ export async function consentPersonal(
 }
 
 /**
+ * When the refresh family of an approval `subject` gives now ends, in epoch
+ * milliseconds, as `/oauth/token` will reckon it: `null` in a realm without
+ * `sso_max_lifespan`, where nothing but a revocation has to end it. A person who
+ * just registered has no session: one the realm started now would end as the
+ * family's limit does.
+ */
+const familyEndOf = (
+  { ssoMaxLifespan }: Pick<AuthorizationTarget['realm'], 'ssoMaxLifespan'>,
+  subject: AuthorizationSubject
+): number | null =>
+  refreshFamilyEnd(
+    Date.now(),
+    ssoMaxLifespan,
+    isRegisteredSubject(subject) ? null : subject.expiresAt
+  );
+
+/**
+ * The consent step for what a request asks for, or the error for the client's
+ * `redirect_uri` when the step cannot show it whole.
+ *
+ * @param endsAt - when the refresh family of the approval would end, which the
+ *   step shows for a tree
+ */
+async function requestedConsentStep(
+  fastify: FastifyInstance,
+  asked: Pick<
+    Extract<AuthorizationOutcome, { kind: 'consent' }>,
+    'scopes' | 'resources'
+  >,
+  query: Pick<AuthorizeQuery, 'state' | 'ui_locales'>,
+  {
+    realm,
+    iss,
+    client,
+    agentTask,
+    bindingCode,
+  }: Pick<
+    AuthorizationTarget,
+    'realm' | 'iss' | 'client' | 'agentTask' | 'bindingCode'
+  >,
+  endsAt: number | null
+): Promise<
+  | { readonly step: InteractionStep }
+  | { readonly error: AuthorizationErrorParams }
+> {
+  // A registered protected resource's own words for its scopes (#1087), and
+  // the realm's scope catalog's for every other scope it holds (#702), in the
+  // request's `ui_locales` (OpenID Connect Core 1.0 §3.1.2.1).
+  const registered = await registeredResourcesOf(fastify, realm.id, asked);
+  const catalog = await scopeCatalogOf(fastify, realm.id);
+  const locales = uiLocalesOf(query.ui_locales);
+  // The agent types its tokens may be exchanged by (#1687), as the code grant
+  // adds them.
+  const { audience: spawnAudience, agents } = await spawningOf(
+    fastify,
+    realm.id,
+    client
+  );
+  const step = consentStep(asked.scopes, asked.resources, {
+    // With the resources the realm's audience mappers add (#703), so the
+    // screen still names every place the token may be used.
+    clientAudience: await consentAudienceOf(fastify, {
+      realmId: realm.id,
+      client,
+      scopes: asked.scopes,
+      defaultAudience: userGrantDefaultAudience(client),
+      resources: asked.resources,
+    }),
+    spawnAudience,
+    agent: isAgentClient(client),
+    ...(approvalStartsTree(client)
+      ? {
+          tree: treeCeiling({ client, agents, agentTask, bindingCode, endsAt }),
+        }
+      : {}),
+    ssoMaxLifespan: realm.ssoMaxLifespan,
+    resourceScope: (scope) =>
+      resourceScopeDisplay(scope, client, asked.resources, registered, locales),
+    catalogScope: (scope) => catalogScopeDisplay(scope, catalog, locales),
+  });
+  if (typeof step !== 'string') return { step };
+  return {
+    error: {
+      error: step,
+      error_description:
+        step === 'invalid_scope'
+          ? 'the requested scopes cannot be shown for consent'
+          : step === 'invalid_authorization_details'
+            ? 'the authorization_details cannot be shown for consent'
+            : asked.resources.length > 0
+              ? 'the requested resources cannot be shown for consent'
+              : // No resource named: the client's configured audience is what the step could not carry.
+                "the client's audience cannot be shown for consent",
+      state: query.state ?? undefined,
+      iss,
+    },
+  };
+}
+
+/**
+ * The refusal of a request whose approval would start a tree the consent step
+ * cannot show whole (ADR-014 §11, #1714), `null` when it can, and for every
+ * request that starts none. Recorded as `authorization.failed`. What decides it
+ * is the client's and the request's alone, so the endpoint asks before it reads
+ * who is signed in: the client gets the error at its `redirect_uri`, and the
+ * answer says nothing about the browser's accounts.
+ * {@link authorizationInteractionStart} asks again.
+ */
+export async function unshowableTree(
+  fastify: FastifyInstance,
+  request: FastifyRequest,
+  target: AuthorizationTarget,
+  query: AuthorizeQuery
+): Promise<AuthorizationErrorParams | null> {
+  if (!approvalStartsTree(target.client)) return null;
+  const shown = await requestedConsentStep(
+    fastify,
+    await requestedGrant(fastify, target, query),
+    query,
+    target,
+    null
+  );
+  if ('step' in shown) return null;
+  await emitUserEvent(
+    request,
+    'urn:qauth:event:authorization.failed:v1-rc.0',
+    { error: shown.error.error, reason: CONSENT_STEP_UNSHOWABLE },
+    target.clientEvent
+  );
+  return shown.error;
+}
+
+/** The reason of a request refused because the consent step cannot show it. */
+const CONSENT_STEP_UNSHOWABLE = 'consent_step_unshowable';
+
+/**
  * The interaction a `sign_in` or `consent` outcome starts: its first step,
  * its personal data, its transaction, the browser session it is started for
  * (#964) and, for a consent, the client's display data (#593); or the error
@@ -548,7 +691,10 @@ export async function authorizationInteractionStart(
   fastify: FastifyInstance,
   outcome: Extract<AuthorizationOutcome, { kind: 'sign_in' | 'consent' }>,
   query: AuthorizeQuery,
-  target: Pick<AuthorizationTarget, 'realm' | 'iss' | 'client' | 'agentTask'>,
+  target: Pick<
+    AuthorizationTarget,
+    'realm' | 'iss' | 'client' | 'agentTask' | 'bindingCode'
+  >,
   session: AuthorizationSubject | null,
   options: { readonly linking?: boolean } = {}
 ): Promise<
@@ -607,60 +753,15 @@ export async function authorizationInteractionStart(
     redirectUri: query.redirect_uri,
     cimdPolicy: () => cimdPolicyOf(fastify, target.realm),
   });
-  // A registered protected resource's own words for its scopes (#1087), and
-  // the realm's scope catalog's for every other scope it holds (#702), in the
-  // request's `ui_locales` (OpenID Connect Core 1.0 §3.1.2.1).
-  const registered = await registeredResourcesOf(
+  const shown = await requestedConsentStep(
     fastify,
-    target.realm.id,
-    outcome
+    outcome,
+    query,
+    target,
+    familyEndOf(target.realm, session)
   );
-  const catalog = await scopeCatalogOf(fastify, target.realm.id);
-  const locales = uiLocalesOf(query.ui_locales);
-  const step = consentStep(outcome.scopes, outcome.resources, {
-    // With the resources the realm's audience mappers add (#703), so the
-    // screen still names every place the token may be used.
-    clientAudience: await consentAudienceOf(fastify, {
-      realmId: target.realm.id,
-      client,
-      scopes: outcome.scopes,
-      defaultAudience: userGrantDefaultAudience(client),
-      resources: outcome.resources,
-    }),
-    // And the agent types its tokens may be exchanged by (#1687), as the code
-    // grant adds them.
-    spawnAudience: await spawnAudienceOf(fastify, target.realm.id, client),
-    agent: isAgentClient(client),
-    agentTask: target.agentTask,
-    ssoMaxLifespan: target.realm.ssoMaxLifespan,
-    resourceScope: (scope) =>
-      resourceScopeDisplay(
-        scope,
-        client,
-        outcome.resources,
-        registered,
-        locales
-      ),
-    catalogScope: (scope) => catalogScopeDisplay(scope, catalog, locales),
-  });
-  if (typeof step === 'string') {
-    return {
-      error: {
-        error: step,
-        error_description:
-          step === 'invalid_scope'
-            ? 'the requested scopes cannot be shown for consent'
-            : step === 'invalid_authorization_details'
-              ? 'the authorization_details cannot be shown for consent'
-              : outcome.resources.length > 0
-                ? 'the requested resources cannot be shown for consent'
-                : // No resource named: the client's configured audience is what the step could not carry.
-                  "the client's audience cannot be shown for consent",
-        state: query.state ?? undefined,
-        iss: target.iss,
-      },
-    };
-  }
+  if ('error' in shown) return shown;
+  const { step } = shown;
   if (isRegisteredSubject(session)) {
     // The consent of a user just registered (#640): for the account, with no
     // session and no authentication time, as the registration finished.
@@ -700,7 +801,7 @@ export async function recordUnshowableConsent(
   await emitUserEvent(
     request,
     'urn:qauth:event:authorization.failed:v1-rc.0',
-    { error: error.error, reason: 'consent_step_unshowable' },
+    { error: error.error, reason: CONSENT_STEP_UNSHOWABLE },
     {
       realmId: target.realm.id,
       userId: session.userId,
@@ -1036,6 +1137,10 @@ function shownAsAgent(step: InteractionStep): boolean {
   return step.params['agent'] !== undefined;
 }
 
+/** The earlier of two times, either of which may be none. */
+const earlier = (a: number | null, b: number | null): number | null =>
+  a === null || b === null ? (a ?? b) : Math.min(a, b);
+
 /** Order-independent equality of two scope or resource sets. */
 function sameSet(a: readonly string[], b: readonly string[]): boolean {
   const left = new Set(a);
@@ -1059,13 +1164,13 @@ function sameSet(a: readonly string[], b: readonly string[]): boolean {
  * 4. The agent scope cap (ADR-007 §2) and the QAuth API audiences (#509),
  *    checked again: `invalid_scope` / `invalid_target`, no code.
  * 5. A client that changed whether it is an AI agent since the step was shown
- *    gets nothing: the request is decided again, so the person sees the step
- *    the client needs now (ADR-014 §11).
+ *    gets nothing, and neither does one whose tree may do something else by now:
+ *    the agents it may start, its rights or its depth. The request is decided
+ *    again, so the person sees the step the client needs now (ADR-014 §11).
  * 6. The grant is the scope set the step showed, which the interaction holds,
  *    never a field of the answer; it must still be in the client's allowlist,
  *    and the resources must be the request's (`consent_scope_mismatch`,
- *    `consent_resource_mismatch`). So must what the agent asks to do
- *    (`consent_authorization_details_mismatch`, #1695).
+ *    `consent_resource_mismatch`).
  * 7. The step-up gate on the mint path (ADR-007 §2): a sign-in too old for
  *    what is granted (a dangerous scope, `prompt=login`, `max_age`, a
  *    `native_backend` client) gets no code, and the request continues at a
@@ -1162,7 +1267,7 @@ export async function finishConsent(
 
   /** Refuse the grant: `consent.denied` and the error at the client's `redirect_uri`. */
   const refuse = async (
-    error: 'invalid_scope' | 'invalid_target' | 'invalid_authorization_details',
+    error: 'invalid_scope' | 'invalid_target',
     reason: string,
     errorDescription: string
   ): Promise<string> => {
@@ -1202,19 +1307,29 @@ export async function finishConsent(
     );
   }
 
-  // ADR-014 §11 (#845): a code is minted only for the client the step showed.
-  // A CIMD document can change `is_agent` while the step is shown: an agent
-  // the step did not name as one, or a client it named as one that is no
-  // longer, gets nothing, and the request is decided again, so the person
-  // sees the step the client needs now.
-  if (shownAsAgent(step) !== isAgentClient(client)) {
+  // ADR-014 §11: a code is minted only for the client and the tree the step
+  // showed. A CIMD document can change `is_agent` while the step is shown
+  // (#845): an agent the step did not name as one, or a client it named as one
+  // that is no longer, gets nothing. An operator can change what the tree may do
+  // (#1714): an agent type put on the client's list or taken off it, a right
+  // another credential adapter gives. Either way the request is decided again,
+  // so the person sees the step the client needs now.
+  const spawning = await spawningOf(fastify, realm.id, client);
+  const startsTree = approvalStartsTree(client);
+  const ceiling = startsTree
+    ? treeCeiling({ ...target, agents: spawning.agents, endsAt: null })
+    : undefined;
+  if (
+    shownAsAgent(step) !== isAgentClient(client) ||
+    !showedCeiling(step, ceiling)
+  ) {
     request.log.warn(
       {
         realmId: realm.id,
         clientId: client.clientId,
         shownAsAgent: shownAsAgent(step),
       },
-      'the client changed whether it is an agent since its consent step; deciding the request again'
+      'the client changed what it is, or what its tree may do, since its consent step; deciding the request again'
     );
     const outcome = await decideAuthorization(
       fastify,
@@ -1246,13 +1361,13 @@ export async function finishConsent(
     resources,
     scopes,
   });
-  const ceiling = withCatalogCeiling(
+  const allowlist = withCatalogCeiling(
     client,
     await scopeCatalogOf(fastify, realm.id)
   );
   if (
     !sameSet(
-      grantRequestedScopes(scopes.join(' '), ceiling, resources, registered),
+      grantRequestedScopes(scopes.join(' '), allowlist, resources, registered),
       scopes
     )
   ) {
@@ -1271,16 +1386,6 @@ export async function finishConsent(
       'the consent step showed other resources than the request names'
     );
   }
-  // ADR-014 §5 (#1695): what the agent may do is what the step showed. The
-  // request is read again on this path, and by another process perhaps.
-  if (!showedAgentTask(step, target.agentTask)) {
-    return refuse(
-      'invalid_authorization_details',
-      'consent_authorization_details_mismatch',
-      'the consent step showed other authorization_details than the request has'
-    );
-  }
-
   // ADR-007 §2 (#185): the step-up gate on the mint path. The sign-in must be
   // fresh enough for every scope about to be granted (prior consent is not
   // consulted), for `prompt=login` and `max_age`, and for a `native_backend`
@@ -1355,17 +1460,17 @@ export async function finishConsent(
     // #958: the user answered the consent step.
     consentBasis: 'user',
   } as const;
-  // #1687: the agents the step showed, which are all the code can give. One an
-  // operator listed since waits for the next consent.
+  // #1687: only what the step showed. Its agents are those of now, as the check
+  // above holds; the client itself may have come to the list since.
   const shown = shownAudience(step);
-  const spawnAudience = (
-    await spawnAudienceOf(fastify, realm.id, client)
-  ).filter((value) => shown.includes(value));
-  // By the rule `/oauth/token` starts the tree of the code by. The owner is
-  // told here and not there: only this request comes from the browser of
-  // whoever approved the agent, and its device and place are what the owner
-  // can judge it by. The code is redeemed by the agent's own server.
-  const startsTree = env.AUTHORITY_TREE_ENABLED && codeStartsTree(approval);
+  const spawnAudience = spawning.audience.filter((value) =>
+    shown.includes(value)
+  );
+  // The owner of a new tree is told here and not where `/oauth/token` starts it:
+  // only this request comes from the browser of whoever approved the agent, and
+  // its device and place are what the owner can judge it by. The code is redeemed
+  // by the agent's own server.
+  const subject = subjectGrant(session, { realm, request });
   const minted = await fastify.db.transaction(async (tx) => {
     const outcome = await mintAuthorizationCode(
       fastify,
@@ -1381,7 +1486,9 @@ export async function finishConsent(
         // The session's `auth_time`, `acr`, end and `sid`, or none of the
         // authentication for a user just registered or reset (#640; ADR-017
         // Decision 10), and a logout-only session's `sid` (#1144).
-        ...subjectGrant(session, { realm, request }),
+        ...subject,
+        // #1714: and no family ends later than the step said.
+        sessionExpiresAt: earlier(subject.sessionExpiresAt, shownEnd(step)),
         scopes,
         resource: [...resources],
         state: query.state ?? null,

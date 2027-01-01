@@ -19,6 +19,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 const {
   checkAuthorizationRequest,
   decideAuthorization,
+  requestedGrant,
   liveBrowserSession,
   continueInteraction,
   emitUserEvent,
@@ -31,6 +32,7 @@ const {
   resolveWalletLoginCapabilityIn: vi.fn(),
   checkAuthorizationRequest: vi.fn(),
   decideAuthorization: vi.fn(),
+  requestedGrant: vi.fn(),
   liveBrowserSession: vi.fn(),
   continueInteraction: vi.fn(),
   emitUserEvent: vi.fn(),
@@ -49,6 +51,7 @@ vi.mock('./agent-grant-notice', () => ({ tellOfAgentGrant }));
 vi.mock('./authorization-request', () => ({
   checkAuthorizationRequest,
   decideAuthorization,
+  requestedGrant,
 }));
 vi.mock('./authorization-code', () => ({ mintAuthorizationCode }));
 vi.mock('./browser-session', () => ({ liveBrowserSession }));
@@ -78,11 +81,13 @@ import {
   identifierPrefill,
   registrationInteractionStart,
   switchedSignInStep,
+  unshowableTree,
   withoutCreatePrompt,
   withoutSelectAccountPrompt,
 } from './authorization-interaction';
 import type { InteractionRequest, InteractionStep } from './interaction-record';
 import { catalogOf, catalogScopeDisplay } from './scope-catalog';
+import { type TreeApproval, treeCeiling } from './tree-ceiling';
 
 /**
  * THE AUTHORIZATION REQUEST'S INTERACTIONS (#628): the first step of each,
@@ -152,6 +157,7 @@ function targetOf(client: Partial<TestClient> = {}) {
     policy: { agentStepUpEnforced: true },
     dpopJkt: null as string | null,
     agentTask: null as AgentTaskRequest | null,
+    bindingCode: null as string | null,
     clientEvent: {
       realmId: REALM.id,
       clientId: CLIENT.clientId,
@@ -183,6 +189,8 @@ const TX = { tx: true };
 const upsertGrant = vi.fn();
 /** The agent types among the `client_id`s of a `spawn_allowlist` (#1687). */
 const agentTypesAmong = vi.fn();
+const agentTypes = (...ids: string[]) =>
+  ids.map((clientId) => ({ clientId, name: `The ${clientId}` }));
 /** The account a registered transaction names (#640): enabled, never disabled. */
 const findUser = vi.fn();
 /** Its session epoch (#642): never reset, unless a test says otherwise. */
@@ -255,7 +263,6 @@ beforeEach(() => {
 const SUBJECT: ConsentStepSubject = {
   clientAudience: [],
   agent: false,
-  agentTask: null,
   ssoMaxLifespan: null,
 };
 
@@ -1033,7 +1040,7 @@ describe('authorizationInteractionStart', () => {
     async (_case, resources, shownResources, audience) => {
       env.AUTHORITY_TREE_ENABLED = true;
       try {
-        agentTypesAmong.mockResolvedValue(['reviewer']);
+        agentTypesAmong.mockResolvedValue(agentTypes('reviewer'));
         expect(
           await authorizationInteractionStart(
             fastify,
@@ -1048,7 +1055,19 @@ describe('authorizationInteractionStart', () => {
             SESSION as never
           )
         ).toMatchObject({
-          step: { params: { resources: shownResources, audience } },
+          step: {
+            params: {
+              resources: shownResources,
+              audience,
+              agent: {
+                tree: {
+                  agents: [{ client_id: 'reviewer', name: 'The reviewer' }],
+                  continues: false,
+                  rights: [],
+                },
+              },
+            },
+          },
         });
         expect(agentTypesAmong).toHaveBeenCalledWith(REALM.id, [
           'reviewer',
@@ -1059,6 +1078,126 @@ describe('authorizationInteractionStart', () => {
       }
     }
   );
+
+  describe('the tree of an agent’s approval (#1714)', () => {
+    const AGENT = { isAgent: true, maxAgentMode: 'readonly' };
+    const DAY = 86_400;
+    /** The `agent` of the step for `client`, in a realm that ends its families after `ssoMaxLifespan`. */
+    const shownAgent = async (
+      session: object,
+      ssoMaxLifespan: number | null,
+      client: Partial<TestClient> = AGENT
+    ) => {
+      const start = await authorizationInteractionStart(
+        fastify,
+        { kind: 'consent', scopes: ['email'], resources: [] },
+        REQUEST,
+        {
+          ...targetOf(client),
+          realm: { ...REALM, ssoMaxLifespan },
+          bindingCode: 'K7PX29QD',
+        } as never,
+        session as never
+      );
+      if ('error' in start) throw new Error(start.error.error);
+      return start.step.params['agent'] as
+        | { max_lifespan?: number; tree?: { ends_at?: string } }
+        | undefined;
+    };
+
+    beforeEach(() => {
+      vi.useFakeTimers({ toFake: ['Date'], now: Date.UTC(2027, 0, 1) });
+      env.AUTHORITY_TREE_ENABLED = true;
+    });
+    afterEach(() => {
+      vi.useRealTimers();
+      env.AUTHORITY_TREE_ENABLED = false;
+    });
+
+    it('has the binding code, and when the refresh family will end', async () => {
+      const ending = (expiresAt: number) => ({ ...SESSION, expiresAt });
+      // The session that gives it ends before the realm's limit from now does.
+      expect(
+        await shownAgent(ending(Date.UTC(2027, 0, 20)), 30 * DAY)
+      ).toMatchObject({
+        max_lifespan: 30 * DAY,
+        tree: {
+          binding_code: 'K7PX29QD',
+          ends_at: '2027-01-20T00:00:00.000Z',
+        },
+      });
+      // And after it, where the realm shortened the limit since the sign-in.
+      expect(
+        await shownAgent(ending(Date.UTC(2027, 0, 20)), DAY)
+      ).toMatchObject({ tree: { ends_at: '2027-01-02T00:00:00.000Z' } });
+      // Nobody who just registered has a session.
+      expect(
+        await shownAgent(
+          {
+            registered: true,
+            realmId: REALM.id,
+            userId: 'user-1',
+            finishedBy: 'registration',
+          },
+          DAY
+        )
+      ).toMatchObject({ tree: { ends_at: '2027-01-02T00:00:00.000Z' } });
+    });
+
+    it('has no end in a realm that sets no limit', async () => {
+      const agent = await shownAgent(SESSION, null);
+      expect(agent?.tree).toBeDefined();
+      expect(agent?.tree).not.toHaveProperty('ends_at');
+    });
+
+    it('is not shown for a client that is no agent, nor while the Authority Tree is off', async () => {
+      expect(await shownAgent(SESSION, null, {})).toBeUndefined();
+      env.AUTHORITY_TREE_ENABLED = false;
+      expect(await shownAgent(SESSION, null)).toEqual({});
+    });
+  });
+
+  describe('unshowableTree (#1714)', () => {
+    const AGENT = { isAgent: true, maxAgentMode: 'readonly' };
+    /** A client whose own audience no consent step can show. */
+    const UNSHOWABLE = { audience: ['https://api.example.com/<x>'] };
+    const refusalFor = (client: Partial<TestClient>) =>
+      unshowableTree(fastify, realmRequest, targetOf(client) as never, REQUEST);
+
+    beforeEach(() => {
+      env.AUTHORITY_TREE_ENABLED = true;
+    });
+    afterEach(() => {
+      env.AUTHORITY_TREE_ENABLED = false;
+    });
+
+    it('refuses a tree the step cannot show whole, and records it for the client', async () => {
+      requestedGrant.mockResolvedValue({ scopes: ['email'], resources: [] });
+      expect(await refusalFor({ ...AGENT, ...UNSHOWABLE })).toEqual({
+        error: 'invalid_target',
+        error_description: "the client's audience cannot be shown for consent",
+        state: REQUEST.state,
+        iss: ISS,
+      });
+      expect(emitUserEvent.mock.calls).toEqual([
+        [
+          realmRequest,
+          'urn:qauth:event:authorization.failed:v1-rc.0',
+          { error: 'invalid_target', reason: 'consent_step_unshowable' },
+          TARGET.clientEvent,
+        ],
+      ]);
+    });
+
+    it('refuses nothing of a tree the step can show, of another client, or while the tree is off', async () => {
+      requestedGrant.mockResolvedValue({ scopes: ['email'], resources: [] });
+      expect(await refusalFor(AGENT)).toBeNull();
+      expect(await refusalFor(UNSHOWABLE)).toBeNull();
+      env.AUTHORITY_TREE_ENABLED = false;
+      expect(await refusalFor({ ...AGENT, ...UNSHOWABLE })).toBeNull();
+      expect(emitUserEvent).not.toHaveBeenCalled();
+    });
+  });
 
   it('answers the error, with state and iss, for a consent the step cannot show', async () => {
     expect(
@@ -2199,6 +2338,39 @@ describe('finishConsent', () => {
     return step;
   }
 
+  /** The ceiling of the tree an approval of no agent, no right and no word starts. */
+  const LEAST: TreeApproval = {
+    client: {},
+    agents: [],
+    agentTask: null,
+    bindingCode: null,
+    endsAt: null,
+  };
+  /** The step of an agent whose approval starts a tree, which showed `approval`. */
+  const treeStepFor = (
+    scopes: readonly string[],
+    approval: Partial<TreeApproval> = {},
+    resources: readonly string[] = [],
+    subject: Partial<ConsentStepSubject> = {}
+  ) =>
+    stepFor(scopes, resources, {
+      agent: true,
+      tree: treeCeiling({ ...LEAST, ...approval }),
+      ...subject,
+    });
+
+  /** The person sees a new consent step, and the answer to the old one granted nothing. */
+  function expectAskedAgain(raw: string) {
+    expectNothingGranted();
+    expect(raw).toBe(`${ISS}${ceremonyPagePath(NEXT_ID)}`);
+    expect(continueInteraction).toHaveBeenCalledOnce();
+    const next = continueInteraction.mock.calls[0]?.[3] as {
+      step: InteractionStep;
+    };
+    expect(next.step.name).toBe(CONSENT_STEP);
+    return next.step.params;
+  }
+
   /** A consent interaction that finished with `answer`, for the request `query`. */
   function answered(
     options: {
@@ -2546,7 +2718,9 @@ describe('finishConsent', () => {
     const agentAnswered = (answer: Partial<ConsentAnswer> = {}) =>
       answered({
         query: { scope: 'email' },
-        step: stepFor(['email'], [], { agent: true }),
+        step: env.AUTHORITY_TREE_ENABLED
+          ? treeStepFor(['email'])
+          : stepFor(['email'], [], { agent: true }),
         answer,
       });
     const AGENT = { isAgent: true, maxAgentMode: 'readonly' } as const;
@@ -2693,9 +2867,27 @@ describe('finishConsent', () => {
         ],
         sessionRef: 'session 7',
       };
-      const client = { isAgent: true, maxAgentMode: 'readonly' };
+      const client = {
+        isAgent: true,
+        maxAgentMode: 'readonly',
+        registeredRights: {
+          github: { actions: ['contents:read', 'contents:write'] },
+        },
+      };
       const stepShowing = (agentTask: AgentTaskRequest | null) =>
-        stepFor(['openid', 'email'], [], { agent: true, agentTask });
+        treeStepFor(['openid', 'email'], { client, agentTask });
+
+      beforeEach(() => {
+        env.AUTHORITY_TREE_ENABLED = true;
+        decideAuthorization.mockResolvedValue({
+          kind: 'consent',
+          scopes: ['openid', 'email'],
+          resources: [],
+        });
+      });
+      afterEach(() => {
+        env.AUTHORITY_TREE_ENABLED = false;
+      });
 
       it('binds to the code what the step showed', async () => {
         const { location } = await decide(
@@ -2726,23 +2918,52 @@ describe('finishConsent', () => {
             ],
           } as AgentTaskRequest,
         ],
-      ])('grants nothing when %s', async (_case, shown, agentTask) => {
-        const { location } = await decide(
-          answered({ step: stepShowing(shown) }),
-          { client, agentTask }
-        );
+      ])(
+        'grants nothing and asks again when %s (#1714)',
+        async (_case, shown, agentTask) => {
+          const { raw } = await decide(answered({ step: stepShowing(shown) }), {
+            client,
+            agentTask,
+          });
 
-        expectClientError(location, 'invalid_authorization_details');
-        expect(emitted('urn:qauth:event:consent.denied:v1-rc.0')).toEqual([
+          expect(expectAskedAgain(raw)['agent']).toEqual({
+            tree: treeCeiling({ ...LEAST, client, agentTask }),
+          });
+          expect(emitted('urn:qauth:event:consent.denied:v1-rc.0')).toEqual([]);
+        }
+      );
+
+      it('asks again when another credential adapter gives a right by now (#1714)', async () => {
+        const { raw } = await decide(
+          answered({ step: stepShowing(AGENT_TASK) }),
           {
-            data: {
-              error: 'invalid_authorization_details',
-              reason: 'consent_authorization_details_mismatch',
-            },
-            options: USER_EVENT,
-          },
-        ]);
-        expectNothingGranted();
+            client: {
+              ...client,
+              registeredRights: { mirror: client.registeredRights.github },
+            } as Partial<TestClient>,
+            agentTask: AGENT_TASK,
+          }
+        );
+        expect(expectAskedAgain(raw)['agent']).toMatchObject({
+          tree: { rights: [{ adapters: ['mirror'] }] },
+        });
+      });
+
+      it('asks again when the Authority Tree was switched on or off since (#1714)', async () => {
+        const { raw } = await decide(
+          answered({
+            step: stepFor(['openid', 'email'], [], { agent: true }),
+          }),
+          { client }
+        );
+        expect(expectAskedAgain(raw)['agent']).toHaveProperty('tree');
+
+        continueInteraction.mockClear();
+        env.AUTHORITY_TREE_ENABLED = false;
+        const off = await decide(answered({ step: stepShowing(AGENT_TASK) }), {
+          client,
+        });
+        expect(expectAskedAgain(off.raw)['agent']).toEqual({});
       });
     });
 
@@ -2998,29 +3219,37 @@ describe('finishConsent', () => {
     expectNothingGranted();
   });
 
-  describe('the agents the code may give (ADR-014 §11, #1687)', () => {
+  describe('the agents the code may give (ADR-014 §11, #1687, #1714)', () => {
     const LEAD = {
       isAgent: true,
       maxAgentMode: 'readonly',
       spawnAllowlist: ['reviewer', 'tester'],
     };
     const TESTER = 'https://tester.example.com/';
-    /** What the code minted for the answer to a step that showed `spawnAudience` holds. */
-    const minted = async (
-      spawnAudience: readonly string[],
+    /** The answer to a step that showed `agents` in an audience that named the client too. */
+    const answerTo = (
+      agents: readonly string[],
       resources: readonly string[] = [],
-      client: Record<string, unknown> = {}
-    ): Promise<unknown> => {
-      const { location } = await decide(
+      client: Record<string, unknown> = {},
+      audience: readonly string[] = ['notes-app', ...agents]
+    ) =>
+      decide(
         answered({
           query: { resource: [...resources] },
-          step: stepFor(['openid', 'email'], resources, {
-            agent: true,
-            spawnAudience,
-          }),
+          step: treeStepFor(
+            ['openid', 'email'],
+            { agents: agentTypes(...agents) },
+            resources,
+            { spawnAudience: audience }
+          ),
         }),
         { client: { ...LEAD, ...client } }
       );
+    /** What the code minted for that answer holds. */
+    const minted = async (
+      ...of: Parameters<typeof answerTo>
+    ): Promise<unknown> => {
+      const { location } = await answerTo(...of);
       expect(location.searchParams.get('code')).toBe('c0de');
       const grant = mintAuthorizationCode.mock.calls[0]?.[1];
       return (grant as { spawnAudience: unknown }).spawnAudience;
@@ -3028,38 +3257,88 @@ describe('finishConsent', () => {
 
     beforeEach(() => {
       env.AUTHORITY_TREE_ENABLED = true;
-      agentTypesAmong.mockResolvedValue(['reviewer', 'tester']);
+      agentTypesAmong.mockResolvedValue(agentTypes('reviewer', 'tester'));
+      decideAuthorization.mockResolvedValue({
+        kind: 'consent',
+        scopes: ['openid', 'email'],
+        resources: [],
+      });
     });
     afterEach(() => {
       env.AUTHORITY_TREE_ENABLED = false;
     });
 
     it('are those the step showed', async () => {
-      expect(await minted(['notes-app', 'reviewer', 'tester'])).toEqual([
+      expect(await minted(['reviewer', 'tester'])).toEqual([
         'notes-app',
         'reviewer',
         'tester',
       ]);
     });
 
-    it('hold no type listed since the step was shown, and none taken off the list', async () => {
-      expect(await minted(['notes-app', 'reviewer', 'taken-off'])).toEqual([
-        'notes-app',
-        'reviewer',
-      ]);
-    });
+    it.each([
+      ['was listed since', ['reviewer']],
+      ['was taken off the list', ['reviewer', 'tester', 'gone']],
+      ['took the place of another', ['reviewer', 'gone']],
+    ])(
+      'are none while one %s: the person is asked again',
+      async (_what, shown) => {
+        const { raw } = await answerTo(shown);
+        expect(expectAskedAgain(raw)).toMatchObject({
+          audience: ['notes-app', 'reviewer', 'tester'],
+          agent: {
+            tree: {
+              agents: [{ client_id: 'reviewer' }, { client_id: 'tester' }],
+            },
+          },
+        });
+        expect(realmRequest.log.warn).toHaveBeenCalled();
+      }
+    );
 
     it('hold a type the step showed as a resource of the request', async () => {
-      agentTypesAmong.mockResolvedValue(['reviewer', TESTER]);
+      agentTypesAmong.mockResolvedValue(agentTypes('reviewer', TESTER));
       expect(
-        await minted(['notes-app', 'reviewer'], [TESTER], {
+        await minted(['reviewer', TESTER], [TESTER], {
           spawnAllowlist: ['reviewer', TESTER],
         })
       ).toEqual(['notes-app', 'reviewer', TESTER]);
     });
 
-    it('are none for a step that showed none, whatever the list holds now', async () => {
-      expect(await minted([])).toBeNull();
+    it('leave out the client itself where the step did not name it', async () => {
+      agentTypesAmong.mockResolvedValue([]);
+      expect(await minted([], [], { spawnAllowlist: ['gone'] }, [])).toBeNull();
+    });
+  });
+
+  describe('the end of an agent’s grant (#1714)', () => {
+    const AGENT = { isAgent: true, maxAgentMode: 'readonly' };
+    const authTime = NOW_FRESH();
+    const { expiresAt } = liveSession(authTime);
+    const mintedEnd = async (endsAt: number | null) => {
+      await decide(
+        answered({ step: treeStepFor(['openid', 'email'], { endsAt }) }),
+        { client: AGENT, authTime }
+      );
+      const grant = defined(mintAuthorizationCode.mock.calls[0])[1];
+      return (grant as { sessionExpiresAt: number | null }).sessionExpiresAt;
+    };
+
+    beforeEach(() => {
+      env.AUTHORITY_TREE_ENABLED = true;
+    });
+    afterEach(() => {
+      env.AUTHORITY_TREE_ENABLED = false;
+    });
+
+    it('is no later than the one the step showed', async () => {
+      expect(await mintedEnd(expiresAt - 60_000)).toBe(expiresAt - 60_000);
+    });
+
+    it('is the session’s where that is sooner, and where the step showed none', async () => {
+      expect(await mintedEnd(expiresAt + 60_000)).toBe(expiresAt);
+      mintAuthorizationCode.mockClear();
+      expect(await mintedEnd(null)).toBe(expiresAt);
     });
   });
 
