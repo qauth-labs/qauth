@@ -85,7 +85,7 @@ export const authorizationFailed = defineEventType({
       .max(8)
       .optional()
       .describe(
-        'With the reason `outside_registered_rights`: each object of `authorization_details` that no one credential adapter of the client’s `registered_rights` holds (ADR-014 §5), as the client wrote it. A value shaped like a secret is `***`.'
+        'With the reason `outside_registered_rights`: each object of `authorization_details` that no one credential adapter of the client’s `registered_rights` holds (ADR-014 §5), in the words of the request. Nobody had to sign in to send it, so the words prove nothing and may hold anything, personal data too. A value shaped like a secret is `***`.'
       ),
   }),
 });
