@@ -38,6 +38,36 @@ schemas:
       additionalProperties: false
     maxProperties: 16
     source: libs/shared/validation/src/lib/agent-rights.ts
+  AgentRootCeiling:
+    type: object
+    properties:
+      scopes:
+        maxItems: 64
+        type: array
+        items: { type: string, maxLength: 128, pattern: "^[!#$%&'()*+,\\-./0-9:;=?@A-Z[\\]^_`a-z{|}~]+$" }
+        $comment: "unrepresentable: refinement"
+      rights:
+        type: object
+        propertyNames: { type: string, pattern: "^[a-z0-9][a-z0-9-]{0,31}$" }
+        additionalProperties:
+          type: object
+          properties:
+            locations:
+              maxItems: 64
+              type: array
+              items: { type: string, pattern: "^[!-~]{1,512}$" }
+              $comment: "unrepresentable: refinement"
+            actions:
+              maxItems: 64
+              type: array
+              items: { type: string, pattern: "^[!-~]{1,128}$" }
+              $comment: "unrepresentable: refinement"
+          required: [locations, actions]
+          additionalProperties: false
+        maxProperties: 16
+    required: [scopes, rights]
+    additionalProperties: false
+    source: libs/shared/validation/src/lib/agent-principal.ts
   AgentTaskDetails:
     minItems: 1
     maxItems: 8

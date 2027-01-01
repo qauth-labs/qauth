@@ -34,6 +34,11 @@ Enum "response_type" {
   "code" [note: "Authorization Code (only supported in OAuth 2.1)"]
 }
 
+Enum "agent_profile_visibility" {
+  "public" [note: "Everyone may open the agent's profile"]
+  "private" [note: "Nobody but the owner may"]
+}
+
 Enum "realm_host_kind" {
   "primary" [note: "The realm's issuer host: one per realm, permanent, never an IP literal"]
   "endpoint" [note: "An extra name for server-to-server callers; API routes only"]
@@ -501,6 +506,82 @@ Table "session_clients" {
   Indexes {
     (session_id, oauth_client_id) [pk, name: "session_clients_pk"]
     oauth_client_id [name: "idx_session_clients_oauth_client_id"]
+  }
+}
+
+// ============================================================================
+// AGENTS (ADR-014 §13)
+// ============================================================================
+
+// A durable record that a person owns: neither a user nor a client. It is retired with active = false.
+Table "agents" {
+  "id" uuid [pk, default: `uuidv7()`]
+  "realm_id" uuid [not null, ref: > realms.id, note: "ON DELETE CASCADE"]
+  "handle" varchar(63) [not null, note: "^[a-z0-9][a-z0-9-]{1,62}$ and no UUID (CHECK). Never one of agent_handles_retired (trigger)"]
+  "handle_fixed" boolean [not null, default: false, note: "Set by the first binding (trigger): the handle changes no more, also once the binding is gone"]
+  "display_name" varchar(100) [not null]
+  "description" varchar(500)
+  "active" boolean [not null, default: true]
+  "profile_visibility" agent_profile_visibility [not null, default: "public"]
+  "root_ceiling" jsonb [not null, default: `'{"scopes": [], "rights": {}}'`, note: "The most a new root that names the agent may ask for"]
+  "owner_user_id" uuid [not null]
+  "version" integer [not null, default: 1, note: "Raised by one with every change"]
+  "created_at" bigint [not null, default: `EXTRACT(EPOCH FROM NOW())::bigint * 1000`]
+  "updated_at" bigint [not null, default: `EXTRACT(EPOCH FROM NOW())::bigint * 1000`]
+
+  Indexes {
+    (realm_id, handle) [unique, name: "agents_realm_handle_unique"]
+    (id, realm_id) [unique, name: "agents_id_realm_id_unique"]
+    (owner_user_id, created_at) [name: "idx_agents_owner"]
+  }
+}
+
+// The owner is a user of the agent's realm. ON DELETE RESTRICT: an owner is not deleted while the agent is there.
+Ref "agents_owner_realm_fk": agents.(owner_user_id, realm_id) > users.(id, realm_id) [delete: restrict]
+
+Table "agent_avatars" {
+  "agent_id" uuid [pk]
+  "realm_id" uuid [not null]
+  "width" integer [not null, note: "1 to 1024 (CHECK)"]
+  "height" integer [not null, note: "1 to 1024 (CHECK)"]
+  "image" bytea [not null, note: "The re-encoded PNG, at most 512 KiB (CHECK)"]
+  "sha256" varchar(64) [not null]
+  "updated_at" bigint [not null, default: `EXTRACT(EPOCH FROM NOW())::bigint * 1000`]
+}
+
+Ref "agent_avatars_agent_realm_fk": agent_avatars.(agent_id, realm_id) - agents.(id, realm_id) [delete: cascade]
+
+// The identity an agent acts as on a platform. Made and removed, never changed.
+Table "agent_bindings" {
+  "id" uuid [pk, default: `uuidv7()`]
+  "agent_id" uuid [not null]
+  "realm_id" uuid [not null]
+  "platform" varchar(32) [not null, note: "The name of the credential adapter: ^[a-z0-9][a-z0-9-]{0,31}$ (CHECK)"]
+  "external_id" varchar(255) [not null, note: "The platform's id of the identity that acts"]
+  "upstream_id" varchar(255) [note: "The platform's id of the application it belongs to"]
+  "external_login" varchar(255)
+  "external_email" varchar(320)
+  "adapter_ref" varchar(255) [not null, note: "Which upstream identity and key the adapter mints from"]
+  "proof" jsonb [not null, note: "What the platform answered when the binding was made"]
+  "bound_at" bigint [not null, default: `EXTRACT(EPOCH FROM NOW())::bigint * 1000`]
+
+  Indexes {
+    (agent_id, platform) [unique, name: "agent_bindings_agent_platform_unique"]
+    (realm_id, platform, adapter_ref) [unique, name: "agent_bindings_realm_adapter_ref_unique"]
+    (platform, external_id) [unique, name: "agent_bindings_external_id_unique"]
+  }
+}
+
+Ref "agent_bindings_agent_realm_fk": agent_bindings.(agent_id, realm_id) > agents.(id, realm_id) [delete: cascade]
+
+// The handles no agent of a realm gets again. A row names no person and no agent.
+Table "agent_handles_retired" {
+  "realm_id" uuid [not null, ref: > realms.id, note: "ON DELETE CASCADE"]
+  "handle" varchar(63) [not null]
+  "retired_at" bigint [not null, default: `EXTRACT(EPOCH FROM NOW())::bigint * 1000`]
+
+  Indexes {
+    (realm_id, handle) [pk, name: "agent_handles_retired_pk"]
   }
 }
 
