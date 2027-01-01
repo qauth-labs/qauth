@@ -19,8 +19,10 @@ import {
   dpopTestKey,
 } from '../testing/admin-dpop';
 import {
+  AIDE,
   allowApproval,
   askApproval,
+  type AskedApproval,
   createTreeWorld,
   credentialOf,
   exchangeForm,
@@ -178,6 +180,22 @@ async function reset(app: FastifyInstance): Promise<TreeWorld> {
 
 const claimsOf = ({ access_token }: Tokens) => decodeJwtClaims(access_token);
 
+/** Where the consent step of `asked` says the tokens work: its resources, then its audience. */
+async function placesOn(
+  app: FastifyInstance,
+  asked: AskedApproval
+): Promise<string[]> {
+  const { params } = await readInteractionStep(
+    app,
+    asked.interaction().interactionId
+  );
+  const { resources, audience = [] } = defined(params[CONSENT]) as {
+    resources: string[];
+    audience?: string[];
+  };
+  return [...resources, ...audience];
+}
+
 /** The request that redeems what the person allows `client`, asked with `parameters`. */
 const approved = async (
   app: FastifyInstance,
@@ -316,21 +334,29 @@ describe('with AUTHORITY_TREE_ENABLED=true (#1887, real containers)', () => {
     expect(await ledgerKinds(app)).toEqual(['root']);
   });
 
-  it('gives an agent type on the list nothing for a copy of the root, under its own key or none', async () => {
+  it('gives the agents its audience names nothing for a copy of the root, under a key of their own or none', async () => {
+    // An agent type of its list, and an agent without a mode, which owes no proof.
+    await app.dbPool.query(
+      'UPDATE oauth_clients SET audience = $2 WHERE client_id = $1',
+      [lead.id, JSON.stringify([AIDE.id])]
+    );
     const root = await rootOf();
-    expect(claimsOf(root)['aud']).toContain(reviewer.id);
+    expect(claimsOf(root)['aud']).toEqual([AIDE.id, lead.id, reviewer.id]);
 
-    expectRefusal(
-      await post(app, reviewer, exchangeForm(root), { key: otherKey }),
-      400,
-      'invalid_request'
-    );
-    expect(await recordedReason(app)).toBe('subject_token_key_mismatch');
-    expectRefusal(
-      await post(app, reviewer, exchangeForm(root)),
-      400,
-      'invalid_dpop_proof'
-    );
+    for (const copier of [reviewer, AIDE]) {
+      expectRefusal(
+        await post(app, copier, exchangeForm(root), { key: otherKey }),
+        400,
+        'invalid_request'
+      );
+      expect(await recordedReason(app)).toBe('subject_token_key_mismatch');
+      expectRefusal(
+        await post(app, copier, exchangeForm(root)),
+        400,
+        'invalid_dpop_proof'
+      );
+      expect(await recordedReason(app)).toBe('dpop_missing_proof');
+    }
     expect(await ledgerKinds(app)).toEqual(['root']);
   });
 
@@ -473,15 +499,7 @@ describe('with AUTHORITY_TREE_ENABLED=true (#1887, real containers)', () => {
 
       const asked = await askApproval(app, world, bare, parameters);
 
-      const { params } = await readInteractionStep(
-        app,
-        asked.interaction().interactionId
-      );
-      const shown = defined(params[CONSENT]) as {
-        resources: string[];
-        audience?: string[];
-      };
-      expect([...shown.resources, ...(shown.audience ?? [])]).toEqual(places);
+      expect(await placesOn(app, asked)).toEqual(places);
       const root = await tokensOf(
         app,
         bare,
@@ -536,14 +554,22 @@ describe('a code approved on one side of AUTHORITY_TREE_ENABLED and redeemed on 
     }
   }
 
-  /** The request that redeems what the person allowed {@link lead}, in an emptied database. */
-  const approvedWhile = (on: boolean): Promise<Form> =>
-    during(on, async (app) =>
-      approved(app, await reset(app), lead, AGENT_TASK)
-    );
+  /**
+   * What the person allowed {@link lead} in an emptied database: the places the
+   * step showed, and the request that redeems the code.
+   */
+  const approvedWhile = (on: boolean) =>
+    during(on, async (app) => {
+      const world = await reset(app);
+      const asked = await askApproval(app, world, lead, AGENT_TASK);
+      return {
+        places: await placesOn(app, asked),
+        code: await allowApproval(app, lead, asked),
+      };
+    });
 
-  it('starts a tree that holds no more than the consent step showed while it was off', async () => {
-    const code = await approvedWhile(false);
+  it('starts a tree with no right and no agent to start for one whose consent step showed none while it was off', async () => {
+    const { places, code } = await approvedWhile(false);
 
     await during(true, async (app) => {
       const root = await tokensOf(app, lead, code, { key });
@@ -554,13 +580,15 @@ describe('a code approved on one side of AUTHORITY_TREE_ENABLED and redeemed on 
       expect(claims).toHaveProperty('tree_id');
       expect(claims).not.toHaveProperty('authorization_details');
       // Without the type on the list, which the step did not name.
-      expect(claims['aud']).toEqual([lead.id, LISTED, OTHER]);
+      expect(places).toEqual([lead.id, LISTED, OTHER]);
+      expect(claims['aud']).toEqual(places);
       expect(await ledgerKinds(app)).toEqual(['root']);
     });
   }, 240_000);
 
   it('issues what a server without the tree does for one the person approved while it was on', async () => {
-    const code = await approvedWhile(true);
+    const { places, code } = await approvedWhile(true);
+    expect(places).toContain(reviewer.id);
 
     await during(false, async (app) => {
       const granted = await tokensOf(app, lead, code);
