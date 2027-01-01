@@ -377,8 +377,14 @@ curl -s -X POST https://auth.example.com/oauth/token \
   -d client_assertion=ASSERTION
 ```
 
-An agent type without a list gets the `aud` it always had, and no agent may
-exchange its token but those its `audience` names.
+A refresh gives a token with the same `aud`, without an agent the operator took off
+the list since. All of this holds for that token too.
+
+An agent type with a list cannot get a token by approval for a resource with
+[a signing algorithm of its own](/integrate/oauth-flow/#access-tokens-for-a-resource-server-that-verifies-rsa-only).
+No one token can be for that resource and for the agents, so the exchange of the code
+is refused with `invalid_target`. An agent type without a list gets the `aud` it
+always had.
 
 ### Security model (default-deny)
 

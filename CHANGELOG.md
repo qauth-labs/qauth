@@ -84,18 +84,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `AUTHORITY_TREE_ENABLED` on, the access token of a type with a list names the type
   and its list in `aud`, after the resources it is for, since a token exchange takes
   a token only from a client its `aud` names. The consent screen shows the same
-  values, and a type added since the approval waits for the next one. A file whose
-  list names no agent type, one twice or a 17th is refused, and so is a list on
-  another client. The seed command writes the list, and the plan of an import shows
-  every change of it as a security change. An app that registers itself, a metadata
-  document and the developer API cannot set one.
+  values, and the agent gets no type added since: that one waits for the next
+  approval. A file whose list names no agent type, one twice or a 17th is refused,
+  and so is a list on another client. The seed command writes the list, and the plan
+  of an import shows every change of it as a security change. An app that registers
+  itself, a metadata document and the developer API cannot set one.
   **A resource server can no longer introspect such a token**, as not every `aud`
   value is its own: [exchange it for one that names the resource
   alone](https://docs.qauth.dev/integrate/agent-authorization/#the-agents-an-agent-may-start).
   A ceremony app of your own shows the consent step's `audience` beside `resources`
   now ([upgrade note](https://docs.qauth.dev/operate/upgrades/#the-agents-an-agent-may-start)).
-  Migration 0149 adds the column, empty for every client. Without a list, and with
-  the switch off, its default, no token changes.
+  Migration 0149 adds the list, empty for every client, and to an authorization code
+  the agents its consent screen showed. Without a list, and with the switch off, its
+  default, no token changes.
 - **Introspection says where an agent's token comes from** ([#1690], ADR-014 §2,
   §6). With `AUTHORITY_TREE_ENABLED` on, the answer about an active token that
   carries `tree_id` has five more members: `jti`, `tree_id`, `token_use`, the

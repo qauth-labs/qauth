@@ -268,9 +268,9 @@
 >
 > - An entry that names no agent type of the realm at that moment is left out of
 >   the `aud` and of the consent step. It stays in the list.
-> - A type added while the consent step is open is shown before it is given: the
->   answer grants nothing, and the person sees the step again. One added later
->   waits for the next consent (ADR-015 Decision 2).
+> - A type listed once the consent step is shown waits for the next consent. The
+>   authorization code holds the types the step showed, and the code grant gives
+>   those of them that are still on the list (ADR-015 Decision 2 for a refresh).
 > - A root's `aud`, its resources counted, holds at most the 20 values a consent
 >   step shows. A request for more is `invalid_target`.
 >

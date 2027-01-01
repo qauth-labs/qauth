@@ -45,7 +45,9 @@ import { userinfoResponseSchema } from '../../schemas/oauth';
  *    `audience` for the client. That is the token an OIDC client gets from its
  *    own code flow (OIDC Core §5.3). A delegated token keeps the subject token's audience, which
  *    GATE 3c makes contain the agent's `client_id`, so it qualifies unless it
- *    was narrowed to another server.
+ *    was narrowed to another server. So does the token of an agent type that
+ *    may start others, which names itself beside its resources (ADR-014 §11,
+ *    #1687): no resource server should hold that one.
  *  - the `resource` values the grant named, or the client's configured
  *    `audience`: a token for those resource servers.
  *

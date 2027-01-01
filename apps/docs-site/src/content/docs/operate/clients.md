@@ -136,7 +136,8 @@ Turned on, it does this so far:
 - A token exchange gives an agent only scopes it is registered for
   ([Agent Authorization](/integrate/agent-authorization/#ask-for-less-than-the-subject-token-holds)).
 - An agent type with a `spawn_allowlist` gets itself and the agent types of that
-  list in the `aud` of its first token, so that those may exchange it
+  list in the `aud` of the token a person's approval gives it, and of each refresh,
+  so that those may exchange it
   ([which agents it may start](#which-agents-an-agent-type-may-start)).
 - Each token of a tree, and each ID-JAG made from one, gets a row in the table
   `agent_token_ledger`: what it is for, the token it was made from, and the DPoP
@@ -191,12 +192,13 @@ the change, and its apply refuses it.
 - **Each entry is the `client_id` of an agent type** of the realm or of the same
   file, and there are at most 16. A type that may start its own type names itself.
 - **The person sees them.** The consent screen lists them where the access can be
-  used. When you add one while the screen is open, the person is asked again.
-- **One you take off is gone at the agent's next refresh.** One you add waits for
-  the next approval.
+  used, and the agent gets only those it listed. One you add later, also while the
+  screen is open, waits for the next approval.
+- **One you take off is gone at the agent's next refresh.**
 - **An entry that is no agent type any more gives nothing.** It stays in the list
   and is left out of each token, until it is an agent type again. A file that
-  still names it is refused.
+  still names it is refused. So is one that names a client of the file which the
+  seed command skips or refuses, unless the realm holds it as an agent type.
 - **Without a list nothing changes**, and the agent starts nobody that its
   `audience` does not name. It cannot exchange its own token for a narrower one
   either, unless its `audience` names it: a list does that too.

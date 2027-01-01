@@ -335,8 +335,9 @@ at most 16, each once, the client itself among them when it may start its own ty
 An import also holds it to the realm. The client must be an agent type (`is_agent`
 with a `max_agent_mode`), and so must each entry be once the import is applied: a
 client of the file, or one of the realm that the import leaves as it is, also one a
-developer owns. Otherwise the file is refused, and nothing of it is stored. Left
-out, or `[]`, the client starts no agent.
+developer owns. Otherwise the file is refused, and nothing of it is stored. The seed
+command checks the list of every client of the file, also of one it skips. Left out,
+or `[]`, the client starts no agent.
 [Which agents an agent type may start](/operate/clients/#which-agents-an-agent-type-may-start)
 says what the list does.
 
