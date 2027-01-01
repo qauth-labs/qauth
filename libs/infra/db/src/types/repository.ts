@@ -1564,6 +1564,14 @@ export interface RefreshTokensRepository {
     tx?: DbClient
   ): Promise<RefreshToken | undefined>;
   /**
+   * Take the user's token lock exclusively until `tx` ends, as every revocation
+   * below does: each rotation of the user's tokens under way has committed, and
+   * the next one waits. For a revocation that starts elsewhere than at a refresh
+   * token, such as the end of an Authority Tree (ADR-014 §6, #1702). Take it
+   * before any row of a token is locked.
+   */
+  lockForRevocation(userId: string, tx: DbClient): Promise<void>;
+  /**
    * Revoke all tokens in a refresh-token family.
    *
    * Triggered when a revoked token is replayed: the whole family (every

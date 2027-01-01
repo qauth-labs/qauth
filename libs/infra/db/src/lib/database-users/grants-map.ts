@@ -163,6 +163,9 @@ export const TABLE_GRANTS: TableGrants = Object.freeze({
   // token of an Authority Tree and locks its rows, which takes UPDATE; the
   // purge job, on `api` too, deletes the rows past the retention.
   agent_token_ledger: { api: SIUD },
+  // What ended in the trees (#1702): only the function of migration 0152 writes
+  // a row, and the ledger's purge job, on `api`, deletes the old ones.
+  agent_tree_ends: { api: SD },
   // The developer API's client API keys.
   api_keys: { api: SIU },
   // Read-only since #458 and read by nothing at run time.
@@ -835,6 +838,15 @@ export const FUNCTION_GRANTS: FunctionGrants = Object.freeze({
   // holds no SELECT on `events`.
   '"event_deliveries_read_history"(uuid, uuid, bigint, uuid, integer, text, text[])':
     ['admin'],
+  // The end of a node of an Authority Tree with everything below it, or of the
+  // whole tree with its refresh tokens (migration 0152, #1702). The revocation
+  // endpoint, on `api`, calls it; `web` and `admin` end grants too, and hold
+  // nothing on the ledger.
+  '"agent_tree_end"(uuid, uuid, uuid, uuid, text, text, bigint)': [
+    'web',
+    'api',
+    'admin',
+  ],
   // The admin audit log's prune and the admin chain's trigger function stay
   // with the owner: no role runs them.
 });
