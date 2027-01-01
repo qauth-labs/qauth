@@ -19,6 +19,7 @@ import {
   testPrimaryCredential,
 } from '@qauth-labs/shared-testing';
 import { defined } from '@qauth-labs/shared-testing/defined';
+import { sql } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import type { DbClient } from '../../types';
@@ -400,6 +401,23 @@ describe('the end of authority in an Authority Tree (real Postgres, #1702)', () 
       expect(refusal, isolationLevel).toBe('25000');
     }
     expect(await revokedOf(treeId)).toEqual([]);
+  });
+
+  it('has the time of bulk work, so that no limit meant for a request keeps a large tree alive', async () => {
+    const { treeId } = await plant();
+    await db().transaction(async (tx) => {
+      await tx.execute(
+        sql`select set_config(name, '1000', true) from unnest(array['statement_timeout', 'lock_timeout']) as name`
+      );
+      await ledger.endTree(
+        { realmId, treeId, endedBy: 'system', reason: 'client_revocation' },
+        tx
+      );
+      const { rows } = await tx.execute(
+        sql`select current_setting('statement_timeout') as statement, current_setting('lock_timeout') as lock`
+      );
+      expect(rows).toEqual([{ statement: '1h', lock: '1h' }]);
+    });
   });
 
   it('lists the revoked tokens that have not expired, of one tree or of all, page after page', async () => {

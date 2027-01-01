@@ -1568,7 +1568,8 @@ export interface RefreshTokensRepository {
    * below does: each rotation of the user's tokens under way has committed, and
    * the next one waits. For a revocation that starts elsewhere than at a refresh
    * token, such as the end of an Authority Tree (ADR-014 §6, #1702). Take it
-   * before any row of a token is locked.
+   * before any row of a token is locked. The rest of `tx` has the time bulk work
+   * has, since such an end must not be given up.
    */
   lockForRevocation(userId: string, tx: DbClient): Promise<void>;
   /**

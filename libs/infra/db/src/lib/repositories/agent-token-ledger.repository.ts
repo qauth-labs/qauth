@@ -27,7 +27,7 @@ import {
   agentTreeEnds,
 } from '../schema/agent-tree-ends';
 import { refreshTokens } from '../schema/tokens';
-import { withLongStatement } from './long-statement';
+import { allowLongStatement, withLongStatement } from './long-statement';
 import { returnedRow } from './returned-row';
 
 /** A row of the agent token ledger. */
@@ -427,6 +427,10 @@ export function createAgentTokenLedgerRepository(
     },
 
     async endTree({ realmId, treeId, nodeId, jti, endedBy, reason }, tx) {
+      // An agent decides how many rows its tree has: nothing counts its narrows.
+      // So no limit meant for a request may keep the tree from ending, nor a purge
+      // that holds its root.
+      await allowLongStatement(tx);
       const { rows } = await tx.execute<{ marked: number }>(sql`
         select "agent_tree_end"(
           ${realmId}::uuid, ${treeId}::uuid, ${nodeId ?? null}::uuid, ${jti ?? null}::uuid,

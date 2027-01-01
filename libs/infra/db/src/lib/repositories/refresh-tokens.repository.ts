@@ -448,6 +448,7 @@ export function createRefreshTokensRepository(
     },
 
     async lockForRevocation(userId: string, tx: DbClient): Promise<void> {
+      await allowLongStatement(tx);
       await lockUserTokens(tx, 'revoke', userId);
     },
 
