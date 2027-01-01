@@ -10,7 +10,10 @@ import {
   unusableSecretHash,
 } from '@qauth-labs/fastify-plugin-db';
 import type { RealmFile, RealmFileClient } from '@qauth-labs/realm-file';
-import { SECURITY_EFFECTS } from '@qauth-labs/shared-validation';
+import {
+  agentTypeProblems,
+  SECURITY_EFFECTS,
+} from '@qauth-labs/shared-validation';
 import type { FastifyInstance } from 'fastify';
 
 import type { BreakGlassOperator } from '../../helpers/break-glass';
@@ -24,7 +27,12 @@ import {
   type ImportTransaction,
 } from './apply';
 import { importRecordOf, policiesVersionAfter } from './audit';
-import { authenticatesWithSecret, storedClientOf } from './client-fields';
+import { filePointerOf } from './client-checks';
+import {
+  adminViewOf,
+  authenticatesWithSecret,
+  storedClientOf,
+} from './client-fields';
 import { IMPORT_OPERATION_IDS } from './operations';
 import { type ImportPlan, planImport } from './plan';
 import type { ImportState } from './section';
@@ -60,7 +68,10 @@ import {
  *   too (#891): converging it would lift the limit. So is one that leaves out
  *   the stored client's own `sign_in_policy` (#1511), which an admin may have
  *   set since the file was written. The roles a client holds as itself
- *   (#1511) are not read, and stay as they are.
+ *   (#1511) are not read, and stay as they are. While the Authority Tree is on
+ *   (`AUTHORITY_TREE_ENABLED` of the seed's own environment), so is an entry
+ *   that would store an agent type the tree refuses (ADR-014 §1, #1673), by
+ *   the rules the admin API and an import hold one to.
  * - **The other sections** (`cimd_clients`, `resources`, `system_client`)
  *   are applied as the seed always applied them, each entry converged on the
  *   file. The import plans `resources` too (#605), but the seed keeps its
@@ -108,13 +119,16 @@ export interface SeedRefusal {
    * no realm file manages. `client_credentials_scopes_dropped`: the stored
    * client limits the scopes `client_credentials` may issue, and the entry
    * does not. `sign_in_policy_dropped`: the stored client has a sign-in
-   * policy of its own, and the entry has none.
+   * policy of its own, and the entry has none. `authority_tree`: the entry is
+   * an agent type that breaks the Authority Tree's rules, which are on; the
+   * reason names each member at fault.
    */
   readonly kind:
     | 'unmanaged'
     | 'reserved'
     | 'client_credentials_scopes_dropped'
-    | 'sign_in_policy_dropped';
+    | 'sign_in_policy_dropped'
+    | 'authority_tree';
   readonly reason: string;
 }
 
@@ -166,11 +180,31 @@ export function withVouchedClients(
   };
 }
 
-/** Which `clients` entries a run in `mode` plans, skips and refuses, against `state`. */
+/**
+ * What the Authority Tree refuses of `entry`, the file's client at `index`:
+ * each member at fault, by its place in the file, with what is wrong. Empty
+ * when nothing.
+ */
+function authorityTreeProblemsOf(
+  entry: RealmFileClient,
+  index: number
+): string[] {
+  return agentTypeProblems(adminViewOf(storedClientOf(entry))).map(
+    ({ field, message }) =>
+      `${filePointerOf(`/${field}`, index).replace(/^\/file/, '')}: ${message}`
+  );
+}
+
+/**
+ * Which `clients` entries a run in `mode` plans, skips and refuses, against
+ * `state`; with `authorityTreeEnabled`, an entry it would write is held to
+ * the Authority Tree's rules.
+ */
 export function selectSeedClients(
   state: ImportState,
   clients: readonly RealmFileClient[],
-  mode: SeedMode
+  mode: SeedMode,
+  authorityTreeEnabled = false
 ): SeedSelection {
   const managed = new Map(
     state.clients.map((entry) => [entry.client_id, entry] as const)
@@ -179,13 +213,31 @@ export function selectSeedClients(
   const converged: RealmFileClient[] = [];
   const skipped: string[] = [];
   const refused: SeedRefusal[] = [];
-  for (const entry of clients) {
+  /** Take an entry the run would write, unless the Authority Tree refuses it. */
+  const take = (
+    entry: RealmFileClient,
+    index: number,
+    into: RealmFileClient[]
+  ): void => {
+    const problems = authorityTreeEnabled
+      ? authorityTreeProblemsOf(entry, index)
+      : [];
+    if (problems.length === 0) into.push(entry);
+    else {
+      refused.push({
+        clientId: entry.client_id,
+        kind: 'authority_tree',
+        reason: problems.join('; '),
+      });
+    }
+  };
+  for (const [index, entry] of clients.entries()) {
     const clientId = entry.client_id;
     const stored = managed.get(clientId);
     const unmanaged = state.unmanagedClients.get(clientId);
     if (stored === undefined && unmanaged === undefined) {
       const reserved = state.reservedClientId(clientId);
-      if (reserved === undefined) created.push(entry);
+      if (reserved === undefined) take(entry, index, created);
       else refused.push({ clientId, kind: 'reserved', reason: reserved });
     } else if (mode === 'create') {
       skipped.push(clientId);
@@ -216,7 +268,7 @@ export function selectSeedClients(
           'the client has a sign_in_policy of its own, and the entry does not',
       });
     } else {
-      converged.push(entry);
+      take(entry, index, converged);
     }
   }
   return {
@@ -329,6 +381,8 @@ export interface SeedOptions {
   readonly systemClientId: string;
   /** Whether a `client_id` is a CIMD one. */
   readonly isCimdClientId: (clientId: string) => boolean;
+  /** `AUTHORITY_TREE_ENABLED`: whether an agent type is held to the tree's rules (#1673). */
+  readonly authorityTreeEnabled: boolean;
   readonly run: SeedRun;
 }
 
@@ -778,7 +832,12 @@ export async function runSeed(
       read,
       vouchedRows.map((row) => normalizedClientOf(row))
     );
-    const selection = selectSeedClients(state, clients, mode);
+    const selection = selectSeedClients(
+      state,
+      clients,
+      mode,
+      options.authorityTreeEnabled
+    );
     const converged = new Set(selection.converged);
     const vouched = vouchedRows.filter((row) => converged.has(row.clientId));
     const plan = seedPlan(state, file, selection);

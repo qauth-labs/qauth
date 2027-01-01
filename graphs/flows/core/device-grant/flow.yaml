@@ -41,6 +41,8 @@ scope:
   outOfView:
     - 'client authentication, which both endpoints run first as the token endpoint does (401 invalid_client); a
       public client sends its client_id alone'
+    - 'an agent type while the Authority Tree is on, off by default (AUTHORITY_TREE_ENABLED, #1673): both endpoints
+      refuse it, whatever its grant_types list, as authority-tree.agent-type-request draws'
     - "the rate limits of the device authorization endpoint, per address and, for a confidential client, per client,
       and the token endpoint's own (429), and the realm resolver (421), which answer before the flow runs"
     - 'a device authorization parameter sent with no value, which is dropped before the body is validated, as RFC
@@ -422,16 +424,16 @@ initial: idle
 states:
   idle:
     title: Wait for a request whose client authenticated, or a browser at the code-entry page
-    source: apps/auth-server/src/app/routes/oauth/device-authorization.ts:177
+    source: apps/auth-server/src/app/routes/oauth/device-authorization.ts:181
     on:
       START:
         target: checkingDeviceGrant
         say: 'POST /oauth/device_authorization, by a client that authenticated'
-        source: apps/auth-server/src/app/routes/oauth/device-authorization.ts:177
+        source: apps/auth-server/src/app/routes/oauth/device-authorization.ts:181
       POLL:
         target: checkingTokenGrant
         say: 'POST /oauth/token with the device_code grant, by a client that authenticated'
-        source: apps/auth-server/src/app/routes/oauth/token.ts:773
+        source: apps/auth-server/src/app/routes/oauth/token.ts:800
       OPEN:
         target: readingEntrySession
         effect: [fromPage]
@@ -446,37 +448,37 @@ states:
 
   checkingDeviceGrant:
     title: Refuse a client that does not hold the device grant
-    source: apps/auth-server/src/app/routes/oauth/device-authorization.ts:258
+    source: apps/auth-server/src/app/routes/oauth/device-authorization.ts:263
     always:
       - guard: grantMissing
         target: unauthorized_client.device_authorization
         say: "the client's grant_types do not list the device grant"
-        source: apps/auth-server/src/app/routes/oauth/device-authorization.ts:258
+        source: apps/auth-server/src/app/routes/oauth/device-authorization.ts:263
       - target: checkingScope
         say: 'the client holds the grant'
 
   checkingScope:
     title: Check the scope and the resources as the authorization endpoint does
-    source: apps/auth-server/src/app/routes/oauth/device-authorization.ts:270
+    source: apps/auth-server/src/app/routes/oauth/device-authorization.ts:277
     always:
       - guard: modeBeyond
         target: invalid_scope.agent_scope_mode
         say: "an agent mode beyond the client's"
-        source: apps/auth-server/src/app/routes/oauth/device-authorization.ts:270
+        source: apps/auth-server/src/app/routes/oauth/device-authorization.ts:277
       - guard: audienceUnlisted
         target: invalid_target.resources
         say: 'a QAuth API audience the client does not list: refused before the realm is asked for its resources'
-        source: apps/auth-server/src/app/routes/oauth/device-authorization.ts:286
+        source: apps/auth-server/src/app/routes/oauth/device-authorization.ts:293
       - guard: resourceWithheld
         target: invalid_target.resource_not_approved
         say: >-
           a resource the request names is registered in the realm but not approved (#605): checked before the #1177
           refusals
-        source: apps/auth-server/src/app/routes/oauth/device-authorization.ts:303
+        source: apps/auth-server/src/app/routes/oauth/device-authorization.ts:310
       - guard: algorithmsRefused
         target: invalid_target.resources
         say: 'an RS256 resource the client does not list, or resources that take different algorithms (#1177)'
-        source: apps/auth-server/src/app/routes/oauth/device-authorization.ts:313
+        source: apps/auth-server/src/app/routes/oauth/device-authorization.ts:320
       - target: storingCodes
         say: 'the scope and the resources may be granted'
 
@@ -486,7 +488,7 @@ states:
       A device code of 256 random bits and a user code of 8 characters of BCDFGHJKLMNPQRSTVWXZ, each stored only as its
       SHA-256, with the client, the scopes, the resources, the address, the user agent and the start time, to expire
       after DEVICE_CODE_LIFETIME seconds.
-    source: apps/auth-server/src/app/routes/oauth/device-authorization.ts:343
+    source: apps/auth-server/src/app/routes/oauth/device-authorization.ts:350
     invoke: { external: deviceAuthorizationStore }
     on:
       DONE:
@@ -500,18 +502,18 @@ states:
 
   checkingTokenGrant:
     title: Refuse a client that does not hold the device grant
-    source: apps/auth-server/src/app/routes/oauth/token.ts:2439
+    source: apps/auth-server/src/app/routes/oauth/token.ts:2466
     always:
       - guard: grantMissing
         target: unauthorized_client.token
         say: "the client's grant_types do not list the device grant"
-        source: apps/auth-server/src/app/routes/oauth/token.ts:2439
+        source: apps/auth-server/src/app/routes/oauth/token.ts:2466
       - target: readingCode
         say: 'the client holds the grant'
 
   readingCode:
     title: Read the device authorization the device code names, and its decision
-    source: apps/auth-server/src/app/routes/oauth/token.ts:2450
+    source: apps/auth-server/src/app/routes/oauth/token.ts:2477
     invoke: { external: deviceAuthorizationStore }
     on:
       DONE:
@@ -523,46 +525,46 @@ states:
 
   decidingCode:
     title: Answer by what the device authorization has come to
-    source: apps/auth-server/src/app/routes/oauth/token.ts:2465
+    source: apps/auth-server/src/app/routes/oauth/token.ts:2492
     always:
       - guard: unknownCode
         target: invalid_grant.unknown_code
         say: 'the code names no device authorization of the realm'
-        source: apps/auth-server/src/app/routes/oauth/token.ts:2456
+        source: apps/auth-server/src/app/routes/oauth/token.ts:2483
       - guard: otherClientCode
         target: invalid_grant.client_mismatch
         say: 'the device authorization was issued to another client'
-        source: apps/auth-server/src/app/routes/oauth/token.ts:2461
+        source: apps/auth-server/src/app/routes/oauth/token.ts:2488
       - guard: spentBefore
         target: invalid_grant.spent
         say: 'the device code was spent: it issued nothing, so there is nothing to revoke'
-        source: apps/auth-server/src/app/routes/oauth/token.ts:2477
+        source: apps/auth-server/src/app/routes/oauth/token.ts:2504
       - guard: redeemedBefore
         target: revokingFamily
         say: 'the device code was redeemed before: a replay'
-        source: apps/auth-server/src/app/routes/oauth/token.ts:2477
+        source: apps/auth-server/src/app/routes/oauth/token.ts:2504
       - guard: expiredCode
         target: expired_token.lifetime
         say: 'the codes expired, decided or not'
-        source: apps/auth-server/src/app/routes/oauth/token.ts:2487
+        source: apps/auth-server/src/app/routes/oauth/token.ts:2514
       - guard: undecided
         target: countingPoll
         say: 'the person has not decided'
-        source: apps/auth-server/src/app/routes/oauth/token.ts:2497
+        source: apps/auth-server/src/app/routes/oauth/token.ts:2524
       - guard: denied
         target: access_denied.user_denied
         say: 'the person denied the request'
-        source: apps/auth-server/src/app/routes/oauth/token.ts:2506
+        source: apps/auth-server/src/app/routes/oauth/token.ts:2533
       - target: checkingAccount
         say: 'the person approved the request'
-        source: apps/auth-server/src/app/routes/oauth/token.ts:2511
+        source: apps/auth-server/src/app/routes/oauth/token.ts:2538
 
   countingPoll:
     title: Hold the device to its polling interval
     description: >-
       A poll let through opens a window of the current interval (SET NX PX); one that finds the window open is a
       slow_down, which lengthens the interval by 5 seconds for this and every later poll.
-    source: apps/auth-server/src/app/routes/oauth/token.ts:2498
+    source: apps/auth-server/src/app/routes/oauth/token.ts:2525
     invoke: { external: deviceAuthorizationStore }
     on:
       DONE:
@@ -574,32 +576,32 @@ states:
 
   decidingPace:
     title: Tell the device to wait, or to slow down
-    source: apps/auth-server/src/app/routes/oauth/token.ts:2499
+    source: apps/auth-server/src/app/routes/oauth/token.ts:2526
     always:
       - guard: tooSoon
         target: slow_down.interval
         say: 'the device polled before its interval had passed'
-        source: apps/auth-server/src/app/routes/oauth/token.ts:2499
+        source: apps/auth-server/src/app/routes/oauth/token.ts:2526
       - target: authorization_pending.undecided
         say: 'the device waited its interval'
-        source: apps/auth-server/src/app/routes/oauth/token.ts:2504
+        source: apps/auth-server/src/app/routes/oauth/token.ts:2531
 
   checkingAccount:
     title: Refuse an approval whose account or client may no longer be issued tokens, or whose sign-in ended
-    source: apps/auth-server/src/app/routes/oauth/token.ts:2565
+    source: apps/auth-server/src/app/routes/oauth/token.ts:2592
     always:
       - guard: accountRefused
         target: burningCode
         say: 'the account is gone or disabled since, or the client suspended since'
-        source: apps/auth-server/src/app/routes/oauth/token.ts:2580
+        source: apps/auth-server/src/app/routes/oauth/token.ts:2607
       - guard: approvalSignedOut
         target: burningCode
         say: 'the realm was signed out since the person approved: a device approved in an ended sign-in gets no tokens'
-        source: apps/auth-server/src/app/routes/oauth/token.ts:2604
+        source: apps/auth-server/src/app/routes/oauth/token.ts:2631
       - guard: agentModeLowered
         target: spendingAgentCode
         say: "the client's agent mode no longer covers the scope"
-        source: apps/auth-server/src/app/routes/oauth/token.ts:2611
+        source: apps/auth-server/src/app/routes/oauth/token.ts:2638
       - target: checkingResourceApproval
         say: 'the account and the client may be issued tokens'
 
@@ -611,18 +613,18 @@ states:
       signing algorithm is chosen and spends nothing: the redemption is not written and the device code is not burned,
       so the approval stays and a later poll is issued tokens once the resource is approved again. The failure event
       is token.request_failed with the reason resource_not_approved.
-    source: apps/auth-server/src/app/routes/oauth/token.ts:2711
+    source: apps/auth-server/src/app/routes/oauth/token.ts:2738
     always:
       - guard: resourceWithheld
         target: invalid_target.resource_not_approved_at_token
         say: 'a resource of the device authorization was rejected or disabled since it was granted, or is still pending'
-        source: apps/auth-server/src/app/routes/oauth/token.ts:1411
+        source: apps/auth-server/src/app/routes/oauth/token.ts:1438
       - target: redeemingCode
         say: 'every resource is in force'
 
   spendingAgentCode:
     title: Spend the device code of an agent whose mode was lowered
-    source: apps/auth-server/src/app/routes/oauth/token.ts:2542
+    source: apps/auth-server/src/app/routes/oauth/token.ts:2569
     invoke: { external: deviceAuthorizationStore }
     on:
       DONE:
@@ -634,14 +636,14 @@ states:
 
   burningCode:
     title: Spend the device code, so it issues nothing after the refusal
-    source: apps/auth-server/src/app/routes/oauth/token.ts:2542
+    source: apps/auth-server/src/app/routes/oauth/token.ts:2569
     invoke: { external: deviceAuthorizationStore }
     on:
       DONE:
         - guard: approvalSignedOut and accountUsable
           target: invalid_grant.realm_signed_out
           say: 'a spent redemption is recorded, and the failure event gives the reason realm_signed_out'
-          source: apps/auth-server/src/app/routes/oauth/token.ts:2606
+          source: apps/auth-server/src/app/routes/oauth/token.ts:2633
         - target: invalid_grant.account_refused
           say: 'a spent redemption is recorded'
       FAIL.server:
@@ -653,7 +655,7 @@ states:
     description: >-
       The tokens are signed first. The redemption names the refresh family the tokens start, and is written with SET
       NX, so of two requests with the device code only one issues tokens.
-    source: apps/auth-server/src/app/routes/oauth/token.ts:2802
+    source: apps/auth-server/src/app/routes/oauth/token.ts:2829
     invoke: { external: deviceAuthorizationStore }
     on:
       DONE:
@@ -665,22 +667,22 @@ states:
 
   decidingRedemption:
     title: Issue the tokens, or treat the request as the replay it is
-    source: apps/auth-server/src/app/routes/oauth/token.ts:2802
+    source: apps/auth-server/src/app/routes/oauth/token.ts:2829
     always:
       - guard: lostToSpent
         target: invalid_grant.spent
         say: 'another request spent the code first'
-        source: apps/auth-server/src/app/routes/oauth/token.ts:2811
+        source: apps/auth-server/src/app/routes/oauth/token.ts:2838
       - guard: lostRace
         target: revokingFamily
         say: 'another request recorded the redemption first'
-        source: apps/auth-server/src/app/routes/oauth/token.ts:2813
+        source: apps/auth-server/src/app/routes/oauth/token.ts:2840
       - target: issuingTokens
         say: 'this request recorded it'
 
   issuingTokens:
     title: Store the refresh token, record the access token against the grant, and record token.issued
-    source: apps/auth-server/src/app/routes/oauth/token.ts:2817
+    source: apps/auth-server/src/app/routes/oauth/token.ts:2844
     invoke: { external: tokenStore }
     on:
       DONE:
@@ -692,14 +694,14 @@ states:
         say: >-
           the realm was signed out while the tokens were made: the transaction reads it again once it holds the refresh
           token's lock and rolls back, and the redemption is marked spent
-        source: apps/auth-server/src/app/routes/oauth/token.ts:2854
+        source: apps/auth-server/src/app/routes/oauth/token.ts:2881
       FAIL.server:
         target: server_error.issue
         say: 'the database fails; the redemption is marked spent, and nothing was issued'
 
   readingReplayMark:
     title: Look for a replay that came while the tokens were issued
-    source: apps/auth-server/src/app/routes/oauth/token.ts:2909
+    source: apps/auth-server/src/app/routes/oauth/token.ts:2936
     invoke: { external: deviceAuthorizationStore }
     on:
       DONE:
@@ -711,12 +713,12 @@ states:
 
   decidingReplayMark:
     title: Answer with the tokens, unless a replay came meanwhile
-    source: apps/auth-server/src/app/routes/oauth/token.ts:2909
+    source: apps/auth-server/src/app/routes/oauth/token.ts:2936
     always:
       - guard: replayedDuringIssue
         target: revokingFamily
         say: 'a replay may have looked for these tokens before they were there: they are revoked here'
-        source: apps/auth-server/src/app/routes/oauth/token.ts:2910
+        source: apps/auth-server/src/app/routes/oauth/token.ts:2937
       - target: tokens_issued
         say: 'no replay came'
 
@@ -727,7 +729,7 @@ states:
       device_code_replay, token.request_failed and token.family_revoked are recorded in the same transaction, and the
       access tokens recorded for the device code or the family go on the denylist after the commit, best-effort: one
       whose recording or denylisting failed stays valid until it expires.
-    source: apps/auth-server/src/app/routes/oauth/token.ts:2372
+    source: apps/auth-server/src/app/routes/oauth/token.ts:2399
     invoke: { external: tokenStore }
     on:
       DONE:
@@ -1424,7 +1426,7 @@ states:
   codes_issued:
     type: final
     title: Answer the device authorization response
-    source: apps/auth-server/src/app/routes/oauth/device-authorization.ts:356
+    source: apps/auth-server/src/app/routes/oauth/device-authorization.ts:363
     response:
       status: 200
       headers:
@@ -1436,7 +1438,7 @@ states:
   tokens_issued:
     type: final
     title: Answer the tokens of the approval
-    source: apps/auth-server/src/app/routes/oauth/token.ts:2923
+    source: apps/auth-server/src/app/routes/oauth/token.ts:2950
     response:
       status: 200
       headers:
@@ -1448,7 +1450,7 @@ states:
   unauthorized_client.device_authorization:
     type: final
     title: Refuse a device authorization request of a client without the grant
-    source: apps/auth-server/src/app/routes/oauth/device-authorization.ts:258
+    source: apps/auth-server/src/app/routes/oauth/device-authorization.ts:263
     response:
       status: 400
       headers:
@@ -1461,7 +1463,7 @@ states:
   invalid_scope.agent_scope_mode:
     type: final
     title: Refuse an agent mode beyond the client's
-    source: apps/auth-server/src/app/routes/oauth/device-authorization.ts:270
+    source: apps/auth-server/src/app/routes/oauth/device-authorization.ts:277
     response:
       status: 400
       headers:
@@ -1474,7 +1476,7 @@ states:
   invalid_target.resources:
     type: final
     title: Refuse resources the client may not be issued a token for
-    source: apps/auth-server/src/app/routes/oauth/device-authorization.ts:286
+    source: apps/auth-server/src/app/routes/oauth/device-authorization.ts:293
     response:
       status: 400
       headers:
@@ -1487,7 +1489,7 @@ states:
   invalid_target.resource_not_approved:
     type: final
     title: Refuse a resource the realm registered but has not approved, at the device authorization request
-    source: apps/auth-server/src/app/routes/oauth/device-authorization.ts:303
+    source: apps/auth-server/src/app/routes/oauth/device-authorization.ts:310
     response:
       status: 400
       headers:
@@ -1500,7 +1502,7 @@ states:
   invalid_target.resource_not_approved_at_token:
     type: final
     title: Refuse a resource the realm withheld after the person approved, when the device polls
-    source: apps/auth-server/src/app/routes/oauth/token.ts:1411
+    source: apps/auth-server/src/app/routes/oauth/token.ts:1438
     response:
       status: 400
       headers:
@@ -1513,7 +1515,7 @@ states:
   invalid_scope.agent_mode_lowered:
     type: final
     title: Refuse an approval the agent's lowered mode no longer covers
-    source: apps/auth-server/src/app/routes/oauth/token.ts:2611
+    source: apps/auth-server/src/app/routes/oauth/token.ts:2638
     response:
       status: 400
       headers:
@@ -1526,7 +1528,7 @@ states:
   invalid_grant.spent:
     type: final
     title: Refuse a device code that issued nothing, revoking nothing
-    source: apps/auth-server/src/app/routes/oauth/token.ts:2350
+    source: apps/auth-server/src/app/routes/oauth/token.ts:2377
     response:
       status: 400
       headers:
@@ -1539,7 +1541,7 @@ states:
   unauthorized_client.token:
     type: final
     title: Refuse a device access token request of a client without the grant
-    source: apps/auth-server/src/app/routes/oauth/token.ts:2439
+    source: apps/auth-server/src/app/routes/oauth/token.ts:2466
     response:
       status: 400
       headers:
@@ -1551,7 +1553,7 @@ states:
   invalid_grant.unknown_code:
     type: final
     title: Refuse a device code QAuth does not know
-    source: apps/auth-server/src/app/routes/oauth/token.ts:2456
+    source: apps/auth-server/src/app/routes/oauth/token.ts:2483
     response:
       status: 400
       headers:
@@ -1564,7 +1566,7 @@ states:
   invalid_grant.client_mismatch:
     type: final
     title: Refuse a device code issued to another client
-    source: apps/auth-server/src/app/routes/oauth/token.ts:2461
+    source: apps/auth-server/src/app/routes/oauth/token.ts:2488
     response:
       status: 400
       headers:
@@ -1577,7 +1579,7 @@ states:
   invalid_grant.account_refused:
     type: final
     title: Refuse an approval whose account or client may no longer be issued tokens
-    source: apps/auth-server/src/app/routes/oauth/token.ts:2580
+    source: apps/auth-server/src/app/routes/oauth/token.ts:2607
     response:
       status: 400
       headers:
@@ -1590,7 +1592,7 @@ states:
   invalid_grant.realm_signed_out:
     type: final
     title: Refuse an approval given in a sign-in that a realm-wide sign-out ended
-    source: apps/auth-server/src/app/routes/oauth/token.ts:2604
+    source: apps/auth-server/src/app/routes/oauth/token.ts:2631
     response:
       status: 400
       headers:
@@ -1603,7 +1605,7 @@ states:
   invalid_grant.replay:
     type: final
     title: Refuse a device code redeemed before, having revoked what it issued
-    source: apps/auth-server/src/app/routes/oauth/token.ts:2390
+    source: apps/auth-server/src/app/routes/oauth/token.ts:2417
     response:
       status: 400
       headers:
@@ -1616,7 +1618,7 @@ states:
   expired_token.lifetime:
     type: final
     title: Tell the device its codes expired
-    source: apps/auth-server/src/app/routes/oauth/token.ts:2487
+    source: apps/auth-server/src/app/routes/oauth/token.ts:2514
     response:
       status: 400
       headers:
@@ -1629,7 +1631,7 @@ states:
   access_denied.user_denied:
     type: final
     title: Tell the device the person denied the request
-    source: apps/auth-server/src/app/routes/oauth/token.ts:2506
+    source: apps/auth-server/src/app/routes/oauth/token.ts:2533
     response:
       status: 400
       headers:
@@ -1642,7 +1644,7 @@ states:
   slow_down.interval:
     type: final
     title: Tell the device to poll 5 seconds more slowly
-    source: apps/auth-server/src/app/routes/oauth/token.ts:2499
+    source: apps/auth-server/src/app/routes/oauth/token.ts:2526
     response:
       status: 400
       headers:
@@ -1655,7 +1657,7 @@ states:
   authorization_pending.undecided:
     type: final
     title: Tell the device the person has not decided
-    source: apps/auth-server/src/app/routes/oauth/token.ts:2504
+    source: apps/auth-server/src/app/routes/oauth/token.ts:2531
     response:
       status: 400
       headers:
@@ -2134,19 +2136,19 @@ assertions:
   - id: no-tokens-without-an-approval
     never: 'issued and (undecided or denied or expiredCode)'
     say: 'A device code issues tokens only for an approval collected before the codes expired'
-    source: apps/auth-server/src/app/routes/oauth/token.ts:2497
+    source: apps/auth-server/src/app/routes/oauth/token.ts:2524
   - id: no-tokens-without-the-grant
     never: 'issued and grantMissing'
     say: 'A client that does not hold the device grant is never issued tokens by it'
-    source: apps/auth-server/src/app/routes/oauth/token.ts:2439
+    source: apps/auth-server/src/app/routes/oauth/token.ts:2466
   - id: a-replay-is-not-answered-with-tokens
     never: 'issued and redeemedBefore'
     say: 'A device code redeemed before never issues tokens again'
-    source: apps/auth-server/src/app/routes/oauth/token.ts:2477
+    source: apps/auth-server/src/app/routes/oauth/token.ts:2504
   - id: no-tokens-after-a-realm-sign-out
     never: 'issued and approvalSignedOut'
     say: 'A device approved before the whole realm was signed out collects no tokens after it'
-    source: apps/auth-server/src/app/routes/oauth/token.ts:2604
+    source: apps/auth-server/src/app/routes/oauth/token.ts:2631
   - id: no-approval-without-confirmation
     never: "recorded == 'approved' and not confirmed"
     say: 'The code entry records an approval only after the person confirmed the device at device_confirm'

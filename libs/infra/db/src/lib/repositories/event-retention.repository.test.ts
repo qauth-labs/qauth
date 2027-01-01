@@ -43,7 +43,6 @@ function request(
     before: 1_800_000_000_000,
     through: encodeEventPosition({ realmId: REALM, xid: 10n, seq: 5n }),
     limit: 100,
-    now: 1_800_000_000_000,
     ...overrides,
   };
 }
@@ -53,7 +52,7 @@ describe('createEventRetentionRepository — refused requests', () => {
     ['a realm id that is not a UUID', { realmId: 'master' }],
     ['an unknown category', { category: 'system' as 'user' }],
     ['a time that is not epoch milliseconds', { before: 1.5 }],
-    ['a negative clock', { now: -1 }],
+    ['a negative time', { before: -1 }],
     ['no row to delete', { limit: 0 }],
     ['more than 10000 rows', { limit: 10_001 }],
     [

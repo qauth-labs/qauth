@@ -1,4 +1,7 @@
-import { InvalidClientError } from '@qauth-labs/shared-errors';
+import {
+  InvalidClientError,
+  TemporarilyUnavailableError,
+} from '@qauth-labs/shared-errors';
 import type { FastifyInstance } from 'fastify';
 import {
   createLocalJWKSet,
@@ -14,6 +17,7 @@ import {
   ASSERTION_SIGNING_ALG_VALUES_SUPPORTED,
   CLIENT_ASSERTION_TYPE_JWT_BEARER,
 } from '../schemas/oauth';
+import { isTreeAgentType } from './agent-type';
 import type { OAuthClientLike } from './client-auth';
 import { resolveClientKeySet } from './client-jwks';
 import {
@@ -68,6 +72,16 @@ import type { RealmRow } from './request-realm';
  * it in Redis with `SET NX` for the remainder of the assertion's validity
  * window. Redis being unreachable FAILS THE REQUEST rather than skipping the
  * check — this is a security control, not a cache.
+ *
+ * ## Agent types
+ *
+ * While the Authority Tree is on, an agent type's assertion is held to more
+ * (ADR-015 Decision 4, #1673; `isTreeAgentType`): it carries
+ * `typ: client-authentication+jwt` and an `iat`, and it lives at most
+ * {@link AGENT_TYPE_ASSERTION_MAX_LIFETIME_SECONDS}. The audience is the
+ * issuer alone for every client already. When the store of used assertions
+ * does not answer, an agent type is told to try again (`503`) instead of
+ * `invalid_client`, which a program that runs unattended reads as final.
  */
 
 /* -------------------------------------------------------------------------- */
@@ -90,6 +104,20 @@ export const CLIENT_ASSERTION_CLOCK_SKEW_LEEWAY_SECONDS = 60;
  * bounds how long the `jti` replay entry must be retained.
  */
 export const CLIENT_ASSERTION_MAX_LIFETIME_SECONDS = 300;
+
+/**
+ * The ceiling on `exp - iat` of an agent type's assertion while the Authority
+ * Tree is on, in seconds (#1673). ADR-015 Decision 4 asks for a short life and
+ * gives no number; this is the spawn assertion's (ADR-014 §4) and the
+ * authorization challenge endpoint's.
+ */
+export const AGENT_TYPE_ASSERTION_MAX_LIFETIME_SECONDS = 60;
+
+/**
+ * `Retry-After`, in seconds, for an agent type while the store of used
+ * assertions does not answer.
+ */
+const REPLAY_STORE_RETRY_AFTER_SECONDS = 5;
 
 /** Maximum `jti` length accepted, in characters (bounds the hashed cache key input). */
 const CLIENT_ASSERTION_MAX_JTI_LENGTH = 255;
@@ -152,10 +180,28 @@ const CLIENT_AUTHENTICATION_JWT_TYPE = 'client-authentication+jwt';
  * the issuer-only audience above is what protects it.
  */
 function isClientAssertionTyp(typ: unknown): boolean {
-  if (typ === undefined) return true;
-  if (typeof typ !== 'string') return false;
-  const type = typ.toLowerCase().replace(/^application\//, '');
-  return type === 'jwt' || type === CLIENT_AUTHENTICATION_JWT_TYPE;
+  return (
+    typ === undefined ||
+    mediaTypeOf(typ) === 'jwt' ||
+    isClientAuthenticationTyp(typ)
+  );
+}
+
+/**
+ * Whether the protected header's `typ` is the explicit type of RFC 10070 §4
+ * itself, compared as {@link isClientAssertionTyp} compares one. An agent
+ * type's assertion must carry it (ADR-015 Decision 4): the machine that holds
+ * the type's key signs other JWTs too, and the type tells them apart.
+ */
+function isClientAuthenticationTyp(typ: unknown): boolean {
+  return mediaTypeOf(typ) === CLIENT_AUTHENTICATION_JWT_TYPE;
+}
+
+/** A `typ` as a media type (RFC 7515 §4.1.9): in lower case, without its `application/` prefix. */
+function mediaTypeOf(typ: unknown): string | undefined {
+  return typeof typ === 'string'
+    ? typ.toLowerCase().replace(/^application\//, '')
+    : undefined;
 }
 
 /**
@@ -252,12 +298,16 @@ async function findAssertionClient(
  * request: without a working store there is no replay protection, and silently
  * degrading to "accept" would turn every assertion into a reusable bearer
  * credential.
+ *
+ * @throws TemporarilyUnavailableError for an agent type of the Authority Tree
+ *   when the store does not answer; every other client gets `invalid_client`
  */
 async function consumeAssertionJti(
   fastify: FastifyInstance,
   clientId: string,
   jti: string,
-  expSeconds: number
+  expSeconds: number,
+  agentType: boolean
 ): Promise<void> {
   const nowSeconds = Math.floor(Date.now() / 1000);
   const remaining = expSeconds - nowSeconds;
@@ -279,6 +329,12 @@ async function consumeAssertionJti(
   try {
     stored = await fastify.redis.set(key, '1', 'EX', ttlSeconds, 'NX');
   } catch {
+    if (agentType) {
+      throw new TemporarilyUnavailableError(REPLAY_STORE_RETRY_AFTER_SECONDS, {
+        reason: 'client_assertion_replay_store_unavailable',
+        clientId,
+      });
+    }
     throw new InvalidClientError(
       'client_assertion replay protection is unavailable'
     );
@@ -345,7 +401,10 @@ export interface ClientAssertionCredentials {
  * Every failure surfaces as {@link InvalidClientError} (RFC 6749 §5.2
  * `invalid_client`) with a reason attached for the caller's audit log — the
  * client itself learns only that authentication failed, so this cannot be used
- * to enumerate clients, key sets or registered auth methods.
+ * to enumerate clients, key sets or registered auth methods. The exceptions are
+ * the outages told as a 503: a CIMD client's document that cannot be fetched,
+ * and the store of used assertions, for an agent type (#1673), which only a
+ * caller whose signature verified is told.
  *
  * Order of checks is deliberate: everything cheap and purely structural runs
  * before the first database read, and the database read runs before the first
@@ -424,6 +483,22 @@ export async function authenticateClientAssertion(
       'client is not registered for private_key_jwt'
     );
   }
+  // An agent type is held to stricter rules, whatever the endpoint asks for
+  // (ADR-015 Decision 4, #1673). Known only now that the client is, so its
+  // `typ` is checked here, before anything is spent on the assertion.
+  const agentType = isTreeAgentType(client);
+  if (agentType && !isClientAuthenticationTyp(header.typ)) {
+    throw new InvalidClientError(
+      `an agent type's client_assertion typ must be ${CLIENT_AUTHENTICATION_JWT_TYPE}`
+    );
+  }
+  const requireIat = options.requireIat === true || agentType;
+  const maxLifetimeSeconds = Math.min(
+    options.maxLifetimeSeconds ?? CLIENT_ASSERTION_MAX_LIFETIME_SECONDS,
+    agentType
+      ? AGENT_TYPE_ASSERTION_MAX_LIFETIME_SECONDS
+      : CLIENT_ASSERTION_MAX_LIFETIME_SECONDS
+  );
   await options.beforeSignatureCheck?.(client);
 
   // 5. Verify the signature against the client's REGISTERED keys.
@@ -438,10 +513,9 @@ export async function authenticateClientAssertion(
       subject: claimedClientId,
       audience: acceptedClientAssertionAudiences(realm),
       clockTolerance: CLIENT_ASSERTION_CLOCK_SKEW_LEEWAY_SECONDS,
-      requiredClaims:
-        options.requireIat === true
-          ? ['iss', 'sub', 'aud', 'exp', 'iat', 'jti']
-          : ['iss', 'sub', 'aud', 'exp', 'jti'],
+      requiredClaims: requireIat
+        ? ['iss', 'sub', 'aud', 'exp', 'iat', 'jti']
+        : ['iss', 'sub', 'aud', 'exp', 'jti'],
     });
   } catch {
     throw new InvalidClientError(
@@ -469,7 +543,7 @@ export async function authenticateClientAssertion(
   //    long a client assertion may live, or that an `iat` far in the future is
   //    a malformed assertion rather than a valid one.
   const nowSeconds = Math.floor(Date.now() / 1000);
-  if (options.requireIat === true && typeof iat !== 'number') {
+  if (requireIat && typeof iat !== 'number') {
     throw new InvalidClientError('client_assertion iat is missing');
   }
   const issuedAt = typeof iat === 'number' ? iat : nowSeconds;
@@ -479,10 +553,6 @@ export async function authenticateClientAssertion(
   ) {
     throw new InvalidClientError('client_assertion iat is in the future');
   }
-  const maxLifetimeSeconds = Math.min(
-    options.maxLifetimeSeconds ?? CLIENT_ASSERTION_MAX_LIFETIME_SECONDS,
-    CLIENT_ASSERTION_MAX_LIFETIME_SECONDS
-  );
   if (exp - issuedAt > maxLifetimeSeconds) {
     throw new InvalidClientError(
       'client_assertion lifetime exceeds the permitted maximum'
@@ -491,7 +561,9 @@ export async function authenticateClientAssertion(
 
   // 7. The client as it is now. A key set at a `jwks_uri` came from the client's
   //    own host, which holds the request for as long as the fetch may take: an
-  //    operator may have suspended the client, or its key set moved, since.
+  //    operator may have suspended the client, made it an agent type, whose
+  //    stricter rules the assertion was then not held to, or its key set moved,
+  //    since.
   let live = client;
   if (client.jwksUri) {
     const current = await fastify.repositories.oauthClients.findByClientId(
@@ -502,7 +574,8 @@ export async function authenticateClientAssertion(
       !current ||
       !isClientUsable(current) ||
       current.tokenEndpointAuthMethod !== 'private_key_jwt' ||
-      current.jwksUri !== client.jwksUri
+      current.jwksUri !== client.jwksUri ||
+      isTreeAgentType(current) !== agentType
     ) {
       throw new InvalidClientError(
         'the client changed while its jwks_uri was fetched'
@@ -521,7 +594,7 @@ export async function authenticateClientAssertion(
       'client_assertion jti is missing or malformed'
     );
   }
-  await consumeAssertionJti(fastify, client.clientId, jti, exp);
+  await consumeAssertionJti(fastify, client.clientId, jti, exp, agentType);
 
   options.onAccepted?.(verified.payload);
   return live;

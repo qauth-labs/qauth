@@ -251,6 +251,66 @@ describe('selectSeedClients', () => {
       { clientId: 'orphan', kind: 'unmanaged', reason: NOT_PROVISIONED_REASON },
     ]);
   });
+
+  describe('an agent type while the Authority Tree is on (#1673)', () => {
+    const agentType = (client_id: string, fields: Record<string, unknown>) =>
+      entry({
+        client_id,
+        is_agent: true,
+        max_agent_mode: 'readonly',
+        token_endpoint_auth_method: 'private_key_jwt',
+        jwks_uri: `https://${client_id}.example.com/jwks.json`,
+        grant_types: ['authorization_code', 'refresh_token'],
+        redirect_uris: [`https://${client_id}.example.com/callback`],
+        ...fields,
+      });
+    const clients = [
+      agentType('ready', {}),
+      agentType('kept', {
+        token_endpoint_auth_method: undefined,
+        jwks_uri: undefined,
+      }),
+      agentType('machine', {
+        grant_types: ['authorization_code', 'client_credentials'],
+      }),
+      // An agent client without a mode is no agent type.
+      entry({ client_id: 'notes', is_agent: true }),
+    ];
+
+    it('is refused when it breaks a rule, naming each member at fault, and the rest is written', () => {
+      const selection = selectSeedClients(STATE, clients, 'sync', true);
+      expect(selection.created).toEqual(['ready', 'notes']);
+      expect(selection.converged).toEqual([]);
+      expect(selection.planned).toEqual([clients[0], clients[3]]);
+      expect(selection.refused).toEqual([
+        {
+          clientId: 'kept',
+          kind: 'authority_tree',
+          reason: expect.stringMatching(
+            /^\/clients\/1\/token_endpoint_auth_method: .*client_secret_basic.*; \/clients\/1\/jwks: /
+          ),
+        },
+        {
+          clientId: 'machine',
+          kind: 'authority_tree',
+          reason: expect.stringMatching(
+            /^\/clients\/2\/grant_types: .*remove client_credentials$/
+          ),
+        },
+      ]);
+    });
+
+    it('is written as before while the tree is off, and skipped where the run writes none', () => {
+      const off = selectSeedClients(STATE, clients, 'sync', false);
+      expect(off.refused).toEqual([]);
+      expect(off.converged).toEqual(['kept']);
+      const create = selectSeedClients(STATE, clients, 'create', true);
+      expect(create.skipped).toEqual(['kept']);
+      expect(create.refused.map(({ clientId }) => clientId)).toEqual([
+        'machine',
+      ]);
+    });
+  });
 });
 
 describe('seedPlanFile', () => {

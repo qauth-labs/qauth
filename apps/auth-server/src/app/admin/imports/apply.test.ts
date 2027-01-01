@@ -67,6 +67,7 @@ const CLIENT_CHECKS: ClientCheckContext = {
     passkeyFirst: false,
     stepUp: { freshSignInSeconds: 300 },
   },
+  authorityTreeEnabled: false,
 };
 
 let ids = 0;
