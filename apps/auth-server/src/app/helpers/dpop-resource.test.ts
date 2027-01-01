@@ -2,6 +2,7 @@ import { DpopProofError } from '@qauth-labs/fastify-plugin-dpop';
 import {
   InvalidDpopProofError,
   JWTInvalidError,
+  TemporarilyUnavailableError,
 } from '@qauth-labs/shared-errors';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { describe, expect, it, vi } from 'vitest';
@@ -89,6 +90,30 @@ describe('verifyResourceRequestProof (RFC 9449 §7.1)', () => {
       error: 'invalid_token',
       reason: 'dpop_key_mismatch',
     });
+  });
+
+  it('refuses every proof while the store of used ones is down, or asks the caller that wants it to try again (#1712)', async () => {
+    const fastify = fastifyWith(async () => {
+      throw new DpopProofError('replay-store-unavailable');
+    });
+    const request = requestWith();
+    Object.assign(request.log, { error: vi.fn() });
+
+    await expect(
+      verifyResourceRequestProof(fastify, request, 't', claims)
+    ).rejects.toMatchObject({
+      name: 'InvalidDpopProofError',
+      statusCode: 401,
+    });
+    const error = await verifyResourceRequestProof(
+      fastify,
+      request,
+      't',
+      claims,
+      { outageRetryAfterSeconds: 5 }
+    ).catch((caught: unknown) => caught);
+    expect(error).toBeInstanceOf(TemporarilyUnavailableError);
+    expect(error).toMatchObject({ statusCode: 503, retryAfterSeconds: 5 });
   });
 
   it('lets an unexpected failure through untouched', async () => {
