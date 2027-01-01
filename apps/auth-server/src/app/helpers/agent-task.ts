@@ -141,8 +141,10 @@ interface PartOf {
         readonly authorizationDetails: AgentTaskDetail[] | null;
       }
     | undefined;
-  /** Whether the agent narrows its own token (`isNarrow`), and starts or renews no other. */
+  /** Whether the agent narrows its own token (`isNarrow`). */
   readonly narrow: boolean;
+  /** Whether the parent said it, in a spawn assertion it signed for the agent. */
+  readonly asserted: boolean;
 }
 
 /**
@@ -151,9 +153,11 @@ interface PartOf {
  * that narrows its own token (ADR-014 §4(d) and §5, #1710).
  *
  * Each object is a part of one object of the token it is made from, and, for GATE
- * 4d, within what the type of `client` is registered for now: a right an operator
- * took away since the parent got its token goes no further. What an object says in
- * `purpose` and `task` is its own.
+ * 4d, within what the type of `client`, which gets the token, is registered for now.
+ * What an object says in `purpose` and `task` is its own.
+ *
+ * Nobody else names any. A token that is bound to no key goes to another agent
+ * without an assertion, and what that one would name of it, its parent never said.
  *
  * QAuth writes `caused_by`, the token that caused a child, and nobody else may. A
  * narrower token is its agent's own still, so it keeps what the object it came
@@ -162,7 +166,7 @@ interface PartOf {
 export function readAgentTaskPart(
   asked: unknown,
   client: AskingClient,
-  { parent, narrow }: PartOf
+  { parent, narrow, asserted }: PartOf
 ): { readonly details: AgentTaskDetail[] } | Refused {
   if (!isAgentType(client)) return NOT_AGENT_TYPE;
   const read = parseAgentTaskPart(asked);
@@ -186,6 +190,14 @@ export function readAgentTaskPart(
       ...(causedBy === undefined ? {} : { caused_by: causedBy }),
     });
   }
+  if (!narrow && !asserted)
+    return {
+      refused: {
+        reason: 'authorization_details_not_narrow',
+        problem:
+          'authorization_details is taken only for a narrower token of the agent itself, or in a spawn_assertion',
+      },
+    };
   return (
     outsideRegistered(details, client) ?? {
       // Its members in the one order they have everywhere.

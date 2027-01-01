@@ -224,7 +224,7 @@ describe('readAgentTaskPart (#1710)', () => {
       { type, purpose: 'Release', ...B },
     ],
   };
-  /** What a child of `parent` gets, unless `of` says it is a narrower token. */
+  /** What a child gets that `parent` named it for, unless `of` says otherwise. */
   const read = (
     objects: unknown,
     of: Partial<Parameters<typeof readAgentTaskPart>[2]> = {},
@@ -233,6 +233,7 @@ describe('readAgentTaskPart (#1710)', () => {
     readAgentTaskPart(JSON.stringify(objects), asking, {
       parent,
       narrow: false,
+      asserted: true,
       ...of,
     });
   const EXCEEDS = {
@@ -264,7 +265,8 @@ describe('readAgentTaskPart (#1710)', () => {
 
   it('keeps on a narrower token of its own what the object it came from has', () => {
     const asked = [{ type, ...B }];
-    expect(read(asked, { narrow: true })).toEqual({ details: asked });
+    const own = { asserted: false };
+    expect(read(asked, { ...own, narrow: true })).toEqual({ details: asked });
 
     const caused = {
       ...parent,
@@ -275,7 +277,9 @@ describe('readAgentTaskPart (#1710)', () => {
       // A child's is its own parent, whatever that one has.
       [false, PARENT],
     ] as const)
-      expect(read(asked, { narrow, parent: caused })).toEqual({
+      expect(
+        read(asked, { narrow, asserted: !narrow, parent: caused })
+      ).toEqual({
         details: [{ type, ...B, caused_by }],
       });
   });
@@ -289,6 +293,14 @@ describe('readAgentTaskPart (#1710)', () => {
       [{ type, locations: ['loc-1', 'loc-3'], actions: ['read'] }],
     ])
       expect(read(objects)).toEqual(EXCEEDS);
+  });
+
+  it('takes no word of an agent on what it may do of the token of another', () => {
+    expect(
+      read([{ type, ...B }], { narrow: false, asserted: false })
+    ).toMatchObject({
+      refused: { reason: 'authorization_details_not_narrow' },
+    });
   });
 
   it('refuses whatever is asked of a token that holds nothing, or is in no tree', () => {

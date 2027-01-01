@@ -1,7 +1,10 @@
 import { randomUUID } from 'node:crypto';
 
 import { isMlDsaAlgorithm } from '@qauth-labs/core-crypto';
-import { DpopProofError } from '@qauth-labs/fastify-plugin-dpop';
+import {
+  DpopProofError,
+  type VerifiedSpawnAssertion,
+} from '@qauth-labs/fastify-plugin-dpop';
 import type {
   AccessTokenSigningOptions,
   ActClaim,
@@ -4354,10 +4357,13 @@ async function isBearerLeaf(
 
 /**
  * The `authorization_details` of the token an exchange gives (ADR-014 §5, #1710),
- * with the rights half of GATE 4d (§4(d)): what was `asked` for it, once the subject
+ * with the rights half of GATE 4d (§4(d)): what was named for it, once the subject
  * token holds it and the agent's type is registered for it. An exchange that names
  * none gives none: nothing says which of the subject token's rights belong to the
  * new audience, so its caller does.
+ *
+ * A child's are in the assertion of its parent (`spawn`), and a narrower token's in
+ * the request (`sent`), which {@link checkSpawnAssertion} refuses beside one.
  *
  * What the subject token holds is read from its row in the ledger. Nothing changes
  * that member of a row, so it says the same once the row is locked for the record
@@ -4365,10 +4371,15 @@ async function isBearerLeaf(
  */
 async function exchangedAgentTask(
   ctx: HandlerContext<TokenExchangeTokenExchangeBody>,
-  asked: unknown,
+  { spawn, sent }: { spawn?: VerifiedSpawnAssertion; sent: unknown },
   { treeId, jti }: SubjectTokenPayload,
   userId: string
 ): Promise<AgentTaskDetail[] | undefined> {
+  const asserted = spawn !== undefined;
+  // The claim is JSON already, and goes the way of the parameter as text.
+  const asked = asserted
+    ? JSON.stringify(spawn.claims.authorization_details)
+    : sent;
   if (asked === undefined) return undefined;
   const { client, dpopThumbprint: proofKey, fastify, realmId } = ctx;
   const parent =
@@ -4377,7 +4388,11 @@ async function exchangedAgentTask(
       : await fastify.repositories.agentTokenLedger.findByJti(realmId, jti);
   const narrow =
     parent !== undefined && isNarrow(parent, client.clientId, proofKey);
-  const read = readAgentTaskPart(asked, client, { parent, narrow });
+  const read = readAgentTaskPart(asked, client, {
+    parent,
+    narrow,
+    asserted,
+  });
   if ('details' in read) return read.details;
   await emitRequestFailed(
     ctx,
@@ -5098,13 +5113,10 @@ async function handleTokenExchange(
         emitRequestFailed(ctx, error, reason, user.id),
     });
   }
-  // GATE 4d, its rights half. A child's are in the assertion of its parent, which is
-  // JSON already, and a narrower token's in the request (ADR-014 §5, #1710).
+  // GATE 4d, its rights half (ADR-014 §4(d) and §5, #1710).
   const authorizationDetails = await exchangedAgentTask(
     ctx,
-    spawn === undefined
-      ? sentDetails
-      : JSON.stringify(spawn.claims.authorization_details),
+    { spawn, sent: sentDetails },
     subjectPayload,
     user.id
   );

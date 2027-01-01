@@ -243,18 +243,18 @@ states:
         - guard: sentWithCode
           target: invalid_request.sent_with_code
           say: 'the code returns all that was approved, so it takes no authorization_details; the code is not spent'
-          source: apps/auth-server/src/app/routes/oauth/token.ts:664
+          source: apps/auth-server/src/app/routes/oauth/token.ts:667
         - guard: asksForRights
           target: grantHasDetails
           say: 'the tokens carry what was approved; the root row of the ledger has it too, with the session_ref'
-          source: apps/auth-server/src/app/routes/oauth/token.ts:2154
+          source: apps/auth-server/src/app/routes/oauth/token.ts:2157
         - target: sessionRecordedAlone
           say: 'the root row of the ledger has the session_ref, and the tokens carry nothing'
-          source: apps/auth-server/src/app/routes/oauth/token.ts:2407
+          source: apps/auth-server/src/app/routes/oauth/token.ts:2410
 
   grantHasDetails:
     title: Answer the code with what the person approved
-    source: apps/auth-server/src/app/routes/oauth/token.ts:2466
+    source: apps/auth-server/src/app/routes/oauth/token.ts:2469
     response:
       status: 200
       headers:
@@ -270,14 +270,14 @@ states:
         - guard: sentLater
           target: invalid_request.sent_with_refresh_token
           say: 'a refresh returns all that was approved, so it takes no authorization_details; the token stays usable'
-          source: apps/auth-server/src/app/routes/oauth/token.ts:664
+          source: apps/auth-server/src/app/routes/oauth/token.ts:667
         - target: tokens_refreshed
           say: 'the new token carries the same objects, whatever the refresh narrows'
-          source: apps/auth-server/src/app/routes/oauth/token.ts:3949
+          source: apps/auth-server/src/app/routes/oauth/token.ts:3952
       EXCHANGE:
         target: token_exchanged
         say: 'the exchange names none of them, so the new token has none'
-        source: apps/auth-server/src/app/routes/oauth/token.ts:4372
+        source: apps/auth-server/src/app/routes/oauth/token.ts:4383
 
   # Exits: the request goes on
 
@@ -291,7 +291,7 @@ states:
   tokens_refreshed:
     type: final
     title: Answer a refresh with the same authorization_details
-    source: apps/auth-server/src/app/routes/oauth/token.ts:4215
+    source: apps/auth-server/src/app/routes/oauth/token.ts:4218
     response:
       status: 200
       headers:
@@ -307,7 +307,7 @@ states:
   token_exchanged:
     type: final
     title: Answer an exchange with a token that has no authorization_details
-    source: apps/auth-server/src/app/routes/oauth/token.ts:5334
+    source: apps/auth-server/src/app/routes/oauth/token.ts:5346
     response:
       status: 200
       headers:
@@ -321,7 +321,7 @@ states:
   sessionRecordedAlone:
     type: final
     title: Answer with tokens that say nothing of the task
-    source: apps/auth-server/src/app/routes/oauth/token.ts:2407
+    source: apps/auth-server/src/app/routes/oauth/token.ts:2410
     response:
       status: 200
       headers:
@@ -444,7 +444,7 @@ states:
     type: final
     title: Refuse authorization_details beside a code
     code: invalid_request
-    source: apps/auth-server/src/app/routes/oauth/token.ts:678
+    source: apps/auth-server/src/app/routes/oauth/token.ts:681
     response:
       status: 400
       headers:
@@ -459,7 +459,7 @@ states:
     type: final
     title: Refuse authorization_details beside a refresh token
     code: invalid_request
-    source: apps/auth-server/src/app/routes/oauth/token.ts:678
+    source: apps/auth-server/src/app/routes/oauth/token.ts:681
     response:
       status: 400
       headers:

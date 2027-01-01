@@ -1138,6 +1138,26 @@ describe(`${part.id}: what the new token may do`, () => {
     );
   });
 
+  it('takes no rights that an agent names itself of a token another holds under no key', async () => {
+    const lead = await root({ cnf: undefined, authorization_details: HELD });
+    defined(store.rows[0]).instanceJkt = null;
+    const unsigned = { ...naming('leaf', [ONE]), child: 'reviewer' };
+    await walked(
+      {
+        given: { exchange: 'unsigned' },
+        events: NAMED,
+        ends: 'invalid_authorization_details.authorization_details_not_narrow',
+      },
+      lead,
+      { ...unsigned, under: childKey },
+      'authorization_details_not_narrow'
+    );
+    // Such an exchange gives a token without any, as before.
+    const without = await start(lead, { parts: null });
+    expect(without.status, JSON.stringify(without.body)).toBe(200);
+    expect(without.body).not.toHaveProperty('authorization_details');
+  });
+
   it('gives nothing when the row of the token cannot be read', async () => {
     await part.walk(
       {

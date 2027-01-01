@@ -49,11 +49,12 @@ context:
       true: 'AUTHORITY_TREE_ENABLED is on'
       false: 'it is off, as it is by default'
   exchange:
-    values: [child, leaf]
+    values: [child, leaf, unsigned]
     initial: any
     say:
       child: 'another agent asks, under a key of its own, with the spawn assertion of the one that starts or renews it'
       leaf: 'the agent of the token asks, under the key of the token, for a narrower one of its own'
+      unsigned: 'another agent asks, with no assertion, for which the token has to be bound to no key'
   named:
     values: [once, nowhere, twice, forIdJag]
     initial: any
@@ -109,6 +110,7 @@ guards:
   notConforming: "objects == 'notConforming'"
   beyondToken: "held == 'byNone'"
   outsideRights: "rights == 'outside'"
+  nobodySigned: "exchange == 'unsigned'"
   narrows: "exchange == 'leaf'"
 
 effects:
@@ -133,28 +135,28 @@ initial: idle
 states:
   idle:
     title: Wait for an exchange of an agent's token
-    source: apps/auth-server/src/app/routes/oauth/token.ts:662
+    source: apps/auth-server/src/app/routes/oauth/token.ts:665
     on:
       EXCHANGE_TOKEN:
         target: readingRequest
         say: 'an agent sends a token, its own or that of the one that starts it'
-        source: apps/auth-server/src/app/routes/oauth/token.ts:662
+        source: apps/auth-server/src/app/routes/oauth/token.ts:665
 
   readingRequest:
     title: Find what the new token is to have
     description: >-
       A child's are in the assertion alone: its parent signs them, and the child asks for no others. Whatever the agent
       names elsewhere is refused and not ignored, since it would take its token for narrower than it is.
-    source: apps/auth-server/src/app/routes/oauth/token.ts:4757
+    source: apps/auth-server/src/app/routes/oauth/token.ts:4772
     always:
       - guard: treeOff
         target: exchangeGoesOn
         say: 'nothing of it is read, whatever it holds and whoever sends it'
-        source: apps/auth-server/src/app/routes/oauth/token.ts:4754
+        source: apps/auth-server/src/app/routes/oauth/token.ts:4769
       - guard: forIdJag
         target: invalid_request.authorization_details_not_taken
         say: 'an identity assertion carries none'
-        source: apps/auth-server/src/app/routes/oauth/token.ts:662
+        source: apps/auth-server/src/app/routes/oauth/token.ts:665
       - guard: namedTwice
         target: invalid_request.spawn_assertion_with_authorization_details
         say: 'the assertion says what the child is to have'
@@ -162,23 +164,23 @@ states:
       - guard: namedNowhere
         target: token_without_details
         say: 'nothing was named, and nothing is given'
-        source: apps/auth-server/src/app/routes/oauth/token.ts:4372
+        source: apps/auth-server/src/app/routes/oauth/token.ts:4383
       - target: readingToken
         say: 'the exchange names what the new token is to have'
-        source: apps/auth-server/src/app/routes/oauth/token.ts:4377
+        source: apps/auth-server/src/app/routes/oauth/token.ts:4388
 
   readingToken:
     title: Read what the token holds
     description: >-
       From its row in the ledger and not from the token. Nothing changes that member of a row, so it is the same once the
       locks of the tree are taken to record the new token. A subject token in no tree has no row, and holds nothing.
-    source: apps/auth-server/src/app/routes/oauth/token.ts:4377
+    source: apps/auth-server/src/app/routes/oauth/token.ts:4388
     invoke: { external: agentTokenLedger }
     on:
       DONE:
         target: checkingObjects
         say: 'the row says what the token holds'
-        source: apps/auth-server/src/app/routes/oauth/token.ts:4380
+        source: apps/auth-server/src/app/routes/oauth/token.ts:4391
       FAIL.server:
         target: server_error.ledger
         say: 'the ledger cannot be read'
@@ -189,40 +191,44 @@ states:
     description: >-
       readAgentTaskPart, object by object. No string is changed before it is compared, and the purpose and the task of an
       object are its own: nothing is refused for them.
-    source: apps/auth-server/src/app/helpers/agent-task.ts:162
+    source: apps/auth-server/src/app/helpers/agent-task.ts:166
     always:
       - guard: notAgentType
         target: invalid_authorization_details.authorization_details_not_agent_type
         say: 'the client is no agent type'
-        source: apps/auth-server/src/app/helpers/agent-task.ts:167
+        source: apps/auth-server/src/app/helpers/agent-task.ts:171
       - guard: notConforming
         target: invalid_authorization_details.authorization_details_invalid
         say: 'an object is not what the type allows in an exchange'
-        source: apps/auth-server/src/app/helpers/agent-task.ts:169
+        source: apps/auth-server/src/app/helpers/agent-task.ts:173
       - guard: beyondToken
         target: invalid_authorization_details.authorization_details_exceed_subject_token
         say: 'no one object of the token holds it all'
-        source: apps/auth-server/src/app/helpers/agent-task.ts:175
+        source: apps/auth-server/src/app/helpers/agent-task.ts:179
+      - guard: nobodySigned
+        target: invalid_authorization_details.authorization_details_not_narrow
+        say: 'the token is not its own, and the agent that holds it did not say so'
+        source: apps/auth-server/src/app/helpers/agent-task.ts:193
       - guard: outsideRights
         target: invalid_authorization_details.outside_registered_rights
         say: 'GATE 4d: the operator did not register the type for it, or took it away'
-        source: apps/auth-server/src/app/helpers/agent-task.ts:190
+        source: apps/auth-server/src/app/helpers/agent-task.ts:202
       - guard: narrows
         target: token_narrowed
         effect: [grant]
         say: 'the leaf has what was named, and the caused_by of the object it came from'
-        source: apps/auth-server/src/app/helpers/agent-task.ts:183
+        source: apps/auth-server/src/app/helpers/agent-task.ts:187
       - target: child_has_its_task
         effect: [grant]
         say: "the child has what its parent named, and the jti of the parent's token as its caused_by"
-        source: apps/auth-server/src/app/helpers/agent-task.ts:183
+        source: apps/auth-server/src/app/helpers/agent-task.ts:187
 
   # Exits: the request goes on
 
   exchangeGoesOn:
     type: final
     title: Go on as an exchange that names nothing
-    source: apps/auth-server/src/app/routes/oauth/token.ts:4754
+    source: apps/auth-server/src/app/routes/oauth/token.ts:4769
 
   # Exits: tokens
 
@@ -230,7 +236,7 @@ states:
     type: final
     title: Answer a child with what it is for and what it may do
     description: 'The row of its token keeps the objects, and beside them what the parent signed (spawn_receipt).'
-    source: apps/auth-server/src/app/routes/oauth/token.ts:5338
+    source: apps/auth-server/src/app/routes/oauth/token.ts:5350
     response:
       status: 200
       headers:
@@ -248,7 +254,7 @@ states:
   token_narrowed:
     type: final
     title: Answer with a narrower token that has what was named
-    source: apps/auth-server/src/app/routes/oauth/token.ts:5338
+    source: apps/auth-server/src/app/routes/oauth/token.ts:5350
     response:
       status: 200
       headers:
@@ -264,7 +270,7 @@ states:
   token_without_details:
     type: final
     title: Answer with a token that says nothing of what its agent may do
-    source: apps/auth-server/src/app/routes/oauth/token.ts:5338
+    source: apps/auth-server/src/app/routes/oauth/token.ts:5350
     response:
       status: 200
       headers:
@@ -281,7 +287,7 @@ states:
     type: final
     title: Refuse authorization_details for an identity assertion
     code: invalid_request
-    source: apps/auth-server/src/app/routes/oauth/token.ts:678
+    source: apps/auth-server/src/app/routes/oauth/token.ts:681
     response:
       status: 400
       headers:
@@ -313,7 +319,7 @@ states:
     type: final
     title: Refuse a client that is no agent type
     code: invalid_authorization_details
-    source: apps/auth-server/src/app/routes/oauth/token.ts:4388
+    source: apps/auth-server/src/app/routes/oauth/token.ts:4403
     response:
       status: 400
       headers:
@@ -328,7 +334,7 @@ states:
     type: final
     title: Refuse an object that is not what the type allows
     code: invalid_authorization_details
-    source: apps/auth-server/src/app/routes/oauth/token.ts:4388
+    source: apps/auth-server/src/app/routes/oauth/token.ts:4403
     response:
       status: 400
       headers:
@@ -343,7 +349,7 @@ states:
     type: final
     title: Refuse more than one object of the token holds
     code: invalid_authorization_details
-    source: apps/auth-server/src/app/routes/oauth/token.ts:4388
+    source: apps/auth-server/src/app/routes/oauth/token.ts:4403
     response:
       status: 400
       headers:
@@ -354,12 +360,27 @@ states:
         error: invalid_authorization_details
         error_description: authorization_details asks for more than one object of the subject_token holds
 
+  invalid_authorization_details.authorization_details_not_narrow:
+    type: final
+    title: Refuse what an agent names of the token of another
+    code: invalid_authorization_details
+    source: apps/auth-server/src/app/routes/oauth/token.ts:4403
+    response:
+      status: 400
+      headers:
+        Content-Type: application/json; charset=utf-8
+        Cache-Control: no-store
+        Pragma: no-cache
+      body:
+        error: invalid_authorization_details
+        error_description: authorization_details is taken only for a narrower token of the agent itself, or in a spawn_assertion
+
   invalid_authorization_details.outside_registered_rights:
     type: final
     title: Refuse a right the agent type is not registered for
     description: The agent is not told which one it was.
     code: invalid_authorization_details
-    source: apps/auth-server/src/app/routes/oauth/token.ts:4388
+    source: apps/auth-server/src/app/routes/oauth/token.ts:4403
     response:
       status: 400
       headers:
@@ -390,11 +411,15 @@ assertions:
   - id: no-token-has-more-than-the-one-it-is-made-from
     never: "granted and held != 'byOneObject'"
     say: 'No token has a place or an action, or the two together, that no one object of the token it is made from has'
-    source: apps/auth-server/src/app/helpers/agent-task.ts:175
+    source: apps/auth-server/src/app/helpers/agent-task.ts:179
   - id: no-token-has-a-right-its-type-is-not-registered-for
     never: "granted and (asker != 'agentType' or rights != 'within')"
     say: 'No agent gets a right beyond the registered ones of its type, whatever its parent holds'
-    source: apps/auth-server/src/app/helpers/agent-task.ts:190
+    source: apps/auth-server/src/app/helpers/agent-task.ts:193
+  - id: no-agent-takes-rights-from-the-token-of-another
+    never: "granted and exchange == 'unsigned'"
+    say: 'An agent gets no part of what another may do unless that one signed for it'
+    source: apps/auth-server/src/app/helpers/agent-task.ts:202
   - id: nobody-but-the-server-says-what-caused-a-token
     never: "granted and objects != 'conforming'"
     say: 'No token is made of a request or an assertion that writes a caused_by'
@@ -402,4 +427,4 @@ assertions:
   - id: nothing-named-is-nothing-given
     never: "granted and named != 'once'"
     say: 'No token has authorization_details that its exchange did not name, each in the one place they belong'
-    source: apps/auth-server/src/app/routes/oauth/token.ts:4372
+    source: apps/auth-server/src/app/routes/oauth/token.ts:4383
