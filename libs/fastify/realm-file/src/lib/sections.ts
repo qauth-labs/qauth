@@ -623,11 +623,26 @@ function canonicalKeySet(value: unknown): unknown {
 }
 
 /**
+ * The registered rights of an agent type in canonical order: a map the file
+ * keys by credential adapter, in code unit order, each list of it a set. An
+ * object keeps the names that are whole numbers first, by value, whatever order
+ * they were put in.
+ */
+function canonicalRights(value: unknown): unknown {
+  if (!isRecord(value)) return structuredClone(value);
+  return Object.fromEntries(
+    Object.keys(value)
+      .sort(byCodeUnit)
+      .map((adapter) => [adapter, canonicalClient(value[adapter])])
+  );
+}
+
+/**
  * A client entry in canonical order. Every list of strings of a client is a
  * set (its grant types, scopes, audience, redirect URIs, origins and flows),
  * its own and those of a nested object such as `first_party_policy`. Its key
- * set is in the order of {@link canonicalKeySet}, and the roles it holds are
- * by role key.
+ * set is in the order of {@link canonicalKeySet}, the roles it holds are by
+ * role key, and its registered rights are by the name of their adapter.
  */
 function canonicalClient(entry: unknown): unknown {
   if (!isRecord(entry)) return structuredClone(entry);
@@ -637,6 +652,8 @@ function canonicalClient(entry: unknown): unknown {
     else if (member === 'jwks') canonical[member] = canonicalKeySet(value);
     else if (member === 'service_account_roles')
       canonical[member] = sortedRoles(value);
+    else if (member === 'registered_rights')
+      canonical[member] = canonicalRights(value);
     else if (isRecord(value)) canonical[member] = canonicalClient(value);
     else canonical[member] = structuredClone(value);
   }
@@ -647,8 +664,8 @@ function canonicalClient(entry: unknown): unknown {
  * A scope of a protected resource in canonical order: its consent texts, a
  * map the file keys by locale, with the locales in code unit order. Every
  * other object of a file has the members of its schema, in the schema's
- * order; this map and a group's attributes are the format's only ones whose
- * keys the file chooses.
+ * order; this map, a group's attributes and an agent type's registered rights
+ * are the format's only ones whose keys the file chooses.
  */
 function canonicalScope(entry: unknown): unknown {
   if (!isRecord(entry)) return structuredClone(entry);

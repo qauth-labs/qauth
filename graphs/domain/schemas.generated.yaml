@@ -14,6 +14,30 @@ schemas:
         description: "A name for the secret, such as the deployment that uses it: 1 to 64 characters, no control or invisible formatting character (Unicode Cc and Cf, such as a bidirectional override). Defaults to `Secret` and the day it is added (UTC), as `Secret 2026-12-14`."
     additionalProperties: false
     source: apps/auth-server/src/app/schemas/client-secrets.ts
+  AgentRights:
+    type: object
+    propertyNames:
+      type: string
+      pattern: "^[a-z0-9][a-z0-9-]{0,31}$"
+    additionalProperties:
+      type: object
+      properties:
+        actions:
+          maxItems: 64
+          type: array
+          items: { type: string, pattern: "^[!-~]{1,128}$" }
+          uniqueItems: true
+          $comment: "unrepresentable: refinement"
+        locations:
+          maxItems: 64
+          type: array
+          items: { type: string, pattern: "^[!-~]{1,512}$" }
+          uniqueItems: true
+          $comment: "unrepresentable: refinement"
+      required: [actions]
+      additionalProperties: false
+    maxProperties: 16
+    source: libs/shared/validation/src/lib/agent-rights.ts
   AgentTaskDetails:
     minItems: 1
     maxItems: 8

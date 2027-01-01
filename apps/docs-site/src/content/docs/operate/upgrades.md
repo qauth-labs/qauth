@@ -4516,6 +4516,24 @@ with `AUTHORITY_TREE_ENABLED` on.
   in full. It comes only with the switch on
   ([Interaction API](/reference/interaction-api/)).
 
+### What an agent type may ever hold
+
+An operator says the most an agent type may ever hold, in the new member
+`registered_rights` of a realm file's client
+([#1701](https://github.com/qauth-labs/qauth/issues/1701),
+[what it does](/operate/clients/#what-an-agent-type-may-ever-hold)). Migration 0151
+adds the column to `oauth_clients`, `{}` for every client, which gives no right at
+all. The previous release keeps running on the new schema, and no role needs a new
+grant. The column is read only with `AUTHORITY_TREE_ENABLED` on.
+
+- **Write `registered_rights` before an agent sends `authorization_details`.** For an
+  agent type the realm holds already, run the seed command with `--sync`: without a flag
+  it skips that client. Until you do, every such request that asks for a right is refused with
+  `invalid_authorization_details`, and no person sees it. An agent that sends no
+  `authorization_details` needs nothing.
+- **Run this release on every node first.** A node of an earlier release does not
+  read the column and holds no request to it.
+
 ### The notice of a new agent grant
 
 With `AUTHORITY_TREE_ENABLED` on, a person is told by mail of each AI agent they approve

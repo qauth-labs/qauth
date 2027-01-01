@@ -9,6 +9,7 @@
  */
 import {
   ADMIN_API_AUDIENCE,
+  agentRightsSchema,
   authorizationResponseParameterIn,
   backchannelLogoutUriProblem,
   DEVELOPER_API_AUDIENCE,
@@ -220,6 +221,12 @@ export const clientSpecSchema = z
     // API accepts it. Omitted ⇒ `[]` ⇒ it starts none, and the `aud` of its
     // tokens stays what it is.
     spawn_allowlist: spawnAllowlistZ.optional(),
+    // ADR-014 §5 (#1701): the most an agent of this type may ever hold, by
+    // credential adapter: its `actions` and, where the operator bounds them,
+    // its `locations`. Like `spawn_allowlist`, no registration path, CIMD
+    // document or the developer API accepts it. Omitted ⇒ `{}` ⇒ no right at
+    // all: an authorization request that asks for one is refused.
+    registered_rights: agentRightsSchema.optional(),
     // ADR-011 (#434): the foreign authorization servers and MCP servers this
     // client may name when it mints an ID-JAG, and the resources it may redeem
     // one for. Separate from `audience`, which bounds the QAuth tokens

@@ -436,6 +436,96 @@ describe('the plan of a fixture state and file (#518)', () => {
     });
   });
 
+  describe('the most an agent type may ever hold (ADR-014 §5, #1701)', () => {
+    const agentOf = (registered_rights?: unknown, fields = {}) => ({
+      client_id: 'lead',
+      name: 'Lead',
+      grant_types: ['authorization_code', 'refresh_token'],
+      redirect_uris: ['https://lead.example.com/callback'],
+      token_endpoint_auth_method: 'private_key_jwt',
+      jwks_uri: 'https://lead.example.com/jwks.json',
+      is_agent: true,
+      max_agent_mode: 'readonly',
+      registered_rights,
+      ...fields,
+    });
+    const planOf = (before: unknown, after: unknown) =>
+      planImport(
+        stateOf({ clients: [client(agentOf(before))] }),
+        fileOf({ clients: [agentOf(after)] })
+      );
+    const HERE = { actions: ['read'], locations: ['here'] };
+
+    it.each([
+      ['an action', { a: { actions: ['read', 'write'], locations: ['here'] } }],
+      ['a place', { a: { actions: ['read'], locations: ['here', 'there'] } }],
+      ['every place', { a: { actions: ['read'] } }],
+      [
+        'an adapter',
+        { a: HERE, b: { actions: ['read'], locations: ['here'] } },
+      ],
+      // Every object inherits a member of this name.
+      ['an adapter named constructor', { a: HERE, constructor: HERE }],
+      ['an action for another', { a: { ...HERE, actions: ['write'] } }],
+      ['the same under another adapter', { b: HERE }],
+    ])(
+      'loosens with %s added, and is taken back by a security change too',
+      (_what, more) => {
+        const added = planOf({ a: HERE }, more);
+        expect(added).toMatchObject({
+          class: 'security',
+          approvalRequired: true,
+        });
+        expect(added.changes).toMatchObject([
+          {
+            key: 'lead',
+            path: 'registered_rights',
+            op: 'update',
+            before: { a: HERE },
+            after: more,
+            direction: 'loosening',
+            class: 'security',
+            effects: ['token-content'],
+          },
+        ]);
+        expect(planOf(more, { a: HERE })).toMatchObject({ class: 'security' });
+      }
+    );
+
+    it.each([
+      ['an action', { a: { actions: [], locations: ['here'] } }],
+      ['a place', { a: { actions: ['read'], locations: [] } }],
+      ['every place, for a list', { a: HERE, b: HERE }],
+      ['an adapter', { a: HERE }],
+      ['all of them', undefined],
+    ])('tightens with %s taken off', (_what, less) => {
+      expect(
+        planOf({ a: HERE, b: { actions: ['read'] } }, less).changes
+      ).toMatchObject([{ direction: 'tightening', class: 'security' }]);
+    });
+
+    it('is a set of sets: no order of it is a change', () => {
+      expect(
+        planOf(
+          { a: { actions: ['x', 'y'], locations: ['p', 'q'] }, b: HERE },
+          { b: HERE, a: { locations: ['q', 'p'], actions: ['y', 'x'] } }
+        ).changes
+      ).toEqual([]);
+      expect(planOf({}, undefined).changes).toEqual([]);
+    });
+
+    it.each([
+      ['an ordinary client', { is_agent: false }],
+      ['an agent client without a mode', { max_agent_mode: undefined }],
+    ])('is refused on %s, and an empty one is not', (_case, fields) => {
+      const plan = (rights: unknown) =>
+        planImport(stateOf(), fileOf({ clients: [agentOf(rights, fields)] }));
+      expect(() => plan({ a: HERE })).toThrow(ImportPlanError);
+      expect(() => plan({ a: HERE })).toThrow('/clients/0/registered_rights');
+      expect(plan({}).changes).toHaveLength(1);
+    });
+  });
+
   it('plans a change of a client the realm already manages, whatever its id', () => {
     const state = stateOf({
       clients: [
@@ -794,10 +884,16 @@ describe('the class of a plan (#518)', () => {
       { ...SIGNED, is_agent: true, max_agent_mode: 'exec' },
       [SIGNED.client_id],
     ],
+    // The most an agent type may hold (ADR-014 §5, #1701).
+    [
+      'registered_rights',
+      { ...SIGNED, is_agent: true, max_agent_mode: 'exec' },
+      { github: { actions: ['contents:read'] } },
+    ],
   ])(
     'classifies %s, which no admin operation writes, as a security change, both ways',
-    (field, client, list) => {
-      const targets = { ...client, [field]: list };
+    (field, client, value) => {
+      const targets = { ...client, [field]: value };
       for (const [before, after] of [
         [client, targets],
         [targets, client],

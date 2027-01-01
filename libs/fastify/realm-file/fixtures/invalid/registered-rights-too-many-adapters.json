@@ -1,0 +1,68 @@
+{
+  "realm": "master",
+  "clients": [
+    {
+      "client_id": "lead",
+      "name": "Lead",
+      "grant_types": ["authorization_code", "refresh_token"],
+      "redirect_uris": ["https://lead.example.com/callback"],
+      "token_endpoint_auth_method": "private_key_jwt",
+      "jwks_uri": "https://lead.example.com/jwks.json",
+      "is_agent": true,
+      "max_agent_mode": "exec",
+      "registered_rights": {
+        "adapter-1": {
+          "actions": ["read"]
+        },
+        "adapter-2": {
+          "actions": ["read"]
+        },
+        "adapter-3": {
+          "actions": ["read"]
+        },
+        "adapter-4": {
+          "actions": ["read"]
+        },
+        "adapter-5": {
+          "actions": ["read"]
+        },
+        "adapter-6": {
+          "actions": ["read"]
+        },
+        "adapter-7": {
+          "actions": ["read"]
+        },
+        "adapter-8": {
+          "actions": ["read"]
+        },
+        "adapter-9": {
+          "actions": ["read"]
+        },
+        "adapter-10": {
+          "actions": ["read"]
+        },
+        "adapter-11": {
+          "actions": ["read"]
+        },
+        "adapter-12": {
+          "actions": ["read"]
+        },
+        "adapter-13": {
+          "actions": ["read"]
+        },
+        "adapter-14": {
+          "actions": ["read"]
+        },
+        "adapter-15": {
+          "actions": ["read"]
+        },
+        "adapter-16": {
+          "actions": ["read"]
+        },
+        "adapter-17": {
+          "actions": ["read"]
+        }
+      }
+    }
+  ]
+}

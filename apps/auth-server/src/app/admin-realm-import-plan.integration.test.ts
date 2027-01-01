@@ -480,6 +480,78 @@ describe('the dry run of a realm-file import (#518, real containers)', () => {
     expect(await stored(realm.id)).toEqual(before);
   });
 
+  // Acceptance criterion of #1701: what an agent type may hold is an operator's word.
+  it('plans an action added to registered_rights as a security change, and refuses rights of no agent type', async () => {
+    const realm = await tenant('registering');
+    const held = {
+      git: { actions: ['contents:read'], locations: ['https://g.test/a'] },
+      board: { actions: ['cards:read'] },
+    };
+    await operatorClient(realm.id, {
+      clientId: 'lead',
+      name: 'Lead',
+      isAgent: true,
+      maxAgentMode: 'readonly',
+      registeredRights: held,
+    });
+    const token = await viewerOf(realm.id);
+    const before = await stored(realm.id);
+    const planned = (registered_rights: unknown, fields = {}) =>
+      plan(realm.id, token, {
+        mode: 'dry-run',
+        file: {
+          realm: 'registering',
+          clients: [
+            {
+              client_id: 'lead',
+              name: 'Lead',
+              redirect_uris: ['https://portal.example.com/callback'],
+              grant_types: ['authorization_code', 'refresh_token'],
+              scopes: ['openid', 'profile'],
+              is_agent: true,
+              max_agent_mode: 'readonly',
+              registered_rights,
+              ...fields,
+            },
+          ],
+        },
+      });
+
+    const same = await planned(held);
+    expect(same.json<PlanBody>().changes, same.body).toEqual([]);
+
+    const more = {
+      ...held,
+      git: { ...held.git, actions: ['contents:read', 'contents:write'] },
+    };
+    const added = await planned(more);
+    expect(added.statusCode, added.body).toBe(200);
+    expect(added.json<PlanBody>()).toMatchObject({
+      class: 'security',
+      approvalRequired: true,
+      changes: [
+        {
+          section: 'clients',
+          key: 'lead',
+          path: 'registered_rights',
+          op: 'update',
+          before: held,
+          after: more,
+          direction: 'loosening',
+          class: 'security',
+          effects: ['token-content'],
+          permissions: ['clients.security'],
+        },
+      ],
+    });
+    expect(added.json<PlanBody>().changes).toHaveLength(1);
+
+    const refused = await planned(held, { is_agent: false });
+    expect(refused.statusCode, refused.body).toBe(422);
+    expect(refused.body).toContain('/file/clients/0/registered_rights');
+    expect(await stored(realm.id)).toEqual(before);
+  });
+
   it('deletes a client the file leaves out only when the import prunes', async () => {
     const realm = await tenant('gamma');
     await operatorClient(realm.id);

@@ -4540,7 +4540,12 @@ describe('/oauth/authorize — authorization_details says what an agent asks to 
     locations: ['https://git.example.com/a', 'https://git.example.com/b'],
     actions: ['contents:read', 'pull_requests:write'],
   };
-  const AGENT_TYPE = { ...CLIENT, isAgent: true, maxAgentMode: 'readonly' };
+  const AGENT_TYPE = {
+    ...CLIENT,
+    isAgent: true,
+    maxAgentMode: 'readonly',
+    registeredRights: { github: RIGHTS },
+  };
   const settings = env as { AUTHORITY_TREE_ENABLED?: boolean };
 
   beforeEach(() => {
@@ -4708,6 +4713,55 @@ describe('/oauth/authorize — authorization_details says what an agent asks to 
       }
     }
   );
+
+  it('refuses more than the agent type is registered for, and tells the event alone what it was (#1701)', async () => {
+    const more = {
+      locations: ['https://git.example.com/a'],
+      actions: ['contents:read', 'contents:delete'],
+    };
+    for (const signedIn of [true, false]) {
+      emitUserEventMock.mockClear();
+      const { state } = await ask(
+        [
+          { type, ...RIGHTS },
+          { type, ...more },
+        ],
+        { signedIn }
+      );
+
+      expect(startInteraction).not.toHaveBeenCalled();
+      expect(state.statusCode).toBe(302);
+      const location = new URL(defined(state.redirected));
+      expect(Object.fromEntries(location.searchParams)).toEqual({
+        error: 'invalid_authorization_details',
+        error_description:
+          'authorization_details asks for more than this agent type is registered for',
+        state: BASE_QUERY.state,
+        iss: REALM.issuer,
+      });
+      expect(emitUserEventMock.mock.calls.map(([, , data]) => data)).toEqual([
+        {
+          error: 'invalid_authorization_details',
+          reason: 'outside_registered_rights',
+          outsideRights: [more],
+        },
+      ]);
+    }
+  });
+
+  it('asks an agent type with no registered rights for nothing where the request asks for none (#1701)', async () => {
+    const client = {
+      ...AGENT_TYPE,
+      registeredRights: {},
+    } as unknown as typeof CLIENT;
+    for (const details of [undefined, [{ type, purpose: 'Look' }]]) {
+      const { state } = await ask(details, { client });
+      expectConsent(state);
+    }
+    const { state } = await ask([{ type, ...RIGHTS }], { client });
+    expect(startInteraction).not.toHaveBeenCalled();
+    expect(state.redirected).toContain('invalid_authorization_details');
+  });
 
   it('ignores the parameter while the Authority Tree is off: the request goes on as one without it', async () => {
     settings.AUTHORITY_TREE_ENABLED = false;

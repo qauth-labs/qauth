@@ -3,7 +3,7 @@ import { randomBytes } from 'node:crypto';
 import { beforeAll, describe, expect, it } from 'vitest';
 
 import { serverPath, upgradeConfig } from '../config';
-import { storedApiKey, storedSpawnAllowlists } from '../helpers/database';
+import { storedAgentTypeSettings, storedApiKey } from '../helpers/database';
 import { createPkcePair } from '../helpers/pkce';
 import {
   authorizeInBrowser,
@@ -166,13 +166,16 @@ describe('after the upgrade, the data the baseline wrote still works', () => {
     ).toBe(true);
   });
 
-  it('lets no client the baseline stored start an agent type (ADR-014 §11, #1687)', async () => {
-    const lists = await storedSpawnAllowlists(databaseUrl);
-    expect(Object.keys(lists)).toEqual(
-      expect.arrayContaining([state.appClient.clientId])
+  it('lets no client the baseline stored start an agent type, and registers no right for one (ADR-014 §5, §11, #1687, #1701)', async () => {
+    const clients = await storedAgentTypeSettings(databaseUrl);
+    expect(clients.map(({ client_id }) => client_id)).toContain(
+      state.appClient.clientId
     );
-    for (const [clientId, list] of Object.entries(lists))
-      expect(list, clientId).toEqual([]);
+    for (const { client_id, ...settings } of clients)
+      expect(settings, client_id).toEqual({
+        spawn_allowlist: [],
+        registered_rights: {},
+      });
   });
 
   it('rotates the old refresh token, and refuses it once rotated', async () => {

@@ -66,7 +66,28 @@ export const authorizationFailed = defineEventType({
   severity: 'warning',
   since: FIRST_RELEASE,
   subject: 'user',
-  data: z.strictObject(failure()),
+  data: z.strictObject({
+    ...failure(),
+    outsideRights: z
+      .array(
+        z.strictObject({
+          actions: z
+            .array(z.string().min(1).max(128))
+            .max(32)
+            .describe('The actions one object asks for.'),
+          locations: z
+            .array(z.string().min(1).max(512))
+            .max(32)
+            .describe('Where it asks for them.'),
+        })
+      )
+      .min(1)
+      .max(8)
+      .optional()
+      .describe(
+        'With the reason `outside_registered_rights`: each object of `authorization_details` that no one credential adapter of the client’s `registered_rights` holds (ADR-014 §5), in the words of the request. Nobody had to sign in to send it, so the words prove nothing and may hold anything, personal data too. A value shaped like a secret is `***`.'
+      ),
+  }),
 });
 
 export const stepUpRequired = defineEventType({

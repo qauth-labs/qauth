@@ -8,8 +8,9 @@
 > exist: the switch and its readiness report for operators (#1660) and, behind
 > the switch, `tree_id` (§1, #1679), the ledger's rows (§2, #1686), what
 > introspection says of them (§2, §6, #1690), the `authorization_details` of a
-> root (§5, §11, #1695), an agent type's strict assertion and its grants (§1,
-> §4(e), #1673), the DPoP key its tokens are bound to, with the leaf that is not
+> root (§5, §11, #1695) within its type's `registered_rights` (§5, #1701), an
+> agent type's strict assertion and its grants (§1, §4(e), #1673), the DPoP key
+> its tokens are bound to, with the leaf that is not
 > (§3, #1691), the agent types it may start in its root's `aud` and on the
 > consent step (§11, #1687), and GATE 4d's scope half on the delegation branch
 > (§4(d), #753). Parts it builds on have shipped: DPoP, client
@@ -320,6 +321,27 @@
 > the person's approval is the only bound of a root's rights. Grouping the rights
 > by adapter, and the rest of the screen of §11, come with their own parts
 > (#1714). No other rule changed.
+>
+> **Amended 2027-01-01 (#1701):** `registered_rights` (§5) is built for a root,
+> behind the switch. A realm file holds it, and the seed command writes it. What
+> the record left open:
+>
+> - It is an object by credential adapter, `{ "actions": [...], "locations": [...] }`,
+>   with at most 16 adapters and 64 entries a list. An entry without `locations`
+>   sets no bound on the places, and one with an empty list allows none. The name
+>   of an adapter is not checked: QAuth's core does not know them.
+> - One adapter's entry holds the whole of an object, and the entries of two are
+>   never put together for one. An object without `actions` asks for nothing.
+> - A root is held to it at `/authorize`, before an interaction starts, and again
+>   when the person answers. The client is told `invalid_authorization_details`
+>   and not which right it was; the event says it, with the reason
+>   `outside_registered_rights`.
+> - A refresh is not held to it: a root keeps what was approved until its grant
+>   ends. A right an operator takes away stops new credentials at the vend (§9,
+>   #1716), which is not built.
+>
+> An agent's `root_ceiling` (§13) and the rights half of GATE 4d at a spawn (§4(d),
+> #1710) are not built. No other rule changed.
 
 ## Context
 
