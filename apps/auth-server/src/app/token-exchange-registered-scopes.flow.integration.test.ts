@@ -1,8 +1,18 @@
+import { randomUUID } from 'node:crypto';
+
 import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
 import { defined } from '@qauth-labs/shared-testing/defined';
 import { flowWalks } from '@qauth-labs/shared-testing/flow-walk';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import {
+  afterAll,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from 'vitest';
 
 import { signTestAccessToken } from '../testing/access-tokens';
 import {
@@ -26,7 +36,7 @@ import { httpAnswer } from '../testing/http-answer';
  * suite has those that a store decides: a registered resource's own rule, and
  * an agent that registered itself as the Agent Authorization guide says. It also
  * walks the one other exit of the flow that needs the switch on, a subject token
- * whose tree has ended (#1686).
+ * whose tree has ended (#1686, #1694).
  *
  * Locally the suite skips when no Docker daemon is reachable; on CI it fails
  * (`requireDockerOrSkip`).
@@ -206,7 +216,8 @@ describe(`${id}, with the Authority Tree on`, () => {
     });
     await walk(
       {
-        events: ['EXCHANGE_TOKEN', 'DONE', 'DONE', 'DONE', 'FAIL.treeEnded'],
+        given: { subject: 'treeEnded' },
+        events: ['EXCHANGE_TOKEN', 'DONE', 'DONE'],
         ends: 'invalid_request.subject_token_authority_tree_ended',
       },
       async () => {
@@ -217,6 +228,43 @@ describe(`${id}, with the Authority Tree on`, () => {
         return answer;
       }
     );
+  });
+
+  it('hands out no token of a tree that ended since it was read, though it was signed', async () => {
+    const ledger = app.repositories.agentTokenLedger;
+    const treeId = '3b1f0c52-8d1e-4a7c-9f24-6c5d7e8f9a01';
+    const subject = await subjectToken('read:notes', AGENT.id, { treeId });
+    const { jti, iat, exp } = decodeJwtClaims(subject);
+    await ledger.insert({
+      jti: String(jti),
+      treeId,
+      nodeId: randomUUID(),
+      realmId,
+      userId,
+      kind: 'root',
+      clientId: APP,
+      scope: ['read:notes'],
+      aud: [AGENT.id],
+      depth: 0,
+      issuedAt: Number(iat) * 1000,
+      expiresAt: Number(exp) * 1000,
+    });
+    // What a revocation between the two reads leaves for the second.
+    const locked = vi
+      .spyOn(ledger, 'lockRoot')
+      .mockResolvedValueOnce(undefined);
+
+    await walk(
+      {
+        events: ['EXCHANGE_TOKEN', 'DONE', 'DONE', 'DONE', 'FAIL.treeEnded'],
+        ends: 'invalid_request.subject_token_authority_tree_ended',
+      },
+      async () => httpAnswer(await exchange(AGENT, subject))
+    );
+
+    expect(locked).toHaveBeenCalledOnce();
+    locked.mockRestore();
+    delegated(await exchange(AGENT, subject));
   });
 
   it("delegates a registered resource's scope only while the resource is open to the agent", async () => {

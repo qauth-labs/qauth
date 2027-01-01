@@ -219,16 +219,18 @@ describe('with AUTHORITY_TREE_ENABLED=true (#1686, real containers)', () => {
 
   it('keeps the tokens of one client under one key in one node, and gives any other token its own', async () => {
     await setAudience(app, [AGENT.id, AIDE.id, API]);
-    const { root, child, narrowed, renewed, other, bare, aide } =
-      await buildTree(app, world, {
+    const { root, child, narrowed, renewed, other, bare } = await buildTree(
+      app,
+      world,
+      {
         root: {},
         child: { from: 'root', key },
         narrowed: { from: 'child', key },
         renewed: { from: 'root', key },
         other: { from: 'root', key: otherKey },
         bare: { from: 'root' },
-        aide: { from: 'child', client: AIDE, key },
-      });
+      }
+    );
 
     const node = { nodeId: child.row?.nodeId, depth: 1 };
     expect(child.row).toMatchObject({ kind: 'spawn', ...node });
@@ -244,11 +246,17 @@ describe('with AUTHORITY_TREE_ENABLED=true (#1686, real containers)', () => {
     });
     for (const token of [other, bare])
       expect(token.row).toMatchObject({ kind: 'spawn', depth: 1 });
-    expect(aide.row).toMatchObject({ kind: 'spawn', depth: 2 });
     expect(
-      new Set([root, child, other, bare, aide].map(({ row }) => row?.nodeId))
-        .size
-    ).toBe(5);
+      new Set([root, child, other, bare].map(({ row }) => row?.nodeId)).size
+    ).toBe(4);
+
+    // Two clients never share a node: the key of one names no node of another (#1694).
+    expectRefusal(
+      await post(app, AIDE, exchangeForm(child), { key }),
+      400,
+      'invalid_request'
+    );
+    expect(await recordedReason(app)).toBe('spawn_node_of_another_client');
   });
 
   it("keeps a refresh in the root's node, whatever key it proves", async () => {
@@ -411,15 +419,15 @@ describe('with AUTHORITY_TREE_ENABLED=true (#1686, real containers)', () => {
   });
 
   it('makes one node of two exchanges at once that show the tree a new key', async () => {
-    const { root, child } = await buildTree(app, world, {
+    const { root, refreshed } = await buildTree(app, world, {
       root: {},
-      child: { from: 'root' },
+      refreshed: { from: 'root', by: 'refresh' },
     });
 
-    // Of two tokens, so that the root's row alone makes them take turns.
+    // Of two tokens of one node, so that the root's row alone makes them take turns.
     const answers = await whileHeld(
       root,
-      [root, child].map(
+      [root, refreshed].map(
         (subject) => () => post(app, AGENT, exchangeForm(subject), { key })
       )
     );

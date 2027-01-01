@@ -183,8 +183,8 @@ async function seeded(
 
 /**
  * The agent of a seeded type. Every one proves the suite's DPoP key (#1691): a
- * bound token is exchanged under its own key alone, until a parent can start an
- * agent with another one (#1694).
+ * bound token is exchanged under its own key, or by an agent that its holder
+ * starts (`spawn-assertion.integration.test.ts`, #1694).
  */
 const agentOf = (id: string): CaseClient => ({
   id,
