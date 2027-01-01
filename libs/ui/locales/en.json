@@ -2916,8 +2916,8 @@
     "description": "The heading of a list of other AI agents that this one may start to work for it."
   },
   "ceremony.consent.agents.named": {
-    "message": "<agent></agent>, registered as <name></name>",
-    "description": "One item of that list: the id of the agent, then the name it is registered with. The page puts them between the <agent> and <name> tags; keep both tags, with nothing between them."
+    "message": "<id></id>, registered as <name></name>",
+    "description": "One item of that list: the id of the agent, then the name it is registered with. The page puts them between the <id> and <name> tags; keep both tags, with nothing between them."
   },
   "ceremony.consent.remember": {
     "message": "Remember this decision",
