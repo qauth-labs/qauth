@@ -87,8 +87,8 @@ function rightsOutside(
  * names the client as an agent, and its rights belong to a tree. And it may ask
  * only for what an operator registered its type for (ADR-014 §5): the person
  * never sees a request for more. Read again when an interaction finishes, so a
- * client that is no agent type by then, or has lost a right, gets nothing. While `AUTHORITY_TREE_ENABLED` is off the parameter is ignored,
- * whoever sends it.
+ * client that is no agent type by then, or has lost a right, gets nothing. While
+ * `AUTHORITY_TREE_ENABLED` is off the parameter is ignored, whoever sends it.
  */
 export function readAgentTask(
   { authorization_details: sent, agent_task: held }: AgentTaskParameters,
