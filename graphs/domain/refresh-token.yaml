@@ -169,7 +169,7 @@ actions:
   RefreshToken.rotate:
     # internal: invoked by core.token, with no route and no actor policy. It is one transaction of the token endpoint:
     # the presented token is revoked and its successor stored, or neither is
-    source: apps/auth-server/src/app/routes/oauth/token.ts:4087
+    source: apps/auth-server/src/app/routes/oauth/token.ts:4094
     body:
       type: object
       required: [id, tokenHash, expiresAt, scopes, resource]
@@ -193,7 +193,7 @@ actions:
           The family belongs to an Authority Tree, and the first row of the tree in the agent token ledger is revoked,
           or the ledger has none (ADR-014 §6). Nothing is written, so the presented token stays active. core.token
           answers it as a token it cannot use (invalid_grant).
-        source: apps/auth-server/src/app/helpers/agent-token-ledger.ts:148
+        source: apps/auth-server/src/app/helpers/agent-token-ledger.ts:157
     sideEffects:
       - >-
         the presented RefreshToken gets revoked = true, revokedAt = now and revokedReason = rotated, by a
