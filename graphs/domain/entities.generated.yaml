@@ -377,6 +377,8 @@ entities:
       remembered: { type: boolean, default: false, column: { name: remembered, type: boolean } }
       agentClient: { type: boolean, default: false, column: { name: agent_client, type: boolean } }
       consentBasis: { type: string, enum: [user, administrative], default: user, column: { name: consent_basis, type: consent_basis } }
+      authorizationDetails: { column: { name: authorization_details, type: jsonb } }
+      sessionRef: { type: [string, "null"], column: { name: session_ref, type: text } }
       spawnAudience: { column: { name: spawn_audience, type: jsonb } }
       expiresAt: { type: integer, column: { name: expires_at, type: bigint } }
       used: { type: boolean, default: false, column: { name: used, type: boolean } }
@@ -389,13 +391,16 @@ entities:
     indexes:
       idx_authorization_codes_active: { fields: [code, expiresAt], where: "used = false" }
     checks:
+      authorization_codes_agent_task_of_agent: agent_client OR (authorization_details IS NULL AND session_ref IS NULL)
       authorization_codes_amr_valid: "amr IS NULL OR (auth_time IS NOT NULL AND jsonb_typeof(amr) = 'array' AND amr <> '[]'::jsonb)"
       authorization_codes_assurance_level_valid: "assurance_level IS NULL OR assurance_level IN ('substantial', 'high')"
+      authorization_codes_authorization_details_is_list: "authorization_details IS NULL OR (jsonb_typeof(authorization_details) = 'array' AND authorization_details <> '[]'::jsonb)"
       authorization_codes_browser_code_pkce: "code_challenge IS NOT NULL OR issued_via::text IN ('authorization_challenge', 'device_authorization')"
       authorization_codes_challenge_redirect_uri_challenge_only: "challenge_redirect_uri IS NULL OR issued_via = 'authorization_challenge'"
       authorization_codes_code_challenge_method_paired: "(code_challenge IS NULL) = (code_challenge_method IS NULL)"
       authorization_codes_dpop_jkt_format: "dpop_jkt IS NULL OR dpop_jkt ~ '^[A-Za-z0-9_-]{43}$'"
       authorization_codes_redirect_uri_issued_via: "(issued_via::text IN ('authorization_challenge', 'device_authorization')) = (redirect_uri IS NULL)"
+      authorization_codes_session_ref_format: "session_ref IS NULL OR session_ref ~ '^[ -~]{1,128}$'"
       authorization_codes_spawn_audience_is_list: "spawn_audience IS NULL OR (jsonb_typeof(spawn_audience) = 'array' AND NOT jsonb_path_exists(spawn_audience, 'strict $[*] ? (@.type() != \"string\")'))"
       authorization_codes_upstream_valid: "upstream IS NULL OR (auth_time IS NOT NULL AND upstream ~ '^[a-z][a-z0-9_]{0,62}$')"
     source: libs/infra/db/src/lib/schema/tokens.ts
@@ -1335,6 +1340,7 @@ entities:
       cnfJkt: { type: [string, "null"], maxLength: 43, column: { name: cnf_jkt, type: varchar(43) } }
       treeId: { type: [string, "null"], format: uuid, column: { name: tree_id, type: uuid } }
       grantedAud: { column: { name: granted_aud, type: jsonb } }
+      authorizationDetails: { column: { name: authorization_details, type: jsonb } }
       authorizationCodeId:
         type: [string, "null"]
         format: uuid
@@ -1354,6 +1360,7 @@ entities:
     checks:
       refresh_tokens_amr_valid: "amr IS NULL OR (auth_time IS NOT NULL AND jsonb_typeof(amr) = 'array' AND amr <> '[]'::jsonb)"
       refresh_tokens_auth_time_positive: "auth_time IS NULL OR auth_time > 0"
+      refresh_tokens_authorization_details_of_tree: "authorization_details IS NULL OR (tree_id IS NOT NULL AND (jsonb_typeof(authorization_details) = 'array' AND authorization_details <> '[]'::jsonb))"
       refresh_tokens_cnf_jkt_format: "cnf_jkt IS NULL OR cnf_jkt ~ '^[A-Za-z0-9_-]{43}$'"
       refresh_tokens_tree_granted_aud_paired: "(tree_id IS NULL) = (granted_aud IS NULL) AND (granted_aud IS NULL OR (jsonb_typeof(granted_aud) = 'array' AND NOT jsonb_path_exists(granted_aud, 'strict $[*] ? (@.type() != \"string\")')))"
       refresh_tokens_upstream_valid: "upstream IS NULL OR (auth_time IS NOT NULL AND upstream ~ '^[a-z][a-z0-9_]{0,62}$')"

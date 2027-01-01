@@ -655,6 +655,7 @@ describe('the account and developer APIs under versioned prefixes (#524, real co
         upstream: null,
         treeId: null,
         grantedAud: null,
+        authorizationDetails: null,
         scopes: ['openid'],
         expiresAt: Date.now() + 600_000,
       });

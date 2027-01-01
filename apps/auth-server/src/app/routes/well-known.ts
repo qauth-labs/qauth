@@ -4,6 +4,7 @@ import {
   PQC_PARALLEL_HYBRID_ID_V1_RC_0,
 } from '@qauth-labs/core-crypto';
 import { buildTransmitterMetadata } from '@qauth-labs/fastify-plugin-ssf';
+import { AGENT_TASK_TYPE } from '@qauth-labs/shared-validation';
 import type { FastifyInstance } from 'fastify';
 
 import { env } from '../../config/env';
@@ -116,6 +117,11 @@ export default async function (fastify: FastifyInstance) {
     // is on (`fastify.dpop` is null otherwise).
     ...(fastify.dpop
       ? { dpopSigningAlgValuesSupported: fastify.dpop.algorithms }
+      : {}),
+    // rfc9396@rfc9396 §10 (#1695): the one type of `authorization_details`,
+    // only while the authorization endpoint reads it.
+    ...(env.AUTHORITY_TREE_ENABLED
+      ? { authorizationDetailsTypesSupported: [AGENT_TASK_TYPE] }
       : {}),
     // OpenID Connect Back-Channel Logout 1.0 §2.1 (#624): every session
     // revocation queues the logout tokens, and the delivery role always

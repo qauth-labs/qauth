@@ -2,6 +2,7 @@ import { randomBytes } from 'node:crypto';
 
 import { isUniqueConstraintError } from '@qauth-labs/shared-errors';
 import {
+  type AgentTaskRequest,
   type FirstPartyClientFields,
   resolveFirstPartyProfile,
 } from '@qauth-labs/shared-validation';
@@ -170,6 +171,13 @@ interface AuthorizationCodeBinding {
    * is minted under. Required, so no mint site can leave it out.
    */
   readonly consentBasis: ConsentBasis;
+  /**
+   * What the person approved an agent type for (ADR-014 §5, #1695), for the
+   * tokens of the grant, with the id the agent gave its own session, for the
+   * ledger. Null for every other client, and for a request that asked for
+   * nothing. Required, so no mint site can drop what the person was shown.
+   */
+  readonly agentTask: AgentTaskRequest | null;
   /**
    * The agents the consent step showed beside the resources (#1687,
    * `spawnAudienceOf`): the only ones `/oauth/token` may add to the token's
@@ -489,6 +497,8 @@ async function mintIn(
       remembered: grant.remembered,
       agentClient: grant.agentClient,
       consentBasis: grant.consentBasis,
+      authorizationDetails: grant.agentTask?.details ?? null,
+      sessionRef: grant.agentTask?.sessionRef ?? null,
       spawnAudience:
         grant.spawnAudience === null ? null : [...grant.spawnAudience],
       expiresAt,

@@ -23,6 +23,17 @@
       "release": "v0.4.2"
     },
     {
+      "surface": "openapi",
+      "change": {
+        "rule": "request-body-one-of-removed",
+        "operation": "POST /oauth/token",
+        "fingerprint": "995c22399dad",
+        "text": "removed `subschema #1, subschema #3, subschema #4` from the request body `oneOf` list"
+      },
+      "ref": "#1695",
+      "release": "v0.4.3"
+    },
+    {
       "surface": "openapi-developer",
       "change": {
         "rule": "request-property-max-properties-set",

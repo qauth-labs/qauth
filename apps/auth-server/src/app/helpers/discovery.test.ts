@@ -9,6 +9,7 @@ import {
   type BuiltServerItemId,
   EXPERIMENTAL_ITEMS,
 } from '@qauth-labs/shared-stability';
+import { AGENT_TASK_TYPE } from '@qauth-labs/shared-validation';
 import { describe, expect, it } from 'vitest';
 
 import {
@@ -356,6 +357,23 @@ describe('buildAuthorizationServerMetadata', () => {
         })
       ).not.toHaveProperty(PQC_VERSIONS_METADATA_MEMBER);
     });
+  });
+
+  it('publishes authorization_details_types_supported when types are passed, on both documents, and changes nothing else (#1695)', () => {
+    const member = 'authorization_details_types_supported';
+    for (const build of [
+      buildAuthorizationServerMetadata,
+      buildOpenIdConfiguration,
+    ]) {
+      const off = build({ issuer: ISSUER });
+      const { [member]: types, ...rest } = build({
+        issuer: ISSUER,
+        authorizationDetailsTypesSupported: [AGENT_TASK_TYPE],
+      });
+      expect(types).toEqual([AGENT_TASK_TYPE]);
+      expect(member in off).toBe(false);
+      expect(JSON.stringify(rest)).toBe(JSON.stringify(off));
+    }
   });
 
   describe('DPoP (RFC 9449 §5.1, #480) — advertised only while DPOP_ENABLED is on', () => {

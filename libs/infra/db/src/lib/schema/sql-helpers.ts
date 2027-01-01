@@ -14,6 +14,10 @@ export const JSONB_EMPTY_OBJECT = sql`'{}'::jsonb`;
 export const isListOfStrings = (column: AnyPgColumn): SQL =>
   sql`(jsonb_typeof(${column}) = 'array' AND NOT jsonb_path_exists(${column}, 'strict $[*] ? (@.type() != "string")'))`;
 
+/** For a CHECK: whether a `jsonb` column holds a list with something in it. */
+export const isFilledList = (column: AnyPgColumn): SQL =>
+  sql`(jsonb_typeof(${column}) = 'array' AND ${column} <> '[]'::jsonb)`;
+
 /**
  * Postgres `bytea`, read and written as a Node `Buffer` (node-postgres hands
  * `bytea` back as a `Buffer` and binds a `Buffer` parameter as `bytea`).

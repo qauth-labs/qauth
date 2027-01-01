@@ -23,7 +23,6 @@ import {
   vi,
 } from 'vitest';
 
-import { redactLoggedUrl } from '../config/logger';
 import {
   baseEnvironment,
   bootAuthServer,
@@ -831,23 +830,14 @@ describe('the set-up of an account an admin created (#1388, real containers)', (
     expect(String(saved.headers['location'])).not.toContain(address);
     expect(await usedAtOf(app, userId)).not.toBeNull();
 
-    // Fastify's request lines as the deployment writes them: its `req`
-    // serializer censors the link's `pass` (`config/logger.ts`), which the
-    // suite's plain logger does not.
-    const logged = logLines.map((line) => {
-      const entry = JSON.parse(line) as { req?: { url?: string } };
-      if (entry.req?.url !== undefined)
-        entry.req.url = redactLoggedUrl(entry.req.url);
-      return JSON.stringify(entry);
-    });
-    expect(logged.length).toBeGreaterThan(0);
-    for (const text of [...seen, await allEventText(app), ...logged]) {
+    expect(logLines.length).toBeGreaterThan(0);
+    for (const text of [...seen, await allEventText(app), ...logLines]) {
       expect(text).not.toContain(token);
       expect(text).not.toContain(link);
     }
     // The address is in no event and in no log line of the set-up.
     expect(await allEventText(app)).not.toContain(address);
-    expect(logged.join('\n')).not.toContain(address);
+    expect(logLines.join('\n')).not.toContain(address);
   }, 180_000);
   describe('a reset link: an account that holds a password', () => {
     const NEW = 'Another-Long-Passphrase-For-Ada-7!';
@@ -935,19 +925,13 @@ describe('the set-up of an account an admin created (#1388, real containers)', (
       });
 
       // The token is in no answer, event or log line.
-      const logged = logLines.map((line) => {
-        const entry = JSON.parse(line) as { req?: { url?: string } };
-        if (entry.req?.url !== undefined)
-          entry.req.url = redactLoggedUrl(entry.req.url);
-        return JSON.stringify(entry);
-      });
       for (const text of [
         JSON.stringify(opened.headers),
         opened.body,
         JSON.stringify(saved.headers),
         saved.body,
         await allEventText(app),
-        ...logged,
+        ...logLines,
       ]) {
         expect(text).not.toContain(token);
         expect(text).not.toContain(link);

@@ -37,8 +37,9 @@
  *   with its whole client id URL (#917), a native app's redirect, the
  *   operator's audience and the remember box unchecked;
  *   `CONSENT_AGENT_ID`, an AI agent an admin registered, whose code goes to
- *   this device, with a lifespan; and `CONSENT_FEDERATION_ID`, a federation
- *   client with a trust mark.
+ *   this device, with a lifespan, what it asks to do and where, and its own
+ *   words for it, markup among them (#1695); and `CONSENT_FEDERATION_ID`, a
+ *   federation client with a trust mark.
  * - A registration (#640, #644): `SIGN_UP_ID`, its address step with "I have
  *   an account" (the `sign_in` marker) beside it; `PASSKEY_OFFER_ID`, a
  *   registration that starts with a passkey (`webauthn_create`, the address
@@ -1212,7 +1213,23 @@ const CONSENT_READS: readonly (readonly [string, StepRead])[] = [
             dangerous: true,
           },
         ],
-        agent: { max_lifespan: 2_592_000 },
+        agent: {
+          max_lifespan: 2_592_000,
+          tree: {
+            purpose: 'Open the <b>release</b> PR',
+            task: 'pr-open',
+            session_ref: 'widgets, terminal 2',
+            rights: [
+              {
+                locations: [
+                  'https://git.example.com/acme/widgets',
+                  'https://git.example.com/acme/gears',
+                ],
+                actions: ['contents:read', 'pull_requests:write'],
+              },
+            ],
+          },
+        },
       }
     ),
   ],

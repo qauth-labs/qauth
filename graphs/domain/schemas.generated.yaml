@@ -14,6 +14,71 @@ schemas:
         description: "A name for the secret, such as the deployment that uses it: 1 to 64 characters, no control or invisible formatting character (Unicode Cc and Cf, such as a bidirectional override). Defaults to `Secret` and the day it is added (UTC), as `Secret 2026-12-14`."
     additionalProperties: false
     source: apps/auth-server/src/app/schemas/client-secrets.ts
+  AgentTaskDetails:
+    minItems: 1
+    maxItems: 8
+    type: array
+    items:
+      type: object
+      properties:
+        type: { type: string, const: "https://schemas.qauth.dev/agent-task/v1-rc.0" }
+        purpose: { type: string, minLength: 1, maxLength: 200, $comment: "unrepresentable: refinement" }
+        task: { type: string, pattern: "^[a-z0-9][a-z0-9-]{0,63}$" }
+        caused_by:
+          type: string
+          format: uuid
+          pattern: "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+        locations:
+          minItems: 1
+          maxItems: 32
+          type: array
+          items: { type: string, pattern: "^[!-~]{1,512}$" }
+          $comment: "unrepresentable: refinement"
+        actions:
+          minItems: 1
+          maxItems: 32
+          type: array
+          items: { type: string, pattern: "^[!-~]{1,128}$" }
+          $comment: "unrepresentable: refinement"
+      required: [type]
+      additionalProperties: false
+      $comment: "unrepresentable: refinement"
+    source: libs/shared/validation/src/lib/agent-task.ts
+  AgentTaskRequest:
+    type: object
+    properties:
+      details:
+        minItems: 1
+        maxItems: 8
+        type: array
+        items:
+          type: object
+          properties:
+            type: { type: string, const: "https://schemas.qauth.dev/agent-task/v1-rc.0" }
+            purpose: { type: string, minLength: 1, maxLength: 200, $comment: "unrepresentable: refinement" }
+            task: { type: string, pattern: "^[a-z0-9][a-z0-9-]{0,63}$" }
+            caused_by:
+              type: string
+              format: uuid
+              pattern: "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            locations:
+              minItems: 1
+              maxItems: 32
+              type: array
+              items: { type: string, pattern: "^[!-~]{1,512}$" }
+              $comment: "unrepresentable: refinement"
+            actions:
+              minItems: 1
+              maxItems: 32
+              type: array
+              items: { type: string, pattern: "^[!-~]{1,128}$" }
+              $comment: "unrepresentable: refinement"
+          required: [type]
+          additionalProperties: false
+          $comment: "unrepresentable: refinement"
+      sessionRef: { type: string, pattern: "^[ -~]{1,128}$" }
+    additionalProperties: false
+    source: libs/shared/validation/src/lib/agent-task.ts
   ApiKey:
     type: object
     properties:
@@ -33,6 +98,10 @@ schemas:
       revokedAt: { type: [number, "null"] }
     required: [id, clientId, name, prefix, last4, createdAt, lastUsedAt, revokedAt]
     source: apps/auth-server/src/app/schemas/api-keys.ts
+  AuthorizationDetailsParam:
+    type: string
+    description: "RFC 9396 §2: what an agent asks to do and where, as a JSON array of 1 to 8 objects in at most 4096 bytes. The one `type` taken is `https://schemas.qauth.dev/agent-task/v1-rc.0`. Read only while the server has the Authority Tree on, and then only from an agent type: any other client, type or value is refused with `invalid_authorization_details`."
+    source: apps/auth-server/src/app/schemas/oauth.ts
   AuthorizeQuery:
     type: object
     properties:
@@ -54,6 +123,9 @@ schemas:
       dpop_jkt:
         type: string
         description: "RFC 9449 §10: the base64url SHA-256 JWK thumbprint of the DPoP key to bind the authorization code to. Read only when the server has DPoP on."
+      authorization_details:
+        type: string
+        description: "RFC 9396 §2: what an agent asks to do and where, as a JSON array of 1 to 8 objects in at most 4096 bytes. The one `type` taken is `https://schemas.qauth.dev/agent-task/v1-rc.0`. Read only while the server has the Authority Tree on, and then only from an agent type: any other client, type or value is refused with `invalid_authorization_details`."
       login_hint:
         description: "OpenID Connect Core 1.0 §3.1.2.1: a hint at the identifier the person signs in with, at most 254 bytes in UTF-8. When the browser is signed in to several accounts of the realm, it picks the one whose sign-in identifier or `sub` it names; one that names none of them asks for a sign-in, or, with `prompt=none`, is answered `login_required`. It pre-fills the identifier step of the sign-in; the person may answer it with another identifier."
         type: string
@@ -998,6 +1070,36 @@ schemas:
             description: "The tokens this one comes from, root first and without the token itself. It has an entry for each token and `act` names actors, so the two do not match by position. For audit and display, never for an access decision."
         required: [node_id, depth, revoked, chain]
         additionalProperties: {}
+      authorization_details:
+        description: "RFC 9396 §9.2: what the person approved the agent for, as the token carries it. Absent when the token has none, as an exchanged token does."
+        minItems: 1
+        maxItems: 8
+        type: array
+        items:
+          type: object
+          properties:
+            type: { type: string, const: "https://schemas.qauth.dev/agent-task/v1-rc.0" }
+            purpose: { type: string, minLength: 1, maxLength: 200, $comment: "unrepresentable: refinement" }
+            task: { type: string, pattern: "^[a-z0-9][a-z0-9-]{0,63}$" }
+            caused_by:
+              type: string
+              format: uuid
+              pattern: "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            locations:
+              minItems: 1
+              maxItems: 32
+              type: array
+              items: { type: string, pattern: "^[!-~]{1,512}$" }
+              $comment: "unrepresentable: refinement"
+            actions:
+              minItems: 1
+              maxItems: 32
+              type: array
+              items: { type: string, pattern: "^[!-~]{1,128}$" }
+              $comment: "unrepresentable: refinement"
+          required: [type]
+          additionalProperties: false
+          $comment: "unrepresentable: refinement"
     required: [active]
     source: apps/auth-server/src/app/schemas/oauth.ts
   ListApiKeysResponse:
@@ -1430,6 +1532,36 @@ schemas:
           id_token_pqc_hbs_signature:
             description: "The ID token's detached SLH-DSA signature over the same JWS Signing Input, base64url without padding (ADR-022, the 2026-12-05 amendment). Present exactly when `id_token` is hybrid and its header names `pqc_hbs_alg` and `pqc_hbs_kid`."
             type: string
+          authorization_details:
+            description: "RFC 9396 §7: what the person approved the agent for, as the access token carries it. Present on the authorization code and refresh token grants of an agent type whose authorization request had `authorization_details`."
+            minItems: 1
+            maxItems: 8
+            type: array
+            items:
+              type: object
+              properties:
+                type: { type: string, const: "https://schemas.qauth.dev/agent-task/v1-rc.0" }
+                purpose: { type: string, minLength: 1, maxLength: 200, $comment: "unrepresentable: refinement" }
+                task: { type: string, pattern: "^[a-z0-9][a-z0-9-]{0,63}$" }
+                caused_by:
+                  type: string
+                  format: uuid
+                  pattern: "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                locations:
+                  minItems: 1
+                  maxItems: 32
+                  type: array
+                  items: { type: string, pattern: "^[!-~]{1,512}$" }
+                  $comment: "unrepresentable: refinement"
+                actions:
+                  minItems: 1
+                  maxItems: 32
+                  type: array
+                  items: { type: string, pattern: "^[!-~]{1,128}$" }
+                  $comment: "unrepresentable: refinement"
+              required: [type]
+              additionalProperties: false
+              $comment: "unrepresentable: refinement"
         required: [access_token, expires_in, token_type]
     source: apps/auth-server/src/app/schemas/oauth.ts
   TokenExchangeAuthCodeBody:
@@ -1444,6 +1576,9 @@ schemas:
           - { type: string, maxLength: 2048, format: uri, $comment: "unrepresentable: refinement" }
           - { maxItems: 10, type: array, items: { type: string, maxLength: 2048, format: uri, $comment: "unrepresentable: refinement" } }
         $comment: "unrepresentable: transform"
+      authorization_details:
+        type: string
+        description: "RFC 9396 §6: not taken on this grant. While the server has the Authority Tree on, a client that sends it is refused with `invalid_request`. It is ignored otherwise, and in the token exchange of a CI job, which authenticates no client."
       client_id: { type: string, minLength: 1, maxLength: 2048, pattern: "^[\\x20-\\x7E]*$" }
       client_secret: { type: string, minLength: 1, maxLength: 1024 }
       client_assertion_type: { type: string, minLength: 1, maxLength: 256 }
@@ -1465,6 +1600,9 @@ schemas:
                 type: array
                 items: { type: string, maxLength: 2048, format: uri, $comment: "unrepresentable: refinement" }
             $comment: "unrepresentable: transform"
+          authorization_details:
+            type: string
+            description: "RFC 9396 §6: not taken on this grant. While the server has the Authority Tree on, a client that sends it is refused with `invalid_request`. It is ignored otherwise, and in the token exchange of a CI job, which authenticates no client."
           client_id: { type: string, minLength: 1, maxLength: 2048, pattern: "^[\\x20-\\x7E]*$" }
           client_secret: { type: string, minLength: 1, maxLength: 1024 }
           client_assertion_type: { type: string, minLength: 1, maxLength: 256 }
@@ -1498,6 +1636,9 @@ schemas:
                 type: array
                 items: { type: string, maxLength: 2048, format: uri, $comment: "unrepresentable: refinement" }
             $comment: "unrepresentable: transform"
+          authorization_details:
+            type: string
+            description: "RFC 9396 §6: not taken on this grant. While the server has the Authority Tree on, a client that sends it is refused with `invalid_request`. It is ignored otherwise, and in the token exchange of a CI job, which authenticates no client."
           client_id: { type: string, minLength: 1, maxLength: 2048, pattern: "^[\\x20-\\x7E]*$" }
           client_secret: { type: string, minLength: 1, maxLength: 1024 }
           client_assertion_type: { type: string, minLength: 1, maxLength: 256 }
@@ -1524,6 +1665,9 @@ schemas:
                 type: array
                 items: { type: string, maxLength: 2048, format: uri, $comment: "unrepresentable: refinement" }
             $comment: "unrepresentable: transform"
+          authorization_details:
+            type: string
+            description: "RFC 9396 §6: not taken on this grant. While the server has the Authority Tree on, a client that sends it is refused with `invalid_request`. It is ignored otherwise, and in the token exchange of a CI job, which authenticates no client."
           client_id: { type: string, minLength: 1, maxLength: 2048, pattern: "^[\\x20-\\x7E]*$" }
           client_secret: { type: string, minLength: 1, maxLength: 1024 }
           client_assertion_type: { type: string, minLength: 1, maxLength: 256 }
@@ -1624,6 +1768,9 @@ schemas:
           - { type: string, maxLength: 2048, format: uri, $comment: "unrepresentable: refinement" }
           - { maxItems: 10, type: array, items: { type: string, maxLength: 2048, format: uri, $comment: "unrepresentable: refinement" } }
         $comment: "unrepresentable: transform"
+      authorization_details:
+        type: string
+        description: "RFC 9396 §6: not taken on this grant. While the server has the Authority Tree on, a client that sends it is refused with `invalid_request`. It is ignored otherwise, and in the token exchange of a CI job, which authenticates no client."
       client_id: { type: string, minLength: 1, maxLength: 2048, pattern: "^[\\x20-\\x7E]*$" }
       client_secret: { type: string, minLength: 1, maxLength: 1024 }
       client_assertion_type: { type: string, minLength: 1, maxLength: 256 }
@@ -1641,6 +1788,9 @@ schemas:
           - { type: string, maxLength: 2048, format: uri, $comment: "unrepresentable: refinement" }
           - { maxItems: 10, type: array, items: { type: string, maxLength: 2048, format: uri, $comment: "unrepresentable: refinement" } }
         $comment: "unrepresentable: transform"
+      authorization_details:
+        type: string
+        description: "RFC 9396 §6: not taken on this grant. While the server has the Authority Tree on, a client that sends it is refused with `invalid_request`. It is ignored otherwise, and in the token exchange of a CI job, which authenticates no client."
       client_id: { type: string, minLength: 1, maxLength: 2048, pattern: "^[\\x20-\\x7E]*$" }
       client_secret: { type: string, minLength: 1, maxLength: 1024 }
       client_assertion_type: { type: string, minLength: 1, maxLength: 256 }
@@ -1666,6 +1816,36 @@ schemas:
       id_token_pqc_hbs_signature:
         description: "The ID token's detached SLH-DSA signature over the same JWS Signing Input, base64url without padding (ADR-022, the 2026-12-05 amendment). Present exactly when `id_token` is hybrid and its header names `pqc_hbs_alg` and `pqc_hbs_kid`."
         type: string
+      authorization_details:
+        description: "RFC 9396 §7: what the person approved the agent for, as the access token carries it. Present on the authorization code and refresh token grants of an agent type whose authorization request had `authorization_details`."
+        minItems: 1
+        maxItems: 8
+        type: array
+        items:
+          type: object
+          properties:
+            type: { type: string, const: "https://schemas.qauth.dev/agent-task/v1-rc.0" }
+            purpose: { type: string, minLength: 1, maxLength: 200, $comment: "unrepresentable: refinement" }
+            task: { type: string, pattern: "^[a-z0-9][a-z0-9-]{0,63}$" }
+            caused_by:
+              type: string
+              format: uuid
+              pattern: "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            locations:
+              minItems: 1
+              maxItems: 32
+              type: array
+              items: { type: string, pattern: "^[!-~]{1,512}$" }
+              $comment: "unrepresentable: refinement"
+            actions:
+              minItems: 1
+              maxItems: 32
+              type: array
+              items: { type: string, pattern: "^[!-~]{1,128}$" }
+              $comment: "unrepresentable: refinement"
+          required: [type]
+          additionalProperties: false
+          $comment: "unrepresentable: refinement"
     required: [access_token, expires_in, token_type]
     source: apps/auth-server/src/app/schemas/oauth.ts
   TokenExchangeTokenExchangeBody:
@@ -1688,6 +1868,9 @@ schemas:
           - { type: string, maxLength: 2048, format: uri, $comment: "unrepresentable: refinement" }
           - { maxItems: 10, type: array, items: { type: string, maxLength: 2048, format: uri, $comment: "unrepresentable: refinement" } }
         $comment: "unrepresentable: transform"
+      authorization_details:
+        type: string
+        description: "RFC 9396 §6: not taken on this grant. While the server has the Authority Tree on, a client that sends it is refused with `invalid_request`. It is ignored otherwise, and in the token exchange of a CI job, which authenticates no client."
       client_id: { type: string, minLength: 1, maxLength: 2048, pattern: "^[\\x20-\\x7E]*$" }
       client_secret: { type: string, minLength: 1, maxLength: 1024 }
       client_assertion_type: { type: string, minLength: 1, maxLength: 256 }

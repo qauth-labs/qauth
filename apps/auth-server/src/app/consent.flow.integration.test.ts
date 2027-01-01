@@ -330,7 +330,7 @@ describe(`${flowId}, on the real server`, () => {
   }
   interface InteractionJson {
     request: { resource?: string[] };
-    step: { params: { resources: string[] } };
+    step: { params: { resources: string[]; agent?: { tree?: unknown } } };
   }
 
   // --- What is answered ----------------------------------------------------------------------------
@@ -890,6 +890,39 @@ describe(`${flowId}, on the real server`, () => {
             'the consent step showed other resources than the request names'
           )
       );
+      const mismatch =
+        'invalid_authorization_details.consent_authorization_details_mismatch';
+      await allows(
+        { ...AN_AGENT, agentAsks: true, allowGate: 'agentTaskDiffers' },
+        mismatch,
+        async () => {
+          const at = await ask(await newClient(AGENT));
+          return {
+            at,
+            // This server has the Authority Tree off, as one where it was
+            // switched off while the page was open (#1695).
+            meanwhile: () =>
+              rewrite(at, ({ step }) => {
+                step.params.agent = {
+                  tree: {
+                    rights: [
+                      {
+                        locations: [newResource()],
+                        actions: ['contents:read'],
+                      },
+                    ],
+                  },
+                };
+              }),
+          };
+        },
+        (response) =>
+          expectTold(
+            response,
+            mismatch,
+            'the consent step showed other authorization_details than the request has'
+          )
+      );
     });
 
     it('asks again when the client became an agent, or is none any more', async () => {
@@ -987,7 +1020,11 @@ describe(`${flowId}, on the real server`, () => {
         { allowGate: 'passwordReset' },
         'password_reset',
         ({ userId }) =>
-          app.sessionEpochs.publish({ realmId, userId, advancedAt: Date.now() })
+          app.sessionEpochs.publish({
+            realmId,
+            userId,
+            advancedAt: Date.now(),
+          })
       );
       await overtaken(
         {},
@@ -1010,7 +1047,10 @@ describe(`${flowId}, on the real server`, () => {
       {
         answer = ALLOW,
         meanwhile,
-      }: { answer?: typeof ALLOW; meanwhile?: (client: Client) => unknown } = {}
+      }: {
+        answer?: typeof ALLOW;
+        meanwhile?: (client: Client) => unknown;
+      } = {}
     ) =>
       ends(
         { answer: 'allow', ...given },

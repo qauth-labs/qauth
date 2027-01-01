@@ -1,4 +1,7 @@
-import { emailSchema } from '@qauth-labs/shared-validation';
+import {
+  agentTaskDetailsSchema,
+  emailSchema,
+} from '@qauth-labs/shared-validation';
 import { z } from 'zod';
 
 import type { JWTPayload } from '../types/jwt-service';
@@ -80,6 +83,10 @@ export const accessTokenClaimsSchema = z.looseObject({
   // malformed value is refused rather than read as no tree: an exchange would
   // start a new tree, which revoking the first would not reach.
   tree_id: z.uuid().optional(),
+  // What the person approved the agent for (ADR-014 §5, #1695), the claim of
+  // rfc9396@rfc9396 §9.1. A malformed value, or a type this release does not
+  // know, is refused rather than read as a token that says nothing of its rights.
+  authorization_details: agentTaskDetailsSchema.optional(),
   // Registered temporal/issuer claims.
   iat: z.number().optional(),
   exp: z.number().optional(),

@@ -58,7 +58,7 @@ The Authority Tree
 clients, and most of an **agent type**: one whose `maxAgentMode` is set, which
 only an operator or an admin can do. It is being built. `AUTHORITY_TREE_ENABLED`,
 off by default, turns on what is there: how an agent type proves itself, which
-grants it may use, the key its tokens are bound to, what names the approval an
+grants it may use, the key its tokens are bound to, what it may ask a person for, what names the approval an
 agent's tokens come from, and which scopes an agent may delegate. This command says which clients of a realm the
 switch would stop, while it is still off:
 
@@ -137,6 +137,13 @@ Turned on, it does this so far:
   exchange makes of it, also when the client stops saying that it is an agent
   right after the approval. A device's approval starts none
   ([what an integrator sees](/integrate/agent-authorization/#the-tree_id-claim)).
+- An agent type may say in its authorization request what it asks to do and where.
+  The person sees all of it on the consent screen, apart from what the agent says
+  of itself, and the agent's tokens carry it
+  ([what it may send](/integrate/agent-authorization/#say-what-the-agent-is-going-to-do)).
+  The server logs the agent's `purpose` and `task` with each such request. QAuth
+  does not limit what a client may ask for here yet: the person's approval is the
+  only bound.
 - The account's owner gets a mail about each such approval, unless the realm
   switched it off, and their security log marks it
   ([the notice](/operate/security-notices/#a-new-agent-grant)).

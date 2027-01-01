@@ -132,6 +132,7 @@ describe('the agent token ledger (real Postgres, #1672)', () => {
       upstream: null,
       treeId,
       grantedAud: ['https://api.example.com'],
+      authorizationDetails: null,
       ...state,
     });
   }

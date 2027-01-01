@@ -1024,6 +1024,7 @@ describe('the administration of admins in the admin API (#1320, real containers)
       upstream: null,
       treeId: null,
       grantedAud: null,
+      authorizationDetails: null,
       scopes: ['openid'],
       expiresAt: now + 600_000,
     });

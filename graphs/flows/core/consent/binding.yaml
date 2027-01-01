@@ -35,6 +35,7 @@ scenarios:
       clientKind: verified
       loopbackRedirect: false
       newClient: false
+      agentAsks: false
       answer: allowRemember
       recheck: unchanged
       allowGate: open
@@ -50,6 +51,7 @@ scenarios:
       clientKind: verified
       loopbackRedirect: false
       newClient: false
+      agentAsks: false
       answer: deny
       recheck: unchanged
       allowGate: open
