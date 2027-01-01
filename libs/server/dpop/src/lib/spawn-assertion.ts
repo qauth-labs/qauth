@@ -56,12 +56,13 @@ export const MAX_SPAWN_ASSERTION_LIFETIME_SECONDS = 60;
 const CLOCK_TOLERANCE_SECONDS = DEFAULT_DPOP_IAT_WINDOW_SECONDS;
 
 /**
- * How long the `jti` of a used assertion is remembered, in seconds: an assertion
+ * How long the `jti` of a used assertion is remembered, in seconds. An assertion
  * is taken until its `exp` and the tolerance are over, and its `iat` may be one
- * tolerance ahead of the clock that took it.
+ * tolerance ahead of the clock that took it. One tolerance more is for what lies
+ * between the check and the `jti`, and for a node whose clock runs behind.
  */
 export const SPAWN_ASSERTION_REPLAY_SECONDS =
-  MAX_SPAWN_ASSERTION_LIFETIME_SECONDS + 2 * CLOCK_TOLERANCE_SECONDS;
+  MAX_SPAWN_ASSERTION_LIFETIME_SECONDS + 3 * CLOCK_TOLERANCE_SECONDS;
 
 /**
  * Why a spawn assertion was refused, for the server's log and events alone:
