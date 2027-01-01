@@ -34,7 +34,11 @@ import {
   storedClientOf,
   withBoundAgentTypes,
 } from './client-fields';
-import { agentTypesWith, spawnAllowlistIssues } from './clients-section';
+import {
+  agentTypesWith,
+  registeredRightsIssues,
+  spawnAllowlistIssues,
+} from './clients-section';
 import { IMPORT_OPERATION_IDS } from './operations';
 import { type ImportPlan, planImport } from './plan';
 import {
@@ -324,16 +328,16 @@ export function seedPlanFile(
 }
 
 /**
- * What is wrong with the `spawn_allowlist` of every `clients` entry of the
- * file, whatever the run does with the entry, each at its place in the file
- * (#1687).
+ * What is wrong with the `spawn_allowlist` (#1687) and the `registered_rights`
+ * (#1701) of every `clients` entry of the file, whatever the run does with the
+ * entry, each at its place in the file.
  *
- * An entry the run writes may name what is an agent type once it has: not one
- * whose own entry the run refuses, such as a developer's client. One it does
- * not write may name any of the file too, so a run that skips both says so
- * and no more.
+ * The list of an entry the run writes may name what is an agent type once it
+ * has: not one whose own entry the run refuses, such as a developer's client.
+ * One it does not write may name any of the file too, so a run that skips both
+ * says so and no more.
  */
-function seedSpawnAllowlistIssues(
+function seedAgentTypeIssues(
   state: ImportState,
   file: RealmFile,
   selection: SeedSelection
@@ -342,9 +346,10 @@ function seedSpawnAllowlistIssues(
   const written = new Set(selection.planned);
   const after = agentTypesWith(state.agentTypes, selection.planned);
   const named = new Set([...after, ...agentTypesWith([], clients)]);
-  return clients.flatMap((entry, index) =>
-    spawnAllowlistIssues(entry, index, written.has(entry) ? after : named)
-  );
+  return clients.flatMap((entry, index) => [
+    ...spawnAllowlistIssues(entry, index, written.has(entry) ? after : named),
+    ...registeredRightsIssues(entry, index),
+  ]);
 }
 
 /**
@@ -353,15 +358,16 @@ function seedSpawnAllowlistIssues(
  * the clients the file names, and the planned file leaves out the ones the
  * run skips or refuses, so an item it lacks may well be in the file.
  *
- * @throws ImportPlanError also for a `spawn_allowlist` of an entry the run
- *   skips or refuses, which the planned file leaves out (#1687)
+ * @throws ImportPlanError also for a `spawn_allowlist` or `registered_rights`
+ *   of an entry the run skips or refuses, which the planned file leaves out
+ *   (#1687, #1701)
  */
 export function seedPlan(
   state: ImportState,
   file: RealmFile,
   selection: SeedSelection
 ): ImportPlan {
-  const issues = seedSpawnAllowlistIssues(state, file, selection);
+  const issues = seedAgentTypeIssues(state, file, selection);
   if (issues.length > 0) throw new ImportPlanError(issues);
   return {
     ...planImport(state, seedPlanFile(file, selection), { prune: false }),

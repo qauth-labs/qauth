@@ -8,6 +8,7 @@ import {
   roleKeyOf,
 } from '@qauth-labs/realm-file';
 import { UniqueConstraintError } from '@qauth-labs/shared-errors';
+import type { AgentRights } from '@qauth-labs/shared-validation';
 import type { FastifyInstance } from 'fastify';
 
 import type { ClientCheckContext } from '../clients/operations';
@@ -376,6 +377,7 @@ function columnsOf(client: StoredClient) {
     isAgent: client.is_agent as boolean,
     maxAgentMode: client.max_agent_mode as never,
     spawnAllowlist: client.spawn_allowlist as string[],
+    registeredRights: client.registered_rights as AgentRights,
     idJagTargets: client.id_jag_targets as string[],
     jwks: client.jwks as never,
     jwksUri: client.jwks_uri as string | null,

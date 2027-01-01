@@ -344,9 +344,10 @@ export async function importedClientProblems(
 
 /**
  * The members of a client no admin operation writes yet: the audience, the
- * agent types an agent type may start, the ID-JAG targets, the passkey origins, the hosted flows, the registration
- * challenge and the management API's allowlist (#656), which ADR-017
- * question 8 makes seed-only. The seed manifest sets them on the host.
+ * agent types an agent type may start and the rights it may hold, the ID-JAG
+ * targets, the passkey origins, the hosted flows, the registration challenge
+ * and the management API's allowlist (#656), which ADR-017 question 8 makes
+ * seed-only. The seed manifest sets them on the host.
  */
 export const UNWRITABLE_CLIENT_MEMBERS: readonly ImportClientFieldName[] =
   Object.freeze(
