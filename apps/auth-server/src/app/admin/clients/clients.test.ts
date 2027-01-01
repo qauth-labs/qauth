@@ -1211,7 +1211,7 @@ describe('the checks of a client’s settings (#632)', () => {
       ).toEqual([[], []]);
     });
 
-    it('has DPoP on once it becomes one, unless the patch says otherwise, while the tree is on', () => {
+    it('has DPoP on once a patch names what makes it one, unless the patch says otherwise, while the tree is on', () => {
       const bound = (state: AdminClient, body: Record<string, unknown>) =>
         [withTree, context].map(
           (options) =>
@@ -1231,6 +1231,15 @@ describe('the checks of a client’s settings (#632)', () => {
       // Stored before: a change that does not name it leaves it.
       const unbound = agentType({ dpopBoundAccessTokens: false });
       expect(bound(unbound, { name: 'Renamed' })).toEqual([false, false]);
+      // One that names a setting the rules read mends it, and is not refused.
+      for (const body of [
+        { jwksUri: 'https://agent.example.com/new-jwks.json' },
+        { maxAgentMode: 'exec' },
+        { grantTypes: ['authorization_code'] },
+      ]) {
+        expect(bound(unbound, body)).toEqual([true, false]);
+        expect(refusedAt(unbound, body)).toEqual([[], []]);
+      }
       expect(bound(unbound, { dpopBoundAccessTokens: null })).toEqual([
         true,
         false,
