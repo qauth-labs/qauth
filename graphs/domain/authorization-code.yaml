@@ -178,7 +178,7 @@ actions:
   AuthorizationCode.consume:
     # internal: invoked by core.token, with no route and no actor policy. It is one transaction of the token endpoint:
     # the code is spent, and the refresh token it starts is stored, or neither is
-    source: apps/auth-server/src/app/routes/oauth/token.ts:2244
+    source: apps/auth-server/src/app/routes/oauth/token.ts:2249
     body:
       type: object
       required: [id]
@@ -202,6 +202,9 @@ actions:
       - >-
         the access token is recorded against the code and its family, best effort, so a replay can put it on the
         denylist; the event token.issued commits with the code
+      - >-
+        where the code starts an Authority Tree, its AgentTokenLedger row of kind root, for the access token, commits
+        with the code too (ADR-014 §2): without the row no token is issued
     note: >-
       The access token and the ID token are signed before this step, so a signer that is busy leaves the code unspent
       and the client can send it again.
