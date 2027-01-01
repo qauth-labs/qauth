@@ -273,7 +273,8 @@ belongs to one process: make a new one for each, and never write it where a mode
 can read it.
 
 An exchange of a token that is bound to a key takes a proof under that same key.
-Another key is `invalid_request`, and no proof `invalid_dpop_proof`. A refresh may
+Another key is `invalid_request`, unless the agent that holds the token
+[signed for it](#start-another-agent), and no proof is `invalid_dpop_proof`. A refresh may
 prove another key, and the new token is then bound to that one: what protects the
 refresh token is the client assertion.
 
@@ -565,11 +566,9 @@ Of the other agents, only `reviewer` and `tester` may exchange it. The person sa
 these values on the consent screen. An exchange adds none: without `resource` or
 `audience` the new token has the same `aud`, and with them fewer values.
 
-**An agent with a DPoP key of its own cannot exchange it yet.** The token is bound
-to the key of the agent that got it, and
-[an exchange takes a proof under that same key](#the-key-an-agent-types-tokens-are-bound-to).
-How one agent hands a token to the key of another is not built yet. Until it is, the
-list is of use to the agent itself: its token names it, so it can narrow that token.
+The token is bound to the key of the agent that got it, and each of the others has a
+key of its own. So the agent signs for the one it starts:
+[Start another agent](#start-another-agent).
 
 **Do not send this token to a resource server.** It is for the agents, and a
 resource server that introspects it is answered `{ "active": false }`, since not
@@ -596,6 +595,81 @@ An agent type with a list cannot get a token by approval for a resource with
 No one token can be for that resource and for the agents, so the exchange of the code
 is refused with `invalid_target`. An agent type without a list gets the `aud` it
 always had.
+
+### Start another agent
+
+With the Authority Tree on, one agent starts another by signing a **spawn
+assertion**: a short JWT that says which agent type it starts, under which DPoP key,
+and the most that one may have. The agent that is started sends it with the exchange.
+Without it, a token that is bound to one key is never exchanged to another, so a
+copied token starts nobody.
+
+1. Make a new DPoP key for the agent you start. Keep it where its model cannot read it.
+2. Sign the spawn assertion **with the key your own token is bound to**:
+
+```jsonc
+// The header. `jwk` is the public half of the key that signs.
+{ "typ": "spawn-assertion+jwt", "alg": "ES256", "jwk": { "kty": "EC", "crv": "P-256", "x": "…", "y": "…" } }
+{
+  "iss": "lead", // the client_id of your token
+  "sub": "reviewer", // the client_id of the agent you start
+  "aud": "https://auth.example.com", // the issuer, and nothing else
+  "iat": 1798761600,
+  "exp": 1798761660, // 60 seconds at most
+  "jti": "5f2b9c1e-7d3a-4e6f-8b1c-2a4d6e8f0b3c", // each is used once
+  "ath": "…", // the base64url SHA-256 of your token
+  "cnf": { "jkt": "…" }, // the thumbprint (RFC 7638) of the new agent's key
+  "scope": "read:notes", // the most it may have; "" is nothing
+  "resource": "https://api.example.com/notes", // optional, and so is "audience"
+}
+```
+
+3. The new agent type sends the exchange, with its own client assertion and a DPoP
+   proof under its new key:
+
+```bash
+# PROOF is a DPoP proof under the new agent's key, with the server's nonce.
+curl -s -X POST https://auth.example.com/oauth/token \
+  -H "DPoP: PROOF" \
+  -d grant_type=urn:ietf:params:oauth:grant-type:token-exchange \
+  -d subject_token=THE_STARTING_AGENTS_TOKEN \
+  -d subject_token_type=urn:ietf:params:oauth:token-type:access_token \
+  -d spawn_assertion=SPAWN_ASSERTION \
+  -d client_assertion_type=urn:ietf:params:oauth:client-assertion-type:jwt-bearer \
+  -d client_assertion=THE_NEW_AGENTS_CLIENT_ASSERTION
+```
+
+The new agent gets a token of its own: `client_id` and `cnf.jkt` are its own, the
+`tree_id` is yours, and it expires no later than your token does. It gets no refresh
+token. What it may have is in both your token and your assertion:
+
+- A request without `scope` gets the scope of the assertion, and one that asks for
+  more is `invalid_scope`.
+- When the assertion names a `resource` or an `audience`, the same holds for those,
+  with `invalid_target`. When it names none, the token is for what yours is for.
+
+**Renew it the same way.** Before its token expires, sign a new assertion for the same
+key under your current token. The token it gets belongs to the same node of the tree.
+Once the last token of a node has expired, or the node was revoked, its key gets none
+again: start the agent with a new key.
+
+Sign only the claims above. Any other claim refuses the assertion, `authorization_details`
+among them, so that no bound you set is passed over in silence.
+
+| Answer                        | When                                                                                                                                                                                                                                                                                                                                          |
+| ----------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `invalid_request`             | The assertion does not hold, was used before, or comes with an `actor_token`, under your own key or with a token that is bound to no key. Your tree has ended, is four agents deep already, or has as many live nodes as the operator allows. Or the key belongs to another client, to the child of another agent, or to a node that is over. |
+| `actor_unauthorized`          | The operator does not let your agent type start that one ([`spawn_allowlist`](/operate/clients/#which-agents-an-agent-type-may-start)). A type starts its own type only when its list names itself.                                                                                                                                           |
+| `invalid_scope`               | The request asks for a scope that the assertion, your token or the registration of the new agent does not have.                                                                                                                                                                                                                               |
+| `invalid_target`              | The request asks for a `resource` or an `audience` that the assertion or your token does not have.                                                                                                                                                                                                                                            |
+| `503 temporarily_unavailable` | The server cannot tell now whether the assertion was used before. Nothing was issued. Send the same assertion again after `Retry-After`, while it lives.                                                                                                                                                                                      |
+
+When several apply, the answer is the first of them in this order. `invalid_request`
+does not say which check failed: the operator reads it in the `reason` of the event
+`token.request_failed`, such as `spawn_assertion_ath`. A request that is refused has
+not used the assertion up, unless it was refused as used.
+
+With the Authority Tree off, `spawn_assertion` is ignored.
 
 ### Security model (default-deny)
 
@@ -637,6 +711,9 @@ and knows a public agent `client_id`:
   never outlast — or be re-exchanged to extend — the authority it derives from.
 - **Bounded delegation depth.** Each re-exchange nests another `act`. The chain
   is capped at **4 actors**; a deeper request → `invalid_request`.
+- **A bound token moves to another key only by its holder's word**, while the Authority
+  Tree is on: the exchange carries a spawn assertion signed with the token's own key
+  ([above](#start-another-agent)).
 - **No refresh token** is issued — a delegated token is intentionally
   short-lived; the agent re-exchanges as needed.
 - **Every exchange is recorded** as an event (success and failure), including
