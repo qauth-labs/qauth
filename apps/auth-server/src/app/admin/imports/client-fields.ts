@@ -56,15 +56,15 @@ import {
  *   (#1511) are `clients.serviceAccountRoles.assign`'s and `.remove`'s: a
  *   security change needing `roles.security`. A member no admin operation writes
  *   yet (the audience, the agent types an agent type may start and the rights
- *   it may hold, the ID-JAG targets, the passkey origins, the hosted
- *   flows, the registration challenge, the management API's allowlist) fails
- *   closed: every change of it is a security change with the effect
- *   `token-content`, needing `clients.security`.
+ *   it may hold, the ID-JAG targets, the passkey origins, the hosted flows, the
+ *   registration challenge, the management API's allowlist) fails closed: every
+ *   change of it is a security change with the effect `token-content`, needing
+ *   `clients.security`.
  * - **Which way it moves.** The directions of #518's table: a list tightens
- *   with fewer entries and loosens with one added, and so do the rights of an
- *   agent type, adapter by adapter, where a list of places taken off loosens; a requirement tightens
- *   when it is switched on; how the client authenticates ranks
- *   `private_key_jwt`, then the two secret methods, then `none`; being an
+ *   with fewer entries and loosens with one added; the rights of an agent type
+ *   do so adapter by adapter, and loosen when a list of places is taken off; a
+ *   requirement tightens when it is switched on; how the client authenticates
+ *   ranks `private_key_jwt`, then the two secret methods, then `none`; being an
  *   agent and the agent mode loosen as they rise; an environment loosens
  *   toward `development`; a key set, a key set's URL and the first-party and
  *   domain fields have no known direction, so any change loosens; the name

@@ -842,8 +842,8 @@ export const oauthClients = pgTable(
      * refused before the person sees it. `{}` (the default) gives no right at
      * all, and a request that asks for none is not held to it.
      *
-     * The name of an adapter is not checked against the ones a deployment has:
-     * the core does not know them, and one nobody has gives nothing.
+     * The name of an adapter is not checked against the ones a deployment has,
+     * which the core does not know.
      *
      * OPERATOR-SET, NOT SELF-ASSERTED, exactly like `spawn_allowlist`: only a
      * realm file's `clients` entry writes it. Dynamic registration,

@@ -20,8 +20,9 @@ export const AGENT_RIGHTS_MAX_ADAPTERS = 16;
 export const AGENT_RIGHTS_MAX_ENTRIES = 64;
 
 /**
- * The name of a credential adapter. QAuth's core does not know which ones
- * there are, so a name of none is taken, and gives nothing.
+ * The name of a credential adapter. QAuth's core does not know which ones there
+ * are, so it takes the name of none too: a request may ask by that entry, and no
+ * adapter gives a credential for it.
  */
 const adapterName = z.string().regex(/^[a-z0-9][a-z0-9-]{0,31}$/);
 
@@ -86,10 +87,10 @@ const holdsAll = (held: readonly string[], asked: readonly string[]): boolean =>
   asked.every((entry) => held.includes(entry));
 
 /**
- * Whether what an object asks for is within `rights`: the entry of one adapter holds every
- * action of it and, where the entry lists places, every place. The rights of
- * two adapters are never put together for one object: an action that one gives
- * at its places would be given at the other's.
+ * Whether what an object asks for is within `rights`: the entry of one adapter
+ * holds every action of it and, where the entry lists places, every place. The
+ * rights of two adapters are never put together for one object: an action that
+ * one gives at its places would be given at the other's.
  *
  * Strings are equal or they are not (ADR-014 §5): no prefix, no wildcard. An
  * object without `actions` asks for nothing and is within any bound.
