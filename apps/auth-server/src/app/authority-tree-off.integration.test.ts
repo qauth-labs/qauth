@@ -168,7 +168,7 @@ describe('with AUTHORITY_TREE_ENABLED unset', () => {
   );
 
   it.each([ORDINARY, AGENT])(
-    'answers every case of the %s as recorded, also when its requests carry authorization_details and a binding code',
+    'answers every case of the %s as recorded, also when its requests carry authorization_details, a binding code and a spawn assertion',
     (of) => expectRecorded(offAsked, of)
   );
 
