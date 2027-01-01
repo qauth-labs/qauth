@@ -681,12 +681,13 @@ export const clientRoutes: FastifyPluginAsync = async (fastify) => {
               ? ['code']
               : [],
           };
-      const applied = applyClientPatch(newClientTemplate(), withDefaults);
-      assertClientSettings(
-        applied,
-        await clientCheckContext(request, realm),
-        true
+      const context = await clientCheckContext(request, realm);
+      const applied = applyClientPatch(
+        newClientTemplate(),
+        withDefaults,
+        context
       );
+      assertClientSettings(applied, context, true);
       const settings = applied.client;
 
       // A secret for a client that authenticates with one, answered once; a
@@ -791,11 +792,9 @@ export const clientRoutes: FastifyPluginAsync = async (fastify) => {
       refuseDocumentClient(state);
       // Only the operations of service accounts manage theirs (#522).
       await refuseServiceAccountClient(request, realmId, row.id);
-      const applied = applyClientPatch(state, request.body);
-      assertClientSettings(
-        applied,
-        await clientCheckContext(request, caller.targetRealm)
-      );
+      const context = await clientCheckContext(request, caller.targetRealm);
+      const applied = applyClientPatch(state, request.body, context);
+      assertClientSettings(applied, context);
       requireWithin(
         {
           method: 'PATCH',
@@ -876,11 +875,9 @@ export const clientRoutes: FastifyPluginAsync = async (fastify) => {
       );
       refuseDocumentClient(state);
       await refuseServiceAccountClient(request, realmId, state.id);
-      const applied = applyClientPatch(state, request.body);
-      assertClientSettings(
-        applied,
-        await clientCheckContext(request, caller.targetRealm)
-      );
+      const context = await clientCheckContext(request, caller.targetRealm);
+      const applied = applyClientPatch(state, request.body, context);
+      assertClientSettings(applied, context);
       // Refused as the save is: an approver could not be shown it whole.
       assertShownInFull(
         {
@@ -897,7 +894,8 @@ export const clientRoutes: FastifyPluginAsync = async (fastify) => {
         registry,
         { realmId, clientId: request.params.clientId },
         request.body,
-        state
+        state,
+        context
       );
       const approval =
         preview.classification.class === 'security'

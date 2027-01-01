@@ -16,6 +16,7 @@ import {
   vi,
 } from 'vitest';
 
+import { type DpopTestKey, dpopTestKey } from '../testing/admin-dpop';
 import {
   type CaseClient,
   memberOf,
@@ -91,9 +92,11 @@ const SETTINGS = {
 let infra: E2eInfrastructure | undefined;
 let jwt: PemKeyPair;
 let key: ClientAssertionKey;
+let dpopKey: DpopTestKey;
 
 beforeAll(async () => {
   key = await clientAssertionKey();
+  dpopKey = await dpopTestKey();
   if (!(await requireDockerOrSkip())) return;
   infra = await startE2eInfrastructure();
   jwt = await generateJwtPem();
@@ -178,13 +181,18 @@ async function seeded(
   expect(code, stderr).toBe(0);
 }
 
-/** The agent of a seeded type. */
+/**
+ * The agent of a seeded type. Every one proves the suite's DPoP key (#1691): a
+ * bound token is exchanged under its own key alone, until a parent can start an
+ * agent with another one (#1694).
+ */
 const agentOf = (id: string): CaseClient => ({
   id,
   secret: '',
   redirectUri: `https://${id}.example.com/callback`,
   scopes: ['openid', 'read:notes'],
   key,
+  dpopKey,
 });
 
 /** What the consent step showed, and the form that redeems what the person allowed there. */

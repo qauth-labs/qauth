@@ -5,10 +5,15 @@ import {
   clientSignInPolicyDirection,
   storedClientSignInPolicy,
 } from '@qauth-labs/fastify-plugin-realm-policy';
-import { type RealmFileClient, roleKeyOf } from '@qauth-labs/realm-file';
+import {
+  type RealmFile,
+  type RealmFileClient,
+  roleKeyOf,
+} from '@qauth-labs/realm-file';
 import {
   ADMIN_API_AUDIENCE,
   firstPartyPolicySchema,
+  isAgentType,
   isLoopbackHost,
   type SecurityEffect,
 } from '@qauth-labs/shared-validation';
@@ -456,6 +461,7 @@ export const IMPORT_CLIENT_FIELDS = Object.freeze({
     admin: 'dpopBoundAccessTokens',
     // DPoP is on by default for a `native_backend` client (ADR-017 question
     // 24, #716), and off for any other: the operator writes the other value.
+    // For an agent type of the Authority Tree, see `withBoundAgentTypes`.
     stored: (entry) =>
       entry.dpop_bound_access_tokens ??
       entry.first_party_profile === 'native_backend',
@@ -551,6 +557,30 @@ export const IMPORT_CLIENT_FIELD_NAMES: readonly ImportClientFieldName[] =
 export type StoredClient = Readonly<Record<ImportClientFieldName, unknown>> & {
   readonly client_id: string;
 };
+
+/**
+ * `file` with `dpop_bound_access_tokens: true` on each agent type that does not
+ * name the member: its default while the Authority Tree is on (ADR-014 §3,
+ * #1691), when the server binds the tokens of an agent type whatever it says.
+ * An import and the seed command put it in before they plan, so that the plan,
+ * the checks and what is stored agree. An entry that says `false` keeps it, and
+ * the tree's rules refuse it.
+ */
+export function withBoundAgentTypes(file: RealmFile): RealmFile {
+  if (file.clients === undefined) return file;
+  return {
+    ...file,
+    clients: file.clients.map((entry) =>
+      entry.dpop_bound_access_tokens === undefined &&
+      isAgentType({
+        isAgent: entry.is_agent,
+        maxAgentMode: entry.max_agent_mode,
+      })
+        ? { ...entry, dpop_bound_access_tokens: true }
+        : entry
+    ),
+  };
+}
 
 /** What `entry` stores, member by member. */
 export function storedClientOf(entry: RealmFileClient): StoredClient {

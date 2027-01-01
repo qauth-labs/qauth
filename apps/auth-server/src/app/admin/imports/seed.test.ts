@@ -264,6 +264,7 @@ describe('selectSeedClients', () => {
         jwks_uri: `https://${client_id}.example.com/jwks.json`,
         grant_types: ['authorization_code', 'refresh_token'],
         redirect_uris: [`https://${client_id}.example.com/callback`],
+        dpop_bound_access_tokens: true,
         ...fields,
       });
     const clients = [
@@ -325,6 +326,8 @@ describe('the agent types a client of the file may start (#1687)', () => {
       jwks_uri: `https://${client_id}.example.com/jwks.json`,
       grant_types: ['authorization_code', 'refresh_token'],
       redirect_uris: [`https://${client_id}.example.com/callback`],
+      // A run puts it in first (`withBoundAgentTypes`, #1691).
+      dpop_bound_access_tokens: true,
       ...fields,
     });
   /** A realm the run reads the clients of its file from alone, with a `reviewer` the file leaves out. */

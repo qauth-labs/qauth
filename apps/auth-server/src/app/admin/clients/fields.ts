@@ -5,7 +5,9 @@ import {
   clientSignInPolicyDirection,
 } from '@qauth-labs/fastify-plugin-realm-policy';
 import {
+  AGENT_TYPE_RULE_SETTINGS,
   firstPartyPolicySchema,
+  isAgentType,
   isReservedQauthScope,
   normaliseVerifiedDomain,
   type SecurityEffect,
@@ -457,6 +459,12 @@ export function mergePatch(target: unknown, patch: unknown): unknown {
   return result;
 }
 
+/** What {@link applyClientPatch} reads of the deployment. */
+export interface ClientPatchOptions {
+  /** `AUTHORITY_TREE_ENABLED`: whether an agent type has DPoP on by default (#1691). */
+  readonly authorityTreeEnabled?: boolean;
+}
+
 /** A client once a patch is applied, and what the patch named. */
 export interface AppliedClientPatch {
   /** The client the patch makes, normalised as it would be stored. */
@@ -489,11 +497,21 @@ export interface AppliedClientPatch {
  * - DPoP is on by default for a `native_backend` client (ADR-017 question 24,
  *   #716): a client that takes the profile gets `dpopBoundAccessTokens: true`
  *   unless the patch names it, and `null` gives such a client that default.
+ * - So it is, with `authorityTreeEnabled`, for an agent type (ADR-014 §3,
+ *   #1691): at the patch that makes the client one, and at one that names
+ *   another setting its rules read. A client stored with `false` before is then
+ *   mended, and not refused a new key for a member the patch did not name. What
+ *   is written and its preview are computed with
+ *   it. The classification and an approval's lines have no configuration to
+ *   read, and go without: they take `null` for the `false` it is elsewhere, and
+ *   so never ask for less than the change needs. The token endpoint binds an
+ *   agent type whatever is stored.
  * - The back-channel logout URI says who set it: `admin`.
  */
 export function applyClientPatch(
   state: AdminClient,
-  body: unknown
+  body: unknown,
+  { authorityTreeEnabled = false }: ClientPatchOptions = {}
 ): AppliedClientPatch {
   const patch = isPlainObject(body) ? body : {};
   const named = new Set(Object.keys(patch));
@@ -577,14 +595,13 @@ export function applyClientPatch(
       client['firstPartyPolicy'] = shownFirstPartyPolicy(policy.data);
   }
 
-  if (
-    profile === 'native_backend' &&
-    (named.has('dpopBoundAccessTokens')
-      ? patch['dpopBoundAccessTokens'] === null
-      : state.firstPartyProfile !== 'native_backend')
-  ) {
-    client['dpopBoundAccessTokens'] = true;
-  }
+  const native = profile === 'native_backend';
+  const agentType = authorityTreeEnabled && isAgentType(client as AdminClient);
+  const takesDpopDefault = named.has('dpopBoundAccessTokens')
+    ? patch['dpopBoundAccessTokens'] === null && (native || agentType)
+    : (native && state.firstPartyProfile !== 'native_backend') ||
+      (agentType && AGENT_TYPE_RULE_SETTINGS.some((name) => named.has(name)));
+  if (takesDpopDefault) client['dpopBoundAccessTokens'] = true;
 
   if (client['backchannelLogoutUri'] !== state.backchannelLogoutUri) {
     client['backchannelLogoutUriSource'] =

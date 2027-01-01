@@ -1,5 +1,6 @@
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
 
+import { type DpopTestKey, sendWithDpopNonce } from './admin-dpop';
 import {
   CLIENT_AUTHENTICATION_TYP,
   clientAssertionFields,
@@ -36,8 +37,9 @@ import {
  * concerns.
  *
  * With the switch on, an agent type authenticates by a strict client assertion
- * alone (#1673). Given a key for the agent, the cases make the same requests
- * with one, so that what the tree does not change is still compared.
+ * alone (#1673), and proves a DPoP key at each token request (#1691). Given both
+ * keys for the agent, the cases make the same requests with them, so that what
+ * the tree does not change is still compared.
  */
 
 /** The deployment settings the cases need besides the harness's. */
@@ -52,14 +54,21 @@ export const AUTHORITY_TREE_CASE_ENVIRONMENT: Readonly<Record<string, string>> =
 export const ORDINARY = 'ordinary client';
 export const AGENT = 'agent client';
 
-/** A client of the cases, which signs its requests with `key` when it has one. */
+/**
+ * A client of the cases, which signs its requests with `key` when it has one, and
+ * proves `dpopKey` at the token endpoint when it has that.
+ */
 export interface CaseClient {
   readonly id: string;
   readonly secret: string;
   readonly redirectUri: string;
   readonly scopes: readonly string[];
   readonly key?: ClientAssertionKey;
+  readonly dpopKey?: DpopTestKey;
 }
+
+/** What an agent type signs with while the Authority Tree is on. */
+export type AgentKeys = Required<Pick<CaseClient, 'key' | 'dpopKey'>>;
 
 const APP_CLIENT: CaseClient = {
   id: 'recorded-app',
@@ -178,35 +187,55 @@ async function createClients(
   }
 }
 
+/** The issuer of the default realm. */
+async function issuerOf(app: FastifyInstance): Promise<string> {
+  const realm = await app.repositories.realms.findByName(E2E_REALM_NAME);
+  if (!realm?.issuer) throw new Error('the default realm has no issuer');
+  return realm.issuer;
+}
+
 /** What `client` authenticates with: a strict assertion of its key, or its secret. */
 export async function credentialOf(
   app: FastifyInstance,
   { id, secret, key }: CaseClient
 ): Promise<Record<string, string>> {
-  if (key === undefined) return { client_id: id, client_secret: secret };
-  const realm = await app.repositories.realms.findByName(E2E_REALM_NAME);
-  if (!realm?.issuer) throw new Error('the default realm has no issuer');
-  return clientAssertionFields(key, id, realm.issuer, {
-    typ: CLIENT_AUTHENTICATION_TYP,
-  });
+  return key === undefined
+    ? { client_id: id, client_secret: secret }
+    : clientAssertionFields(key, id, await issuerOf(app), {
+        typ: CLIENT_AUTHENTICATION_TYP,
+      });
 }
 
-/** Post `form` as `client`, with its credential. */
+/** Post `form` as `client`, with its credential, and its DPoP proof at the token endpoint. */
 export async function post(
   app: FastifyInstance,
   url: string,
   client: CaseClient,
   form: Readonly<Record<string, string>>
 ): Promise<Answer> {
-  const response: LightMyRequestResponse = await app.inject({
-    method: 'POST',
-    url,
-    headers: { 'content-type': 'application/x-www-form-urlencoded' },
-    payload: new URLSearchParams({
-      ...form,
-      ...(await credentialOf(app, client)),
-    }).toString(),
-  });
+  const send = async (
+    headers: Readonly<Record<string, string>> = {}
+  ): Promise<LightMyRequestResponse> =>
+    app.inject({
+      method: 'POST',
+      url,
+      headers: {
+        'content-type': 'application/x-www-form-urlencoded',
+        ...headers,
+      },
+      payload: new URLSearchParams({
+        ...form,
+        ...(await credentialOf(app, client)),
+      }).toString(),
+    });
+  const response =
+    client.dpopKey === undefined || url !== '/oauth/token'
+      ? await send()
+      : await sendWithDpopNonce(
+          client.dpopKey,
+          { method: 'POST', url: `${await issuerOf(app)}${url}` },
+          send
+        );
   return { status: response.statusCode, body: response.body };
 }
 
@@ -257,23 +286,22 @@ export function memberOf(answer: Answer, name: string): string {
 
 /**
  * Make every case's request at `app`, whose database holds neither client, and
- * answer them by name, the ordinary client's first. With `agentKey` the agent
- * is registered for `private_key_jwt` and signs its requests; nothing else of
- * it differs. With `startsHelper` an operator lets it start itself and another
- * agent type (`spawn_allowlist`, #1687).
+ * answer them by name, the ordinary client's first. With `agentKeys` the agent
+ * is registered for `private_key_jwt`, signs its requests and proves its DPoP
+ * key; nothing else of it differs. With `startsHelper` an operator lets it start
+ * itself and another agent type (`spawn_allowlist`, #1687).
  */
 export async function answerAuthorityTreeCases(
   app: FastifyInstance,
   {
-    agentKey,
+    agentKeys,
     startsHelper = false,
   }: {
-    readonly agentKey?: ClientAssertionKey;
+    readonly agentKeys?: AgentKeys;
     readonly startsHelper?: boolean;
   } = {}
 ): Promise<Map<string, AnsweredCase>> {
-  const agentClient: CaseClient =
-    agentKey === undefined ? AGENT_CLIENT : { ...AGENT_CLIENT, key: agentKey };
+  const agentClient: CaseClient = { ...AGENT_CLIENT, ...agentKeys };
   const userId = await registerPasswordAccount(app, EMAIL);
   await createClients(app, userId, agentClient, startsHelper);
   const jar = await signInWithPassword(app, EMAIL);

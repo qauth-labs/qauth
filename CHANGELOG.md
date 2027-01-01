@@ -27,10 +27,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   [upgrade guide](https://docs.qauth.dev/operate/upgrades/#turning-the-authority-tree-on-stops-some-agent-types)
   says how to find and change them. An agent client without a mode authenticates
   and uses its grants as before.
+- **With `AUTHORITY_TREE_ENABLED` on, every token of an agent type is bound to its
+  DPoP key** ([#1691], ADR-014 §3, ADR-015 Decision 5). Each token request of an agent
+  type needs a DPoP proof that carries a nonce of the server, whatever
+  `dpop_bound_access_tokens` of its client says, and every token it gets is bound to
+  that key. Without a proof the answer is `invalid_dpop_proof`, without a nonce
+  `use_dpop_nonce`: the second request then needs a new proof and a new client
+  assertion. While Redis cannot say whether a proof was used, an agent type is
+  answered `503` with `Retry-After`. A new agent type is stored with
+  `dpop_bound_access_tokens: true`, an explicit `false` is refused, and the
+  readiness report and each boot name one stored with `false`.
+  **`AGENT_BEARER_LEAF_RESOURCES`**, empty by default, lists the resources that take
+  only `Bearer`: an agent type that narrows its own token to one of them alone gets
+  it without a key, so **a copy of that token works until it expires**. **Turning the
+  switch on stops an agent type that sends no proof**, and a resource server that
+  refuses bound tokens no longer takes its tokens:
+  [the two rules](https://docs.qauth.dev/integrate/agent-authorization/#the-key-an-agent-types-tokens-are-bound-to).
+  With the switch off, its default, nothing changes.
 - **`qauth realm check-authority-tree` lists the agent clients of a realm**
   ([#1660], ADR-014): the agent types, which have a `max_agent_mode`, and the
   agent clients without one, and under each what turning the switch on would
-  stop: what an agent type may not be registered with ([#1673]), and an agent
+  stop: what an agent type may not be registered with ([#1673], [#1691]), and an agent
   that may exchange tokens and is registered for no scope ([#753]).
   `--exit-code` exits 4 while there is such a client, and a boot with the switch
   off logs how many there are.
@@ -83,7 +100,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   agent types of the realm, its own among them when it may start its own type. With
   `AUTHORITY_TREE_ENABLED` on, the access token of a type with a list names the type
   and its list in `aud`, after the resources it is for, since a token exchange takes
-  a token only from a client its `aud` names. The consent screen shows the same
+  a token only from a client its `aud` names. It also takes a proof under the token's
+  own DPoP key, so an agent with another key cannot be started yet: until then the
+  agent itself can narrow its token. The consent screen shows the same
   values, and the agent gets no type added since: that one waits for the next
   approval. A file whose list names no agent type, one twice or a 17th is refused,
   and so is a list on another client. The seed command writes the list, and the plan
@@ -11419,6 +11438,7 @@ It adds migrations 0068 and 0069.
 [#1687]: https://github.com/qauth-labs/qauth/issues/1687
 [#1688]: https://github.com/qauth-labs/qauth/issues/1688
 [#1690]: https://github.com/qauth-labs/qauth/issues/1690
+[#1691]: https://github.com/qauth-labs/qauth/issues/1691
 [#1811]: https://github.com/qauth-labs/qauth/issues/1811
 [#1837]: https://github.com/qauth-labs/qauth/issues/1837
 [#1848]: https://github.com/qauth-labs/qauth/issues/1848

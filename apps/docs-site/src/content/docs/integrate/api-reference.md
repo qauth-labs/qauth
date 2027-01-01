@@ -378,19 +378,26 @@ Key contract facts:
   marked `dpop_bound_access_tokens` must send a
   proof on every token request, or gets `400 invalid_dpop_proof`: the default of
   a first-party `native_backend` client, and what the operator sets for any
-  other. A `native_backend` client's proof also carries a nonce of the server:
+  other. While `AUTHORITY_TREE_ENABLED` is on, an agent type owes one too, whatever
+  it is marked. The proof of a `native_backend` client and of such an agent type
+  also carries a nonce of the server:
   without a current one the answer is `400 use_dpop_nonce`, with the nonce to use
   in `DPoP-Nonce`
-  ([First-party login](/integrate/first-party-login/#dpop-the-default)). Discovery
+  ([First-party login](/integrate/first-party-login/#dpop-the-default),
+  [Agent types](/integrate/agent-authorization/#the-key-an-agent-types-tokens-are-bound-to)).
+  Discovery
   then lists the accepted proof algorithms in `dpop_signing_alg_values_supported`.
   A resource server built on `@qauth-labs/resource-guard` accepts a bound token
   once its `dpop` option is `accept` or `required` (#667): the token comes under
   the `DPoP` scheme with a fresh proof of its key. With `dpop` left at `off`, it
   refuses every bound token, and a client that calls it sends no proof, so its
-  tokens stay unbound. Three kinds of token are always bound, so such a resource
+  tokens stay unbound. Four kinds of token are always bound, so such a resource
   server needs `dpop` on to take them: the tokens of a client marked
-  `dpop_bound_access_tokens`, a token exchanged from a DPoP-bound subject token,
-  and an access token issued for a `cnf`-bound ID-JAG.
+  `dpop_bound_access_tokens`, those of an agent type while `AUTHORITY_TREE_ENABLED`
+  is on, a token exchanged from a DPoP-bound subject token, and an access token
+  issued for a `cnf`-bound ID-JAG. For a resource server that cannot turn `dpop`
+  on, the operator lets agent types
+  [ask for a bearer token](/integrate/agent-authorization/#a-token-for-a-resource-that-takes-only-bearer).
 - Dynamic Client Registration (`POST /oauth/register`) accepts the optional
   QAuth extension field `is_agent` (boolean, default `false`) marking the client
   as an AI agent; it is echoed back in the response. The flag is self-asserted

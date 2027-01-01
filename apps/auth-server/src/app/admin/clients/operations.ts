@@ -197,7 +197,10 @@ export interface ClientCheckContext {
   readonly idTokenSigningAlgorithms: readonly string[];
   /** The realm's own sign-in policy, which a client's may only be stricter than (#1511). */
   readonly realmSignIn: RealmSignInSettings;
-  /** `AUTHORITY_TREE_ENABLED`: whether an agent type is held to the tree's rules (#1673). */
+  /**
+   * `AUTHORITY_TREE_ENABLED`: whether an agent type is held to the tree's rules
+   * (#1673), and has DPoP on by default (`ClientPatchOptions`, #1691).
+   */
   readonly authorityTreeEnabled: boolean;
 }
 
@@ -453,8 +456,8 @@ export function clientSettingsProblems(
     );
   }
 
-  // ADR-014 §1 and §4(e) (#1673): while the Authority Tree is on, no agent
-  // type is stored that it would refuse. The rules are the readiness report's.
+  // ADR-014 §1, §3 and §4(e) (#1673, #1691): while the Authority Tree is on, no
+  // agent type is stored that it would refuse. The rules are the readiness report's.
   if (context.authorityTreeEnabled && named(...AGENT_TYPE_RULE_SETTINGS)) {
     for (const { field, message } of agentTypeProblems(client)) {
       refuse(`/${field}`, message);
@@ -698,11 +701,9 @@ async function loadClientUpdateState(
   refuseDocumentClient(state);
   const caller = pipelineCaller(request, CLIENT_OPERATION_IDS.update);
   await refuseServiceAccountClient(request, caller.targetRealm.id, state.id);
-  const applied = applyClientPatch(state, input.body);
-  assertClientSettings(
-    applied,
-    await clientCheckContext(request, caller.targetRealm)
-  );
+  const context = await clientCheckContext(request, caller.targetRealm);
+  const applied = applyClientPatch(state, input.body, context);
+  assertClientSettings(applied, context);
   assertShownInFull(input, state, applied);
   await refuseAdminClientChange(request, state, applied.client);
   return state;

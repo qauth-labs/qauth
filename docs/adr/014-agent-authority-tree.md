@@ -8,8 +8,9 @@
 > exist: the switch and its readiness report for operators (#1660) and, behind
 > the switch, `tree_id` (§1, #1679), the ledger's rows (§2, #1686), what
 > introspection says of them (§2, §6, #1690), an agent type's strict assertion
-> and its grants (§1, §4(e), #1673), the agent types it may start in its root's
-> `aud` and on the consent step (§11, #1687) and GATE 4d's scope half on the delegation
+> and its grants (§1, §4(e), #1673), the DPoP key its tokens are bound to, with
+> the leaf that is not (§3, #1691), the agent types it may start in its root's
+> `aud` and on the consent step (§11, #1687), and GATE 4d's scope half on the delegation
 > branch (§4(d), #753). Parts it builds on have shipped: DPoP, client
 > assertions at introspection and revocation, passkeys, security-event streams
 > and `resource-guard`. Every fork takes the fail-closed option, every new
@@ -274,8 +275,9 @@
 > - A root's `aud`, its resources counted, holds at most the 20 values a consent
 >   step shows. A request for more is `invalid_target`.
 >
-> GATE 3d (§4) does not read the list yet, so what bounds who may exchange a token
-> of the tree is its `aud` alone. No other rule changed.
+> GATE 3d (§4, #1694) is not built, so nothing reads the list at an exchange. What
+> bounds who may exchange a token of the tree is its `aud`, and its key (§3): no
+> agent exchanges it under a key of its own yet. No other rule changed.
 >
 > **Amended 2027-01-01 (#1690):** introspection serves the row (§2), behind the
 > switch: `jti`, `tree_id`, `token_use`, `act` and `qauth_delegation`, for a token

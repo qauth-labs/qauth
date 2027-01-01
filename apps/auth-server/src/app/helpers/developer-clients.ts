@@ -586,6 +586,9 @@ async function assertOwnerMayAddClientCredentials(
  * #1673), by the rules `clients.update` holds it to. An owner sets no mode,
  * but may own a client an administrator gave one: with another method or
  * another grant it would stop at once, and its owner would not be told why.
+ * Nor may an owner set whether the client is DPoP-bound, so a row that does not
+ * say so yet refuses no change of theirs: the token endpoint asks for a proof
+ * either way (#1691).
  */
 function assertAgentTypeAllowed(
   existing: OAuthClientRow,
@@ -599,7 +602,11 @@ function assertAgentTypeAllowed(
   ) {
     return;
   }
-  const problems = agentTypeProblems({ ...existing, ...effective });
+  const problems = agentTypeProblems({
+    ...existing,
+    ...effective,
+    dpopBoundAccessTokens: true,
+  });
   if (problems.length > 0) {
     throw new InvalidClientMetadataError(
       problems.map(({ message }) => message).join('; ')

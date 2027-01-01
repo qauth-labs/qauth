@@ -3,7 +3,7 @@ title: Upgrades
 description: How to upgrade QAuth — back up the database, run the new version's migration runner, start the new version — the upgrade from 0.1 to 0.2 with its hosts, keys, sessions and roles, and the history of migration 0011, the destructive ADR-002 identity migration.
 sidebar:
   order: 7
-lastVerified: '2026-12-31'
+lastVerified: '2027-01-01'
 ---
 
 Every upgrade takes the same three steps: back up the database, run the new
@@ -5047,9 +5047,9 @@ deployment that keeps its default realm has nothing to do. There is no migration
 ### Turning the Authority Tree on stops some agent types
 
 Nothing changes while `AUTHORITY_TREE_ENABLED` is off, its default. **Turning it
-on stops an agent type that uses a secret or `client_credentials`.** An agent
-type is an agent client whose `max_agent_mode` an operator set; an agent client
-without one authenticates and uses its grants as before.
+on stops an agent type that uses a secret or `client_credentials`, or that sends
+no DPoP proof.** An agent type is an agent client whose `max_agent_mode` an
+operator set; an agent client without one authenticates and uses its grants as before.
 
 With the switch on, an agent type:
 
@@ -5059,7 +5059,11 @@ With the switch on, an agent type:
   introspection and device authorization endpoints;
 - uses `authorization_code`, `refresh_token` and token exchange alone. Another
   grant is `400 unauthorized_client`, though its row lists it;
-- gets no ID-JAG: `400 invalid_request`.
+- gets no ID-JAG: `400 invalid_request`;
+- sends a DPoP proof with each token request, and the proof carries a nonce of the
+  server. No proof is `400 invalid_dpop_proof`, and no nonce `400 use_dpop_nonce`.
+  Its tokens are bound to the key, so a resource server that refuses a bound token
+  refuses them.
 
 Two rules are for every agent client, with a mode or without. A token exchange
 gives it only scopes it is registered for, and is `400 invalid_scope` otherwise
@@ -5075,14 +5079,29 @@ Before you turn it on, per realm:
 2. Give each agent type a key set and `private_key_jwt`, take the other grants
    away, and have its program sign
    [the stricter assertion](/integrate/agent-authorization/#an-agent-type-while-the-authority-tree-is-on),
-   which QAuth accepts with the switch off too. A program that has no person
-   behind it cannot be an agent type: remove its `max_agent_mode`, and it keeps
+   which QAuth accepts with the switch off too. Have it send
+   [a DPoP proof](/integrate/agent-authorization/#the-key-an-agent-types-tokens-are-bound-to)
+   with each token request, and then set `dpopBoundAccessTokens` to `true` for it:
+   with `DPOP_ENABLED=true` both work with the switch off too, when the server asks
+   for no nonce. **Wait with both for an agent type that calls a resource which
+   takes only `Bearer`** (step 4): its tokens are bound from the first proof on,
+   and that resource refuses them until the switch is on. A program that has no
+   person behind it cannot be an agent type: remove its `max_agent_mode`, and it keeps
    `client_credentials` without the `agent:*` scopes.
 3. Compare the `scopes` of each agent that exchanges tokens with the scopes it
    delegates, which the command cannot see.
-4. Run the command again with `--exit-code`: it exits 0 once no client has a
+4. Look at each resource server that an agent type calls. One built on
+   `@qauth-labs/resource-guard` takes a bound token once its `dpop` option is
+   `accept` or `required`. One that can take only `Bearer` goes into
+   `AGENT_BEARER_LEAF_RESOURCES`, with
+   [what that gives up](/integrate/agent-authorization/#a-token-for-a-resource-that-takes-only-bearer).
+   The list does nothing while the switch is off. So set it in the same restart
+   that turns the switch on, and have the agent type's program send proofs, and
+   ask for a token for that resource alone, from that moment.
+5. Run the command again with `--exit-code`: it exits 0 once no client has a
    line. One that somebody you do not know registered may keep its
-   `exchange-without-scopes`.
+   `exchange-without-scopes`, and an agent type of step 4 its `agent-type-dpop`:
+   set `dpopBoundAccessTokens` to `true` for that one once the switch is on.
 
 Set the same value for the seed command, so that it refuses an entry the server
 would refuse. The tree itself is still being built: leave the switch off until a
