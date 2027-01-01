@@ -401,7 +401,8 @@
 >   token under no key is a node by itself (§2). An ID-JAG is none.
 > - The ledger is asked twice: before the policy of the two types, so that every
 >   `invalid_request` comes first, and again under the locks when the row is written.
->   The assertion's `jti` is spent last, in that transaction.
+>   The assertion's `jti` is spent last, in that transaction, so a used one is told only
+>   when nothing else is wrong.
 >
 > The `act` of §3 (#1700) is not built: a child of the same type still adds an actor. No
 > other rule changed.

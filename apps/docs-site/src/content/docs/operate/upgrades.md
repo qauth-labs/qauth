@@ -4629,8 +4629,11 @@ before.
   1 to 1000, and is at most four agents deep. An agent without a mode that sends no
   DPoP proof uses one place for each token it exchanges, until that token expires. Look
   at how often yours exchange one before you turn the switch on.
-- **Two clients of one tree do not share a DPoP key.** An exchange under a key that
-  another client of the tree proved got a token before, and is `invalid_request` now.
+- **A DPoP key belongs to one client of a tree, and to the children of one agent.** An
+  exchange under a key that another client of the tree proved got a token before, and is
+  `invalid_request` now. So is one from another agent's token under a key that has a
+  place in the tree already, and each token got without a proof counts as an agent of
+  its own. An agent that exchanges such tokens makes a new key for each.
 - A client of the token endpoint may see the new error `actor_unauthorized`.
 
 ### The `admin` role needs two new grants for admin credentials
