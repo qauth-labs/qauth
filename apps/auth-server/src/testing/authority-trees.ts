@@ -6,6 +6,7 @@ import type { AgentRights } from '@qauth-labs/shared-validation';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
 import { expect, onTestFinished, vi } from 'vitest';
 
+import { isJtiRevoked } from '../app/helpers/token-revocation';
 import { dpopProof, type DpopTestKey, sendWithDpopNonce } from './admin-dpop';
 import {
   CLIENT_AUTHENTICATION_TYP,
@@ -594,6 +595,87 @@ export async function buildTree<Name extends string>(
     built[name] = { ...tokens, client, key, claims, row };
   }
   return built as Record<Name, BuiltToken>;
+}
+
+/** What a request of a node says otherwise than the node would (#1712). */
+export interface NodeRequest {
+  /** The form; a new assertion of the node's agent type unless it says otherwise. */
+  readonly form?: Form;
+  /** Headers in place of the node's; `undefined` leaves one out. */
+  readonly headers?: Readonly<Record<string, string | undefined>>;
+}
+
+/** The URL a proof of a request to `path` names. */
+const urlOf = (path: string): string =>
+  `${defined(REQUIRED_TEST_ENVIRONMENT['JWT_ISSUER'])}${path}`;
+
+/** The proof of a request to `path` with the token of `node`, but for what `claims` say. */
+export const nodeProof = (
+  { access_token, key }: Pick<BuiltToken, 'access_token' | 'key'>,
+  path: string,
+  claims: Readonly<Record<string, unknown>> = {}
+): Promise<string> =>
+  dpopProof(defined(key), {
+    method: 'POST',
+    url: urlOf(path),
+    accessToken: access_token,
+    claims,
+  });
+
+/**
+ * What the API of a tree's nodes answers `node` at `path`: a request with an
+ * assertion of its agent type, its token and a proof under its key.
+ */
+export async function askAsNode(
+  app: FastifyInstance,
+  node: BuiltToken,
+  path: string,
+  { form, headers }: NodeRequest = {}
+): Promise<LightMyRequestResponse> {
+  const sent = Object.entries({
+    'content-type': 'application/x-www-form-urlencoded',
+    authorization: `DPoP ${node.access_token}`,
+    dpop: await nodeProof(node, path),
+    ...headers,
+  }).filter((header): header is [string, string] => header[1] !== undefined);
+  return app.inject({
+    method: 'POST',
+    url: path,
+    headers: Object.fromEntries(sent),
+    payload: new URLSearchParams(
+      form ?? (await credentialOf(node.client))
+    ).toString(),
+  });
+}
+
+/** Which of `tokens` introspection has active, and which the denylist holds, by name. */
+export async function standing<Name extends string>(
+  app: FastifyInstance,
+  tokens: Readonly<Record<Name, BuiltToken>>
+): Promise<{ active: string[]; denied: string[] }> {
+  const active: string[] = [];
+  const denied: string[] = [];
+  for (const [name, token] of Object.entries<BuiltToken>(tokens)) {
+    const response = await post(
+      app,
+      token.client,
+      { token: token.access_token },
+      { url: '/oauth/introspect' }
+    );
+    expect(response.statusCode, response.body).toBe(200);
+    if (response.json<{ active: boolean }>().active) active.push(name);
+    if (await isJtiRevoked(app, String(token.claims['jti']))) denied.push(name);
+  }
+  return { active, denied };
+}
+
+/** The records of what ended in any tree, oldest first. */
+export async function ends(app: FastifyInstance) {
+  const { rows } = await app.dbPool.query<Record<string, unknown>>(
+    `SELECT tree_id, realm_id, user_id, node_id, jti, whole_tree, ended_by, reason, announced_at
+       FROM agent_tree_ends ORDER BY id`
+  );
+  return rows;
 }
 
 /**
