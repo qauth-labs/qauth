@@ -16,6 +16,7 @@ import {
   type JsonSchema,
   MESSAGE_TAGS,
   MESSAGE_TEXT_PATTERN,
+  VERBATIM_TEXT_PATTERN,
 } from './schema-kit';
 import { stepJsonSchema } from './step-schema';
 import { STEPS } from './steps';
@@ -29,7 +30,8 @@ import { STEPS } from './steps';
  * reference, and visits every schema a response can reach, the step params
  * and personal data included. Each string it finds must be an enum or a
  * constant, or carry a length cap and a pattern that refuses markup, control,
- * format and line-separator characters.
+ * format and line-separator characters. What an agent asks to do is the one
+ * exception (#1695): it may hold markup brackets, and nothing else of these.
  */
 
 const document = INTERACTION_OPENAPI as Record<string, unknown>;
@@ -41,11 +43,15 @@ const paths = document['paths'] as Record<
   Record<string, Record<string, unknown>>
 >;
 
-/** Strings no response may carry: markup, a bidirectional override, controls, invisible format characters. */
-const FORBIDDEN_SAMPLES = [
+const MARKUP_SAMPLES = [
   '<b>bold</b>',
   'x<script>alert(1)</script>',
   'https://app.example.com/<img src=x>',
+];
+
+/** Strings no response may carry: markup, a bidirectional override, controls, invisible format characters. */
+const FORBIDDEN_SAMPLES = [
+  ...MARKUP_SAMPLES,
   `left${String.fromCodePoint(0x202e)}right`,
   `a${String.fromCodePoint(0x2066)}b`,
   `a${String.fromCodePoint(0x200b)}b`,
@@ -60,6 +66,9 @@ const FORBIDDEN_SAMPLES = [
  * document, whose type may define extension members (RFC 9457 §3.2).
  */
 const OPEN_OBJECTS = ['StepParams', 'StepPersonalData', 'Problem'];
+
+/** Whether the string at `at` is of what an agent asks to do, shown letter for letter. */
+const isVerbatim = (at: string) => at.startsWith('ConsentParams.agent.tree.');
 
 /** The longest bounded string a response may carry. */
 const MAX_LENGTH_CAP = 8192;
@@ -243,12 +252,26 @@ describe('the display rule (ADR-019 Decision 6)', () => {
       );
       const pattern = new RegExp(String(schema['pattern']), 'u');
       for (const sample of FORBIDDEN_SAMPLES) {
+        if (isVerbatim(at) && MARKUP_SAMPLES.includes(sample)) continue;
         expect(
           pattern.test(sample),
           `${at} refuses ${JSON.stringify(sample)}`
         ).toBe(false);
       }
     }
+  });
+
+  it('carries letter for letter only what an agent asks to do, marked as declared (#1695)', () => {
+    const verbatim = responseStrings().filter(({ at }) => isVerbatim(at));
+    expect(verbatim).toHaveLength(5);
+    for (const { at, schema } of verbatim)
+      expect(schema['x-qauth-declared'], at).toBe(true);
+
+    const purpose = new RegExp(VERBATIM_TEXT_PATTERN, 'u');
+    for (const sample of ['<b>Release</b> & more', ' Release ', '發布 🚀'])
+      expect(purpose.test(sample), sample).toBe(true);
+    for (const sample of [' ', String.fromCodePoint(0x3164)])
+      expect(purpose.test(sample), JSON.stringify(sample)).toBe(false);
   });
 
   it('admits as the QR code an image of modules alone: no text, script, style or link (#654, #620)', () => {
@@ -363,6 +386,11 @@ describe('the display rule (ADR-019 Decision 6)', () => {
       [
         'ApprovalPersonalData.note.text',
         'ClientDisplay.declaredName',
+        'ConsentParams.agent.tree.purpose',
+        'ConsentParams.agent.tree.rights.items.actions.items',
+        'ConsentParams.agent.tree.rights.items.locations.items',
+        'ConsentParams.agent.tree.session_ref',
+        'ConsentParams.agent.tree.task',
         'ConsentParams.resources.items',
         'DeviceConfirmPersonalData.network.name',
         'DeviceConfirmPersonalData.user_agent',

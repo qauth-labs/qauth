@@ -385,6 +385,7 @@ describe('the account API’s sessions (#1110, real containers)', () => {
       upstream: null,
       treeId: null,
       grantedAud: null,
+      authorizationDetails: null,
       scopes: ['openid'],
       expiresAt: Date.now() + 600_000,
     });

@@ -699,6 +699,7 @@ export async function bootAuthServer(
   const { keyVariableSettings } = await import('../app/helpers/key-variables');
   // The same module instances the app just loaded, since the registry was reset.
   const { env } = await import('../config/env');
+  const { serializeRequestForLog } = await import('../config/logger');
   const { securityHeadersPlugin } =
     await import('../app/plugins/security-headers');
   const { callerRequestId } = await import('../app/plugins/request-id');
@@ -710,7 +711,12 @@ export async function bootAuthServer(
   const server = Fastify({
     logger:
       options.logStream !== undefined
-        ? { level: options.logLevel ?? 'warn', stream: options.logStream }
+        ? {
+            level: options.logLevel ?? 'warn',
+            stream: options.logStream,
+            // As in `main.ts`: the request line censors what a URL may not show.
+            serializers: { req: serializeRequestForLog },
+          }
         : process.env['E2E_DEBUG_LOG'] === '1',
     routerOptions: { ignoreTrailingSlash: true },
     // As in `main.ts`: the largest body a route takes unless it names its own bound.

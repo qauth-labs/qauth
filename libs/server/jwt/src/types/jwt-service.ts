@@ -1,3 +1,5 @@
+import type { AgentTaskDetail } from '@qauth-labs/shared-validation';
+
 /**
  * RFC 8693 §4.1 `act` (actor) claim.
  *
@@ -138,6 +140,13 @@ export interface SignAccessTokenPayload {
    * (claim absent) for a token in no tree.
    */
   treeId?: string;
+  /**
+   * What the person approved the agent for (ADR-014 §5, #1695): the
+   * `authorization_details` claim of rfc9396@rfc9396 §9.1. The authorization
+   * code and refresh token grants pass it for a root's tokens. Omitted (claim
+   * absent) when the grant has none, and on every exchanged token.
+   */
+  authorizationDetails?: AgentTaskDetail[];
   /**
    * The claims the realm's token mappers add (ADR-020 fork E, #703), the
    * access token's share of what the claim step resolved. Added last, and

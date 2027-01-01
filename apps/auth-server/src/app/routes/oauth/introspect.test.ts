@@ -2559,6 +2559,23 @@ describe('POST /oauth/introspect — a token of an Authority Tree (ADR-014 §2, 
     expect(findPath.mock.calls).toEqual([[REALM.id, JTI]]);
   });
 
+  it('answers what the person approved the agent for, as the token carries it (#1695)', async () => {
+    const authorizationDetails = [
+      { type: 'https://schemas.qauth.dev/agent-task/v1-rc.0', purpose: 'Look' },
+    ];
+    const { introspect } = await setup({ claims: { authorizationDetails } });
+
+    const answer = await introspect();
+
+    expect(answer).toMatchObject({
+      authorization_details: authorizationDetails,
+    });
+    expect(introspectResponseSchema.parse(answer)).toEqual(answer);
+
+    settings.AUTHORITY_TREE_ENABLED = false;
+    expect(await introspect()).not.toHaveProperty('authorization_details');
+  });
+
   it("answers the token's own act, whatever its actors say, and the tokens above it with their times in seconds", async () => {
     const act = {
       sub: 'aide',

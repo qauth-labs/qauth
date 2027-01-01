@@ -594,6 +594,67 @@ describe('the consent screen', () => {
     expect(elementsWith(await page(read()), 'data-agent')).toEqual([]);
   });
 
+  /** What an agent asks to do: two rights of two lines each, and its own words. */
+  const TREE = {
+    purpose: 'Open the release PR',
+    task: 'pr-open',
+    session_ref: 'session 7',
+    rights: [
+      {
+        locations: ['https://git.example.com/a', 'https://git.example.com/b'],
+        actions: ['contents:read', 'pull_requests:write'],
+      },
+      { locations: ['https://ci.example.com'], actions: ['runs:read'] },
+    ],
+  };
+  const withTree = (tree: unknown) =>
+    page(read({ params: { agent: { tree } } }));
+  const textsOf = (html: string, name: string) =>
+    elementsWith(html, name).map(textOf);
+
+  it('draws every right an agent asks for, a line each, and its own words in a box that says so', async () => {
+    const html = await withTree(TREE);
+    expect(elementsWith(html, 'data-right').map(wordsOf)).toEqual([
+      'It may do all of this: contents:read pull_requests:write In all of these places: https://git.example.com/a https://git.example.com/b',
+      'It may do all of this: runs:read In all of these places: https://ci.example.com',
+    ]);
+    const says = only(html, 'data-agent-says');
+    expect(wordsOf(says)).toBe(
+      'The app wrote this itself. This service does not check it: Open the release PR Task: pr-open Session: session 7'
+    );
+    expect(attribute(says, 'role')).toBe('note');
+    // The rights come before the words, and the words stand in no right.
+    expect(html.indexOf('data-right')).toBeLessThan(
+      html.indexOf('data-agent-says')
+    );
+    for (const right of elementsWith(html, 'data-right'))
+      expect(textOf(right)).not.toContain('release');
+  });
+
+  it('draws only what an agent said', async () => {
+    const rights = await withTree({ rights: TREE.rights });
+    expect(elementsWith(rights, 'data-agent-says')).toEqual([]);
+    const session = await withTree({ rights: [], session_ref: 's' });
+    expect(elementsWith(session, 'data-right')).toEqual([]);
+    expect(session).not.toContain('What the agent asks to do, and where');
+    expect(textsOf(session, 'data-session-ref')).toEqual(['Session: s']);
+    expect(elementsWith(session, 'data-purpose')).toEqual([]);
+    expect(elementsWith(await page(read()), 'data-agent-says')).toEqual([]);
+  });
+
+  it('shows markup in what an agent asks as text', async () => {
+    const markup = '<img/src=x/onerror=alert(1)>';
+    const html = await withTree({
+      purpose: markup,
+      session_ref: markup,
+      rights: [{ locations: [markup], actions: [markup] }],
+    });
+    for (const name of ['data-purpose', 'data-action', 'data-location'])
+      expect(textsOf(html, name), name).toEqual([markup]);
+    expect(textsOf(html, 'data-session-ref')).toEqual([`Session: ${markup}`]);
+    expect(html).not.toMatch(/<img/);
+  });
+
   it('posts Allow and Deny from one form, with the step’s CSRF value and the remember box', async () => {
     const html = await page(read());
     const answering = forms(html).filter((form) =>

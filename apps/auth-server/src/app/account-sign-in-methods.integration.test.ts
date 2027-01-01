@@ -292,6 +292,7 @@ describe('the account API’s sign-in methods and password change (#1107, real c
       upstream: null,
       treeId: null,
       grantedAud: null,
+      authorizationDetails: null,
       scopes: ['openid'],
       expiresAt: Date.now() + 600_000,
     });

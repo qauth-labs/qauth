@@ -71,6 +71,7 @@ claims:
         flows:
           [
             core.authorization,
+            authority-tree.agent-task-request,
             core.registration-cimd,
             account.passkey-set-up,
             account.wallet-set-up,
@@ -82,6 +83,7 @@ claims:
         flows:
           [
             core.authorization,
+            authority-tree.agent-task-request,
             core.registration-cimd,
             account.passkey-set-up,
             account.wallet-set-up,
@@ -107,6 +109,7 @@ claims:
             core.token-exchange,
             core.device-grant,
             authority-tree.agent-type-request,
+            authority-tree.agent-task-request,
           ],
       }
     GET /oauth/userinfo: { stateless: the claims one access token may read }

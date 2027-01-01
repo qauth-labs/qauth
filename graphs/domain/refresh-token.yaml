@@ -158,6 +158,8 @@ actions:
         # exchange passes them for a code a person approved for an agent, while AUTHORITY_TREE_ENABLED is on
         treeId: { type: [string, 'null'], format: uuid }
         grantedAud: { type: [array, 'null'], items: { type: string } }
+        # #1695: what the person approved the agent for, from the code; null where it said nothing of it
+        authorizationDetails: { type: [array, 'null'], items: { type: object } }
     result: { returns: RefreshToken }
     sideEffects:
       - >-
@@ -167,7 +169,7 @@ actions:
   RefreshToken.rotate:
     # internal: invoked by core.token, with no route and no actor policy. It is one transaction of the token endpoint:
     # the presented token is revoked and its successor stored, or neither is
-    source: apps/auth-server/src/app/routes/oauth/token.ts:4030
+    source: apps/auth-server/src/app/routes/oauth/token.ts:4077
     body:
       type: object
       required: [id, tokenHash, expiresAt, scopes, resource]
@@ -191,14 +193,15 @@ actions:
           The family belongs to an Authority Tree, and the first row of the tree in the agent token ledger is revoked,
           or the ledger has none (ADR-014 §6). Nothing is written, so the presented token stays active. core.token
           answers it as a token it cannot use (invalid_grant).
-        source: apps/auth-server/src/app/helpers/agent-token-ledger.ts:112
+        source: apps/auth-server/src/app/helpers/agent-token-ledger.ts:116
     sideEffects:
       - >-
         the presented RefreshToken gets revoked = true, revokedAt = now and revokedReason = rotated, by a
         compare-and-set on revoked = false, so of two concurrent refreshes one alone succeeds
       - >-
         a new active RefreshToken of the same family, with the presented token's hash as previousTokenHash and the
-        family's familyCreatedAt, familySessionExpiresAt, consentBasis, sign-in, treeId and grantedAud unchanged
+        family's familyCreatedAt, familySessionExpiresAt, consentBasis, sign-in, treeId, grantedAud and
+        authorizationDetails unchanged
       - >-
         the access token is recorded against the family, best effort, so a replay can put it on the denylist; the
         event token.issued commits with the rotation

@@ -74,6 +74,8 @@ export {
   MESSAGE_TAGS,
   MESSAGE_TEXT_MAX_LENGTH,
   MESSAGE_TEXT_PATTERN,
+  VERBATIM_TEXT_PATTERN,
+  VERBATIM_TOKEN_PATTERN,
 } from './lib/schema-kit';
 export type { StepDefinition, StepExample } from './lib/step-definition';
 export { stepAnswerSchema, switchAnswerSchema } from './lib/step-definition';

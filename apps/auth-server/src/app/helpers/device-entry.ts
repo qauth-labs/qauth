@@ -873,6 +873,8 @@ export async function finishDeviceInteraction(
         resources: record.resources,
       }),
       agent: isAgentClient(client),
+      // The device grant takes no `authorization_details`.
+      agentTask: null,
       ssoMaxLifespan: realm.ssoMaxLifespan,
       resourceScope: (scope) =>
         resourceScopeDisplay(

@@ -34,6 +34,8 @@ entities:
         resource: []
         state: af0ifjsldkj
         dpopJkt: null
+        authorizationDetails: null # an agent type's alone, while the Authority Tree is on (#1695)
+        sessionRef: null
         remembered: true # the stored consent stands for later requests
         agentClient: false
         consentBasis: user
@@ -62,6 +64,8 @@ entities:
         resource: []
         state: af0ifjsldkj
         dpopJkt: null
+        authorizationDetails: null
+        sessionRef: null
         remembered: true
         agentClient: false
         consentBasis: user
@@ -93,7 +97,7 @@ actions:
     # /oauth/authorize, and the finish of its interaction), with no route and no actor policy; mintAuthorizationCode is
     # the one place every code is minted (ADR-017 Decision 10). The authorization challenge endpoint mints there too, a
     # code of another shape (issuedVia authorization_challenge, no redirectUri), which no flow invokes yet
-    source: apps/auth-server/src/app/helpers/authorization-code.ts:355
+    source: apps/auth-server/src/app/helpers/authorization-code.ts:363
     body:
       type: object
       # every binding is required, null where the request has none, so no mint site can drop one
@@ -116,6 +120,7 @@ actions:
         - dpopJkt
         - remembered
         - agentClient
+        - agentTask
         - consentBasis
         - spawnAudience
         - session
@@ -143,6 +148,10 @@ actions:
         # #916: the client was an agent when the approval was given; /oauth/token holds the code to the rule of
         # remembered when this is true or the client is an agent at the exchange
         agentClient: { type: boolean }
+        # #1695: what the person approved an agent type for, as the consent step showed it: details, stored as
+        # authorization_details, and sessionRef, the client's name for its session, stored as session_ref. Null for a
+        # request that said nothing of it, and for every other client
+        agentTask: { type: [object, 'null'] }
         # #958: what authorized the code: administrative for the consent skip of a first-party client's
         # administrative consent, user for every other mint; /oauth/token starts an administrative code's refresh
         # family only while the client's profile resolves, no scope is dangerous and the code's session is live
@@ -161,13 +170,13 @@ actions:
           The browser session the code would be issued under ended first: a sign-out committed before the mint took
           the session's row FOR SHARE, so no live session records the client and no code is written. Its callers
           answer login_required, or the sign-in.
-        source: apps/auth-server/src/app/helpers/authorization-code.ts:442
+        source: apps/auth-server/src/app/helpers/authorization-code.ts:450
       consent_withdrawn:
         note: >-
           Only the consent skip of /oauth/authorize refuses so. It reads the consent again FOR SHARE in the mint's
           transaction, before the mint, and a revocation that committed first leaves none that covers the request, so
           no code is written; it answers consent_required, or the consent step.
-        source: apps/auth-server/src/app/helpers/authorization-request.ts:869
+        source: apps/auth-server/src/app/helpers/authorization-request.ts:909
     sideEffects:
       - >-
         a new AuthorizationCode, not used, with expiresAt AUTHORIZATION_CODE_TTL_MS (five minutes) after the mint, which
@@ -184,7 +193,7 @@ actions:
   AuthorizationCode.consume:
     # internal: invoked by core.token, with no route and no actor policy. It is one transaction of the token endpoint:
     # the code is spent, and the refresh token it starts is stored, or neither is
-    source: apps/auth-server/src/app/routes/oauth/token.ts:2301
+    source: apps/auth-server/src/app/routes/oauth/token.ts:2333
     body:
       type: object
       required: [id]
