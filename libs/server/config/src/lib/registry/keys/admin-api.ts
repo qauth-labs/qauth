@@ -1,8 +1,8 @@
 import { defineKeys } from '../types';
 
 /**
- * The admin API's internal listener (ADR-019 Decisions 7 and 8, issues #511
- * and #520): the keys of `adminApiEnvSchema`. Deployment wiring, like `HOST`
+ * The admin API's internal listener (ADR-019 Decisions 7 and 8, issues #511,
+ * #520 and #1931): the keys of `adminApiEnvSchema`. Deployment wiring, like `HOST`
  * and `PORT`.
  */
 export const ADMIN_LISTENER_KEYS = defineKeys([
@@ -48,5 +48,16 @@ export const ADMIN_LISTENER_KEYS = defineKeys([
     default: '3002',
     since: '0.2.0',
     docs: "The TCP port the admin API's listener binds to; it must differ from `PORT`.",
+  },
+  {
+    name: 'ADMIN_API_TRUST_PROXY',
+    tier: 'stable',
+    role: 'deployment',
+    digest: 'shared',
+    digestRoles: ['admin'],
+    owner: 'server',
+    default: 'false',
+    since: '0.4.1',
+    docs: "The proxies in front of the admin API's listener whose `X-Forwarded-For` hops set the client address, which its limits count and its admin events record, as a comma-separated list of addresses, CIDR ranges or `loopback`, `linklocal` and `uniquelocal`; name the proxy's own address alone, since whoever connects from a listed one can choose the client address; unset, the address is the one that connects, whatever `TRUST_PROXY` lists; `true` and a hop count are refused.",
   },
 ]);

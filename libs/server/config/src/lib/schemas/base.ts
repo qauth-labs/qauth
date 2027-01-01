@@ -9,7 +9,7 @@ const TRUST_PROXY_NAMED_RANGES = new Set([
   'uniquelocal',
 ]);
 
-/** One `TRUST_PROXY` list entry: a named range, an IP address, or IP/prefix CIDR. */
+/** One entry of a trusted-proxy list: a named range, an IP address, or IP/prefix CIDR. */
 function isTrustProxyEntry(entry: string): boolean {
   return TRUST_PROXY_NAMED_RANGES.has(entry) || isAddressOrCidr(entry);
 }
@@ -30,7 +30,9 @@ export function isAddressOrCidr(entry: string): boolean {
 }
 
 /**
- * Parse `TRUST_PROXY` into a Fastify `trustProxy` value.
+ * Parse `setting`, the name of a trusted-proxy setting such as `TRUST_PROXY`,
+ * from its value `raw` into a Fastify `trustProxy` value. Each message names
+ * `setting`, so the operator knows which one to correct.
  *
  * - unset, empty or `false` (default) → `false`: no proxy is trusted and
  *   `request.ip` is the TCP peer.
@@ -45,6 +47,7 @@ export function isAddressOrCidr(entry: string): boolean {
  * operator believing a proxy is trusted when none is.
  */
 export function parseTrustProxy(
+  setting: string,
   raw: string | undefined,
   ctx: z.RefinementCtx
 ): false | string[] {
@@ -53,16 +56,14 @@ export function parseTrustProxy(
   if (value === 'true') {
     ctx.addIssue({
       code: 'custom',
-      message:
-        'TRUST_PROXY=true would trust every X-Forwarded-For hop, letting any caller pick its own client IP. Set the proxy addresses/CIDRs (e.g. 10.0.4.12) instead.',
+      message: `${setting}=true would trust every X-Forwarded-For hop, letting any caller pick its own client IP. Set the proxy addresses/CIDRs (e.g. 10.0.4.12) instead.`,
     });
     return z.NEVER;
   }
   if (/^\d+$/.test(value)) {
     ctx.addIssue({
       code: 'custom',
-      message:
-        'TRUST_PROXY takes the proxy addresses/CIDRs (e.g. 10.0.4.12), not a hop count: a count cannot tell a proxy from a direct client, and Fastify ignores it.',
+      message: `${setting} takes the proxy addresses/CIDRs (e.g. 10.0.4.12), not a hop count: a count cannot tell a proxy from a direct client, and Fastify ignores it.`,
     });
     return z.NEVER;
   }
@@ -74,7 +75,7 @@ export function parseTrustProxy(
   if (invalid.length > 0) {
     ctx.addIssue({
       code: 'custom',
-      message: `TRUST_PROXY entries must be IP addresses, CIDR ranges or loopback/linklocal/uniquelocal; invalid: ${invalid.join(', ')}`,
+      message: `${setting} entries must be IP addresses, CIDR ranges or loopback/linklocal/uniquelocal; invalid: ${invalid.join(', ')}`,
     });
     return z.NEVER;
   }
@@ -110,7 +111,10 @@ export const baseEnvSchema = z.object({
    * caller shares the proxy's address and one bucket. See
    * {@link parseTrustProxy} for the accepted forms; `true` is rejected.
    */
-  TRUST_PROXY: z.string().optional().transform(parseTrustProxy),
+  TRUST_PROXY: z
+    .string()
+    .optional()
+    .transform((raw, ctx) => parseTrustProxy('TRUST_PROXY', raw, ctx)),
 
   /**
    * How long, in milliseconds, a client may take to deliver one complete

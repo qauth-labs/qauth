@@ -56,6 +56,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   table of the waiting events. Where you apply the roles' grants by hand, apply
   [the new ones](https://docs.qauth.dev/operate/upgrades/#a-stream-without-delivery-is-a-poll-stream)
   before the new version starts, also with the transmitter off.
+- **The admin API's listener can name the proxies in front of it** ([#1931],
+  ADR-019 Decisions 7 and 8). It counts refused calls by the address that
+  connects, so all callers behind a proxy shared one count, and one of them could
+  keep every admin out. With the proxy's address in `ADMIN_API_TRUST_PROXY` the
+  listener takes the client's address from `X-Forwarded-For`: each client has
+  counts of its own, and an admin event records its address, not the proxy's.
+  The setting takes what `TRUST_PROXY` takes, and never falls back to it. Unset,
+  the default, nothing changes. **Upgrading:** where a proxy is in front of the
+  admin listener, name it. The
+  [upgrade guide](https://docs.qauth.dev/operate/upgrades/#the-admin-listener-counts-each-client-of-a-proxy-you-name)
+  says what the proxy has to send.
 - **An internal certificate can be refused before it expires** ([#1859],
   ADR-019 Decision 8). In a split deployment a new certificate did not end the
   old one, which kept its role until it expired. `INTERNAL_TLS_DENIED_CERTIFICATES`
@@ -339,9 +350,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   DPoP token of each address: after 1,000 in a minute it answers `429` with
   `Retry-After` before it checks another one, a valid one included. The limit of
   100 refused calls stays, and still lets a valid token through. **Upgrading:**
-  callers behind a proxy share one address, so a proxy in front of the admin
-  listener has to limit each of its clients, or one of them can keep the admins
-  out. See the
+  callers behind a proxy share one address, so one of them can keep the admins
+  out: name a proxy in front of the admin listener in `ADMIN_API_TRUST_PROXY`
+  ([#1931]), and limit each client there. See the
   [upgrade guide](https://docs.qauth.dev/operate/upgrades/#the-admin-and-developer-apis-count-before-they-read).
 - **The second of two deletions of a realm is refused** ([#1836], ADR-019
   Decision 7). When two approved `realms.delete` calls of one realm ran at the
@@ -11297,6 +11308,7 @@ It adds migrations 0068 and 0069.
 [#1872]: https://github.com/qauth-labs/qauth/issues/1872
 [#1849]: https://github.com/qauth-labs/qauth/issues/1849
 [#1859]: https://github.com/qauth-labs/qauth/issues/1859
+[#1931]: https://github.com/qauth-labs/qauth/issues/1931
 [#1555]: https://github.com/qauth-labs/qauth/issues/1555
 [#1557]: https://github.com/qauth-labs/qauth/issues/1557
 [#1855]: https://github.com/qauth-labs/qauth/issues/1855

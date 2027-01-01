@@ -382,8 +382,8 @@ export interface AdminPipelineOptions {
    * present a DPoP token, clearly higher than {@link refusalsByAddress}. An
    * address past it has every call that presents a DPoP token refused before
    * the guard, a valid one included, so the number of made-up tokens the
-   * guard checks has an end. The address is the TCP peer, so all callers
-   * behind a proxy share it: the proxy has to limit each of its clients.
+   * guard checks has an end. The address is the TCP peer, which all callers
+   * behind a proxy share, unless ADMIN_API_TRUST_PROXY names that proxy.
    */
   readonly tokenRefusalsByAddress: AdminRateLimitCheck;
   /** The count of calls per token subject, checked right after the token guard. */
