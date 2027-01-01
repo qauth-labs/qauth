@@ -163,6 +163,15 @@ const NOT_SEALED_HERE: ReadonlySet<unknown> = new Set([
   'SIGNER_KEY_NOT_FOUND',
 ]);
 
+/**
+ * Whether the signer's `decrypt` failed because the ciphertext was not made
+ * for this context in this realm, or was changed; `false` for any other
+ * failure, such as the signer unreachable.
+ */
+export function isNotSealedHere(error: unknown): boolean {
+  return NOT_SEALED_HERE.has((error as { code?: unknown } | null)?.code);
+}
+
 /** The refusal of a value that was not sealed for the member, operation and resource it is sent for. */
 function notSealedHere(label: string): BadRequestError {
   return new BadRequestError(
@@ -198,9 +207,7 @@ export async function openSealedValue(
     });
     return plaintext.toString('utf8');
   } catch (error) {
-    if (NOT_SEALED_HERE.has((error as { code?: unknown } | null)?.code)) {
-      throw notSealedHere(label);
-    }
+    if (isNotSealedHere(error)) throw notSealedHere(label);
     throw error;
   }
 }

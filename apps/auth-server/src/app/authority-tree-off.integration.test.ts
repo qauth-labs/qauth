@@ -161,7 +161,10 @@ describe('with AUTHORITY_TREE_ENABLED=true', () => {
     expectRecorded(on, ORDINARY);
   });
 
-  it('answers every case of the agent client as recorded, while no part of the tree is built', () => {
+  // GATE 4d (#753) changes none of them: the agent is registered for every
+  // scope its exchanges ask for. What it refuses is in
+  // token-exchange-registered-scopes.flow.integration.test.ts.
+  it('answers every case of the agent client as recorded', () => {
     expectRecorded(on, AGENT);
   });
 });

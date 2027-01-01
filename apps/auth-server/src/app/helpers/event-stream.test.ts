@@ -5,7 +5,7 @@ import { readEventStream } from './event-stream';
 
 /**
  * The shared event stream read (#539): what the store answers becomes a page
- * of envelopes and a cursor that is never null, a position the store refuses
+ * of envelopes and a position that is never null, a position the store refuses
  * becomes `invalid_cursor`, and an expired one `cursor_expired`.
  */
 
@@ -18,7 +18,7 @@ function positionError(): Error {
 }
 
 describe('readEventStream (#539)', () => {
-  it('reads from earliest when no cursor is given, and answers the envelopes and the next position', async () => {
+  it('reads from earliest when no start is given, and answers the envelopes and the next position', async () => {
     const event = { id: 'e1' };
     const readStream = vi.fn().mockResolvedValue({
       expired: false,
@@ -32,7 +32,7 @@ describe('readEventStream (#539)', () => {
         { realmId: REALM, limit: 10, filters: { category: 'admin' } },
         tx as never
       )
-    ).resolves.toEqual({ items: [event], nextCursor: 'p1:next' });
+    ).resolves.toEqual({ items: [event], nextPosition: 'p1:next' });
     expect(readStream).toHaveBeenCalledWith(
       REALM,
       'earliest',
@@ -42,17 +42,17 @@ describe('readEventStream (#539)', () => {
     );
   });
 
-  it('passes a cursor, latest and earliest on as they are, and no filter as none', async () => {
+  it('passes a position, latest and earliest on as they are, and no filter as none', async () => {
     const readStream = vi
       .fn()
       .mockResolvedValue({ expired: false, events: [], next: 'n' });
-    for (const cursor of ['latest', 'earliest', 'cDE6Li4u']) {
+    for (const from of ['latest', 'earliest', 'cDE6Li4u']) {
       await expect(
-        readEventStream({ readStream }, { realmId: REALM, limit: 1, cursor })
-      ).resolves.toEqual({ items: [], nextCursor: 'n' });
+        readEventStream({ readStream }, { realmId: REALM, limit: 1, from })
+      ).resolves.toEqual({ items: [], nextPosition: 'n' });
       expect(readStream).toHaveBeenLastCalledWith(
         REALM,
-        cursor,
+        from,
         1,
         {},
         undefined
@@ -65,7 +65,7 @@ describe('readEventStream (#539)', () => {
     await expect(
       readEventStream(
         { readStream: refused },
-        { realmId: REALM, limit: 1, cursor: 'x' }
+        { realmId: REALM, limit: 1, from: 'x' }
       )
     ).rejects.toBeInstanceOf(InvalidCursorError);
     const failing = vi
@@ -80,7 +80,7 @@ describe('readEventStream (#539)', () => {
     const readStream = vi.fn().mockResolvedValue({ expired: true });
     const error = await readEventStream(
       { readStream },
-      { realmId: REALM, limit: 1, cursor: 'x' }
+      { realmId: REALM, limit: 1, from: 'x' }
     )
       .then(() => undefined)
       .catch((caught: unknown) => caught);

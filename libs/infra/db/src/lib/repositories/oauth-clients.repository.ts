@@ -1093,6 +1093,8 @@ export function createOAuthClientsRepository(
         .select({
           isAgent: oauthClients.isAgent,
           maxAgentMode: oauthClients.maxAgentMode,
+          grantTypes: oauthClients.grantTypes,
+          scopes: oauthClients.scopes,
         })
         .from(oauthClients)
         .where(eq(oauthClients.isAgent, true))

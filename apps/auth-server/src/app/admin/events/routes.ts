@@ -8,7 +8,11 @@ import {
   SCHEMA_BASE_URL,
 } from '@qauth-labs/shared-events';
 import { boundedArray } from '@qauth-labs/shared-validation';
-import type { FastifyInstance, FastifyPluginAsync } from 'fastify';
+import type {
+  FastifyInstance,
+  FastifyPluginAsync,
+  FastifyRequest,
+} from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 
@@ -25,6 +29,7 @@ import {
 import { InvalidCursorError } from '../../helpers/api-request-errors';
 import {
   type EventStreamFilters,
+  type EventStreamPage,
   readEventStream,
 } from '../../helpers/event-stream';
 import { pathIdSchema } from '../path-id';
@@ -34,6 +39,7 @@ import {
   requestAdminCaller,
 } from '../pipeline';
 import { EVENT_OPERATION_IDS } from './operations';
+import { openEventCursor, sealEventCursor } from './sealed-cursor';
 
 /**
  * THE EVENT ROUTES OF THE ADMIN API (ADR-018 §3, ADR-019 Decisions 7 and 8,
@@ -51,7 +57,12 @@ import { EVENT_OPERATION_IDS } from './operations';
  *   `reference/events`: an admin event's diff with every secret masked, as it
  *   was written.
  * - `nextCursor` is never `null`, the one exception to the list shape of
- *   #506: a stream has no last page. The filters never move it.
+ *   #506: a stream has no last page. The filters never move it. It is the
+ *   store's position, sealed for the realm (`sealed-cursor.ts`, #1868).
+ * - The page is read in the route's `preHandler`, after the pipeline's stages
+ *   and before the transaction the call's audit row commits in: the signer,
+ *   which opens and seals the cursor, may be another host, and a handler waits
+ *   on none while it holds its connection (`../handler-scope.ts`).
  */
 
 /** The path of a realm's events, as the admin listener routes it. */
@@ -168,6 +179,39 @@ const eventPageSchema = streamPageSchema(eventItemSchema).meta({
   description:
     'A page of the realm’s events, oldest first, and the cursor to read on from. nextCursor is never null: a page with no event still answers where to read on from.',
 });
+
+/** Each call's page, read before its transaction and answered by its handler. */
+const pages = new WeakMap<
+  FastifyRequest,
+  { readonly items: EventStreamPage['items']; readonly nextCursor: string }
+>();
+
+/**
+ * The preHandler of `events.list`: open the cursor, read the page and seal
+ * the position to read on from, with no database connection held while the
+ * signer is asked.
+ *
+ * @throws {InvalidCursorError} on a cursor this realm's read did not answer
+ * @throws {CursorExpiredError} on one older than an event retention deleted
+ */
+async function readEventPage(request: FastifyRequest): Promise<void> {
+  const { server } = request;
+  const realmId = requestAdminCaller(request).targetRealm.id;
+  const query = request.query as z.infer<typeof eventQuerySchema>;
+  const { items, nextPosition } = await readEventStream(
+    server.repositories.events,
+    {
+      realmId,
+      from: await openEventCursor(server, realmId, query.cursor),
+      limit: query.limit,
+      filters: filtersOf(query),
+    }
+  );
+  pages.set(request, {
+    items,
+    nextCursor: await sealEventCursor(server, realmId, nextPosition),
+  });
+}
 
 /**
  * An IP address as events record it (`eventRequest` in the event contract):
@@ -420,6 +464,7 @@ export const eventRoutes: FastifyPluginAsync = async (fastify) => {
     EVENTS_PATH,
     {
       config: { operation: operation.id },
+      preHandler: readEventPage,
       schema: {
         ...operationSchemaExtensions(operation),
         'x-qauth-stability': 'experimental',
@@ -428,20 +473,16 @@ export const eventRoutes: FastifyPluginAsync = async (fastify) => {
         summary: 'Read the events of a realm',
         description:
           'Answers the realm’s events after the cursor, oldest first, in the order they can no longer change: an event whose transaction is still open is answered on a later call, never before a cursor already handed out. Read on with nextCursor, which is never null, also when no newer event exists yet. Delivery is at least once: an event keeps its id, so a reader drops one it has seen. A cursor that does not parse, or that another realm’s read answered, is refused (400 invalid_cursor). One older than an event retention has deleted is refused (410 cursor_expired): read again from earliest and accept the gap. The filters narrow a page and never move the cursor. One call looks at no more than 5000 events, so a filtered page may be short, or empty, while more events follow. User events are kept for less time than admin events, so an unfiltered read from earliest starts after the newest deleted user event; read with category=admin for the older admin events. No operation changes or deletes an event: the admin events are the realm’s append-only log. It needs events.read.',
-        'x-qauth-errors': [400, 401, 403, 404, 410],
+        // 503: the signer, which opens and seals the cursor, does not answer.
+        'x-qauth-errors': [400, 401, 403, 404, 410, 503],
         params: realmParams,
         querystring: eventQuerySchema,
         response: { 200: eventPageSchema },
       },
     },
     async (request, reply) => {
-      const realmId = requestAdminCaller(request).targetRealm.id;
-      const { limit, cursor } = request.query;
-      const page = await readEventStream(
-        request.server.repositories.events,
-        { realmId, cursor, limit, filters: filtersOf(request.query) },
-        adminTransaction(request)
-      );
+      const page = pages.get(request);
+      if (page === undefined) throw new Error('The events were not read');
       reply.header('cache-control', 'no-store');
       return page;
     }

@@ -1,130 +1,175 @@
 /**
- * Seed-then-migrate test for migration 0146: the tree of a refresh-token
- * family (#1672).
+ * Seed-then-migrate test for migration 0146: how far a cursor in the plain
+ * form of releases before 0.4.2 may lie (#1868).
  *
- * A token from before it belongs to no tree, and so does one the previous
- * release writes after it. From then on a token has a tree and its granted
- * audience, or neither.
+ * Every plain cursor the event API answered before the migration committed is
+ * still accepted, one answered while it was open included. A position of an
+ * event written after it is not.
  *
- * Requires Docker; self-skips without it.
+ * Requires Docker; self-skips without it. The schema is rebuilt from scratch
+ * and upgraded through 0145, then 0146, so a later migration cannot change
+ * what this test sees.
  */
 import { randomUUID } from 'node:crypto';
-import { rmSync } from 'node:fs';
+import { readFileSync, rmSync } from 'node:fs';
+import path from 'node:path';
 
 import {
   applyQauthMigrations,
+  QAUTH_MIGRATIONS_FOLDER,
   qauthMigrationsFolderWithFirst,
   requireDockerOrSkip,
   type StartedPostgres,
   startPostgresContainer,
 } from '@qauth-labs/shared-testing';
 import { defined } from '@qauth-labs/shared-testing/defined';
+import { drizzle } from 'drizzle-orm/node-postgres';
 import { Pool } from 'pg';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
-const MIGRATION_IDX = 146;
-const NOW = 1_800_000_000_000;
+import type { Database, EventsRepository, EventStreamStart } from '../../types';
+import type { EventPosition } from '../events/position';
+import { createEventsRepository } from '../repositories/events.repository';
 
-describe('migration 0146 — the tree of a refresh-token family (seed-then-migrate)', () => {
+const MIGRATION_IDX = 146;
+const MIGRATION_TAG = '0146_event_plain_cursor_limits';
+
+describe('migration 0146 — how far a plain event cursor may lie (seed-then-migrate)', () => {
   let container: StartedPostgres | undefined;
-  let pool: Pool;
-  let seq = 0;
+  let pool: Pool | undefined;
+  let store: EventsRepository;
+  let dockerUp = false;
   const before = qauthMigrationsFolderWithFirst(MIGRATION_IDX);
   const through = qauthMigrationsFolderWithFirst(MIGRATION_IDX + 1);
 
   beforeAll(async () => {
-    if (!(await requireDockerOrSkip())) return;
+    dockerUp = await requireDockerOrSkip();
+    if (!dockerUp) return;
     container = await startPostgresContainer();
-    pool = new Pool({ connectionString: container.connectionString, max: 2 });
-    await applyQauthMigrations(container.connectionString, before);
+    pool = new Pool({ connectionString: container.connectionString, max: 4 });
+    store = createEventsRepository(drizzle(pool) as unknown as Database);
   }, 180_000);
 
   afterAll(async () => {
-    if (container !== undefined) await pool.end();
+    await pool?.end();
     await container?.stop();
     rmSync(before, { recursive: true, force: true });
     rmSync(through, { recursive: true, force: true });
   });
 
-  beforeEach((testCtx) => {
-    if (container === undefined) testCtx.skip();
+  beforeEach(async (testCtx) => {
+    if (!dockerUp || !pool || !container) {
+      testCtx.skip();
+      return;
+    }
+    await pool.query(
+      'DROP SCHEMA public CASCADE; CREATE SCHEMA public; DROP SCHEMA IF EXISTS drizzle CASCADE;'
+    );
+    await applyQauthMigrations(container.connectionString, before);
   });
 
-  async function idOf(sql: string, values: unknown[] = []): Promise<string> {
-    const { rows } = await pool.query<{ id: string }>(sql, values);
-    return defined(rows[0]).id;
+  /** The pool; only called from a test that was not skipped. */
+  function db(): Pool {
+    if (!pool) throw new Error('no pool');
+    return pool;
   }
 
-  /** A refresh token as the previous release inserts one, naming neither column, or with the `tree` of a later one. */
-  function insertToken(
-    userId: string,
-    clientId: string,
-    tree?: readonly [treeId: string | null, grantedAud: string | null]
-  ): Promise<string> {
-    return idOf(
-      `INSERT INTO refresh_tokens
-         (token_hash, user_id, oauth_client_id, family_created_at, consent_basis, expires_at
-          ${tree === undefined ? '' : ', tree_id, granted_aud'})
-       VALUES ($1, $2, $3, $4::bigint, 'user', $4::bigint + 86400000
-          ${tree === undefined ? '' : ', $5, $6::jsonb'}) RETURNING id`,
-      [String(++seq).padStart(64, '0'), userId, clientId, NOW, ...(tree ?? [])]
-    );
+  function signIn(realm: string): Promise<string> {
+    const user = { type: 'user', id: randomUUID() } as const;
+    return store.emitInOwnTransaction({
+      type: 'urn:qauth:event:user.signed_in:v1-rc.0',
+      realm,
+      actor: user,
+      subject: user,
+      data: { method: 'password' },
+    });
   }
 
-  it('gives every token from before it, and one the previous release writes after it, no tree, and refuses half a pair', async () => {
-    const realmId = await idOf(
-      `INSERT INTO realms (name) VALUES ('r') RETURNING id`
-    );
-    const userId = await idOf(
-      'INSERT INTO users (realm_id) VALUES ($1) RETURNING id',
-      [realmId]
-    );
-    const clientId = await idOf(
-      `INSERT INTO oauth_clients (realm_id, client_id, client_secret_hash, name, redirect_uris)
-       VALUES ($1, 'app', 'hash', 'App', '["https://app.example.com/cb"]') RETURNING id`,
-      [realmId]
-    );
-    const seeded = [
-      await insertToken(userId, clientId),
-      await insertToken(userId, clientId),
+  /** The place a read answers, which a release before 0.4.2 gave out as the cursor. */
+  async function plainCursor(
+    realm: string,
+    from: EventStreamStart,
+    limit = 1
+  ): Promise<EventPosition> {
+    const page = await store.readStream(realm, from, limit);
+    if (page.expired) throw new Error('the realm lost no event');
+    return page.next;
+  }
+
+  it('accepts every plain cursor answered before it, and none of an event written after it', async () => {
+    const realm = randomUUID();
+    await signIn(realm);
+    const second = await signIn(realm);
+    const stored = [
+      await plainCursor(realm, 'earliest'),
+      await plainCursor(realm, 'earliest', 10),
+      await plainCursor(realm, 'latest'),
     ];
 
     await applyQauthMigrations(defined(container).connectionString, through);
 
-    const later = await insertToken(userId, clientId);
-    const { rows } = await pool.query(
-      'SELECT id, tree_id, granted_aud FROM refresh_tokens'
-    );
-    expect(rows).toHaveLength(3);
-    expect(rows).toEqual(
-      expect.arrayContaining(
-        [...seeded, later].map((id) => ({
-          id,
-          tree_id: null,
-          granted_aud: null,
-        }))
-      )
-    );
+    for (const cursor of stored)
+      expect(await store.acceptsPlainPosition(cursor)).toBe(true);
+    const next = await signIn(realm);
+    // The one after the first event reads on where it stood.
+    const page = await store.readStream(realm, defined(stored[0]), 10);
+    expect(
+      page.expired === false && page.events.map((read) => read.event.id)
+    ).toEqual([second, next]);
 
-    for (const tree of [
-      [randomUUID(), null],
-      [null, '["https://api.example.com"]'],
-      // JSON's null is a value, and no list.
-      [randomUUID(), 'null'],
-      [randomUUID(), '["https://api.example.com", 1]'],
-      [randomUUID(), '[["https://api.example.com"]]'],
-    ] as const) {
-      await expect(
-        insertToken(userId, clientId, tree),
-        JSON.stringify(tree)
-      ).rejects.toMatchObject({
-        code: '23514',
-        constraint: 'refresh_tokens_tree_granted_aud_paired',
-      });
+    for (const cursor of [
+      await plainCursor(realm, 'latest'),
+      await plainCursor(realm, 'earliest', 3),
+    ])
+      expect(await store.acceptsPlainPosition(cursor)).toBe(false);
+  });
+
+  it('accepts a plain cursor answered while the migration was still open, after other transactions', async () => {
+    const realm = randomUUID();
+    const migration = await db().connect();
+    let during: EventPosition[];
+    try {
+      await migration.query('BEGIN');
+      await migration.query(
+        readFileSync(
+          path.join(QAUTH_MIGRATIONS_FOLDER, `${MIGRATION_TAG}.sql`),
+          'utf8'
+        )
+      );
+      // Transactions that began after the migration's own end before it does.
+      await signIn(realm);
+      await signIn(realm);
+      during = [
+        await plainCursor(realm, 'latest'),
+        await plainCursor(realm, 'earliest', 10),
+      ];
+      await migration.query('COMMIT');
+    } finally {
+      migration.release();
     }
-    await insertToken(userId, clientId, [
-      randomUUID(),
-      '["https://api.example.com"]',
-    ]);
+
+    for (const cursor of during)
+      expect(await store.acceptsPlainPosition(cursor)).toBe(true);
+    // Neither has passed an event: both sign-ins come after them.
+    const page = await store.readStream(realm, defined(during[0]), 10);
+    expect(page.expired === false && page.events).toHaveLength(2);
+  });
+
+  it('holds one row and takes no second one', async () => {
+    await applyQauthMigrations(defined(container).connectionString, through);
+    const { rows } = await db().query(
+      `SELECT only_row, xid > '0'::xid8 AS recorded FROM event_plain_cursor_limits`
+    );
+    expect(rows).toEqual([{ only_row: true, recorded: true }]);
+    for (const [row, code] of [
+      ['true', '23505'],
+      ['false', '23514'],
+    ])
+      await expect(
+        db().query(
+          `INSERT INTO event_plain_cursor_limits (only_row, xid) VALUES (${row}, pg_current_xact_id())`
+        ),
+        row
+      ).rejects.toMatchObject({ code });
   });
 });
