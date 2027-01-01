@@ -27,6 +27,7 @@ import {
   REQUIRED_TEST_ENVIRONMENT,
   signInWithPassword,
 } from './e2e-harness';
+import { spawnAssertion, type SpawnAssertionParts } from './spawn-assertion';
 
 /**
  * TEST SUPPORT — Authority Trees (ADR-014), made as clients make them: a person
@@ -34,8 +35,8 @@ import {
  * what it got.
  *
  * {@link buildTree} builds a whole tree from its shape. Make every tree of a
- * suite with it, so that a grant that asks for more, as the spawn assertion of
- * #1694 will, is taught to this file alone.
+ * suite with it, so that what a grant asks for, such as the spawn assertion of an
+ * exchange to another key (#1694), is known to this file alone.
  */
 
 const TOKEN_EXCHANGE = 'urn:ietf:params:oauth:grant-type:token-exchange';
@@ -453,6 +454,35 @@ export const idJagForm = (subject: Tokens): Form => ({
   scope: 'read:notes',
 });
 
+/**
+ * The exchange by which `parent`, whose token is bound to its key, starts `client`
+ * under `key`: with the parent's assertion, which allows all the scopes of its
+ * token unless `parts` says otherwise.
+ */
+export async function spawnForm(
+  { realm }: TreeWorld,
+  parent: BuiltToken,
+  { client, key }: { readonly client: TreeClient; readonly key: DpopTestKey },
+  parts?: SpawnAssertionParts
+): Promise<Form> {
+  return {
+    ...exchangeForm(parent),
+    spawn_assertion: await spawnAssertion(
+      {
+        parent: {
+          clientId: parent.client.id,
+          token: parent.access_token,
+          key: defined(parent.key),
+        },
+        child: { clientId: client.id, thumbprint: key.thumbprint },
+        issuer: realm.issuer,
+        scope: String(parent.claims['scope'] ?? ''),
+      },
+      parts
+    ),
+  };
+}
+
 /** One token of a tree's shape. */
 export interface TreeStep {
   /** The token before it in the shape that it is made from; none for one a person approves. */
@@ -461,7 +491,10 @@ export interface TreeStep {
   readonly by?: 'exchange' | 'refresh' | 'id-jag';
   /** Who asks: unless it says otherwise, the client of `from`, and {@link AGENT} for an approval. */
   readonly client?: TreeClient;
-  /** The DPoP key the request proves. The token of a key is exchanged under that key alone. */
+  /**
+   * The DPoP key the request proves. An exchange under another key than the one
+   * the token before is bound to comes with the spawn assertion of that one.
+   */
   readonly key?: DpopTestKey;
   /** What the request asks beside that, such as a narrower `scope`. */
   readonly form?: Form;
@@ -476,6 +509,8 @@ type LedgerRow = NonNullable<
 /** A token of a built tree. */
 export interface BuiltToken extends Tokens {
   readonly client: TreeClient;
+  /** The key its request proved. */
+  readonly key: DpopTestKey | undefined;
   /** The claims of the access token, or of the ID-JAG. */
   readonly claims: Readonly<Record<string, unknown>>;
   /** Its row in the ledger; `undefined` for a token the ledger has none of. */
@@ -511,13 +546,23 @@ export async function buildTree<Name extends string>(
     const { from, by = 'exchange', key } = step;
     const above = from === undefined ? undefined : defined(built[from]);
     const client = step.client ?? above?.client ?? AGENT;
+    const spawns =
+      above?.claims['cnf'] !== undefined &&
+      above.key !== key &&
+      key !== undefined &&
+      by === 'exchange';
     const tokens =
       above === undefined
         ? await approve(app, world, client, { key })
         : await tokensOf(
             app,
             client,
-            { ...FORMS[by](above), ...step.form },
+            {
+              ...(spawns
+                ? await spawnForm(world, above, { client, key })
+                : FORMS[by](above)),
+              ...step.form,
+            },
             { key }
           );
     const claims = decodeJwtClaims(tokens.access_token);
@@ -525,7 +570,7 @@ export async function buildTree<Name extends string>(
       world.realm.id,
       String(claims['jti'])
     );
-    built[name] = { ...tokens, client, claims, row };
+    built[name] = { ...tokens, client, key, claims, row };
   }
   return built as Record<Name, BuiltToken>;
 }

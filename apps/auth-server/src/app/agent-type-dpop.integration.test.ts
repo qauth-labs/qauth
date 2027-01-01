@@ -75,7 +75,7 @@ const SETTINGS: Readonly<Record<string, string>> = {
 
 let infra: E2eInfrastructure | undefined;
 let jwt: PemKeyPair;
-/** The agent type most tests are about, and a second one that may exchange its tokens. */
+/** The agent type most tests are about, and a second one that it may start. */
 let worker: TreeClient;
 let reviewer: TreeClient;
 let key: DpopTestKey;
@@ -88,7 +88,10 @@ beforeAll(async () => {
     scopes: ['openid', 'read:notes'],
     assertionKey: await clientAssertionKey(),
   });
-  worker = await agentType('tree-worker');
+  worker = {
+    ...(await agentType('tree-worker')),
+    spawnAllowlist: ['tree-reviewer'],
+  };
   reviewer = await agentType('tree-reviewer');
   key = await dpopTestKey();
   otherKey = await dpopTestKey();
@@ -256,24 +259,28 @@ describe('with AUTHORITY_TREE_ENABLED=true (#1691, real containers)', () => {
     [
       'the listed resource and one more audience',
       { resource: LISTED, audience: OTHER },
-      () => worker,
+      () => ({ client: worker, key }),
     ],
-    ['a resource that is not listed', { resource: OTHER }, () => worker],
     [
-      'the listed resource, by another client',
+      'a resource that is not listed',
+      { resource: OTHER },
+      () => ({ client: worker, key }),
+    ],
+    [
+      'the listed resource, by an agent it starts (#1694)',
       { resource: LISTED },
-      () => reviewer,
+      () => ({ client: reviewer, key: otherKey }),
     ],
   ])(
-    'keeps a token for %s bound to the key',
+    'keeps a token for %s bound to the key of its request',
     async (_what, form: Readonly<Record<string, string>>, by) => {
       const { token } = await buildTree(app, world, {
         root: { client: worker, key },
-        token: { from: 'root', client: by(), key, form },
+        token: { from: 'root', ...by(), form },
       });
 
       expect(token.token_type).toBe('DPoP');
-      expect(token.claims['cnf']).toEqual({ jkt: key.thumbprint });
+      expect(token.claims['cnf']).toEqual({ jkt: by().key.thumbprint });
       expect([token.claims['aud']].flat().sort()).toEqual(
         Object.values(form).sort()
       );
@@ -326,7 +333,7 @@ describe('with AUTHORITY_TREE_ENABLED=true (#1691, real containers)', () => {
     expect(response.body).not.toContain(key.thumbprint);
   });
 
-  // ADR-015 Decision 5: until an exchange can name a child's key.
+  // ADR-015 Decision 5: with no spawn assertion, which `spawn-assertion.integration.test.ts` is about.
   it('refuses a bound subject token under another key and without a proof, and writes no row for either', async () => {
     const { root } = await buildTree(app, world, {
       root: { client: worker, key },
