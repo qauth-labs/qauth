@@ -1,0 +1,404 @@
+# Changing an agent through the account API (#1664; ADR-014 §13, ADR-015 Decisions 3 and 6): PATCH
+# /account/v1-rc.1/agents/{agentId}, a JSON Merge Patch under If-Match, registered only while AUTHORITY_TREE_ENABLED is
+# on.
+#
+# - No token of an agent changes an agent: one of an Authority Tree and one with an act chain are refused first. It needs
+#   no fresh sign-in, since nothing it changes lets an agent do more.
+# - The root ceiling only shrinks here. Raising it takes a passkey (#1723).
+# - The handle changes until the agent is bound to a platform for the first time. From then on commits and profiles out
+#   there name it, so it stays, also when the binding is gone (migration 0150).
+# - The deactivation and the reactivation are changes of one member, with no If-Match and an event of their own; they have
+#   no steps to draw (graphs/claims.yaml).
+# - Each exit is a final state named <error>.<cause>, one per distinct cause, with the response the caller gets.
+schema: delurio-graph/0
+kind: flow
+id: authority-tree.change-agent
+status: captured
+domain: qauth
+title: Change an agent
+summary: >-
+  The owner of an agent changes its handle, its texts, who sees its profile, or its root ceiling. The change names the
+  version it replaces. Under the agent's row lock, another person's agent reads as one that does not exist, a version
+  that moved is refused, and so are a ceiling that would allow more and a handle that is taken or fixed. What differs is
+  written and recorded in one transaction; where nothing differs, nothing is.
+
+scope:
+  shows: the change, from the request with a token of the account API to the response
+  world: open # what is not drawn is not ruled out; only `outOfView` and `assertions` are binding
+  outOfView:
+    - 'with AUTHORITY_TREE_ENABLED off, its default, the path answers as one that does not exist'
+    - 'the count by address, which runs before the token is read and answers 429 as the count by person does'
+    - "the account API's token guard, which answers a missing, invalid or foreign token and a missing scope"
+    - 'with RATE_LIMIT_ENABLED=false neither count is applied'
+    - 'a body of another media type than a merge patch (415), and each rule of the body'
+    - 'a patch that breaks several rules: it is refused by the first of them, in the order drawn'
+
+claims:
+  api:
+    - PATCH /account/v1-rc.1/agents/{agentId}
+
+context:
+  token:
+    values: [own, ofTree, delegated]
+    initial: any
+    say:
+      own: "the person's own token"
+      ofTree: 'a token of an Authority Tree (tree_id)'
+      delegated: 'a token with an act chain (RFC 8693) and no tree_id'
+  calls:
+    values: [within, over]
+    initial: any
+    say:
+      within: 'the person has changes left in this hour'
+      over: 'they have made as many as the route allows, those refused included'
+  ifMatch:
+    values: [current, stale, missing]
+    initial: any
+    say:
+      current: 'If-Match names the ETag of the agent as it is, or is *'
+      stale: 'it names another: the agent changed since it was read'
+      missing: 'the request sends none'
+  body:
+    values: [fits, refused]
+    initial: any
+    say:
+      fits: 'every member fits its rule'
+      refused: 'a member is unknown or breaks its rule'
+  agent:
+    values: [own, missing]
+    initial: any
+    say:
+      own: 'the id names an agent of the person'
+      missing: "it names nothing, or another person's agent"
+  change:
+    values: [plain, lowerCeiling, widerCeiling, takenHandle, fixedHandle, none]
+    initial: any
+    say:
+      plain: 'a text, the visibility, or a handle that is free, of an agent no binding has named'
+      lowerCeiling: 'a ceiling that leaves something out and adds nothing'
+      widerCeiling: 'a ceiling with a scope, an adapter, a location or an action the stored one has not'
+      takenHandle: 'a handle an agent of the realm has, or had'
+      fixedHandle: 'another handle for an agent that was bound to a platform'
+      none: 'every member holds what it held'
+  written: { values: [false, true], initial: false }
+
+guards:
+  ofTree: "token == 'ofTree'"
+  overLimit: "calls == 'over'"
+  delegated: "token == 'delegated'"
+  noIfMatch: "ifMatch == 'missing'"
+  bodyRefused: "body == 'refused'"
+  missingAgent: "agent == 'missing'"
+  staleVersion: "ifMatch == 'stale'"
+  widerCeiling: "change == 'widerCeiling'"
+  takenHandle: "change == 'takenHandle'"
+  fixedHandle: "change == 'fixedHandle'"
+  nothingChanged: "change == 'none'"
+
+effects:
+  write: { set: { written: true } }
+
+failures:
+  changing: { from: Agent.change, server: [5xx] }
+
+# The main story: the owner changes a text of their agent, as they read it.
+main:
+  given:
+    token: own
+    calls: within
+    ifMatch: current
+    body: fits
+    agent: own
+    change: plain
+  events: [CHANGE, DONE]
+
+initial: idle
+states:
+  idle:
+    title: Wait for a request to change an agent
+    source: apps/auth-server/src/app/routes/account/agents.ts:323
+    on:
+      CHANGE:
+        target: checkingTree
+        say: 'PATCH /account/v1-rc.1/agents/:agentId with a token of the account API'
+        source: apps/auth-server/src/app/routes/account/agents.ts:328
+
+  checkingTree:
+    title: Refuse a token of an Authority Tree
+    source: apps/auth-server/src/app/helpers/family-token.ts:161
+    always:
+      - guard: ofTree
+        target: invalid_access_token.of_tree
+        say: 'the token carries tree_id'
+        source: apps/auth-server/src/app/helpers/family-token.ts:161
+      - target: countingCall
+        say: "the token is in no tree, its subject is an active user of the realm, and it holds the family's write scope"
+
+  countingCall:
+    title: Count the person's call of this route
+    source: apps/auth-server/src/app/helpers/account-agent-limits.ts:74
+    always:
+      - guard: overLimit
+        target: too_many_requests.person
+        say: 'the person is past the limit of the route'
+        source: apps/auth-server/src/app/helpers/account-agent-limits.ts:77
+      - target: checkingToken
+        say: 'within it'
+
+  checkingToken:
+    title: Refuse an act-chain token
+    source: apps/auth-server/src/app/helpers/account-operation-guard.ts:409
+    always:
+      - guard: delegated
+        target: delegated_token_refused.act_chain
+        say: 'a token with an act chain'
+        source: apps/auth-server/src/app/helpers/account-operation-guard.ts:410
+      - target: checkingIfMatch
+        say: "the person's own token: the change asks for no fresh sign-in"
+        source: apps/auth-server/src/app/helpers/account-operation-guard.ts:420
+
+  checkingIfMatch:
+    title: Ask which version the change replaces
+    description: Before the body is read, so a change that names none is told so first.
+    source: apps/auth-server/src/app/api-conventions/conditional-requests.ts:73
+    always:
+      - guard: noIfMatch
+        target: precondition_required.no_if_match
+        say: 'no If-Match'
+        source: apps/auth-server/src/app/api-conventions/conditional-requests.ts:75
+      - target: checkingBody
+        say: 'it names one'
+
+  checkingBody:
+    title: Check what the change says
+    source: apps/auth-server/src/app/routes/account/agents.ts:144
+    always:
+      - guard: bodyRefused
+        target: validation_error.body
+        say: 'a member is unknown or breaks its rule'
+        source: apps/auth-server/src/app/routes/account/agents.ts:338
+      - target: changing
+        say: 'the body fits'
+
+  changing:
+    title: Change the agent under its row lock
+    description: >-
+      In one transaction: the agent is found among the person's own and its row locked, so no other change and no first
+      binding lands before the write; the version is compared; the ceiling the patch makes is held to the stored one;
+      and what differs is written, with the event, which names the changed members. A refusal rolls everything back.
+    source: apps/auth-server/src/app/helpers/account-agents.ts:172
+    invoke: { action: Agent.change }
+    on:
+      DONE:
+        target: decidingChange
+        say: 'the transaction answers: the agent as it is now, or a refusal with nothing written'
+      FAIL.server:
+        target: server_error.store
+        say: 'the database fails: nothing is changed'
+
+  decidingChange:
+    title: Answer as the transaction did
+    source: apps/auth-server/src/app/routes/account/agents.ts:343
+    always:
+      - guard: missingAgent
+        target: not_found.agent
+        say: "no agent of the person has that id: another person's reads the same"
+        source: apps/auth-server/src/app/helpers/account-agents.ts:186
+      - guard: staleVersion
+        target: precondition_failed.version_moved
+        say: 'the agent is at another version'
+        source: apps/auth-server/src/app/helpers/account-agents.ts:278
+      - guard: widerCeiling
+        target: unprocessable_content.ceiling_raised
+        say: 'the ceiling would allow what the stored one does not'
+        source: apps/auth-server/src/app/helpers/account-agents.ts:128
+      - guard: takenHandle
+        target: conflict.handle_taken
+        say: 'the realm has given the handle before'
+        source: apps/auth-server/src/app/helpers/account-agents.ts:198
+      - guard: fixedHandle
+        target: conflict.handle_fixed
+        say: 'the agent was bound once'
+        source: apps/auth-server/src/app/helpers/account-agents.ts:198
+      - guard: nothingChanged
+        target: unchanged
+        say: 'nothing differs: no write, no event, and the version stays'
+        source: apps/auth-server/src/app/helpers/account-agents.ts:189
+      - target: changed
+        effect: [write]
+        say: 'the change and user.agent_changed are there'
+        source: apps/auth-server/src/app/helpers/account-agents.ts:285
+
+  # Exits
+
+  changed:
+    type: final
+    title: Answer the changed agent
+    description: user.agent_changed names the agent, by its handle after the change, and the members that changed.
+    response:
+      status: 200
+      headers:
+        ETag: the new version of the agent
+        Cache-Control: no-store
+      body:
+        id: the agent's id
+        handle: the handle it has now
+
+  unchanged:
+    type: final
+    title: Answer the agent as it was
+    response:
+      status: 200
+      headers:
+        ETag: the version the request named
+        Cache-Control: no-store
+      body:
+        id: the agent's id
+        handle: the handle it has
+
+  invalid_access_token.of_tree:
+    type: final
+    title: Refuse a token of an Authority Tree
+    response:
+      status: 401
+      headers:
+        WWW-Authenticate: the challenge of an invalid token
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#invalid-access-token
+        status: 401
+        code: invalid_access_token
+        trace_id: the request id
+
+  too_many_requests.person:
+    type: final
+    title: Refuse a call past the person's limit
+    response:
+      status: 429
+      headers:
+        Retry-After: the seconds to wait
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#too-many-requests
+        status: 429
+        code: too_many_requests
+        trace_id: the request id
+
+  delegated_token_refused.act_chain:
+    type: final
+    title: Refuse an act-chain token
+    description: request.account_operation_refused is recorded with the reason delegated_token.
+    response:
+      status: 403
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#delegated-token-refused
+        status: 403
+        code: delegated_token_refused
+        trace_id: the request id
+
+  precondition_required.no_if_match:
+    type: final
+    title: Ask for the version the change replaces
+    response:
+      status: 428
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#precondition-required
+        status: 428
+        code: precondition_required
+        trace_id: the request id
+
+  validation_error.body:
+    type: final
+    title: Answer a body that breaks a rule
+    response:
+      status: 400
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#validation-error
+        status: 400
+        code: validation_error
+        errors: each refused member and why
+        trace_id: the request id
+
+  not_found.agent:
+    type: final
+    title: Answer an id that names no agent of the person
+    response:
+      status: 404
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#not-found
+        status: 404
+        code: not_found
+        trace_id: the request id
+
+  precondition_failed.version_moved:
+    type: final
+    title: Refuse a change of an agent that changed since it was read
+    response:
+      status: 412
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#precondition-failed
+        status: 412
+        code: precondition_failed
+        trace_id: the request id
+
+  unprocessable_content.ceiling_raised:
+    type: final
+    title: Refuse a ceiling that allows more
+    description: 'Nothing of the patch is stored, its other members included.'
+    response:
+      status: 422
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#unprocessable-content
+        status: 422
+        code: unprocessable_content
+        errors: the ceiling, not_allowed
+        trace_id: the request id
+
+  conflict.handle_taken:
+    type: final
+    title: Refuse a handle the realm has given before
+    response:
+      status: 409
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#conflict
+        status: 409
+        code: conflict
+        trace_id: the request id
+
+  conflict.handle_fixed:
+    type: final
+    title: Keep the handle of an agent that was bound
+    response:
+      status: 409
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#conflict
+        status: 409
+        code: conflict
+        trace_id: the request id
+
+  server_error.store:
+    type: final
+    title: Fail on a database error
+    response:
+      status: 500
+      body: the error handler's problem document, with the trace id
+
+assertions:
+  - id: no-agent-changes-an-agent
+    never: "written and token != 'own'"
+    say: 'Neither a token of a tree nor one with an act chain changes an agent'
+    source: apps/auth-server/src/app/helpers/family-token.ts:161
+  - id: a-ceiling-only-shrinks
+    never: "written and change == 'widerCeiling'"
+    say: 'This route never lets an agent ask for more than it could'
+    source: apps/auth-server/src/app/helpers/account-agents.ts:128
+  - id: a-bound-handle-stays
+    never: "written and change == 'fixedHandle'"
+    say: 'What commits and profiles elsewhere call the agent never changes'
+    source: apps/auth-server/src/app/helpers/account-agents.ts:198
+  - id: only-the-version-it-names
+    never: "written and ifMatch != 'current'"
+    say: 'A change is never written over one its author did not see'
+    source: apps/auth-server/src/app/helpers/account-agents.ts:278
+  - id: only-the-owners-agent
+    never: "written and agent == 'missing'"
+    say: 'A person changes only an agent of their own'
+    source: apps/auth-server/src/app/helpers/account-agents.ts:186

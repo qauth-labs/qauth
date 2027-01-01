@@ -34,7 +34,7 @@ schemas:
               items:
                 type: string
                 maxLength: 2048
-                pattern: "^(?!\\s)[^\\p{Cc}\\p{Cf}\\p{Cs}\\p{Zl}\\p{Zp}\\p{Default_Ignorable_Code_Point}]+(?<!\\s)$"
+                pattern: "^(?!\\s)[^<>\\p{C}\\p{Zl}\\p{Zp}\\p{Default_Ignorable_Code_Point}]+(?<!\\s)$"
               $comment: "unrepresentable: refinement"
             actions:
               maxItems: 100
@@ -42,7 +42,7 @@ schemas:
               items:
                 type: string
                 maxLength: 256
-                pattern: "^(?!\\s)[^\\p{Cc}\\p{Cf}\\p{Cs}\\p{Zl}\\p{Zp}\\p{Default_Ignorable_Code_Point}]+(?<!\\s)$"
+                pattern: "^(?!\\s)[^<>\\p{C}\\p{Zl}\\p{Zp}\\p{Default_Ignorable_Code_Point}]+(?<!\\s)$"
               $comment: "unrepresentable: refinement"
           required: [locations, actions]
           additionalProperties: false

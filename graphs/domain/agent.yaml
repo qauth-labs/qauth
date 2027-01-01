@@ -1,0 +1,94 @@
+# The hand-written overlay of Agent, the agents table (ADR-014 §13, #1654): a record a person owns, which an Authority
+# Tree can root in. The entity and its fields are generated from the Drizzle schema (#563); an overlay only adds to them
+# (#564). This one adds the examples, who may do what on the account API (#1664), and the two writes its flows invoke.
+schema: delurio-graph/0
+kind: domain
+id: qauth
+
+entities:
+  Agent:
+    examples:
+      # an agent that may work on one repository; nothing has named it yet, so its handle may still change
+      - id: 019b2d4e-6f7a-7b8c-9d0e-1f2a3b4c5d6e
+        realmId: 0199f99e-4a5b-7c6d-8e7f-8091a2b3c4d5
+        handle: release-bot
+        handleFixed: false
+        displayName: Release bot
+        description: Prepares the releases of the widgets.
+        active: true
+        profileVisibility: public
+        rootCeiling: # the most a tree rooted in it may ask for: sets of exact strings
+          scopes: [openid]
+          rights:
+            code-host:
+              {
+                locations: ['https://git.example.com/acme/widgets'],
+                actions: ['contents:read'],
+              }
+        ownerUserId: 0199f9a0-11aa-7b22-8c33-4d44e55f6601
+        version: 1
+        createdAt: 1799057520000
+        updatedAt: 1799057520000
+
+policies:
+  # The account API's agents, while AUTHORITY_TREE_ENABLED is on. An act-chain token and a token of a tree are refused,
+  # the reads included (ADR-015 Decision 3).
+  - actor: account
+    needs: qauth:account:read
+    where: "Agent.ownerUserId = caller: another person's agent reads as one that does not exist"
+    read: [Agent]
+    source: apps/auth-server/src/app/routes/account/agents.ts:296
+  - actor: account
+    needs: qauth:account:write
+    where: 'Agent.ownerUserId = caller: the owner is the sub of the token, never a value of the request'
+    write: [Agent]
+    do: [Agent.create, Agent.change]
+    source: apps/auth-server/src/app/routes/account/agents.ts:271
+
+actions:
+  Agent.create:
+    source: apps/auth-server/src/app/helpers/account-agents.ts:220
+    body:
+      type: object
+      required: [realmId, ownerUserId, handle, displayName]
+      properties:
+        realmId: { type: string, format: uuid } # the realm of the host the request named
+        ownerUserId: { type: string, format: uuid } # the token's sub, which assertVerifiedOwner let own one
+        handle: { type: string }
+        displayName: { type: string }
+        description: { type: [string, 'null'] }
+        profileVisibility: { type: string, enum: [public, private] }
+        rootCeiling: { type: object } # none lets no root name the agent
+    result: { returns: Agent }
+    sideEffects:
+      - "in one transaction, the owner's row is locked, the agent is written, active, and user.agent_created is recorded"
+    note: >-
+      It writes nothing and says why when an agent of the realm has the handle, or had it and is gone, which is one
+      answer, and when the account was deleted since its token was checked.
+
+  Agent.change:
+    source: apps/auth-server/src/app/helpers/account-agents.ts:172
+    body:
+      type: object
+      required: [realmId, ownerUserId, id]
+      properties:
+        realmId: { type: string, format: uuid }
+        ownerUserId: { type: string, format: uuid }
+        id: { type: string, format: uuid }
+        handle: { type: string }
+        displayName: { type: string }
+        description: { type: [string, 'null'] }
+        profileVisibility: { type: string, enum: [public, private] }
+        rootCeiling: { type: object } # a merge patch of the stored one, which only lowers it
+        active: { type: boolean } # of the deactivation and the reactivation alone
+    result: { returns: Agent }
+    sideEffects:
+      - >-
+        in one transaction, the agent's row is locked, and what differs is written with the version raised by one and
+        recorded as user.agent_changed, which names the members and no value but the handle; a deactivation is
+        user.agent_deactivated, a reactivation user.agent_reactivated. Where nothing differs, nothing is written or
+        recorded
+    note: >-
+      It writes nothing and says why, in this order: no agent of the person has the id; the agent is at another version
+      than If-Match names; the ceiling the patch makes allows what the stored one does not; the realm has given the
+      handle before; the agent was bound to a platform once, and keeps its handle.

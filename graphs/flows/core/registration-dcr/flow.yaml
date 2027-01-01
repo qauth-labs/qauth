@@ -47,6 +47,8 @@ scope:
     - 'a request that fails several checks: it is refused by the first of them, in the order drawn'
     - 'DPoP (DPOP_ENABLED, off by default): a token under the DPoP scheme needs a proof here too, and its refusals carry
       a DPoP challenge. With DPoP off the DPoP scheme is no credential, as drawn'
+    - 'the Authority Tree (AUTHORITY_TREE_ENABLED, off by default): with it on, a token of a tree (tree_id) is refused as
+      a delegated one is, before its client is looked at, in words of its own (#1664)'
     - 'a management token of the release before #933, which names no scope and passes the scope check for this release'
     - 'a store failure while the token, the realm, the account, the signing keys or the client count is read, stored
       realm policies that are no valid policy document, and a failure to hash the secret: each answers 500 and writes
@@ -396,23 +398,23 @@ states:
       - guard: "caller == 'otherClientToken'"
         target: invalid_token.not_management_client
         say: "the token's client may not use the management API"
-        source: apps/auth-server/src/app/helpers/management-token.ts:132
+        source: apps/auth-server/src/app/helpers/management-token.ts:140
       - guard: "caller == 'delegatedToken'"
         target: invalid_token.delegated
         say: 'the token acts for an agent'
-        source: apps/auth-server/src/app/helpers/management-token.ts:139
+        source: apps/auth-server/src/app/helpers/management-token.ts:147
       - guard: "caller == 'otherAudienceToken'"
         target: invalid_token.wrong_audience
         say: "the token's audience is not exactly the developer API's (#524)"
-        source: apps/auth-server/src/app/helpers/management-token.ts:148
+        source: apps/auth-server/src/app/helpers/management-token.ts:156
       - guard: "caller == 'inactiveClientToken'"
         target: invalid_token.client_inactive
         say: "the token's client is off or suspended, or was suspended after the token was issued"
-        source: apps/auth-server/src/app/helpers/management-token.ts:161
+        source: apps/auth-server/src/app/helpers/management-token.ts:169
       - guard: "caller == 'inactiveSubjectToken'"
         target: invalid_token.subject_inactive
         say: 'the subject is no active user of this realm, or was disabled after the token was issued'
-        source: apps/auth-server/src/app/helpers/management-token.ts:178
+        source: apps/auth-server/src/app/helpers/management-token.ts:186
       - target: checkingWriteScope
         say: "the token is a developer's"
         source: apps/auth-server/src/app/helpers/registration-attribution.ts:110
@@ -425,7 +427,7 @@ states:
       - guard: "caller == 'readOnlyToken'"
         target: access_denied.no_write_scope
         say: 'the token does not hold qauth:developer:write'
-        source: apps/auth-server/src/app/helpers/family-token.ts:373
+        source: apps/auth-server/src/app/helpers/family-token.ts:401
       - target: readingRealm
         say: "the developer will own the client: its developer_id is the token's sub"
         source: apps/auth-server/src/app/helpers/registration-attribution.ts:128
@@ -581,13 +583,13 @@ states:
     description: >-
       And the account's own row after it, for an operator's verification, which counts with no primary credential left
       too.
-    source: apps/auth-server/src/app/helpers/verified-owner.ts:93
+    source: apps/auth-server/src/app/helpers/verified-owner.ts:94
     invoke: { action: UserCredential.findPrimaryByUserId }
     on:
       DONE:
         target: decidingOwner
         say: 'the credential that created the account, or none'
-        source: apps/auth-server/src/app/helpers/verified-owner.ts:99
+        source: apps/auth-server/src/app/helpers/verified-owner.ts:100
       FAIL.server:
         target: server_error.primary
         say: 'the database fails; nothing is written'
@@ -600,7 +602,7 @@ states:
       - guard: upstreamIdentity
         target: readingProvider
         say: "an upstream identity: its provider's switch decides"
-        source: apps/auth-server/src/app/helpers/verified-owner.ts:107
+        source: apps/auth-server/src/app/helpers/verified-owner.ts:108
       - guard: operatorVerified
         target: checkingLogoutDestination
         say: 'an operator verified the account, whatever its primary identity proves (#1052)'
@@ -625,20 +627,20 @@ states:
         say:
           "a confirmed password, a passkey registered with user verification, or a wallet credential QAuth's verifier
           wrote: a verified owner"
-        source: apps/auth-server/src/app/helpers/verified-owner.ts:136
+        source: apps/auth-server/src/app/helpers/verified-owner.ts:137
 
   readingProvider:
     title: Read the realm's provider of the identity's type
     description: >-
       A generic OpenID Connect provider and an AuthMethod plugin are each read from the realm's row of it, never from
       the plugins the process loaded: a process that serves only the api role loads none.
-    source: apps/auth-server/src/app/helpers/verified-owner.ts:108
+    source: apps/auth-server/src/app/helpers/verified-owner.ts:109
     invoke: { external: realmUpstreamProviders }
     on:
       DONE:
         target: decidingProvider
         say: 'the provider while the realm offers it, or none'
-        source: apps/auth-server/src/app/helpers/verified-owner.ts:110
+        source: apps/auth-server/src/app/helpers/verified-owner.ts:111
       FAIL.server:
         target: server_error.provider
         say: 'the database fails; nothing is written'
@@ -656,7 +658,7 @@ states:
         say: >-
           QAuth checked the sign-in that created the account, and the switch is on, or an operator verified the
           account: a verified owner
-        source: apps/auth-server/src/app/helpers/verified-owner.ts:136
+        source: apps/auth-server/src/app/helpers/verified-owner.ts:137
 
   checkingLogoutDestination:
     title: Check where the back-channel logout URI leads
@@ -945,7 +947,7 @@ states:
   invalid_token.not_management_client:
     type: final
     title: Refuse a token of a client that may not use the management API
-    source: apps/auth-server/src/app/helpers/management-token.ts:133
+    source: apps/auth-server/src/app/helpers/management-token.ts:141
     response:
       status: 401
       headers:
@@ -958,7 +960,7 @@ states:
   invalid_token.delegated:
     type: final
     title: Refuse a token that acts for an agent
-    source: apps/auth-server/src/app/helpers/management-token.ts:140
+    source: apps/auth-server/src/app/helpers/management-token.ts:148
     response:
       status: 401
       headers:
@@ -971,7 +973,7 @@ states:
   invalid_token.wrong_audience:
     type: final
     title: Refuse a token of another audience
-    source: apps/auth-server/src/app/helpers/management-token.ts:152
+    source: apps/auth-server/src/app/helpers/management-token.ts:160
     response:
       status: 401
       headers:
@@ -984,7 +986,7 @@ states:
   invalid_token.client_inactive:
     type: final
     title: Refuse a token of a client that is off or suspended
-    source: apps/auth-server/src/app/helpers/management-token.ts:167
+    source: apps/auth-server/src/app/helpers/management-token.ts:175
     response:
       status: 401
       headers:
@@ -997,7 +999,7 @@ states:
   invalid_token.subject_inactive:
     type: final
     title: Refuse a token whose subject is no active user
-    source: apps/auth-server/src/app/helpers/management-token.ts:182
+    source: apps/auth-server/src/app/helpers/management-token.ts:190
     response:
       status: 401
       headers:
@@ -1012,7 +1014,7 @@ states:
     title: Refuse a token that may not write
     description: >-
       Without the insufficient_scope challenge the management API answers the same token with.
-    source: apps/auth-server/src/app/helpers/family-token.ts:374
+    source: apps/auth-server/src/app/helpers/family-token.ts:402
     response:
       status: 403
       headers:
@@ -1041,7 +1043,7 @@ states:
     title: Refuse an agent to an account with no primary identity
     description: >-
       user.agent_ownership_refused is recorded with the reason no_primary_identity and the identity none.
-    source: apps/auth-server/src/app/helpers/verified-owner.ts:143
+    source: apps/auth-server/src/app/helpers/verified-owner.ts:144
     response:
       status: 403
       headers:
@@ -1057,7 +1059,7 @@ states:
       user.agent_ownership_refused is recorded with the reason account_not_verified and the primary identity's kind: a
       password whose mailbox code was never entered, a passkey registered without user verification, an upstream
       identity its provider does not vouch for, or a type with no proof.
-    source: apps/auth-server/src/app/helpers/verified-owner.ts:143
+    source: apps/auth-server/src/app/helpers/verified-owner.ts:144
     response:
       status: 403
       headers:
@@ -1288,7 +1290,7 @@ states:
   server_error.primary:
     type: final
     title: Fail on a database error while the primary credential is read
-    source: apps/auth-server/src/app/helpers/verified-owner.ts:93
+    source: apps/auth-server/src/app/helpers/verified-owner.ts:94
     response:
       status: 500
       headers:
@@ -1299,7 +1301,7 @@ states:
   server_error.provider:
     type: final
     title: Fail on a database error while the provider is read
-    source: apps/auth-server/src/app/helpers/verified-owner.ts:108
+    source: apps/auth-server/src/app/helpers/verified-owner.ts:109
     response:
       status: 500
       headers:
