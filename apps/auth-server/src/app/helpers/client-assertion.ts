@@ -115,9 +115,9 @@ export const AGENT_TYPE_ASSERTION_MAX_LIFETIME_SECONDS = 60;
 
 /**
  * `Retry-After`, in seconds, for an agent type while the store of used
- * assertions does not answer.
+ * assertions, or that of used DPoP proofs, does not answer.
  */
-const REPLAY_STORE_RETRY_AFTER_SECONDS = 5;
+export const REPLAY_STORE_RETRY_AFTER_SECONDS = 5;
 
 /** Maximum `jti` length accepted, in characters (bounds the hashed cache key input). */
 const CLIENT_ASSERTION_MAX_JTI_LENGTH = 255;
