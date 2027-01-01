@@ -355,6 +355,11 @@ If you need such a resource only now and then, name your other resources with
 | verifies the token itself                                        | until it expires: at most the lifetime above                                 |
 | [introspects it](/operate/token-checks/#the-introspection-cache) | for as long as the resource keeps the answer: at most 60 seconds by our rule |
 
+The second line is for a token that was itself revoked. When the person withdraws the
+consent, or the token yours was made from is revoked, yours is not
+([what a revocation reaches](/integrate/oauth-flow/#what-revocation-reaches)): it works
+at both until it expires.
+
 ### Say what the agent is going to do
 
 While the Authority Tree is on, an agent type can say in its authorization

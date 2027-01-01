@@ -4609,7 +4609,7 @@ before.
   its own. An agent that exchanges such tokens makes a new key for each.
 - A client of the token endpoint may see the new error `actor_unauthorized`.
 
-### An agent's tokens live at most five minutes
+### A tree's access tokens live at most five minutes
 
 With `AUTHORITY_TREE_ENABLED` on, every access token that carries `tree_id` lives at
 most 300 seconds, or 900 for a `development` client

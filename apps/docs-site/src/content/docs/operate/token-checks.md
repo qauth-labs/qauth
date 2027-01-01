@@ -59,6 +59,11 @@ client says so ([ADR-014](/reference/records/adr/014-agent-authority-tree/) §6)
 server that verifies it locally takes a revoked one for that long at most. One that
 introspects takes it for as long as it keeps the answer, as for every other token.
 
+That is for a token that was itself revoked. Withdrawing a consent, or revoking the
+token that another one was made from, makes no token inactive that was issued already
+([what a revocation reaches](/integrate/oauth-flow/#what-revocation-reaches)): it works
+until it expires, also where it is introspected.
+
 **A server that needs less asks its operator for a window of its own.** The operator
 lists the server's resource indicator in
 [`AGENT_RESOURCE_REVOCATION_WINDOWS`](/operate/configuration/), with the seconds after
@@ -79,9 +84,19 @@ Every token of a tree whose `aud` names the resource then lives at most that lon
   every token the agent makes of it, for other resources as well. The agent then
   renews that often: with a window of 60 seconds at least once a minute, for itself and
   for each agent it started.
-- **It is for agents alone.** A token of an ordinary client keeps its lifetime, and so
-  does an agent's while the Authority Tree is off: shorten
-  [that client's](/operate/clients/#token-lifetimes) instead.
+- **It is for tokens with a `tree_id` alone.** Every other token that names the
+  resource keeps the lifetime of its client: an ordinary client's, any agent's while the
+  Authority Tree is off, and with it on also an agent's
+  - from an approval before you turned it on, for as long as the agent refreshes that
+    grant;
+  - from a device's approval, an administrator's consent, `client_credentials` or the
+    JWT-bearer grant.
+
+  If you promise the window for those too, shorten
+  [that client's lifetimes](/operate/clients/#token-lifetimes). An ID-JAG made from a
+  token of a tree keeps its own lifetime too, and the server that takes it decides how
+  long its token lives.
+
 - A window never makes a token live longer: one of 900 does nothing in `production`,
   where a tree allows 300.
 

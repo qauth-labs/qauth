@@ -568,7 +568,10 @@ describe('rewriteRecordLink — the real docs/adr and docs/security corpus, enum
     //
     // 732 → 731 with the 2026-12-31 amendment to ADR-014 (#1662): Related no
     // longer links the individual draft that the working group's one replaced.
-    expect(extractAllLinks()).toHaveLength(731);
+    //
+    // 731 → 732 with the 2027-01-01 amendment to ADR-008 (#1703): one → ROUTE
+    // (ADR-008 → ADR-014).
+    expect(extractAllLinks()).toHaveLength(732);
   });
 
   it('every link falls into exactly one of the four outcomes, with none left unresolved', () => {
@@ -757,7 +760,8 @@ describe('rewriteRecordLink — the real docs/adr and docs/security corpus, enum
     // Hybrid signing on by default (#1195): 260 → 262 route (ADR-005 →
     // ADR-022, ADR-022 → ADR-005).
     // The internal review before v0.4.0 (#1508): 262 → 264 route.
-    expect(rewrittenToRoute).toBe(264);
+    // The lifetimes of a tree's tokens (#1703): 264 → 265 route (ADR-008 → ADR-014).
+    expect(rewrittenToRoute).toBe(265);
     //
     // The 2026-12-03 amendment to ADR-005: 24 → 25 blob (the spec pin log).
     // External, anchors, route and unresolved unchanged.

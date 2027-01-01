@@ -133,7 +133,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   ([upgrade note](https://docs.qauth.dev/operate/upgrades/#agents-that-start-agents)).
   [Start another agent](https://docs.qauth.dev/integrate/agent-authorization/#start-another-agent)
   has every claim and every refusal.
-- **An agent's access tokens live at most five minutes** ([#1703], ADR-014 §6, ADR-008
+- **The access tokens of an Authority Tree live at most five minutes** ([#1703], ADR-014 §6, ADR-008
   §5). A resource that checks a token by itself accepts it until it expires, so its
   lifetime is the time a revocation may take there. With `AUTHORITY_TREE_ENABLED` on,
   every access token that carries `tree_id` lives at most 300 seconds, or 900 for a
@@ -144,7 +144,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   every environment. **An agent whose own token names such a resource renews that often**,
   since everything it makes of that token ends with it. A token of an ordinary client
   keeps its lifetime. With the switch off, its default, nothing changes
-  ([upgrade note](https://docs.qauth.dev/operate/upgrades/#an-agents-tokens-live-at-most-five-minutes)).
+  ([upgrade note](https://docs.qauth.dev/operate/upgrades/#a-trees-access-tokens-live-at-most-five-minutes)).
   [Token checks](https://docs.qauth.dev/operate/token-checks/#the-window-of-an-agents-token)
   says how long a revocation takes, and what to know before you list a resource.
 - **Introspection says where an agent's token comes from** ([#1690], ADR-014 §2,
