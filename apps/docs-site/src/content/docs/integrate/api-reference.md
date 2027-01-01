@@ -1662,10 +1662,10 @@ The agents the user owns (#1664), active and inactive, newest first, a page at a
 `cursor`). **Experimental**: this operation and the five below are served only while the operator has
 `AUTHORITY_TREE_ENABLED` on (it is off by default), and are a path that does not exist otherwise.
 
-An agent is a record of the realm with an owner: its `agentId`; its `handle`, unique in the realm;
+An agent is a record of the realm with an owner: its `id`; its `handle`, unique in the realm;
 `handleFixed`, `true` from its first binding to a platform identity on, after which the handle stays;
-`displayName`, `description` and `profileVisibility` (`owner`, `shared` or `public`); `active`; its
-`rootCeiling`, the most a tree that starts in it may ever ask for, as `scopes` and `rights` by
+`displayName`, `description` and `profileVisibility` (`public`, or `private` for the owner alone);
+`active`; its `rootCeiling`, the most a tree that starts in it may ever ask for, as `scopes` and `rights` by
 adapter; `createdAt` and `updatedAt`. All six operations refuse an act-chain token, and a token that
 carries [`tree_id`](/integrate/agent-authorization/#the-tree_id-claim) is refused on every operation
 of this API with `401`. Past the limit of calls per address or per person, each answers `429`.
@@ -1674,14 +1674,14 @@ Errors: `400`, `401`, `403`, `429`.
 ### `POST /account/v1-rc.1/agents`
 
 Create an agent the user owns: a JSON body of `handle` and `displayName`, and optionally
-`description`, `profileVisibility` (`owner` when left out) and a first `rootCeiling` (empty when left
-out, which allows nothing). Only a [verified account](/integrate/agent-authorization/#an-agents-owner-is-a-verified-account)
+`description`, `profileVisibility` (`public` when left out) and a first `rootCeiling` (empty when left
+out, which allows nothing; no operation raises it afterwards). Only a [verified account](/integrate/agent-authorization/#an-agents-owner-is-a-verified-account)
 may: another is `403` `forbidden`, and its refusal is the event
 [`user.agent_ownership_refused`](/reference/events/#useragent_ownership_refused-v1-rc0). A handle an
 agent of the realm has, or had, is `409` `conflict`. Records
 [`user.agent_created`](/reference/events/#useragent_created-v1-rc0). Needs a fresh sign-in with the
-account's strongest factor. At most 20 an hour for each person. **`201 Created`** with the agent, its
-`ETag` and its `Location`. Errors: `400`, `401`, `403`, `409`, `415`, `429`.
+account's strongest factor. At most 20 an hour for each person. **`201 Created`** with the agent and its
+`ETag`. Errors: `400`, `401`, `403`, `409`, `429`, `503`.
 
 ### `GET /account/v1-rc.1/agents/{agentId}`
 
