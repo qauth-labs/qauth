@@ -1,5 +1,6 @@
 import { SsfRequestError } from '@qauth-labs/fastify-plugin-ssf';
 import {
+  ActorUnauthorizedError,
   BadRequestError,
   EmailAlreadyVerifiedError,
   ForbiddenError,
@@ -225,6 +226,11 @@ export const ERROR_CLASSES: readonly ErrorClassEntry[] = [
   },
 
   // Authentication errors.
+  {
+    errorClass: ActorUnauthorizedError,
+    code: 'actor_unauthorized',
+    oauthError: 'actor_unauthorized',
+  },
   {
     errorClass: EmailAlreadyVerifiedError,
     code: 'email_already_verified',
