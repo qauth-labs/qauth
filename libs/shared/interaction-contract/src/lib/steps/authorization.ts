@@ -7,6 +7,9 @@ import {
   displayText,
   EMPTY_OBJECT,
   object,
+  verbatim,
+  VERBATIM_TEXT_PATTERN,
+  VERBATIM_TOKEN_PATTERN,
 } from '../schema-kit';
 import { defineStep } from '../step-definition';
 import { accountIdentifier, identifierPersonal } from './shared';
@@ -29,6 +32,59 @@ const SCOPE_TOKEN_PATTERN = '^[!#-;=?-\\[\\]-~]+$';
 /** RFC 8628 §6.1: eight characters of the base-20 consonant alphabet, shown as `XXXX-XXXX`. */
 const USER_CODE_PATTERN =
   '^[BCDFGHJKLMNPQRSTVWXZ]{4}-[BCDFGHJKLMNPQRSTVWXZ]{4}$';
+
+/**
+ * What an agent asks to do (ADR-014 §5 and §11, #1695). The step has every right
+ * the request asks for, or the request is refused: a count or the agent's own
+ * purpose never stands for one.
+ */
+const agentTree = object(
+  {
+    purpose: verbatim(
+      VERBATIM_TEXT_PATTERN,
+      200,
+      'What the agent says it wants to do. The agent wrote it, so the screen shows it in a box that says so, apart from the rights and never in their place.'
+    ),
+    task: verbatim(
+      '^[a-z0-9][a-z0-9-]*$',
+      64,
+      'The agent’s own label for its task. No rule reads it.'
+    ),
+    session_ref: verbatim(
+      '^[ -~]+$',
+      128,
+      'The id the program gives its own session, so that a person with several open can tell which one asks. It proves nothing. No token has it.'
+    ),
+    rights: {
+      type: 'array',
+      description:
+        'The rights the agent asks for, in the order of the request. In each entry, every one of `actions` at every one of `locations`. Empty when the request asks for none. The strings are those of the system that gives access, such as a git host; QAuth compares them exactly and does not explain them.',
+      minItems: 0,
+      maxItems: 8,
+      items: object(
+        {
+          locations: {
+            type: 'array',
+            description: 'Where the agent may act.',
+            minItems: 1,
+            maxItems: 32,
+            items: verbatim(VERBATIM_TOKEN_PATTERN, 512, 'One place.'),
+          },
+          actions: {
+            type: 'array',
+            description: 'What it may do at each of them.',
+            minItems: 1,
+            maxItems: 32,
+            items: verbatim(VERBATIM_TOKEN_PATTERN, 128, 'One action.'),
+          },
+        },
+        ['locations', 'actions']
+      ),
+    },
+  },
+  ['rights'],
+  'What the agent asks to do, as its authorization request said it in `authorization_details` (RFC 9396). Absent when the request said nothing. All of it comes from the client: the screen shows each string as text.'
+);
 
 export const consent = defineStep({
   name: 'consent',
@@ -106,9 +162,10 @@ export const consent = defineStep({
             description:
               'The realm’s `sso_max_lifespan`, in seconds: the agent may keep working until the person revokes it, or until this long after they signed in, whichever comes first. Absent when the realm sets none: until the person revokes it.',
           },
+          tree: agentTree,
         },
         [],
-        'Present when the client is an AI agent (ADR-014 §11, ADR-015 Decision 11): the screen says, in QAuth’s own words, that the app is an AI agent and how long it may keep working once allowed. Nothing in it comes from the client.'
+        'Present when the client is an AI agent (ADR-014 §11, ADR-015 Decision 11): the screen says, in QAuth’s own words, that the app is an AI agent and how long it may keep working once allowed. Nothing in it but `tree` comes from the client.'
       ),
       remember_default: {
         type: 'boolean',

@@ -734,10 +734,26 @@ export interface ConsentParams {
   resources: string[];
   /** Where the tokens may be used when the request named no resource indicator: the audience an operator configured for the client, exactly the tokens’ `aud`. For any client but the system client it leaves out the QAuth API audiences (`urn:qauth:aud:`), which a user’s token then gets only when the request names them. Absent when the request named resources, which are then the audience, and when the tokens are for the client itself. */
   audience?: string[];
-  /** Present when the client is an AI agent (ADR-014 §11, ADR-015 Decision 11): the screen says, in QAuth’s own words, that the app is an AI agent and how long it may keep working once allowed. Nothing in it comes from the client. */
+  /** Present when the client is an AI agent (ADR-014 §11, ADR-015 Decision 11): the screen says, in QAuth’s own words, that the app is an AI agent and how long it may keep working once allowed. Nothing in it but `tree` comes from the client. */
   agent?: {
     /** The realm’s `sso_max_lifespan`, in seconds: the agent may keep working until the person revokes it, or until this long after they signed in, whichever comes first. Absent when the realm sets none: until the person revokes it. */
     max_lifespan?: number;
+    /** What the agent asks to do, as its authorization request said it in `authorization_details` (RFC 9396). Absent when the request said nothing. All of it comes from the client: the screen shows each string as text. */
+    tree?: {
+      /** What the agent says it wants to do. The agent wrote it, so the screen shows it in a box that says so, apart from the rights and never in their place. */
+      purpose?: string;
+      /** The agent’s own label for its task. No rule reads it. */
+      task?: string;
+      /** The id the program gives its own session, so that a person with several open can tell which one asks. It proves nothing. No token has it. */
+      session_ref?: string;
+      /** The rights the agent asks for, in the order of the request. In each entry, every one of `actions` at every one of `locations`. Empty when the request asks for none. The strings are those of the system that gives access, such as a git host; QAuth compares them exactly and does not explain them. */
+      rights: Array<{
+        /** Where the agent may act. */
+        locations: string[];
+        /** What it may do at each of them. */
+        actions: string[];
+      }>;
+    };
   };
   /** Whether "remember this decision" starts checked. */
   remember_default: boolean;
