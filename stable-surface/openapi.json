@@ -15482,7 +15482,7 @@
                           "description": "The node the token belongs to: the holder of its key, or the token by itself when it was made under none. A token narrowed under the same key stays in its node, and so does a refresh of the tree’s first token."
                         },
                         "parent_jti": {
-                          "description": "The `jti` of the token this one was made from: the last of `chain`. Absent for a token made from none: the first of a tree, and each refresh of it.",
+                          "description": "The `jti` of the token this one was made from: the last of `chain`. Absent for the first token of a tree and for each refresh of it.",
                           "type": "string"
                         },
                         "depth": {

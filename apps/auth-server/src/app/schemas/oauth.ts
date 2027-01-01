@@ -912,7 +912,7 @@ const qauthDelegationSchema = z.looseObject({
   }),
   parent_jti: z.string().optional().meta({
     description:
-      'The `jti` of the token this one was made from: the last of `chain`. Absent for a token made from none: the first of a tree, and each refresh of it.',
+      'The `jti` of the token this one was made from: the last of `chain`. Absent for the first token of a tree and for each refresh of it.',
   }),
   depth: z.number().meta({
     description: 'How many nodes are above the token’s: 0 for the first node.',

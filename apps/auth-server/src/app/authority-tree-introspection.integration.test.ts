@@ -127,8 +127,9 @@ const ownClaims = ({ claims }: BuiltToken) => ({
   jti: claims['jti'],
   tree_id: claims['tree_id'],
   token_use: 'access',
-  // `undefined` for a token without one: the answer then has none either.
-  act: claims['act'],
+  // No member at all for a token without one: an expected `undefined` would ask
+  // for the member.
+  ...('act' in claims ? { act: claims['act'] } : {}),
 });
 
 describe('with AUTHORITY_TREE_ENABLED=true (#1690, real containers)', () => {
