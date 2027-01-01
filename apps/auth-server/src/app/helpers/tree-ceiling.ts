@@ -93,7 +93,7 @@ export function treeCeiling({
 }
 
 /** The tree the consent step `step` showed, or `undefined` when it showed none. */
-const shownTree = (step: InteractionStep): TreeCeiling | undefined =>
+export const shownTree = (step: InteractionStep): TreeCeiling | undefined =>
   (step.params['agent'] as { readonly tree?: TreeCeiling } | undefined)?.tree;
 
 /** A ceiling without its end, which a session the person just started moves. */

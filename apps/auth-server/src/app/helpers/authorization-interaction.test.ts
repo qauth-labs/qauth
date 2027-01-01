@@ -2949,6 +2949,34 @@ describe('finishConsent', () => {
         });
       });
 
+      it('asks again when its tokens would work at another place by now, and grants a tree the same places (#1714)', async () => {
+        const at = (...audience: string[]) =>
+          decide(
+            answered({
+              step: treeStepFor(['openid', 'email'], { client }, [], {
+                clientAudience: ['https://a.example.com/'],
+              }),
+            }),
+            { client: { ...client, audience } }
+          );
+        const { raw } = await at(
+          'https://a.example.com/',
+          'https://payroll.example.com/'
+        );
+        expect(expectAskedAgain(raw)).toMatchObject({
+          audience: ['https://a.example.com/', 'https://payroll.example.com/'],
+        });
+        // Nor one place fewer, nor one that no step can show.
+        for (const audience of [[], ['https://a.example.com/<x>']]) {
+          const { location } = await at(...audience);
+          expect(location.searchParams.has('code')).toBe(false);
+        }
+        expect(mintAuthorizationCode).not.toHaveBeenCalled();
+
+        const { location } = await at('https://a.example.com/');
+        expect(location.searchParams.get('code')).toBe('c0de');
+      });
+
       it('asks again when the Authority Tree was switched on or off since (#1714)', async () => {
         const { raw } = await decide(
           answered({
@@ -3305,9 +3333,10 @@ describe('finishConsent', () => {
       ).toEqual(['notes-app', 'reviewer', TESTER]);
     });
 
-    it('leave out the client itself where the step did not name it', async () => {
+    it('are none while the client itself came to the audience: the person is asked again', async () => {
       agentTypesAmong.mockResolvedValue([]);
-      expect(await minted([], [], { spawnAllowlist: ['gone'] }, [])).toBeNull();
+      const { raw } = await answerTo([], [], { spawnAllowlist: ['gone'] }, []);
+      expect(expectAskedAgain(raw)).toMatchObject({ audience: ['notes-app'] });
     });
   });
 
