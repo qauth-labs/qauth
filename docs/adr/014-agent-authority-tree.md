@@ -179,11 +179,11 @@
 > **Amended 2027-01-01 (#1679):** `tree_id` (§1) is built, behind the switch:
 > on the access tokens of the code, refresh and exchange grants and on the
 > `refresh_tokens` row (#1672). The ledger (§2) has its table, and nothing
-> writes it yet. Two points §1 left open: a code starts a tree only for a
-> client that was an agent at the approval and is one at the redemption. With
-> the switch turned off again, no tree goes on: a refresh token of one ends its
-> family (`invalid_grant`), and a subject token of one is refused
-> (`invalid_request`). No rule changed.
+> writes it yet. Two points §1 left open. What the client was at the approval
+> decides whether a code starts a tree, and §1 says so now (maintainer, decided
+> 2027-01-01). With the switch turned off again, no tree goes on: a refresh
+> token of one ends its family (`invalid_grant`), and a subject token of one is
+> refused (`invalid_request`). No other rule changed.
 
 ## Context
 
@@ -457,8 +457,11 @@ Every access token minted to an agent client (`isAgentClient`,
 human-consented grant carries `tree_id`: an opaque string, unique within the
 issuer, of at least 128 bits from a CSPRNG (`randomUUID()`, as `jti` is),
 minted once per `authorization_code` grant and bound to that grant's consent
-record. It is a column on the `refresh_tokens` row, copied on rotation as
-`family_id` already is (`libs/infra/db/src/lib/schema/tokens.ts:178`), so a
+record. The client is an agent here when it was one at the approval: one that
+drops `is_agent` before it redeems the code (a CIMD document can, for that
+moment alone) gets a `tree_id` all the same. It is a column on the
+`refresh_tokens` row, copied on rotation as `family_id` already is
+(`libs/infra/db/src/lib/schema/tokens.ts:178`), so a
 refreshed token keeps it; every token derived by exchange inherits it
 unchanged. The agent the grant names (§13), when it names one, travels the
 same way: a nullable `refresh_tokens.agent_id` beside `tree_id`, copied on
@@ -551,7 +554,7 @@ the subject's `jti` and `client_id`. Refusing would break an exchange that
 works today; an agent token with no `tree_id` is one no tree can revoke.
 
 A `refresh_tokens` row with a NULL `tree_id` gains none by refresh. Such a row
-predates the migration, or its code grant was issued while its client did
+predates the migration, or the person approved it while its client did
 not declare `is_agent`. No refresh mints a `tree_id`: one comes only from a code
 grant whose consent screen showed the persistence rung (§11), or from the
 exchange rule above, whose new tree has no refresh family. A client that

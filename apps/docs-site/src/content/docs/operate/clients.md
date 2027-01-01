@@ -87,7 +87,8 @@ Turned on, it does this so far:
 
 - Each time a person approves an agent on the consent screen, a tree starts. The
   access token carries its `tree_id`, and so does every token a refresh or an
-  exchange makes of it. A device's approval starts none
+  exchange makes of it, also when the client stops saying that it is an agent
+  right after the approval. A device's approval starts none
   ([what an integrator sees](/integrate/agent-authorization/#the-tree_id-claim)).
 - A refresh of such a grant issues no audience that the approval did not. One
   you add to the client's `audience`, or with a token mapper, waits for the next
