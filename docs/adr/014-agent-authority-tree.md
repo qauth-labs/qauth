@@ -11,8 +11,9 @@
 > root (§5, §11, #1695) within its type's `registered_rights` (§5, #1701), an
 > agent type's strict assertion and its grants (§1, §4(e), #1673), the DPoP key
 > its tokens are bound to, with the leaf that is not
-> (§3, #1691), the agent types it may start in its root's `aud` and on the
-> consent step (§11, #1687), the spawn assertion and GATE 3d (§4, #1694), and
+> (§3, #1691), how long its tokens live (§6, #1703), the agent types it may start in
+> its root's `aud` and on the consent step (§11, #1687), the spawn assertion and GATE 3d
+> (§4, #1694), and
 > GATE 4d's scope half on the delegation branch (§4(d), #753). Parts it builds on have shipped: DPoP, client
 > assertions at introspection and revocation, passkeys, security-event streams
 > and `resource-guard`. Every fork takes the fail-closed option, every new
@@ -406,6 +407,24 @@
 >
 > The `act` of §3 (#1700) is not built: a child of the same type still adds an actor. No
 > other rule changed.
+>
+> **Amended 2027-01-01 (#1703):** the lifetimes of §6 are built, behind the switch:
+> `agentAccessTokenLifespan` of the environment policy, and the cap of a resource, which
+> an operator lists in `AGENT_RESOURCE_REVOCATION_WINDOWS`. What the record left open:
+>
+> - An entry is `<resource>` for 300 seconds or `<resource>|<seconds>` for 10 to 900. It
+>   is a list of its own beside `AGENT_BEARER_LEAF_RESOURCES`, since a resource with a
+>   short window may well take a bound token.
+> - **The cap is for every token of a tree that names the resource, and not for a leaf
+>   alone** (§6): the resource may accept any with its identifier in `aud`, a node's too. A
+>   root that names it is renewed that often, and all that is made of it ends with it.
+> - The `aud` that counts is the one the token is signed with, so a resource that a token
+>   mapper adds counts as well.
+> - The first token of a tree that an exchange starts from an ordinary app's token is
+>   capped like a root. An ID-JAG is no access token: it keeps `ID_JAG_ISSUED_LIFETIME`.
+> - A shorter lifetime of the realm or the client still wins.
+>
+> No other rule changed.
 
 ## Context
 
@@ -1383,7 +1402,8 @@ declares a written revocation window is capped at that window, in every
 environment. The operator lists such a resource with its cap, as
 `AGENT_BEARER_LEAF_RESOURCES` is set, and a listed resource's cap defaults to
 300 s; the leaf lives for the shorter of the cap and
-`agentAccessTokenLifespan`. An OS-level authority manager is such a resource
+`agentAccessTokenLifespan`. _Amended 2027-01-01 (#1703):_ the cap is for a node's
+token that names the resource too. An OS-level authority manager is such a resource
 (§10): its cap is the number that manager writes down as its window.
 
 That window is QAuth's; a resource server's own cache comes on top of it. A

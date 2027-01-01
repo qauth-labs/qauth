@@ -52,4 +52,14 @@ export const AUTHORITY_TREE_KEYS = defineKeys([
     since: '0.4.1',
     docs: 'The most live nodes one Authority Tree may have: while `AUTHORITY_TREE_ENABLED` is on, a token exchange that would start one more is refused with `invalid_request`; a node is an agent under a DPoP key of its own, or one token that proves no key, and is live while a token of it is neither revoked nor expired, the root’s included; renewing a live node is not counted; it bounds what a stolen key of an agent can start; from 1 to 1000.',
   },
+  {
+    name: 'AGENT_RESOURCE_REVOCATION_WINDOWS',
+    tier: 'advanced',
+    role: 'deployment',
+    digest: 'shared',
+    owner: 'authority-tree',
+    default: '',
+    since: '0.4.1',
+    docs: 'The resources, separated by spaces or commas, at which a revocation of an agent’s token must work sooner than it does elsewhere: while `AUTHORITY_TREE_ENABLED` is on, every access token of an Authority Tree whose `aud` names one of them lives at most the seconds written after it, as in `https://r.example|60`, from 10 to 900, or 300 where none are written, in every environment; with several in one `aud` the shortest counts, and a window never makes a token live longer; each resource is written exactly as the token’s `aud` has it, and boot refuses an entry that is no absolute URI, has a fragment, is a QAuth API audience (`urn:qauth:aud:`), names a resource a second time or has another number; empty, a token of a tree lives at most 300 seconds, 900 for a `development` client.',
+  },
 ]);

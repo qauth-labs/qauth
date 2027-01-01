@@ -4651,6 +4651,23 @@ before.
   its own. An agent that exchanges such tokens makes a new key for each.
 - A client of the token endpoint may see the new error `actor_unauthorized`.
 
+### A tree's access tokens live at most five minutes
+
+With `AUTHORITY_TREE_ENABLED` on, every access token that carries `tree_id` lives at
+most 300 seconds, or 900 for a `development` client
+([#1703](https://github.com/qauth-labs/qauth/issues/1703),
+[why](/operate/token-checks/#the-window-of-an-agents-token)). Until now it lived as long
+as any other client's, 15 minutes by default and 8 hours in `development`. There is no
+migration, and with the switch off, its default, nothing changes.
+
+- **Look at how your agents renew.** One that reads `expires_in` needs nothing. One that
+  counts on 15 minutes gets `401` from the resources after five. An agent whose approval
+  was not remembered has no refresh token, and now stops after five minutes.
+- **To promise a resource less**, list it in `AGENT_RESOURCE_REVOCATION_WINDOWS`, with the
+  same value on every node. An agent whose own token names that resource renews it that
+  often.
+- A node of an earlier release gives the longer lifetime until you upgrade it.
+
 ### The `admin` role needs two new grants for admin credentials
 
 Migration 0137 adds the functions `admin_enrolments_withdraw` and
