@@ -108,6 +108,7 @@ describe(`${flowId}, on the real server`, () => {
   let server: BootedAuthServer | undefined;
   /** The same deployment with DPoP off, as a rollout has it for a while. */
   let other: BootedAuthServer | undefined;
+  let environment: Record<string, string> = {};
   let documents: CimdDocumentServer | undefined;
   let app: FastifyInstance;
   let browser: FlowBrowser;
@@ -125,7 +126,7 @@ describe(`${flowId}, on the real server`, () => {
       certificates,
     });
     infra = await startE2eInfrastructure();
-    const environment = {
+    environment = {
       ...baseEnvironment(infra, await generateJwtPem()),
       AUTHORIZE_RATE_LIMIT: '10000',
       CIMD_ENABLED: 'true',
@@ -915,6 +916,66 @@ describe(`${flowId}, on the real server`, () => {
         );
         const { params } = await browser.stepOf(defined(next));
         expect(JSON.stringify(params).includes('"agent"')).toBe(isAgent);
+      }
+    });
+
+    // The Authority Tree is off on the servers above: an agent may start others only where it is on.
+    it('asks again when an operator let the agent start another agent type', async () => {
+      const on = await bootAuthServer({
+        ...environment,
+        DPOP_ENABLED: 'true',
+        AUTHORITY_TREE_ENABLED: 'true',
+      });
+      try {
+        const there = flowBrowser(on.app, ORIGIN);
+        const [lead, reviewer, tester] = [
+          await newClient(AGENT),
+          await newClient(AGENT),
+          await newClient(AGENT),
+        ];
+        const starts = (...types: Client[]) =>
+          change(
+            lead,
+            `spawn_allowlist = '${JSON.stringify(types.map(({ clientId }) => clientId))}'`
+          );
+        const shownAt = async (at: AtPage) =>
+          JSON.stringify((await there.stepOf(at)).params);
+        await starts(reviewer);
+
+        await ends(
+          { ...AN_AGENT, answer: 'allow', allowGate: 'typeAdded' },
+          'atConsentCeremony',
+          async () => {
+            const asked = await authorize(
+              lead.clientId,
+              {},
+              there.copyOf(somebody.jar),
+              on.app
+            );
+            const at = await there.expectAt(
+              asked.jar,
+              asked.response,
+              'consent'
+            );
+            expect(await shownAt(at)).toContain(
+              `"audience":["${lead.clientId}","${reviewer.clientId}"]`
+            );
+            const response = await there.answer(at, ALLOW, {
+              meanwhile: () => starts(reviewer, tester),
+            });
+            const next = await there.expectAt(
+              new CookieJar(),
+              response,
+              'consent'
+            );
+            expect(await shownAt(next)).toContain(`"${tester.clientId}"]`);
+            return response;
+          },
+          ANSWERED
+        );
+      } finally {
+        await on.close();
+        delete process.env['AUTHORITY_TREE_ENABLED'];
       }
     });
 

@@ -417,6 +417,7 @@ entities:
       - grantTypes
       - responseTypes
       - isAgent
+      - spawnAllowlist
       - environment
       - provisionedByOperator
       - webauthnAllowedOrigins
@@ -462,6 +463,7 @@ entities:
       developerId: { type: [string, "null"], format: uuid, references: User, column: { name: developer_id, type: uuid } }
       isAgent: { type: boolean, default: false, column: { name: is_agent, type: boolean } }
       maxAgentMode: { type: [string, "null"], enum: [readonly, admin, exec, null], column: { name: max_agent_mode, type: agent_mode } }
+      spawnAllowlist: { column: { name: spawn_allowlist, type: jsonb, default: "'[]'::jsonb" } }
       environment:
         type: string
         enum: [development, staging, production]
@@ -525,6 +527,7 @@ entities:
       oauth_clients_response_types_is_array: "jsonb_typeof(response_types) = 'array'"
       oauth_clients_scopes_is_array: "jsonb_typeof(scopes) = 'array'"
       oauth_clients_sign_in_policy_object: "sign_in_policy IS NULL OR jsonb_typeof(sign_in_policy) = 'object'"
+      oauth_clients_spawn_allowlist_is_list: "(jsonb_typeof(spawn_allowlist) = 'array' AND NOT jsonb_path_exists(spawn_allowlist, 'strict $[*] ? (@.type() != \"string\")')) AND jsonb_array_length(spawn_allowlist) <= 16"
       oauth_clients_verified_domain_form: "verified_domain IS NULL OR verified_domain ~ '^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z]([a-z0-9-]{0,61}[a-z0-9])?$'"
       oauth_clients_webauthn_allowed_origins_is_array: "jsonb_typeof(webauthn_allowed_origins) = 'array'"
     source: libs/infra/db/src/lib/schema/core.ts
