@@ -95,6 +95,9 @@ function maximalEnvironment(): Record<string, string> {
     OID4VP_SUBJECT_BINDING_CLAIMS: 'family_name,given_name,birth_date',
     // The authorization challenge endpoint (#646).
     FIRST_PARTY_LOGIN_ENABLED: 'true',
+    // The agents a person keeps (#1664) and the API of a tree's nodes (#1712).
+    DPOP_ENABLED: 'true',
+    AUTHORITY_TREE_ENABLED: 'true',
     WEBAUTHN_RP_ID: '',
     WEBAUTHN_APPLE_APP_IDS: 'ABCDE12345.com.example.app',
     WEBAUTHN_ANDROID_APPS: JSON.stringify({
@@ -176,7 +179,11 @@ const savedEnv = new Map<string, string | undefined>();
 
 beforeAll(async () => {
   for (const key of Object.keys(process.env)) {
-    if (/^(OID4VP_|WALLET_|ACR_|WEBAUTHN_|CORS_|FIRST_PARTY_)/.test(key)) {
+    if (
+      /^(OID4VP_|WALLET_|ACR_|WEBAUTHN_|CORS_|FIRST_PARTY_|AUTHORITY_TREE_|DPOP_)/.test(
+        key
+      )
+    ) {
       savedEnv.set(key, process.env[key]);
       delete process.env[key];
     }
@@ -223,6 +230,9 @@ describe('route surface classes of the assembled app (#486)', () => {
       '/.well-known/ssf-configuration',
       '/ssf/stream',
       '/ssf/jwks.json',
+      '/account/v1-rc.1/agents',
+      '/agent/v1-rc.0/tokens/:jti/revoke',
+      '/agent/v1-rc.0/sessions/:tree_id/revoke',
       '*',
     ]) {
       expect(urls, url).toContain(url);
@@ -334,6 +344,12 @@ describe('request bodies of the assembled app', () => {
       );
       expect(found?.route.bodyLimit, url).toBe(64 * 1024);
     }
+    const ofNodes = bodyRoutes().filter(({ route }) =>
+      route.url.startsWith('/agent/')
+    );
+    expect(ofNodes).toHaveLength(2);
+    for (const { route, label } of ofNodes)
+      expect(route.bodyLimit, label).toBe(64 * 1024);
   });
 });
 
