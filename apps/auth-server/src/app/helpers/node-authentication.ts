@@ -1,4 +1,10 @@
-import { InvalidClientError, JWTInvalidError } from '@qauth-labs/shared-errors';
+import type { JWTPayload } from '@qauth-labs/fastify-plugin-jwt';
+import {
+  InvalidClientError,
+  JWTInvalidError,
+  JWTKeyUncheckedError,
+  TemporarilyUnavailableError,
+} from '@qauth-labs/shared-errors';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 
 import {
@@ -59,7 +65,8 @@ const NOT_OF_A_LIVE_NODE =
  * @throws {MissingAccessTokenError}, {JWTInvalidError} or {JWTExpiredError} for the token
  * @throws {InvalidDpopProofError} for the proof
  * @throws {TemporarilyUnavailableError} while a store that keeps used assertions or
- *   proofs does not answer
+ *   proofs does not answer, or the signing key of the token cannot be checked: a node
+ *   runs unattended and reads a 401 as final
  */
 export async function authenticateNode(
   fastify: FastifyInstance,
@@ -68,13 +75,7 @@ export async function authenticateNode(
   params: ClientAuthenticationParams
 ): Promise<NodeToken> {
   const client = await authenticateAgentType(fastify, realm, request, params);
-  const claims = await fastify.verifyRequestAccessToken(request, {
-    requireTyp: true,
-    requireDpop: (asked, token, payload) =>
-      verifyResourceRequestProof(fastify, asked, token, payload, {
-        outageRetryAfterSeconds: REPLAY_STORE_RETRY_AFTER_SECONDS,
-      }),
-  });
+  const claims = await verifyNodeToken(fastify, request);
 
   const refused = (reason: string) =>
     withEventReason(new JWTInvalidError(NOT_OF_A_LIVE_NODE), reason);
@@ -108,6 +109,29 @@ export async function authenticateNode(
     ));
   if (invalid !== null) throw refused(invalid);
   return token;
+}
+
+/** The claims of the access token of `request`, sent with a proof under its key. */
+async function verifyNodeToken(
+  fastify: FastifyInstance,
+  request: FastifyRequest
+): Promise<JWTPayload> {
+  try {
+    return await fastify.verifyRequestAccessToken(request, {
+      requireTyp: true,
+      requireDpop: (asked, token, payload) =>
+        verifyResourceRequestProof(fastify, asked, token, payload, {
+          outageRetryAfterSeconds: REPLAY_STORE_RETRY_AFTER_SECONDS,
+        }),
+    });
+  } catch (error) {
+    // It says nothing of the token, which may be a live one.
+    if (error instanceof JWTKeyUncheckedError)
+      throw new TemporarilyUnavailableError(REPLAY_STORE_RETRY_AFTER_SECONDS, {
+        reason: 'signing_key_unchecked',
+      });
+    throw error;
+  }
 }
 
 /** The agent type whose assertion is in `params`, the only mechanism that is taken. */

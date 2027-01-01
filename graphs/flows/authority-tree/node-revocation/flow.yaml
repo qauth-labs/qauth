@@ -33,8 +33,10 @@ scope:
     - 'which rule of an agent type an assertion breaks: authority-tree.agent-type-request draws each, with the same answer'
     - 'which check of a proof fails, but for its key and its first use'
     - 'a token that has expired: a 401 with the code access_token_expired'
-    - 'an id longer than the 100 characters the router takes for one: a 404'
-    - 'a store that cannot be read before the node is known, which answers 500 or 503 and ends nothing'
+    - 'an id longer than the 100 characters the router takes for one: a 414, before anything else'
+    - >-
+      a store that cannot be read before the node is known, or a signing key of the token that cannot be checked now: a
+      500 or a 503, and nothing ends
 
 claims:
   api:
@@ -170,41 +172,41 @@ initial: idle
 states:
   idle:
     title: Wait for a node that ends something
-    source: apps/auth-server/src/app/routes/agent/index.ts:142
+    source: apps/auth-server/src/app/routes/agent/index.ts:200
     on:
       ASK:
         target: countingAddress
         say: 'a request comes to one of the two routes'
-        source: apps/auth-server/src/app/routes/agent/index.ts:142
+        source: apps/auth-server/src/app/routes/agent/index.ts:200
 
   countingAddress:
     title: Count the address
     description: >-
       Before anything of the request is read: 60 calls of the route in a minute, for each realm and address.
-    source: apps/auth-server/src/app/routes/agent/index.ts:162
+    source: apps/auth-server/src/app/routes/agent/index.ts:89
     always:
       - guard: addressOver
         target: too_many_requests.address
         say: 'the address is past its limit'
-        source: apps/auth-server/src/app/routes/agent/index.ts:162
+        source: apps/auth-server/src/app/routes/agent/index.ts:89
       - target: checkingClient
         say: 'the address has calls left'
-        source: apps/auth-server/src/app/routes/agent/index.ts:176
+        source: apps/auth-server/src/app/routes/agent/index.ts:208
 
   checkingClient:
     title: Check that the caller is an agent type
     description: >-
       By a client assertion in the form body, and by nothing else: a client_id names a type that every machine shares, and
       a secret is never a type's. The rule is the one of every endpoint that authenticates an agent type.
-    source: apps/auth-server/src/app/helpers/node-authentication.ts:70
+    source: apps/auth-server/src/app/helpers/node-authentication.ts:77
     always:
       - guard: unproven
         target: invalid_client.node
         say: 'it does not prove that it is one'
-        source: apps/auth-server/src/app/helpers/node-authentication.ts:126
+        source: apps/auth-server/src/app/helpers/node-authentication.ts:150
       - target: spendingAssertion
         say: 'the assertion is strict, and signed by a key of the type'
-        source: apps/auth-server/src/app/helpers/node-authentication.ts:127
+        source: apps/auth-server/src/app/helpers/node-authentication.ts:151
 
   spendingAssertion:
     title: Use the assertion up
@@ -214,7 +216,7 @@ states:
       DONE:
         target: checkingToken
         say: 'the caller is the agent type it says'
-        source: apps/auth-server/src/app/helpers/node-authentication.ts:71
+        source: apps/auth-server/src/app/helpers/node-authentication.ts:120
       FAIL.unavailable:
         target: temporarily_unavailable.assertion_store
         say: 'whether the assertion was used before cannot be told now'
@@ -225,7 +227,7 @@ states:
     description: >-
       As for every access token: the signature, the issuer, the expiry and the denylist. Then the scheme, since a token
       that anybody may send who has it names no node.
-    source: apps/auth-server/src/app/helpers/node-authentication.ts:71
+    source: apps/auth-server/src/app/helpers/node-authentication.ts:120
     always:
       - guard: noToken
         target: unauthorized.no_token
@@ -244,7 +246,7 @@ states:
     description: >-
       RFC 9449 §7.1: for the method and the whole URL, so for this id alone, for this token, and under the key the token
       is bound to. The reason of a refusal goes to the log and to the event.
-    source: apps/auth-server/src/app/helpers/node-authentication.ts:74
+    source: apps/auth-server/src/app/helpers/node-authentication.ts:123
     always:
       - guard: proofRefused
         target: invalid_dpop_proof.refused
@@ -270,7 +272,7 @@ states:
           source: libs/server/dpop/src/lib/verifier.ts:433
         - target: readingNode
           say: 'the holder of the key asks'
-          source: apps/auth-server/src/app/helpers/node-authentication.ts:86
+          source: apps/auth-server/src/app/helpers/node-authentication.ts:87
       FAIL.unavailable:
         target: temporarily_unavailable.proof_store
         say: 'whether the proof was used before cannot be told now'
@@ -281,71 +283,71 @@ states:
     description: >-
       The token has to be the client's, with a row that is not revoked and names the key. The person and the client have
       to stand behind it still, as for any credential.
-    source: apps/auth-server/src/app/helpers/node-authentication.ts:86
+    source: apps/auth-server/src/app/helpers/node-authentication.ts:87
     invoke: { external: agentTokenLedger }
     on:
       DONE:
         - guard: notOfLiveNode
           target: invalid_access_token.no_live_node
           say: 'the token is not one of a live node of this client'
-          source: apps/auth-server/src/app/helpers/node-authentication.ts:80
+          source: apps/auth-server/src/app/helpers/node-authentication.ts:81
         - target: countingTree
           effect: [prove]
           say: 'the node is known'
-          source: apps/auth-server/src/app/routes/agent/index.ts:198
+          source: apps/auth-server/src/app/routes/agent/index.ts:225
       FAIL.server:
         target: server_error.node
         say: 'the ledger cannot be read'
-        source: apps/auth-server/src/app/helpers/node-authentication.ts:86
+        source: apps/auth-server/src/app/helpers/node-authentication.ts:87
 
   countingTree:
     title: Count the client in its tree
     description: 30 calls of the route in a minute for the nodes of one client in one tree, from whatever address.
-    source: apps/auth-server/src/app/routes/agent/index.ts:198
+    source: apps/auth-server/src/app/routes/agent/index.ts:225
     always:
       - guard: treeOver
         target: too_many_requests.client_and_tree
         say: 'the nodes of this client are past their limit in this tree'
-        source: apps/auth-server/src/app/routes/agent/index.ts:299
+        source: apps/auth-server/src/app/routes/agent/index.ts:321
       - target: findingTarget
         say: 'they have calls left'
-        source: apps/auth-server/src/app/routes/agent/index.ts:200
+        source: apps/auth-server/src/app/routes/agent/index.ts:227
 
   findingTarget:
     title: See whether the id names something the node may end
     description: >-
       The nodes on the path from the named token to the root tell whether the caller is that node or above it. A tree_id
       is compared with the caller's own, and its root's node with the caller's.
-    source: apps/auth-server/src/app/routes/agent/index.ts:200
+    source: apps/auth-server/src/app/routes/agent/index.ts:227
     invoke: { external: agentTokenLedger }
     on:
       DONE:
         - guard: mayNotEnd
           target: recordingNothing
           say: 'it names nothing this node may end'
-          source: apps/auth-server/src/app/routes/agent/index.ts:244
+          source: apps/auth-server/src/app/routes/agent/index.ts:266
         - target: ending
           say: 'it names the node, one below it, or the tree of this root'
-          source: apps/auth-server/src/app/routes/agent/index.ts:247
+          source: apps/auth-server/src/app/routes/agent/index.ts:269
       FAIL.server:
         target: server_error.target
         say: 'the ledger cannot be read'
-        source: apps/auth-server/src/app/routes/agent/index.ts:200
+        source: apps/auth-server/src/app/routes/agent/index.ts:227
 
   recordingNothing:
     title: Record that the request ended nothing
     description: The event token.revoked names no person then, and no security event goes out for it.
-    source: apps/auth-server/src/app/routes/agent/index.ts:244
+    source: apps/auth-server/src/app/routes/agent/index.ts:266
     invoke: { external: eventStore }
     on:
       DONE:
         target: nothing_ended.not_its_to_end
         say: 'the event is written'
-        source: apps/auth-server/src/app/routes/agent/index.ts:207
+        source: apps/auth-server/src/app/routes/agent/index.ts:230
       FAIL.server:
         target: server_error.event
         say: 'the event cannot be written'
-        source: apps/auth-server/src/app/routes/agent/index.ts:244
+        source: apps/auth-server/src/app/routes/agent/index.ts:266
 
   ending:
     title: End the node and everything below it
@@ -360,7 +362,7 @@ states:
         - guard: endedBefore
           target: denylisting
           say: 'there was nothing left to end'
-          source: apps/auth-server/src/app/routes/agent/index.ts:260
+          source: apps/auth-server/src/app/routes/agent/index.ts:282
         - guard: endsTree
           target: denylisting
           effect: [endTree]
@@ -373,7 +375,7 @@ states:
       FAIL.server:
         target: server_error.ending
         say: 'the walk or the event failed, and nothing has ended'
-        source: apps/auth-server/src/app/routes/agent/index.ts:247
+        source: apps/auth-server/src/app/routes/agent/index.ts:269
 
   denylisting:
     title: Put the ended tokens on the denylist
@@ -387,16 +389,16 @@ states:
           target: ended.before
           effect: [denylist]
           say: 'nothing was left to end'
-          source: apps/auth-server/src/app/routes/agent/index.ts:207
+          source: apps/auth-server/src/app/routes/agent/index.ts:230
         - guard: endsTree
           target: ended.tree
           effect: [denylist]
           say: 'no token of the tree works any more'
-          source: apps/auth-server/src/app/routes/agent/index.ts:207
+          source: apps/auth-server/src/app/routes/agent/index.ts:230
         - target: ended.node
           effect: [denylist]
           say: 'no token of the node or below it works any more'
-          source: apps/auth-server/src/app/routes/agent/index.ts:207
+          source: apps/auth-server/src/app/routes/agent/index.ts:230
       FAIL.unavailable:
         target: temporarily_unavailable.token_denylist
         say: 'the cache takes no write'
@@ -407,7 +409,7 @@ states:
   ended.node:
     type: final
     title: Answer that the request is done, with the node ended
-    source: apps/auth-server/src/app/routes/agent/index.ts:207
+    source: apps/auth-server/src/app/routes/agent/index.ts:230
     response:
       status: 200
       headers:
@@ -418,7 +420,7 @@ states:
     type: final
     title: Answer the same with the whole tree ended
     description: Its refresh token is refused from now on, with invalid_grant.
-    source: apps/auth-server/src/app/routes/agent/index.ts:207
+    source: apps/auth-server/src/app/routes/agent/index.ts:230
     response:
       status: 200
       headers:
@@ -429,7 +431,7 @@ states:
     type: final
     title: Answer the same when everything had ended before
     description: No second row of agent_tree_ends, and an event that names no person.
-    source: apps/auth-server/src/app/routes/agent/index.ts:207
+    source: apps/auth-server/src/app/routes/agent/index.ts:230
     response:
       status: 200
       headers:
@@ -440,7 +442,7 @@ states:
     type: final
     title: Answer the same for an id that is not its to end
     description: Nothing has changed, and the answer does not say so.
-    source: apps/auth-server/src/app/routes/agent/index.ts:207
+    source: apps/auth-server/src/app/routes/agent/index.ts:230
     response:
       status: 200
       headers:
@@ -455,7 +457,7 @@ states:
     description: >-
       Nothing is read and nothing ends. The same request works once the minute is over, with a new assertion and a new
       proof.
-    source: apps/auth-server/src/app/routes/agent/index.ts:162
+    source: apps/auth-server/src/app/routes/agent/index.ts:89
     response:
       status: 429
       headers:
@@ -473,7 +475,7 @@ states:
     title: Refuse the nodes of a client past their limit in a tree
     description: >-
       The node is known, and nothing ends.
-    source: apps/auth-server/src/app/routes/agent/index.ts:299
+    source: apps/auth-server/src/app/routes/agent/index.ts:321
     response:
       status: 429
       headers:
@@ -493,7 +495,7 @@ states:
     title: Refuse a caller that is not proved to be an agent type
     description: >-
       One answer for every cause. The reason goes to the log alone.
-    source: apps/auth-server/src/app/helpers/node-authentication.ts:126
+    source: apps/auth-server/src/app/helpers/node-authentication.ts:150
     response:
       status: 401
       headers:
@@ -561,7 +563,7 @@ states:
     description: >-
       One answer for every cause, and the event says which. So is a node answered that ended itself and was told to try
       again: it has ended.
-    source: apps/auth-server/src/app/helpers/node-authentication.ts:80
+    source: apps/auth-server/src/app/helpers/node-authentication.ts:81
     response:
       status: 401
       headers:
@@ -668,7 +670,7 @@ states:
     title: Fail when the ledger cannot tell who asks
     description: >-
       Nothing has ended.
-    source: apps/auth-server/src/app/helpers/node-authentication.ts:86
+    source: apps/auth-server/src/app/helpers/node-authentication.ts:87
     response:
       status: 500
       headers:
@@ -685,7 +687,7 @@ states:
     title: Fail when the ledger cannot tell what was named
     description: >-
       Nothing has ended.
-    source: apps/auth-server/src/app/routes/agent/index.ts:200
+    source: apps/auth-server/src/app/routes/agent/index.ts:227
     response:
       status: 500
       headers:
@@ -702,7 +704,7 @@ states:
     title: Fail when nothing ended and that cannot be recorded
     description: >-
       Nothing has ended.
-    source: apps/auth-server/src/app/routes/agent/index.ts:244
+    source: apps/auth-server/src/app/routes/agent/index.ts:266
     response:
       status: 500
       headers:
@@ -719,7 +721,7 @@ states:
     title: Fail when the end or its event cannot be written
     description: >-
       Nothing has ended: the two commit together.
-    source: apps/auth-server/src/app/routes/agent/index.ts:247
+    source: apps/auth-server/src/app/routes/agent/index.ts:269
     response:
       status: 500
       headers:
@@ -735,16 +737,16 @@ assertions:
   - id: nobody-ends-anything-unproved
     never: "ended != 'none' and not (proved and client == 'agentType' and token == 'ofLiveNode' and proof == 'good')"
     say: 'Only a live node ends something, by an assertion, a token of its own and a proof of its key'
-    source: apps/auth-server/src/app/routes/agent/index.ts:176
+    source: apps/auth-server/src/app/routes/agent/index.ts:208
   - id: a-node-ends-nothing-above-or-beside-it
     never: "ended != 'none' and (names == 'other' or (caller != 'root' and names == 'ownTree'))"
     say: 'A node ends nothing above it, beside it or in another tree'
-    source: apps/auth-server/src/app/routes/agent/index.ts:244
+    source: apps/auth-server/src/app/routes/agent/index.ts:266
   - id: only-the-root-ends-the-tree
     never: "ended == 'tree' and caller != 'root'"
     say: 'The whole tree ends by the word of its root alone'
-    source: apps/auth-server/src/app/routes/agent/index.ts:124
+    source: apps/auth-server/src/app/routes/agent/index.ts:182
   - id: a-limit-ends-nothing
     never: "ended != 'none' and (address == 'over' or tree == 'over')"
     say: 'A 429 has ended nothing'
-    source: apps/auth-server/src/app/routes/agent/index.ts:198
+    source: apps/auth-server/src/app/routes/agent/index.ts:225
