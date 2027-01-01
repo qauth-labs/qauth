@@ -17,8 +17,12 @@ import { realms } from './core';
  * rule that ends something for a new reason adds it here.
  *
  * - `client_revocation` — the client of a token revoked it (RFC 7009).
+ * - `owner_revocation` — the person whose tree it is ended it in the account API (#1713).
  */
-export const AGENT_TREE_END_REASONS = ['client_revocation'] as const;
+export const AGENT_TREE_END_REASONS = [
+  'client_revocation',
+  'owner_revocation',
+] as const;
 
 export type AgentTreeEndReason = (typeof AGENT_TREE_END_REASONS)[number];
 

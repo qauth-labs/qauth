@@ -27,6 +27,7 @@ import {
   agentTreeEnds,
 } from '../schema/agent-tree-ends';
 import { refreshTokens } from '../schema/tokens';
+import { type AgentTreeReads, createAgentTreeReads } from './agent-tree-reads';
 import { allowLongStatement, withLongStatement } from './long-statement';
 import { returnedRow } from './returned-row';
 
@@ -86,6 +87,8 @@ export interface AgentTreeEnding {
   readonly jti?: string;
   readonly endedBy: AgentTreeEndedBy;
   readonly reason: AgentTreeEndReason;
+  /** When it ends, in epoch ms; now unless it says otherwise. */
+  readonly at?: number;
 }
 
 /** A revoked token that has not expired: what the denylist needs of it. */
@@ -122,9 +125,10 @@ export interface AgentLedgerPurge {
  * A mint locks its tree's root row first ({@link lockRoot}), then its parent's
  * row ({@link lockByJti}), and inserts in the same transaction. An end
  * ({@link endTree}) and the purges take the root rows' locks too, so none ends or
- * deletes under a mint.
+ * deletes under a mint. What a person reads of their own trees is in
+ * `agent-tree-reads.ts`.
  */
-export interface AgentTokenLedgerRepository {
+export interface AgentTokenLedgerRepository extends AgentTreeReads {
   /**
    * Record a token.
    *
@@ -304,6 +308,8 @@ export function createAgentTokenLedgerRepository(
     and(ofTree(realmId, treeId), eq(agentTokenLedger.kind, 'root'));
 
   return {
+    ...createAgentTreeReads(defaultDb),
+
     async insert(row, tx = defaultDb) {
       return returnedRow(
         await tx.insert(agentTokenLedger).values(row).returning(),
@@ -437,7 +443,10 @@ export function createAgentTokenLedgerRepository(
       return row?.nodes ?? 0;
     },
 
-    async endTree({ realmId, treeId, nodeId, jti, endedBy, reason }, tx) {
+    async endTree(
+      { realmId, treeId, nodeId, jti, endedBy, reason, at = Date.now() },
+      tx
+    ) {
       // An agent decides how many rows its tree has: nothing counts its narrows.
       // So no limit meant for a request may keep the tree from ending, nor a purge
       // that holds its root.
@@ -445,7 +454,7 @@ export function createAgentTokenLedgerRepository(
       const { rows } = await tx.execute<{ marked: number }>(sql`
         select "agent_tree_end"(
           ${realmId}::uuid, ${treeId}::uuid, ${nodeId ?? null}::uuid, ${jti ?? null}::uuid,
-          ${endedBy}::text, ${reason}::text, ${Date.now()}::bigint
+          ${endedBy}::text, ${reason}::text, ${at}::bigint
         ) as "marked"
       `);
       return returnedRow(rows, 'agentTokenLedger.endTree').marked;
