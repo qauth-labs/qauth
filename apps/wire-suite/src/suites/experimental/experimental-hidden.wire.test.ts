@@ -92,4 +92,17 @@ describe('experimental items on a default deployment', () => {
       }
     }
   );
+
+  // The Authority Tree is no experimental item, so the registry does not name
+  // what it adds (ADR-018 §3), but it is off by default too. The wire tests of
+  // its parameters, such as `spawn_assertion`, go by this member to tell a
+  // server that ignores them from one that reads them.
+  it.each(DISCOVERY_DOCUMENTS)(
+    'lists no authorization_details_types_supported at %s, as the Authority Tree is off',
+    async (path) => {
+      const { body } = await getJsonObject(serverPath(baseUrl, path));
+
+      expect(body).not.toHaveProperty('authorization_details_types_supported');
+    }
+  );
 });
