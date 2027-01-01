@@ -22,6 +22,9 @@ import {
 import {
   ADMIN_LISTENER_ENVIRONMENT,
   adminCallHeaders,
+  type DpopTestKey,
+  dpopTestKey,
+  sendWithDpopNonce,
   signBoundAccessToken,
 } from '../testing/admin-dpop';
 import type { TestApprovalFactor } from '../testing/approval-factor';
@@ -62,13 +65,14 @@ import { API_FAMILY_AUDIENCES } from './api-conventions/families';
 import { ADMIN_SCOPE_LIST } from './helpers/admin-scopes';
 
 /**
- * AGENT TYPES WHILE THE AUTHORITY TREE IS ON (ADR-014 §1 and §4(e), ADR-015
- * Decision 4, #1673), end to end against real Postgres and Redis: an agent
+ * AGENT TYPES WHILE THE AUTHORITY TREE IS ON (ADR-014 §1, §3 and §4(e), ADR-015
+ * Decision 4, #1673, #1691), end to end against real Postgres and Redis: an agent
  * type authenticates by a strict client assertion and nothing else, uses only
- * the grants of a tree, is stored no other way by any of the three paths that
- * write one, and is named at boot when it was. An agent client without a mode
- * and every ordinary client are left as they are, and with the switch off
- * every client is.
+ * the grants of a tree, is stored no other way, and with its tokens bound to a
+ * DPoP key, by any of the three paths that write one, and is named at boot when
+ * it was. An agent client without a mode and every ordinary client are left as
+ * they are, and with the switch off every client is. The proof an agent type
+ * owes at the token endpoint is in `agent-type-dpop.integration.test.ts`.
  *
  * `agent-type.flow.test.ts` walks the flow's graph on the routes. Locally the
  * suite skips when no Docker daemon is reachable; on CI it fails
@@ -118,12 +122,14 @@ describe('agent types and the Authority Tree (#1673, real containers)', () => {
   let booted: BootedAuthServer | undefined;
   let dockerUp = false;
   let key: ClientAssertionKey;
+  let dpopKey: DpopTestKey;
   let test: TestApprovalFactor;
   let log: LogLine[] = [];
   let realm: { id: string; issuer: string };
 
   beforeAll(async () => {
     key = await clientAssertionKey();
+    dpopKey = await dpopTestKey();
     dockerUp = await requireDockerOrSkip();
     if (!dockerUp) return;
     infra = await startE2eInfrastructure();
@@ -247,6 +253,14 @@ describe('agent types and the Authority Tree (#1673, real containers)', () => {
       headers
     );
 
+  /** {@link refresh} by the agent type `clientId` with all it owes: a strict assertion, and a proof with a nonce (#1691). */
+  const refreshWithProof = (clientId: string) =>
+    sendWithDpopNonce(
+      dpopKey,
+      { method: 'POST', url: `${realm.issuer}/oauth/token` },
+      async (headers) => refresh(await assertionOf(clientId), headers)
+    );
+
   const basic = (clientId: string) => ({
     authorization: `Basic ${Buffer.from(`${clientId}:${SECRET}`).toString('base64')}`,
   });
@@ -285,7 +299,7 @@ describe('agent types and the Authority Tree (#1673, real containers)', () => {
       ] satisfies ClientAssertionClaims[]) {
         expectInvalidClient(await refresh(await assertionOf('worker', claims)));
       }
-      expectAuthenticated(await refresh(await assertionOf('worker')));
+      expectAuthenticated(await refreshWithProof('worker'));
 
       // Recorded as every client that did not authenticate is.
       const { rows } = await server().dbPool.query<{ data: unknown }>(
@@ -363,6 +377,7 @@ describe('agent types and the Authority Tree (#1673, real containers)', () => {
           redirectUri: `https://${clientId}.example.com/callback`,
           scopes: ['openid', 'email', 'read:notes'],
           key,
+          dpopKey,
         };
         const { id } = await store(clientId, {
           idJagTargets: [FOREIGN_ISSUER, FOREIGN_RESOURCE],
@@ -472,6 +487,15 @@ describe('agent types and the Authority Tree (#1673, real containers)', () => {
         entry: { grant_types: ['authorization_code', 'client_credentials'] },
         at: 'grantTypes',
         member: 'grant_types',
+      },
+    ],
+    [
+      'tokens bound to no key',
+      {
+        settings: { dpopBoundAccessTokens: false },
+        entry: { dpop_bound_access_tokens: false },
+        at: 'dpopBoundAccessTokens',
+        member: 'dpop_bound_access_tokens',
       },
     ],
   ] as const;
@@ -588,14 +612,17 @@ describe('agent types and the Authority Tree (#1673, real containers)', () => {
     );
   }
 
-  /** `clients.update` of a stored agent type that breaks no rule, by `settings`, as `by`. */
+  /** `clients.update` of a stored agent type that breaks no rule, but for `stored`, by `settings`, as `by`. */
   async function update(
     by: Admin,
     settings: Readonly<Record<string, unknown>>,
-    approve: boolean
+    approve: boolean,
+    stored: Partial<NewClient> = {}
   ) {
     const { id } = await store('stored', {
       grantTypes: ['authorization_code', 'refresh_token'],
+      dpopBoundAccessTokens: true,
+      ...stored,
     });
     const path = `${clientsPath()}/${id}`;
     const etag = String((await admin(by, 'GET', path)).headers['etag']);
@@ -720,9 +747,21 @@ describe('agent types and the Authority Tree (#1673, real containers)', () => {
         }
       );
 
-      it('by each path when it breaks no rule', async () => {
+      // None of them names whether its tokens are bound to a key (#1691).
+      it('by each path when it breaks no rule, with its tokens bound to a DPoP key', async () => {
         const created = await create({});
         expect(created.statusCode, created.body).toBe(201);
+        expect(created.json()).toMatchObject({ dpopBoundAccessTokens: true });
+
+        const updated = await update(
+          await securityAdmin(),
+          { maxAgentMode: 'readonly' },
+          true,
+          { maxAgentMode: null, dpopBoundAccessTokens: false }
+        );
+        expect(updated.statusCode, updated.body).toBe(200);
+        expect(updated.json()).toMatchObject({ dpopBoundAccessTokens: true });
+
         const imported = await importClient({}, true);
         expect(imported.statusCode, imported.body).toBe(200);
         const seeded = await seed({}, true);
@@ -730,6 +769,7 @@ describe('agent types and the Authority Tree (#1673, real containers)', () => {
         for (const clientId of ['imported', 'seeded'] as const)
           expect(await storedAs(clientId)).toMatchObject({
             maxAgentMode: 'readonly',
+            dpopBoundAccessTokens: true,
           });
       });
     });
@@ -759,6 +799,7 @@ describe('agent types and the Authority Tree (#1673, real containers)', () => {
           for (const clientId of ['imported', 'seeded'] as const)
             expect(await storedAs(clientId)).toMatchObject({
               maxAgentMode: 'readonly',
+              dpopBoundAccessTokens: false,
             });
         }
       );
@@ -769,15 +810,23 @@ describe('agent types and the Authority Tree (#1673, real containers)', () => {
   /*                              What a boot says                            */
   /* ------------------------------------------------------------------------ */
 
-  it('names two stored agent types that break the rules at a boot with the switch on, and counts them at one with it off', async () => {
+  it('names three stored agent types that break the rules at a boot with the switch on, and counts them at one with it off', async () => {
     await boot(false);
     await reset();
     await store('with-a-secret', {
       tokenEndpointAuthMethod: 'client_secret_basic',
       grantTypes: ['authorization_code'],
+      dpopBoundAccessTokens: true,
     });
-    await store('machine', { grantTypes: ['client_credentials'] });
-    await store('ready', { grantTypes: ['authorization_code'] });
+    await store('machine', {
+      grantTypes: ['client_credentials'],
+      dpopBoundAccessTokens: true,
+    });
+    await store('unbound', { grantTypes: ['authorization_code'] });
+    await store('ready', {
+      grantTypes: ['authorization_code'],
+      dpopBoundAccessTokens: true,
+    });
     // The rules for agent types say nothing of an agent client without a mode.
     await store('notes', { maxAgentMode: null });
     const saidAtBoot = () =>
@@ -786,6 +835,7 @@ describe('agent types and the Authority Tree (#1673, real containers)', () => {
     await boot(true);
     const named = saidAtBoot();
     expect(named.map(({ level }) => level)).toEqual([
+      PINO_WARN_LEVEL,
       PINO_WARN_LEVEL,
       PINO_WARN_LEVEL,
     ]);
@@ -805,6 +855,11 @@ describe('agent types and the Authority Tree (#1673, real containers)', () => {
       },
       {
         of: E2E_REALM_NAME,
+        clientId: 'unbound',
+        problems: ['agent-type-dpop'],
+      },
+      {
+        of: E2E_REALM_NAME,
         clientId: 'with-a-secret',
         problems: ['agent-type-auth-method'],
       },
@@ -817,8 +872,8 @@ describe('agent types and the Authority Tree (#1673, real containers)', () => {
     await boot(false);
     expect(saidAtBoot()).toEqual([
       expect.objectContaining({
-        clients: 2,
-        msg: expect.stringContaining('would stop 2 agent client(s)'),
+        clients: 3,
+        msg: expect.stringContaining('would stop 3 agent client(s)'),
       }),
     ]);
   }, 360_000);

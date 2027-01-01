@@ -5,18 +5,17 @@ import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
 import { defined } from '@qauth-labs/shared-testing/defined';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
+import { dpopTestKey } from '../testing/admin-dpop';
 import {
   AGENT,
+  type AgentKeys,
   answerAuthorityTreeCases,
   type AnsweredCase,
   AUTHORITY_TREE_CASE_ENVIRONMENT,
   authorityTreeFixture,
   ORDINARY,
 } from '../testing/authority-tree-cases';
-import {
-  type ClientAssertionKey,
-  clientAssertionKey,
-} from '../testing/client-assertion';
+import { clientAssertionKey } from '../testing/client-assertion';
 import {
   baseEnvironment,
   bootAuthServer,
@@ -45,14 +44,17 @@ import {
  * below, and says in a test of its own what the case answers instead. The
  * ordinary client's cases stay the fixture's for good. So far the agent's
  * access tokens that come of its code carry a `tree_id` (#1679), the
- * introspection of each has the members of its tree (#1690), and an agent
- * type gets no `client_credentials` token and no ID-JAG (#1673).
+ * introspection of each has the members of its tree (#1690), an agent type gets
+ * no `client_credentials` token and no ID-JAG (#1673), and its tokens are bound
+ * to the key it proves (#1691).
  *
  * Locally the suite skips when no Docker daemon is reachable; on CI it fails
  * (`requireDockerOrSkip`).
  */
 
 const FIXTURE = join(__dirname, 'authority-tree-off.fixture.txt');
+/** A resource that the cases name. */
+const LISTED = 'https://other.example.com/';
 
 type Cases = ReadonlyMap<string, AnsweredCase>;
 
@@ -61,12 +63,13 @@ let jwt: PemKeyPair;
 let off: Cases;
 let on: Cases;
 let recorded: ReadonlyMap<string, string>;
+let keys: AgentKeys;
 
 /** Every case's answer of a server booted with `environment` and nothing in its database. */
 async function answersWith(
   started: E2eInfrastructure,
   environment: Readonly<Record<string, string>>,
-  agentKey?: ClientAssertionKey
+  agentKeys?: AgentKeys
 ): Promise<Cases> {
   const server = await bootAuthServer({
     ...baseEnvironment(started, jwt),
@@ -80,7 +83,7 @@ async function answersWith(
       environment['AUTHORITY_TREE_ENABLED'] === 'true'
     );
     await resetE2eState(server.app);
-    return await answerAuthorityTreeCases(server.app, agentKey);
+    return await answerAuthorityTreeCases(server.app, agentKeys);
   } finally {
     await server.close();
   }
@@ -103,13 +106,17 @@ beforeAll(async () => {
   if (!(await requireDockerOrSkip())) return;
   infra = await startE2eInfrastructure();
   jwt = await generateJwtPem();
-  off = await answersWith(infra, {});
-  // An agent type of the tree authenticates by an assertion alone (#1673);
-  // what it is answered then is what its secret is answered today.
+  // The list of bearer resources changes nothing while the switch is off
+  // (#1691), also when it names an audience of the agent's tokens.
+  off = await answersWith(infra, { AGENT_BEARER_LEAF_RESOURCES: LISTED });
+  // An agent type of the tree authenticates by an assertion alone (#1673), and
+  // proves a key (#1691); what it is answered then is what its secret is
+  // answered today.
+  keys = { key: await clientAssertionKey(), dpopKey: await dpopTestKey() };
   on = await answersWith(
     infra,
     { AUTHORITY_TREE_ENABLED: 'true', DPOP_ENABLED: 'true' },
-    await clientAssertionKey()
+    keys
   );
   recorded = readFixture(off);
 }, 300_000);
@@ -119,6 +126,7 @@ afterAll(async () => {
   for (const name of [
     ...Object.keys(AUTHORITY_TREE_CASE_ENVIRONMENT),
     'AUTHORITY_TREE_ENABLED',
+    'AGENT_BEARER_LEAF_RESOURCES',
     'DPOP_ENABLED',
   ])
     delete process.env[name];
@@ -184,6 +192,15 @@ const INTROSPECTED_IN_A_TREE = [
   'delegated',
 ].map((token) => `${AGENT}: introspection of the ${token} access token`);
 
+/**
+ * `text` as it would be for a token that is bound to no key: what an agent type's
+ * answer has of the key it proved (ADR-014 §3, #1691) taken out.
+ */
+const unbound = (text: string): string =>
+  text
+    .replaceAll('"token_type":"DPoP"', '"token_type":"Bearer"')
+    .replaceAll(`,"cnf":{"jkt":"${keys.dpopKey.thumbprint}"}`, '');
+
 /** What such an introspection answers after the recorded members (ADR-014 §2). */
 const TREE_MEMBERS = /,"jti":"<uuid>","tree_id":.*(?=}$)/;
 
@@ -200,19 +217,19 @@ describe('with AUTHORITY_TREE_ENABLED=true', () => {
   // GATE 4d (#753) changes none of them: the agent is registered for every
   // scope its exchanges ask for. What it refuses is in
   // token-exchange-registered-scopes.flow.integration.test.ts.
-  it('answers every other case of the agent client as recorded, but for the tree_id of the access tokens that come of its code', () => {
+  it('answers every other case of the agent client as recorded, but for the tree_id and the key of the access tokens that come of its code', () => {
     const trees = new Map<string, string | undefined>();
+    const bound: string[] = [];
     const otherwise = [CLIENT_CREDENTIALS, ID_JAG, ...INTROSPECTED_IN_A_TREE];
     const others: Cases = new Map(
       [...on]
         .filter(([name]) => !otherwise.includes(name))
         .map(([name, answered]) => {
-          const found = TREE_ID.exec(answered.text);
+          const text = unbound(answered.text);
+          if (text !== answered.text) bound.push(name);
+          const found = TREE_ID.exec(text);
           if (found !== null) trees.set(name, found[2]);
-          return [
-            name,
-            { ...answered, text: answered.text.replace(TREE_ID, '$1') },
-          ];
+          return [name, { ...answered, text: text.replace(TREE_ID, '$1') }];
         })
     );
 
@@ -221,6 +238,7 @@ describe('with AUTHORITY_TREE_ENABLED=true', () => {
       NO_TOKEN,
     ]);
     expect([...trees.keys()]).toEqual(IN_A_TREE);
+    expect(bound).toEqual(IN_A_TREE);
     const [treeId, ...otherTrees] = new Set(trees.values());
     expect(treeId).toMatch(/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/);
     expect(otherTrees).toEqual([]);
@@ -246,10 +264,13 @@ describe('with AUTHORITY_TREE_ENABLED=true', () => {
   it('answers the introspection of those access tokens as recorded, and then the members of their tree', () => {
     for (const name of INTROSPECTED_IN_A_TREE) {
       const { answer, text } = defined(on.get(name));
-      expect(text.replace(TREE_MEMBERS, ''), name).toBe(recorded.get(name));
+      expect(unbound(text).replace(TREE_MEMBERS, ''), name).toBe(
+        recorded.get(name)
+      );
 
       const members = Object.keys(JSON.parse(answer.body) as object);
       expect(members.slice(members.indexOf('token_type') + 1), name).toEqual([
+        'cnf',
         'jti',
         'tree_id',
         'token_use',
