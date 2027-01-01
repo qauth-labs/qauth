@@ -1,7 +1,7 @@
 import { TemporarilyUnavailableError } from '@qauth-labs/shared-errors';
 import type { FastifyInstance } from 'fastify';
 
-import { revokeJtis } from './token-revocation';
+import { denylistRevoked } from './agent-denylist';
 import type { EventTransaction } from './user-events';
 
 /**
@@ -32,9 +32,6 @@ export const TREE_END_TRANSACTION = {
 /** `Retry-After`, in seconds, while the denylist cannot be written. */
 const DENYLIST_RETRY_AFTER_SECONDS = 5;
 
-/** The most tokens one pipeline puts on the denylist. */
-export const DENYLIST_PAGE_SIZE = 1000;
-
 /**
  * End what `ending` names, in a {@link TREE_END_TRANSACTION}, under the token lock
  * of the person whose tree it is. The lock comes first (the lock order in
@@ -50,52 +47,6 @@ export async function endTree(
 ): Promise<number> {
   await repositories.refreshTokens.lockForRevocation(userId, tx);
   return repositories.agentTokenLedger.endTree(ending, tx);
-}
-
-/** What {@link denylistRevoked} reads and writes, and for when. */
-interface DenylistRun {
-  /** The time to judge by what has expired, in epoch ms. */
-  readonly now: number;
-  /** One tree; every tree without it. */
-  readonly tree?: { readonly realmId: string; readonly treeId: string };
-  /** Stops it between two pages. */
-  readonly signal?: AbortSignal;
-}
-
-/**
- * Put every token the ledger has revoked and that has not expired on the denylist
- * for the rest of its life, also one that is there already.
- *
- * @returns how many it wrote
- * @throws Error when the ledger cannot be read or the denylist not be written
- */
-export async function denylistRevoked(
-  fastify: Pick<FastifyInstance, 'redis' | 'repositories'>,
-  { now, tree, signal }: DenylistRun
-): Promise<number> {
-  const ledger = fastify.repositories.agentTokenLedger;
-  let written = 0;
-  let after: Awaited<ReturnType<Ledger['listRevoked']>>[number] | undefined;
-  for (;;) {
-    signal?.throwIfAborted();
-    const tokens = await ledger.listRevoked({
-      now,
-      tree,
-      after,
-      limit: DENYLIST_PAGE_SIZE,
-    });
-    await revokeJtis(
-      fastify,
-      tokens.map(({ jti, expiresAt, realmId, clientId }) => ({
-        jti,
-        ttlSeconds: (expiresAt - now) / 1000,
-        owner: { realmId, clientId },
-      }))
-    );
-    written += tokens.length;
-    if (tokens.length < DENYLIST_PAGE_SIZE) return written;
-    after = tokens.at(-1);
-  }
 }
 
 /**

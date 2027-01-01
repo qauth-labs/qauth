@@ -1,6 +1,6 @@
 import type { FastifyInstance } from 'fastify';
 
-import { denylistRevoked } from '../helpers/agent-tree-end';
+import { denylistRevoked } from '../helpers/agent-denylist';
 import { defineJob, type JobDefinition } from './job-runner';
 
 /** The job's name: its lock, its log lines and its metric label. */

@@ -9,7 +9,7 @@ import {
 const NOW = 1_800_000_000_000;
 
 // Which tokens the ledger lists is SQL, and the pages are `denylistRevoked`'s, in
-// `helpers/agent-tree-end.test.ts`. This pins the job around them.
+// `helpers/agent-denylist.test.ts`. This pins the job around them.
 describe('agent-denylist-repair (#1702)', () => {
   function setup(exec = async (): Promise<unknown> => [[null, 'OK']]) {
     const listRevoked = vi.fn(async () => [
