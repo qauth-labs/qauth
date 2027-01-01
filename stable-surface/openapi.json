@@ -180,6 +180,7 @@
               "invalid_scope",
               "invalid_grant",
               "invalid_target",
+              "actor_unauthorized",
               "unauthorized_client",
               "unsupported_grant_type",
               "invalid_client_metadata",
@@ -315,6 +316,7 @@
               "temporarily_unavailable",
               "invalid_token",
               "invalid_target",
+              "actor_unauthorized",
               "invalid_client_metadata",
               "invalid_redirect_uri",
               "invalid_dpop_proof",
@@ -16462,6 +16464,11 @@
                             }
                           }
                         ]
+                      },
+                      "spawn_assertion": {
+                        "type": "string",
+                        "maxLength": 8192,
+                        "description": "QAuth’s spawn assertion, one compact JWT of the type `spawn-assertion+jwt`: signed by the agent whose token `subject_token` is, with the DPoP key that token is bound to, it lets the client that authenticates have a token under the other DPoP key it proves. Good for one exchange. Its `exp` is at most 60 seconds after its `iat`, and the server allows a clock that is up to 60 seconds off. Refused with `invalid_request` when it does not hold, when `subject_token` is bound to no key or to the key of this request, and beside an `actor_token`; with `actor_unauthorized` when the operator does not let the one agent type start the other. Read only while the server has the Authority Tree on, and ignored otherwise."
                       },
                       "authorization_details": {
                         "type": "string",

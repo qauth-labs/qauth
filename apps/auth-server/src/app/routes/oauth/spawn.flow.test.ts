@@ -1,0 +1,821 @@
+import { randomBytes } from 'node:crypto';
+
+import formbody from '@fastify/formbody';
+import {
+  createDpopService,
+  createHmacDpopNonceSource,
+  type DpopRedisClient,
+} from '@qauth-labs/fastify-plugin-dpop';
+import { defined } from '@qauth-labs/shared-testing/defined';
+import { flowWalks } from '@qauth-labs/shared-testing/flow-walk';
+import Fastify, { type FastifyInstance } from 'fastify';
+import {
+  serializerCompiler,
+  validatorCompiler,
+} from 'fastify-type-provider-zod';
+import { decodeJwt, UnsecuredJWT } from 'jose';
+import {
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from 'vitest';
+
+const { ENV } = vi.hoisted(() => ({
+  ENV: {
+    AUTHORITY_TREE_ENABLED: true,
+    AGENT_BEARER_LEAF_RESOURCES: [],
+    AGENT_TREE_MAX_LIVE_NODES: 200,
+    ID_JAG_ENABLED: false,
+    TOKEN_RATE_LIMIT: 60,
+    TOKEN_RATE_LIMIT_LENIENT: 60,
+    TOKEN_RATE_WINDOW: 60,
+    FIRST_PARTY_BACKEND_PEERS: [],
+  },
+}));
+vi.mock('../../../config/env', () => ({ env: ENV }));
+vi.mock('../../helpers/user-events', async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import('../../helpers/user-events')>();
+  const { checkedEmitUserEvent } = await import('../../../testing/user-events');
+  return {
+    ...actual,
+    emitUserEvent: vi.fn(checkedEmitUserEvent(actual.userEventFor)),
+  };
+});
+vi.mock('../../helpers/timing', () => ({
+  ensureMinimumResponseTime: vi.fn().mockResolvedValue(undefined),
+}));
+vi.mock('../../helpers/grant-access-tokens', () => ({
+  recordDelegatedAccessToken: vi.fn(async () => undefined),
+}));
+
+import {
+  dpopProof,
+  type DpopTestKey,
+  dpopTestKey,
+} from '../../../testing/admin-dpop';
+import {
+  CLIENT_AUTHENTICATION_TYP,
+  clientAssertionFields,
+  type ClientAssertionKey,
+  clientAssertionKey,
+  clientJwks,
+} from '../../../testing/client-assertion';
+import { clientSecretsStub } from '../../../testing/client-secrets';
+import { httpAnswer } from '../../../testing/http-answer';
+import { createMemoryInteractionRedis } from '../../../testing/interaction-redis';
+import { memoryLedger } from '../../../testing/memory-ledger';
+import { testPolicyStore } from '../../../testing/realm-policies';
+import { supplyRequestRealm, testRealm } from '../../../testing/request-realm';
+import {
+  spawnAssertion,
+  type SpawnAssertionParts,
+} from '../../../testing/spawn-assertion';
+import { emitUserEvent } from '../../helpers/user-events';
+import errorHandler from '../../plugins/error-handler';
+import tokenRoute from './token';
+
+/**
+ * The walks of `authority-tree.spawn` (#1694) on the real token route, its ledger
+ * and its stores held in memory: how an agent starts another under a key of its
+ * own, what refuses it, in which order, and what a refusal leaves behind.
+ * `spawn-assertion.integration.test.ts` makes the same requests to a booted
+ * server, where the locks are real.
+ */
+
+const { id, walk } = flowWalks('authority-tree/spawn');
+
+const REALM = testRealm({ id: 'realm-1' });
+const ISSUER = REALM.issuer as string;
+const USER = '0199f9a0-11aa-7b22-8c33-4d44e55f6601';
+const TREE = '6f1c2a7e-3b4d-4e5f-9a6b-7c8d9e0f1a2b';
+const NOTES = 'https://api.example.com/notes';
+const TASKS = 'https://api.example.com/tasks';
+const ACCESS_TOKEN = 'urn:ietf:params:oauth:token-type:access_token';
+const AUD = ['lead', 'reviewer', 'tester', NOTES, TASKS];
+
+type Form = Readonly<Record<string, string | readonly string[]>>;
+
+let app: FastifyInstance;
+let clientKey: ClientAssertionKey;
+let leadKey: DpopTestKey;
+let childKey: DpopTestKey;
+let otherKey: DpopTestKey;
+const nonces = createHmacDpopNonceSource({ secret: randomBytes(32) });
+let clients: Map<string, Record<string, unknown>>;
+let store: ReturnType<typeof memoryLedger>;
+let redis: ReturnType<typeof createMemoryInteractionRedis>;
+/** What the token signed last says; the ledger reads its claims from it. */
+const signAccessToken = vi.fn(
+  async (_realm: unknown, claims: Record<string, unknown>) =>
+    signed({
+      client_id: claims['clientId'],
+      aud: claims['aud'],
+      scope: claims['scope'],
+      tree_id: claims['treeId'],
+      cnf: claims['cnf'],
+      act: claims['act'],
+    })
+);
+
+/** A token as the routes read one: its claims, and no signature. */
+function signed(claims: Record<string, unknown>): string {
+  const now = Math.floor(Date.now() / 1000);
+  return new UnsecuredJWT({
+    sub: USER,
+    token_use: 'access',
+    jti: crypto.randomUUID(),
+    iat: now,
+    exp: now + 600,
+    ...claims,
+  }).encode();
+}
+
+const agentType = (clientId: string, spawnAllowlist: string[] = []) => ({
+  id: `row-${clientId}`,
+  clientId,
+  enabled: true,
+  suspended: false,
+  isAgent: true,
+  maxAgentMode: 'exec',
+  tokenEndpointAuthMethod: 'private_key_jwt',
+  jwks: clientJwks(clientKey),
+  jwksUri: null,
+  audience: null,
+  dynamicRegisteredAt: null,
+  metadata: null,
+  grantTypes: ['urn:ietf:params:oauth:grant-type:token-exchange'],
+  scopes: ['read:notes', 'write:notes'],
+  spawnAllowlist,
+});
+
+beforeAll(async () => {
+  clientKey = await clientAssertionKey();
+  [leadKey, childKey, otherKey] = await Promise.all([
+    dpopTestKey(),
+    dpopTestKey(),
+    dpopTestKey(),
+  ]);
+});
+
+beforeEach(async () => {
+  vi.clearAllMocks();
+  Object.assign(ENV, {
+    AUTHORITY_TREE_ENABLED: true,
+    AGENT_TREE_MAX_LIVE_NODES: 200,
+  });
+  redis = createMemoryInteractionRedis({ exists: async () => 0 });
+  store = memoryLedger();
+  clients = new Map(
+    [
+      agentType('lead', ['lead', 'reviewer']),
+      agentType('reviewer'),
+      agentType('tester'),
+    ].map((row) => [row.clientId, row])
+  );
+  app = Fastify({ logger: false });
+  app.setValidatorCompiler(validatorCompiler);
+  app.setSerializerCompiler(serializerCompiler);
+  app.decorate('repositories', {
+    agentTokenLedger: store.ledger,
+    oauthClientSecrets: clientSecretsStub(),
+    oauthClients: {
+      findByClientId: vi.fn(async (_realmId: string, clientId: string) =>
+        clients.get(clientId)
+      ),
+    },
+    protectedResources: { listForRequest: vi.fn(async () => []) },
+    realmScopes: { listByRealm: vi.fn(async () => []) },
+    tokenMappers: { listForToken: vi.fn(async () => []) },
+    users: { findById: vi.fn(async () => ({ id: USER, enabled: true })) },
+  } as never);
+  app.decorate('db', {
+    // What a transaction that fails wrote is gone.
+    transaction: async (work: (tx: object) => Promise<unknown>) => {
+      const before = [...store.rows];
+      try {
+        return await work({});
+      } catch (error) {
+        store.rows.splice(0, store.rows.length, ...before);
+        throw error;
+      }
+    },
+  } as never);
+  app.decorate('metrics', { tokensIssued: { inc: vi.fn() } } as never);
+  app.decorate(
+    'dpop',
+    createDpopService(redis as unknown as DpopRedisClient, {
+      baseUrl: ISSUER,
+      nonces: () => nonces,
+    })
+  );
+  app.decorate('redis', redis as never);
+  app.decorate('jwtUtils', {
+    verifyOwnAccessToken: vi.fn(async (_realm: unknown, token: string) => {
+      const { client_id, tree_id, ...claims } = decodeJwt(token);
+      return { ...claims, clientId: client_id, treeId: tree_id };
+    }),
+    signAccessToken,
+    isHybridSigningEnabled: () => false,
+    getAccessTokenLifespan: () => 900,
+    getRefreshTokenLifespan: () => 3600,
+  } as never);
+  app.decorate('policyStore', testPolicyStore() as never);
+  supplyRequestRealm(app, REALM);
+  await app.register(errorHandler);
+  await app.register(formbody);
+  await app.register(tokenRoute);
+});
+
+afterEach(async () => {
+  await app.close();
+});
+
+/** An agent of the tree, with its token and its key. */
+interface Agent {
+  readonly clientId: string;
+  readonly token: string;
+  readonly key: DpopTestKey;
+}
+
+/** The root of the tree, a lead, as the code grant leaves it. */
+async function root(claims: Record<string, unknown> = {}): Promise<Agent> {
+  const token = signed({
+    client_id: 'lead',
+    aud: AUD,
+    scope: 'read:notes write:notes',
+    tree_id: TREE,
+    cnf: { jkt: leadKey.thumbprint },
+    ...claims,
+  });
+  const { jti, iat, exp } = decodeJwt(token);
+  await store.ledger.insert({
+    jti: String(jti),
+    treeId: TREE,
+    nodeId: crypto.randomUUID(),
+    realmId: REALM.id,
+    userId: USER,
+    kind: 'root',
+    clientId: 'lead',
+    instanceJkt: leadKey.thumbprint,
+    scope: [],
+    aud: AUD,
+    depth: 0,
+    issuedAt: Number(iat) * 1000,
+    expiresAt: Number(exp) * 1000,
+  });
+  return { clientId: 'lead', token, key: leadKey };
+}
+
+interface Request {
+  readonly child?: string;
+  /** The key of the child. */
+  readonly under?: DpopTestKey;
+  /** What its assertion says otherwise; `null` sends none. */
+  readonly parts?: SpawnAssertionParts | null;
+  /** What the form has beside the exchange and the assertion, or in place of them. */
+  readonly form?: Form;
+}
+
+/** The form by which `parent` starts an agent. */
+async function spawnForm(
+  parent: Agent,
+  { child = 'reviewer', under = childKey, parts = {}, form }: Request = {}
+): Promise<Form> {
+  return {
+    grant_type: 'urn:ietf:params:oauth:grant-type:token-exchange',
+    subject_token: parent.token,
+    subject_token_type: ACCESS_TOKEN,
+    ...(parts === null
+      ? {}
+      : {
+          spawn_assertion: await spawnAssertion(
+            {
+              parent,
+              child: { clientId: child, thumbprint: under.thumbprint },
+              issuer: ISSUER,
+              scope: 'read:notes write:notes',
+            },
+            parts
+          ),
+        }),
+    ...form,
+  };
+}
+
+/** What the token endpoint answers `form` of the agent type `child`, under `under`. */
+async function send(
+  form: Form,
+  { child = 'reviewer', under = childKey }: Request = {}
+) {
+  const payload = new URLSearchParams();
+  for (const [name, value] of Object.entries({
+    ...form,
+    ...(await clientAssertionFields(clientKey, child, ISSUER, {
+      typ: CLIENT_AUTHENTICATION_TYP,
+    })),
+  }))
+    for (const one of [value].flat()) payload.append(name, one);
+  return httpAnswer(
+    await app.inject({
+      method: 'POST',
+      url: '/token',
+      headers: {
+        'content-type': 'application/x-www-form-urlencoded',
+        dpop: await dpopProof(under, {
+          method: 'POST',
+          url: `${ISSUER}/token`,
+          claims: { nonce: nonces.current() },
+        }),
+      },
+      payload: payload.toString(),
+    })
+  );
+}
+
+const start = async (parent: Agent, request?: Request) =>
+  send(await spawnForm(parent, request), request);
+
+/** An agent `parent` has started. */
+async function started(
+  parent: Agent,
+  { child = 'reviewer', under = childKey }: Request = {}
+): Promise<Agent> {
+  const answer = await start(parent, { child, under });
+  expect(answer.status, JSON.stringify(answer.body)).toBe(200);
+  const { access_token: token } = answer.body as { access_token: string };
+  vi.mocked(emitUserEvent).mockClear();
+  return { clientId: child, token, key: under };
+}
+
+/** The reasons of the refusals recorded. */
+const reasons = () =>
+  vi
+    .mocked(emitUserEvent)
+    .mock.calls.map(([, , data]) => (data as { reason?: string }).reason)
+    .filter((reason) => reason !== undefined);
+
+const kinds = () => store.rows.map((row) => row.kind);
+const used = () =>
+  vi
+    .mocked(redis.set)
+    .mock.calls.filter(([name]) => name.startsWith('spawn-assertion:jti:'));
+
+/** The stores of names that begin with `prefix` do not answer until the function it gives is called. */
+function storeIsDown(prefix: string): () => void {
+  const set = defined(vi.mocked(redis.set).getMockImplementation());
+  vi.mocked(redis.set).mockImplementation(async (name, ...args) => {
+    if (name.startsWith(prefix)) throw new Error('Connection is closed.');
+    return set(name, ...args);
+  });
+  return () => vi.mocked(redis.set).mockImplementation(set);
+}
+
+const STARTED = ['EXCHANGE_TOKEN', 'DONE', 'DONE', 'DONE'];
+
+describe(`${id}: an agent is started`, () => {
+  it('starts one under a key of its own, in the tree of its parent', async () => {
+    await walk({ events: STARTED, ends: 'agent_started' }, async () => {
+      const lead = await root();
+      const answer = await start(lead);
+
+      expect(answer.body).not.toHaveProperty('refresh_token');
+      expect(signAccessToken.mock.calls[0]?.[1]).toMatchObject({
+        clientId: 'reviewer',
+        treeId: TREE,
+        aud: AUD,
+        scope: 'read:notes write:notes',
+        cnf: { jkt: childKey.thumbprint },
+        act: { sub: 'reviewer' },
+        expiresNotAfter: decodeJwt(lead.token).exp,
+      });
+      expect(store.rows.at(-1)).toMatchObject({
+        kind: 'spawn',
+        depth: 1,
+        parentJti: store.rows[0]?.jti,
+        instanceJkt: childKey.thumbprint,
+        spawnReceipt: { iss: 'lead', sub: 'reviewer' },
+      });
+      expect(used()).toHaveLength(1);
+      return answer;
+    });
+  });
+
+  it('gives a child its next token in the node it has', async () => {
+    await walk(
+      {
+        given: { node: 'renewed' },
+        events: STARTED,
+        ends: 'agent_started.renewed',
+      },
+      async () => {
+        const lead = await root();
+        await started(lead);
+        const answer = await start(lead);
+        const [, first, second] = store.rows;
+        expect(second?.nodeId).toBe(first?.nodeId);
+        return answer;
+      }
+    );
+  });
+
+  it('starts the root of a new tree from a bound token in none', async () => {
+    const lead = await root({ tree_id: undefined });
+    const answer = await start(lead);
+
+    expect(answer.status, JSON.stringify(answer.body)).toBe(200);
+    expect(store.rows.at(-1)).toMatchObject({
+      kind: 'root',
+      depth: 0,
+      originClientId: 'lead',
+      spawnReceipt: { iss: 'lead', sub: 'reviewer' },
+    });
+  });
+
+  it('gives a request that names no scope and no target those of the assertion', async () => {
+    const claims = { scope: 'read:notes', resource: NOTES };
+    await start(await root(), { parts: { claims } });
+    expect(signAccessToken.mock.calls[0]?.[1]).toMatchObject({
+      scope: 'read:notes',
+      aud: NOTES,
+    });
+  });
+});
+
+describe(`${id}: the assertion`, () => {
+  it.each([
+    [{ assertion: 'absent' }, { parts: null }, true],
+    [
+      { assertion: 'absent' },
+      { parts: null, form: { spawn_assertion: '' } },
+      true,
+    ],
+    // Nothing reads it while the tree is off, whatever it is.
+    [{ treeOn: false }, {}, false],
+    [{ treeOn: false }, { form: { spawn_assertion: ['a', 'b'] } }, false],
+  ] as const)(
+    'moves no token to another key with %j',
+    async (given, request, on) => {
+      ENV.AUTHORITY_TREE_ENABLED = on;
+      await walk(
+        {
+          given,
+          events: ['EXCHANGE_TOKEN'],
+          ends: 'invalid_request.subject_token_key_mismatch',
+        },
+        async () => {
+          const answer = await start(
+            await root(on ? {} : { tree_id: undefined }),
+            request
+          );
+          expect(reasons()).toEqual(['subject_token_key_mismatch']);
+          return answer;
+        }
+      );
+    }
+  );
+
+  it.each([
+    [
+      'withActorToken',
+      'spawn_assertion_with_actor_token',
+      async (lead: Agent): Promise<Request> => ({
+        form: { actor_token: lead.token, actor_token_type: ACCESS_TOKEN },
+      }),
+      {},
+    ],
+    [
+      'subjectUnbound',
+      'spawn_assertion_subject_token_unbound',
+      async (): Promise<Request> => ({}),
+      { cnf: undefined },
+    ],
+    [
+      'ownKey',
+      'spawn_assertion_under_own_key',
+      async (): Promise<Request> => ({ child: 'lead', under: leadKey }),
+      {},
+    ],
+    [
+      'refused',
+      'spawn_assertion_refused',
+      async (): Promise<Request> => ({ parts: { header: { typ: 'JWT' } } }),
+      {},
+    ],
+  ] as const)(
+    'takes none that is %s, and records why',
+    async (assertion, exit, request, claims) => {
+      await walk(
+        {
+          given: { assertion },
+          events: ['EXCHANGE_TOKEN'],
+          ends: `invalid_request.${exit}`,
+        },
+        async () => {
+          const lead = await root(claims);
+          const answer = await start(lead, await request(lead));
+          expect(reasons()).toEqual([
+            assertion === 'refused' ? 'spawn_assertion_typ' : exit,
+          ]);
+          expect(kinds()).toEqual(['root']);
+          return answer;
+        }
+      );
+    }
+  );
+
+  it('takes one that comes twice, or is too long, for none that holds', async () => {
+    const lead = await root();
+    for (const spawn_assertion of [
+      ['a.b.c', 'a.b.c'],
+      `a.${'b'.repeat(8192)}.c`,
+    ])
+      expect(
+        (await start(lead, { parts: null, form: { spawn_assertion } })).body
+      ).toMatchObject({ error: 'invalid_request' });
+    expect(reasons()).toEqual([
+      'spawn_assertion_malformed',
+      'spawn_assertion_malformed',
+    ]);
+  });
+
+  it('takes one once, and a second time leaves no row', async () => {
+    await walk(
+      {
+        given: { assertion: 'used' },
+        events: STARTED,
+        ends: 'invalid_request.spawn_assertion_used',
+      },
+      async () => {
+        const form = await spawnForm(await root());
+        expect((await send(form)).status).toBe(200);
+        vi.mocked(emitUserEvent).mockClear();
+
+        const answer = await send(form);
+
+        expect(reasons()).toEqual(['spawn_assertion_replayed']);
+        expect(kinds()).toEqual(['root', 'spawn']);
+        return answer;
+      }
+    );
+  });
+
+  it('asks to try again while the store of used ones is down, and takes the same one once it is back', async () => {
+    await walk(
+      {
+        events: ['EXCHANGE_TOKEN', 'DONE', 'DONE', 'FAIL.unavailable'],
+        ends: 'temporarily_unavailable.spawn_assertion_store',
+      },
+      async () => {
+        const form = await spawnForm(await root());
+        const back = storeIsDown('spawn-assertion:jti:');
+
+        const answer = await send(form);
+
+        expect(answer.body).not.toHaveProperty('access_token');
+        expect(reasons()).toEqual(['spawn_assertion_replay_store_unavailable']);
+        expect(kinds()).toEqual(['root']);
+        back();
+        expect((await send(form)).status).toBe(200);
+        return answer;
+      }
+    );
+  });
+});
+
+describe(`${id}: the tree`, () => {
+  /** What is wrong with the tree, and the request that meets it. */
+  const TREES: readonly [
+    string,
+    string,
+    () => Promise<readonly [Agent, Request?]>,
+  ][] = [
+    [
+      'treeEnded',
+      'authority_tree_ended',
+      async () => {
+        const lead = await root();
+        defined(store.rows[0]).revokedAt = 1;
+        return [lead];
+      },
+    ],
+    [
+      'revoked',
+      'spawn_node_revoked',
+      async () => {
+        const lead = await root();
+        await started(lead);
+        defined(store.rows[1]).revokedAt = 1;
+        return [lead];
+      },
+    ],
+    [
+      'expired',
+      'spawn_node_expired',
+      async () => {
+        const lead = await root();
+        await started(lead);
+        defined(store.rows[1]).expiresAt = Date.now() - 1;
+        return [lead];
+      },
+    ],
+    [
+      'otherClient',
+      'spawn_node_of_another_client',
+      async () => {
+        const lead = await root();
+        await started(lead);
+        return [lead, { child: 'lead' }];
+      },
+    ],
+    [
+      'otherParent',
+      'spawn_node_of_another_parent',
+      async () => {
+        const lead = await root();
+        await started(lead);
+        return [await started(lead, { child: 'lead', under: otherKey })];
+      },
+    ],
+    [
+      'tooDeep',
+      'spawn_too_deep',
+      async () => {
+        let parent = await root();
+        for (let depth = 1; depth <= 4; depth++)
+          parent = await started(parent, {
+            child: 'lead',
+            under: await dpopTestKey(),
+          });
+        return [parent];
+      },
+    ],
+    [
+      'treeFull',
+      'spawn_too_many_nodes',
+      async () => {
+        ENV.AGENT_TREE_MAX_LIVE_NODES = 1;
+        return [await root()];
+      },
+    ],
+  ];
+
+  it.each(TREES)(
+    'takes no agent when it is %s, and leaves the assertion unused',
+    async (node, exit, prepare) => {
+      await walk(
+        {
+          given: { node },
+          events: ['EXCHANGE_TOKEN', 'DONE'],
+          ends: `invalid_request.${exit}`,
+        },
+        async () => {
+          const [parent, request] = await prepare();
+          const before = { rows: store.rows.length, used: used().length };
+
+          const answer = await start(parent, request);
+
+          expect(reasons()).toEqual([
+            node === 'treeEnded' ? 'subject_token_authority_tree_ended' : exit,
+          ]);
+          expect(store.rows).toHaveLength(before.rows);
+          expect(used()).toHaveLength(before.used);
+          return answer;
+        }
+      );
+    }
+  );
+
+  it('is asked again before the row is written, and a tree that ended since gives nothing', async () => {
+    await walk(
+      {
+        events: ['EXCHANGE_TOKEN', 'DONE', 'FAIL.treeChanged'],
+        ends: 'invalid_request.authority_tree_ended',
+      },
+      async () => {
+        const lead = await root();
+        vi.spyOn(store.ledger, 'lockRoot').mockResolvedValueOnce(undefined);
+
+        const answer = await start(lead);
+
+        expect(signAccessToken).toHaveBeenCalledOnce();
+        expect(reasons()).toEqual(['subject_token_authority_tree_ended']);
+        expect(kinds()).toEqual(['root']);
+        expect(used()).toEqual([]);
+        return answer;
+      }
+    );
+  });
+
+  it.each([
+    ['read', 'findRoot', ['EXCHANGE_TOKEN', 'FAIL.server']],
+    ['written', 'insert', ['EXCHANGE_TOKEN', 'DONE', 'FAIL.server']],
+  ] as const)(
+    'gives nothing when the ledger cannot be %s',
+    async (_what, call, events) => {
+      await walk({ events, ends: 'server_error.ledger' }, async () => {
+        const lead = await root();
+        vi.spyOn(store.ledger, call).mockRejectedValueOnce(
+          new Error('the database is gone')
+        );
+        const answer = await start(lead);
+        expect(used()).toEqual([]);
+        return answer;
+      });
+    }
+  );
+});
+
+describe(`${id}: what the operator and the assertion allow`, () => {
+  it.each([
+    [
+      'typeNotListed',
+      'actor_unauthorized.spawn_allowlist',
+      'agent_type_not_in_spawn_allowlist',
+      { child: 'tester' },
+    ],
+    [
+      'widerScope',
+      'invalid_scope.wider_than_assertion',
+      'scope_exceeds_spawn_assertion',
+      {
+        parts: { claims: { scope: 'read:notes' } },
+        form: { scope: 'write:notes' },
+      },
+    ],
+    [
+      'otherTarget',
+      'invalid_target.outside_assertion',
+      'audience_outside_spawn_assertion',
+      { parts: { claims: { resource: NOTES } }, form: { resource: TASKS } },
+    ],
+  ])(
+    'gives nothing for %s, and leaves the assertion unused',
+    async (bounds, exit, reason, request) => {
+      await walk(
+        {
+          given: { bounds },
+          events: ['EXCHANGE_TOKEN', 'DONE'],
+          ends: exit,
+        },
+        async () => {
+          const answer = await start(await root(), request);
+          expect(reasons()).toEqual([reason]);
+          expect(signAccessToken).not.toHaveBeenCalled();
+          expect(used()).toEqual([]);
+          return answer;
+        }
+      );
+    }
+  );
+
+  // ADR-014 §4, "Errors": one request with a fault of each group, mended one by one.
+  it('tells the faults of a request in one order', async () => {
+    const lead = await root();
+    const wrong: Request = {
+      child: 'tester',
+      parts: { claims: { scope: 'read:notes', resource: NOTES } },
+      form: { scope: 'write:notes', resource: TASKS },
+    };
+    const error = async (request: Request) =>
+      ((await start(lead, request)).body as { error: string }).error;
+
+    ENV.AGENT_TREE_MAX_LIVE_NODES = 1;
+    expect(await error({ ...wrong, parts: { header: { typ: 'JWT' } } })).toBe(
+      'invalid_request'
+    );
+    expect(await error(wrong)).toBe('invalid_request');
+    ENV.AGENT_TREE_MAX_LIVE_NODES = 200;
+    vi.mocked(app.repositories.users.findById).mockResolvedValueOnce(undefined);
+    expect(await error(wrong)).toBe('invalid_request');
+    expect(await error(wrong)).toBe('actor_unauthorized');
+    const listed = { ...wrong, child: 'reviewer' };
+    expect(await error(listed)).toBe('invalid_scope');
+    expect(await error({ ...listed, form: { resource: TASKS } })).toBe(
+      'invalid_target'
+    );
+
+    expect(reasons()).toEqual([
+      'spawn_assertion_typ',
+      'spawn_too_many_nodes',
+      'user_not_found',
+      'agent_type_not_in_spawn_allowlist',
+      'scope_exceeds_spawn_assertion',
+      'audience_outside_spawn_assertion',
+    ]);
+  });
+
+  it('tells a chain of four actors before the policy of the two types', async () => {
+    const act = ['a', 'b', 'c', 'd'].reduce<object | undefined>(
+      (inner, sub) => ({ sub, ...(inner && { act: inner }) }),
+      undefined
+    );
+    const answer = await start(await root({ act }), { child: 'tester' });
+    expect(answer.body).toMatchObject({ error: 'invalid_request' });
+    expect(reasons()).toEqual(['delegation_too_deep']);
+  });
+});

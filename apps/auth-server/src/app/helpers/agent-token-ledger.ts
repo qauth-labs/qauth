@@ -1,9 +1,12 @@
 import { randomUUID } from 'node:crypto';
 
+import type { SpawnAssertionClaims } from '@qauth-labs/fastify-plugin-dpop';
 import type { AgentTaskDetail } from '@qauth-labs/shared-validation';
 import type { FastifyInstance } from 'fastify';
 import { decodeJwt } from 'jose';
 
+import { env } from '../../config/env';
+import { MAX_DELEGATION_DEPTH } from './agent-audit';
 import type { EventTransaction } from './user-events';
 
 /**
@@ -43,6 +46,7 @@ export type TreeMint =
       readonly origin?: { readonly jti: string; readonly clientId: string };
       /** The id the agent gave its own session in the authorization request (#1695). No token has it. */
       readonly sessionRef?: string;
+      readonly spawnReceipt?: SpawnAssertionClaims;
     }
   | { readonly kind: 'refresh' }
   | {
@@ -50,6 +54,8 @@ export type TreeMint =
       readonly kind: 'exchange' | 'id-jag';
       /** The `jti` of the subject token. */
       readonly parentJti: string | undefined;
+      /** The verified claims of the spawn assertion it came with (ADR-014 §4, #1694). */
+      readonly spawnReceipt?: SpawnAssertionClaims;
     };
 
 /** A token just signed, with what its row says beside its claims. */
@@ -72,6 +78,32 @@ export class TreeEndedError extends Error {
   constructor() {
     super('the Authority Tree has ended, or the ledger does not know it');
     this.name = 'TreeEndedError';
+  }
+}
+
+/** Why an exchange may not start or go on with a node, as its event has it, and what its caller is told. */
+const SPAWN_REFUSALS = {
+  spawn_node_revoked: 'the node of this DPoP key has ended',
+  spawn_node_expired: 'the node of this DPoP key has ended',
+  spawn_node_of_another_client:
+    'this DPoP key belongs to another node of the Authority Tree',
+  spawn_node_of_another_parent:
+    'this DPoP key belongs to another node of the Authority Tree',
+  spawn_too_deep: 'the Authority Tree may not grow deeper',
+  spawn_too_many_nodes: 'the Authority Tree has as many live nodes as it may',
+} as const;
+
+/**
+ * The tree takes no such node (ADR-014 §4, GATE 3d). Thrown in the transaction
+ * of the mint, which so rolls back; the caller answers `invalid_request`.
+ */
+export class SpawnRefusedError extends Error {
+  readonly reason: keyof typeof SPAWN_REFUSALS;
+
+  constructor(reason: keyof typeof SPAWN_REFUSALS) {
+    super(SPAWN_REFUSALS[reason]);
+    this.name = 'SpawnRefusedError';
+    this.reason = reason;
   }
 }
 
@@ -117,18 +149,68 @@ function live(row: LedgerRow | undefined): LedgerRow {
   return row;
 }
 
+/** A mint, with what its token says where the token is not signed yet. */
+type Mint = Pick<TreeToken, 'realmId' | 'treeId' | 'proofKey' | 'mint'> & {
+  /** The client the token is for. */
+  readonly clientId: string;
+};
+
+/** How the rows a position rests on are read: under their locks, or as they are. */
+interface LedgerReads {
+  readonly root: () => Promise<LedgerRow | undefined>;
+  readonly byJti: (jti: string) => Promise<LedgerRow | undefined>;
+  readonly tx?: EventTransaction;
+}
+
 /**
- * Where a token stands in its tree, decided under the locks of the tree's root
- * row and of its parent's. The root's lock makes the mints of one tree take
- * turns: two at once that show it a new key make one node, and one that waited
- * for a revocation reads what that wrote.
+ * The node that an exchange under `proofKey` joins, or `undefined` when it starts
+ * one (ADR-014 §4, GATE 3d). A key names one node of a tree for good: another
+ * client, or a child of another parent, never gets a token of it, and a revoked
+ * node gets none again.
+ *
+ * A node whose last token expired is not renewed by a spawn assertion: the
+ * parent starts the child again, under a new key. An agent that holds its token
+ * under no key needs no assertion, and may come back to its node with the key it
+ * keeps. The node then counts as a new one, so that no more of them come to life
+ * than a tree may have.
  */
+async function nodeToJoin(
+  ledger: Ledger,
+  { realmId, treeId, proofKey, mint, clientId }: Mint,
+  parent: LedgerRow,
+  { tx }: LedgerReads
+): Promise<Pick<Position, 'nodeId' | 'depth'> | undefined> {
+  const now = Date.now();
+  // A token under no key is a node by itself.
+  const node =
+    proofKey === undefined
+      ? undefined
+      : await ledger.findNode(realmId, { treeId, instanceJkt: proofKey }, tx);
+  if (node !== undefined) {
+    if (node.revoked) throw new SpawnRefusedError('spawn_node_revoked');
+    if (node.clientId !== clientId)
+      throw new SpawnRefusedError('spawn_node_of_another_client');
+    if (node.parentNodeId !== parent.nodeId)
+      throw new SpawnRefusedError('spawn_node_of_another_parent');
+    if (node.expiresAt > now) return node;
+    if (mint.kind === 'exchange' && mint.spawnReceipt !== undefined)
+      throw new SpawnRefusedError('spawn_node_expired');
+  } else if (parent.depth >= MAX_DELEGATION_DEPTH) {
+    throw new SpawnRefusedError('spawn_too_deep');
+  }
+  const liveNodes = await ledger.countLiveNodes(realmId, treeId, now, tx);
+  if (liveNodes >= env.AGENT_TREE_MAX_LIVE_NODES)
+    throw new SpawnRefusedError('spawn_too_many_nodes');
+  return node;
+}
+
+/** Where a token stands in its tree, as `reads` has the rows it rests on. */
 async function positionOf(
   ledger: Ledger,
-  { realmId, treeId, proofKey, mint }: TreeToken,
-  clientId: string,
-  tx: EventTransaction
+  of: Mint,
+  reads: LedgerReads
 ): Promise<Position> {
+  const { mint, clientId, proofKey } = of;
   if (mint.kind === 'root') {
     return {
       kind: 'root',
@@ -140,7 +222,7 @@ async function positionOf(
     };
   }
 
-  const root = live(await ledger.lockRoot(realmId, treeId, tx));
+  const root = live(await reads.root());
   const { agentId } = root;
   // Whatever key it proves: the refresh token of a confidential client is bound
   // to the client and not to a key (ADR-014 §3).
@@ -148,9 +230,7 @@ async function positionOf(
     return { kind: 'refresh', nodeId: root.nodeId, depth: 0, agentId };
 
   const parent = live(
-    mint.parentJti === undefined
-      ? undefined
-      : await ledger.lockByJti(realmId, mint.parentJti, tx)
+    mint.parentJti === undefined ? undefined : await reads.byJti(mint.parentJti)
   );
   const derived = {
     agentId,
@@ -159,22 +239,50 @@ async function positionOf(
   };
   const newNode = { nodeId: randomUUID(), depth: parent.depth + 1 };
   if (mint.kind === 'id-jag') return { ...derived, ...newNode, kind: 'id-jag' };
-  // A token under no key is a node by itself.
-  if (proofKey === undefined) return { ...derived, ...newNode, kind: 'spawn' };
   if (isNarrow(parent, clientId, proofKey)) {
     const { nodeId, depth } = parent;
     return { ...derived, nodeId, depth, kind: 'narrow' };
   }
-  const node = await ledger.findNode(
-    realmId,
-    { treeId, instanceJkt: proofKey, clientId },
-    tx
-  );
-  if (node === undefined) return { ...derived, ...newNode, kind: 'spawn' };
-  // A revoked node gets no token again (ADR-014 §4, GATE 3d).
-  const { nodeId, depth } = live(node);
+  const { nodeId, depth } =
+    (await nodeToJoin(ledger, of, parent, reads)) ?? newNode;
   return { ...derived, nodeId, depth, kind: 'spawn' };
 }
+
+/**
+ * Whether the tree would take a mint now: the checks of {@link recordTreeToken}
+ * without its locks. What refuses a request is so told before its other faults
+ * are (ADR-014 §4, "Errors"), and before a token is signed. Only the check under
+ * the locks counts, so every mint still goes through that one.
+ *
+ * @throws {TreeEndedError} or {SpawnRefusedError} as {@link recordTreeToken}
+ */
+export async function assertTreeTakes(
+  fastify: FastifyInstance,
+  mint: Mint
+): Promise<void> {
+  const ledger = fastify.repositories.agentTokenLedger;
+  await positionOf(ledger, mint, {
+    root: () => ledger.findRoot(mint.realmId, mint.treeId),
+    byJti: (jti) => ledger.findByJti(mint.realmId, jti),
+  });
+}
+
+/**
+ * {@link positionOf} under the locks of the tree's root row and of the parent's.
+ * The root's lock makes the mints of one tree take turns: two at once that show
+ * it a new key make one node, the last free place of a tree goes to one of them,
+ * and one that waited for a revocation reads what that wrote.
+ */
+const lockedPositionOf = (
+  ledger: Ledger,
+  mint: Mint,
+  tx: EventTransaction
+): Promise<Position> =>
+  positionOf(ledger, mint, {
+    root: () => ledger.lockRoot(mint.realmId, mint.treeId, tx),
+    byJti: (jti) => ledger.lockByJti(mint.realmId, jti, tx),
+    tx,
+  });
 
 /**
  * Write the row of a token that was just signed. Every mint in a tree calls it,
@@ -184,6 +292,7 @@ async function positionOf(
  * with it.
  *
  * @throws {TreeEndedError} when a row the token comes from is revoked or unknown
+ * @throws {SpawnRefusedError} when the tree takes no such node
  */
 export async function recordTreeToken(
   fastify: FastifyInstance,
@@ -200,7 +309,11 @@ export async function recordTreeToken(
   }>(token.token);
   await ledger.insert(
     {
-      ...(await positionOf(ledger, token, claims.client_id, tx)),
+      ...(await lockedPositionOf(
+        ledger,
+        { ...token, clientId: claims.client_id },
+        tx
+      )),
       jti: claims.jti as string,
       treeId: token.treeId,
       realmId: token.realmId,
@@ -210,6 +323,10 @@ export async function recordTreeToken(
       scope: claims.scope?.split(' ') ?? [],
       aud: [claims.aud ?? []].flat(),
       authorizationDetails: claims.authorization_details,
+      spawnReceipt:
+        token.mint.kind === 'refresh'
+          ? undefined
+          : (token.mint.spawnReceipt as Record<string, unknown> | undefined),
       issuedAt: (claims.iat as number) * 1000,
       expiresAt: (claims.exp as number) * 1000,
     },

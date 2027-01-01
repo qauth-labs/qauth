@@ -20,7 +20,7 @@ export const AUTHORITY_TREE_KEYS = defineKeys([
     owner: 'authority-tree',
     default: 'false',
     since: '0.4.1',
-    docs: 'Turn the Authority Tree (ADR-014) on, which is being built: so far it holds an agent type, an agent client with a `max_agent_mode`, to `private_key_jwt` with a strict assertion, to the grants of a tree and to a DPoP proof with a nonce at each token request, and stops one that uses a secret or `client_credentials` or sends no proof; the access tokens an agent gets by the authorization code of a person’s approval, and those made of them, name their tree in `tree_id`, and a refresh of one issues no audience added since the approval; those of the approval and of its refreshes name in `aud` the agent types of the client’s `spawn_allowlist`, without which none of those could exchange them; an agent type may say in `authorization_details` what it asks to do, within its client’s `registered_rights`, which the person sees and its tokens carry; and a token exchange gives an agent only scopes it is registered for; the account, developer and admin APIs refuse a token that carries `tree_id`; a person creates and changes agents of their own through the account API; a refresh while it is off again ends its tree for good, so change it on every node at once; it needs `DPOP_ENABLED=true`, without which the server refuses to start, and `qauth realm check-authority-tree` names the agent clients of a realm that it would stop.',
+    docs: 'Turn the Authority Tree (ADR-014) on, which is being built: so far it holds an agent type, an agent client with a `max_agent_mode`, to `private_key_jwt` with a strict assertion, to the grants of a tree and to a DPoP proof with a nonce at each token request, and stops one that uses a secret or `client_credentials` or sends no proof; the access tokens an agent gets by the authorization code of a person’s approval, and those made of them, name their tree in `tree_id`, and a refresh of one issues no audience added since the approval; those of the approval and of its refreshes name in `aud` the agent types of the client’s `spawn_allowlist`, without which none of those could exchange them; an agent type may say in `authorization_details` what it asks to do, within its client’s `registered_rights`, which the person sees and its tokens carry; a token exchange gives an agent only scopes it is registered for; and an agent starts another of its `spawn_allowlist` under a DPoP key of that one’s own with a spawn assertion it signs, in a tree at most four deep; the account, developer and admin APIs refuse a token that carries `tree_id`; a person creates and changes agents of their own through the account API; a refresh while it is off again ends its tree for good, so change it on every node at once; it needs `DPOP_ENABLED=true`, without which the server refuses to start, and `qauth realm check-authority-tree` names the agent clients of a realm that it would stop.',
   },
   {
     name: 'AGENT_LEDGER_RETENTION_DAYS',
@@ -41,5 +41,15 @@ export const AUTHORITY_TREE_KEYS = defineKeys([
     default: '',
     since: '0.4.1',
     docs: 'The resources, separated by spaces or commas, that take an agent’s token only as `Bearer`: while `AUTHORITY_TREE_ENABLED` is on, a token that an agent type narrows to one of them alone is bound to no DPoP key, so a copy of it works until it expires; each is written exactly as the token’s `aud` has it, and boot refuses one that is no absolute URI, has a fragment or is a QAuth API audience (`urn:qauth:aud:`); empty, every token of an agent type is bound to its key.',
+  },
+  {
+    name: 'AGENT_TREE_MAX_LIVE_NODES',
+    tier: 'advanced',
+    role: 'deployment',
+    digest: 'shared',
+    owner: 'authority-tree',
+    default: '200',
+    since: '0.4.1',
+    docs: 'The most live nodes one Authority Tree may have: while `AUTHORITY_TREE_ENABLED` is on, a token exchange that would start one more is refused with `invalid_request`; a node is an agent under a DPoP key of its own, or one token that proves no key, and is live while a token of it is neither revoked nor expired, the root’s included; renewing a live node is not counted; it bounds what a stolen key of an agent can start; from 1 to 1000.',
   },
 ]);

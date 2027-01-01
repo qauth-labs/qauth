@@ -325,6 +325,9 @@ carries `cnf` is refused unless its DPoP proof is under that `cnf.jkt`.**
   what to send. A same-key narrow still works.
 - The cost is no spawn to a new key until P1b. A deployment ships 1a and 1b
   together, or runs P1a with narrows only.
+- _Amended 2027-01-01 (#1694):_ GATE 3d is live behind `AUTHORITY_TREE_ENABLED`. An
+  exchange under another key takes the spawn assertion of ADR-014 §4. Without one,
+  and always while the switch is off, this rule holds as it is.
 
 ### 6. Every added route names its own rate limit; a 429 is never a grant
 

@@ -366,7 +366,11 @@ Key contract facts:
 - The `urn:ietf:params:oauth:grant-type:token-exchange` grant (RFC 8693, ADR-007 §2)
   lets an **agent** client delegate on behalf of a user: `sub` stays the user and
   an `act` claim names the agent (nested for chained delegation). Agent-only and
-  default-deny; scope/audience are preserved or narrowed, never widened. See the
+  default-deny; scope/audience are preserved or narrowed, never widened. While
+  `AUTHORITY_TREE_ENABLED` is on, the parameter `spawn_assertion`, one compact JWT of
+  at most 8192 characters, lets an agent start another under a DPoP key of that one's
+  own, and one it may not start is `400 actor_unauthorized`
+  ([Start another agent](/integrate/agent-authorization/#start-another-agent)). See the
   [Token Exchange](/integrate/oauth-flow/#token-exchange--agent-on-behalf-of-delegation-rfc-8693)
   section and the [Agent Authorization guide](/integrate/agent-authorization/).
 - DPoP (RFC 9449), when the operator sets `DPOP_ENABLED=true`: a token request

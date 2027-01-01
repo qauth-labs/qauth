@@ -1,11 +1,22 @@
 import { AGENT_TASK_TYPE } from '@qauth-labs/shared-validation';
 import type { FastifyInstance } from 'fastify';
 import { UnsecuredJWT } from 'jose';
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+const { ENV } = vi.hoisted(() => ({
+  ENV: { AGENT_TREE_MAX_LIVE_NODES: 200 },
+}));
+vi.mock('../../config/env', () => ({ env: ENV }));
 
 import {
+  type LedgerRow as Row,
+  memoryLedger,
+} from '../../testing/memory-ledger';
+import {
+  assertTreeTakes,
   isNarrow,
   recordTreeToken,
+  SpawnRefusedError,
   TreeEndedError,
   type TreeMint,
 } from './agent-token-ledger';
@@ -26,56 +37,40 @@ const OTHER_KEY = 'o'.repeat(43);
 const TX = {} as EventTransaction;
 const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 
-type Ledger = FastifyInstance['repositories']['agentTokenLedger'];
-type Row = NonNullable<Awaited<ReturnType<Ledger['findByJti']>>>;
+/** The verified claims of a spawn assertion. */
+const RECEIPT = {
+  iss: 'lead',
+  sub: 'reviewer',
+  aud: 'https://auth.example.com',
+  iat: 1_800_000_000,
+  exp: 1_800_000_060,
+  jti: 'assertion-1',
+  ath: 'h'.repeat(43),
+  cnf: { jkt: KEY },
+  scope: 'read:notes',
+};
+
+/** When the tokens of this file are issued, in epoch seconds. They live 300 seconds. */
+const ISSUED_AT = 1_800_000_000;
+
+beforeEach(() => {
+  vi.useFakeTimers({ now: (ISSUED_AT + 1) * 1000, toFake: ['Date'] });
+  ENV.AGENT_TREE_MAX_LIVE_NODES = 200;
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 /** A ledger that keeps its rows in order, and says what was asked of it. */
 function setup() {
-  const rows: Row[] = [];
   const asked: string[] = [];
-  const ask = <T>(what: string, tx: unknown, answer: T): Promise<T> => {
-    expect(tx).toBe(TX);
+  const { rows, ledger } = memoryLedger((what, tx) => {
+    // `find node` and `count nodes` are asked with no transaction by a check alone.
+    if (!checking) expect(tx).toBe(TX);
     asked.push(what);
-    return Promise.resolve(answer);
-  };
-  const ledger: Partial<Ledger> = {
-    insert: (row, tx) => {
-      const stored = { agentId: null, revokedAt: null, ...row } as Row;
-      rows.push(stored);
-      return ask(`insert ${row.kind}`, tx, stored);
-    },
-    lockRoot: (realmId, treeId, tx) =>
-      ask(
-        'lock root',
-        tx,
-        rows.find(
-          (row) =>
-            row.kind === 'root' &&
-            row.realmId === realmId &&
-            row.treeId === treeId
-        )
-      ),
-    lockByJti: (realmId, jti, tx) =>
-      ask(
-        'lock parent',
-        tx,
-        rows.find((row) => row.realmId === realmId && row.jti === jti)
-      ),
-    findNode: (_realmId, { treeId, instanceJkt, clientId }, tx) =>
-      ask(
-        'find node',
-        tx,
-        rows
-          .filter(
-            (row) =>
-              row.treeId === treeId &&
-              row.instanceJkt === instanceJkt &&
-              row.clientId === clientId &&
-              row.kind !== 'id-jag'
-          )
-          .at(-1)
-      ),
-  };
+  });
+  let checking = false;
   const fastify = {
     repositories: { agentTokenLedger: ledger },
   } as unknown as FastifyInstance;
@@ -100,8 +95,8 @@ function setup() {
       jti,
       client_id: clientId,
       aud: 'https://api.example.com',
-      iat: 1_800_000_000,
-      exp: 1_800_000_300,
+      iat: ISSUED_AT,
+      exp: ISSUED_AT + 300,
       ...claims,
     }).encode();
     await recordTreeToken(
@@ -118,11 +113,35 @@ function setup() {
     );
     return rows.at(-1) as Row;
   }
+  /** Ask whether the tree would take that token, without recording one. */
+  async function check(
+    how: TreeMint,
+    { clientId = 'lead', proofKey }: { clientId?: string; proofKey?: string }
+  ): Promise<void> {
+    checking = true;
+    try {
+      await assertTreeTakes(fastify, {
+        realmId: REALM,
+        treeId: TREE,
+        proofKey,
+        clientId,
+        mint: how,
+      });
+    } finally {
+      checking = false;
+    }
+  }
   const from = (parent: Row, kind: 'exchange' | 'id-jag' = 'exchange') => ({
     kind,
     parentJti: parent.jti,
   });
-  return { rows, asked, mint, from };
+  /** A spawn from `parent` with an assertion. */
+  const spawn = (parent: Row) => ({
+    kind: 'exchange' as const,
+    parentJti: parent.jti,
+    spawnReceipt: RECEIPT,
+  });
+  return { rows, asked, mint, check, from, spawn };
 }
 
 describe('recordTreeToken (ADR-014 §2, #1686)', () => {
@@ -228,7 +247,7 @@ describe('recordTreeToken (ADR-014 §2, #1686)', () => {
         depth: 0,
         instanceJkt: proofKey,
       });
-      expect(refreshed.parentJti ?? refreshed.parentNodeId).toBe(undefined);
+      expect(refreshed.parentJti ?? refreshed.parentNodeId).toBeNull();
       expect(asked.slice(1)).toEqual(['lock root', 'insert refresh']);
     }
   );
@@ -246,7 +265,7 @@ describe('recordTreeToken (ADR-014 §2, #1686)', () => {
       'lock root',
       'lock parent',
       'find node',
-      'insert spawn',
+      'count nodes',
     ]);
   });
 
@@ -269,7 +288,6 @@ describe('recordTreeToken (ADR-014 §2, #1686)', () => {
   it.each([
     ['another key', { proofKey: OTHER_KEY }],
     ['no key', {}],
-    ['the same key, of another client', { clientId: 'aide', proofKey: KEY }],
   ])(
     'gives a token under %s a node of its own, one deeper',
     async (_case, request) => {
@@ -387,13 +405,262 @@ describe('recordTreeToken (ADR-014 §2, #1686)', () => {
       await mint(from(root), { proofKey: KEY });
       revoke(rows[1]);
 
-      await expect(mint(from(root), { proofKey: KEY })).rejects.toThrow(
-        TreeEndedError
-      );
+      await expect(mint(from(root), { proofKey: KEY })).rejects.toMatchObject({
+        reason: 'spawn_node_revoked',
+      });
       expect((await mint(from(root), { proofKey: OTHER_KEY })).kind).toBe(
         'spawn'
       );
     });
+  });
+});
+
+describe('the nodes a tree takes (ADR-014 §4, GATE 3d, #1694)', () => {
+  /** A root, and a child of it under {@link KEY} that an assertion started. */
+  async function withChild() {
+    const tree = setup();
+    const root = await tree.mint({ kind: 'root' }, { proofKey: OTHER_KEY });
+    const child = await tree.mint(tree.spawn(root), {
+      clientId: 'reviewer',
+      proofKey: KEY,
+    });
+    return { ...tree, root, child };
+  }
+
+  /** Every refusal is told by the check before the mint, and by the mint itself. */
+  async function expectRefused(
+    { rows, mint, check }: ReturnType<typeof setup>,
+    how: TreeMint,
+    request: { clientId?: string; proofKey?: string },
+    reason: SpawnRefusedError['reason']
+  ): Promise<void> {
+    const before = rows.length;
+    for (const ask of [check, mint]) {
+      const refusal = await ask(how, request).then(
+        () => undefined,
+        (error: unknown) => error
+      );
+      expect(refusal).toBeInstanceOf(SpawnRefusedError);
+      expect(refusal).toMatchObject({ reason });
+    }
+    expect(rows).toHaveLength(before);
+  }
+
+  it('keeps the verified claims of the assertion on the row, of a root too, and nothing on any other', async () => {
+    const { mint, from, root, child } = await withChild();
+
+    expect(child).toMatchObject({
+      kind: 'spawn',
+      depth: 1,
+      parentJti: root.jti,
+      spawnReceipt: RECEIPT,
+    });
+    expect(
+      (await mint({ kind: 'root', spawnReceipt: RECEIPT })).spawnReceipt
+    ).toEqual(RECEIPT);
+    for (const how of [
+      { kind: 'root' } as const,
+      { kind: 'refresh' } as const,
+      from(child),
+      from(child, 'id-jag'),
+    ])
+      expect((await mint(how)).spawnReceipt, how.kind).toBeUndefined();
+  });
+
+  it('joins a renewed child to its node, under the newest token of its parent too', async () => {
+    const { mint, spawn, root, child } = await withChild();
+    const refreshed = await mint({ kind: 'refresh' }, { proofKey: OTHER_KEY });
+
+    for (const parent of [root, refreshed])
+      expect(
+        await mint(spawn(parent), { clientId: 'reviewer', proofKey: KEY })
+      ).toMatchObject({
+        kind: 'spawn',
+        nodeId: child.nodeId,
+        depth: 1,
+        parentJti: parent.jti,
+        parentNodeId: root.nodeId,
+      });
+  });
+
+  it('finds the parent of a node that narrowed its token since, whose newest row names the node itself', async () => {
+    const { mint, from, spawn, root, child } = await withChild();
+    const narrowed = await mint(from(child), {
+      clientId: 'reviewer',
+      proofKey: KEY,
+    });
+    expect(narrowed).toMatchObject({
+      kind: 'narrow',
+      parentNodeId: child.nodeId,
+    });
+
+    expect(
+      await mint(spawn(root), { clientId: 'reviewer', proofKey: KEY })
+    ).toMatchObject({ nodeId: child.nodeId });
+  });
+
+  it.each([true, false])(
+    'gives the key of a node to no other client, and to no child of another parent (with an assertion: %s)',
+    async (asserted) => {
+      const tree = await withChild();
+      const how = asserted ? tree.spawn : tree.from;
+      const sibling = await tree.mint(tree.spawn(tree.root), {
+        proofKey: 's'.repeat(43),
+      });
+
+      await expectRefused(
+        tree,
+        how(tree.root),
+        { clientId: 'tester', proofKey: KEY },
+        'spawn_node_of_another_client'
+      );
+      await expectRefused(
+        tree,
+        how(sibling),
+        { clientId: 'reviewer', proofKey: KEY },
+        'spawn_node_of_another_parent'
+      );
+      // Nor the key of the root, whose node has no parent.
+      await expectRefused(
+        tree,
+        how(sibling),
+        { proofKey: OTHER_KEY },
+        'spawn_node_of_another_parent'
+      );
+    }
+  );
+
+  it.each([true, false])(
+    'renews no node that has a revoked token, though a newer one is not (with an assertion: %s)',
+    async (asserted) => {
+      const tree = await withChild();
+      const request = { clientId: 'reviewer', proofKey: KEY };
+      await tree.mint(tree.spawn(tree.root), request);
+      tree.child.revokedAt = 1;
+
+      await expectRefused(
+        tree,
+        (asserted ? tree.spawn : tree.from)(tree.root),
+        request,
+        'spawn_node_revoked'
+      );
+    }
+  );
+
+  it('renews no expired node by an assertion, and lets an agent without one come back with its key', async () => {
+    const tree = await withChild();
+    const { mint, spawn, from, root, child } = tree;
+    const request = { clientId: 'reviewer', proofKey: KEY };
+    vi.setSystemTime((ISSUED_AT + 300) * 1000);
+
+    await expectRefused(tree, spawn(root), request, 'spawn_node_expired');
+    expect(await mint(from(root), request)).toMatchObject({
+      nodeId: child.nodeId,
+    });
+  });
+
+  it('takes a node four below the root and none below that, by an assertion or under no key', async () => {
+    const tree = setup();
+    let parent = await tree.mint({ kind: 'root' }, { proofKey: OTHER_KEY });
+    for (const [depth, proofKey] of ['a', 'b', 'c', 'd'].entries()) {
+      parent = await tree.mint(tree.spawn(parent), {
+        proofKey: proofKey.repeat(43),
+      });
+      expect(parent.depth).toBe(depth + 1);
+    }
+
+    await expectRefused(
+      tree,
+      tree.spawn(parent),
+      { proofKey: KEY },
+      'spawn_too_deep'
+    );
+    await expectRefused(tree, tree.from(parent), {}, 'spawn_too_deep');
+    // A narrow goes no deeper, and a renewal stays where its node is.
+    expect(
+      (await tree.mint(tree.from(parent), { proofKey: 'd'.repeat(43) })).depth
+    ).toBe(4);
+  });
+
+  describe('with AGENT_TREE_MAX_LIVE_NODES=3', () => {
+    /** The root, a child under {@link KEY} and a token under no key. */
+    async function fullTree() {
+      ENV.AGENT_TREE_MAX_LIVE_NODES = 3;
+      const tree = await withChild();
+      const bare = await tree.mint(tree.from(tree.root));
+      return { ...tree, bare };
+    }
+    const NEW_KEY = 'n'.repeat(43);
+
+    it('starts no fourth node, and renews and narrows those it has', async () => {
+      const tree = await fullTree();
+      const { mint, spawn, from, root, child } = tree;
+
+      await expectRefused(
+        tree,
+        spawn(root),
+        { proofKey: NEW_KEY },
+        'spawn_too_many_nodes'
+      );
+      await expectRefused(tree, from(root), {}, 'spawn_too_many_nodes');
+      const request = { clientId: 'reviewer', proofKey: KEY };
+      for (const how of [spawn(root), from(child)])
+        expect((await mint(how, request)).nodeId).toBe(child.nodeId);
+      await mint({ kind: 'refresh' }, { proofKey: OTHER_KEY });
+    });
+
+    it('starts one once another is revoked, or its last token has expired', async () => {
+      const { rows, mint, spawn, root, bare } = await fullTree();
+      bare.revokedAt = 1;
+      const child = await mint(spawn(root), { proofKey: NEW_KEY });
+      expect(child.kind).toBe('spawn');
+
+      (rows.at(-1) as Row).expiresAt = ISSUED_AT * 1000;
+      expect((await mint(spawn(root), { proofKey: 'm'.repeat(43) })).kind).toBe(
+        'spawn'
+      );
+    });
+
+    it('counts a node that comes back after its last token expired as a new one', async () => {
+      const tree = await fullTree();
+      const { mint, from, root, child } = tree;
+      child.expiresAt = ISSUED_AT * 1000;
+      const other = await mint(from(root), { proofKey: NEW_KEY });
+      const request = { clientId: 'reviewer', proofKey: KEY };
+
+      await expectRefused(tree, from(root), request, 'spawn_too_many_nodes');
+      other.revokedAt = 1;
+      expect((await mint(from(root), request)).nodeId).toBe(child.nodeId);
+    });
+
+    it('does not count an ID-JAG, and holds none to the limit', async () => {
+      ENV.AGENT_TREE_MAX_LIVE_NODES = 2;
+      const { mint, from, spawn } = setup();
+      const root = await mint({ kind: 'root' }, { proofKey: OTHER_KEY });
+      await mint(from(root, 'id-jag'));
+      await mint(spawn(root), { proofKey: KEY });
+      await mint(from(root, 'id-jag'));
+    });
+  });
+
+  it('asks without a lock before the mint, and again under the locks in it', async () => {
+    const { asked, mint, check, spawn, root } = await withChild();
+    asked.length = 0;
+
+    await check(spawn(root), { proofKey: 'n'.repeat(43) });
+    await mint(spawn(root), { proofKey: 'n'.repeat(43) });
+
+    expect(asked).toEqual([
+      'find root',
+      'find parent',
+      'find node',
+      'count nodes',
+      'lock root',
+      'lock parent',
+      'find node',
+      'count nodes',
+      'insert spawn',
+    ]);
   });
 });
 

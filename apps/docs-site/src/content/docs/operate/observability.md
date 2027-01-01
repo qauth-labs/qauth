@@ -50,7 +50,8 @@ values with `[Redacted]`. The paths are `LOG_REDACT_PATHS` in
   twin) — `password`, `token`, `access_token`, `refresh_token`, `id_token`,
   `client_secret`, `secret`.
 - **Top-level only** (no `*.` twin) — `newPassword`, `currentPassword`,
-  `subject_token`, `actor_token`, `code`, `code_verifier`, `authorization`.
+  `subject_token`, `actor_token`, `spawn_assertion`, `code`, `code_verifier`,
+  `authorization`.
 
 Two limits follow from that shape. A field in the last group is redacted only at
 the root of a logged object: `log.info({ code_verifier })` is redacted,

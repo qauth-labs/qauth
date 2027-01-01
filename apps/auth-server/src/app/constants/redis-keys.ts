@@ -97,6 +97,14 @@ export const REDIS_KEYS = {
   CLIENT_ASSERTION_JTI: (clientId: string, jti: string) =>
     `client-assertion:jti:${digest(clientId)}:${digest(jti)}`,
   /**
+   * Single-use `jti` of a spawn assertion (ADR-014 §4, #1694), by the thumbprint
+   * of the key that signed it. REPLAY PROTECTION, not a cache: written with
+   * `SET NX`, last of all checks, so a refused exchange spends nothing. TTL:
+   * `SPAWN_ASSERTION_REPLAY_SECONDS`, longer than one could be taken again.
+   */
+  SPAWN_ASSERTION_JTI: (thumbprint: string, jti: string) =>
+    `spawn-assertion:jti:${digest(thumbprint)}:${digest(jti)}`,
+  /**
    * Cached JWK Set fetched from a client's registered `jwks_uri` (RFC 7591 §2),
    * keyed by the digest of the URL. Best-effort cache with a bounded TTL — a
    * miss simply re-fetches through the SSRF-guarded path.

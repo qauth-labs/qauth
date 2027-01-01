@@ -1,5 +1,6 @@
 import {
   and,
+  countDistinct,
   desc,
   eq,
   gt,
@@ -7,6 +8,7 @@ import {
   inArray,
   type InferInsertModel,
   type InferSelectModel,
+  isNull,
   lt,
   ne,
   notExists,
@@ -27,13 +29,22 @@ export type AgentTokenLedgerRow = InferSelectModel<typeof agentTokenLedger>;
 /** A new row of the agent token ledger. */
 export type NewAgentTokenLedgerRow = InferInsertModel<typeof agentTokenLedger>;
 
-/** What names a node: the key that holds its tokens, in one tree, for one client. */
+/** What names a node: the key that holds its tokens, in one tree. */
 export interface AgentNodeKey {
   readonly treeId: string;
   /** The thumbprint of the key. A token bound to no key is a node by itself, and is not found by one. */
   readonly instanceJkt: string;
-  /** The OAuth `client_id`: a node is joined only by its own client. */
-  readonly clientId: string;
+}
+
+/** The node a key has in a tree, as the rows of its tokens say. */
+export interface AgentNode extends Pick<
+  AgentTokenLedgerRow,
+  'nodeId' | 'clientId' | 'parentNodeId' | 'depth'
+> {
+  /** Whether any of its tokens was revoked: revoking a node revokes all it has (ADR-014 §6). */
+  readonly revoked: boolean;
+  /** When the last of its tokens expires, in epoch ms. */
+  readonly expiresAt: number;
 }
 
 /** A token that another one comes from, by what any resource server may know of it. */
@@ -116,17 +127,37 @@ export interface AgentTokenLedgerRepository {
     tx: DbClient
   ): Promise<AgentTokenLedgerRow | undefined>;
 
+  /** The root row of a tree of the realm, not locked; `undefined` when there is none. */
+  findRoot(
+    realmId: string,
+    treeId: string,
+    tx?: DbClient
+  ): Promise<AgentTokenLedgerRow | undefined>;
+
   /**
-   * The newest row of the node a key has in a tree, revoked and expired ones
-   * included; `undefined` when the key has no node there. Whether to join it
+   * The node a key has in a tree, whoever its client is, revoked and expired
+   * ones included; `undefined` when the key has none there. Whether to join it
    * or to start a node is safe to decide only under the root's lock. An ID-JAG
-   * is no such row: it is a leaf of its own, whatever key its request proved.
+   * is no token of a node: it is a leaf of its own, whatever key its request
+   * proved.
    */
   findNode(
     realmId: string,
     node: AgentNodeKey,
     tx?: DbClient
-  ): Promise<AgentTokenLedgerRow | undefined>;
+  ): Promise<AgentNode | undefined>;
+
+  /**
+   * How many nodes of a tree of the realm have a token that is neither revoked
+   * nor expired at `now` (epoch ms), the root's among them. ID-JAGs are left
+   * out, as in {@link findNode}. Exact only under the root's lock.
+   */
+  countLiveNodes(
+    realmId: string,
+    treeId: string,
+    now: number,
+    tx?: DbClient
+  ): Promise<number>;
 
   /**
    * Delete one batch of the trees that ended: every token of the tree expired
@@ -188,6 +219,13 @@ export function createAgentTokenLedgerRepository(
 ): AgentTokenLedgerRepository {
   const rowOf = (realmId: string, jti: string) =>
     and(eq(agentTokenLedger.realmId, realmId), eq(agentTokenLedger.jti, jti));
+  const ofTree = (realmId: string, treeId: string) =>
+    and(
+      eq(agentTokenLedger.realmId, realmId),
+      eq(agentTokenLedger.treeId, treeId)
+    );
+  const rootOf = (realmId: string, treeId: string) =>
+    and(ofTree(realmId, treeId), eq(agentTokenLedger.kind, 'root'));
 
   return {
     async insert(row, tx = defaultDb) {
@@ -258,33 +296,63 @@ export function createAgentTokenLedgerRepository(
       const [row] = await tx
         .select()
         .from(agentTokenLedger)
-        .where(
-          and(
-            eq(agentTokenLedger.realmId, realmId),
-            eq(agentTokenLedger.treeId, treeId),
-            eq(agentTokenLedger.kind, 'root')
-          )
-        )
+        .where(rootOf(realmId, treeId))
         .for('update');
       return row;
     },
 
-    async findNode(realmId, { treeId, instanceJkt, clientId }, tx = defaultDb) {
+    async findRoot(realmId, treeId, tx = defaultDb) {
       const [row] = await tx
         .select()
         .from(agentTokenLedger)
+        .where(rootOf(realmId, treeId));
+      return row;
+    },
+
+    async findNode(realmId, { treeId, instanceJkt }, tx = defaultDb) {
+      const { revokedAt, expiresAt, kind } = agentTokenLedger;
+      const [node] = await tx
+        .select({
+          nodeId: agentTokenLedger.nodeId,
+          clientId: agentTokenLedger.clientId,
+          parentNodeId: agentTokenLedger.parentNodeId,
+          depth: agentTokenLedger.depth,
+          // Of every token of the key, though one row is returned.
+          revoked: sql<boolean>`bool_or(${revokedAt} is not null) over ()`,
+          expiresAt: sql`max(${expiresAt}) over ()`.mapWith(Number),
+        })
+        .from(agentTokenLedger)
         .where(
           and(
-            eq(agentTokenLedger.realmId, realmId),
-            eq(agentTokenLedger.treeId, treeId),
+            ofTree(realmId, treeId),
             eq(agentTokenLedger.instanceJkt, instanceJkt),
-            eq(agentTokenLedger.clientId, clientId),
-            ne(agentTokenLedger.kind, 'id-jag')
+            ne(kind, 'id-jag')
           )
         )
-        .orderBy(desc(agentTokenLedger.issuedAt), desc(agentTokenLedger.jti))
+        // A narrow's parent is in its own node, so its row does not say whose
+        // child the node is: one that came into the node from above does.
+        .orderBy(
+          sql`${kind} = 'narrow'`,
+          desc(agentTokenLedger.issuedAt),
+          desc(agentTokenLedger.jti)
+        )
         .limit(1);
-      return row;
+      return node;
+    },
+
+    async countLiveNodes(realmId, treeId, now, tx = defaultDb) {
+      const [row] = await tx
+        .select({ nodes: countDistinct(agentTokenLedger.nodeId) })
+        .from(agentTokenLedger)
+        .where(
+          and(
+            ofTree(realmId, treeId),
+            isNull(agentTokenLedger.revokedAt),
+            gt(agentTokenLedger.expiresAt, now),
+            ne(agentTokenLedger.kind, 'id-jag')
+          )
+        );
+      return row?.nodes ?? 0;
     },
 
     async deleteEndedTrees({ expiredBefore, now, limit }) {

@@ -73,6 +73,12 @@ An authorization grant or refresh token is not valid, has expired or was issued 
 
 A requested `resource` is not one the grant allows (RFC 8707 §2.2).
 
+## `actor-unauthorized`
+
+**Code** `actor_unauthorized` · **Status** 400 · **Title** Actor not authorized
+
+The agent that asks may not act in this delegation: the `spawn_allowlist` of the agent type it was started by does not name it (draft-ietf-oauth-actor-profile-00 §9).
+
 ## `unauthorized-client`
 
 **Code** `unauthorized_client` · **Status** 400 · **Title** Unauthorized client
