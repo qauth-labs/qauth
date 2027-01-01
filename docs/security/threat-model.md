@@ -40,7 +40,8 @@ The parts that matter:
   header is trusted, and every caller shares the proxy's address. The portal's own
   `PORTAL_TRUST_PROXY` names the proxy in front of the portal, by address, and
   `ADMIN_CONSOLE_TRUST_PROXY` and `ACCOUNT_CONSOLE_TRUST_PROXY` do so for the
-  consoles.
+  consoles. `ADMIN_API_TRUST_PROXY` names the proxy in front of the admin
+  listener, which never reads `TRUST_PROXY`.
   Each named proxy appends the address it accepted the connection from to
   `X-Forwarded-For`.
 - PostgreSQL and Redis are private to the deployment and trusted.

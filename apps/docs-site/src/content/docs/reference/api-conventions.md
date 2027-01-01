@@ -216,14 +216,15 @@ only chooses where the counts live: in Redis, or in memory while it is off.
   address.
 - Per client address, the calls the token guard refuses that present a token under the `DPoP`
   scheme: 1,000 a minute. Past that count, a call with such a token is refused before the token
-  guard, a valid one included, so a proxy in front of the listener has to limit each of its own
-  clients.
+  guard, a valid one included.
 - Per token subject, every call, right after the token guard.
 - Per client address, every call to the OpenAPI document, which needs no token, in a count of its
   own.
 
-The address is the TCP peer: the listener trusts no proxy, whatever `TRUST_PROXY` names for the
-public listener.
+The address is the TCP peer, so all clients of a proxy share these counts, unless
+`ADMIN_API_TRUST_PROXY` names that proxy ([Limits](/reference/admin-api/#limits)). Then it is the
+client's, which the proxy reports in `X-Forwarded-For`. `TRUST_PROXY` names the proxies of the
+public listener and changes nothing here.
 
 #### The DPoP check of the admin listener
 

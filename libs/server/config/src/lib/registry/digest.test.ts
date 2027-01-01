@@ -195,7 +195,11 @@ describe('the digest classes of the registry', () => {
   it('compares the admin listener keys between admin nodes, and the plugin keys where plugins load', () => {
     const names = (roles: Parameters<typeof digestedKeys>[1]) =>
       digestedKeys(SERVER_PROCESS_KEYS, roles).map((entry) => entry.name);
-    for (const name of ['ADMIN_API_ENABLED', 'ADMIN_API_BASE_URL']) {
+    for (const name of [
+      'ADMIN_API_ENABLED',
+      'ADMIN_API_BASE_URL',
+      'ADMIN_API_TRUST_PROXY',
+    ]) {
       expect(registryKey(name).digestRoles, name).toEqual(['admin']);
       expect(names(['admin']), name).toContain(name);
       expect(names(['web', 'api', 'signer', 'delivery']), name).not.toContain(
