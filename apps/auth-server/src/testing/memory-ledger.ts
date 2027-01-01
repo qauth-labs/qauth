@@ -21,6 +21,8 @@ export interface MemoryLedger {
     | 'countLiveNodes'
     | 'lockByJti'
     | 'lockRoot'
+    | 'endTree'
+    | 'listRevoked'
   >;
 }
 
@@ -94,6 +96,60 @@ export function memoryLedger(
               .map((row) => row.nodeId)
           ).size
         ),
+      endTree: (ending, tx) => {
+        const { realmId, treeId, nodeId, endedBy, reason } = ending;
+        const rows = ofTree(realmId, treeId);
+        const root = rootOf(realmId, treeId);
+        const ended = new Set([nodeId]);
+        for (let size = 0; size !== ended.size;) {
+          size = ended.size;
+          for (const row of rows)
+            if (ended.has(row.parentNodeId ?? undefined)) ended.add(row.nodeId);
+        }
+        const whole = nodeId === undefined || nodeId === root?.nodeId;
+        const marked = rows.filter(
+          (row) =>
+            root !== undefined &&
+            row.revokedAt === null &&
+            (whole || ended.has(row.nodeId))
+        );
+        for (const row of marked)
+          Object.assign(row, {
+            revokedAt: Date.now(),
+            revokedBy: endedBy,
+            revokeReason: reason,
+          });
+        return answer('end tree', tx, marked.length);
+      },
+      listRevoked: ({ now, tree, after, limit }, tx) => {
+        const revoked = rows
+          .filter(
+            (row) =>
+              row.revokedAt !== null &&
+              row.expiresAt > now &&
+              (tree === undefined ||
+                (row.realmId === tree.realmId && row.treeId === tree.treeId))
+          )
+          .sort(
+            (a, b) => a.expiresAt - b.expiresAt || (a.jti < b.jti ? -1 : 1)
+          );
+        const from =
+          after === undefined
+            ? 0
+            : revoked.findIndex((row) => row.jti === after.jti) + 1;
+        return answer(
+          'list revoked',
+          tx,
+          revoked
+            .slice(from, from + limit)
+            .map(({ jti, realmId, clientId, expiresAt }) => ({
+              jti,
+              realmId,
+              clientId,
+              expiresAt,
+            }))
+        );
+      },
     },
   };
 }

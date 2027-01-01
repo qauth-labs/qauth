@@ -13,6 +13,11 @@ import {
   MIN_RESPONSE_TIME_MS,
   OAUTH_FORM_BODY_LIMIT_BYTES,
 } from '../../constants';
+import {
+  denylistTree,
+  endTree,
+  TREE_END_TRANSACTION,
+} from '../../helpers/agent-tree-end';
 import { endBrowserSession } from '../../helpers/browser-session';
 import { withoutClientAuthenticationReason } from '../../helpers/client-auth';
 import { authenticateClientRequest } from '../../helpers/client-authentication';
@@ -54,9 +59,10 @@ import { type RevokeRequest, revokeRequestSchema } from '../../schemas/oauth';
  *   per RFC 7009 §2.2, so the endpoint cannot be used to probe token existence
  *   or ownership.
  * - ALWAYS returns HTTP 200 with an empty body on success (RFC 7009 §2.2),
- *   regardless of whether anything was actually revoked. The only non-200
- *   outcome is a client-authentication failure (`invalid_client`, §2.2.1),
- *   matching the introspection endpoint.
+ *   regardless of whether anything was actually revoked. A caller is refused
+ *   only when its client authentication fails (`invalid_client`, §2.2.1),
+ *   matching the introspection endpoint. A store that does not answer is a 503
+ *   with `Retry-After` (§2.2.1).
  *
  * Revocation mechanics:
  * - Refresh token: looked up by hash; if owned by the authenticated client, the
@@ -71,6 +77,10 @@ import { type RevokeRequest, revokeRequestSchema } from '../../schemas/oauth';
  *   its remaining lifetime. The `requireJwt` preHandler and the introspection
  *   endpoint both consult that denylist. The denylist is Redis, so the event
  *   is recorded after it.
+ * - Access token of an Authority Tree (`tree_id`), while `AUTHORITY_TREE_ENABLED`
+ *   is on (ADR-014 §6, #1702): its node ends with everything below it, and with
+ *   the root's node the whole tree and its refresh tokens. The marks in the
+ *   ledger and the event commit in one transaction, and the denylist follows.
  */
 export default async function (fastify: FastifyInstance) {
   // Consistent with introspection, whose cap it takes (#211 follow-up): it
@@ -148,9 +158,8 @@ export default async function (fastify: FastifyInstance) {
       const realm = requestRealm(request);
 
       // Client authentication (RFC 7009 §2.1), a public client by its
-      // `client_id`. A failure here is
-      // the ONLY non-200 outcome (`invalid_client`, §2.2.1). A secret or an
-      // assertion, as at the token endpoint (#626): a request that presents
+      // `client_id`. A failure here is the only refusal of a caller
+      // (`invalid_client`, §2.2.1). A secret or an assertion, as at the token endpoint (#626): a request that presents
       // both, or neither, is refused, and so is a mechanism the client is not
       // registered for.
       let client;
@@ -221,7 +230,8 @@ export default async function (fastify: FastifyInstance) {
             fastify,
             realm,
             client.clientId,
-            token
+            token,
+            record
           )) ??
           (await tryRevokeRefreshToken(
             fastify,
@@ -239,9 +249,15 @@ export default async function (fastify: FastifyInstance) {
             token,
             record
           )) ??
-          (await tryRevokeAccessToken(fastify, realm, client.clientId, token));
+          (await tryRevokeAccessToken(
+            fastify,
+            realm,
+            client.clientId,
+            token,
+            record
+          ));
       }
-      // The refresh path recorded its event with the family's revocation.
+      // What is revoked in the database recorded its event with it.
       if (revoked?.recorded !== true) await record(revoked?.userId ?? null);
       if (revoked?.familyId !== undefined) {
         await endLogoutOnlySession(
@@ -372,12 +388,14 @@ const KEY_UNCHECKED_RETRY_AFTER_SECONDS = 5;
  * to the authenticated client. Returns the token's user when such a token was
  * denylisted, `null` otherwise. A token belonging to another client, an
  * invalid token, or one already expired is a silent no-op (RFC 7009 §2.2).
+ * A token of an Authority Tree ends its node instead ({@link endNodeOfToken}).
  */
 async function tryRevokeAccessToken(
   fastify: FastifyInstance,
   realm: RealmRow,
   clientId: string,
-  token: string
+  token: string,
+  record: RecordRevocation
 ): Promise<Revoked | null> {
   let payload;
   try {
@@ -415,10 +433,72 @@ async function tryRevokeAccessToken(
     !payload.sub || payload.sub === payload.clientId
       ? undefined
       : await fastify.repositories.users.findById(realm.id, payload.sub);
+  if (env.AUTHORITY_TREE_ENABLED && payload.treeId !== undefined) {
+    const ended = await endNodeOfToken(
+      fastify,
+      realm,
+      { jti: payload.jti, clientId, userId: user?.id ?? null },
+      record
+    );
+    if (ended !== null) return ended;
+  }
   const remainingSeconds = payload.exp - Math.floor(Date.now() / 1000);
   await revokeJti(fastify, payload.jti, remainingSeconds, {
     realmId: realm.id,
     clientId,
   });
   return { userId: user?.id ?? null, recorded: false };
+}
+
+/**
+ * End the node of a token of an Authority Tree with everything below it, or the
+ * whole tree when it is the root's (ADR-014 §6, #1702), and record the event in the
+ * same transaction (ADR-019 Decision 8). A node is the holder of a key, so the
+ * tokens it held before and after a renewal or a narrow end together, whichever of
+ * them is named. `null` when the ledger has no row of the token: nothing hangs on
+ * it, and its `jti` goes on the denylist like that of a token in no tree.
+ *
+ * Re-revocation is idempotent, as for a refresh family: it ends nothing, and its
+ * event names no user. It still writes the denylist, which is what a client's retry
+ * after a 503 is for.
+ *
+ * @throws {TemporarilyUnavailableError} when everything ended in the ledger and the
+ *   denylist could not be written
+ */
+async function endNodeOfToken(
+  fastify: FastifyInstance,
+  realm: RealmRow,
+  token: {
+    readonly jti: string;
+    readonly clientId: string;
+    readonly userId: string | null;
+  },
+  record: RecordRevocation
+): Promise<Revoked | null> {
+  const row = await fastify.repositories.agentTokenLedger.findByJti(
+    realm.id,
+    token.jti
+  );
+  if (row === undefined) return null;
+  const { treeId, nodeId, userId } = row;
+  const endedFor = await fastify.db.transaction(async (tx) => {
+    const marked = await endTree(
+      fastify,
+      {
+        realmId: realm.id,
+        userId,
+        treeId,
+        nodeId,
+        jti: token.jti,
+        endedBy: `client:${token.clientId}`,
+        reason: 'client_revocation',
+      },
+      tx
+    );
+    const subject = marked > 0 ? token.userId : null;
+    await record(subject, tx);
+    return subject;
+  }, TREE_END_TRANSACTION);
+  await denylistTree(fastify, { realmId: realm.id, treeId });
+  return { userId: endedFor, recorded: true };
 }

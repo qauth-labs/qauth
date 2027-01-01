@@ -6,6 +6,7 @@ import {
 } from '@qauth-labs/shared-errors';
 import type { FastifyInstance } from 'fastify';
 import {
+  afterEach,
   beforeAll,
   beforeEach,
   describe,
@@ -48,15 +49,17 @@ vi.mock('../../helpers/timing', () => ({
   ensureMinimumResponseTime: vi.fn().mockResolvedValue(undefined),
 }));
 
-vi.mock('../../../config/env', () => ({
-  env: {
+const { ENV } = vi.hoisted(() => ({
+  ENV: {
     DATABASE_URL: 'postgresql://test:test@localhost:5432/test',
     EMAIL_FROM_ADDRESS: 'noreply@example.com',
     EMAIL_BASE_URL: 'http://localhost:3000',
     INTROSPECT_RATE_LIMIT: 60,
     INTROSPECT_RATE_WINDOW: 60,
+    AUTHORITY_TREE_ENABLED: false,
   },
 }));
+vi.mock('../../../config/env', () => ({ env: ENV }));
 
 import { defined } from '@qauth-labs/shared-testing/defined';
 
@@ -112,7 +115,13 @@ function createFastifyStub() {
       refreshTokens: {
         findByTokenHashIncludingRevoked: vi.fn(),
         revokeFamily: vi.fn().mockResolvedValue(1),
+        lockForRevocation: vi.fn().mockResolvedValue(undefined),
         findLogoutOnlySessionLeftBy: vi.fn().mockResolvedValue(undefined),
+      },
+      agentTokenLedger: {
+        findByJti: vi.fn(),
+        endTree: vi.fn(),
+        listRevoked: vi.fn().mockResolvedValue([]),
       },
       users: {
         // The realm's users: `user-1` only.
@@ -966,6 +975,205 @@ describe('POST /oauth/revoke route (RFC 7009)', () => {
       { error: 'invalid_client', reason: 'client_authentication_failed' },
       { realmId: 'realm-1', actor: 'client' }
     );
+  });
+});
+
+/**
+ * A token of an Authority Tree (ADR-014 §6, #1702): it ends its node in the ledger,
+ * and the denylist follows the commit. What the ledger marks is its own, and the
+ * walks of `revoke.flow.test.ts` say what the endpoint then answers.
+ */
+describe('POST /oauth/revoke, a token of an Authority Tree (#1702)', () => {
+  const TREE = '6f1c2a7e-3b4d-4e5f-9a6b-7c8d9e0f1a2b';
+  const ROW = {
+    jti: 'jti-tree',
+    treeId: TREE,
+    nodeId: 'node-1',
+    userId: 'user-of-the-tree',
+  };
+
+  beforeEach(() => {
+    ENV.AUTHORITY_TREE_ENABLED = true;
+  });
+  afterEach(() => {
+    ENV.AUTHORITY_TREE_ENABLED = false;
+  });
+
+  /** Revoke a token of the tree, whose ledger has `row` and ends `marked` tokens. */
+  async function revokeTreeToken({
+    row = ROW,
+    marked = 2,
+    claims = {},
+    setUp,
+  }: {
+    row?: typeof ROW | null;
+    marked?: number;
+    claims?: Record<string, unknown>;
+    setUp?: (fastify: FastifyInstance) => void;
+  } = {}) {
+    const stub = createFastifyStub();
+    const { fastify, ctx } = stub;
+    await revokeRoute(fastify);
+    const { oauthClients, refreshTokens, agentTokenLedger } =
+      fastify.repositories;
+    vi.mocked(oauthClients.findByClientId as Mock).mockResolvedValue(client);
+    vi.mocked(
+      refreshTokens.findByTokenHashIncludingRevoked as Mock
+    ).mockResolvedValue(undefined);
+    vi.mocked(fastify.jwtUtils.verifyOwnAccessToken as Mock).mockResolvedValue({
+      sub: 'user-1',
+      clientId: client.clientId,
+      treeId: TREE,
+      jti: ROW.jti,
+      exp: Math.floor(Date.now() / 1000) + 600,
+      ...claims,
+    });
+    vi.mocked(agentTokenLedger.findByJti as Mock).mockResolvedValue(
+      row ?? undefined
+    );
+    vi.mocked(agentTokenLedger.endTree as Mock).mockResolvedValue(marked);
+    setUp?.(fastify);
+    const { reply } = makeReply();
+    const answer = defined(ctx.handler)(
+      {
+        body: {
+          token: 'access-token',
+          client_id: client.clientId,
+          client_secret: 'secret',
+        },
+        ip: '127.0.0.1',
+        headers: { 'user-agent': 'vitest' },
+      },
+      reply
+    );
+    return { ...stub, reply, answer };
+  }
+
+  it('ends the node of the token, in the lock order and with its event in one transaction, and then writes the denylist', async () => {
+    const { fastify, committed, reply, answer } = await revokeTreeToken();
+    await answer;
+
+    expect(reply.statusCode).toBe(200);
+    const { refreshTokens, agentTokenLedger } = fastify.repositories;
+    expect(agentTokenLedger.findByJti).toHaveBeenCalledWith('realm-1', ROW.jti);
+    expect(refreshTokens.lockForRevocation).toHaveBeenCalledExactlyOnceWith(
+      ROW.userId,
+      TX
+    );
+    expect(agentTokenLedger.endTree).toHaveBeenCalledExactlyOnceWith(
+      {
+        realmId: 'realm-1',
+        treeId: TREE,
+        nodeId: ROW.nodeId,
+        jti: ROW.jti,
+        endedBy: `client:${client.clientId}`,
+        reason: 'client_revocation',
+      },
+      TX
+    );
+    expect(fastify.db.transaction).toHaveBeenCalledWith(expect.anything(), {
+      isolationLevel: 'read committed',
+    });
+    expect(emitUserEventMock).toHaveBeenCalledExactlyOnceWith(
+      expect.anything(),
+      'urn:qauth:event:token.revoked:v1-rc.0',
+      {},
+      expect.objectContaining({ tx: TX, userId: 'user-1' })
+    );
+    expect(committed).toEqual([TX]);
+    expect(agentTokenLedger.listRevoked).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ tree: { realmId: 'realm-1', treeId: TREE } })
+    );
+  });
+
+  it('writes no denylist before the commit: a walk whose event cannot be recorded ends nothing', async () => {
+    const failure = new Error('event store down');
+    emitUserEventMock.mockRejectedValueOnce(failure);
+    const { fastify, committed, answer } = await revokeTreeToken();
+
+    await expect(answer).rejects.toBe(failure);
+
+    expect(committed).toEqual([]);
+    expect(
+      fastify.repositories.agentTokenLedger.listRevoked
+    ).not.toHaveBeenCalled();
+  });
+
+  it('names no user when everything had ended, and writes the denylist again for the retry', async () => {
+    const { fastify, reply, answer } = await revokeTreeToken({ marked: 0 });
+    await answer;
+
+    expect(reply.statusCode).toBe(200);
+    expect(emitUserEventMock).toHaveBeenCalledExactlyOnceWith(
+      expect.anything(),
+      'urn:qauth:event:token.revoked:v1-rc.0',
+      {},
+      expect.objectContaining({ userId: null })
+    );
+    expect(
+      fastify.repositories.agentTokenLedger.listRevoked
+    ).toHaveBeenCalledOnce();
+  });
+
+  it('answers 503 once the ledger has committed and the denylist cannot be written', async () => {
+    const { committed, answer } = await revokeTreeToken({
+      setUp: ({ repositories }) =>
+        vi
+          .mocked(repositories.agentTokenLedger.listRevoked)
+          .mockRejectedValue(new Error('unreachable')),
+    });
+    await expect(answer).rejects.toMatchObject({
+      statusCode: 503,
+      retryAfterSeconds: 5,
+    });
+    expect(committed).toEqual([TX]);
+  });
+
+  it.each([
+    ['with the switch off', { on: false }],
+    ['that carries no tree_id', { claims: { treeId: undefined } }],
+    ['the ledger has no row of', { row: null }],
+  ])(
+    'puts a token %s on the denylist by itself, as one in no tree',
+    async (
+      _,
+      {
+        on = true,
+        ...given
+      }: {
+        on?: boolean;
+        claims?: Record<string, unknown>;
+        row?: null;
+      }
+    ) => {
+      ENV.AUTHORITY_TREE_ENABLED = on;
+      const { fastify, reply, answer } = await revokeTreeToken(given);
+      await answer;
+
+      expect(reply.statusCode).toBe(200);
+      expect(fastify.redis.setex).toHaveBeenCalledExactlyOnceWith(
+        `revoked-access-token:${ROW.jti}`,
+        expect.any(Number),
+        JSON.stringify({ realmId: 'realm-1', clientId: client.clientId })
+      );
+      expect(
+        fastify.repositories.agentTokenLedger.endTree
+      ).not.toHaveBeenCalled();
+      expect(fastify.db.transaction).not.toHaveBeenCalled();
+    }
+  );
+
+  it('reads the ledger for no token of another client', async () => {
+    const { fastify, reply, answer } = await revokeTreeToken({
+      claims: { clientId: 'someone-else' },
+    });
+    await answer;
+
+    expect(reply.statusCode).toBe(200);
+    expect(
+      fastify.repositories.agentTokenLedger.findByJti
+    ).not.toHaveBeenCalled();
+    expect(fastify.redis.setex).not.toHaveBeenCalled();
   });
 });
 
