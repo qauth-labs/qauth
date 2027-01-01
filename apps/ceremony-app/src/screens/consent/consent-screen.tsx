@@ -245,12 +245,13 @@ function AgentTask({ tree }: { readonly tree: AgentTree }) {
         >
           {purpose === undefined ? null : (
             // Clipped to its own lines: a mark drawn above a letter covers no right.
-            <bdi
+            // The text alone has a direction of its own; the block stays on the page's side.
+            <span
               className="block overflow-clip wrap-anywhere whitespace-pre-wrap"
               data-purpose=""
             >
-              {plainText(purpose)}
-            </bdi>
+              <bdi>{plainText(purpose)}</bdi>
+            </span>
           )}
           {task === undefined ? null : (
             <span data-task="">
