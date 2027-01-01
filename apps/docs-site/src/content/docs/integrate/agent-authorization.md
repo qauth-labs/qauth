@@ -263,6 +263,10 @@ the token of an ordinary app: each such exchange starts a tree of its own. No
 other token carries the claim: not the ID token, an ID-JAG, or a token of the
 `client_credentials`, JWT-bearer or device grant.
 
+Once a tree has ended, it gives no more tokens: a refresh in it is refused with
+`invalid_grant`, and an exchange of one of its tokens with `invalid_request`.
+The agent then asks the person again.
+
 Use it to tell which tokens come of one approval, in a log for example. It is
 public and proves nothing: decide access by `sub`, `scope` and `aud`. It is not
 `sid`, which names a browser session.

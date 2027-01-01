@@ -4466,10 +4466,11 @@ and ends as failed.
 
 ### The agent token ledger
 
-Migration 0147 adds the empty table `agent_token_ledger`, which will record every token
+Migration 0147 adds the empty table `agent_token_ledger`, which records every token
 minted in an [Authority Tree](/operate/clients/#agent-clients-and-the-authority-tree)
-([#1672](https://github.com/qauth-labs/qauth/issues/1672)), and two nullable columns to
-`refresh_tokens`, `tree_id` and `granted_aud`. Nothing writes the table yet, and the two columns are
+([#1672](https://github.com/qauth-labs/qauth/issues/1672),
+[#1686](https://github.com/qauth-labs/qauth/issues/1686)), and two nullable columns to
+`refresh_tokens`, `tree_id` and `granted_aud`. The table and the two columns are
 filled only with `AUTHORITY_TREE_ENABLED` on. The previous release keeps running on the new schema.
 It does not copy the two columns, so turn the switch on only once every node runs this release.
 
@@ -4488,8 +4489,9 @@ the new version starts, by running `db:grants` or with this statement:
 GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE "agent_token_ledger" TO <api_role>;
 ```
 
-Nothing checks the grant at boot. Without it the job fails with `permission denied` every hour, and
-nothing else does.
+Nothing checks the grant at boot. Without it the job fails with `permission denied` every hour, and,
+with `AUTHORITY_TREE_ENABLED` on, every request for a token of a tree is answered
+`500 server_error`. Nothing else fails.
 
 ### The `admin` role needs two new grants for admin credentials
 
