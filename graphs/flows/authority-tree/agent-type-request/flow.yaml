@@ -100,17 +100,18 @@ context:
         authorization_code, refresh_token, or a token exchange for an access token that is no leaf for a listed resource
       listedLeaf: >-
         a token exchange in which it narrows its own token, under the key that one is bound to, to exactly one resource
-        that AGENT_BEARER_LEAF_RESOURCES lists
+        that AGENT_BEARER_LEAF_RESOURCES lists and that is no client_id of the realm and no URL of its own
       idJag: 'a token exchange for an identity assertion (ID-JAG), while ID_JAG_ENABLED is on'
       other: 'client_credentials, jwt-bearer, device_code, or any grant the list does not hold'
   proof:
-    values: [good, missing, noNonce, refused]
+    values: [good, missing, noNonce, refused, used]
     initial: any
     say:
       good: 'a DPoP proof that checks out, with a nonce of the realm'
       missing: 'no DPoP proof, whatever dpop_bound_access_tokens of its row says'
       noNonce: 'a proof that carries no nonce of the realm, or an old one'
-      refused: 'a proof the endpoint refuses: malformed, for another request, too old or used before'
+      refused: 'a proof the endpoint refuses: malformed, for another request or too old'
+      used: 'a proof that checks out, with a nonce, and was used before'
   # what the request has done so far, for the assertions
   authenticated:
     values: [true, false]
@@ -147,6 +148,7 @@ guards:
   proofMissing: "proof == 'missing'"
   proofWithoutNonce: "proof == 'noNonce'"
   proofRefused: "proof == 'refused'"
+  proofUsed: "proof == 'used'"
 
 effects:
   authenticate: { set: { authenticated: true } }
@@ -243,7 +245,7 @@ states:
           target: checkingGrant
           effect: [authenticate]
           say: 'the agent type is who it says, at the token endpoint'
-          source: apps/auth-server/src/app/routes/oauth/token.ts:612
+          source: apps/auth-server/src/app/routes/oauth/token.ts:613
         - guard: atDeviceAuthorization
           target: unauthorized_client.device_authorization
           effect: [authenticate]
@@ -263,22 +265,22 @@ states:
     description: >-
       At the dispatch, before any handler and whatever the client's row lists. The list says what is allowed, so a grant
       added to the endpoint is refused to an agent type until the list holds it.
-    source: apps/auth-server/src/app/routes/oauth/token.ts:626
+    source: apps/auth-server/src/app/routes/oauth/token.ts:627
     always:
       - guard: otherGrant
         target: unauthorized_client.agent_type_grant
         say: 'the grant is none of a tree'
-        source: apps/auth-server/src/app/routes/oauth/token.ts:626
+        source: apps/auth-server/src/app/routes/oauth/token.ts:627
       - target: checkingProof
         say: 'the grant is one of a tree'
-        source: apps/auth-server/src/app/routes/oauth/token.ts:657
+        source: apps/auth-server/src/app/routes/oauth/token.ts:658
 
   checkingProof:
     title: Check the DPoP proof
     description: >-
       RFC 9449 §5 and §8. An agent type owes a proof with a nonce of its realm at every token request. The reason of a
       refusal goes to the log and to the event.
-    source: apps/auth-server/src/app/routes/oauth/token.ts:657
+    source: apps/auth-server/src/app/routes/oauth/token.ts:658
     always:
       - guard: proofMissing
         target: invalid_dpop_proof.agent_type_proof_required
@@ -287,7 +289,7 @@ states:
       - guard: proofRefused
         target: invalid_dpop_proof.agent_type_proof_refused
         say: 'the proof does not check out'
-        source: apps/auth-server/src/app/routes/oauth/token.ts:689
+        source: apps/auth-server/src/app/routes/oauth/token.ts:690
       - guard: proofWithoutNonce
         target: use_dpop_nonce.agent_type
         say: 'the proof carries no current nonce'
@@ -305,19 +307,23 @@ states:
     invoke: { external: usedProofs }
     on:
       DONE:
+        - guard: proofUsed
+          target: invalid_dpop_proof.agent_type_proof_refused
+          say: 'the proof was used before'
+          source: libs/server/dpop/src/lib/verifier.ts:514
         - guard: idJag
           target: invalid_request.agent_type_id_jag
           say: 'the exchange asks for an identity assertion, which no tree can follow or end'
-          source: apps/auth-server/src/app/routes/oauth/token.ts:4314
+          source: apps/auth-server/src/app/routes/oauth/token.ts:4327
         - guard: listedLeaf
           target: bearerLeafAllowed
           effect: [openGrantUnbound]
           say: 'the token is for one listed resource alone, so it goes out as Bearer'
-          source: apps/auth-server/src/app/routes/oauth/token.ts:4882
+          source: apps/auth-server/src/app/routes/oauth/token.ts:4895
         - target: grantAllowed
           effect: [openGrant]
           say: 'the token is bound to the key of the proof'
-          source: apps/auth-server/src/app/routes/oauth/token.ts:732
+          source: apps/auth-server/src/app/routes/oauth/token.ts:733
       FAIL.unavailable:
         target: temporarily_unavailable.proof_store
         say: 'whether the proof was used before cannot be told now'
@@ -331,7 +337,7 @@ states:
     description: >-
       The grant's own checks and its answer follow, as core.token and core.token-exchange draw them, with token_type
       DPoP and the key of the proof in cnf.jkt. A grant the client's row does not list is still refused there.
-    source: apps/auth-server/src/app/routes/oauth/token.ts:732
+    source: apps/auth-server/src/app/routes/oauth/token.ts:733
 
   bearerLeafAllowed:
     type: final
@@ -340,7 +346,7 @@ states:
       The checks of the exchange follow, as core.token-exchange draws them. The answer has token_type Bearer, the token
       no cnf, and its row in the ledger the key of the proof. What protects the token is its lifetime and its single
       audience alone, and it can be exchanged for no other, since it is not for the agent type itself.
-    source: apps/auth-server/src/app/routes/oauth/token.ts:4882
+    source: apps/auth-server/src/app/routes/oauth/token.ts:4895
 
   clientAuthenticated:
     type: final
@@ -481,7 +487,7 @@ states:
     type: final
     title: Refuse an agent type a grant that is none of a tree
     code: unauthorized_client
-    source: apps/auth-server/src/app/routes/oauth/token.ts:626
+    source: apps/auth-server/src/app/routes/oauth/token.ts:627
     response:
       status: 400
       headers:
@@ -495,7 +501,7 @@ states:
     type: final
     title: Refuse an agent type that sends no DPoP proof
     code: invalid_dpop_proof
-    source: apps/auth-server/src/app/routes/oauth/token.ts:689
+    source: apps/auth-server/src/app/routes/oauth/token.ts:690
     response:
       status: 400
       headers:
@@ -509,7 +515,7 @@ states:
     type: final
     title: Refuse a DPoP proof of an agent type that does not check out
     code: invalid_dpop_proof
-    source: apps/auth-server/src/app/routes/oauth/token.ts:689
+    source: apps/auth-server/src/app/routes/oauth/token.ts:690
     response:
       status: 400
       headers:
@@ -525,7 +531,7 @@ states:
     description: >-
       The next request carries the nonce in a new proof, and a new client assertion: this one used its own up.
     code: use_dpop_nonce
-    source: apps/auth-server/src/app/routes/oauth/token.ts:689
+    source: apps/auth-server/src/app/routes/oauth/token.ts:690
     response:
       status: 400
       headers:
@@ -558,7 +564,7 @@ states:
     type: final
     title: Refuse an agent type an identity assertion for another server
     code: invalid_request
-    source: apps/auth-server/src/app/routes/oauth/token.ts:4314
+    source: apps/auth-server/src/app/routes/oauth/token.ts:4327
     response:
       status: 400
       headers:
@@ -577,7 +583,7 @@ assertions:
   - id: an-agent-types-key-alone-mints-no-token
     never: "grantOpen and (not authenticated or (grant != 'ofTree' and grant != 'listedLeaf'))"
     say: 'No grant runs for an agent type but one that starts from a person’s consent or from a token of its tree'
-    source: apps/auth-server/src/app/routes/oauth/token.ts:626
+    source: apps/auth-server/src/app/routes/oauth/token.ts:627
   - id: an-agent-type-proves-a-key-at-every-token-request
     never: "grantOpen and proof != 'good'"
     say: 'No grant runs for an agent type without a DPoP proof that checks out and carries a nonce'
@@ -585,4 +591,4 @@ assertions:
   - id: an-agent-types-token-is-bound-to-its-key
     never: "grantOpen and not keyBound and grant != 'listedLeaf'"
     say: 'Every token of an agent type is bound to its key, but for one it narrows to a single listed resource'
-    source: apps/auth-server/src/app/routes/oauth/token.ts:4882
+    source: apps/auth-server/src/app/routes/oauth/token.ts:4895

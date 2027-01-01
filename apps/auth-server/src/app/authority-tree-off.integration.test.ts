@@ -106,8 +106,9 @@ beforeAll(async () => {
   if (!(await requireDockerOrSkip())) return;
   infra = await startE2eInfrastructure();
   jwt = await generateJwtPem();
-  // The list of bearer resources changes nothing while the switch is off
-  // (#1691), also when it names an audience of the agent's tokens.
+  // The list of bearer resources is set, and changes no recorded answer (#1691).
+  // That a token for a listed resource is bound then as before is in
+  // `agent-type-dpop.integration.test.ts`.
   off = await answersWith(infra, { AGENT_BEARER_LEAF_RESOURCES: LISTED });
   // An agent type of the tree authenticates by an assertion alone (#1673), and
   // proves a key (#1691); what it is answered then is what its secret is

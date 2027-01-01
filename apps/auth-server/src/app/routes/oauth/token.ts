@@ -168,6 +168,7 @@ import {
 } from '../../helpers/refresh-family';
 import { countRefusedBody } from '../../helpers/refused-body';
 import { type RealmRow, requestRealm } from '../../helpers/request-realm';
+import { isRealmUrl } from '../../helpers/resource-server-registration';
 import {
   catalogOpens,
   scopeCatalogOf,
@@ -4182,25 +4183,37 @@ async function recordTreeExchange(
  * A copy of such a token works until it expires, so every other token of an
  * agent type stays bound: one with a second audience, one for a resource that is
  * not listed, one made from another client's token, and the first of a new tree.
+ * So does one for an identifier that QAuth itself answers to, listed or not: a
+ * client's `client_id`, since a token for a client can be exchanged again
+ * (GATE 3c), and a URL of the realm, such as its userinfo endpoint.
  */
-function isBearerLeaf(
+async function isBearerLeaf(
   ctx: HandlerContext<unknown>,
   subject: SubjectTokenPayload,
   audience: readonly string[]
-): boolean {
+): Promise<boolean> {
+  const { client, dpopThumbprint, fastify, realmId, request } = ctx;
   const [resource, ...others] = audience;
-  return (
-    isTreeAgentType(ctx.client) &&
-    subject.treeId !== undefined &&
-    isNarrow(
+  if (
+    !isTreeAgentType(client) ||
+    subject.treeId === undefined ||
+    !isNarrow(
       { clientId: subject.clientId, instanceJkt: subject.cnf?.jkt },
-      ctx.client.clientId,
-      ctx.dpopThumbprint
-    ) &&
-    resource !== undefined &&
-    others.length === 0 &&
-    env.AGENT_BEARER_LEAF_RESOURCES.includes(resource)
+      client.clientId,
+      dpopThumbprint
+    ) ||
+    resource === undefined ||
+    others.length > 0 ||
+    !env.AGENT_BEARER_LEAF_RESOURCES.includes(resource) ||
+    isRealmUrl(requestRealm(request).issuer, resource)
+  ) {
+    return false;
+  }
+  const named = await fastify.repositories.oauthClients.findByClientId(
+    realmId,
+    resource
   );
+  return named === undefined;
 }
 
 /**
@@ -4879,7 +4892,7 @@ async function handleTokenExchange(
   // RFC 9449 §5 (#480): the delegated token is bound to the agent's proof key,
   // which for a bound subject token is the subject's own key (checked above).
   // All but a bearer leaf of an agent type: the ledger keeps its key.
-  const binding = isBearerLeaf(ctx, subjectPayload, effectiveAudience)
+  const binding = (await isBearerLeaf(ctx, subjectPayload, effectiveAudience))
     ? { dpopThumbprint: undefined }
     : ctx;
   const accessToken = await issueAccessTokenWithSignature(

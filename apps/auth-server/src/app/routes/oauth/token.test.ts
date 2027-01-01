@@ -10330,6 +10330,7 @@ describe('POST /oauth/token route — token-exchange grant (RFC 8693, ADR-007 §
     const LISTED = 'https://mcp.example.com/notes';
     const OTHER = 'https://api.example.com';
     const BOUND = { cnf: { jkt: PROOF_KEY } };
+    const ANOTHER_CLIENT = 'urn:example:reviewer';
 
     /** An agent type and a token of a tree that is its own and bound to {@link PROOF_KEY}, with the resource listed. */
     function agentTypeStub(
@@ -10342,13 +10343,17 @@ describe('POST /oauth/token route — token-exchange grant (RFC 8693, ADR-007 §
         maxAgentMode: 'readonly',
         subjectAud: [LISTED, OTHER],
       });
-      (
-        stub.fastify.repositories.oauthClients.findByClientId as unknown as Mock
-      ).mockResolvedValue({
+      const agent = {
         ...keyedClient(stub.client),
         scopes: ['read:docs', 'write:docs'],
         ...client,
-      });
+      };
+      // No client of the realm has a URL for its client_id.
+      (
+        stub.fastify.repositories.oauthClients.findByClientId as unknown as Mock
+      ).mockImplementation(async (_realmId: string, id: string) =>
+        id.startsWith('https:') ? undefined : agent
+      );
       Object.assign(stub.subjectPayload, {
         jti: '0b7c1d2e-3f40-4a51-8b62-9c73ad84be95',
         treeId: TREE_ID,
@@ -10452,6 +10457,20 @@ describe('POST /oauth/token route — token-exchange grant (RFC 8693, ADR-007 §
       );
       expect(answer).toMatchObject({ token_type: 'DPoP' });
       expect(claims).toMatchObject(BOUND);
+    });
+
+    // A client may exchange a token that is for it, and userinfo takes one that
+    // is for it: neither may get a token that a copy is enough for.
+    it.each([
+      ['the client_id of another client', ANOTHER_CLIENT],
+      ['the issuer of the realm', REALM.issuer as string],
+      ['an endpoint of the realm', `${REALM.issuer}/oauth/userinfo`],
+    ])('binds a token for %s, though it is listed', async (_what, listed) => {
+      const stub = agentTypeStub({ aud: [listed, AGENT_CLIENT_ID] });
+      mockEnv['AGENT_BEARER_LEAF_RESOURCES'] = [listed];
+      const { answer, claims } = await exchange(stub, { resource: [listed] });
+      expect(answer).toMatchObject({ token_type: 'DPoP' });
+      expect(claims).toMatchObject({ aud: listed, ...BOUND });
     });
 
     it('binds every token while the switch is off, whatever is listed', async () => {

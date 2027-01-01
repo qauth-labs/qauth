@@ -52,8 +52,10 @@ export const authorityTreeEnvSchema = z.object({
    * Each entry is a resource indicator, by the rules a realm's resources are
    * registered by, and is compared with the token's `aud` exactly, so it is kept
    * as written. A QAuth API audience (`urn:qauth:aud:`) is refused with the rest:
-   * none of QAuth's own APIs may be reached with a token that a copy is enough
-   * for, and the credential service of ADR-014 §9 is in that namespace too.
+   * none of those APIs may be reached with a token that a copy is enough for, and
+   * the credential service of ADR-014 §9 is in that namespace too. A client's
+   * `client_id` and a realm's own URLs cannot be told here: the token endpoint
+   * keeps a token for one bound, whatever is listed.
    */
   AGENT_BEARER_LEAF_RESOURCES: z
     .string()
