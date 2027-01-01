@@ -551,7 +551,7 @@ states:
       FAIL.server:
         target: server_error.denylist
         say: 'the denylist cannot be read, so the tokens cannot be shown to be good'
-        source: apps/auth-server/src/app/helpers/token-revocation.ts:110
+        source: apps/auth-server/src/app/helpers/token-revocation.ts:144
 
   checkingSubjectBinding:
     title: Check that the subject token is for this agent, its tree and its key

@@ -269,6 +269,7 @@ entities:
     refs:
       realm: { fields: [realmId], target: Realm, cardinality: many-to-one, onDelete: cascade }
     indexes:
+      idx_agent_token_ledger_revoked_expires_at: { fields: [expiresAt], where: revoked_at IS NOT NULL }
       idx_agent_token_ledger_root_unique: { fields: [treeId], unique: true, where: "kind = 'root'" }
     checks:
       agent_token_ledger_depth_not_negative: "depth >= 0"
@@ -278,6 +279,24 @@ entities:
       agent_token_ledger_scope_and_aud_are_lists: "(jsonb_typeof(scope) = 'array' AND NOT jsonb_path_exists(scope, 'strict $[*] ? (@.type() != \"string\")')) AND (jsonb_typeof(aud) = 'array' AND NOT jsonb_path_exists(aud, 'strict $[*] ? (@.type() != \"string\")'))"
       agent_token_ledger_session_ref_of_root: "session_ref IS NULL OR (kind = 'root' AND session_ref ~ '^[ -~]{1,128}$')"
     source: libs/infra/db/src/lib/schema/agent-token-ledger.ts
+  AgentTreeEnd:
+    table: agent_tree_ends
+    required: [id, treeId, realmId, userId, wholeTree, endedBy, reason, endedAt]
+    fields:
+      id: { type: string, format: uuid, column: { name: id, type: uuid, default: uuidv7() } }
+      treeId: { type: string, format: uuid, column: { name: tree_id, type: uuid } }
+      realmId: { type: string, format: uuid, references: Realm, column: { name: realm_id, type: uuid } }
+      userId: { type: string, format: uuid, column: { name: user_id, type: uuid } }
+      nodeId: { type: [string, "null"], format: uuid, column: { name: node_id, type: uuid } }
+      jti: { type: [string, "null"], format: uuid, column: { name: jti, type: uuid } }
+      wholeTree: { type: boolean, column: { name: whole_tree, type: boolean } }
+      endedBy: { type: string, column: { name: ended_by, type: text } }
+      reason: { type: string, column: { name: reason, type: text } }
+      endedAt: { type: integer, column: { name: ended_at, type: bigint } }
+      announcedAt: { type: [integer, "null"], column: { name: announced_at, type: bigint } }
+    refs:
+      realm: { fields: [realmId], target: Realm, cardinality: many-to-one, onDelete: cascade }
+    source: libs/infra/db/src/lib/schema/agent-tree-ends.ts
   ApiKey:
     table: api_keys
     required: [id, realmId, clientId, name, keyHash, prefix, last4, createdAt]

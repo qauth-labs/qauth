@@ -99,10 +99,7 @@ claims:
     POST /oauth/introspect:
       { stateless: 'one token judged, one answer (RFC 7662)' }
     POST /oauth/register: { flows: [core.registration-dcr] }
-    POST /oauth/revoke:
-      {
-        stateless: 'one token revoked, the same answer whether or not it was live (RFC 7009)',
-      }
+    POST /oauth/revoke: { flows: [authority-tree.revocation] }
     POST /oauth/token:
       {
         flows:
