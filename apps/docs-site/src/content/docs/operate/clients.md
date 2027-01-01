@@ -268,13 +268,15 @@ console do not show or change it yet.
   there are. It takes a misspelled name, and that entry lets a request through like
   any other.
 - **A right you take away is gone from the next approval**, also when the person is
-  reading the consent screen right then. A token that has it already keeps it, and
-  so does each refresh of it. To end that, [suspend the
+  reading the consent screen right then. A code or a token that has it already keeps
+  it, and so does each refresh. To end that, [suspend the
   client](#suspend-enable-and-delete).
 - **To see what was refused**, read the event
   [`authorization.failed`](/reference/events/#authorizationfailed-v1-rc0) with the
   reason `outside_registered_rights`. It names the rights that were asked for beyond
   these. The agent is told only that it asked for too much.
+- **Write nothing secret in a location.** Whoever knows the client's `client_id` and
+  redirect URI can send requests and learn from the answers which guess was right.
 
 ## Change a client
 

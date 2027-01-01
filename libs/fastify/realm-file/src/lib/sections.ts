@@ -624,7 +624,9 @@ function canonicalKeySet(value: unknown): unknown {
 
 /**
  * The registered rights of an agent type in canonical order: a map the file
- * keys by credential adapter, in code unit order, each list of it a set.
+ * keys by credential adapter, in code unit order, each list of it a set. An
+ * object keeps the names that are whole numbers first, by value, whatever order
+ * they were put in.
  */
 function canonicalRights(value: unknown): unknown {
   if (!isRecord(value)) return structuredClone(value);

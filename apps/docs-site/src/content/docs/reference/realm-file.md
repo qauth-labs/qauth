@@ -346,8 +346,9 @@ says what the list does.
 names of credential adapters, at most 16, each of 1 to 32 lower-case letters, digits
 and hyphens, with no hyphen first. The value of each has `actions` and, if you bound
 the places, `locations`: lists of at most 64 different strings of printable ASCII
-characters without spaces, an action of up to 128 and a location of up to 512. An
-import takes it only on an agent type, as it takes `spawn_allowlist`, and the seed
+characters without spaces, an action of up to 128 and a location of up to 512. A URL
+with a user name or password is refused here as anywhere in a file, so a place an
+agent writes as `ssh://git@host/path` cannot be listed. An import takes it only on an agent type, as it takes `spawn_allowlist`, and the seed
 command checks it on every client of the file too. Left out, or `{}`, the type may
 ask for no right at all.
 [What an agent type may ever hold](/operate/clients/#what-an-agent-type-may-ever-hold)
@@ -989,7 +990,8 @@ key, and each set is sorted with each value once: a client's grant types,
 scopes, audience and redirect URIs, a resource's scopes, a mapper's tokens, an
 identity provider's scopes and algorithms, and each policy field
 that [Realm policies](/reference/realm-policies/) marks "fewer entries" or "more
-entries". A scope's texts are sorted by locale. Strings sort by UTF-16 code
+entries". A scope's texts are sorted by locale, and an agent type's registered
+rights by adapter, those named with digits alone first, by number. Strings sort by UTF-16 code
 unit, as [RFC 8785](https://www.rfc-editor.org/rfc/rfc8785) sorts object
 members. A key set keeps its keys in the order written, and each key's
 members are sorted. A mapper's claim path keeps its order, which names the

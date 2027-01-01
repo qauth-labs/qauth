@@ -4526,8 +4526,9 @@ adds the column to `oauth_clients`, `{}` for every client, which gives no right 
 all. The previous release keeps running on the new schema, and no role needs a new
 grant. The column is read only with `AUTHORITY_TREE_ENABLED` on.
 
-- **Write `registered_rights` before an agent sends `authorization_details`.** Until
-  you do, every such request that asks for a right is refused with
+- **Write `registered_rights` before an agent sends `authorization_details`.** For an
+  agent type the realm holds already, run the seed command with `--sync`: without a flag
+  it skips that client. Until you do, every such request that asks for a right is refused with
   `invalid_authorization_details`, and no person sees it. An agent that sends no
   `authorization_details` needs nothing.
 - **Run this release on every node first.** A node of an earlier release does not
