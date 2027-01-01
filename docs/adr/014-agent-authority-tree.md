@@ -2179,7 +2179,9 @@ is not assigned to the authenticating owner.
   as a binding naming such an identity is.
 - **Uniqueness.** `agent_bindings` is unique on (`platform`, `adapter_ref`)
   and on (`platform`, `external_id`), so one upstream identity serves one
-  agent.
+  agent. _Amended 2027-01-01 (#1654):_ the first is unique within the realm, as
+  an `adapter_ref` names an entry of one realm's configuration. The second holds
+  over the deployment.
 - **At every vend.** The STS refuses a vend whose binding's agent is not the
   ledger row's `agent_id`, or whose `adapter_ref` is not assigned, at that
   vend, to the agent's current owner (§9); an uploaded key stays assigned to

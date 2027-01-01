@@ -29,7 +29,10 @@ import type { Database, NewRealmKey } from '../../types';
 import { createAdminActSessionsRepository } from '../repositories/admin-act-sessions.repository';
 import { createAdminApprovalsRepository } from '../repositories/admin-approvals.repository';
 import { createAdminAuditLogRepository } from '../repositories/admin-audit-log.repository';
+import { createAgentAvatarsRepository } from '../repositories/agent-avatars.repository';
+import { createAgentBindingsRepository } from '../repositories/agent-bindings.repository';
 import { createAgentTokenLedgerRepository } from '../repositories/agent-token-ledger.repository';
+import { createAgentsRepository } from '../repositories/agents.repository';
 import { createGroupsRepository } from '../repositories/groups.repository';
 import {
   type IntegrationDb,
@@ -392,6 +395,104 @@ describe('the roles’ database users (real Postgres, #498)', () => {
     const purge = { expiredBefore: PUBLISH_AT, now: PUBLISH_AT, limit: 10 };
     expect(await ledger.deleteOldRows(purge)).toBe(0);
     expect(await ledger.deleteEndedTrees(purge)).toBe(1);
+  });
+
+  it('lets api keep the agents of a realm and web show one, and nothing more (#1654)', async () => {
+    const realmId = await seedRealm();
+    const { rows: users } = await owner().query<{ id: string }>(
+      'INSERT INTO users (realm_id) VALUES ($1) RETURNING id',
+      [realmId]
+    );
+    await owner().query(
+      `INSERT INTO agent_handles_retired (realm_id, handle) VALUES ($1, 'gone')`,
+      [realmId]
+    );
+    const on = (role: DatabaseRole) =>
+      drizzle(roleUser(role)) as unknown as Database;
+    const avatar = {
+      width: 1,
+      height: 1,
+      image: Buffer.from('png'),
+      sha256: 'a'.repeat(64),
+    };
+
+    // What the api role asks of the tables, on its own user.
+    const agents = createAgentsRepository(on('api'));
+    const avatars = createAgentAvatarsRepository(on('api'));
+    const bindings = createAgentBindingsRepository(on('api'));
+    const agent = await agents.create(realmId, {
+      handle: 'release-bot',
+      displayName: 'Release bot',
+      ownerUserId: defined(users[0]).id,
+    });
+    if (agent === 'handle_taken') throw new Error('the handle was free');
+    expect(
+      await agents.update(realmId, agent.id, { handle: 'builder' }, 1)
+    ).toMatchObject({ handle: 'builder', version: 2 });
+    await avatars.put(realmId, agent.id, avatar, null);
+    await avatars.put(realmId, agent.id, avatar, avatar.sha256);
+    const binding = await bindings.create(realmId, agent.id, {
+      platform: 'github',
+      externalId: '1',
+      upstreamId: null,
+      externalLogin: null,
+      externalEmail: null,
+      adapterRef: 'main',
+      proof: {},
+    });
+    // The triggers read what the role may not: a retired handle and a binding
+    // are seen whoever writes the agent.
+    expect(await agents.update(realmId, agent.id, { handle: 'other' }, 2)).toBe(
+      'handle_fixed'
+    );
+    expect(
+      await agents.create(realmId, {
+        handle: 'gone',
+        displayName: 'Gone',
+        ownerUserId: defined(users[0]).id,
+      })
+    ).toBe('handle_taken');
+
+    // What the web role asks of them, on its own.
+    expect(
+      await createAgentsRepository(on('web')).findByHandle(realmId, 'builder')
+    ).toMatchObject({ id: agent.id });
+    expect(
+      await createAgentAvatarsRepository(on('web')).findImage(realmId, agent.id)
+    ).toMatchObject({ sha256: avatar.sha256 });
+
+    expect(await avatars.delete(realmId, agent.id)).toMatchObject({ size: 3 });
+    expect(await bindings.delete(realmId, agent.id, defined(binding).id)).toBe(
+      true
+    );
+
+    // And nothing more: every other statement on the four tables is refused.
+    const held: Readonly<
+      Record<string, Readonly<Partial<Record<DatabaseRole, string>>>>
+    > = {
+      agents: { web: 'SELECT', api: 'SELECT INSERT UPDATE' },
+      agent_avatars: { web: 'SELECT', api: 'SELECT INSERT UPDATE DELETE' },
+      agent_bindings: { api: 'SELECT INSERT DELETE' },
+      agent_handles_retired: {},
+    };
+    const statements = {
+      SELECT: (table: string) => `SELECT realm_id FROM ${table}`,
+      INSERT: (table: string) => `INSERT INTO ${table} DEFAULT VALUES`,
+      UPDATE: (table: string) => `UPDATE ${table} SET realm_id = realm_id`,
+      DELETE: (table: string) => `DELETE FROM ${table}`,
+    };
+    for (const [table, roles] of Object.entries(held)) {
+      for (const role of DATABASE_ROLES) {
+        const privileges = roles[role]?.split(' ') ?? [];
+        for (const [privilege, statement] of Object.entries(statements)) {
+          if (privileges.includes(privilege)) continue;
+          expect(
+            await sqlState(roleUser(role).query(statement(table))),
+            `${role}: ${privilege} ${table}`
+          ).toBe(DENIED);
+        }
+      }
+    }
   });
 
   it('gives the same grants when it runs again, and finds nothing to change', async () => {
