@@ -14,6 +14,7 @@ import {
   codeForm,
   createTreeWorld,
   exchangeForm,
+  expectRefusal,
   idJagForm,
   ledgerKinds,
   PARTNER_ISSUER,
@@ -92,19 +93,6 @@ function asInLedger({ claims }: BuiltToken) {
     issuedAt: Number(claims['iat']) * 1000,
     expiresAt: Number(claims['exp']) * 1000,
   };
-}
-
-/** Hold an answer to a refusal, which carries no token. */
-function expectRefusal(
-  response: LightMyRequestResponse,
-  status: number,
-  error: string
-): void {
-  expect(response.statusCode, response.body).toBe(status);
-  const body = response.json<Record<string, unknown>>();
-  expect(body).toMatchObject({ error });
-  for (const member of ['access_token', 'refresh_token', 'id_token'])
-    expect(body).not.toHaveProperty(member);
 }
 
 describe('with AUTHORITY_TREE_ENABLED=true (#1686, real containers)', () => {
