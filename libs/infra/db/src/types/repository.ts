@@ -1114,14 +1114,15 @@ export interface OAuthClientsRepository extends RealmScopedRepository<
   ): Promise<OAuthClient | undefined>;
   /**
    * Those of `clientIds` that name an agent type of the realm now
-   * (`isAgentType`, #1687), in no order. An id of no client, of a client of
-   * another realm or of one that is no agent type is not among them.
+   * (`isAgentType`, #1687), each with its name, in no order. An id of no
+   * client, of a client of another realm or of one that is no agent type is not
+   * among them.
    */
   agentTypesAmong(
     realmId: string,
     clientIds: readonly string[],
     tx?: DbClient
-  ): Promise<string[]>;
+  ): Promise<Pick<OAuthClient, 'clientId' | 'name'>[]>;
   /**
    * List the OAuth clients owned by a developer, newest first.
    *

@@ -302,7 +302,9 @@ const AGENT_TASK = {
 function withAgentTypes(fastify: FastifyInstance, ...types: string[]): void {
   Object.assign(fastify.repositories.oauthClients, {
     agentTypesAmong: async (_realmId: string, clientIds: readonly string[]) =>
-      types.filter((type) => clientIds.includes(type)),
+      types
+        .filter((type) => clientIds.includes(type))
+        .map((clientId) => ({ clientId, name: clientId })),
   });
 }
 
