@@ -86,7 +86,8 @@ test that cites a registered spec section counts as evidence for that row.
 `suites/authority-tree/` tests agents from outside, as a client in any language meets them
 ([ADR-014](../../docs/adr/014-agent-authority-tree.md) "Phasing"): how a root is granted and
 renewed, how an agent starts another, the most a child may have, who the tokens say acts, and what
-the resource of a leaf learns. Each refusal has a case of its own, which keeps every rule but one.
+the resource of a leaf learns. Each refusal of a spawn has a case of its own, which keeps every rule
+but one.
 
 - **The project exists only while `QAUTH_WIRE_AUTHORITY_TREE_BASE_URL` is set.** Without it the run
   says that the project is skipped. CI asks for it by name (`--project authority-tree`), which fails

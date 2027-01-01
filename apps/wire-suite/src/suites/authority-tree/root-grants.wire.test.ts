@@ -27,6 +27,13 @@ import { newSigningKey, type SigningKey } from '../../helpers/signing-key';
  * "Phasing" P0a and P1a): by the code of a person's approval and by its refresh
  * token, each with a typed client assertion and a DPoP proof, and in no other
  * way.
+ *
+ * `lead` is registered as an agent type must be, so its own registration refuses
+ * it a secret, `client_credentials` and a request without a proof as well. That
+ * the server refuses them whatever a stored client says cannot be seen from
+ * outside: the seed takes no such client. The auth server's
+ * `agent-types.integration.test.ts` and `agent-type-dpop.integration.test.ts` have
+ * it.
  */
 
 const { baseUrl } = authorityTreeConfig();

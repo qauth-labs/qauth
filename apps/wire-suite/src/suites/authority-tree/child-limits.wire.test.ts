@@ -12,6 +12,7 @@ import {
 } from '../../fixtures/authority-tree';
 import {
   GEARS,
+  LEAD,
   NOTES,
   REVIEWER,
   TASKS,
@@ -43,6 +44,22 @@ beforeAll(async () => {
   wideParent = await newRoot(key, undefined, {
     details: [rights([WIDGETS, GEARS], ['read', 'write'])],
   });
+
+  // The gates share their error codes: a case says which one refused it only
+  // while the parents hold, and lack, what it says they do.
+  expect(parent.tokens.scope?.split(' ')).not.toContain('agent:readonly');
+  expect(parent.claims.aud).not.toContain(TASKS);
+  expect(wideParent.tokens.scope?.split(' ').sort()).toEqual(
+    LEAD.scope.split(' ').sort()
+  );
+  expect(wideParent.claims.aud).toContain(TASKS);
+  for (const [token, places] of [
+    [parent, [WIDGETS]],
+    [wideParent, [WIDGETS, GEARS]],
+  ] as const)
+    expect(token.claims['authorization_details']).toEqual([
+      rights(places, ['read', 'write']),
+    ]);
 });
 
 /** What the assertion of a case allows, and what the child asks for. */
