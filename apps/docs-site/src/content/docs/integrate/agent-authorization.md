@@ -220,9 +220,9 @@ too, where an agent type authenticates as well.
 **Treat `503 temporarily_unavailable` as "try again".** QAuth accepts an
 assertion once and a DPoP proof once, and answers so while it cannot tell whether
 one was used. Nothing was issued. Wait the seconds `Retry-After` names, then send
-a new assertion and a new proof, each with a new `jti`. While Redis is down altogether, the rate limits
-fail before QAuth reads the assertion, and every client gets
-`500 server_error`: try again after that too.
+a new assertion and a new proof, each with a new `jti`. While Redis is down
+altogether, the rate limits fail before QAuth reads the assertion, and every client
+gets `500 server_error`: try again after that too.
 
 An agent client without a `max_agent_mode`, and every client that is no agent,
 authenticates and uses its grants as before. Two rules of the switch are for every
@@ -236,9 +236,8 @@ and a refresh issues
 While the Authority Tree is on, every token of an agent type is bound to a DPoP
 key (RFC 9449): `token_type` is `DPoP`, and the token names the key in `cnf.jkt`.
 Whoever copies the token cannot get another one for it without the key, nor use it
-at a resource server that checks the proof. So each token request of
-an agent type, for a code, a refresh or an exchange, carries a proof in the `DPoP`
-header. Without one it is `400 invalid_dpop_proof`, also when the client's
+at a resource server that checks the proof. So each token request of an agent type,
+for a code, a refresh or an exchange, carries a proof in the `DPoP` header. Without one it is `400 invalid_dpop_proof`, also when the client's
 registration says `dpop_bound_access_tokens: false`.
 
 The proof has to carry a nonce of the server (RFC 9449 §8). The first request has
@@ -283,8 +282,9 @@ refresh token is the client assertion.
 Some resources take a bearer token and refuse a bound one. An MCP server built on
 `@qauth-labs/resource-guard` does with its `dpop` option at `off`. With `accept` it
 does too when the MCP client in between can send only `Authorization: Bearer`, since
-no proof comes with the token. The operator lists such a resource in [`AGENT_BEARER_LEAF_RESOURCES`](/operate/configuration/). An agent type that
-then exchanges **its own token, under the same key, for that one resource alone**
+no proof comes with the token. The operator lists such a resource in
+[`AGENT_BEARER_LEAF_RESOURCES`](/operate/configuration/). An agent type that then
+exchanges **its own token, under the same key, for that one resource alone**
 gets a token without `cnf`, and `token_type` is `Bearer`:
 
 ```text
@@ -312,8 +312,8 @@ token it was made from: 15 minutes by default, 8 hours for a client in
 
 For the operator: list a resource only when it takes a bearer token and refuses a
 bound one that comes without a proof. Do not list one that takes bound tokens alone
-(`dpop: 'required'`): it refuses the bearer token. Write the resource exactly as the token's
-`aud` has it, a slash at the end included. The server does not start with a value
+(`dpop: 'required'`): it refuses the bearer token. Write the resource exactly as
+the token's `aud` has it, a slash at the end included. The server does not start with a value
 that is no absolute URI, has a fragment, or is the audience of one of QAuth's APIs
 (`urn:qauth:aud:`). A token for a client's `client_id`, or for a URL of QAuth
 itself such as its userinfo endpoint, stays bound though you list it.
