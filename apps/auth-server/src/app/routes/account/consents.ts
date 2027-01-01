@@ -92,12 +92,12 @@ export function registerAccountConsentRoutes(fastify: FastifyInstance): void {
     preValidation: revoke.guard,
     schema: {
       description:
-        "Revoke one of the token's user's OAuth consents, with every refresh token and unredeemed authorization code issued under it. A consent of another user is 404, as one that does not exist.",
+        "Revoke one of the token's user's OAuth consents, with every refresh token and unredeemed authorization code issued under it, and with the Authority Tree of an agent that was approved by it. A consent of another user is 404, as one that does not exist. A 503 may come after the consent was revoked, while the tokens of its tree are not on the revocation denylist yet: the server puts them there by itself, and the same request again is then 404.",
       tags,
       security: familyTokenSecurity(),
       'x-qauth-stability': 'stable',
       ...revoke.schema,
-      'x-qauth-errors': [400, 401, 403, 404],
+      'x-qauth-errors': [400, 401, 403, 404, 503],
       params: consentParamsSchema,
       response: { 204: z.null() },
     },

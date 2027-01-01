@@ -10,6 +10,12 @@ import type { EventTransaction } from './user-events';
  * the ledger ends it in two steps: {@link endTree} in a transaction, and after the
  * commit {@link denylistTree}.
  *
+ * What starts from the root's grant needs no call (ADR-015 Decision 1, #1711):
+ * whoever revokes the last live refresh token of a tree ends the tree as that
+ * commits, by a trigger of the database. Only a client's revocation and a withdrawn
+ * consent then call {@link denylistTree}. Every other path has an answer of its own,
+ * and the repair job writes the denylist for it.
+ *
  * The ledger is the source of truth. From the commit on, introspection has every
  * ended token inactive and no mint goes on from one. The denylist follows, for
  * what checks a token without the ledger. Where it cannot be written, the

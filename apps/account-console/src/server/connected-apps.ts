@@ -76,12 +76,25 @@ export async function loadConnectedApps(
  * to it ends, with every refresh token and unredeemed code it holds for the
  * account; an access token it holds works until it runs out. A consent that
  * is not the person's, or was removed before, is refused `not_found`.
+ *
+ * A 503 leaves it open whether the access is gone: the API may answer it once an
+ * agent's access has ended, when its tokens could not be put on the denylist yet
+ * (#1711). The page then says to check, and never that nothing was removed.
  */
 export const CONNECTED_APP_REMOVE: AccountAction = {
   input: connectedAppRemoveInputOf,
   async run(api, input) {
     const { consentId } = input as { readonly consentId: string };
-    await api.call('DELETE', `/consents/${consentId}`);
+    try {
+      await api.call('DELETE', `/consents/${consentId}`);
+    } catch (error) {
+      if (error instanceof AccountApiError && error.status === 503)
+        throw new AccountApiError(503, {
+          code: 'account_api_unavailable',
+          traceId: error.traceId,
+        });
+      throw error;
+    }
     return { removed: consentId };
   },
 };

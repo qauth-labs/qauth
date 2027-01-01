@@ -39,8 +39,8 @@ import errorHandler from '../../plugins/error-handler';
 import revokeRoute from './revoke';
 
 /**
- * The walks of `authority-tree.revocation` (#1702) on the real revocation route,
- * with its ledger and its denylist held in memory: what one token ends, what a
+ * The walks of `authority-tree.revocation` (#1702, #1711) on the real revocation
+ * route, with its ledger and its denylist held in memory: what one token ends, what a
  * second request and another client get, and what a store that fails leaves
  * behind. `authority-tree-revocation.integration.test.ts` makes the same requests
  * to a booted server, where the walk is the database's and the locks are real.
@@ -51,9 +51,13 @@ const { id, walk } = flowWalks('authority-tree/revocation');
 const REALM = testRealm({ id: 'realm-1' });
 const USER = '0199f9a0-11aa-7b22-8c33-4d44e55f6601';
 const TREE = '6f1c2a7e-3b4d-4e5f-9a6b-7c8d9e0f1a2b';
+/** The refresh token of the tree, which `lead` holds. */
+const GRANT = 'the-refresh-token';
 
 let app: FastifyInstance;
 let store: ReturnType<typeof memoryLedger>;
+/** The refresh token of the tree: whether its family is live. */
+let grantIsLive: boolean;
 /** The denylist: the key of each token on it. */
 let denylist: Set<string>;
 /** Whether the cache takes writes. */
@@ -69,6 +73,7 @@ beforeEach(async () => {
   vi.clearAllMocks();
   ENV.AUTHORITY_TREE_ENABLED = true;
   store = memoryLedger();
+  grantIsLive = true;
   denylist = new Set();
   cacheIsUp = true;
   app = Fastify({ logger: false });
@@ -87,7 +92,31 @@ beforeEach(async () => {
       })),
     },
     refreshTokens: {
-      findByTokenHashIncludingRevoked: vi.fn(async () => undefined),
+      findByTokenHashIncludingRevoked: vi.fn(
+        async (_realmId: string, hash: string) =>
+          hash === GRANT
+            ? {
+                id: 'refresh-1',
+                userId: USER,
+                oauthClientId: 'row-lead',
+                familyId: 'family-1',
+                treeId: TREE,
+              }
+            : undefined
+      ),
+      // With what the database does as the revocation commits.
+      revokeFamily: vi.fn(
+        async (_familyId: string, reason: 'client_revocation', tx: never) => {
+          if (!grantIsLive) return 0;
+          grantIsLive = false;
+          await store.ledger.endTree(
+            { realmId: REALM.id, treeId: TREE, endedBy: 'system', reason },
+            tx
+          );
+          return 1;
+        }
+      ),
+      findLogoutOnlySessionLeftBy: vi.fn(async () => undefined),
       lockForRevocation: vi.fn(async () => undefined),
     },
     users: { findById: vi.fn(async () => ({ id: USER, enabled: true })) },
@@ -96,10 +125,12 @@ beforeEach(async () => {
     // What a transaction that fails wrote is gone.
     transaction: async (work: (tx: object) => Promise<unknown>) => {
       const before = store.rows.map((row) => ({ ...row }));
+      const grantWasLive = grantIsLive;
       try {
         return await work({});
       } catch (error) {
         store.rows.splice(0, store.rows.length, ...before);
+        grantIsLive = grantWasLive;
         throw error;
       }
     },
@@ -202,7 +233,10 @@ async function tree() {
 }
 
 /** What the endpoint answers `client`, which revokes `token`. */
-const revoke = async (token: string, client = 'lead') =>
+const revoke = async (
+  token: string,
+  { client = 'lead', hint = 'access_token' } = {}
+) =>
   httpAnswer(
     await app.inject({
       method: 'POST',
@@ -210,12 +244,15 @@ const revoke = async (token: string, client = 'lead') =>
       headers: { 'content-type': 'application/x-www-form-urlencoded' },
       payload: new URLSearchParams({
         token,
-        token_type_hint: 'access_token',
+        token_type_hint: hint,
         client_id: client,
         client_secret: 'secret',
       }).toString(),
     })
   );
+
+/** What it answers the client that revokes the tree's refresh token. */
+const revokeGrant = () => revoke(GRANT, { hint: 'refresh_token' });
 
 const jtis = (tokens: readonly Minted[]) =>
   tokens.map(({ row }) => row.jti).sort();
@@ -306,6 +343,92 @@ describe(`${id}: a token of a tree`, () => {
   });
 });
 
+describe(`${id}: the refresh token of a tree`, () => {
+  it.each([true, false])(
+    'ends the whole tree, which grew from it, with the tree on: %s',
+    async (treeOn) => {
+      await walk(
+        {
+          given: { token: 'ofGrant', treeOn },
+          events: ['REVOKE_TOKEN', 'DONE', 'DONE'],
+          ends: 'revoked.tree',
+        },
+        async () => {
+          ENV.AUTHORITY_TREE_ENABLED = treeOn;
+          const tokens = Object.values(await tree());
+          const answer = await revokeGrant();
+
+          expect(ended()).toEqual(jtis(tokens));
+          expect(denied()).toEqual(ended());
+          expect(named()).toEqual([USER]);
+          return answer;
+        }
+      );
+    }
+  );
+
+  it('is answered the same a second time, and the denylist is written again', async () => {
+    await walk(
+      {
+        given: { token: 'ofGrant', endedBefore: true },
+        events: ['REVOKE_TOKEN', 'DONE', 'DONE'],
+        ends: 'revoked.before',
+      },
+      async () => {
+        await tree();
+        await revokeGrant();
+        const first = ended();
+        denylist.clear();
+        const answer = await revokeGrant();
+
+        expect(ended()).toEqual(first);
+        expect(denied()).toEqual(first);
+        expect(named()).toEqual([USER, null]);
+        return answer;
+      }
+    );
+  });
+
+  it('has ended although the denylist cannot be written', async () => {
+    await walk(
+      {
+        given: { token: 'ofGrant' },
+        events: ['REVOKE_TOKEN', 'DONE', 'FAIL.unavailable'],
+        ends: 'temporarily_unavailable.token_denylist',
+      },
+      async () => {
+        await tree();
+        cacheIsUp = false;
+        const answer = await revokeGrant();
+
+        expect(grantIsLive).toBe(false);
+        expect(denied()).toEqual([]);
+        return answer;
+      }
+    );
+  });
+
+  it('stays, with its tree, when the revocation fails', async () => {
+    await walk(
+      {
+        given: { token: 'ofGrant' },
+        events: ['REVOKE_TOKEN', 'FAIL.server'],
+        ends: 'server_error.ledger',
+      },
+      async () => {
+        await tree();
+        vi.mocked(emitUserEvent).mockRejectedValueOnce(new Error('store down'));
+        const answer = await revokeGrant();
+
+        expect(grantIsLive).toBe(true);
+        expect(ended()).toEqual([]);
+        expect(denied()).toEqual([]);
+        return answer;
+      }
+    );
+  });
+});
+
 describe(`${id}: a token that is revoked by itself`, () => {
   it.each([
     ['in no tree', true, { token: 'outsideTree' }, { tree_id: undefined }],
@@ -369,7 +492,7 @@ describe(`${id}: what ends nothing`, () => {
       },
       async () => {
         const { child } = await tree();
-        const answer = await revoke(child.token, 'reviewer');
+        const answer = await revoke(child.token, { client: 'reviewer' });
         expect(ended()).toEqual([]);
         expect(denied()).toEqual([]);
         expect(named()).toEqual([null]);

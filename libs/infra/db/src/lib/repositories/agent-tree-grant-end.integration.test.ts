@@ -7,7 +7,7 @@
  * it, and not for a rotation or the purge; that it is asked at the commit; that a
  * token a rotation of an earlier release wrote ends with the tree; and that the
  * grant stays when the walk fails. Each cause that revokes a family is in the auth
- * server's `authority-tree-grant-end.integration.test.ts`, and the roles that fire
+ * server's `authority-tree-revocation.integration.test.ts`, and the roles that fire
  * the trigger are in `../database-users/database-users.integration.test.ts`.
  *
  * Requires Docker; self-skips without it, same as the sibling suites.

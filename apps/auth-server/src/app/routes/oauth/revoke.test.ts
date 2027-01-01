@@ -1163,6 +1163,96 @@ describe('POST /oauth/revoke, a token of an Authority Tree (#1702)', () => {
     }
   );
 
+  /** Revoke a refresh token of the tree, whose family had `live` tokens. */
+  async function revokeTreeRefreshToken({
+    live = 1,
+    setUp,
+  }: { live?: number; setUp?: (fastify: FastifyInstance) => void } = {}) {
+    const stub = createFastifyStub();
+    const { fastify, ctx } = stub;
+    await revokeRoute(fastify);
+    const { oauthClients, refreshTokens } = fastify.repositories;
+    vi.mocked(oauthClients.findByClientId as Mock).mockResolvedValue(client);
+    vi.mocked(
+      refreshTokens.findByTokenHashIncludingRevoked as Mock
+    ).mockResolvedValue({
+      id: 'rt-1',
+      userId: 'user-1',
+      oauthClientId: client.id,
+      familyId: 'family-1',
+      treeId: TREE,
+    });
+    vi.mocked(refreshTokens.revokeFamily as Mock).mockResolvedValue(live);
+    setUp?.(fastify);
+    const { reply } = makeReply();
+    const answer = defined(ctx.handler)(
+      {
+        body: {
+          token: 'refresh-token',
+          client_id: client.clientId,
+          client_secret: 'secret',
+        },
+        ip: '127.0.0.1',
+        headers: { 'user-agent': 'vitest' },
+      },
+      reply
+    );
+    return { ...stub, reply, answer };
+  }
+
+  it.each([
+    ['the family was live', 1],
+    ['it had ended, for a retry', 0],
+    ['it had ended, with the switch off', 0],
+  ])(
+    'puts the tree of a refresh token on the denylist once its end has committed: %s (#1711)',
+    async (name, live) => {
+      ENV.AUTHORITY_TREE_ENABLED = !name.endsWith('off');
+      const { fastify, committed, reply, answer } =
+        await revokeTreeRefreshToken({
+          live,
+          setUp: ({ repositories }) =>
+            vi
+              .mocked(repositories.agentTokenLedger.listRevoked)
+              .mockImplementation(async () => {
+                expect(committed).toEqual([TX]);
+                return [];
+              }),
+        });
+      await answer;
+
+      expect(reply.statusCode).toBe(200);
+      // The database ends the tree with the family: the route asks for no walk.
+      const { agentTokenLedger } = fastify.repositories;
+      expect(agentTokenLedger.endTree).not.toHaveBeenCalled();
+      expect(agentTokenLedger.listRevoked).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({ tree: { realmId: 'realm-1', treeId: TREE } })
+      );
+      expect(fastify.db.transaction).toHaveBeenCalledWith(expect.anything(), {
+        isolationLevel: 'read committed',
+      });
+    }
+  );
+
+  it('answers 503 for a refresh token whose tree ended and is not on the denylist, with all the rest done (#1711)', async () => {
+    const { fastify, committed, answer } = await revokeTreeRefreshToken({
+      setUp: ({ repositories }) =>
+        vi
+          .mocked(repositories.agentTokenLedger.listRevoked)
+          .mockRejectedValue(new Error('unreachable')),
+    });
+
+    await expect(answer).rejects.toMatchObject({
+      statusCode: 503,
+      retryAfterSeconds: 5,
+    });
+
+    expect(committed).toEqual([TX]);
+    expect(
+      fastify.repositories.refreshTokens.findLogoutOnlySessionLeftBy
+    ).toHaveBeenCalledOnce();
+  });
+
   it('reads the ledger for no token of another client', async () => {
     const { fastify, reply, answer } = await revokeTreeToken({
       claims: { clientId: 'someone-else' },
