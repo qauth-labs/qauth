@@ -7,21 +7,23 @@ import { boundedArray } from './bounded';
  * `authorization_details` QAuth takes (ADR-014 §5, #1695).
  *
  * An agent type sends it in an authorization request, the person sees it on the
- * consent step, and the tokens of the grant carry it. Its `locations` and
- * `actions` are rights; its `purpose` and `task` are what the agent says about
- * itself. No rule reads `purpose`, `task` or `session_ref`.
+ * consent step, and the tokens of the grant carry it. A token exchange names what
+ * of it the new token has (#1710). Its `locations` and `actions` are rights; its
+ * `purpose` and `task` are what the agent says about itself. No rule reads
+ * `purpose`, `task` or `session_ref`.
  *
- * {@link parseAgentTaskRequest} reads a request and {@link agentTaskDetailsSchema}
- * everything QAuth wrote from it: a row, a claim, an answer. Both hold a value to
+ * {@link parseAgentTaskRequest} reads an authorization request,
+ * {@link parseAgentTaskPart} a token exchange, and {@link agentTaskDetailsSchema}
+ * everything QAuth wrote from them: a row, a claim, an answer. All hold a value to
  * the same limits and give its members in the same order, whatever order they
- * came in. Neither changes a string: rfc9396@rfc9396 §12 has strings compared
+ * came in. None changes a string: rfc9396@rfc9396 §12 has strings compared
  * as they are, with no normalization.
  */
 
 /** The `type` of the one kind of `authorization_details` QAuth knows. */
 export const AGENT_TASK_TYPE = 'https://schemas.qauth.dev/agent-task/v1-rc.0';
 
-/** The longest `authorization_details` a request may have, in bytes of UTF-8. */
+/** The longest `authorization_details` a request or a spawn assertion may have, in bytes of UTF-8. */
 export const AGENT_TASK_REQUEST_MAX_BYTES = 4096;
 
 /** How many objects one request, and so one token, holds at most. */
@@ -130,19 +132,25 @@ export const agentTaskRequestSchema = z.strictObject({
 
 export type AgentTaskRequest = z.infer<typeof agentTaskRequestSchema>;
 
-/** The objects of a request, where a client writes the members. */
+/** The members an agent writes of one object, wherever it writes one. */
+const writtenMembers = { type, purpose, task, ...rights };
+
+/** The objects of an authorization request. */
 const requestedSchema = boundedArray(
   z
     .array(
       z.strictObject({
-        type,
-        purpose,
-        task,
-        ...rights,
+        ...writtenMembers,
         session_ref: sessionRef.optional(),
       })
     )
     .min(1),
+  MAX_OBJECTS
+);
+
+/** The objects of a token exchange: a `session_ref` is the root's alone. */
+const partSchema = boundedArray(
+  z.array(z.strictObject(writtenMembers)).min(1),
   MAX_OBJECTS
 );
 
@@ -173,14 +181,17 @@ function problemOf(issue: z.core.$ZodIssue | undefined): string {
 const allTheSame = (values: readonly unknown[]): boolean =>
   new Set(values).size <= 1;
 
-/**
- * Read the `authorization_details` of an authorization request: what it asks
- * for, or what is wrong with it, for an `error_description`.
- */
-export function parseAgentTaskRequest(
-  value: unknown
-): { readonly asked: AgentTaskRequest } | { readonly problem: string } {
-  // Before the parse: the caller has shown nothing yet but a client id.
+/** What is wrong with what a client sent, for an `error_description`. */
+interface Problem {
+  readonly problem: string;
+}
+
+/** The objects `value` holds as `schema` has them, each asking for something, or what is wrong with it. */
+function readObjects<Written extends Omit<AgentTaskDetail, 'caused_by'>>(
+  value: unknown,
+  schema: z.ZodType<Written[]>
+): { readonly objects: Written[] } | Problem {
+  // Before the parse: whoever asks may have shown nothing yet but a client id.
   if (
     typeof value !== 'string' ||
     value.length > AGENT_TASK_REQUEST_MAX_BYTES ||
@@ -195,7 +206,7 @@ export function parseAgentTaskRequest(
   } catch {
     return { problem: 'authorization_details is not valid JSON' };
   }
-  const parsed = requestedSchema.safeParse(json);
+  const parsed = schema.safeParse(json);
   if (!parsed.success) return { problem: problemOf(parsed.error.issues[0]) };
 
   const objects = parsed.data;
@@ -207,6 +218,32 @@ export function parseAgentTaskRequest(
     if (Object.keys(object).length === 1)
       return { problem: `authorization_details[${index}] asks for nothing` };
   }
+  return { objects };
+}
+
+/** What is wrong with objects that do not say one purpose and one task together. */
+function wordsProblem(
+  details: readonly AgentTaskDetail[]
+): Problem | undefined {
+  return allTheSame(details.map((detail) => detail.purpose)) &&
+    allTheSame(details.map((detail) => detail.task))
+    ? undefined
+    : {
+        problem:
+          'authorization_details must have the same purpose and the same task in every object',
+      };
+}
+
+/**
+ * Read the `authorization_details` of an authorization request: what it asks
+ * for, or what is wrong with it, for an `error_description`.
+ */
+export function parseAgentTaskRequest(
+  value: unknown
+): { readonly asked: AgentTaskRequest } | Problem {
+  const read = readObjects(value, requestedSchema);
+  if ('problem' in read) return read;
+  const { objects } = read;
   const sessionRefs = objects.flatMap(({ session_ref }) => session_ref ?? []);
   if (!allTheSame(sessionRefs))
     return {
@@ -219,18 +256,53 @@ export function parseAgentTaskRequest(
   const details = objects
     .map(({ session_ref: _, ...detail }) => detail)
     .filter((detail) => Object.keys(detail).length > 1);
-  if (
-    !allTheSame(details.map((detail) => detail.purpose)) ||
-    !allTheSame(details.map((detail) => detail.task))
-  )
-    return {
-      problem:
-        'authorization_details must have the same purpose and the same task in every object',
-    };
-  return {
-    asked: {
-      ...(details.length === 0 ? {} : { details }),
-      ...(sessionRefs[0] === undefined ? {} : { sessionRef: sessionRefs[0] }),
-    },
-  };
+  return (
+    wordsProblem(details) ?? {
+      asked: {
+        ...(details.length === 0 ? {} : { details }),
+        ...(sessionRefs[0] === undefined ? {} : { sessionRef: sessionRefs[0] }),
+      },
+    }
+  );
+}
+
+/**
+ * Read the `authorization_details` of a token exchange, which name what the new
+ * token is to have: the objects, or what is wrong with them, for an
+ * `error_description`. Whether the token it is made from holds them is
+ * {@link agentTaskHolding}'s to say.
+ */
+export function parseAgentTaskPart(
+  value: unknown
+): { readonly details: AgentTaskDetail[] } | Problem {
+  const read = readObjects(value, partSchema);
+  if ('problem' in read) return read;
+  return wordsProblem(read.objects) ?? { details: read.objects };
+}
+
+/** Whether `held` has every one of `asked`, as the same string (ADR-014 §5): no prefix, no wildcard. */
+export const holdsAll = (
+  held: readonly string[],
+  asked: readonly string[]
+): boolean => asked.every((entry) => held.includes(entry));
+
+/**
+ * The object of `held`, the `authorization_details` of one token, that `asked` is
+ * a part of: it has every one of its `locations` and every one of its `actions`.
+ * `undefined` when there is none.
+ *
+ * One object holds all of it (ADR-014 §5; rfc9396@rfc9396 §6.1 leaves the
+ * comparison to the type). Two are never put together: an action that one allows
+ * at its locations would be allowed at the other's. What `asked` says in `purpose`
+ * and `task` is its own, and an object without rights is a part of any.
+ */
+export function agentTaskHolding(
+  held: readonly AgentTaskDetail[],
+  asked: AgentTaskDetail
+): AgentTaskDetail | undefined {
+  return held.find(
+    ({ locations = [], actions = [] }) =>
+      holdsAll(locations, asked.locations ?? []) &&
+      holdsAll(actions, asked.actions ?? [])
+  );
 }

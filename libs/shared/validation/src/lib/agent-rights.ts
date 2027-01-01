@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-import { type AgentTaskDetail, exactString } from './agent-task';
+import { type AgentTaskDetail, exactString, holdsAll } from './agent-task';
 import { boundedArray, boundedRecord } from './bounded';
 
 /**
@@ -81,10 +81,6 @@ export type AgentRights = z.infer<typeof agentRightsSchema>;
 
 /** The rights one object of `authorization_details` asks for. */
 export type AgentTaskRights = Pick<AgentTaskDetail, 'actions' | 'locations'>;
-
-/** Whether `held` has every one of `asked`. */
-const holdsAll = (held: readonly string[], asked: readonly string[]): boolean =>
-  asked.every((entry) => held.includes(entry));
 
 /**
  * The credential adapters whose entry in `rights` holds all of what an object
