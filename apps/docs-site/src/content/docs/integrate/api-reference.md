@@ -548,12 +548,15 @@ if not sent via HTTP Basic: `client_id` and `client_secret`, or
 **`200 OK`**, empty body — **always**, per RFC 7009 §2.2. A refresh token
 revokes its whole rotation family, and the last live one of a native app's
 sign-in ends that sign-in's logout-only session; an access token is denylisted by `jti` for
-its remaining lifetime. A token the caller doesn't own, or an unknown/invalid
+its remaining lifetime. With the Authority Tree on, one that carries `tree_id` ends its
+agent with
+[every agent below it](/integrate/agent-authorization/#end-an-agent-and-everything-it-started). A token the caller doesn't own, or an unknown/invalid
 token, is a silent no-op (not an error), so the endpoint cannot be used to
 probe whether a token exists. The only non-`200` outcomes are a client
 authentication failure (`invalid_client`) and `503` with `Retry-After` when the
-server is too busy to check the client secret (`temporarily_unavailable`; RFC
-7009 §2.2.1: the token still exists, retry after the delay).
+server is too busy to check the client secret, or cannot write its denylist for the
+ended tokens of a tree (`temporarily_unavailable`; RFC 7009 §2.2.1: take the token to
+exist still, and retry after the delay).
 
 ### `GET|POST /oauth/end-session`
 

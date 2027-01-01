@@ -536,7 +536,8 @@ other token carries the claim: not the ID token, an ID-JAG, or a token of the
 
 Once a tree has ended, it gives no more tokens: a refresh in it is refused with
 `invalid_grant`, and an exchange of one of its tokens with `invalid_request`.
-The agent then asks the person again.
+The agent then asks the person again. An agent ends its tree, or a part of it, by
+[revoking a token](#end-an-agent-and-everything-it-started).
 
 A resource server that introspects such a token learns the tree, and the tokens
 and agents it came through
@@ -671,6 +672,40 @@ does not say which check failed: the operator reads it in the `reason` of the ev
 not used the assertion up, unless it was refused as used.
 
 With the Authority Tree off, `spawn_assertion` is ignored.
+
+### End an agent and everything it started
+
+With the Authority Tree on, revoking an access token of a tree at
+[`/oauth/revoke`](/integrate/oauth-flow/#token-revocation-rfc-7009) ends its
+**node**: every token that was got under the same key in this tree, before and after a
+renewal, and every agent below it. Their tokens are inactive at introspection at
+once, and nothing is exchanged or renewed from them again. The rest of the tree goes
+on.
+
+| You revoke an access token of                               | What ends                                                           |
+| ----------------------------------------------------------- | ------------------------------------------------------------------- |
+| an agent that was started                                   | that agent, and every agent it started, and theirs                  |
+| the agent the person approved, its first or a refreshed one | the whole tree, its refresh token with it: the person approves anew |
+
+**Do not revoke a token you narrowed to tidy up.** A token that an agent exchanges
+for itself under its own key, such as one for a single resource, is another token of
+the same node. To revoke it is to end yourself, with everything you started, and in
+the agent the person approved that is the whole tree. Let such a token expire: it
+never outlives the one it was made from. A token that was exchanged with no key is a
+node by itself, and ends alone with what was made from it.
+
+Only the client a token was issued to revokes it. An agent cannot end one it started
+by that one's token, which it never holds: it ends with the agent that started it.
+
+`503` `temporarily_unavailable` says that everything has ended and that QAuth could not
+tell its cache so. What asks introspection knows already. Send the same request again
+after `Retry-After`; QAuth also repairs the cache by itself. A resource server that
+verifies the tokens itself takes one until it expires, as
+[always](/operate/token-checks/).
+
+Revoking the _refresh_ token ends that refresh token alone for now. The access tokens of
+the tree, and the agents it started, work on until they expire, so revoke the access
+token to end a tree.
 
 ### Security model (default-deny)
 
