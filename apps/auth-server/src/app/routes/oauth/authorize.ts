@@ -35,6 +35,7 @@ import {
   authorizationInteractionStart,
   recordUnshowableConsent,
   registrationInteractionStart,
+  unshowableTree,
 } from '../../helpers/authorization-interaction';
 import {
   type AuthorizationOutcome,
@@ -72,15 +73,23 @@ import { type AuthorizeQuery, authorizeQuerySchema } from '../../schemas/oauth';
 
 /**
  * The request as an interaction holds it: what its `authorization_details` ask
- * for, as the checks read them (#1695), and never the text the client sent.
+ * for (#1695) and its `qauth_binding_code` (#1714) as the checks read them, and
+ * never what the client sent.
  */
 function heldRequest(
   asked: AuthorizeQuery,
-  { agentTask }: AuthorizationTarget
+  { agentTask, bindingCode }: AuthorizationTarget
 ): InteractionRequest {
-  const held: AuthorizeQuery = { ...asked };
-  delete held.authorization_details;
-  return agentTask === null ? held : { ...held, agent_task: agentTask };
+  const {
+    authorization_details: _details,
+    qauth_binding_code: _code,
+    ...held
+  } = asked;
+  return {
+    ...held,
+    ...(bindingCode === null ? {} : { qauth_binding_code: bindingCode }),
+    ...(agentTask === null ? {} : { agent_task: agentTask }),
+  };
 }
 
 /**
@@ -195,8 +204,8 @@ export default async function (fastify: FastifyInstance) {
     ) as AuthorizeQuery;
 
     // The checks that need no user: the client, its redirect URI, the
-    // environment policy, the grant and response type, then `dpop_jkt`
-    // (helpers/authorization-request.ts). A failure of the first four throws
+    // environment policy, the grant and response type, then `dpop_jkt` and what
+    // an agent sends (helpers/authorization-request.ts). A failure of the first four throws
     // a 400 that never redirects: the realm's error page shows it to the
     // person when the realm names one (#708), and the error handler answers
     // it otherwise.
@@ -228,6 +237,18 @@ export default async function (fastify: FastifyInstance) {
           task,
         },
         'an agent type asks for an agent task'
+      );
+    }
+
+    // #1714: a tree whose ceiling the consent step cannot show whole is refused
+    // before anyone signs in, whatever the request goes on with.
+    const tooLarge = await unshowableTree(fastify, request, target, held);
+    if (tooLarge !== null) {
+      return sendAuthorizationError(
+        reply,
+        target.client,
+        asked.redirect_uri,
+        tooLarge
       );
     }
 

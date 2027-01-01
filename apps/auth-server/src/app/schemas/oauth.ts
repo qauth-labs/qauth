@@ -423,6 +423,23 @@ export const authorizationDetailsParamSchema = z
     description: `RFC 9396 §2: what an agent asks to do and where, as a JSON array of 1 to 8 objects in at most 4096 bytes. The one \`type\` taken is \`${AGENT_TASK_TYPE}\`. Read only while the server has the Authority Tree on, and then only from an agent type: any other client, type or value is refused with \`invalid_authorization_details\`.`,
   });
 
+/** A `qauth_binding_code`: at most eight capital letters and digits (ADR-014 §1). */
+export const bindingCodeSchema = z.string().regex(/^[A-Z0-9]{1,8}$/);
+
+/**
+ * QAuth's `qauth_binding_code` (ADR-014 §1, #1714): a short code the agent's
+ * session shows too, for the person to compare with the consent step. Taken here
+ * in any shape and read only while `AUTHORITY_TREE_ENABLED` is on, by
+ * `readBindingCode`, which refuses everything but one {@link bindingCodeSchema}
+ * of an agent type. With the switch off a request that carries it goes on as one
+ * without it.
+ */
+export const bindingCodeParamSchema = z.unknown().optional().meta({
+  type: 'string',
+  description:
+    'QAuth’s binding code: 1 to 8 characters of A-Z and 0-9 that the agent’s session shows too, so that the person can compare them on the consent screen. It proves nothing and no rule reads it. Read only while the server has the Authority Tree on, and then only from an agent type: from any other client, given twice or in another form it is refused with `invalid_request`.',
+});
+
 /**
  * `authorization_details` (rfc9396@rfc9396 §6) on a token request. None of the
  * grants that could take it does: while `AUTHORITY_TREE_ENABLED` is on, a request
@@ -499,6 +516,8 @@ export const authorizeQuerySchema = z.object({
   qauth_link: upstreamLinkParamSchema,
   // QAuth's set-up parameter (#1108): add a passkey on the realm origin.
   qauth_action: qauthActionParamSchema,
+  // QAuth's binding code (#1714): what the person compares with the agent's session.
+  qauth_binding_code: bindingCodeParamSchema,
 });
 
 export type AuthorizeQuery = z.infer<typeof authorizeQuerySchema>;

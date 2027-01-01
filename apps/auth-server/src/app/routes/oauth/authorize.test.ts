@@ -4781,6 +4781,136 @@ describe('/oauth/authorize — authorization_details says what an agent asks to 
       }
     }
   });
+
+  /** The error the client got at its redirect URI, and that no interaction started. */
+  function refusedAtRedirectUri(
+    state: ReturnType<typeof createReply>['state']
+  ): Record<string, string> {
+    expect(startInteraction).not.toHaveBeenCalled();
+    expect(state.statusCode).toBe(302);
+    const location = new URL(defined(state.redirected));
+    expect(location.origin + location.pathname).toBe(CLIENT.redirectUris[0]);
+    const {
+      state: sent,
+      iss,
+      ...rest
+    } = Object.fromEntries(location.searchParams);
+    expect({ sent, iss }).toEqual({
+      sent: BASE_QUERY.state,
+      iss: REALM.issuer,
+    });
+    return rest as Record<string, string>;
+  }
+
+  describe('with a qauth_binding_code (ADR-014 §1, #1714)', () => {
+    const askWith = (
+      qauth_binding_code: unknown,
+      options: Parameters<typeof ask>[1] = {}
+    ) => ask(undefined, { ...options, query: { qauth_binding_code } });
+
+    it.each(['GET', 'POST'] as const)(
+      'shows it on the consent step of an agent type, and the interaction holds it (%s)',
+      async (method) => {
+        const { state } = await askWith('K7PX29QD', { method });
+        expectConsent(state);
+        const { step, request } = startedInteraction();
+        expect(step.params['agent']).toMatchObject({
+          tree: { binding_code: 'K7PX29QD' },
+        });
+        expect(request).toMatchObject({ qauth_binding_code: 'K7PX29QD' });
+      }
+    );
+
+    it('shows none for a code without a value, and holds none', async () => {
+      const { state } = await askWith('');
+      expectConsent(state);
+      const { step, request } = startedInteraction();
+      expect(step.params['agent']).not.toHaveProperty('tree.binding_code');
+      expect(request).not.toHaveProperty('qauth_binding_code');
+    });
+
+    it.each([
+      ['outside its grammar', 'k7px', AGENT_TYPE, 'malformed'],
+      ['given twice', ['K7PX', 'K7PX'], AGENT_TYPE, 'malformed'],
+      ['of an ordinary client', 'K7PX', CLIENT, 'not_agent_type'],
+      [
+        'of an agent client without a mode',
+        'K7PX',
+        { ...AGENT_TYPE, maxAgentMode: null } as unknown as typeof CLIENT,
+        'not_agent_type',
+      ],
+    ])(
+      'refuses one %s with invalid_request, before anyone signs in',
+      async (_what, code, client, reason) => {
+        for (const signedIn of [true, false]) {
+          emitUserEventMock.mockClear();
+          const { state } = await askWith(code, { client, signedIn });
+          expect(refusedAtRedirectUri(state)).toEqual({
+            error: 'invalid_request',
+            error_description: expect.stringMatching(/^qauth_binding_code /),
+          });
+          expect(
+            emitUserEventMock.mock.calls.map(([, , data]) => data)
+          ).toEqual([
+            { error: 'invalid_request', reason: `binding_code_${reason}` },
+          ]);
+        }
+      }
+    );
+
+    it('ignores it while the Authority Tree is off, and holds none of it', async () => {
+      settings.AUTHORITY_TREE_ENABLED = false;
+      for (const client of [CLIENT, AGENT_TYPE])
+        for (const code of ['K7PX29QD', 'k7', ['K', 'K']]) {
+          const { state } = await askWith(code, { client });
+          expectConsent(state);
+          const { step, request } = startedInteraction();
+          expect(step.params['agent']).toEqual(
+            client === CLIENT ? undefined : {}
+          );
+          expect(request).not.toHaveProperty('qauth_binding_code');
+        }
+    });
+  });
+
+  describe('whose tree the consent step cannot show whole (#1714)', () => {
+    /** An audience that no consent step can show. */
+    const audience = ['https://api.example.com/<x>'];
+    const client = { ...AGENT_TYPE, audience } as unknown as typeof CLIENT;
+
+    it.each([
+      ['signed in or not', {}],
+      ['for a registration', { prompt: 'create' }],
+      ['without a page', { prompt: 'none' }],
+    ])(
+      'is refused at the redirect URI, %s, and no interaction starts',
+      async (_what, query) => {
+        for (const signedIn of [true, false]) {
+          emitUserEventMock.mockClear();
+          const { state } = await ask(undefined, { client, signedIn, query });
+          expect(refusedAtRedirectUri(state)).toEqual({
+            error: 'invalid_target',
+            error_description:
+              "the client's audience cannot be shown for consent",
+          });
+          expect(
+            emitUserEventMock.mock.calls.map(([, , data]) => data)
+          ).toEqual([
+            { error: 'invalid_target', reason: 'consent_step_unshowable' },
+          ]);
+        }
+      }
+    );
+
+    it('is shown on the issuer for a client no operator provisioned', async () => {
+      const { state } = await ask(undefined, {
+        client: { ...client, provisionedByOperator: false },
+      });
+      expect(startInteraction).not.toHaveBeenCalled();
+      expect(state.redirected).toBeUndefined();
+      expect(state.statusCode).toBe(400);
+    });
+  });
 });
 
 describe('GET /oauth/authorize — resources that take different access-token algorithms (#1177)', () => {

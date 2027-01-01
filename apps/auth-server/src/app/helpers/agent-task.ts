@@ -1,5 +1,3 @@
-import { isDeepStrictEqual } from 'node:util';
-
 import {
   ADMIN_DIFF_SECRET_MARKER,
   isSecretShaped,
@@ -18,13 +16,13 @@ import {
 
 import { env } from '../../config/env';
 import type { AuthorizeQuery } from '../schemas/oauth';
-import type { InteractionRequest, InteractionStep } from './interaction-record';
+import type { InteractionRequest } from './interaction-record';
 
 /**
  * WHAT AN AGENT ASKS TO DO, FROM THE REQUEST TO ITS TOKENS (ADR-014 §5 and §11,
  * #1695). `@qauth-labs/shared-validation` says what the one type of
- * `authorization_details` may hold; this module says who may ask for it, how
- * much (#1701), and what the person is shown of it.
+ * `authorization_details` may hold; this module says who may ask for it and how
+ * much (#1701). What the person is shown of it is in `tree-ceiling.ts`.
  */
 
 /** What an authorization request says of it, as the endpoint or an interaction has it. */
@@ -125,39 +123,6 @@ export function readAgentTask(
           outsideRights,
         },
       };
-}
-
-/**
- * What the consent step shows of `task`, the `tree` member of its `agent`: every
- * right, object by object, and what the agent says of itself. `undefined` when
- * the request asked for nothing.
- */
-export function agentTaskTree(
-  task: AgentTaskRequest | null
-): Record<string, unknown> | undefined {
-  if (task === null) return undefined;
-  const { details = [], sessionRef } = task;
-  // The objects that have a purpose or a label all have the same one.
-  const { purpose, task: label } = details[0] ?? {};
-  return {
-    ...(purpose === undefined ? {} : { purpose }),
-    ...(label === undefined ? {} : { task: label }),
-    ...(sessionRef === undefined ? {} : { session_ref: sessionRef }),
-    rights: details.flatMap(({ locations, actions }) =>
-      locations === undefined || actions === undefined
-        ? []
-        : [{ locations, actions }]
-    ),
-  };
-}
-
-/** Whether the consent step `step` showed the person `task`, and no more. */
-export function showedAgentTask(
-  step: InteractionStep,
-  task: AgentTaskRequest | null
-): boolean {
-  const agent = step.params['agent'] as { readonly tree?: unknown } | undefined;
-  return isDeepStrictEqual(agent?.tree, agentTaskTree(task));
 }
 
 /**
