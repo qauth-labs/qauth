@@ -8,7 +8,6 @@ import {
   ACCOUNT_API_AUDIENCE,
   ACCOUNT_API_PREFIX,
 } from '@qauth-labs/shared-account-contract';
-import { stepUrn } from '@qauth-labs/shared-interaction-contract';
 import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
 import { defined } from '@qauth-labs/shared-testing/defined';
 import type { FastifyInstance } from 'fastify';
@@ -25,22 +24,37 @@ import {
 
 import { signTestAccessToken } from '../testing/access-tokens';
 import {
-  answerInteractionStep,
+  AGENT,
+  API,
+  APP,
+  approve,
+  createTreeWorld,
+  exchangeForm,
+  idJagForm,
+  ledgerKinds,
+  OWNER_EMAIL,
+  PARTNER_ISSUER,
+  PARTNER_RESOURCE,
+  post,
+  recordedReason,
+  refreshForm,
+  refreshRowOf,
+  setAudience,
+  type Tokens,
+  tokensOf,
+  TREE_SETTINGS,
+  type TreeClient,
+  type TreeWorld,
+} from '../testing/authority-trees';
+import {
   baseEnvironment,
   bootAuthServer,
   type BootedAuthServer,
-  CookieJar,
   decodeJwtClaims,
-  E2E_REALM_NAME,
   type E2eInfrastructure,
   generateJwtPem,
-  type InteractionAnswerResult,
-  interactionIdOf,
   type PemKeyPair,
-  pkcePair,
-  registerPasswordAccount,
   resetE2eState,
-  signInWithPassword,
   startE2eInfrastructure,
 } from '../testing/e2e-harness';
 import {
@@ -75,274 +89,38 @@ import { decideDeviceAuthorization } from './helpers/device-authorization';
 const { egressGet } = vi.hoisted(() => ({ egressGet: vi.fn() }));
 vi.mock('./helpers/egress-get', () => ({ egressGet }));
 
-const FORM = { 'content-type': 'application/x-www-form-urlencoded' };
 /** The person's browser, at an address the suite's location database places in Berlin. */
-const BROWSER_ADDRESS = '192.0.2.10';
-const FIREFOX_ON_LINUX =
-  'Mozilla/5.0 (X11; Linux x86_64; rv:140.0) Gecko/20100101 Firefox/140.0';
+const FIREFOX_IN_BERLIN = {
+  remoteAddress: '192.0.2.10',
+  headers: {
+    'user-agent':
+      'Mozilla/5.0 (X11; Linux x86_64; rv:140.0) Gecko/20100101 Firefox/140.0',
+  },
+};
 const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
-const EMAIL = 'tree-owner@example.test';
 
-const TOKEN_EXCHANGE = 'urn:ietf:params:oauth:grant-type:token-exchange';
 const JWT_BEARER = 'urn:ietf:params:oauth:grant-type:jwt-bearer';
 const DEVICE_CODE = 'urn:ietf:params:oauth:grant-type:device_code';
-/** What the agent holds beside the two grants of an ordinary app. */
-const AGENT_GRANTS = [
-  'client_credentials',
-  TOKEN_EXCHANGE,
-  JWT_BEARER,
-  DEVICE_CODE,
-] as const;
-const ACCESS_TOKEN = 'urn:ietf:params:oauth:token-type:access_token';
-const ID_JAG = 'urn:ietf:params:oauth:token-type:id-jag';
 
-const API = 'https://api.example.com/notes';
 const OTHER_API = 'https://api.example.com/tasks';
 const LATER_API = 'https://api.example.com/later';
 const IDP = 'https://idp.example.com';
-const PARTNER_ISSUER = 'https://as.partner.example.com';
-const PARTNER_RESOURCE = 'https://mcp.partner.example.com/';
 
-/** The settings the suite needs beside the harness's, but for the switch. */
-const SETTINGS: Readonly<Record<string, string>> = Object.freeze({
-  DPOP_ENABLED: 'true',
-  ID_JAG_ENABLED: 'true',
-  ID_JAG_TRUSTED_ISSUERS: IDP,
-  AUTHORIZE_RATE_LIMIT: '10000',
-  TOKEN_RATE_LIMIT: '10000',
-});
+/** The settings the suite needs beside the trees' and the harness's. */
+const SETTINGS = { ...TREE_SETTINGS, ID_JAG_TRUSTED_ISSUERS: IDP };
 
-interface TestClient {
-  readonly id: string;
-  readonly redirectUri: string;
-  /** None for a public client. */
-  readonly secret?: string;
-  readonly scopes: readonly string[];
-}
-
-/** An agent client: a root agent, which also holds the grants that start no tree. */
-const AGENT: TestClient = {
-  id: 'tree-agent',
-  redirectUri: 'https://agent.example.com/callback',
-  secret: 'tree-agent-secret-of-sufficient-length',
-  scopes: ['openid', 'read:notes'],
-};
-/** An ordinary app, whose tokens name the agent in their audience. */
-const APP: TestClient = {
-  id: 'tree-app',
-  redirectUri: 'https://app.example.com/callback',
-  secret: 'tree-app-secret-of-sufficient-length',
-  scopes: ['openid', 'read:notes'],
-};
 /** A client whose metadata document says what it is. */
-const CIMD: TestClient = {
+const CIMD: TreeClient = {
   id: 'https://cimd.example.com/oauth/client.json',
   redirectUri: 'https://cimd.example.com/callback',
   scopes: ['openid'],
 };
-
-interface Tokens {
-  readonly access_token: string;
-  readonly refresh_token?: string;
-  readonly id_token?: string;
-}
-
-/** The person signed in, in a realm with the two registered clients. */
-interface World {
-  readonly realm: { readonly id: string; readonly issuer: string };
-  readonly userId: string;
-  readonly jar: CookieJar;
-}
-
-async function createWorld(app: FastifyInstance): Promise<World> {
-  const userId = await registerPasswordAccount(app, EMAIL);
-  const realm = defined(
-    (await app.repositories.realms.findByName(E2E_REALM_NAME)) ?? undefined
-  );
-  for (const client of [AGENT, APP]) {
-    const isAgent = client === AGENT;
-    await app.repositories.oauthClients.create({
-      realmId: realm.id,
-      clientId: client.id,
-      clientSecretHash: await app.passwordHasher.hashPassword(
-        defined(client.secret)
-      ),
-      tokenEndpointAuthMethod: 'client_secret_post',
-      name: isAgent ? 'Tree agent' : 'Tree app',
-      redirectUris: [client.redirectUri],
-      scopes: [...client.scopes],
-      grantTypes: [
-        'authorization_code',
-        'refresh_token',
-        ...(isAgent ? AGENT_GRANTS : []),
-      ],
-      audience: [AGENT.id, API],
-      isAgent,
-      idJagTargets: isAgent ? [PARTNER_ISSUER, PARTNER_RESOURCE] : [],
-      enabled: true,
-      requirePkce: true,
-      provisionedByOperator: true,
-    });
-  }
-  return {
-    realm: { id: realm.id, issuer: defined(realm.issuer ?? undefined) },
-    userId,
-    jar: await signInWithPassword(app, EMAIL),
-  };
-}
-
-/** Post `form` as `client`, with its secret when it has one. */
-function post(
-  app: FastifyInstance,
-  client: TestClient,
-  form: Readonly<Record<string, string>>,
-  url = '/oauth/token'
-) {
-  return app.inject({
-    method: 'POST',
-    url,
-    headers: FORM,
-    payload: new URLSearchParams({
-      ...form,
-      client_id: client.id,
-      ...(client.secret === undefined ? {} : { client_secret: client.secret }),
-    }).toString(),
-  });
-}
-
-/** The tokens `form` gets `client`. */
-async function tokensOf(
-  app: FastifyInstance,
-  client: TestClient,
-  form: Readonly<Record<string, string>>
-): Promise<Tokens> {
-  const response = await post(app, client, form);
-  expect(response.statusCode, response.body).toBe(200);
-  return response.json();
-}
-
-/**
- * The tokens of a new approval: the person allows `client` on the consent
- * screen, with "Remember this decision" ticked unless `remember` is false, and
- * the client redeems its code, once `beforeRedeeming` has run.
- */
-async function approve(
-  app: FastifyInstance,
-  { jar }: World,
-  client: TestClient,
-  {
-    remember = true,
-    beforeRedeeming,
-  }: { remember?: boolean; beforeRedeeming?: () => void } = {}
-): Promise<Tokens> {
-  const pkce = pkcePair();
-  const cookie = defined(jar.header());
-  const authorized = await app.inject({
-    method: 'GET',
-    url: `/oauth/authorize?${new URLSearchParams({
-      response_type: 'code',
-      client_id: client.id,
-      redirect_uri: client.redirectUri,
-      scope: client.scopes.join(' '),
-      code_challenge: pkce.challenge,
-      code_challenge_method: 'S256',
-      state: 'tree-state',
-      // A client that is no agent is let through by a consent it has already.
-      prompt: 'consent',
-    }).toString()}`,
-    headers: { cookie },
-  });
-  const browser = new CookieJar();
-  browser.absorb(cookie.split('; '));
-  browser.absorb(authorized.headers['set-cookie']);
-  const allowed = await answerInteractionStep(
-    app,
-    {
-      jar: browser,
-      interactionId: interactionIdOf(authorized, 'the authorization request'),
-    },
-    {
-      type: stepUrn('consent'),
-      decision: 'allow',
-      ...(remember ? { remember: true } : {}),
-    },
-    async (holder, options) => {
-      const response = await app.inject({
-        ...options,
-        remoteAddress: BROWSER_ADDRESS,
-        headers: { ...options.headers, 'user-agent': FIREFOX_ON_LINUX },
-      });
-      holder.absorb(response.headers['set-cookie']);
-      return response;
-    }
-  );
-  expect(allowed.statusCode, allowed.body).toBe(200);
-  const answer = allowed.json<InteractionAnswerResult>();
-  if (answer.result !== 'redirect')
-    throw new Error(`the consent goes on at ${answer.interaction.step}`);
-  const code = new URL(answer.location).searchParams.get('code');
-  if (code === null) throw new Error(`no code in ${answer.location}`);
-  beforeRedeeming?.();
-  return tokensOf(app, client, {
-    grant_type: 'authorization_code',
-    code,
-    redirect_uri: client.redirectUri,
-    code_verifier: pkce.verifier,
-  });
-}
-
-const refreshForm = (tokens: Tokens) => ({
-  grant_type: 'refresh_token',
-  refresh_token: defined(tokens.refresh_token),
-});
-
-const exchangeForm = (subject: Tokens) => ({
-  grant_type: TOKEN_EXCHANGE,
-  subject_token: subject.access_token,
-  subject_token_type: ACCESS_TOKEN,
-});
 
 const treeOf = (tokens: Tokens): unknown =>
   decodeJwtClaims(tokens.access_token)['tree_id'];
 
 const audienceOf = (tokens: Tokens): unknown =>
   decodeJwtClaims(tokens.access_token)['aud'];
-
-/** Why the server refused the last token request, as it recorded it. */
-async function recordedReason(app: FastifyInstance): Promise<unknown> {
-  const { rows } = await app.dbPool.query<{ reason: string | null }>(
-    `SELECT data->>'reason' AS reason FROM events
-      WHERE type = 'urn:qauth:event:token.request_failed:v1-rc.0' ORDER BY seq DESC LIMIT 1`
-  );
-  return rows[0]?.reason;
-}
-
-/** The row of a refresh token. */
-async function rowOf(app: FastifyInstance, tokens: Tokens) {
-  const { rows } = await app.dbPool.query<{
-    tree_id: string | null;
-    granted_aud: string[] | null;
-    revoked: boolean;
-    revoked_reason: string | null;
-  }>(
-    `SELECT tree_id, granted_aud, revoked, revoked_reason FROM refresh_tokens
-      WHERE token_hash = $1`,
-    [createHash('sha256').update(defined(tokens.refresh_token)).digest('hex')]
-  );
-  return defined(rows[0]);
-}
-
-/** The operator gives the agent another `audience`. */
-async function setAudience(
-  app: FastifyInstance,
-  audience: readonly string[]
-): Promise<void> {
-  const { rowCount } = await app.dbPool.query(
-    'UPDATE oauth_clients SET audience = $2 WHERE client_id = $1',
-    [AGENT.id, JSON.stringify(audience)]
-  );
-  expect(rowCount).toBe(1);
-}
 
 /** A notice of a new agent grant, and what the realm's mail service did with it. */
 interface AgentNotice {
@@ -368,7 +146,7 @@ function agentNoticesOf(app: FastifyInstance): AgentNotice[] {
 /** The consents in the person's security log, newest first, as the account API lists them. */
 async function loggedConsents(
   app: FastifyInstance,
-  { realm, userId }: World
+  { realm, userId }: TreeWorld
 ): Promise<Record<string, unknown>[]> {
   const token = await signTestAccessToken(
     app,
@@ -449,7 +227,7 @@ function boot(on: boolean): Promise<BootedAuthServer> {
 describe('with AUTHORITY_TREE_ENABLED=true (#1679, real containers)', () => {
   let server: BootedAuthServer | undefined;
   let app: FastifyInstance;
-  let world: World;
+  let world: TreeWorld;
   let notices: AgentNotice[];
 
   beforeAll(async () => {
@@ -465,7 +243,7 @@ describe('with AUTHORITY_TREE_ENABLED=true (#1679, real containers)', () => {
 
   beforeEach(async () => {
     await resetE2eState(app);
-    world = await createWorld(app);
+    world = await createTreeWorld(app);
     notices.length = 0;
   });
 
@@ -489,7 +267,7 @@ describe('with AUTHORITY_TREE_ENABLED=true (#1679, real containers)', () => {
 
     // Both rows of the family hold the tree and what the approval's grant issued.
     for (const tokens of [granted, refreshed]) {
-      expect(await rowOf(app, tokens)).toMatchObject({
+      expect(await refreshRowOf(app, tokens)).toMatchObject({
         tree_id: treeId,
         granted_aud: [AGENT.id, API],
       });
@@ -497,15 +275,17 @@ describe('with AUTHORITY_TREE_ENABLED=true (#1679, real containers)', () => {
   });
 
   it('tells the owner of a new tree once, by mail and in the security log, and of nothing that goes on in it (#1688)', async () => {
-    const granted = await approve(app, world, AGENT);
+    const granted = await approve(app, world, AGENT, {
+      from: FIREFOX_IN_BERLIN,
+    });
 
     await expect.poll(() => notices.length, { timeout: 5_000 }).toBe(1);
     // The browser the person approved it in, and not the agent's own server.
     expect(notices[0]).toEqual({
-      to: EMAIL,
+      to: OWNER_EMAIL,
       mail: {
         template: 'new_agent_grant',
-        agent: { name: 'Tree agent' },
+        agent: { name: AGENT.id },
         approvedAt: expect.any(String),
         remembered: true,
         device: 'Firefox on Linux',
@@ -514,7 +294,11 @@ describe('with AUTHORITY_TREE_ENABLED=true (#1679, real containers)', () => {
       switchedOff: false,
     });
     const told = JSON.stringify(notices[0]);
-    for (const left of [String(treeOf(granted)), 'read:notes', BROWSER_ADDRESS])
+    for (const left of [
+      String(treeOf(granted)),
+      'read:notes',
+      FIREFOX_IN_BERLIN.remoteAddress,
+    ])
       expect(told).not.toContain(left);
     const entry = {
       kind: 'consent_granted',
@@ -595,7 +379,7 @@ describe('with AUTHORITY_TREE_ENABLED=true (#1679, real containers)', () => {
 
     expect(treeOf(refreshed)).toBeUndefined();
     expect(audienceOf(refreshed)).toEqual([AGENT.id, API, LATER_API]);
-    expect(await rowOf(app, refreshed)).toMatchObject({
+    expect(await refreshRowOf(app, refreshed)).toMatchObject({
       tree_id: null,
       granted_aud: null,
     });
@@ -646,7 +430,7 @@ describe('with AUTHORITY_TREE_ENABLED=true (#1679, real containers)', () => {
     expect(await storedAsAgent()).toBe(false);
     const treeId = treeOf(granted);
     expect(treeId).toMatch(UUID);
-    expect(await rowOf(app, granted)).toMatchObject({
+    expect(await refreshRowOf(app, granted)).toMatchObject({
       tree_id: treeId,
       granted_aud: [audienceOf(granted)].flat(),
     });
@@ -669,7 +453,7 @@ describe('with AUTHORITY_TREE_ENABLED=true (#1679, real containers)', () => {
 
     expect(await storedAsAgent()).toBe(true);
     expect(treeOf(refreshed)).toBeUndefined();
-    expect(await rowOf(app, refreshed)).toMatchObject({ tree_id: null });
+    expect(await refreshRowOf(app, refreshed)).toMatchObject({ tree_id: null });
   });
 
   it('starts a new tree at each exchange of a token of an ordinary client', async () => {
@@ -704,13 +488,7 @@ describe('with AUTHORITY_TREE_ENABLED=true (#1679, real containers)', () => {
       treeOf(await tokensOf(app, AGENT, refreshForm(device)))
     ).toBeUndefined();
 
-    const assertion = await tokensOf(app, AGENT, {
-      ...exchangeForm(inATree),
-      requested_token_type: ID_JAG,
-      audience: PARTNER_ISSUER,
-      resource: PARTNER_RESOURCE,
-      scope: 'read:notes',
-    });
+    const assertion = await tokensOf(app, AGENT, idJagForm(inATree));
     const claims = decodeJwtClaims(assertion.access_token);
     expect(claims).toMatchObject({ aud: PARTNER_ISSUER, sub: userId });
     expect(claims).not.toHaveProperty('tree_id');
@@ -728,6 +506,10 @@ describe('with AUTHORITY_TREE_ENABLED=true (#1679, real containers)', () => {
       aud: PARTNER_RESOURCE,
     });
     expect(treeOf(redeemed)).toBeUndefined();
+
+    // Of all of these the ledger has the approval's own token and the ID-JAG
+    // that was made from it (#1686).
+    expect(await ledgerKinds(app)).toEqual(['id-jag', 'root']);
   });
 
   /** The tokens of a device the person approved for the agent, as the code-entry page records it. */
@@ -739,7 +521,7 @@ describe('with AUTHORITY_TREE_ENABLED=true (#1679, real containers)', () => {
       app,
       AGENT,
       { scope: AGENT.scopes.join(' ') },
-      '/oauth/device_authorization'
+      { url: '/oauth/device_authorization' }
     );
     expect(started.statusCode, started.body).toBe(200);
     const { device_code: deviceCode } = started.json<{ device_code: string }>();
@@ -791,7 +573,7 @@ describe('with AUTHORITY_TREE_ENABLED=true (#1679, real containers)', () => {
   /** An assertion of the identity provider for the agent, about a subject linked to `userId`. */
   async function idJagOf(
     idp: FakeIdJagIssuer,
-    realm: World['realm'],
+    realm: TreeWorld['realm'],
     userId: string
   ): Promise<string> {
     const subject = 'directory-person-1';
@@ -841,7 +623,7 @@ describe('with AUTHORITY_TREE_ENABLED=true (#1679, real containers)', () => {
     expect(refused.statusCode, refused.body).toBe(400);
     expect(refused.json()).toMatchObject({ error: 'invalid_grant' });
     expect(await recordedReason(app)).toBe('audience_not_granted');
-    expect(await rowOf(app, narrowed)).toMatchObject({ revoked: false });
+    expect(await refreshRowOf(app, narrowed)).toMatchObject({ revoked: false });
 
     // The resource is back, and so is what the consent gave.
     await setAudience(app, [API]);
@@ -902,7 +684,7 @@ describe('when AUTHORITY_TREE_ENABLED is turned off and on again (#1679, real co
     let notices: readonly AgentNotice[] | undefined;
     await during(false, async (app) => {
       await resetE2eState(app);
-      const world = await createWorld(app);
+      const world = await createTreeWorld(app);
       notices = agentNoticesOf(app);
 
       expect(treeOf(await approve(app, world, AGENT))).toBeUndefined();
@@ -918,7 +700,7 @@ describe('when AUTHORITY_TREE_ENABLED is turned off and on again (#1679, real co
   it('ends the trees of before for good, and leaves an ordinary client alone', async () => {
     const before = await during(true, async (app) => {
       await resetE2eState(app);
-      const world = await createWorld(app);
+      const world = await createTreeWorld(app);
       return {
         agent: await approve(app, world, AGENT),
         app: await approve(app, world, APP),
@@ -938,7 +720,7 @@ describe('when AUTHORITY_TREE_ENABLED is turned off and on again (#1679, real co
       expect(refresh.statusCode, refresh.body).toBe(400);
       expect(refresh.json()).toMatchObject({ error: 'invalid_grant' });
       expect(await recordedReason(app)).toBe('authority_tree_off');
-      expect(await rowOf(app, before.agent)).toMatchObject({
+      expect(await refreshRowOf(app, before.agent)).toMatchObject({
         revoked: true,
         revoked_reason: 'authority_tree_off',
       });

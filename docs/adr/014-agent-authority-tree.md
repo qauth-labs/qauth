@@ -6,7 +6,8 @@
 
 > **Proposed 2026-09-21, accepted 2026-10-11.** Of what this record adds, these
 > exist: the switch and its readiness report for operators (#1660) and, behind
-> the switch, `tree_id` (§1, #1679) and GATE 4d's scope half on the delegation
+> the switch, `tree_id` (§1, #1679), the ledger's rows (§2, #1686) and GATE 4d's
+> scope half on the delegation
 > branch (§4(d), #753). Parts it builds on have shipped: DPoP, client
 > assertions at introspection and revocation, passkeys, security-event streams
 > and `resource-guard`. Every fork takes the fail-closed option, every new
@@ -240,6 +241,24 @@
 > the switch is off again (Decision), a refresh token of a tree ends its family
 > (`invalid_grant`), and a subject token of one is refused (`invalid_request`).
 > No other rule changed.
+>
+> **Amended 2027-01-01 (#1686):** the ledger's rows (§2) are written, behind the
+> switch, by the code, refresh and exchange grants and for an ID-JAG made from a
+> token of a tree. What the record left open:
+>
+> - A mint locks the tree's root row before its parent's (§6 named the parent's
+>   alone), so the mints of one tree go one at a time, and two that show it a new
+>   key at once make one node. A tree the ledger does not know is refused as a
+>   revoked one is.
+> - A refresh joins the root's node under whatever key it proves, since the
+>   refresh token of a confidential client is bound to no key (§3). A node is
+>   joined only by its own `client_id`. An ID-JAG is a leaf of its own under the
+>   node of its subject token.
+> - `instance_jkt` is the key a request proved, also where the token carries no
+>   `cnf`.
+>
+> The order of every lock on a tree is in
+> `apps/auth-server/src/app/helpers/agent-token-ledger.ts`. No other rule changed.
 
 ## Context
 

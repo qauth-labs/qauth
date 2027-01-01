@@ -33,8 +33,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   has the rule.
 - **A table for the agent token ledger, and how long it is kept** ([#1672],
   ADR-014 §2). The ledger will record every token minted in an Authority Tree.
-  Migration 0147 adds its table, which nothing writes yet, and to `refresh_tokens`
-  the tree a family belongs to and the audience its grant issued.
+  Migration 0147 adds its table, and to `refresh_tokens` the tree a family belongs
+  to and the audience its grant issued.
   `AGENT_LEDGER_RETENTION_DAYS`, 90 by default and from 1 to 3650, is how long a
   row is kept after its token expired. The new hourly job `agent-ledger-purge`
   deletes older ones, but never what a tree that goes on still needs. The migration
@@ -52,6 +52,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the switch off, its default, no token changes.
   [Agent clients and the Authority Tree](https://docs.qauth.dev/operate/clients/#agent-clients-and-the-authority-tree)
   has the details.
+- **Every token of an Authority Tree is in the ledger, or it is not handed out**
+  ([#1686], ADR-014 §2, §6). With `AUTHORITY_TREE_ENABLED` on, each code grant,
+  refresh and exchange in a tree writes one row in the transaction that issues the
+  token, and so does an ID-JAG made from a token of a tree. The row says what the
+  token is for, which token it was made from and under which key. When it cannot be
+  written, the answer is `500 server_error` with no token, and the code or the
+  refresh token stays usable. Once the row a token comes from is marked revoked, or
+  when there is none, an exchange is `invalid_request` and a refresh
+  `invalid_grant`. Where you apply the roles' grants by hand, no agent gets a token
+  of a tree without
+  [the `api` role's grant on the table](https://docs.qauth.dev/operate/upgrades/#the-agent-token-ledger).
+  With the switch off, its default, no row is written and nothing changes.
 - **A person is told by mail of a new agent with access to their account**
   ([#1688], ADR-020 §3, ADR-014 §1). With `AUTHORITY_TREE_ENABLED` on, each
   approval of an AI agent on the consent screen sends the new notice
@@ -11344,6 +11356,7 @@ It adds migrations 0068 and 0069.
 [#753]: https://github.com/qauth-labs/qauth/issues/753
 [#1672]: https://github.com/qauth-labs/qauth/issues/1672
 [#1679]: https://github.com/qauth-labs/qauth/issues/1679
+[#1686]: https://github.com/qauth-labs/qauth/issues/1686
 [#1688]: https://github.com/qauth-labs/qauth/issues/1688
 [#1811]: https://github.com/qauth-labs/qauth/issues/1811
 [#1837]: https://github.com/qauth-labs/qauth/issues/1837

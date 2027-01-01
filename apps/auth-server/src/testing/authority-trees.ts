@@ -1,0 +1,422 @@
+import { createHash } from 'node:crypto';
+
+import { stepUrn } from '@qauth-labs/shared-interaction-contract';
+import { defined } from '@qauth-labs/shared-testing/defined';
+import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
+
+import { dpopProof, type DpopTestKey } from './admin-dpop';
+import {
+  answerInteractionStep,
+  browserOf,
+  CookieJar,
+  decodeJwtClaims,
+  E2E_REALM_NAME,
+  type InteractionAnswerResult,
+  interactionIdOf,
+  pkcePair,
+  registerPasswordAccount,
+  REQUIRED_TEST_ENVIRONMENT,
+  signInWithPassword,
+} from './e2e-harness';
+
+/**
+ * TEST SUPPORT — Authority Trees (ADR-014), made as clients make them: a person
+ * approves an agent on the consent screen, and the agent refreshes and exchanges
+ * what it got.
+ *
+ * {@link buildTree} builds a whole tree from its shape. Make every tree of a
+ * suite with it, so that a grant that asks for more, as the spawn assertion of
+ * #1694 will, is taught to this file alone.
+ */
+
+const TOKEN_EXCHANGE = 'urn:ietf:params:oauth:grant-type:token-exchange';
+const ACCESS_TOKEN = 'urn:ietf:params:oauth:token-type:access_token';
+const ID_JAG = 'urn:ietf:params:oauth:token-type:id-jag';
+/** What an agent holds beside the two grants of an ordinary app. */
+const AGENT_GRANTS = [
+  'client_credentials',
+  TOKEN_EXCHANGE,
+  'urn:ietf:params:oauth:grant-type:jwt-bearer',
+  'urn:ietf:params:oauth:grant-type:device_code',
+] as const;
+
+/** The person who approves. */
+export const OWNER_EMAIL = 'tree-owner@example.test';
+
+/** The resource every registered client's tokens are for, beside the agent. */
+export const API = 'https://api.example.com/notes';
+/** The authorization server and the resource an agent may get an ID-JAG for. */
+export const PARTNER_ISSUER = 'https://as.partner.example.com';
+export const PARTNER_RESOURCE = 'https://mcp.partner.example.com/';
+
+/** The settings a tree needs beside the harness's, but for the switch itself. */
+export const TREE_SETTINGS: Readonly<Record<string, string>> = Object.freeze({
+  DPOP_ENABLED: 'true',
+  ID_JAG_ENABLED: 'true',
+  AUTHORIZE_RATE_LIMIT: '10000',
+  TOKEN_RATE_LIMIT: '10000',
+});
+
+export interface TreeClient {
+  readonly id: string;
+  readonly redirectUri: string;
+  /** None for a public client. */
+  readonly secret?: string;
+  readonly scopes: readonly string[];
+}
+
+/** An agent client: a root agent, which also holds the grants that start no tree. */
+export const AGENT: TreeClient = {
+  id: 'tree-agent',
+  redirectUri: 'https://agent.example.com/callback',
+  secret: 'tree-agent-secret-of-sufficient-length',
+  scopes: ['openid', 'read:notes'],
+};
+/** A second agent. It may exchange a token of {@link AGENT} once that one's `audience` lists it. */
+export const AIDE: TreeClient = {
+  id: 'tree-aide',
+  redirectUri: 'https://aide.example.com/callback',
+  secret: 'tree-aide-secret-of-sufficient-length',
+  scopes: ['openid', 'read:notes'],
+};
+/** An ordinary app, whose tokens name the agent in their audience. */
+export const APP: TreeClient = {
+  id: 'tree-app',
+  redirectUri: 'https://app.example.com/callback',
+  secret: 'tree-app-secret-of-sufficient-length',
+  scopes: ['openid', 'read:notes'],
+};
+
+export interface Tokens {
+  readonly access_token: string;
+  readonly refresh_token?: string;
+  readonly id_token?: string;
+}
+
+/** The person signed in, in a realm with the registered clients. */
+export interface TreeWorld {
+  readonly realm: { readonly id: string; readonly issuer: string };
+  readonly userId: string;
+  readonly jar: CookieJar;
+}
+
+/** The person and the clients, in a database that holds neither. */
+export async function createTreeWorld(
+  app: FastifyInstance
+): Promise<TreeWorld> {
+  const userId = await registerPasswordAccount(app, OWNER_EMAIL);
+  const realm = defined(
+    (await app.repositories.realms.findByName(E2E_REALM_NAME)) ?? undefined
+  );
+  for (const client of [AGENT, AIDE, APP]) {
+    const isAgent = client !== APP;
+    await app.repositories.oauthClients.create({
+      realmId: realm.id,
+      clientId: client.id,
+      clientSecretHash: await app.passwordHasher.hashPassword(
+        defined(client.secret)
+      ),
+      tokenEndpointAuthMethod: 'client_secret_post',
+      name: client.id,
+      redirectUris: [client.redirectUri],
+      scopes: [...client.scopes],
+      grantTypes: [
+        'authorization_code',
+        'refresh_token',
+        ...(isAgent ? AGENT_GRANTS : []),
+      ],
+      audience: [AGENT.id, API],
+      isAgent,
+      idJagTargets: isAgent ? [PARTNER_ISSUER, PARTNER_RESOURCE] : [],
+      enabled: true,
+      requirePkce: true,
+      provisionedByOperator: true,
+    });
+  }
+  return {
+    realm: { id: realm.id, issuer: defined(realm.issuer ?? undefined) },
+    userId,
+    jar: await signInWithPassword(app, OWNER_EMAIL),
+  };
+}
+
+/** The operator gives {@link AGENT} another `audience`. */
+export async function setAudience(
+  app: FastifyInstance,
+  audience: readonly string[]
+): Promise<void> {
+  const { rowCount } = await app.dbPool.query(
+    'UPDATE oauth_clients SET audience = $2 WHERE client_id = $1',
+    [AGENT.id, JSON.stringify(audience)]
+  );
+  if (rowCount !== 1) throw new Error(`no client ${AGENT.id}`);
+}
+
+type Form = Readonly<Record<string, string>>;
+
+/** What a request has beside its form. */
+interface RequestOptions {
+  /** The endpoint; the token endpoint unless it says otherwise. */
+  readonly url?: string;
+  /** The DPoP key it proves; no proof without one. */
+  readonly key?: DpopTestKey;
+}
+
+/** Post `form` as `client`, with its secret when it has one. */
+export async function post(
+  app: FastifyInstance,
+  client: TreeClient,
+  form: Form,
+  { url = '/oauth/token', key }: RequestOptions = {}
+): Promise<LightMyRequestResponse> {
+  const issuer = defined(REQUIRED_TEST_ENVIRONMENT['JWT_ISSUER']);
+  return app.inject({
+    method: 'POST',
+    url,
+    headers: {
+      'content-type': 'application/x-www-form-urlencoded',
+      ...(key === undefined
+        ? {}
+        : {
+            dpop: await dpopProof(key, {
+              method: 'POST',
+              url: `${issuer}${url}`,
+            }),
+          }),
+    },
+    payload: new URLSearchParams({
+      ...form,
+      client_id: client.id,
+      ...(client.secret === undefined ? {} : { client_secret: client.secret }),
+    }).toString(),
+  });
+}
+
+/** The tokens `form` gets `client`. */
+export async function tokensOf(
+  app: FastifyInstance,
+  client: TreeClient,
+  form: Form,
+  options: RequestOptions = {}
+): Promise<Tokens> {
+  const response = await post(app, client, form, options);
+  if (response.statusCode !== 200)
+    throw new Error(`no tokens: ${response.statusCode} ${response.body}`);
+  return response.json<Tokens>();
+}
+
+/** The address and headers of the browser a person approves in. */
+export type ApprovalBrowser = NonNullable<Parameters<typeof browserOf>[1]>;
+
+/**
+ * The request that redeems a new approval: the person allows `client` on the
+ * consent screen, with "Remember this decision" ticked unless `remember` is
+ * false, in the browser `from` when the suite reads where it was approved.
+ */
+export async function codeForm(
+  app: FastifyInstance,
+  { jar }: TreeWorld,
+  client: TreeClient,
+  {
+    remember = true,
+    from,
+  }: { readonly remember?: boolean; readonly from?: ApprovalBrowser } = {}
+): Promise<Form> {
+  const pkce = pkcePair();
+  const cookie = defined(jar.header());
+  const authorized = await app.inject({
+    method: 'GET',
+    url: `/oauth/authorize?${new URLSearchParams({
+      response_type: 'code',
+      client_id: client.id,
+      redirect_uri: client.redirectUri,
+      scope: client.scopes.join(' '),
+      code_challenge: pkce.challenge,
+      code_challenge_method: 'S256',
+      state: 'tree-state',
+      // A client that is no agent is let through by a consent it has already.
+      prompt: 'consent',
+    }).toString()}`,
+    headers: { cookie },
+  });
+  const browser = new CookieJar();
+  browser.absorb(cookie.split('; '));
+  browser.absorb(authorized.headers['set-cookie']);
+  const allowed = await answerInteractionStep(
+    app,
+    {
+      jar: browser,
+      interactionId: interactionIdOf(authorized, 'the authorization request'),
+    },
+    {
+      type: stepUrn('consent'),
+      decision: 'allow',
+      ...(remember ? { remember: true } : {}),
+    },
+    browserOf(app, from)
+  );
+  if (allowed.statusCode !== 200)
+    throw new Error(`no consent: ${allowed.statusCode} ${allowed.body}`);
+  const answer = allowed.json<InteractionAnswerResult>();
+  if (answer.result !== 'redirect')
+    throw new Error(`the consent goes on at ${answer.interaction.step}`);
+  const code = new URL(answer.location).searchParams.get('code');
+  if (code === null) throw new Error(`no code in ${answer.location}`);
+  return {
+    grant_type: 'authorization_code',
+    code,
+    redirect_uri: client.redirectUri,
+    code_verifier: pkce.verifier,
+  };
+}
+
+/** The tokens of a new approval ({@link codeForm}), redeemed once `beforeRedeeming` has run. */
+export async function approve(
+  app: FastifyInstance,
+  world: TreeWorld,
+  client: TreeClient,
+  {
+    remember,
+    from,
+    beforeRedeeming,
+    key,
+  }: {
+    readonly remember?: boolean;
+    readonly from?: ApprovalBrowser;
+    readonly beforeRedeeming?: () => void;
+    readonly key?: DpopTestKey;
+  } = {}
+): Promise<Tokens> {
+  const form = await codeForm(app, world, client, { remember, from });
+  beforeRedeeming?.();
+  return tokensOf(app, client, form, { key });
+}
+
+export const refreshForm = (tokens: Tokens): Form => ({
+  grant_type: 'refresh_token',
+  refresh_token: defined(tokens.refresh_token),
+});
+
+export const exchangeForm = (subject: Tokens): Form => ({
+  grant_type: TOKEN_EXCHANGE,
+  subject_token: subject.access_token,
+  subject_token_type: ACCESS_TOKEN,
+});
+
+/** The exchange of `subject` for an ID-JAG. */
+export const idJagForm = (subject: Tokens): Form => ({
+  ...exchangeForm(subject),
+  requested_token_type: ID_JAG,
+  audience: PARTNER_ISSUER,
+  resource: PARTNER_RESOURCE,
+  scope: 'read:notes',
+});
+
+/** One token of a tree's shape. */
+export interface TreeStep {
+  /** The token before it in the shape that it is made from; none for one a person approves. */
+  readonly from?: string;
+  /** How it is made from that one: by an exchange unless it says otherwise. */
+  readonly by?: 'exchange' | 'refresh' | 'id-jag';
+  /** Who asks: unless it says otherwise, the client of `from`, and {@link AGENT} for an approval. */
+  readonly client?: TreeClient;
+  /** The DPoP key the request proves. The token of a key is exchanged under that key alone. */
+  readonly key?: DpopTestKey;
+  /** What the request asks beside that, such as a narrower `scope`. */
+  readonly form?: Form;
+}
+
+type LedgerRow = NonNullable<
+  Awaited<
+    ReturnType<FastifyInstance['repositories']['agentTokenLedger']['findByJti']>
+  >
+>;
+
+/** A token of a built tree. */
+export interface BuiltToken extends Tokens {
+  readonly client: TreeClient;
+  /** The claims of the access token, or of the ID-JAG. */
+  readonly claims: Readonly<Record<string, unknown>>;
+  /** Its row in the ledger; `undefined` for a token the ledger has none of. */
+  readonly row: LedgerRow | undefined;
+}
+
+const FORMS = {
+  exchange: exchangeForm,
+  refresh: refreshForm,
+  'id-jag': idJagForm,
+} as const;
+
+/**
+ * Build the tree of `shape`, one token after the other in the order the shape
+ * names them, each by a real request. For example a root, its refresh, and a
+ * child under a key of its own:
+ *
+ * ```ts
+ * const { root, child } = await buildTree(app, world, {
+ *   root: {},
+ *   refreshed: { from: 'root', by: 'refresh' },
+ *   child: { from: 'refreshed', key },
+ * });
+ * ```
+ */
+export async function buildTree<Name extends string>(
+  app: FastifyInstance,
+  world: TreeWorld,
+  shape: Readonly<Record<Name, TreeStep>>
+): Promise<Record<Name, BuiltToken>> {
+  const built: Record<string, BuiltToken> = {};
+  for (const [name, step] of Object.entries<TreeStep>(shape)) {
+    const { from, by = 'exchange', key } = step;
+    const above = from === undefined ? undefined : defined(built[from]);
+    const client = step.client ?? above?.client ?? AGENT;
+    const tokens =
+      above === undefined
+        ? await approve(app, world, client, { key })
+        : await tokensOf(
+            app,
+            client,
+            { ...FORMS[by](above), ...step.form },
+            { key }
+          );
+    const claims = decodeJwtClaims(tokens.access_token);
+    const row = await app.repositories.agentTokenLedger.findByJti(
+      world.realm.id,
+      String(claims['jti'])
+    );
+    built[name] = { ...tokens, client, claims, row };
+  }
+  return built as Record<Name, BuiltToken>;
+}
+
+/** The kind of every row of the ledger, sorted. */
+export async function ledgerKinds(app: FastifyInstance): Promise<string[]> {
+  const { rows } = await app.dbPool.query<{ kind: string }>(
+    'SELECT kind::text AS kind FROM agent_token_ledger'
+  );
+  return rows.map(({ kind }) => kind).sort();
+}
+
+/** The row of a refresh token. */
+export async function refreshRowOf(app: FastifyInstance, tokens: Tokens) {
+  const { rows } = await app.dbPool.query<{
+    tree_id: string | null;
+    granted_aud: string[] | null;
+    revoked: boolean;
+    revoked_reason: string | null;
+  }>(
+    `SELECT tree_id, granted_aud, revoked, revoked_reason FROM refresh_tokens
+      WHERE token_hash = $1`,
+    [createHash('sha256').update(defined(tokens.refresh_token)).digest('hex')]
+  );
+  return defined(rows[0]);
+}
+
+/** Why the server refused the last token request, as it recorded it. */
+export async function recordedReason(app: FastifyInstance): Promise<unknown> {
+  const { rows } = await app.dbPool.query<{ reason: string | null }>(
+    `SELECT data->>'reason' AS reason FROM events
+      WHERE type = 'urn:qauth:event:token.request_failed:v1-rc.0' ORDER BY seq DESC LIMIT 1`
+  );
+  return rows[0]?.reason;
+}

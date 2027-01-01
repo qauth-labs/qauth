@@ -119,7 +119,12 @@ describe('the CI token exchange for the admin API (#526, real containers)', () =
   beforeAll(async () => {
     if (!dockerUp || !infra || !jwt) return;
     booted = await bootAuthServer(
-      { ...baseEnvironment(infra, jwt), ...ADMIN_LISTENER_ENVIRONMENT },
+      {
+        ...baseEnvironment(infra, jwt),
+        ...ADMIN_LISTENER_ENVIRONMENT,
+        // A service account's token is in no Authority Tree, also with those on.
+        AUTHORITY_TREE_ENABLED: 'true',
+      },
       // The server's own operation registry and admin routes; the issuer's
       // documents through the client that reaches the local fixture.
       {
@@ -349,6 +354,12 @@ describe('the CI token exchange for the admin API (#526, real containers)', () =
     expect(replayed.statusCode).toBe(400);
     expect(replayed.json()).toMatchObject({ error: 'invalid_request' });
     expect(await failureReasons()).toEqual(['workload_replayed']);
+
+    // None of them is a token of a tree (ADR-014 §2, #1686).
+    const { rowCount } = await app().dbPool.query(
+      'SELECT 1 FROM agent_token_ledger'
+    );
+    expect(rowCount).toBe(0);
   });
 
   it('takes a trusted issuer only from an admin that holds what its service account holds', async () => {

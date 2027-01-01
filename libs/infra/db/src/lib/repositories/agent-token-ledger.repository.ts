@@ -8,6 +8,7 @@ import {
   type InferInsertModel,
   type InferSelectModel,
   lt,
+  ne,
   notExists,
   type SQL,
   sql,
@@ -88,7 +89,8 @@ export interface AgentTokenLedgerRepository {
   /**
    * The newest row of the node a key has in a tree, revoked and expired ones
    * included; `undefined` when the key has no node there. Whether to join it
-   * or to start a node is safe to decide only under the root's lock.
+   * or to start a node is safe to decide only under the root's lock. An ID-JAG
+   * is no such row: it is a leaf of its own, whatever key its request proved.
    */
   findNode(
     realmId: string,
@@ -206,7 +208,8 @@ export function createAgentTokenLedgerRepository(
             eq(agentTokenLedger.realmId, realmId),
             eq(agentTokenLedger.treeId, treeId),
             eq(agentTokenLedger.instanceJkt, instanceJkt),
-            eq(agentTokenLedger.clientId, clientId)
+            eq(agentTokenLedger.clientId, clientId),
+            ne(agentTokenLedger.kind, 'id-jag')
           )
         )
         .orderBy(desc(agentTokenLedger.issuedAt), desc(agentTokenLedger.jti))
