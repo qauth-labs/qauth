@@ -16595,7 +16595,7 @@
           "OAuth",
           "Revocation"
         ],
-        "description": "RFC 7009 token revocation. Send the token and the client credentials, or the client_id alone for a public client, in an application/x-www-form-urlencoded body. A client revokes only its own tokens. Revoking the last refresh token of a native app sign-in also ends its logout-only session. Always returns 200 with an empty body on success.",
+        "description": "RFC 7009 token revocation. Send the token and the client credentials, or the client_id alone for a public client, in an application/x-www-form-urlencoded body. A client revokes only its own tokens. While the Authority Tree is on, an access token that carries tree_id ends with every token of its node and of each node below it, and a token of the root node with the whole tree and its refresh token. Revoking the last refresh token of a native app sign-in also ends its logout-only session. Always returns 200 with an empty body on success.",
         "requestBody": {
           "required": true,
           "content": {
