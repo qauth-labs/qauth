@@ -73,13 +73,37 @@ as high as the first, so that the callers of one address do not hold each other 
 the admin console calls the API from one address for all its users, and their expired sessions stay
 far below it.
 
-:::caution[Behind a proxy, all callers share the counts]
-The address is the one that connects to the listener, which trusts no forwarded header. Behind a
-proxy, such as the one that ends TLS, every caller has the proxy's address. Anyone who can reach
-the proxy can then send 1,000 made-up tokens a minute, with no account, and keep every admin out
-for as long as they go on. Let only your admins' network and the admin console reach the proxy, and
-limit the requests of each client there.
+:::caution[Behind a proxy, all callers share the counts until you name it]
+The address is the one that connects to the listener. Behind a proxy, such as the one that ends
+TLS, that is the proxy's address, whoever calls. Anyone who can reach the proxy can then send 1,000
+made-up tokens a minute, with no account, and keep every admin out for as long as they go on.
 :::
+
+**Name the proxy in `ADMIN_API_TRUST_PROXY`,** and each of its clients has counts of its own. The
+listener then takes the client's address from the proxy's `X-Forwarded-For`, and an admin event
+records that address in place of the proxy's. Nothing else changes: a DPoP proof is still checked
+against `ADMIN_API_BASE_URL`, whatever `X-Forwarded-Host` and `X-Forwarded-Proto` say.
+
+- **The proxy must write `X-Forwarded-For` itself.** It sets the header to the address that
+  connected to it, or appends that address (nginx:
+  `proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;`). The listener takes the last
+  address that is not a listed one, so what a client put before it does not count. A proxy that
+  passes the client's header on as it came lets each client choose its address.
+- **The address alone, without a port.** Some load balancers write
+  `X-Forwarded-For: 203.0.113.7:51234`, unless you set them not to. The listener does not read that
+  as an address: all callers behind the proxy share the counts again, and an admin event has no
+  address.
+- **List the proxy's address alone.** Whoever connects from a listed address can choose the client's
+  address, so it escapes the counts and an admin event names what it chose. A named range such as
+  `uniquelocal`, or a whole container network, trusts every machine in it.
+- **With more than one proxy in a row, list each,** and let each one behind the first append. One that
+  sets the header there makes every client look like the proxy before it.
+- **`TRUST_PROXY` is not read here.** It names the proxies of the public listener, which can be
+  others.
+
+Named or not, let only your admins' network and the admin console reach the proxy, and limit the
+requests of each client there. The admin console calls from its own address for all its users, so
+they share one count either way.
 
 **A list or an object in a request** has a limit too, which the documents publish as `maxItems` or
 `maxProperties`. The server counts the members before it reads one, so a list or an object that is

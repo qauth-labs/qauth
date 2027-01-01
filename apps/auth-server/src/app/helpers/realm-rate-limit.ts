@@ -1,3 +1,5 @@
+import { isIP } from 'node:net';
+
 import { clientAddressKey, type ClientAddressSource } from './client-address';
 import {
   ENVIRONMENT_PROFILES,
@@ -90,13 +92,26 @@ export function resolveRealmRateLimitMax(
 }
 
 /**
+ * The address part of the admin listener's keys: the client address key, or
+ * the TCP peer's where the proxy ADMIN_API_TRUST_PROXY names forwarded what is
+ * no address (#1931), such as one with its port. Such a value is new for each
+ * connection, so a key made of it would never reach a ceiling; the peer's is
+ * the one count all callers of the proxy share.
+ */
+function adminAddressKey({ ip, socket }: ClientAddressSource): string {
+  return isIP(ip ?? '') === 0
+    ? clientAddressKey({ socket })
+    : clientAddressKey({ ip, socket });
+}
+
+/**
  * The bucket key of the admin listener's per-address ceilings (#511), of the
  * calls its token guard refuses and of the calls to its OpenAPI document: the
- * client address key alone, as the listener has no host and so no realm
+ * address key alone, as the listener has no host and so no realm
  * before the token guard runs.
  */
 export function adminAddressRateLimitKey(request: ClientAddressSource): string {
-  return `admin:address:${clientAddressKey(request)}`;
+  return `admin:address:${adminAddressKey(request)}`;
 }
 
 /**
@@ -107,7 +122,7 @@ export function adminAddressRateLimitKey(request: ClientAddressSource): string {
 export function adminAddressTokenRefusalRateLimitKey(
   request: ClientAddressSource
 ): string {
-  return `admin:address-token:${clientAddressKey(request)}`;
+  return `admin:address-token:${adminAddressKey(request)}`;
 }
 
 /** The parts of a Fastify request {@link adminSubjectRateLimitKey} reads. */

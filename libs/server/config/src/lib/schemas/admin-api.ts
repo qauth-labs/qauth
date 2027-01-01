@@ -1,5 +1,7 @@
 import { z } from 'zod';
 
+import { parseTrustProxy } from './base';
+
 /**
  * The admin API's listener (ADR-019 Decisions 7 and 8, issue #511).
  *
@@ -104,6 +106,20 @@ export const adminApiEnvSchema = z.object({
       .transform(withoutTrailingSlashes)
       .optional()
   ),
+  /**
+   * Which proxies in front of the admin listener it believes `X-Forwarded-For`
+   * from (#1931), so that each client behind one counts by its own address and
+   * an admin event names it. Off by default: every caller has the address it
+   * connects from, a proxy's callers the proxy's. `TRUST_PROXY` is never read
+   * for this listener, as the proxies of the two can differ. See
+   * {@link parseTrustProxy} for the accepted forms; `true` is rejected.
+   */
+  ADMIN_API_TRUST_PROXY: z
+    .string()
+    .optional()
+    .transform((raw, ctx) =>
+      parseTrustProxy('ADMIN_API_TRUST_PROXY', raw, ctx)
+    ),
 });
 
 export type AdminApiEnv = z.infer<typeof adminApiEnvSchema>;
