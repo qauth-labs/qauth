@@ -109,12 +109,15 @@ export async function signUpAtNewPassword(
   return open;
 }
 
-/** Sign an account up through the hosted steps, to the code of the request that started it. */
+/**
+ * Sign an account up through the hosted steps, to the code of the request that
+ * started it: {@link signUpRequest}, unless `request` is another client's.
+ */
 export async function signUp(
   mailUrl: string,
-  user: WireUser = newUser()
+  user: WireUser = newUser(),
+  request: AuthorizationRequest = signUpRequest()
 ): Promise<{ user: WireUser; response: AuthorizationResponse }> {
-  const request = signUpRequest();
   const response = await new Browser().authorize(
     request.url,
     request.redirectUri,
