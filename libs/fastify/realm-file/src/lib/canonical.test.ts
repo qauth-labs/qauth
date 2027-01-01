@@ -78,6 +78,43 @@ const file = (): RealmFile =>
   });
 
 describe('canonicalRealmFile', () => {
+  it('sorts the registered rights of an agent type by adapter, and each list of them as a set (#1701)', () => {
+    const agent = {
+      client_id: 'lead',
+      name: 'Lead',
+      grant_types: ['authorization_code'],
+      token_endpoint_auth_method: 'private_key_jwt',
+      jwks_uri: 'https://lead.example.com/jwks.json',
+      is_agent: true,
+      max_agent_mode: 'readonly',
+    };
+    const text = (registered_rights: Record<string, unknown>) =>
+      serializeRealmFile(
+        parseRealmFile({
+          realm: 'master',
+          clients: [{ ...agent, registered_rights }],
+        })
+      );
+
+    // `jwks` is an adapter here, and no key set.
+    const one = text({
+      linear: { actions: ['b', 'a'] },
+      jwks: { locations: ['z', 'y'], actions: ['b', 'a'] },
+      github: { actions: [], locations: [] },
+    });
+
+    expect(one).toBe(
+      text({
+        github: { locations: [], actions: [] },
+        jwks: { actions: ['a', 'b'], locations: ['y', 'z'] },
+        linear: { actions: ['a', 'b'] },
+      })
+    );
+    const rights = JSON.parse(one).clients[0].registered_rights;
+    expect(Object.keys(rights)).toEqual(['github', 'jwks', 'linear']);
+    expect(rights.jwks).toEqual({ actions: ['a', 'b'], locations: ['y', 'z'] });
+  });
+
   const canonical = canonicalRealmFile(file()) as unknown as Record<
     string,
     never

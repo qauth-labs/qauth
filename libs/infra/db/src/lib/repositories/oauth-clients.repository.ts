@@ -238,6 +238,7 @@ const IMPORT_UPDATE_COLUMNS: ReadonlySet<string> = new Set<
   'tokenEndpointAuthMethod',
   'idJagTargets',
   'spawnAllowlist',
+  'registeredRights',
   'jwks',
   'jwksUri',
   'webauthnAllowedOrigins',

@@ -78,7 +78,14 @@
       "jwks_uri": "https://agents.example.com/.well-known/jwks.json",
       "is_agent": true,
       "max_agent_mode": "readonly",
-      "spawn_allowlist": ["research-agent"]
+      "spawn_allowlist": ["research-agent"],
+      "registered_rights": {
+        "github": {
+          "actions": ["contents:read"],
+          "locations": ["https://github.com/acme/widgets"]
+        },
+        "linear": { "actions": ["issues:read"] }
+      }
     }
   ],
   "cimd_clients": [

@@ -71,8 +71,8 @@ export type NewOAuthClient = InferInsertModel<typeof oauthClients>;
  * clear it could obtain the bearer tokens its operator meant to refuse. And
  * `clientCredentialsScopes` (#891): an owner who could clear it could mint
  * tokens without a user for the scopes its users grant it. And
- * `spawnAllowlist` (#1687): only a realm file's entry says which agent types
- * an agent type may start.
+ * `spawnAllowlist` (#1687) and `registeredRights` (#1701): only a realm file's
+ * entry says which agent types an agent type may start, and the most it may hold.
  */
 export type UpdateOAuthClient = Partial<
   Omit<
@@ -86,6 +86,7 @@ export type UpdateOAuthClient = Partial<
     | 'unusedSince'
     | 'idJagTargets'
     | 'spawnAllowlist'
+    | 'registeredRights'
     | 'webauthnAllowedOrigins'
     | 'dpopBoundAccessTokens'
     | 'clientCredentialsScopes'
@@ -135,7 +136,7 @@ export type UpdateOAuthClient = Partial<
  * (#1511), and its suspension.
  * Left out: the identity and ownership of the row, its secret (rotated by
  * DEV-04), and what only the seed manifest writes (ID-JAG
- * targets, the agent types an agent type may start, passkey origins, hosted flows, the registration challenge, the
+ * targets, the agent types an agent type may start and the rights it may hold, passkey origins, hosted flows, the registration challenge, the
  * audience, the management API's allowlist) or what records how it was made (`metadata`,
  * `dynamicRegisteredAt`, `provisionedByOperator`). The repository drops any
  * other key at run time too.
@@ -183,7 +184,7 @@ export type AdminUpdateOAuthClient = Partial<
  * file's client entry, which is the whole client as the seed manifest writes
  * it. The admin API's columns but the lifetimes, the introspection budget
  * and the suspension, which a realm file does not carry, and what only the seed manifest wrote before
- * (the ID-JAG targets, the agent types an agent type may start, the passkey
+ * (the ID-JAG targets, the agent types an agent type may start and the rights it may hold, the passkey
  * origins, the hosted flows, the registration challenge, the audience, the management API's allowlist). Left out: the identity and ownership
  * of the row, its secret, its suspension and how it was made. The repository
  * drops any other key at run time too.
@@ -206,6 +207,7 @@ export type ImportUpdateOAuthClient = Partial<
     | 'tokenEndpointAuthMethod'
     | 'idJagTargets'
     | 'spawnAllowlist'
+    | 'registeredRights'
     | 'jwks'
     | 'jwksUri'
     | 'webauthnAllowedOrigins'

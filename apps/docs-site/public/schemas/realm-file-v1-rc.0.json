@@ -2076,6 +2076,49 @@
             },
             "uniqueItems": true
           },
+          "registered_rights": {
+            "type": "object",
+            "propertyNames": {
+              "type": "string",
+              "pattern": "^[a-z0-9][a-z0-9-]{0,31}$"
+            },
+            "additionalProperties": {
+              "type": "object",
+              "properties": {
+                "actions": {
+                  "maxItems": 64,
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "pattern": "^[!-~]{1,128}$",
+                    "not": {
+                      "type": "string",
+                      "pattern": "^[A-Za-z][A-Za-z0-9+.-]*://[^/?#\\s]*@"
+                    }
+                  },
+                  "uniqueItems": true
+                },
+                "locations": {
+                  "maxItems": 64,
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "pattern": "^[!-~]{1,512}$",
+                    "not": {
+                      "type": "string",
+                      "pattern": "^[A-Za-z][A-Za-z0-9+.-]*://[^/?#\\s]*@"
+                    }
+                  },
+                  "uniqueItems": true
+                }
+              },
+              "required": [
+                "actions"
+              ],
+              "additionalProperties": false
+            },
+            "maxProperties": 16
+          },
           "id_jag_targets": {
             "type": "array",
             "items": {

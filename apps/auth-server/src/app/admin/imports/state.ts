@@ -120,6 +120,10 @@ export function realmFileClientOf(
     id_token_signed_response_alg: row.idTokenSignedResponseAlg,
     max_agent_mode: row.maxAgentMode,
     spawn_allowlist: row.spawnAllowlist.length > 0 ? row.spawnAllowlist : null,
+    registered_rights:
+      Object.keys(row.registeredRights).length > 0
+        ? row.registeredRights
+        : null,
     jwks: row.jwks === null ? null : publicKeySet(row.jwks),
     jwks_uri: row.jwksUri,
     verified_domain: row.verifiedDomain,

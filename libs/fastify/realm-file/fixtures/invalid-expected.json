@@ -79,6 +79,22 @@
       "jsonSchema": "accepts",
       "why": "A natural key listed twice: JSON Schema compares whole items, never one member of them."
     },
+    "registered-rights-bad-adapter.json": {
+      "path": ["clients", 0, "registered_rights", "GitHub"],
+      "message": "a credential adapter is named with"
+    },
+    "registered-rights-listed-twice.json": {
+      "path": ["clients", 0, "registered_rights", "github", "actions", 1],
+      "message": "\"contents:read\" is in the list already"
+    },
+    "registered-rights-too-many-adapters.json": {
+      "path": ["clients", 0, "registered_rights"],
+      "message": "names more than 16 credential adapters"
+    },
+    "registered-rights-with-a-space.json": {
+      "path": ["clients", 0, "registered_rights", "github", "locations", 0],
+      "message": "must be 1 to 512 printable ASCII characters without spaces"
+    },
     "spawn-allowlist-listed-twice.json": {
       "path": ["clients", 0, "spawn_allowlist", 1],
       "message": "\"reviewer\" is in spawn_allowlist already"

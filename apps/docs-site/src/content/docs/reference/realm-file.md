@@ -341,6 +341,19 @@ or `[]`, the client starts no agent.
 [Which agents an agent type may start](/operate/clients/#which-agents-an-agent-type-may-start)
 says what the list does.
 
+`registered_rights` is the most an agent type may ever hold
+([ADR-014](/reference/records/adr/014-agent-authority-tree/) §5). Its members are the
+names of credential adapters, at most 16, each of 1 to 32 lower-case letters, digits
+and hyphens, with no hyphen first. The value of each has `actions` and, if you bound
+the places, `locations`: lists of at most 64 different strings of printable ASCII
+characters without spaces, an action of up to 128 and a location of up to 512. A URL
+with a user name or password is refused here as anywhere in a file, so a place an
+agent writes as `ssh://git@host/path` cannot be listed. An import takes it only on an agent type, as it takes `spawn_allowlist`, and the seed
+command checks it on every client of the file too. Left out, or `{}`, the type may
+ask for no right at all.
+[What an agent type may ever hold](/operate/clients/#what-an-agent-type-may-ever-hold)
+says what it does.
+
 Three fields are the realm file's own:
 
 - `environment`: `development`, `staging` or `production`, the client's
@@ -633,9 +646,9 @@ file (`realms.export`, a read: `qauth:admin:read` is enough). Its
   alias with each one's mappers in the order they apply, every set sorted, two-space JSON with a final newline. Two exports of the
   same state are byte-identical, and an import of the file into the same
   realm plans no change. One exception: a `spawn_allowlist` that names a client
-  which is no agent type any more, or that a client kept when it stopped being
-  one, is exported as it is stored, and an import refuses it until the file
-  leaves it out.
+  which is no agent type any more, and a `spawn_allowlist` or `registered_rights`
+  that a client kept when it stopped being one, are exported as they are stored,
+  and an import refuses them until the file leaves them out.
 - **Refused** (422): a realm holding a value no realm file can hold, such as
   a stored URL with a user name or password, or a client the seed
   manifest's rules refuse, or an identity provider whose stored settings this
@@ -709,7 +722,9 @@ nothing.
   secret it does not hold.
 - **A client field** tightens or loosens as its table says: fewer
   `redirect_uris`, `scopes`, `grant_types`, `response_types`, `audience` or
-  `spawn_allowlist` entries is stricter; `require_pkce: true` is stricter;
+  `spawn_allowlist` entries is stricter; fewer actions, places or adapters in
+  `registered_rights` are stricter, and so is a list of `locations` where there
+  was none; `require_pkce: true` is stricter;
   `private_key_jwt` is stricter than the two secret methods, which are
   stricter than `none`; `is_agent: false` and a lower `max_agent_mode` are
   stricter; any change of `jwks` or `jwks_uri` loosens; an `environment`
@@ -868,7 +883,7 @@ the same digest, quoted.
 - **The clients it leaves** are checked as `clients.create` and
   `clients.update` check theirs; a refusal (422) points at the file's
   client and member, and at the item of a list where the file has it. A member no admin operation writes yet (`audience`,
-  `spawn_allowlist`, `id_jag_targets`, `webauthn_allowed_origins`, `hosted_flows`,
+  `spawn_allowlist`, `registered_rights`, `id_jag_targets`, `webauthn_allowed_origins`, `hosted_flows`,
   `registration_challenge`, `management_api_access`) is not changed through
   the admin API either:
   a change of one, or a created client that sets one, is refused (422).
@@ -975,7 +990,8 @@ key, and each set is sorted with each value once: a client's grant types,
 scopes, audience and redirect URIs, a resource's scopes, a mapper's tokens, an
 identity provider's scopes and algorithms, and each policy field
 that [Realm policies](/reference/realm-policies/) marks "fewer entries" or "more
-entries". A scope's texts are sorted by locale. Strings sort by UTF-16 code
+entries". A scope's texts are sorted by locale, and an agent type's registered
+rights by adapter, those named with digits alone first, by number. Strings sort by UTF-16 code
 unit, as [RFC 8785](https://www.rfc-editor.org/rfc/rfc8785) sorts object
 members. A key set keeps its keys in the order written, and each key's
 members are sorted. A mapper's claim path keeps its order, which names the

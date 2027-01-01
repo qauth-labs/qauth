@@ -60,6 +60,7 @@ function row(overrides: Record<string, unknown> = {}): OAuthClientRecord {
     maxAgentMode: null,
     idJagTargets: [],
     spawnAllowlist: [],
+    registeredRights: {},
     webauthnAllowedOrigins: [],
     verifiedDomain: null,
     firstPartyProfile: null,
@@ -116,6 +117,10 @@ const ROWS: readonly [string, OAuthClientRecord][] = [
       environment: 'development',
       idJagTargets: ['https://as.example.com'],
       spawnAllowlist: ['agent'],
+      registeredRights: {
+        linear: { actions: ['issues:read'] },
+        github: { actions: ['contents:read'], locations: ['https://g.test/a'] },
+      },
     }),
   ],
   [

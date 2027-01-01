@@ -279,12 +279,16 @@ async function storedClients(app: FastifyInstance): Promise<string> {
   return rows.map(({ row }) => row).join('\n');
 }
 
-async function listOf(app: FastifyInstance, id: string): Promise<unknown> {
-  const { rows } = await app.dbPool.query<{ spawn_allowlist: unknown }>(
-    'SELECT spawn_allowlist FROM oauth_clients WHERE client_id = $1',
+/** What the client `id` has that only an operator gives an agent type. */
+async function operatorGave(
+  app: FastifyInstance,
+  id: string
+): Promise<unknown> {
+  const { rows } = await app.dbPool.query(
+    'SELECT spawn_allowlist, registered_rights FROM oauth_clients WHERE client_id = $1',
     [id]
   );
-  return defined(rows[0]).spawn_allowlist;
+  return defined(rows[0]);
 }
 
 describe('with AUTHORITY_TREE_ENABLED=true (#1687, real containers)', () => {
@@ -562,12 +566,16 @@ describe('with AUTHORITY_TREE_ENABLED=true (#1687, real containers)', () => {
     );
   });
 
-  it('takes no list from a dynamic registration, a metadata document or the developer API', async () => {
+  it('takes no list, and no registered rights (#1701), from a dynamic registration, a metadata document or the developer API', async () => {
     await seeded([agentType('reviewer')]);
-    const list = {
+    const rights = { git: { actions: ['contents:write'] } };
+    const claimed = {
       spawn_allowlist: ['reviewer'],
       spawnAllowlist: ['reviewer'],
+      registered_rights: rights,
+      registeredRights: rights,
     };
+    const NOTHING = { spawn_allowlist: [], registered_rights: {} };
 
     const registered = await app.inject({
       method: 'POST',
@@ -576,14 +584,18 @@ describe('with AUTHORITY_TREE_ENABLED=true (#1687, real containers)', () => {
         client_name: 'Claims to start others',
         redirect_uris: ['https://dcr.example.com/callback'],
         is_agent: true,
-        ...list,
+        ...claimed,
       },
     });
     expect(registered.statusCode, registered.body).toBe(201);
     expect(registered.body).not.toContain('reviewer');
+    expect(registered.body).not.toContain('contents:write');
     expect(
-      await listOf(app, registered.json<{ client_id: string }>().client_id)
-    ).toEqual([]);
+      await operatorGave(
+        app,
+        registered.json<{ client_id: string }>().client_id
+      )
+    ).toEqual(NOTHING);
 
     const documentUrl = 'https://cimd.example.com/oauth/client.json';
     egressGet.mockResolvedValue({
@@ -596,7 +608,7 @@ describe('with AUTHORITY_TREE_ENABLED=true (#1687, real containers)', () => {
         response_types: ['code'],
         token_endpoint_auth_method: 'none',
         is_agent: true,
-        ...list,
+        ...claimed,
       }),
       headers: { 'content-type': 'application/json' },
     });
@@ -613,7 +625,7 @@ describe('with AUTHORITY_TREE_ENABLED=true (#1687, real containers)', () => {
       headers: { cookie: defined(jar.header()) },
     });
     interactionIdOf(authorized, 'the request of the CIMD client');
-    expect(await listOf(app, documentUrl)).toEqual([]);
+    expect(await operatorGave(app, documentUrl)).toEqual(NOTHING);
 
     const userId = await registerPasswordAccount(app, 'developer@example.test');
     const authorization = `Bearer ${await developerPortalToken(app, userId)}`;
@@ -624,19 +636,19 @@ describe('with AUTHORITY_TREE_ENABLED=true (#1687, real containers)', () => {
       payload: {
         name: 'Claims to start others',
         redirectUris: ['https://dev.example.com/callback'],
-        ...list,
+        ...claimed,
       },
     });
     expect(created.statusCode, created.body).toBe(201);
     const { id, clientId } = created.json<{ id: string; clientId: string }>();
-    expect(await listOf(app, clientId)).toEqual([]);
+    expect(await operatorGave(app, clientId)).toEqual(NOTHING);
     const changed = await app.inject({
       method: 'PATCH',
       url: `/api/clients/${id}`,
       headers: { authorization },
-      payload: { name: 'Renamed', ...list },
+      payload: { name: 'Renamed', ...claimed },
     });
     expect(changed.statusCode, changed.body).toBe(200);
-    expect(await listOf(app, clientId)).toEqual([]);
+    expect(await operatorGave(app, clientId)).toEqual(NOTHING);
   });
 });

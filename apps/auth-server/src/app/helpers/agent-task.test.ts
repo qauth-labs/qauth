@@ -29,7 +29,12 @@ const TASK: AgentTaskRequest = {
   details: [{ type, purpose: 'Release', ...RIGHTS }],
   sessionRef: 's 1',
 };
-const AGENT_TYPE = { isAgent: true, maxAgentMode: 'readonly' };
+const AGENT_TYPE = {
+  isAgent: true,
+  maxAgentMode: 'readonly',
+  // What an operator registered it for (#1701).
+  registeredRights: { github: RIGHTS },
+};
 
 beforeEach(() => {
   env.AUTHORITY_TREE_ENABLED = true;
@@ -82,6 +87,114 @@ describe('readAgentTask', () => {
         reason: 'authorization_details_invalid',
         problem: `authorization_details[0].type must be ${type}`,
       },
+    });
+  });
+
+  describe('of an agent type an operator registered for less (#1701)', () => {
+    const OUTSIDE = {
+      reason: 'outside_registered_rights',
+      // It says no more: the client learns no bound from it.
+      problem:
+        'authorization_details asks for more than this agent type is registered for',
+    };
+    const elsewhere = {
+      locations: ['https://git.example.com/b'],
+      actions: ['read'],
+    };
+
+    it.each([
+      ['no right', {}],
+      ['no right, in a row an older caller shaped', undefined],
+      ['another action', { github: { ...RIGHTS, actions: ['write'] } }],
+      ['another place', { github: elsewhere }],
+      ['no place', { github: { ...RIGHTS, locations: [] } }],
+      [
+        'the action by one adapter and the place by another',
+        { a: elsewhere, b: { ...RIGHTS, actions: ['write'] } },
+      ],
+    ])(
+      'refuses a request of one with %s, also once an interaction holds it',
+      (_what, registeredRights) => {
+        for (const parameters of [
+          { authorization_details: ASKED },
+          { agent_task: TASK },
+        ])
+          expect(
+            readAgentTask(parameters, { ...AGENT_TYPE, registeredRights })
+          ).toEqual({ refused: { ...OUTSIDE, outsideRights: [RIGHTS] } });
+      }
+    );
+
+    it('takes two objects of two adapters, and names the one that fits neither for the event', () => {
+      const registeredRights = { a: RIGHTS, b: elsewhere };
+      const ask = (...objects: object[]) =>
+        readAgentTask(
+          {
+            authorization_details: JSON.stringify(
+              objects.map((object) => ({ type, ...object }))
+            ),
+          },
+          { ...AGENT_TYPE, registeredRights }
+        );
+      expect(ask(RIGHTS, elsewhere)).toEqual({
+        task: {
+          details: [
+            { type, ...RIGHTS },
+            { type, ...elsewhere },
+          ],
+        },
+      });
+      const both = {
+        actions: ['read'],
+        locations: [...RIGHTS.locations, ...elsewhere.locations],
+      };
+      expect(ask(RIGHTS, both)).toEqual({
+        refused: { ...OUTSIDE, outsideRights: [both] },
+      });
+    });
+
+    it('takes a request that asks for no right', () => {
+      for (const task of [
+        { details: [{ type, purpose: 'Look' }] },
+        { sessionRef: 's 1' },
+      ] satisfies AgentTaskRequest[])
+        expect(
+          readAgentTask(
+            { agent_task: task },
+            { ...AGENT_TYPE, registeredRights: {} }
+          )
+        ).toEqual({ task });
+    });
+
+    it('hides a value shaped like a secret from the event, which would be refused with it', () => {
+      const jwt = 'eyJhbGciOiJub25lIn0.eyJzdWIiOiJhIn0.c2ln';
+      const reading = readAgentTask(
+        {
+          authorization_details: JSON.stringify([
+            {
+              type,
+              actions: ['write', jwt],
+              locations: ['https://user:word@git.example.com/a'],
+            },
+          ]),
+        },
+        AGENT_TYPE
+      );
+      expect(reading).toEqual({
+        refused: {
+          ...OUTSIDE,
+          outsideRights: [{ actions: ['write', '***'], locations: ['***'] }],
+        },
+      });
+    });
+
+    it('fails on a stored value no realm file could have written, rather than reading a right into it', () => {
+      expect(() =>
+        readAgentTask(
+          { agent_task: TASK },
+          { ...AGENT_TYPE, registeredRights: { github: ['read'] } as never }
+        )
+      ).toThrow();
     });
   });
 

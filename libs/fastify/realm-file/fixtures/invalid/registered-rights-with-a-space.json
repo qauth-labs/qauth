@@ -1,0 +1,21 @@
+{
+  "realm": "master",
+  "clients": [
+    {
+      "client_id": "lead",
+      "name": "Lead",
+      "grant_types": ["authorization_code", "refresh_token"],
+      "redirect_uris": ["https://lead.example.com/callback"],
+      "token_endpoint_auth_method": "private_key_jwt",
+      "jwks_uri": "https://lead.example.com/jwks.json",
+      "is_agent": true,
+      "max_agent_mode": "exec",
+      "registered_rights": {
+        "github": {
+          "actions": ["contents:read"],
+          "locations": ["acme widgets"]
+        }
+      }
+    }
+  ]
+}

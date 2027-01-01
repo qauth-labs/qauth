@@ -1,5 +1,7 @@
 export type * from './lib/agent-principal';
 export * from './lib/agent-principal';
+export type * from './lib/agent-rights';
+export * from './lib/agent-rights';
 export type * from './lib/agent-task';
 export * from './lib/agent-task';
 export type * from './lib/agent-type';

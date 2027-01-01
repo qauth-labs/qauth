@@ -84,6 +84,8 @@ const ASKED = {
   type,
 };
 const RIGHTS = { locations: ASKED.locations, actions: ASKED.actions };
+/** An action and a place that a page must show as text. */
+const MARKUP = '<img/src=x/onerror=alert(1)>';
 
 /** What the parameter fails, and the exit of the graph that says so. */
 const REFUSED = {
@@ -114,6 +116,7 @@ beforeAll(async () => {
     redirectUri: 'https://type.example.com/callback',
     assertionKey: await clientAssertionKey(),
     scopes: ['openid', 'read:notes'],
+    registeredRights: { git: RIGHTS, markup: { actions: [MARKUP] } },
   };
 }, 240_000);
 
@@ -368,14 +371,13 @@ describe.each([true, false])(
     });
 
     it('carries markup letter for letter to the page, which shows it as text', async () => {
-      const markup = '<img/src=x/onerror=alert(1)>';
       const asked = await ask([
-        { type, purpose: markup, locations: [markup], actions: [markup] },
+        { type, purpose: MARKUP, locations: [MARKUP], actions: [MARKUP] },
       ]);
       expect(await shownAgent(asked)).toEqual({
         tree: {
-          purpose: markup,
-          rights: [{ locations: [markup], actions: [markup] }],
+          purpose: MARKUP,
+          rights: [{ locations: [MARKUP], actions: [MARKUP] }],
         },
       });
     });
@@ -507,6 +509,46 @@ describe.each([true, false])(
           expect(told.has('code')).toBe(false);
           return httpAnswer(response);
         }
+      );
+    });
+
+    it('refuses a right the agent type is not registered for, with no interaction stored (#1701)', async () => {
+      const before = await interactions();
+      const { response } = await ask([
+        ASKED,
+        { ...ASKED, actions: ['contents:delete'] },
+      ]);
+      await walk(
+        {
+          given: { rights: 'outside' },
+          events: ['ASK'],
+          ends: 'invalid_authorization_details.outside_registered_rights',
+        },
+        () => httpAnswer(response)
+      );
+      expect(await recordedReason(app, 'authorization.failed')).toBe(
+        'outside_registered_rights'
+      );
+      expect(await interactions()).toEqual(before);
+    });
+
+    it('grants nothing once the operator took the right away (#1701)', async () => {
+      const asked = await ask([ASKED]);
+      await app.dbPool.query(
+        `UPDATE oauth_clients SET registered_rights = '{}' WHERE client_id = $1`,
+        [agentType.id]
+      );
+
+      await walk(
+        {
+          given: { since: 'rightTaken' },
+          events: ['ASK', 'ALLOW'],
+          ends: 'invalid_authorization_details.right_taken_since',
+        },
+        async () => httpAnswer(await answerApproval(app, asked))
+      );
+      expect(await recordedReason(app, 'authorization.failed')).toBe(
+        'outside_registered_rights'
       );
     });
 
