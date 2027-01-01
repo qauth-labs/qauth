@@ -4609,6 +4609,36 @@ before.
   its own. An agent that exchanges such tokens makes a new key for each.
 - A client of the token endpoint may see the new error `actor_unauthorized`.
 
+### The actors of an agent's tokens
+
+With `AUTHORITY_TREE_ENABLED` on, `act` names the agents a token came through from the
+one the person approved ([#1700](https://github.com/qauth-labs/qauth/issues/1700),
+[the shape](/integrate/agent-authorization/#the-act-claim-shape)). There is no migration,
+and with the switch off, its default, every token is as it was.
+
+- **Run this release on every node before you turn the switch on.** A node of an earlier
+  release takes an agent's new actor for an admin who acts for the person. Its account
+  API refuses such a token with `401`, and its events name a user as the actor. Where
+  the switch is on already, finish the rollout before agents call the account API.
+- **The token of an approval has `act` now**, and so has each refresh of it. What refuses a
+  token with `act` refuses these too: the account API's operations that take no
+  agent, the developer and admin APIs, and a resource server with
+  `allowDelegation: false` in
+  [`@qauth-labs/resource-guard`](/sdks/resource-guard/#delegated-tokens).
+- **An exchange by the same agent adds no actor.** A consumer that counted exchanges by
+  the length of `act`, or of `delegationChain` in an event, counts agents now. Each
+  token is an entry of `qauth_delegation.chain`
+  ([Token checks](/operate/token-checks/#what-the-answer-says-of-an-agents-token)).
+- **Three requests are refused that were not**, all with a reason in the event
+  `token.request_failed`: the ninth narrow in a row (`narrowed_too_often`), an
+  `actor_token` with an `act` of its own (`actor_token_delegated`), and the audience of an
+  agent type that is not on the list of the agent that asks
+  (`audience_outside_spawn_allowlist`).
+- **A started agent's `aud` no longer names every type its starter's did.** When an agent
+  two levels down is refused with `invalid_request` and the reason
+  `subject_token_audience_mismatch`, put its type on the
+  [list](/operate/clients/#which-agents-an-agent-type-may-start) of each type above it.
+
 ### The `admin` role needs two new grants for admin credentials
 
 Migration 0137 adds the functions `admin_enrolments_withdraw` and

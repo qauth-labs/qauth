@@ -114,6 +114,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Migration 0149 adds the list, empty for every client, and to an authorization code
   the agents its consent screen showed. Without a list, and with the switch off, its
   default, no token changes.
+- **`act` names the agents a token came through, from the first one on** ([#1700],
+  ADR-014 §3, §4). With `AUTHORITY_TREE_ENABLED` on, the access token of an agent's
+  approval and each refresh of it name that agent in `act`, with the realm's issuer
+  (`iss`) and the `sub_profile` `ai_agent`. Before, the first agent was gone from the
+  chain at the first exchange. An exchange adds an actor only when another agent takes
+  over: an agent that narrows its own token and one that starts an agent of its own
+  type leave `act` as it is, so the limit of four actors counts agents and not
+  exchanges. An agent may narrow a token eight times in a row, and starts again once it
+  is renewed. An `actor_token` with an `act` of its own is refused. The `aud` of a
+  started agent names only the agent types on its own `spawn_allowlist`. **What refuses
+  a token with `act` refuses every token of a tree now**, a resource server with
+  `allowDelegation: false` among it. With the switch off, its default, nothing changes
+  ([upgrade note](https://docs.qauth.dev/operate/upgrades/#the-actors-of-an-agents-tokens)).
 - **An agent starts another under a key of that one's own** ([#1694], ADR-014 §4). A
   token that is bound to a DPoP key went to no other key, so no agent could start one
   that has its own. With `AUTHORITY_TREE_ENABLED` on, the token exchange takes
@@ -11512,6 +11525,7 @@ It adds migrations 0068 and 0069.
 [#1691]: https://github.com/qauth-labs/qauth/issues/1691
 [#1694]: https://github.com/qauth-labs/qauth/issues/1694
 [#1695]: https://github.com/qauth-labs/qauth/issues/1695
+[#1700]: https://github.com/qauth-labs/qauth/issues/1700
 [#1887]: https://github.com/qauth-labs/qauth/issues/1887
 [#1701]: https://github.com/qauth-labs/qauth/issues/1701
 [#1714]: https://github.com/qauth-labs/qauth/issues/1714

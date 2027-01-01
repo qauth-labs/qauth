@@ -164,10 +164,10 @@ agent did something, in which tree, and through which agents it got there.
 - **`chain` and `act` are for audit and display, never for an access decision.**
   Decide by the token's `scope`, `aud` and `sub`.
 - **They do not match by position.** `chain` has an entry for each token, root
-  first. `act` names actors, newest first, and the two can differ in length: by
-  the [design](/reference/records/adr/014-agent-authority-tree/), only another
-  type of agent adds an actor, while every token adds an entry. So far each
-  exchange adds an actor too.
+  first. `act` names actors, newest first, and the two can differ in length: only
+  another type of agent adds an actor, while every token adds an entry. An agent
+  that narrows its token, and one that starts an agent of its own type, adds an
+  entry alone ([the shape of `act`](/integrate/agent-authorization/#the-act-claim-shape)).
 - **A refreshed root starts the chain.** When an agent refreshes the first token
   of its tree and then makes a token of it, the chain of that one starts at the
   refresh. Two tokens of one tree may so have chains that start at different

@@ -4,9 +4,13 @@
  *
  * A token exchanged on someone's behalf names its current actor in `act`,
  * and each earlier actor in a nested `act`, the least recent deepest
- * (RFC 8693 §4.1). In a token-exchange token QAuth puts the actor's
- * `client_id` in `sub` and no `iss`; only an admin act-chain token names an
- * issuer in `iss`. It mints no chain deeper than four actors.
+ * (RFC 8693 §4.1). QAuth puts an agent's `client_id` in `sub`. While its
+ * Authority Tree is on it also names the realm's issuer in `iss`, and says in
+ * `sub_profile` that the actor is an AI agent; an actor from before, and every
+ * agent of a server with the tree off, has its `sub` alone. So an `iss` does not
+ * tell an admin's act-chain token from an agent's: the `client_id` beside the
+ * admin's `sub` does, and only QAuth's own account API gets such a token. QAuth
+ * mints no chain deeper than four actors.
  *
  * {@link readActChain} reads a chain by the rule QAuth's server uses for its
  * audit log, the one the shared `agent/act-chain` vectors fix. The guard
