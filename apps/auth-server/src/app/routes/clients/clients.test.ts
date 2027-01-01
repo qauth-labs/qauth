@@ -603,6 +603,8 @@ describe('POST /api/clients (create) — #86', () => {
         id_jag_targets: ['https://as.partner.example'],
         spawnAllowlist: ['reviewer'],
         spawn_allowlist: ['reviewer'],
+        registeredRights: { github: { actions: ['contents:write'] } },
+        registered_rights: { github: { actions: ['contents:write'] } },
       },
     });
     await route(ctx, 'POST /').handler(request, createReply().reply);
@@ -614,6 +616,8 @@ describe('POST /api/clients (create) — #86', () => {
     expect(created.idJagTargets).toEqual([]);
     // Nor the agent types an agent type may start (ADR-014 §11, #1687).
     expect(created.spawnAllowlist).toEqual([]);
+    // Nor the most it may ever hold (ADR-014 §5, #1701).
+    expect(created.registeredRights).toEqual({});
   });
 
   it("never stores a developer's dpop_bound_access_tokens (RFC 9449 §5.2, #480 — seed manifest only)", async () => {
@@ -1298,6 +1302,7 @@ describe('PATCH /api/clients/:id (update) — #88', () => {
         name: 'Renamed',
         idJagTargets: ['https://as.partner.example'],
         spawnAllowlist: ['reviewer'],
+        registeredRights: { github: { actions: ['contents:write'] } },
       },
     });
     await route(ctx, 'PATCH /:id').handler(request, createReply().reply);

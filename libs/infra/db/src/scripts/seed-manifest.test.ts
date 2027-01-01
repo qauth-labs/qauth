@@ -93,6 +93,29 @@ describe('manifestSchema', () => {
     ]);
   });
 
+  it('takes the most an agent type may hold, by credential adapter (ADR-014 §5, #1701)', () => {
+    const parse = (registered_rights: unknown) =>
+      manifestSchema.safeParse({
+        realm: 'master',
+        clients: [{ ...machineClient, registered_rights }],
+      });
+    const rights = {
+      github: { actions: ['contents:read'], locations: ['https://g.test/a'] },
+      linear: { actions: ['issues:read'] },
+    };
+    expect(parse(rights).data?.clients?.[0]?.registered_rights).toEqual(rights);
+    expect(parse({}).success).toBe(true);
+
+    for (const refused of [
+      null,
+      [],
+      { GitHub: { actions: [] } },
+      { github: {} },
+      { github: { actions: ['contents:read', 'contents:read'] } },
+    ])
+      expect(parse(refused).success, JSON.stringify(refused)).toBe(false);
+  });
+
   it('accepts a manifest with only CIMD entries, or with both kinds', () => {
     expect(
       manifestSchema.safeParse({ realm: 'master', cimd_clients: [cimdClient] })
@@ -150,6 +173,10 @@ describe('manifestSchema', () => {
     [
       'agent types to start (ADR-014 §11, #1687)',
       { spawn_allowlist: ['reviewer'] },
+    ],
+    [
+      'rights of an agent type (ADR-014 §5, #1701)',
+      { registered_rights: { github: { actions: ['contents:read'] } } },
     ],
   ])('refuses a CIMD entry carrying %s', (_label, extra) => {
     const result = manifestSchema.safeParse({

@@ -1,6 +1,7 @@
 import {
   ADMIN_EVENT_RETENTION_DEFAULT_DAYS,
   ADMIN_EVENT_RETENTION_MIN_DAYS,
+  type AgentRights,
   EVENT_RETENTION_MAX_DAYS,
   SPAWN_ALLOWLIST_MAX_ENTRIES,
   USER_EVENT_RETENTION_DEFAULT_DAYS,
@@ -833,6 +834,27 @@ export const oauthClients = pgTable(
       .default(JSONB_EMPTY_ARRAY)
       .$type<string[]>(),
     /**
+     * The most an agent of this type may ever hold, whatever a person approves
+     * (ADR-014 §5, issue #1701): for each credential adapter, its actions and,
+     * where the operator bounds them, its places (`agentRightsSchema`, through
+     * which a reader takes it). While `AUTHORITY_TREE_ENABLED` is on, an
+     * authorization request whose `authorization_details` go beyond it is
+     * refused before the person sees it. `{}` (the default) gives no right at
+     * all, and a request that asks for none is not held to it.
+     *
+     * The name of an adapter is not checked against the ones a deployment has:
+     * the core does not know them, and one nobody has gives nothing.
+     *
+     * OPERATOR-SET, NOT SELF-ASSERTED, exactly like `spawn_allowlist`: only a
+     * realm file's `clients` entry writes it. Dynamic registration,
+     * `POST /api/clients` and CIMD materialisation pin it to `{}`, and
+     * `UpdateOAuthClient` excludes it.
+     */
+    registeredRights: jsonb('registered_rights')
+      .notNull()
+      .default(JSONB_EMPTY_OBJECT)
+      .$type<AgentRights>(),
+    /**
      * The client's declared deployment environment / policy profile
      * (ADR-008 §2, issue #196). Selects a coordinated bundle of security and
      * operational defaults (static API keys, localhost redirects, PKCE, token
@@ -1224,6 +1246,11 @@ export const oauthClients = pgTable(
     check(
       'oauth_clients_spawn_allowlist_is_list',
       sql`${isListOfStrings(t.spawnAllowlist)} AND jsonb_array_length(${t.spawnAllowlist}) <= ${sql.raw(String(SPAWN_ALLOWLIST_MAX_ENTRIES))}`
+    ),
+    // #1701: an object. Who reads it checks what each adapter's entry holds.
+    check(
+      'oauth_clients_registered_rights_is_object',
+      sql`jsonb_typeof(${t.registeredRights}) = 'object'`
     ),
     // #891: NULL, or a list. The token endpoint also re-checks the members.
     check(

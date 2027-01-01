@@ -2601,6 +2601,64 @@ describe('repository integration (real Postgres)', () => {
     });
   });
 
+  describe('oauth_clients — registered_rights (ADR-014 §5, #1701)', () => {
+    const RIGHTS = {
+      github: { actions: ['contents:read'], locations: ['https://g.test/a'] },
+      linear: { actions: ['issues:read'] },
+    };
+
+    it('defaults to no right at all, and keeps what an import writes', async () => {
+      const realm = await seedRealm('rights-round-trip-realm');
+      const clients = createOAuthClientsRepository(db().database.db);
+      const agent = await seedClient(realm.id, 'agent');
+      expect(agent.registeredRights).toEqual({});
+
+      await clients.updateByImport(realm.id, agent.id, {
+        registeredRights: RIGHTS,
+      });
+      const reloaded = await clients.findByClientId(realm.id, 'agent');
+      expect(reloaded?.registeredRights).toEqual(RIGHTS);
+    });
+
+    it.each([
+      ['a list', '[]'],
+      ['a string', '"github"'],
+      ['JSON null', 'null'],
+    ])('refuses %s through the CHECK constraint', async (_label, value) => {
+      const realm = await seedRealm('rights-check-realm');
+      const client = await seedClient(realm.id, 'check-client');
+      await expect(
+        db().database.pool.query(
+          `UPDATE oauth_clients SET registered_rights = $1::jsonb WHERE id = $2`,
+          [value, client.id]
+        )
+      ).rejects.toThrow(/oauth_clients_registered_rights_is_object/);
+    });
+
+    it('is left alone by a CIMD re-resolution', async () => {
+      const realm = await seedRealm('rights-cimd-realm');
+      const clients = createOAuthClientsRepository(db().database.db);
+      const insert = {
+        realmId: realm.id,
+        clientId: 'https://app.example.com/rights.json',
+        clientSecretHash: 'sentinel-hash',
+        name: 'Before',
+        redirectUris: ['https://app.example.com/cb'],
+        tokenEndpointAuthMethod: 'none' as const,
+        enabled: true,
+      };
+      const created = await clients.upsertCimdClient(insert);
+      expect(created.registeredRights).toEqual({});
+      const refreshed = await clients.upsertCimdClient({
+        ...insert,
+        name: 'After',
+        registeredRights: RIGHTS,
+      });
+      expect(refreshed.name).toBe('After');
+      expect(refreshed.registeredRights).toEqual({});
+    });
+  });
+
   // --- Unused CIMD clients -------------------------------------------------
 
   describe('oauth_clients — the purge of unused CIMD clients', () => {
