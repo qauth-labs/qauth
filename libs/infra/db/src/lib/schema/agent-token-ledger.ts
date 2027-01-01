@@ -65,7 +65,10 @@ export const agentTokenLedger = pgTable(
     sessionRef: text('session_ref'),
     /** The OAuth `client_id` the token was issued to, not the client's row id. */
     clientId: text('client_id').notNull(),
-    /** The RFC 7638 thumbprint of the key the token is bound to; NULL for a bearer token. */
+    /**
+     * The RFC 7638 thumbprint of the key the token's request proved, also where
+     * the token is not bound to it, such as an ID-JAG; NULL when it proved none.
+     */
     instanceJkt: text('instance_jkt'),
     scope: jsonb('scope').notNull().$type<string[]>(),
     aud: jsonb('aud').notNull().$type<string[]>(),

@@ -240,6 +240,14 @@ describe('the agent token ledger (real Postgres, #1672)', () => {
     await mint(tree, 'spawn', { ...child, issuedAt: NOW - 2 * HOUR });
     const renewed = await mint(tree, 'spawn', { ...child, expiresAt: EXPIRED });
 
+    // A leaf of its own, though its request proved the key.
+    await mint(tree, 'id-jag', {
+      instanceJkt: KEY,
+      parentJti: renewed,
+      depth: 2,
+      issuedAt: NOW,
+    });
+
     // The newest token of the node, expired or not.
     expect(await ledger.findNode(realmId, node)).toMatchObject({
       jti: renewed,
