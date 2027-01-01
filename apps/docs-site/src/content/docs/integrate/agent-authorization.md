@@ -605,18 +605,18 @@ keep working ([Hosted UI](/integrate/hosted-ui/#an-ai-agent-client)). So
 `prompt=none` from an agent answers `consent_required` whenever no fresh login
 is needed (ADR-015 Decision 11).
 
+For a client no operator provisioned (one registered through
+`POST /oauth/register`, a Client ID Metadata Document or `POST /api/clients`),
+these errors are shown on an issuer page with a link back to the client rather
+than redirected automatically (RFC 9700 §4.11.2; see
+[Errors](/integrate/oauth-flow/#errors)).
+
 **An agent cannot sign in silently.** To go on without a person, it uses its
 [refresh token](/integrate/oauth-flow/#refresh-token-rotation), which shows no
 screen. An agent gets one when its client is registered for the `refresh_token`
 grant and the person leaves **Remember this decision** ticked. Once a refresh is
 refused with `invalid_grant`, the agent asks the person again, at
 `/oauth/authorize` and without `prompt=none`.
-
-For a client no operator provisioned (one registered through
-`POST /oauth/register`, a Client ID Metadata Document or `POST /api/clients`),
-these errors are shown on an issuer page with a link back to the client rather
-than redirected automatically (RFC 9700 §4.11.2; see
-[Errors](/integrate/oauth-flow/#errors)).
 
 ---
 
