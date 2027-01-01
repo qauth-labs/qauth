@@ -43,8 +43,11 @@ COPY vitest.config.mts vitest.browser.mts ./
 COPY libs ./libs
 COPY apps ./apps
 
-# Install with a cache mount for pnpm's package store.
-RUN --mount=type=cache,id=pnpm,target=/pnpm/store \
+# Install with a cache mount for pnpm's package store. `docker compose up
+# --build` builds the images at the same time, and two installs that write one
+# store at once can leave a package's file incomplete (pnpm/pnpm#18433), so each
+# waits for the store (`sharing=locked`). Every image mounts it the same way.
+RUN --mount=type=cache,id=pnpm,target=/pnpm/store,sharing=locked \
     pnpm install --frozen-lockfile --store-dir /pnpm/store
 
 # The native ML-DSA-65 binding (#1196), built for this image's own platform
