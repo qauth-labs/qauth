@@ -1,5 +1,5 @@
 {
-  "id": "990384b9-187a-49e2-afb0-ef9b36d76673",
+  "id": "d3b374b8-c8aa-4d74-a411-630b3d6c3242",
   "prevId": "6ac6562e-6ae6-44e5-a245-f31bac90249a",
   "version": "7",
   "dialect": "postgresql",
@@ -8507,6 +8507,12 @@
           "notNull": true,
           "default": "'user'"
         },
+        "spawn_audience": {
+          "name": "spawn_audience",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
         "expires_at": {
           "name": "expires_at",
           "type": "bigint",
@@ -8688,6 +8694,10 @@
         "authorization_codes_code_challenge_method_paired": {
           "name": "authorization_codes_code_challenge_method_paired",
           "value": "(\"authorization_codes\".\"code_challenge\" IS NULL) = (\"authorization_codes\".\"code_challenge_method\" IS NULL)"
+        },
+        "authorization_codes_spawn_audience_is_list": {
+          "name": "authorization_codes_spawn_audience_is_list",
+          "value": "\"authorization_codes\".\"spawn_audience\" IS NULL OR (jsonb_typeof(\"authorization_codes\".\"spawn_audience\") = 'array' AND NOT jsonb_path_exists(\"authorization_codes\".\"spawn_audience\", 'strict $[*] ? (@.type() != \"string\")'))"
         }
       },
       "isRLSEnabled": false

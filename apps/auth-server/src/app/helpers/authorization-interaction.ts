@@ -998,7 +998,7 @@ function shownResources(step: InteractionStep): string[] {
 }
 
 /** The values of the tokens' `aud` a consent step shows. */
-function shownAudience(step: InteractionStep): readonly unknown[] {
+function shownAudience(step: InteractionStep): readonly string[] {
   return [
     ...shownResources(step),
     ...((step.params['audience'] as readonly string[] | undefined) ?? []),
@@ -1034,8 +1034,7 @@ function sameSet(a: readonly string[], b: readonly string[]): boolean {
  *    checked again: `invalid_scope` / `invalid_target`, no code.
  * 5. A client that changed whether it is an AI agent since the step was shown
  *    gets nothing: the request is decided again, so the person sees the step
- *    the client needs now (ADR-014 §11). So does an agent type that may start
- *    an agent type the step did not show (#1687).
+ *    the client needs now (ADR-014 §11).
  * 6. The grant is the scope set the step showed, which the interaction holds,
  *    never a field of the answer; it must still be in the client's allowlist,
  *    and the resources must be the request's (`consent_scope_mismatch`,
@@ -1181,22 +1180,14 @@ export async function finishConsent(
   // the step did not name as one, or a client it named as one that is no
   // longer, gets nothing, and the request is decided again, so the person
   // sees the step the client needs now.
-  // Nor for an audience the step left out (#1687): an operator may have let
-  // the client start another agent type since, and the code grant would put it
-  // in the token's `aud`.
-  const shown = shownAudience(step);
-  const spawnAudienceAdded = (
-    await spawnAudienceOf(fastify, realm.id, client)
-  ).some((value) => !shown.includes(value));
-  if (shownAsAgent(step) !== isAgentClient(client) || spawnAudienceAdded) {
+  if (shownAsAgent(step) !== isAgentClient(client)) {
     request.log.warn(
       {
         realmId: realm.id,
         clientId: client.clientId,
         shownAsAgent: shownAsAgent(step),
-        spawnAudienceAdded,
       },
-      'the client changed whether it is an agent, or which agents it may start, since its consent step; deciding the request again'
+      'the client changed whether it is an agent since its consent step; deciding the request again'
     );
     const outcome = await decideAuthorization(
       fastify,
@@ -1328,6 +1319,12 @@ export async function finishConsent(
     // #958: the user answered the consent step.
     consentBasis: 'user',
   } as const;
+  // #1687: the agents the step showed, which are all the code can give. One an
+  // operator listed since waits for the next consent.
+  const shown = shownAudience(step);
+  const spawnAudience = (
+    await spawnAudienceOf(fastify, realm.id, client)
+  ).filter((value) => shown.includes(value));
   // By the rule `/oauth/token` starts the tree of the code by. The owner is
   // told here and not there: only this request comes from the browser of
   // whoever approved the agent, and its device and place are what the owner
@@ -1358,6 +1355,7 @@ export async function finishConsent(
         // it gets no refresh token, whatever consent is stored already.
         remembered: answer.remember,
         ...approval,
+        spawnAudience: spawnAudience.length > 0 ? spawnAudience : null,
       },
       tx
     );

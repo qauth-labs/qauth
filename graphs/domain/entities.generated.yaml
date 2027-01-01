@@ -377,6 +377,7 @@ entities:
       remembered: { type: boolean, default: false, column: { name: remembered, type: boolean } }
       agentClient: { type: boolean, default: false, column: { name: agent_client, type: boolean } }
       consentBasis: { type: string, enum: [user, administrative], default: user, column: { name: consent_basis, type: consent_basis } }
+      spawnAudience: { column: { name: spawn_audience, type: jsonb } }
       expiresAt: { type: integer, column: { name: expires_at, type: bigint } }
       used: { type: boolean, default: false, column: { name: used, type: boolean } }
       usedAt: { type: [integer, "null"], column: { name: used_at, type: bigint } }
@@ -395,6 +396,7 @@ entities:
       authorization_codes_code_challenge_method_paired: "(code_challenge IS NULL) = (code_challenge_method IS NULL)"
       authorization_codes_dpop_jkt_format: "dpop_jkt IS NULL OR dpop_jkt ~ '^[A-Za-z0-9_-]{43}$'"
       authorization_codes_redirect_uri_issued_via: "(issued_via::text IN ('authorization_challenge', 'device_authorization')) = (redirect_uri IS NULL)"
+      authorization_codes_spawn_audience_is_list: "spawn_audience IS NULL OR (jsonb_typeof(spawn_audience) = 'array' AND NOT jsonb_path_exists(spawn_audience, 'strict $[*] ? (@.type() != \"string\")'))"
       authorization_codes_upstream_valid: "upstream IS NULL OR (auth_time IS NOT NULL AND upstream ~ '^[a-z][a-z0-9_]{0,62}$')"
     source: libs/infra/db/src/lib/schema/tokens.ts
   Client:

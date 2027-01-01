@@ -3715,12 +3715,18 @@ describe('POST /oauth/token route — authorization_code grant', () => {
         code: Record<string, unknown> = {},
         client: Record<string, unknown> = {}
       ) {
-        const stub = treeStub(code, {
-          ...keyedClient({ clientId: 'lead' }),
-          maxAgentMode: 'readonly',
-          spawnAllowlist: ['reviewer', 'gone', 'tester'],
-          ...client,
-        });
+        const stub = treeStub(
+          {
+            spawnAudience: ['lead', 'reviewer', 'gone', 'tester'],
+            ...code,
+          },
+          {
+            ...keyedClient({ clientId: 'lead' }),
+            maxAgentMode: 'readonly',
+            spawnAllowlist: ['reviewer', 'gone', 'tester'],
+            ...client,
+          }
+        );
         withAgentTypes(stub.fastify, 'tester', 'reviewer');
         return stub;
       }
@@ -3774,7 +3780,10 @@ describe('POST /oauth/token route — authorization_code grant', () => {
       });
 
       it('refuses a QAuth API audience that is the name of a type, as one named otherwise', async () => {
-        const stub = leadStub({}, { spawnAllowlist: [ADMIN_API_AUDIENCE] });
+        const stub = leadStub(
+          { spawnAudience: ['lead', ADMIN_API_AUDIENCE] },
+          { spawnAllowlist: [ADMIN_API_AUDIENCE] }
+        );
         withAgentTypes(stub.fastify, ADMIN_API_AUDIENCE);
 
         await expect(redeemAs(stub)).rejects.toThrow(InvalidTargetError);
@@ -3785,8 +3794,23 @@ describe('POST /oauth/token route — authorization_code grant', () => {
         ).not.toHaveBeenCalled();
       });
 
+      it('leaves out a type listed since the approval, which the consent step did not show', async () => {
+        const stub = leadStub({ spawnAudience: ['lead', 'reviewer'] });
+
+        await redeemAs(stub);
+
+        const aud = [API, 'lead', 'reviewer'];
+        expect(signedAccessTokens(stub.fastify)).toEqual([
+          expect.objectContaining({ aud }),
+        ]);
+        expect(storedTokens(stub.fastify)).toEqual([
+          expect.objectContaining({ grantedAud: aud }),
+        ]);
+      });
+
       it.each<[string, Record<string, unknown>, Record<string, unknown>]>([
         ['with an empty list', {}, { spawnAllowlist: [] }],
+        ['whose consent step showed none', { spawnAudience: null }, {}],
         ['that is no agent type any more', {}, { maxAgentMode: null }],
         ['whose code starts no tree', { agentClient: false }, {}],
       ])('adds nothing for one %s', async (_case, code, client) => {

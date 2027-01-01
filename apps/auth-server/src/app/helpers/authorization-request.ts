@@ -906,6 +906,8 @@ export async function decideAuthorization(
         // consent's own rule, not the stored consent's.
         consentBasis:
           administrativeConsent !== null ? 'administrative' : 'user',
+        // #1687: no step showed any, and an agent never skips the consent.
+        spawnAudience: null,
       },
       tx
     );

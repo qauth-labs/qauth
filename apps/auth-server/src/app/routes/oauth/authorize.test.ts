@@ -548,6 +548,8 @@ describe('GET /oauth/authorize — session-cookie integration', () => {
     expect(code).toMatchObject({ remembered: true, agentClient: false });
     // #958: the skip rests on the user's stored consent, not an administrative one.
     expect(code).toMatchObject({ consentBasis: 'user' });
+    // #1687: the skip showed no agent the client may start.
+    expect(code).toMatchObject({ spawnAudience: null });
     expect(recordClient).toHaveBeenCalledExactlyOnceWith(
       REALM.id,
       'sid-549',

@@ -1942,9 +1942,15 @@ async function handleAuthorizationCode(
   // agent types its root may be exchanged by, in the token's `aud` beside the
   // resources (§11, #1687).
   const startsTree = env.AUTHORITY_TREE_ENABLED && codeStartsTree(authCode);
-  const spawnAudience = startsTree
-    ? await spawnAudienceOf(fastify, ctx.realmId, client)
-    : [];
+  // Only those the consent step showed: a type listed since waits for the next
+  // consent.
+  const shownAgents = authCode.spawnAudience ?? [];
+  const spawnAudience =
+    startsTree && shownAgents.length > 0
+      ? (await spawnAudienceOf(fastify, ctx.realmId, client)).filter((value) =>
+          shownAgents.includes(value)
+        )
+      : [];
 
   // A registered protected resource's scope (#1087) only at that resource,
   // and only while it is open to the client: a `resource` that narrows the

@@ -2450,6 +2450,8 @@ describe('finishConsent', () => {
           agentClient: false,
           // The user answered the consent step, not an administrative consent (#958).
           consentBasis: 'user',
+          // The client may start no other agent (#1687).
+          spawnAudience: null,
         },
         TX
       );
@@ -2921,77 +2923,68 @@ describe('finishConsent', () => {
     expectNothingGranted();
   });
 
-  describe('an agent type whose list of types to start changed since the step (ADR-014 §11, #1687)', () => {
+  describe('the agents the code may give (ADR-014 §11, #1687)', () => {
     const LEAD = {
       isAgent: true,
       maxAgentMode: 'readonly',
       spawnAllowlist: ['reviewer', 'tester'],
     };
-    /** The answer to a step that showed what `spawnAudience` holds. */
-    const answeredAt = (
+    const TESTER = 'https://tester.example.com/';
+    /** What the code minted for the answer to a step that showed `spawnAudience` holds. */
+    const minted = async (
       spawnAudience: readonly string[],
-      resources: readonly string[] = []
-    ) =>
-      answered({
-        query: { resource: [...resources] },
-        step: stepFor(['openid', 'email'], resources, {
-          agent: true,
-          spawnAudience,
+      resources: readonly string[] = [],
+      client: Record<string, unknown> = {}
+    ): Promise<unknown> => {
+      const { location } = await decide(
+        answered({
+          query: { resource: [...resources] },
+          step: stepFor(['openid', 'email'], resources, {
+            agent: true,
+            spawnAudience,
+          }),
         }),
-      });
+        { client: { ...LEAD, ...client } }
+      );
+      expect(location.searchParams.get('code')).toBe('c0de');
+      const grant = mintAuthorizationCode.mock.calls[0]?.[1];
+      return (grant as { spawnAudience: unknown }).spawnAudience;
+    };
 
     beforeEach(() => {
       env.AUTHORITY_TREE_ENABLED = true;
       agentTypesAmong.mockResolvedValue(['reviewer', 'tester']);
-      decideAuthorization.mockResolvedValue({
-        kind: 'consent',
-        scopes: ['openid', 'email'],
-        resources: [],
-      });
     });
     afterEach(() => {
       env.AUTHORITY_TREE_ENABLED = false;
     });
 
-    it('grants nothing for a type the step left out, and shows the step again with it', async () => {
-      const { raw } = await decide(answeredAt(['notes-app', 'reviewer']), {
-        client: LEAD,
-      });
-
-      expectNothingGranted();
-      expect(raw).toBe(`${ISS}${ceremonyPagePath(NEXT_ID)}`);
-      expect(continueInteraction.mock.calls[0]?.[3]).toMatchObject({
-        step: {
-          name: CONSENT_STEP,
-          params: { audience: ['notes-app', 'reviewer', 'tester'] },
-        },
-      });
+    it('are those the step showed', async () => {
+      expect(await minted(['notes-app', 'reviewer', 'tester'])).toEqual([
+        'notes-app',
+        'reviewer',
+        'tester',
+      ]);
     });
 
-    it.each<[string, readonly string[], readonly string[]]>([
-      ['every type it showed', ['notes-app', 'reviewer', 'tester'], []],
-      [
-        'fewer types than it showed',
-        ['notes-app', 'reviewer', 'tester', 'taken-off'],
-        [],
-      ],
-      [
-        'a type it showed as a resource of the request',
-        ['notes-app', 'reviewer'],
-        ['https://tester.example.com/'],
-      ],
-    ])('mints the code for %s', async (_case, shown, resources) => {
-      if (resources.length > 0)
-        agentTypesAmong.mockResolvedValue(['reviewer', ...resources]);
-      const { location } = await decide(answeredAt(shown, resources), {
-        client: {
-          ...LEAD,
-          spawnAllowlist: ['reviewer', 'tester', ...resources],
-        },
-      });
+    it('hold no type listed since the step was shown, and none taken off the list', async () => {
+      expect(await minted(['notes-app', 'reviewer', 'taken-off'])).toEqual([
+        'notes-app',
+        'reviewer',
+      ]);
+    });
 
-      expect(location.searchParams.get('code')).toBe('c0de');
-      expect(decideAuthorization).not.toHaveBeenCalled();
+    it('hold a type the step showed as a resource of the request', async () => {
+      agentTypesAmong.mockResolvedValue(['reviewer', TESTER]);
+      expect(
+        await minted(['notes-app', 'reviewer'], [TESTER], {
+          spawnAllowlist: ['reviewer', TESTER],
+        })
+      ).toEqual(['notes-app', 'reviewer', TESTER]);
+    });
+
+    it('are none for a step that showed none, whatever the list holds now', async () => {
+      expect(await minted([])).toBeNull();
     });
   });
 

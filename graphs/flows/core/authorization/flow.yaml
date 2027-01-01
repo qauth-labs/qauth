@@ -1065,14 +1065,14 @@ states:
         - guard: silent and operatorClient
           target: login_required.session_ended
           say: 'the session ended under the request, under prompt=none, for a client an operator provisioned'
-          source: apps/auth-server/src/app/helpers/authorization-request.ts:950
+          source: apps/auth-server/src/app/helpers/authorization-request.ts:952
         - guard: silent
           target: login_required.session_ended_shown
           say: 'the session ended under the request, under prompt=none, for a client no operator provisioned'
           source: apps/auth-server/src/app/helpers/authorization-error.ts:152
         - target: signInNeeded
           say: 'the session ended under the request: the person signs in again'
-          source: apps/auth-server/src/app/helpers/authorization-request.ts:962
+          source: apps/auth-server/src/app/helpers/authorization-request.ts:964
       FAIL.consentWithdrawn:
         - guard: hintedSilently
           target: refusingHintedAccount
@@ -1081,14 +1081,14 @@ states:
         - guard: silent and operatorClient
           target: consent_required.consent_withdrawn
           say: 'the consent was revoked under the request, under prompt=none, for a client an operator provisioned'
-          source: apps/auth-server/src/app/helpers/authorization-request.ts:979
+          source: apps/auth-server/src/app/helpers/authorization-request.ts:981
         - guard: silent
           target: consent_required.consent_withdrawn_shown
           say: 'the consent was revoked under the request, under prompt=none, for a client no operator provisioned'
           source: apps/auth-server/src/app/helpers/authorization-error.ts:152
         - target: consentNeeded
           say: 'the consent was revoked under the request: the person is asked again'
-          source: apps/auth-server/src/app/helpers/authorization-request.ts:991
+          source: apps/auth-server/src/app/helpers/authorization-request.ts:993
       FAIL.server:
         - guard: finishing
           target: server_error.store_after_sign_in
@@ -1286,7 +1286,7 @@ states:
       cancelAuthorization: the cancel has ended the interaction, its record deleted and its secret out of the flow
       cookie; the request it held is checked again as the endpoint checks it, as a finish is, so a client disabled, or
       a redirect URI removed, since the interaction started gets no redirect.
-    source: apps/auth-server/src/app/helpers/authorization-interaction.ts:1468
+    source: apps/auth-server/src/app/helpers/authorization-interaction.ts:1466
     always:
       - guard: "since == 'clientGone'"
         target: invalid_request.client_changed
@@ -1306,7 +1306,7 @@ states:
         source: apps/auth-server/src/app/helpers/client-resolution.ts:333
       - target: access_denied.cancelled
         say: 'the request still passes, or only its dpop_jkt or a resource is refused: the cancel stands'
-        source: apps/auth-server/src/app/helpers/authorization-interaction.ts:1469
+        source: apps/auth-server/src/app/helpers/authorization-interaction.ts:1467
 
   # The answer that finishes an interaction (POST /interaction/v1-rc.0/{id}/answer).
 
@@ -2451,7 +2451,7 @@ states:
     title: Tell the client under prompt=none that the session ended under the request
     redirect: error
     code: login_required
-    source: apps/auth-server/src/app/helpers/authorization-request.ts:950
+    source: apps/auth-server/src/app/helpers/authorization-request.ts:952
     response:
       status: 302
       headers:
@@ -2480,7 +2480,7 @@ states:
     title: Tell the client under prompt=none that the consent was revoked under the request
     redirect: error
     code: consent_required
-    source: apps/auth-server/src/app/helpers/authorization-request.ts:979
+    source: apps/auth-server/src/app/helpers/authorization-request.ts:981
     response:
       status: 302
       headers:
