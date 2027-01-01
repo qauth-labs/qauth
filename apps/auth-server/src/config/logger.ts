@@ -38,6 +38,8 @@ export const LOG_REDACT_PATHS = [
   '*.id_token',
   'subject_token',
   'actor_token',
+  // What starts an agent under a key of its own, good for one exchange (#1694).
+  'spawn_assertion',
   'client_secret',
   '*.client_secret',
   'code',

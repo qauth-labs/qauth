@@ -1,0 +1,263 @@
+import {
+  SPAWN_ASSERTION_REPLAY_SECONDS,
+  type VerifiedSpawnAssertion,
+} from '@qauth-labs/fastify-plugin-dpop';
+import { TemporarilyUnavailableError } from '@qauth-labs/shared-errors';
+import { defined } from '@qauth-labs/shared-testing/defined';
+import type { FastifyInstance } from 'fastify';
+import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+
+const { ENV } = vi.hoisted(() => ({ ENV: { AUTHORITY_TREE_ENABLED: true } }));
+vi.mock('../../config/env', () => ({ env: ENV }));
+
+import { type DpopTestKey, dpopTestKey } from '../../testing/admin-dpop';
+import {
+  spawnAssertion,
+  type SpawnAssertionParts,
+} from '../../testing/spawn-assertion';
+import type { OAuthClientLike } from './client-auth';
+import {
+  checkSpawnAssertion,
+  mayStart,
+  SpawnAssertionRefusedError,
+  type SpawnExchange,
+  spendSpawnAssertion,
+} from './spawn-assertion';
+
+/**
+ * GATE 3d as far as the spawn assertion goes (ADR-014 §4, #1694). Every check of
+ * the assertion itself is `spawn-assertion.test.ts` of `server-dpop`'s.
+ */
+
+const ISSUER = 'https://auth.example.com';
+const REALM = 'realm-1';
+const TOKEN = 'the.parents.token';
+
+let parentKey: DpopTestKey;
+let childKey: DpopTestKey;
+
+beforeAll(async () => {
+  parentKey = await dpopTestKey();
+  childKey = await dpopTestKey();
+});
+
+beforeEach(() => {
+  ENV.AUTHORITY_TREE_ENABLED = true;
+});
+
+const signed = (parts?: SpawnAssertionParts) =>
+  spawnAssertion(
+    {
+      parent: { clientId: 'lead', token: TOKEN, key: parentKey },
+      child: { clientId: 'reviewer', thumbprint: childKey.thumbprint },
+      issuer: ISSUER,
+      scope: 'read:notes',
+    },
+    parts
+  );
+
+describe('checkSpawnAssertion', () => {
+  const server = (algorithms?: readonly string[]) =>
+    ({ dpop: { algorithms } }) as unknown as FastifyInstance;
+
+  const check = async (
+    change: Partial<SpawnExchange> = {},
+    fastify = server()
+  ) =>
+    checkSpawnAssertion(fastify, {
+      assertion: await signed(),
+      hasActorToken: false,
+      issuer: ISSUER,
+      subject: {
+        token: TOKEN,
+        clientId: 'lead',
+        cnf: { jkt: parentKey.thumbprint },
+      },
+      clientId: 'reviewer',
+      proofKey: childKey.thumbprint,
+      ...change,
+    });
+
+  it('takes an assertion of the key the subject token is bound to, for the key of the request', async () => {
+    expect(await check()).toMatchObject({
+      thumbprint: parentKey.thumbprint,
+      claims: { iss: 'lead', sub: 'reviewer' },
+      scopes: ['read:notes'],
+    });
+  });
+
+  it('refuses one beside an actor token, with an unbound subject token and under its own key, whatever it says', async () => {
+    const broken = { assertion: 'a.b.c' };
+    for (const [change, reason] of [
+      [{ hasActorToken: true }, 'spawn_assertion_with_actor_token'],
+      [
+        { subject: { token: TOKEN, clientId: 'lead' } },
+        'spawn_assertion_subject_token_unbound',
+      ],
+      [{ proofKey: undefined }, 'spawn_assertion_subject_token_unbound'],
+      [{ proofKey: parentKey.thumbprint }, 'spawn_assertion_under_own_key'],
+    ] as const)
+      for (const assertion of [{}, broken])
+        await expect(check({ ...change, ...assertion })).rejects.toMatchObject({
+          name: 'SpawnAssertionRefusedError',
+          reason,
+        });
+  });
+
+  it.each([
+    ['a parameter given twice', ['a.b.c', 'a.b.c'], 'malformed'],
+    ['no JWT', 'x', 'malformed'],
+    ['another type', { header: { typ: 'JWT' } }, 'typ'],
+    [
+      'the claim of another task',
+      { claims: { authorization_details: [] } },
+      'claims_not_allowed',
+    ],
+  ])(
+    'refuses %s with one description, and its own reason',
+    async (_what, given, reason) => {
+      const assertion =
+        typeof given === 'string' || Array.isArray(given)
+          ? given
+          : await signed(given);
+      await expect(check({ assertion })).rejects.toMatchObject({
+        reason: `spawn_assertion_${reason}`,
+        message: 'spawn_assertion is not accepted',
+      });
+    }
+  );
+
+  it('takes the algorithms a proof may use on this server alone', async () => {
+    await expect(check({}, server(['EdDSA']))).rejects.toMatchObject({
+      reason: 'spawn_assertion_alg',
+    });
+  });
+});
+
+describe('mayStart', () => {
+  const agentType = (
+    clientId: string,
+    spawnAllowlist?: string[],
+    change: Partial<OAuthClientLike> = {}
+  ) =>
+    ({
+      clientId,
+      isAgent: true,
+      maxAgentMode: 'exec',
+      spawnAllowlist,
+      ...change,
+    }) as OAuthClientLike;
+
+  const ask = (
+    parent: OAuthClientLike | undefined,
+    child: OAuthClientLike,
+    parentId = parent?.clientId
+  ) => {
+    const findByClientId = vi.fn(async () => parent);
+    const fastify = {
+      repositories: { oauthClients: { findByClientId } },
+    } as unknown as FastifyInstance;
+    return mayStart(fastify, REALM, parentId, child);
+  };
+
+  it('takes an agent type that the list of the parent names, and no other', async () => {
+    const lead = agentType('lead', ['reviewer']);
+    expect(await ask(lead, agentType('reviewer'))).toBe(true);
+    expect(await ask(lead, agentType('tester'))).toBe(false);
+  });
+
+  it('lets a type start its own only when its list names itself', async () => {
+    for (const [list, allowed] of [
+      [['lead'], true],
+      [['reviewer'], false],
+      [[], false],
+      [undefined, false],
+    ] as const) {
+      const lead = agentType('lead', list && [...list]);
+      expect(await ask(lead, lead), String(list)).toBe(allowed);
+    }
+  });
+
+  it('takes no list of a client that is no agent type now, and no child that is none', async () => {
+    const none = { maxAgentMode: null };
+    const reviewer = agentType('reviewer');
+    expect(await ask(agentType('lead', ['reviewer'], none), reviewer)).toBe(
+      false
+    );
+    expect(
+      await ask(
+        agentType('lead', ['reviewer']),
+        agentType('reviewer', [], none)
+      )
+    ).toBe(false);
+  });
+
+  it('takes no child of a client that is gone, or of a token that names none', async () => {
+    expect(await ask(undefined, agentType('reviewer'), 'lead')).toBe(false);
+    expect(await ask(undefined, agentType('reviewer'))).toBe(false);
+  });
+});
+
+describe('spendSpawnAssertion', () => {
+  const verified = (jti: string, thumbprint = 'k'.repeat(43)) =>
+    ({
+      thumbprint,
+      claims: { jti, sub: 'reviewer' },
+    }) as unknown as VerifiedSpawnAssertion;
+
+  function server() {
+    const stored = new Map<string, unknown[]>();
+    const set = vi.fn(async (key: string, ...rest: unknown[]) => {
+      if (stored.has(key)) return null;
+      stored.set(key, rest);
+      return 'OK';
+    });
+    return {
+      set,
+      stored,
+      fastify: { redis: { set } } as unknown as FastifyInstance,
+    };
+  }
+
+  it('takes an assertion once, and remembers it for as long as it could be taken', async () => {
+    const { fastify, stored } = server();
+
+    await spendSpawnAssertion(fastify, verified('one'));
+    await expect(
+      spendSpawnAssertion(fastify, verified('one'))
+    ).rejects.toMatchObject({ reason: 'spawn_assertion_replayed' });
+
+    expect([...stored.values()]).toEqual([
+      ['1', 'EX', SPAWN_ASSERTION_REPLAY_SECONDS, 'NX'],
+    ]);
+  });
+
+  it('keeps the ids of one key from those of another, and no id in the store', async () => {
+    const { fastify, stored } = server();
+
+    await spendSpawnAssertion(fastify, verified('one'));
+    await spendSpawnAssertion(fastify, verified('two'));
+    await spendSpawnAssertion(fastify, verified('one', 'o'.repeat(43)));
+
+    expect(stored.size).toBe(3);
+    expect(defined([...stored.keys()][0])).toMatch(
+      /^spawn-assertion:jti:[0-9a-f]{64}:[0-9a-f]{64}$/
+    );
+  });
+
+  it('is a 503 and no refusal while the store does not answer', async () => {
+    const { fastify, set } = server();
+    set.mockRejectedValue(new Error('Connection is closed.'));
+
+    const error = await spendSpawnAssertion(fastify, verified('one')).catch(
+      (failure: unknown) => failure
+    );
+
+    expect(error).toBeInstanceOf(TemporarilyUnavailableError);
+    expect(error).not.toBeInstanceOf(SpawnAssertionRefusedError);
+    expect(error).toMatchObject({
+      retryAfterSeconds: 5,
+      details: { reason: 'spawn_assertion_replay_store_unavailable' },
+    });
+  });
+});
