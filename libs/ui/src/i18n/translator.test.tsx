@@ -237,6 +237,10 @@ describe('the test locale', () => {
       terms: (chunks) => chunks,
       value: (chunks) => chunks,
       when: (chunks) => chunks,
+      // The tree an agent's consent allows (#1714).
+      adapters: (chunks) => chunks,
+      date: 'D',
+      levels: 2,
       length: 8,
       minutes: 10,
       seconds: 60,

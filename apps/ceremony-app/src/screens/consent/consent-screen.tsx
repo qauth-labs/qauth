@@ -287,7 +287,7 @@ function Agents({ agents }: { readonly agents: AgentTree['agents'] }) {
               {name === undefined || name === clientId
                 ? id
                 : rich('ceremony.consent.agents.named', {
-                    agent: () => id,
+                    id: () => id,
                     name: () => (
                       <bdi className="wrap-anywhere">{plainText(name)}</bdi>
                     ),
