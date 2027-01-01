@@ -52,6 +52,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the switch off, its default, no token changes.
   [Agent clients and the Authority Tree](https://docs.qauth.dev/operate/clients/#agent-clients-and-the-authority-tree)
   has the details.
+- **A person is told by mail of a new agent with access to their account**
+  ([#1688], ADR-020 §3, ADR-014 §1). With `AUTHORITY_TREE_ENABLED` on, each
+  approval of an AI agent on the consent screen sends the new notice
+  `new_agent_grant` to the account's contact address: which agent, when, and the
+  browser and approximate location it was approved from. The mail links to the
+  account console's page that removes the access, through the new
+  `GET /auth/agents`, when the realm sets `accounts.consoleUrl`. A refresh, a token
+  exchange and a device's approval send nothing. The realm policy
+  `notices.newAgentGrant`, on by default, switches the mail off, also on the admin
+  console's Login settings page. The approval's `consent_granted` entry in the
+  security log is marked `newAgentGrant` either way, which the account console
+  shows as "AI agent allowed", and its `consent.granted` event carries
+  `startsTree`. With the Authority Tree off, its default, nothing changes. A proxy
+  that lists the paths of the `web` role adds `/auth/agents`.
 - **An SSF receiver without a public address polls for its events** ([#1659],
   RFC 8936, ADR-014 §6). A poll stream has an address of QAuth's own,
   `/ssf/poll/{stream_id}`. Each event is given with every poll until the
@@ -11328,6 +11342,7 @@ It adds migrations 0068 and 0069.
 [#753]: https://github.com/qauth-labs/qauth/issues/753
 [#1672]: https://github.com/qauth-labs/qauth/issues/1672
 [#1679]: https://github.com/qauth-labs/qauth/issues/1679
+[#1688]: https://github.com/qauth-labs/qauth/issues/1688
 [#1811]: https://github.com/qauth-labs/qauth/issues/1811
 [#1837]: https://github.com/qauth-labs/qauth/issues/1837
 [#1848]: https://github.com/qauth-labs/qauth/issues/1848

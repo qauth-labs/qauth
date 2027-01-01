@@ -4491,6 +4491,19 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE "agent_token_ledger" TO <api_role>
 Nothing checks the grant at boot. Without it the job fails with `permission denied` every hour, and
 nothing else does.
 
+### The notice of a new agent grant
+
+With `AUTHORITY_TREE_ENABLED` on, a person is told by mail of each AI agent they approve
+([#1688](https://github.com/qauth-labs/qauth/issues/1688),
+[the notice](/operate/security-notices/#a-new-agent-grant)). There is no migration, and with the
+switch off, its default, nothing is sent.
+
+- **Every realm sends it.** To send none, set the realm policy `notices.newAgentGrant` to `false`.
+- A proxy that lists the paths of the `web` role adds `/auth/agents`, where the mail's link leads
+  (the reference proxy's `realms.conf` has it).
+- An account console of your own shows an agent's approval as `consent_granted`, as before. The new
+  member `newAgentGrant` of the entry says that it is an agent's.
+
 ### The `admin` role needs two new grants for admin credentials
 
 Migration 0137 adds the functions `admin_enrolments_withdraw` and
