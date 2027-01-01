@@ -83,6 +83,7 @@ export function memoryLedger(
               clientId,
               issuedAt,
             })),
+            nodeIds: [...new Set(path.map(({ nodeId }) => nodeId))],
             narrows: path.length - 1 - started,
           }
         );
