@@ -245,6 +245,7 @@ describe('the login screen’s security notices (#693)', () => {
       .element(container)
       .toMatchTextContent(en.t('admin.realm-settings.saved'));
     expect(store.valueOf(REALM_ID, 'notices.newDevice')).toBe(false);
+    expect(store.valueOf(REALM_ID, 'notices.newAgentGrant')).toBe(true);
     expect(store.valueOf(REALM_ID, 'notices.recoveryCodesFailed')).toBe(true);
   });
 
@@ -260,7 +261,11 @@ describe('the login screen’s security notices (#693)', () => {
       [...container.querySelectorAll('[data-setting^="notices."]')].map((row) =>
         row.getAttribute('data-setting')
       )
-    ).toEqual(['notices.newDevice', 'notices.recoveryCodesFailed']);
+    ).toEqual([
+      'notices.newDevice',
+      'notices.newAgentGrant',
+      'notices.recoveryCodesFailed',
+    ]);
   });
 
   it('takes the console’s origin alone, and refuses anything else before it is sent', async () => {

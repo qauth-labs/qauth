@@ -1,9 +1,5 @@
 import { noticesSwitchedOff } from '@qauth-labs/fastify-plugin-email';
-import {
-  NOTICE_NAMES,
-  type NoticeName,
-  NOTICES,
-} from '@qauth-labs/shared-account-contract';
+import { NOTICE_NAMES, NOTICES } from '@qauth-labs/shared-account-contract';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 
@@ -29,8 +25,10 @@ import { tokenUserIdOf } from './token-subject';
 
 /** One notice, as the contract's `NoticePreference` states it. */
 const noticePreferenceSchema = z.strictObject({
-  notice: z.enum(NOTICE_NAMES as [NoticeName, ...NoticeName[]]).meta({
+  // An open set, as in the contract: a minor release may add a notice.
+  notice: z.string().meta({
     description: 'The notice.',
+    'x-extensible-enum': [...NOTICE_NAMES],
   }),
   mandatory: z.boolean().meta({
     description: 'Whether it always goes out: no setting switches it off.',

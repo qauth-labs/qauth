@@ -348,6 +348,7 @@ export function realmMailSource(
         },
         notices: {
           newDevice: notices.newDevice,
+          newAgentGrant: notices.newAgentGrant,
           recoveryCodesFailed: notices.recoveryCodesFailed,
         },
         accountConsole: accounts.consoleUrl !== null,

@@ -103,6 +103,8 @@ export interface SecurityLogEntry {
   readonly client?: SecurityLogClient;
   /** For the credential kinds: which credential. */
   readonly credentialType?: SecurityLogCredential;
+  /** On a `consent_granted`: an AI agent's new grant (#1688). Absent for any other app. */
+  readonly newAgentGrant?: true;
 }
 
 /** One page of the log, as the page shows it. */
@@ -241,6 +243,9 @@ function entryOf(value: unknown): SecurityLogEntry | undefined {
     ...(credentialType === undefined
       ? {}
       : { credentialType: credentialType as SecurityLogCredential }),
+    ...(kind === 'consent_granted' && value['newAgentGrant'] === true
+      ? { newAgentGrant: true }
+      : {}),
   };
 }
 

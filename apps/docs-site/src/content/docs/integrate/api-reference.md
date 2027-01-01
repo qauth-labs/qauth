@@ -184,6 +184,16 @@ It redirects to the security log of the realm's account console, at the address 
 **`303 See Other`** with `Location: <accounts.consoleUrl>/security-log`. **`404 Not Found`**, an HTML
 page, for a realm that names no console.
 
+### `GET /auth/agents`
+
+Where the link of the [notice of a new agent grant](/operate/security-notices/#a-new-agent-grant)
+leads. It redirects to the page of the realm's account console that lists the agents with access to
+the account, as `GET /auth/security-log` does to the security log: it reads no cookie, sets none, and
+takes nothing from the request.
+
+**`303 See Other`** with `Location: <accounts.consoleUrl>/connected-apps`. The page may change in a
+later release; the link stays. **`404 Not Found`**, an HTML page, for a realm that names no console.
+
 ### `GET /auth/pass`
 
 The page a mailed pass link opens: `<issuer>/auth/pass?pass=<43-char base64url>`,

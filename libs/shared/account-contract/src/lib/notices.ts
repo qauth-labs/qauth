@@ -1,8 +1,8 @@
 /**
  * The security notices a person may receive (ADR-020 §3, Emails; #693), as the
- * account API's notification preferences list them. The set is extensible: the
- * new-agent-grant notice of ADR-020 §3 arrives with the Authority Tree beta
- * (#693 leaves it out), as a new value in a minor release.
+ * account API's notification preferences list them. The set is extensible: a
+ * minor release may add a notice, as the one of a new agent grant came with
+ * the Authority Tree (#1688).
  *
  * A notice goes to the account's contact address; an account with none sees
  * it only in its security log. Most notices cannot be switched off: those
@@ -22,6 +22,11 @@ export interface Notice {
 export const NOTICES = {
   new_device: {
     description: 'A sign-in from a device QAuth had not seen for the account.',
+    mandatory: false,
+  },
+  new_agent_grant: {
+    description:
+      'An AI agent was given access to the account. Sent only while the deployment has the Authority Tree on.',
     mandatory: false,
   },
   password_changed: {

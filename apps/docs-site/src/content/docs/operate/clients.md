@@ -101,6 +101,9 @@ Turned on, it does this so far:
   exchange makes of it, also when the client stops saying that it is an agent
   right after the approval. A device's approval starts none
   ([what an integrator sees](/integrate/agent-authorization/#the-tree_id-claim)).
+- The account's owner gets a mail about each such approval, unless the realm
+  switched it off, and their security log marks it
+  ([the notice](/operate/security-notices/#a-new-agent-grant)).
 - A refresh of such a grant issues no audience that the approval did not. One
   you add to the client's `audience`, or with a token mapper, waits for the next
   approval, and one you remove is gone at the next refresh, unless the client

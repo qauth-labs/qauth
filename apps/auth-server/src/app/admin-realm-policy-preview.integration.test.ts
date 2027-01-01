@@ -832,7 +832,7 @@ describe('the preview of a realm policy change (#589, real containers)', () => {
     expect(await count()).toBe(3);
   });
 
-  it('lets an editor switch off the two notices a realm may, and refuses any other by name (#693)', async () => {
+  it('lets an editor switch off the three notices a realm may, and refuses any other by name (#693)', async () => {
     const realm = await tenant('alpha');
     const editor = await adminWith(realm.id, 'editor');
     const before = await stored(realm.id);
@@ -858,7 +858,13 @@ describe('the preview of a realm policy change (#589, real containers)', () => {
     }
     expect(await stored(realm.id)).toEqual(before);
 
-    const body = { notices: { newDevice: false, recoveryCodesFailed: false } };
+    const body = {
+      notices: {
+        newDevice: false,
+        newAgentGrant: false,
+        recoveryCodesFailed: false,
+      },
+    };
     expect(await previewed(realm.id, editor.token, body)).toMatchObject({
       class: 'write',
       approvalRequired: false,

@@ -308,7 +308,7 @@ export const ACCOUNT_KEYS = defineKeys([
     owner: 'tokens',
     default: null,
     since: '0.4.0',
-    docs: "A MaxMind DB file (`.mmdb`) in the City or Country layout, such as DB-IP's IP to City Lite or IP to Country Lite (CC BY 4.0, which asks for a credit to DB-IP), that the device code-entry page reads the country and region of a requesting device's address from, so the person can tell whether the request came from where they are, and the account API's session list each session's approximate location from (never its address); read from disk once per process, with no lookup leaving the server; unset or unreadable, the page shows the device's user agent and start time and says the location is unknown, and no session has a location.",
+    docs: "A MaxMind DB file (`.mmdb`) in the City or Country layout, such as DB-IP's IP to City Lite or IP to Country Lite (CC BY 4.0, which asks for a credit to DB-IP), that the device code-entry page reads the country and region of a requesting device's address from, so the person can tell whether the request came from where they are, the account API's session list each session's approximate location from (never its address), and the notice of a new agent grant where it was approved; read from disk once per process, with no lookup leaving the server; unset or unreadable, the page shows the device's user agent and start time and says the location is unknown, and no session has a location.",
   },
   {
     name: 'DEVICE_NETWORK_DB_PATH',

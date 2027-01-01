@@ -46,7 +46,7 @@ import type { SmtpConnectionPolicy } from './smtp-destination';
  *
  * Every mail of the server goes through here, so this is also where the
  * realm's say over its notices is applied (#693): the brand it is drawn with,
- * whether it links to the account's security log, and the two notices a realm
+ * whether it links to the account's security log, and the three notices a realm
  * may switch off.
  */
 

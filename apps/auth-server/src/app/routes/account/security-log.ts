@@ -78,6 +78,8 @@ const SESSION_ID =
 
 const SIGN_IN_REPORTED = 'urn:qauth:event:user.sign_in_reported:v1-rc.0';
 
+const CONSENT_GRANTED = 'urn:qauth:event:consent.granted:v1-rc.0';
+
 /**
  * The data rule of each source the contract lists with `only`: the members
  * its events must hold to be entries of the kind.
@@ -201,6 +203,10 @@ const entrySchema = z.object({
   credentialType: z.enum(CREDENTIAL_TYPES).optional().meta({
     description:
       'For `credential_added`, `credential_removed` and `credential_disabled`.',
+  }),
+  newAgentGrant: z.boolean().optional().meta({
+    description:
+      'For `consent_granted`, and only when true: the app is an AI agent, and this approval started a new Authority Tree.',
   }),
   reportable: z.boolean().meta({
     description:
@@ -345,6 +351,14 @@ function credentialTypeOf(event: EventEnvelope): CredentialType | undefined {
     : undefined;
 }
 
+/** Whether the event is a consent that started an agent's new grant (#1688). */
+function isNewAgentGrant(event: EventEnvelope): boolean {
+  return (
+    event.type === CONSENT_GRANTED &&
+    (event.data as Record<string, unknown>)['startsTree'] === true
+  );
+}
+
 /** What one page's entries need besides their events. */
 interface PageContext {
   readonly userId: string;
@@ -412,6 +426,7 @@ function entryOf(
           },
         }),
     ...(credentialType === undefined ? {} : { credentialType }),
+    ...(isNewAgentGrant(event) ? { newAgentGrant: true } : {}),
     reportable: reportableIn(kind, signInOf(event), context),
   };
 }

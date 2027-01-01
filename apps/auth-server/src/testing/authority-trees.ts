@@ -7,6 +7,7 @@ import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
 import { dpopProof, type DpopTestKey } from './admin-dpop';
 import {
   answerInteractionStep,
+  browserOf,
   CookieJar,
   decodeJwtClaims,
   E2E_REALM_NAME,
@@ -40,7 +41,7 @@ const AGENT_GRANTS = [
 ] as const;
 
 /** The person who approves. */
-const EMAIL = 'tree-owner@example.test';
+export const OWNER_EMAIL = 'tree-owner@example.test';
 
 /** The resource every registered client's tokens are for, beside the agent. */
 export const API = 'https://api.example.com/notes';
@@ -103,7 +104,7 @@ export interface TreeWorld {
 export async function createTreeWorld(
   app: FastifyInstance
 ): Promise<TreeWorld> {
-  const userId = await registerPasswordAccount(app, EMAIL);
+  const userId = await registerPasswordAccount(app, OWNER_EMAIL);
   const realm = defined(
     (await app.repositories.realms.findByName(E2E_REALM_NAME)) ?? undefined
   );
@@ -135,7 +136,7 @@ export async function createTreeWorld(
   return {
     realm: { id: realm.id, issuer: defined(realm.issuer ?? undefined) },
     userId,
-    jar: await signInWithPassword(app, EMAIL),
+    jar: await signInWithPassword(app, OWNER_EMAIL),
   };
 }
 
@@ -204,16 +205,22 @@ export async function tokensOf(
   return response.json<Tokens>();
 }
 
+/** The address and headers of the browser a person approves in. */
+export type ApprovalBrowser = NonNullable<Parameters<typeof browserOf>[1]>;
+
 /**
  * The request that redeems a new approval: the person allows `client` on the
  * consent screen, with "Remember this decision" ticked unless `remember` is
- * false.
+ * false, in the browser `from` when the suite reads where it was approved.
  */
 export async function codeForm(
   app: FastifyInstance,
   { jar }: TreeWorld,
   client: TreeClient,
-  { remember = true }: { readonly remember?: boolean } = {}
+  {
+    remember = true,
+    from,
+  }: { readonly remember?: boolean; readonly from?: ApprovalBrowser } = {}
 ): Promise<Form> {
   const pkce = pkcePair();
   const cookie = defined(jar.header());
@@ -245,7 +252,8 @@ export async function codeForm(
       type: stepUrn('consent'),
       decision: 'allow',
       ...(remember ? { remember: true } : {}),
-    }
+    },
+    browserOf(app, from)
   );
   if (allowed.statusCode !== 200)
     throw new Error(`no consent: ${allowed.statusCode} ${allowed.body}`);
@@ -269,15 +277,17 @@ export async function approve(
   client: TreeClient,
   {
     remember,
+    from,
     beforeRedeeming,
     key,
   }: {
     readonly remember?: boolean;
+    readonly from?: ApprovalBrowser;
     readonly beforeRedeeming?: () => void;
     readonly key?: DpopTestKey;
   } = {}
 ): Promise<Tokens> {
-  const form = await codeForm(app, world, client, { remember });
+  const form = await codeForm(app, world, client, { remember, from });
   beforeRedeeming?.();
   return tokensOf(app, client, form, { key });
 }

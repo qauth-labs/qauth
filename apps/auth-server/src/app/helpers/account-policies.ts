@@ -55,6 +55,7 @@ export interface AccountPolicies {
    */
   readonly notices: {
     readonly newDevice: boolean;
+    readonly newAgentGrant: boolean;
     readonly recoveryCodesFailed: boolean;
   };
   /** `password.minScore`: the lowest zxcvbn score, 0 to 4, a new password may have. */
@@ -113,6 +114,7 @@ export function accountPoliciesOf(
     consoleUrl: accounts.consoleUrl,
     notices: {
       newDevice: notices.newDevice,
+      newAgentGrant: notices.newAgentGrant,
       recoveryCodesFailed: notices.recoveryCodesFailed,
     },
     passwordMinScore: password.minScore,

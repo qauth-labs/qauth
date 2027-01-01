@@ -1299,7 +1299,7 @@ states:
   showingConsentStep:
     title: Return the consent step
     description: As the authorization request's consent step (flows/core/consent), for the device's client.
-    source: apps/auth-server/src/app/helpers/authorization-interaction.ts:390
+    source: apps/auth-server/src/app/helpers/authorization-interaction.ts:394
     response:
       status: 200
       headers:
@@ -1372,7 +1372,7 @@ states:
       POST /interaction/v1-rc.0/{id}/cancel, at any step of the entry or at its sign-in: the record is deleted, its
       secret leaves the flow cookie, and interaction.cancelled is recorded. Nothing is decided: the device
       authorization stays pending until it expires, and its user code may be entered again until then.
-    source: apps/auth-server/src/app/routes/interaction-api.ts:2003
+    source: apps/auth-server/src/app/routes/interaction-api.ts:2006
     invoke: { external: interactionStore }
     on:
       DONE:

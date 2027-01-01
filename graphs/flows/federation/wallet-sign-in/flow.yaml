@@ -660,7 +660,7 @@ states:
       CANCEL:
         target: access_denied.cancelled
         say: '"Cancel sign-in": the interaction ends'
-        source: apps/auth-server/src/app/routes/interaction-api.ts:2003
+        source: apps/auth-server/src/app/routes/interaction-api.ts:2006
       ABANDON:
         target: abandoned
         say: 'the person leaves the page, signed in'

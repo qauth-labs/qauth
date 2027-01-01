@@ -130,6 +130,25 @@ describe('securityLogOf', () => {
     expect(log?.items[0]).toEqual({ ...item(A), device: 'Edge' });
   });
 
+  it('reads an AI agent’s new grant on a consent alone, and only when it is said (#1688)', () => {
+    const read = (fields: Record<string, unknown>) =>
+      securityLogOf({ items: [item(A, fields)], nextCursor: null })?.items[0];
+
+    expect(read({ kind: 'consent_granted', newAgentGrant: true })).toEqual({
+      ...item(A),
+      kind: 'consent_granted',
+      newAgentGrant: true,
+    });
+    for (const fields of [
+      { kind: 'consent_granted' },
+      { kind: 'consent_granted', newAgentGrant: false },
+      { kind: 'consent_granted', newAgentGrant: 'yes' },
+      { kind: 'signed_in', newAgentGrant: true },
+    ]) {
+      expect(read(fields)).toEqual({ ...item(A), kind: fields.kind });
+    }
+  });
+
   it('reads an app without a name, and an empty last page', () => {
     expect(
       securityLogOf({

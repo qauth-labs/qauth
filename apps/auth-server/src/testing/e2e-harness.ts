@@ -1175,7 +1175,8 @@ type SendAsBrowser = (
   options: InjectOptions & { readonly headers?: Record<string, string> }
 ) => Promise<LightMyRequestResponse>;
 
-function browserOf(
+/** The browser at `from`; `seen` collects every answer it got. */
+export function browserOf(
   app: FastifyInstance,
   from: StartWalletLoginOptions['from'] = {},
   seen: LightMyRequestResponse[] = []

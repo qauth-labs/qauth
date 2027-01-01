@@ -96,6 +96,16 @@ export function kindLabel(t: Translator['t'], kind: SecurityLogKind): string {
   }
 }
 
+/** What an entry is called in the list: its kind, except that an AI agent's new grant says so (#1688). */
+export function entryLabel(
+  t: Translator['t'],
+  entry: Pick<SecurityLogEntry, 'kind' | 'newAgentGrant'>
+): string {
+  return entry.newAgentGrant === true
+    ? t('account.security-log.new-agent-grant')
+    : kindLabel(t, entry.kind);
+}
+
 /** What a credential is called. */
 function credentialLabel(
   t: Translator['t'],
@@ -287,7 +297,7 @@ function LogEntry({
     >
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
         <Heading level={3} id={headingId}>
-          {kindLabel(t, entry.kind)}
+          {entryLabel(t, entry)}
         </Heading>
         {reported ? (
           <span className="border-border text-foreground rounded-full border px-2 py-0.5 text-xs font-medium">

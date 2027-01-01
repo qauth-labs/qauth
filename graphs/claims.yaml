@@ -244,6 +244,10 @@ claims:
     POST /auth/admin-enrolment: { flows: [core.admin-enrolment] }
     GET /auth/admin-enrolment/status: { flows: [core.admin-enrolment] }
     GET /auth/pass: { flows: [core.account-setup] }
+    GET /auth/agents:
+      {
+        stateless: "a redirect to the realm's account console, the same for whoever opens the link",
+      }
     GET /auth/security-log:
       {
         stateless: "a redirect to the realm's account console, the same for whoever opens the link",

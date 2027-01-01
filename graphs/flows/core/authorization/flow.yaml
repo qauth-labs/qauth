@@ -870,7 +870,7 @@ states:
       CANCEL:
         target: recheckingCancel
         say: 'the person cancels, with the CSRF value of the step they see; the interaction ends'
-        source: apps/auth-server/src/app/routes/interaction-api.ts:2029
+        source: apps/auth-server/src/app/routes/interaction-api.ts:2032
 
   findingSession:
     title: Find the browser's session, and which of its accounts the request is for
@@ -938,11 +938,11 @@ states:
       - guard: overAgentCap and finishing and operatorClient
         target: invalid_scope.agent_scope_mode_exceeded_after_sign_in
         say: 'an agent scope is above the cap, decided when the interaction finished, for a client an operator provisioned'
-        source: apps/auth-server/src/app/helpers/authorization-interaction.ts:903
+        source: apps/auth-server/src/app/helpers/authorization-interaction.ts:907
       - guard: overAgentCap and finishing
         target: invalid_scope.agent_scope_mode_exceeded_after_sign_in_shown
         say: 'an agent scope is above the cap, decided when the interaction finished, for a client no operator provisioned'
-        source: apps/auth-server/src/app/helpers/authorization-interaction.ts:903
+        source: apps/auth-server/src/app/helpers/authorization-interaction.ts:907
       - guard: overAgentCap and operatorClient
         target: invalid_scope.agent_scope_mode_exceeded
         say: 'an agent scope is above the cap, for a client an operator provisioned'
@@ -963,11 +963,11 @@ states:
       - guard: audienceUnlisted and finishing and operatorClient
         target: invalid_target.unlisted_reserved_audience_after_sign_in
         say: 'a resource names a QAuth API audience the client does not list, decided when the interaction finished, for a client an operator provisioned'
-        source: apps/auth-server/src/app/helpers/authorization-interaction.ts:903
+        source: apps/auth-server/src/app/helpers/authorization-interaction.ts:907
       - guard: audienceUnlisted and finishing
         target: invalid_target.unlisted_reserved_audience_after_sign_in_shown
         say: 'a resource names a QAuth API audience the client does not list, decided when the interaction finished, for a client no operator provisioned'
-        source: apps/auth-server/src/app/helpers/authorization-interaction.ts:903
+        source: apps/auth-server/src/app/helpers/authorization-interaction.ts:907
       - guard: audienceUnlisted and operatorClient
         target: invalid_target.unlisted_reserved_audience
         say: 'a resource names a QAuth API audience the client does not list, for a client an operator provisioned'
@@ -1052,7 +1052,7 @@ states:
           target: code_issued.after_sign_in
           effect: [mintCode]
           say: 'the code is stored, for the request whose interaction finished'
-          source: apps/auth-server/src/app/helpers/authorization-interaction.ts:901
+          source: apps/auth-server/src/app/helpers/authorization-interaction.ts:905
         - target: code_issued
           effect: [mintCode]
           say: 'the code is stored'
@@ -1125,7 +1125,7 @@ states:
       - guard: finishing
         target: continuingToSignIn
         say: 'the request is decided at the finish of an interaction: the next interaction continues it'
-        source: apps/auth-server/src/app/helpers/authorization-interaction.ts:910
+        source: apps/auth-server/src/app/helpers/authorization-interaction.ts:914
       - target: startingSignIn
         say: 'the request is decided at the endpoint: an interaction holds it through the sign-in'
         source: apps/auth-server/src/app/routes/oauth/authorize.ts:372
@@ -1141,19 +1141,19 @@ states:
       - guard: scopesUnshowable and finishing and operatorClient
         target: invalid_scope.consent_not_shown_after_sign_in
         say: 'the consent step cannot show the scopes, decided when the interaction finished, for a client an operator provisioned'
-        source: apps/auth-server/src/app/helpers/authorization-interaction.ts:924
+        source: apps/auth-server/src/app/helpers/authorization-interaction.ts:928
       - guard: scopesUnshowable and finishing
         target: invalid_scope.consent_not_shown_after_sign_in_shown
         say: 'the consent step cannot show the scopes, decided when the interaction finished, for a client no operator provisioned'
-        source: apps/auth-server/src/app/helpers/authorization-interaction.ts:924
+        source: apps/auth-server/src/app/helpers/authorization-interaction.ts:928
       - guard: resourcesUnshowable and finishing and operatorClient
         target: invalid_target.consent_not_shown_after_sign_in
         say: 'the consent step cannot show the resources, decided when the interaction finished, for a client an operator provisioned'
-        source: apps/auth-server/src/app/helpers/authorization-interaction.ts:924
+        source: apps/auth-server/src/app/helpers/authorization-interaction.ts:928
       - guard: resourcesUnshowable and finishing
         target: invalid_target.consent_not_shown_after_sign_in_shown
         say: 'the consent step cannot show the resources, decided when the interaction finished, for a client no operator provisioned'
-        source: apps/auth-server/src/app/helpers/authorization-interaction.ts:924
+        source: apps/auth-server/src/app/helpers/authorization-interaction.ts:928
       - guard: scopesUnshowable
         target: invalid_scope.consent_not_shown_shown
         say: 'the consent step cannot show the scopes'
@@ -1165,7 +1165,7 @@ states:
       - guard: finishing
         target: continuingToConsent
         say: 'the consent step can show the request, which an interaction just finished: the next one continues it'
-        source: apps/auth-server/src/app/helpers/authorization-interaction.ts:932
+        source: apps/auth-server/src/app/helpers/authorization-interaction.ts:936
       - target: startingConsent
         say: 'the consent step can show the request'
         source: apps/auth-server/src/app/routes/oauth/authorize.ts:372
@@ -1252,7 +1252,7 @@ states:
       CANCEL:
         target: recheckingCancel
         say: 'the person cancels, with the CSRF value of the step they see; the interaction ends'
-        source: apps/auth-server/src/app/routes/interaction-api.ts:2029
+        source: apps/auth-server/src/app/routes/interaction-api.ts:2032
 
   atConsentCeremony:
     title: The person is asked for consent at the ceremony page
@@ -1278,7 +1278,7 @@ states:
       CANCEL:
         target: recheckingCancel
         say: 'the person cancels, with the CSRF value of the step they see; the interaction ends'
-        source: apps/auth-server/src/app/routes/interaction-api.ts:2029
+        source: apps/auth-server/src/app/routes/interaction-api.ts:2032
 
   recheckingCancel:
     title: Check the request again before the cancel goes to the client
@@ -1286,7 +1286,7 @@ states:
       cancelAuthorization: the cancel has ended the interaction, its record deleted and its secret out of the flow
       cookie; the request it held is checked again as the endpoint checks it, as a finish is, so a client disabled, or
       a redirect URI removed, since the interaction started gets no redirect.
-    source: apps/auth-server/src/app/helpers/authorization-interaction.ts:1402
+    source: apps/auth-server/src/app/helpers/authorization-interaction.ts:1426
     always:
       - guard: "since == 'clientGone'"
         target: invalid_request.client_changed
@@ -1306,7 +1306,7 @@ states:
         source: apps/auth-server/src/app/helpers/client-resolution.ts:326
       - target: access_denied.cancelled
         say: 'the request still passes, or only its dpop_jkt or a resource is refused: the cancel stands'
-        source: apps/auth-server/src/app/helpers/authorization-interaction.ts:1403
+        source: apps/auth-server/src/app/helpers/authorization-interaction.ts:1427
 
   # The answer that finishes an interaction (POST /interaction/v1-rc.0/{id}/answer).
 
@@ -1327,7 +1327,7 @@ states:
         target: recheckingRequest
         effect: [endInteraction]
         say: 'the interaction is over'
-        source: apps/auth-server/src/app/routes/interaction-api.ts:1988
+        source: apps/auth-server/src/app/routes/interaction-api.ts:1991
       FAIL.expired:
         target: interaction_expired.finished_late
         say: 'the expiry sweep claimed the interaction first'
@@ -1349,7 +1349,7 @@ states:
       checkAuthorizationRequest on the request the record holds: the client may have been deleted, disabled or
       changed since the interaction started. A refusal of the client or its redirect URI is thrown, so nothing is sent
       to a redirect URI the client no longer holds; one of the dpop_jkt or of a resource goes to the redirect URI.
-    source: apps/auth-server/src/app/helpers/authorization-interaction.ts:754
+    source: apps/auth-server/src/app/helpers/authorization-interaction.ts:758
     always:
       - guard: "since == 'clientGone'"
         target: invalid_request.client_changed
@@ -1370,45 +1370,45 @@ states:
       - guard: "since == 'dpopRefused' and operatorClient"
         target: invalid_request.malformed_dpop_jkt_after_sign_in
         say: 'DPoP is on by now, and dpop_jkt is not one thumbprint, for a client an operator provisioned'
-        source: apps/auth-server/src/app/helpers/authorization-interaction.ts:756
+        source: apps/auth-server/src/app/helpers/authorization-interaction.ts:760
       - guard: "since == 'dpopRefused'"
         target: invalid_request.malformed_dpop_jkt_after_sign_in_shown
         say: 'DPoP is on by now, and dpop_jkt is not one thumbprint, for a client no operator provisioned'
-        source: apps/auth-server/src/app/helpers/authorization-interaction.ts:756
+        source: apps/auth-server/src/app/helpers/authorization-interaction.ts:760
       - guard: "since == 'resourceWithheld' and operatorClient"
         target: invalid_target.resource_not_approved_after_sign_in
         say: 'a resource the request names is registered by now, and not approved, for a client an operator provisioned'
-        source: apps/auth-server/src/app/helpers/authorization-interaction.ts:756
+        source: apps/auth-server/src/app/helpers/authorization-interaction.ts:760
       - guard: "since == 'resourceWithheld'"
         target: invalid_target.resource_not_approved_after_sign_in_shown
         say: 'a resource the request names is registered by now, and not approved, for a client no operator provisioned'
-        source: apps/auth-server/src/app/helpers/authorization-interaction.ts:756
+        source: apps/auth-server/src/app/helpers/authorization-interaction.ts:760
       - guard: "since == 'resourceUnlisted' and operatorClient"
         target: invalid_target.resource_not_listed_after_sign_in
         say: "a resource with an algorithm of its own is not in the client's audience by now, for a client an operator provisioned"
-        source: apps/auth-server/src/app/helpers/authorization-interaction.ts:756
+        source: apps/auth-server/src/app/helpers/authorization-interaction.ts:760
       - guard: "since == 'resourceUnlisted'"
         target: invalid_target.resource_not_listed_after_sign_in_shown
         say: "a resource with an algorithm of its own is not in the client's audience by now, for a client no operator provisioned"
-        source: apps/auth-server/src/app/helpers/authorization-interaction.ts:756
+        source: apps/auth-server/src/app/helpers/authorization-interaction.ts:760
       - guard: "since == 'resourcesConflicting' and operatorClient"
         target: invalid_target.algorithm_conflict_after_sign_in
         say: 'the resources take different signing algorithms by now, for a client an operator provisioned'
-        source: apps/auth-server/src/app/helpers/authorization-interaction.ts:756
+        source: apps/auth-server/src/app/helpers/authorization-interaction.ts:760
       - guard: "since == 'resourcesConflicting'"
         target: invalid_target.algorithm_conflict_after_sign_in_shown
         say: 'the resources take different signing algorithms by now, for a client no operator provisioned'
-        source: apps/auth-server/src/app/helpers/authorization-interaction.ts:756
+        source: apps/auth-server/src/app/helpers/authorization-interaction.ts:760
       - target: findingTransactionSession
         say: 'the request still passes'
-        source: apps/auth-server/src/app/helpers/authorization-interaction.ts:765
+        source: apps/auth-server/src/app/helpers/authorization-interaction.ts:769
 
   findingTransactionSession:
     title: Find the session the interaction holds
     description: >-
       By its sid, not by the cookie, which the answer is only now setting: live, its user's, and its account still
       allowed to use it (liveBrowserSession, the cookie path's rules).
-    source: apps/auth-server/src/app/helpers/authorization-interaction.ts:765
+    source: apps/auth-server/src/app/helpers/authorization-interaction.ts:769
     always:
       - guard: "finishSession == 'unusable'"
         target: signInNeeded
@@ -1416,7 +1416,7 @@ states:
         source: apps/auth-server/src/app/helpers/browser-session.ts:284
       - target: checkingAgentCap
         say: 'the session is live: the request is decided again for it'
-        source: apps/auth-server/src/app/helpers/authorization-interaction.ts:784
+        source: apps/auth-server/src/app/helpers/authorization-interaction.ts:788
 
   continuingToSignIn:
     title: Continue the request in a new sign-in interaction
@@ -1430,7 +1430,7 @@ states:
         target: atSignInCeremony
         effect: [openInteraction]
         say: 'the next interaction is stored'
-        source: apps/auth-server/src/app/helpers/authorization-interaction.ts:941
+        source: apps/auth-server/src/app/helpers/authorization-interaction.ts:945
       FAIL.server:
         target: server_error.interaction_store_after_sign_in
         say: 'the interaction store fails'
@@ -1446,7 +1446,7 @@ states:
         target: atConsentCeremony
         effect: [openInteraction]
         say: 'the next interaction is stored'
-        source: apps/auth-server/src/app/helpers/authorization-interaction.ts:941
+        source: apps/auth-server/src/app/helpers/authorization-interaction.ts:945
       FAIL.tooLarge:
         target: invalid_request.authorization_too_large_after_sign_in
         say: 'the record of the next interaction is over 32 KiB'
@@ -1475,7 +1475,7 @@ states:
     title: Send the authorization code to the client once the interaction finished
     redirect: success
     carries: [code, state, iss]
-    source: apps/auth-server/src/app/routes/interaction-api.ts:1988
+    source: apps/auth-server/src/app/routes/interaction-api.ts:1991
     response:
       status: '200; for a form post whose redirect_uri is on the realm origin, 303 with the same URL in Location'
       headers:
@@ -1573,7 +1573,7 @@ states:
     type: final
     title: Refuse a finish or a cancel whose client or redirect URI no longer passes
     redirect: never
-    source: apps/auth-server/src/app/helpers/authorization-interaction.ts:754
+    source: apps/auth-server/src/app/helpers/authorization-interaction.ts:758
     response:
       status: 400
       headers:
@@ -1610,7 +1610,7 @@ states:
     type: final
     title: Refuse a finish or a cancel whose client may no longer use the endpoint
     redirect: never
-    source: apps/auth-server/src/app/helpers/authorization-interaction.ts:754
+    source: apps/auth-server/src/app/helpers/authorization-interaction.ts:758
     response:
       status: 400
       headers:
@@ -1699,7 +1699,7 @@ states:
     title: Tell the client an agent scope is above its cap, once the person signed in
     redirect: error
     code: invalid_scope
-    source: apps/auth-server/src/app/helpers/authorization-interaction.ts:903
+    source: apps/auth-server/src/app/helpers/authorization-interaction.ts:907
     response:
       status: '200; for a form post whose redirect_uri is on the realm origin, 303 with the same URL in Location'
       headers:
@@ -1730,7 +1730,7 @@ states:
     title: Tell the client it named an audience it does not list, once the person signed in
     redirect: error
     code: invalid_target
-    source: apps/auth-server/src/app/helpers/authorization-interaction.ts:903
+    source: apps/auth-server/src/app/helpers/authorization-interaction.ts:907
     response:
       status: '200; for a form post whose redirect_uri is on the realm origin, 303 with the same URL in Location'
       headers:
@@ -1761,7 +1761,7 @@ states:
     title: Tell the client the consent step cannot show its scopes, once the person signed in
     redirect: error
     code: invalid_scope
-    source: apps/auth-server/src/app/helpers/authorization-interaction.ts:924
+    source: apps/auth-server/src/app/helpers/authorization-interaction.ts:928
     response:
       status: '200; for a form post whose redirect_uri is on the realm origin, 303 with the same URL in Location'
       headers:
@@ -1792,7 +1792,7 @@ states:
     title: Tell the client the consent step cannot show its resources, once the person signed in
     redirect: error
     code: invalid_target
-    source: apps/auth-server/src/app/helpers/authorization-interaction.ts:924
+    source: apps/auth-server/src/app/helpers/authorization-interaction.ts:928
     response:
       status: '200; for a form post whose redirect_uri is on the realm origin, 303 with the same URL in Location'
       headers:
@@ -1824,7 +1824,7 @@ states:
     title: Tell the client its dpop_jkt is malformed, now that DPoP is on
     redirect: error
     code: invalid_request
-    source: apps/auth-server/src/app/helpers/authorization-interaction.ts:756
+    source: apps/auth-server/src/app/helpers/authorization-interaction.ts:760
     response:
       status: '200; for a form post whose redirect_uri is on the realm origin, 303 with the same URL in Location'
       headers:
@@ -1855,7 +1855,7 @@ states:
     title: Tell the client a resource it named is no longer approved
     redirect: error
     code: invalid_target
-    source: apps/auth-server/src/app/helpers/authorization-interaction.ts:756
+    source: apps/auth-server/src/app/helpers/authorization-interaction.ts:760
     response:
       status: '200; for a form post whose redirect_uri is on the realm origin, 303 with the same URL in Location'
       headers:
@@ -1886,7 +1886,7 @@ states:
     title: Tell the client its audience no longer lists a resource it named
     redirect: error
     code: invalid_target
-    source: apps/auth-server/src/app/helpers/authorization-interaction.ts:756
+    source: apps/auth-server/src/app/helpers/authorization-interaction.ts:760
     response:
       status: '200; for a form post whose redirect_uri is on the realm origin, 303 with the same URL in Location'
       headers:
@@ -1917,7 +1917,7 @@ states:
     title: Tell the client no one access token can serve the resources it named any more
     redirect: error
     code: invalid_target
-    source: apps/auth-server/src/app/helpers/authorization-interaction.ts:756
+    source: apps/auth-server/src/app/helpers/authorization-interaction.ts:760
     response:
       status: '200; for a form post whose redirect_uri is on the realm origin, 303 with the same URL in Location'
       headers:
@@ -2908,7 +2908,7 @@ assertions:
     say: >-
       No code is minted above the agent cap, for an audience the client does not list, for a resource no access token
       could be issued for, or for a client or a request that no longer passes the checks when its interaction finishes
-    source: apps/auth-server/src/app/helpers/authorization-interaction.ts:754
+    source: apps/auth-server/src/app/helpers/authorization-interaction.ts:758
   - id: shown-not-redirected-before-any-page
     never: >-
       provisioning == 'selfService' and state in ['invalid_request.malformed_parameters',
@@ -2935,7 +2935,7 @@ assertions:
   - id: a-finish-only-from-an-interaction
     never: "phase == 'finish' and not interactionStarted"
     say: 'The request is decided at a finish only for an interaction this request started'
-    source: apps/auth-server/src/app/routes/interaction-api.ts:1988
+    source: apps/auth-server/src/app/routes/interaction-api.ts:1991
   - id: registration-only-when-allowed
     never: "state in ['startingRegistration', 'atRegistrationCeremony'] and create != 'allowed'"
     say: >-

@@ -1043,6 +1043,20 @@
                 "environmentBound": false
               }
             },
+            "newAgentGrant": {
+              "default": true,
+              "type": "boolean",
+              "description": "Whether a person is told by email when an AI agent is given access to their account, while `AUTHORITY_TREE_ENABLED` is on; off, only their security log says so.",
+              "x-qauth-policy": {
+                "docs": "https://docs.qauth.dev/reference/realm-policies/#notices",
+                "seedEnv": null,
+                "direction": "true-is-stricter",
+                "securityWhen": "never",
+                "effects": [],
+                "secret": false,
+                "environmentBound": false
+              }
+            },
             "recoveryCodesFailed": {
               "default": true,
               "type": "boolean",

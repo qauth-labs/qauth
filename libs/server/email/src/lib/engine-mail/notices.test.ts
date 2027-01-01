@@ -29,6 +29,14 @@ const NOTICE_ENTRIES = Object.entries(SECURITY_NOTICES) as [
   SecurityNotice,
 ][];
 
+/**
+ * The security log's kind of a notice that is no kind of its own: a new agent
+ * grant (#1688) is the entry of its consent, marked `newAgentGrant`.
+ */
+const KIND_OF: Partial<Record<NoticeName, string>> = {
+  new_agent_grant: 'consent_granted',
+};
+
 const templateOf = (mail: string) => mail.split(':')[0] as EngineMailName;
 
 describe('the security notices (#693)', () => {
@@ -62,7 +70,9 @@ describe('the security notices (#693)', () => {
         continue;
       }
       expect(new Set(notice.events), name).toEqual(
-        new Set(kinds[name]?.sources.map((source) => source.event))
+        new Set(
+          kinds[KIND_OF[name] ?? name]?.sources.map((source) => source.event)
+        )
       );
     }
   });
@@ -95,19 +105,42 @@ describe('the security notices (#693)', () => {
 
   it('reads the notices a realm switched off from its policies', () => {
     expect(
-      noticesSwitchedOff({ newDevice: true, recoveryCodesFailed: true })
+      noticesSwitchedOff({
+        newDevice: true,
+        newAgentGrant: true,
+        recoveryCodesFailed: true,
+      })
     ).toEqual(new Set());
     expect(
-      noticesSwitchedOff({ newDevice: false, recoveryCodesFailed: true })
+      noticesSwitchedOff({
+        newDevice: false,
+        newAgentGrant: true,
+        recoveryCodesFailed: true,
+      })
     ).toEqual(new Set(['new_device']));
     expect(
-      noticesSwitchedOff({ newDevice: false, recoveryCodesFailed: false })
-    ).toEqual(new Set(['new_device', 'recovery_codes_failed']));
+      noticesSwitchedOff({
+        newDevice: false,
+        newAgentGrant: false,
+        recoveryCodesFailed: false,
+      })
+    ).toEqual(
+      new Set(['new_device', 'new_agent_grant', 'recovery_codes_failed'])
+    );
   });
 
   it.each([
     [{ template: 'password_changed' }, 'password_changed'],
     [{ template: 'new_device' }, 'new_device'],
+    [
+      {
+        template: 'new_agent_grant',
+        agent: {},
+        approvedAt: '2027-01-01T02:05:09Z',
+        remembered: true,
+      },
+      'new_agent_grant',
+    ],
     [{ template: 'second_factor_disabled' }, 'credential_disabled'],
     [
       { template: 'admin_account_change', change: 'link_copied' },
@@ -129,6 +162,15 @@ describe('the security notices (#693)', () => {
   it.each([
     [{ template: 'password_changed' }, true],
     [{ template: 'new_device' }, true],
+    [
+      {
+        template: 'new_agent_grant',
+        agent: {},
+        approvedAt: '2027-01-01T02:05:09Z',
+        remembered: true,
+      },
+      true,
+    ],
     [{ template: 'address_changed', use: 'contact' }, true],
     // The old address no longer signs in.
     [{ template: 'address_changed', use: 'sign_in' }, false],

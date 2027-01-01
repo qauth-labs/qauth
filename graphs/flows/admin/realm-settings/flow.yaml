@@ -40,7 +40,7 @@ title: Change the realm's settings from the admin console's settings screens
 summary: >-
   Each settings screen shows some of the realm's policies, every setting in its row with its explanation, a link to
   its docs and a mark when it is not the default. Login holds sign-up, the verified-account requirement,
-  whether people may delete their own account, the two security notices a realm may switch off and the account
+  whether people may delete their own account, the three security notices a realm may switch off and the account
   console's address, where a notice leads (#693); Sessions
   and tokens the session and token lifetimes, with a note that refresh-token rotation is always on; Email the
   transport, the sender and the SMTP server, its password write-only; Event retention the days user and admin events
@@ -324,10 +324,10 @@ states:
       - guard: sealsPassword
         target: sealingPassword
         say: 'a new SMTP password is typed: the screen seals it before the preview'
-        source: apps/admin-console/src/components/realm-settings.tsx:521
+        source: apps/admin-console/src/components/realm-settings.tsx:535
       - target: previewing
         say: "the drafts' patch goes to the preview as it is"
-        source: apps/admin-console/src/components/realm-settings.tsx:515
+        source: apps/admin-console/src/components/realm-settings.tsx:529
 
   sealingPassword:
     title: Seal the new SMTP password for this change
@@ -338,25 +338,25 @@ states:
       since the page loaded comes back as a changed setting, and the password is not reviewed for it. While the seal is
       on its way the form is locked: the settings, Review and Undo wait, and Review shows it is busy, as while the
       preview is. So no edit is undone or made under a review on its way, and nothing is sealed twice.
-    source: apps/admin-console/src/components/realm-settings.tsx:523
+    source: apps/admin-console/src/components/realm-settings.tsx:537
     invoke: { external: stepUpFunction }
     on:
       DONE:
         target: previewing
         say: 'the function answers the sealed value'
-        source: apps/admin-console/src/components/realm-settings.tsx:560
+        source: apps/admin-console/src/components/realm-settings.tsx:574
       FAIL.refused:
         target: previewFailed
         say: 'the function or the admin API refuses the seal, or answers no sealed value'
-        source: apps/admin-console/src/components/realm-settings.tsx:548
+        source: apps/admin-console/src/components/realm-settings.tsx:562
       FAIL.session:
         target: previewFailed
         say: 'the session ended'
-        source: apps/admin-console/src/components/realm-settings.tsx:552
+        source: apps/admin-console/src/components/realm-settings.tsx:566
       FAIL.unanswered:
         target: previewFailed
         say: 'the console stops answering'
-        source: apps/admin-console/src/components/realm-settings.tsx:541
+        source: apps/admin-console/src/components/realm-settings.tsx:555
 
   previewing:
     title: Ask the step-up function for the change's preview

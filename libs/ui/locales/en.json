@@ -3983,6 +3983,10 @@
     "message": "App allowed",
     "description": "The name of a security log entry: the person let an app use their account."
   },
+  "account.security-log.new-agent-grant": {
+    "message": "AI agent allowed",
+    "description": "The name of a security log entry in place of \"App allowed\" (account.security-log.kind.consent-granted), when the app is an AI agent that the person gave new access to their account."
+  },
   "account.security-log.kind.consent-revoked": {
     "message": "App access removed",
     "description": "The name of a security log entry: an app's access to the account was withdrawn."
@@ -10768,8 +10772,8 @@
     "description": "The heading of the third section of the login settings page: the emails that tell a person what happened to their account."
   },
   "admin.login.notices-section-body": {
-    "message": "QAuth emails a person when a password, a passkey, an address or the account itself changes, and no setting stops those. You may switch off the two below; either change saves at once. Any change of the console address is a security change: after the review, your passkey approves it.",
-    "description": "Under the heading of the security notices section: which notices always go out, that the two switches save without a passkey, and that the address asks for one."
+    "message": "QAuth emails a person when a password, a passkey, an address or the account itself changes, and no setting stops those. You may switch off the three below; a change of them saves at once. Any change of the console address is a security change: after the review, your passkey approves it.",
+    "description": "Under the heading of the security notices section: which notices always go out, that the three switches save without a passkey, and that the address asks for one."
   },
   "admin.login.notice-new-device": {
     "message": "New-device notice",
@@ -10778,6 +10782,14 @@
   "admin.login.notice-new-device-text": {
     "message": "Email a person when a browser signs in to their account for the first time",
     "description": "Beside the checkbox of the new-device notice: what ticking it does."
+  },
+  "admin.login.notice-new-agent-grant": {
+    "message": "New-agent notice",
+    "description": "The name of the setting notices.newAgentGrant on the login settings page and in its diff."
+  },
+  "admin.login.notice-new-agent-grant-text": {
+    "message": "Email a person when an AI agent is given access to their account, while the Authority Tree is on",
+    "description": "Beside the checkbox of the new-agent notice: what ticking it does. The Authority Tree is a feature the operator turns on for the whole deployment; without it no such email goes out."
   },
   "admin.login.notice-recovery-codes-failed": {
     "message": "Recovery-code attempts notice",

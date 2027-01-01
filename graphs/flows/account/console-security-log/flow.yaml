@@ -98,7 +98,7 @@ states:
       OPEN_REPORT:
         target: confirming
         say: "the person presses This wasn't me under a sign-in the account API offers to report: a dialog opens"
-        source: apps/account-console/src/components/security-log.tsx:307
+        source: apps/account-console/src/components/security-log.tsx:317
 
   readingLog:
     title: Read a page of the account's log through the account API
@@ -135,16 +135,16 @@ states:
       repeats the entry's time, device and location; Cancel,
       and Report sign-in. It keeps the focus inside while it is open, and gives it back to This wasn't me when it
       closes.
-    source: apps/account-console/src/components/security-log.tsx:386
+    source: apps/account-console/src/components/security-log.tsx:396
     on:
       CONFIRM:
         target: reporting
         say: 'the person presses Report sign-in: the page posts the securityLog.report action with the entry id'
-        source: apps/account-console/src/components/security-log.tsx:378
+        source: apps/account-console/src/components/security-log.tsx:388
       CANCEL:
         target: dialogClosed
         say: 'Cancel or Escape close the dialog: nothing is sent'
-        source: apps/account-console/src/components/security-log.tsx:393
+        source: apps/account-console/src/components/security-log.tsx:403
 
   reporting:
     title: Report the sign-in through the console's action route
@@ -158,27 +158,27 @@ states:
       DONE:
         target: reported
         say: "the account API saved the report and ended the sign-in's session"
-        source: apps/account-console/src/components/security-log.tsx:380
+        source: apps/account-console/src/components/security-log.tsx:390
       FAIL.entryGone:
         target: entryGone
         say: 'the account API knows no entry of the person with that id: it is no longer in the log'
-        source: apps/account-console/src/components/security-log.tsx:380
+        source: apps/account-console/src/components/security-log.tsx:390
       FAIL.alreadyReported:
         target: alreadyReported
         say: 'the account API no longer offers the entry to report: it was reported already'
-        source: apps/account-console/src/components/security-log.tsx:380
+        source: apps/account-console/src/components/security-log.tsx:390
       FAIL.signedOut:
         target: reportSignedOut
         say: 'the session ended, or the account API refused its token'
-        source: apps/account-console/src/components/security-log.tsx:414
+        source: apps/account-console/src/components/security-log.tsx:424
       FAIL.refused:
         target: reportRefused
         say: 'any other refusal the account API or the route gave, with its code'
-        source: apps/account-console/src/components/security-log.tsx:414
+        source: apps/account-console/src/components/security-log.tsx:424
       FAIL.unanswered:
         target: reportUndecided
         say: 'nothing answered after the report may have reached the account: it may have been saved or not'
-        source: apps/account-console/src/components/security-log.tsx:414
+        source: apps/account-console/src/components/security-log.tsx:424
 
   # The outcome of one report.
 
@@ -188,7 +188,7 @@ states:
     description: >-
       The dialog closes and the focus goes back to its button, then moves to what the page says above the list, as
       the button is gone from the reported entry.
-    source: apps/account-console/src/components/security-log.tsx:331
+    source: apps/account-console/src/components/security-log.tsx:341
     response:
       body:
         outcome: >-
@@ -199,7 +199,7 @@ states:
   alreadyReported:
     type: final
     title: Say the sign-in was reported already, and mark the entry reported
-    source: apps/account-console/src/components/security-log.tsx:345
+    source: apps/account-console/src/components/security-log.tsx:355
     response:
       body:
         outcome: 'alreadyReported: above the list, that the sign-in was already reported; the entry is marked Reported'
@@ -207,7 +207,7 @@ states:
   entryGone:
     type: final
     title: Say the entry is no longer in the log, and take it off the list
-    source: apps/account-console/src/components/security-log.tsx:340
+    source: apps/account-console/src/components/security-log.tsx:350
     response:
       body:
         outcome: 'entryGone: above the list, that the entry is no longer in the log; it is off the list'
@@ -215,7 +215,7 @@ states:
   dialogClosed:
     type: final
     title: Close the dialog with nothing reported, the focus back on its button
-    source: apps/account-console/src/components/security-log.tsx:393
+    source: apps/account-console/src/components/security-log.tsx:403
     response:
       body:
         outcome: "closed: nothing reported, and the focus is back on This wasn't me"
@@ -223,7 +223,7 @@ states:
   reportSignedOut:
     type: final
     title: Say, in the dialog, that the person was signed out
-    source: apps/account-console/src/components/security-log.tsx:414
+    source: apps/account-console/src/components/security-log.tsx:424
     response:
       body:
         outcome: 'reportSignedOut: in the dialog, that the person was signed out and signs in again to go on'
@@ -231,7 +231,7 @@ states:
   reportRefused:
     type: final
     title: Say, in the dialog, that nothing was reported, with the refusal's code
-    source: apps/account-console/src/components/security-log.tsx:414
+    source: apps/account-console/src/components/security-log.tsx:424
     response:
       body:
         outcome: 'reportRefused: in the dialog, that the change was not made, with its code'
@@ -239,7 +239,7 @@ states:
   reportUndecided:
     type: final
     title: Say, in the dialog, that the report may have been saved, and to check the page
-    source: apps/account-console/src/components/security-log.tsx:414
+    source: apps/account-console/src/components/security-log.tsx:424
     response:
       body:
         outcome: 'reportUndecided: in the dialog, that the change may have been made, with its code, and to reload and check'
@@ -249,7 +249,7 @@ states:
   security_log_section.shown:
     type: final
     title: List a page of the account's log, the newest first
-    source: apps/account-console/src/components/security-log.tsx:638
+    source: apps/account-console/src/components/security-log.tsx:648
     response:
       status: 200
       headers:

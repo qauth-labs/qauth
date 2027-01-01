@@ -547,6 +547,16 @@ export const ROUTE_MANIFEST: readonly RouteModule[] = [
     load: () => import('./routes/auth/admin-enrolment'),
   },
   {
+    // Where the link of the new-agent-grant notice leads (#1688): the
+    // request's realm row alone.
+    module: 'auth/agents',
+    prefix: '/auth',
+    roles: ['web'],
+    plugins: [],
+    repositories: [],
+    load: () => import('./routes/auth/agents'),
+  },
+  {
     module: 'auth/mail-pass',
     prefix: '/auth',
     roles: ['web'],
