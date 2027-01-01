@@ -9,6 +9,10 @@ import {
   componentValidator,
   describeErrors,
 } from '@qauth-labs/shared-interaction-contract/src/testing/schema-validator';
+import {
+  AGENT_TASK_TYPE,
+  type AgentTaskRequest,
+} from '@qauth-labs/shared-validation';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -146,6 +150,7 @@ function targetOf(client: Partial<TestClient> = {}) {
     client: { ...CLIENT, ...client },
     policy: { agentStepUpEnforced: true },
     dpopJkt: null as string | null,
+    agentTask: null as AgentTaskRequest | null,
     clientEvent: {
       realmId: REALM.id,
       clientId: CLIENT.clientId,
@@ -246,6 +251,7 @@ beforeEach(() => {
 const SUBJECT: ConsentStepSubject = {
   clientAudience: [],
   agent: false,
+  agentTask: null,
   ssoMaxLifespan: null,
 };
 
@@ -2115,11 +2121,13 @@ describe('finishConsent', () => {
       readonly client?: Partial<TestClient>;
       readonly authTime?: number;
       readonly dpopJkt?: string | null;
+      readonly agentTask?: AgentTaskRequest | null;
     } = {}
   ) {
     const target = {
       ...targetOf(options.client),
       dpopJkt: options.dpopJkt ?? null,
+      agentTask: options.agentTask ?? null,
     };
     checkAuthorizationRequest.mockResolvedValue({ kind: 'checked', target });
     liveBrowserSession.mockResolvedValue(
@@ -2342,6 +2350,8 @@ describe('finishConsent', () => {
           agentClient: false,
           // The user answered the consent step, not an administrative consent (#958).
           consentBasis: 'user',
+          // The request asked for nothing in `authorization_details` (#1695).
+          agentTask: null,
         },
         TX
       );
@@ -2558,6 +2568,71 @@ describe('finishConsent', () => {
       ).toMatchObject({
         dangerousScopes: ['agent:exec'],
         scopeMode: 'exec',
+      });
+    });
+
+    describe('what an agent asks to do (ADR-014 §5, #1695)', () => {
+      const AGENT_TASK: AgentTaskRequest = {
+        details: [
+          {
+            type: AGENT_TASK_TYPE,
+            purpose: 'Open the release PR',
+            locations: ['https://git.example.com/acme/widgets'],
+            actions: ['contents:read'],
+          },
+        ],
+        sessionRef: 'session 7',
+      };
+      const client = { isAgent: true, maxAgentMode: 'readonly' };
+      const stepShowing = (agentTask: AgentTaskRequest | null) =>
+        stepFor(['openid', 'email'], [], { agent: true, agentTask });
+
+      it('binds to the code what the step showed', async () => {
+        const { location } = await decide(
+          answered({ step: stepShowing(AGENT_TASK) }),
+          { client, agentTask: AGENT_TASK }
+        );
+
+        expect(location.searchParams.get('code')).toBe('c0de');
+        expect(mintAuthorizationCode.mock.calls[0]?.[1]).toMatchObject({
+          agentTask: AGENT_TASK,
+        });
+      });
+
+      it.each([
+        ['the step showed none of it', null, AGENT_TASK],
+        ['the request asks for nothing by now', AGENT_TASK, null],
+        [
+          'the request asks for more',
+          AGENT_TASK,
+          {
+            ...AGENT_TASK,
+            details: [
+              ...defined(AGENT_TASK.details),
+              {
+                ...defined(AGENT_TASK.details)[0],
+                actions: ['contents:write'],
+              },
+            ],
+          } as AgentTaskRequest,
+        ],
+      ])('grants nothing when %s', async (_case, shown, agentTask) => {
+        const { location } = await decide(
+          answered({ step: stepShowing(shown) }),
+          { client, agentTask }
+        );
+
+        expectClientError(location, 'invalid_authorization_details');
+        expect(emitted('urn:qauth:event:consent.denied:v1-rc.0')).toEqual([
+          {
+            data: {
+              error: 'invalid_authorization_details',
+              reason: 'consent_authorization_details_mismatch',
+            },
+            options: USER_EVENT,
+          },
+        ]);
+        expectNothingGranted();
       });
     });
 

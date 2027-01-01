@@ -6,6 +6,11 @@ import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
 
 import { dpopProof, type DpopTestKey } from './admin-dpop';
 import {
+  CLIENT_AUTHENTICATION_TYP,
+  clientAssertionFields,
+  type ClientAssertionKey,
+} from './client-assertion';
+import {
   answerInteractionStep,
   browserOf,
   CookieJar,
@@ -13,6 +18,7 @@ import {
   E2E_REALM_NAME,
   type InteractionAnswerResult,
   interactionIdOf,
+  type InteractionInBrowser,
   pkcePair,
   registerPasswordAccount,
   REQUIRED_TEST_ENVIRONMENT,
@@ -60,8 +66,10 @@ export const TREE_SETTINGS: Readonly<Record<string, string>> = Object.freeze({
 export interface TreeClient {
   readonly id: string;
   readonly redirectUri: string;
-  /** None for a public client. */
+  /** None for a public client, or for one with a `key`. */
   readonly secret?: string;
+  /** The key an agent type signs its strict assertions with (#1673). */
+  readonly key?: ClientAssertionKey;
   readonly scopes: readonly string[];
 }
 
@@ -162,7 +170,21 @@ interface RequestOptions {
   readonly key?: DpopTestKey;
 }
 
-/** Post `form` as `client`, with its secret when it has one. */
+/** What `client` authenticates with. */
+const credentialOf = async (
+  { id, secret, key }: TreeClient,
+  issuer: string
+): Promise<Form> =>
+  key === undefined
+    ? {
+        client_id: id,
+        ...(secret === undefined ? {} : { client_secret: secret }),
+      }
+    : clientAssertionFields(key, id, issuer, {
+        typ: CLIENT_AUTHENTICATION_TYP,
+      });
+
+/** Post `form` as `client`, with its credential when it has one. */
 export async function post(
   app: FastifyInstance,
   client: TreeClient,
@@ -186,8 +208,7 @@ export async function post(
     },
     payload: new URLSearchParams({
       ...form,
-      client_id: client.id,
-      ...(client.secret === undefined ? {} : { client_secret: client.secret }),
+      ...(await credentialOf(client, issuer)),
     }).toString(),
   });
 }
@@ -208,23 +229,25 @@ export async function tokensOf(
 /** The address and headers of the browser a person approves in. */
 export type ApprovalBrowser = NonNullable<Parameters<typeof browserOf>[1]>;
 
-/**
- * The request that redeems a new approval: the person allows `client` on the
- * consent screen, with "Remember this decision" ticked unless `remember` is
- * false, in the browser `from` when the suite reads where it was approved.
- */
-export async function codeForm(
+/** An authorization request, as the endpoint answered it. */
+export interface AskedApproval {
+  readonly response: LightMyRequestResponse;
+  /** The `code_verifier` of the request. */
+  readonly verifier: string;
+  /** The interaction it started, in the person's browser. Throws when it started none. */
+  interaction(): InteractionInBrowser;
+}
+
+/** Send the person to the authorization endpoint for `client`, with `parameters` of the request's own. */
+export async function askApproval(
   app: FastifyInstance,
   { jar }: TreeWorld,
   client: TreeClient,
-  {
-    remember = true,
-    from,
-  }: { readonly remember?: boolean; readonly from?: ApprovalBrowser } = {}
-): Promise<Form> {
+  parameters: Form = {}
+): Promise<AskedApproval> {
   const pkce = pkcePair();
   const cookie = defined(jar.header());
-  const authorized = await app.inject({
+  const response = await app.inject({
     method: 'GET',
     url: `/oauth/authorize?${new URLSearchParams({
       response_type: 'code',
@@ -236,18 +259,41 @@ export async function codeForm(
       state: 'tree-state',
       // A client that is no agent is let through by a consent it has already.
       prompt: 'consent',
+      ...parameters,
     }).toString()}`,
     headers: { cookie },
   });
   const browser = new CookieJar();
   browser.absorb(cookie.split('; '));
-  browser.absorb(authorized.headers['set-cookie']);
+  browser.absorb(response.headers['set-cookie']);
+  return {
+    response,
+    verifier: pkce.verifier,
+    interaction: () => ({
+      jar: browser,
+      interactionId: interactionIdOf(response, 'the authorization request'),
+    }),
+  };
+}
+
+/** What a suite says of the person's answer on the consent screen. */
+interface ApprovalAnswer {
+  /** Whether "Remember this decision" is ticked; it is unless this is false. */
+  readonly remember?: boolean;
+  /** The browser, when the suite reads where it was approved. */
+  readonly from?: ApprovalBrowser;
+}
+
+/** The person allows `client` what it `asked`: the request that redeems the code. */
+export async function allowApproval(
+  app: FastifyInstance,
+  client: TreeClient,
+  asked: AskedApproval,
+  { remember = true, from }: ApprovalAnswer = {}
+): Promise<Form> {
   const allowed = await answerInteractionStep(
     app,
-    {
-      jar: browser,
-      interactionId: interactionIdOf(authorized, 'the authorization request'),
-    },
+    asked.interaction(),
     {
       type: stepUrn('consent'),
       decision: 'allow',
@@ -266,8 +312,23 @@ export async function codeForm(
     grant_type: 'authorization_code',
     code,
     redirect_uri: client.redirectUri,
-    code_verifier: pkce.verifier,
+    code_verifier: asked.verifier,
   };
+}
+
+/** The request that redeems a new approval of `client`. */
+export async function codeForm(
+  app: FastifyInstance,
+  world: TreeWorld,
+  client: TreeClient,
+  answer: ApprovalAnswer = {}
+): Promise<Form> {
+  return allowApproval(
+    app,
+    client,
+    await askApproval(app, world, client),
+    answer
+  );
 }
 
 /** The tokens of a new approval ({@link codeForm}), redeemed once `beforeRedeeming` has run. */

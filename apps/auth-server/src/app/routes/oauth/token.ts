@@ -59,6 +59,7 @@ import {
 } from '../../helpers/admin-issuance';
 import { isAdminScope } from '../../helpers/admin-scopes';
 import { actDepth, MAX_DELEGATION_DEPTH } from '../../helpers/agent-audit';
+import { grantedAgentTask } from '../../helpers/agent-task';
 import {
   recordTreeToken,
   TreeEndedError,
@@ -637,6 +638,32 @@ export default async function (fastify: FastifyInstance) {
             { realmId: realm.id, clientId: client.clientId, actor: 'client' }
           );
           throw new UnauthorizedClientError();
+        }
+
+        // ADR-014 §5 (#1695): the grants of a tree take no
+        // `authorization_details` (rfc9396@rfc9396 §6). A code and a refresh
+        // token return all that the person approved, and an exchange gives none
+        // yet (#1710). Refused, not ignored: the client would hold a token it
+        // takes for narrower than it is. Nothing is spent.
+        if (
+          env.AUTHORITY_TREE_ENABLED &&
+          isAgentTypeGrant(body.grant_type) &&
+          'authorization_details' in body &&
+          body.authorization_details !== ''
+        ) {
+          await emitUserEvent(
+            request as FastifyRequest,
+            TOKEN_REQUEST_FAILED,
+            {
+              grantType: body.grant_type,
+              error: 'invalid_request',
+              reason: 'authorization_details_not_taken',
+            },
+            { realmId: realm.id, clientId: client.clientId, actor: 'client' }
+          );
+          throw new InvalidRequestError(
+            'authorization_details is not taken on this grant'
+          );
         }
 
         // RFC 9449 §5 (#480): the request's DPoP proof, while DPoP is on. A
@@ -2086,6 +2113,10 @@ async function handleAuthorizationCode(
     env.AUTHORITY_TREE_ENABLED && codeStartsTree(authCode)
       ? treeIdFor()
       : undefined;
+  // What the person approved the agent for (ADR-014 §5, #1695), on this access
+  // token and every later one of the family. Only in a tree.
+  const authorizationDetails =
+    treeId === undefined ? undefined : grantedAgentTask(authCode);
 
   // A QAuth API audience only when a `resource` named it (#509).
   const aud = resolveUserGrantAudience(client, effectiveResource);
@@ -2191,6 +2222,7 @@ async function handleAuthorizationCode(
       ...signIn,
       ...accountSessionClaim(aud, authCode.sessionId),
       ...(treeId === undefined ? {} : { treeId }),
+      ...(authorizationDetails === undefined ? {} : { authorizationDetails }),
       additionalClaims: mapped.accessToken,
       expiresInOverride: accessTokenExpiresIn,
     },
@@ -2315,6 +2347,7 @@ async function handleAuthorizationCode(
           // included: no refresh issues another (ADR-015 Decision 2).
           treeId: treeId ?? null,
           grantedAud: treeId === undefined ? null : audToArray(tokenAud),
+          authorizationDetails: authorizationDetails ?? null,
         },
         tx
       );
@@ -2330,7 +2363,10 @@ async function handleAuthorizationCode(
           userId: user.id,
           treeId,
           proofKey: ctx.dpopThumbprint,
-          mint: { kind: 'root' },
+          mint: {
+            kind: 'root',
+            sessionRef: authCode.sessionRef ?? undefined,
+          },
         },
         tx
       );
@@ -2388,6 +2424,10 @@ async function handleAuthorizationCode(
     // The relying party verifies the ID token, so its body carries the
     // hash-based signature too (ADR-022, the 2026-12-05 amendment).
     ...(idToken ? tokenMembers('id_token', idToken, { hashBased: true }) : {}),
+    // rfc9396@rfc9396 §7 (#1695): what the person approved the agent for.
+    ...(authorizationDetails === undefined
+      ? {}
+      : { authorization_details: authorizationDetails }),
   };
 }
 
@@ -2904,6 +2944,7 @@ async function issueDeviceCodeTokens(
           cnfJkt: refreshTokenBinding(ctx, { scopes: issuedScopes, aud }),
           treeId: null,
           grantedAud: null,
+          authorizationDetails: null,
         },
         tx
       );
@@ -3512,7 +3553,9 @@ async function administrativeFamilyLapse(
  *   keeps its `tree_id` and never issues an audience its code grant did not;
  *   a family of none gains none. With the tree off, one of a tree ends. A tree
  *   whose first row in the ledger is revoked or gone issues nothing (ADR-014
- *   §6, #1686): `invalid_grant`, and the presented token is not rotated.
+ *   §6, #1686): `invalid_grant`, and the presented token is not rotated. The
+ *   new token carries the `authorization_details` of the family (ADR-014 §5,
+ *   #1695), which no refresh changes.
  */
 async function handleRefreshToken(
   ctx: HandlerContext<TokenExchangeRefreshBody>
@@ -3854,6 +3897,9 @@ async function handleRefreshToken(
   // is now, and one with a tree keeps it, also when the client is no agent any
   // more: what ends the tree has to reach its tokens.
   const treeId = storedToken.treeId ?? undefined;
+  // What the person approved the agent for (#1695), whatever this refresh
+  // narrows: the whole of it goes on.
+  const authorizationDetails = grantedAgentTask(storedToken);
   // A tree only shrinks after the consent (ADR-015 Decision 2).
   const withinGrant = (audience: string | string[]) =>
     treeId === undefined
@@ -3986,6 +4032,7 @@ async function handleRefreshToken(
       // access token (#662), its upstream provider included (#1176).
       ...recordedSignIn(storedToken),
       ...(treeId === undefined ? {} : { treeId }),
+      ...(authorizationDetails === undefined ? {} : { authorizationDetails }),
       additionalClaims: mapped.accessToken,
       expiresInOverride: accessTokenExpiresIn,
     },
@@ -4037,6 +4084,7 @@ async function handleRefreshToken(
         // unchanged (ADR-014 §1, ADR-015 Decision 2).
         treeId: storedToken.treeId ?? null,
         grantedAud: storedToken.grantedAud ?? null,
+        authorizationDetails: authorizationDetails ?? null,
       },
       tx
     );
@@ -4115,6 +4163,10 @@ async function handleRefreshToken(
     expires_in: accessTokenExpiresIn,
     token_type: tokenTypeFor(ctx),
     ...(scopeString ? { scope: scopeString } : {}),
+    // rfc9396@rfc9396 §7 (#1695).
+    ...(authorizationDetails === undefined
+      ? {}
+      : { authorization_details: authorizationDetails }),
   };
 }
 
@@ -4831,7 +4883,9 @@ async function handleTokenExchange(
   });
 
   // The subject token's Authority Tree goes on; a subject token in none, such as
-  // an ordinary app's, starts a new one (ADR-014 §1, #1679).
+  // an ordinary app's, starts a new one (ADR-014 §1, #1679). What the person
+  // approved the subject's agent for stays with that token: this one carries no
+  // `authorization_details` until an exchange can ask for a part of them (#1710).
   const treeId = env.AUTHORITY_TREE_ENABLED
     ? treeIdFor(subjectPayload.treeId)
     : undefined;

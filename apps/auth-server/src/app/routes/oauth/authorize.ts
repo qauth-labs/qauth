@@ -71,6 +71,19 @@ import { resolveWalletLoginCapabilityIn } from '../../helpers/wallet-login-reque
 import { type AuthorizeQuery, authorizeQuerySchema } from '../../schemas/oauth';
 
 /**
+ * The request as an interaction holds it: what its `authorization_details` ask
+ * for, as the checks read them (#1695), and never the text the client sent.
+ */
+function heldRequest(
+  asked: AuthorizeQuery,
+  { agentTask }: AuthorizationTarget
+): InteractionRequest {
+  const held: AuthorizeQuery = { ...asked };
+  delete held.authorization_details;
+  return agentTask === null ? held : { ...held, agent_task: agentTask };
+}
+
+/**
  * The authorization request without its routing parameters (`qauth_upstream`,
  * #639, and `qauth_link`, #670): the interaction holds the request it routes,
  * never the route.
@@ -202,6 +215,21 @@ export default async function (fastify: FastifyInstance) {
       );
     }
     const { target } = checked;
+    const held = heldRequest(asked, target);
+    if (target.agentTask !== null) {
+      // An agent wrote both (ADR-014 §5): each is a JSON string of its own in
+      // the line, never a part of a text. The URL in the log has neither.
+      const { purpose, task } = target.agentTask.details?.[0] ?? {};
+      request.log.info(
+        {
+          realmId: target.realm.id,
+          clientId: target.client.clientId,
+          purpose,
+          task,
+        },
+        'an agent type asks for an agent task'
+      );
+    }
 
     // The account an `id_token_hint` names is the only one the request may end
     // with, whoever signs in for it, so an interaction holds its `sub`. A
@@ -217,8 +245,8 @@ export default async function (fastify: FastifyInstance) {
           );
     const query: InteractionRequest =
       idTokenHint === null || idTokenHint === UNUSABLE_ID_TOKEN_HINT
-        ? asked
-        : { ...asked, hinted_sub: idTokenHint.sub };
+        ? held
+        : { ...held, hinted_sub: idTokenHint.sub };
 
     // `qauth_action` (#1108): a set-up the request cannot ask for is refused
     // before the person sees any page.

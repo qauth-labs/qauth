@@ -111,6 +111,14 @@ export interface DiscoveryMetadataInput {
    */
   dpopSigningAlgValuesSupported?: readonly string[];
   /**
+   * The `type` values the authorization endpoint takes in
+   * `authorization_details`, published as `authorization_details_types_supported`
+   * (rfc9396@rfc9396 §10). The route passes them while `AUTHORITY_TREE_ENABLED`
+   * is on and nothing while it is off, so the member is absent exactly when the
+   * parameter is ignored (#1695).
+   */
+  authorizationDetailsTypesSupported?: readonly string[];
+  /**
    * Whether this deployment sends back-channel logout tokens (OpenID Connect
    * Back-Channel Logout 1.0 §2.1, #624): publishes
    * `backchannel_logout_supported` and `backchannel_logout_session_supported`,
@@ -411,6 +419,15 @@ export function buildAuthorizationServerMetadata(
       ? {
           dpop_signing_alg_values_supported: [
             ...input.dpopSigningAlgValuesSupported,
+          ],
+        }
+      : {}),
+    // rfc9396@rfc9396 §10 (#1695): what an agent type may ask for in
+    // `authorization_details`, only while the Authority Tree is on.
+    ...(input.authorizationDetailsTypesSupported !== undefined
+      ? {
+          authorization_details_types_supported: [
+            ...input.authorizationDetailsTypesSupported,
           ],
         }
       : {}),

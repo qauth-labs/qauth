@@ -5,6 +5,8 @@ import {
   PQC_SIGNATURE_MEMBER,
 } from '@qauth-labs/core-crypto';
 import {
+  AGENT_TASK_TYPE,
+  agentTaskDetailsSchema,
   boundedArray,
   idTokenSignedResponseAlgSchema,
 } from '@qauth-labs/shared-validation';
@@ -406,6 +408,34 @@ export const dpopJktParamSchema = z
   });
 
 /**
+ * rfc9396@rfc9396 §2 `authorization_details` (#1695): what an agent asks to do
+ * and where. Taken here in any shape and read only while `AUTHORITY_TREE_ENABLED`
+ * is on, by `readAgentTask`, which measures it before it parses it and refuses
+ * everything but the one type with `invalid_authorization_details`. Before the
+ * Authority Tree the schema stripped the unknown parameter, so with the switch
+ * off a request that carries it goes on as it did, whatever it holds.
+ */
+export const authorizationDetailsParamSchema = z
+  .unknown()
+  .optional()
+  .meta({
+    type: 'string',
+    description: `RFC 9396 §2: what an agent asks to do and where, as a JSON array of 1 to 8 objects in at most 4096 bytes. The one \`type\` taken is \`${AGENT_TASK_TYPE}\`. Read only while the server has the Authority Tree on, and then only from an agent type: any other client, type or value is refused with \`invalid_authorization_details\`.`,
+  });
+
+/**
+ * `authorization_details` (rfc9396@rfc9396 §6) on a token request. None of the
+ * grants that could take it does: while `AUTHORITY_TREE_ENABLED` is on, a request
+ * with it is refused with `invalid_request`, and while it is off the parameter is
+ * ignored (#1695).
+ */
+const unusedAuthorizationDetailsSchema = z.unknown().optional().meta({
+  type: 'string',
+  description:
+    'RFC 9396 §6: not taken on this grant, which returns all that was approved. A request that sends it is refused with `invalid_request` while the server has the Authority Tree on, and the parameter is ignored otherwise.',
+});
+
+/**
  * RFC 7636 §4.2 `code_challenge`: `43*128unreserved`. The bound
  * `mintAuthorizationCode` holds every code to, applied at the edge so a
  * request it would refuse is a 400, never a server error.
@@ -453,6 +483,8 @@ export const authorizeQuerySchema = z.object({
   resource: resourceParamSchema,
   // RFC 9449 §10 (#480): the thumbprint of the DPoP key to bind the code to.
   dpop_jkt: dpopJktParamSchema,
+  // rfc9396@rfc9396 §2 (#1695): what an agent asks to do and where.
+  authorization_details: authorizationDetailsParamSchema,
   // OIDC Core §3.1.2.1 (#628): pre-fills the identifier step of an interaction.
   login_hint: loginHintParamSchema,
   // OIDC Core §3.1.2.1 (#548): picks among the browser's signed-in accounts.
@@ -500,6 +532,7 @@ export const tokenExchangeAuthCodeBodySchema = z.object({
   // RFC 8707 §2: when present, MUST match the resource set bound to the
   // authorization code. Enforced in the handler, not the schema.
   resource: resourceParamSchema,
+  authorization_details: unusedAuthorizationDetailsSchema,
   ...clientAuthenticationFields,
 });
 
@@ -562,6 +595,7 @@ export const tokenExchangeRefreshBodySchema = z.object({
   // RFC 8707 §2: on refresh, resource MUST be a subset of the one bound
   // to the original authorization code. Enforced in the handler.
   resource: resourceParamSchema,
+  authorization_details: unusedAuthorizationDetailsSchema,
   ...clientAuthenticationFields,
 });
 
@@ -627,6 +661,7 @@ export const tokenExchangeTokenExchangeBodySchema = z.object({
   // audience. Enforced in the handler. On the ID-JAG mint path this is the MCP
   // server the assertion authorizes access to (the assertion's `resource`).
   resource: resourceParamSchema,
+  authorization_details: unusedAuthorizationDetailsSchema,
   ...clientAuthenticationFields,
 });
 
@@ -754,6 +789,10 @@ export const tokenExchangeResponseSchema = z.object({
   issued_token_type: z.string().optional(),
   id_token: z.string().optional(),
   ...idTokenPqcSignatureMembers,
+  authorization_details: agentTaskDetailsSchema.optional().meta({
+    description:
+      'RFC 9396 §7: what the person approved the agent for, as the access token carries it. Present on the authorization code and refresh token grants of an agent type whose authorization request had `authorization_details`.',
+  }),
 });
 
 export type TokenExchangeResponse = z.infer<typeof tokenExchangeResponseSchema>;
@@ -1015,6 +1054,10 @@ export const introspectResponseSchema = z.object({
   qauth_delegation: qauthDelegationSchema.optional().meta({
     description:
       'Where the token stands in its Authority Tree, by QAuth’s record of it.',
+  }),
+  authorization_details: agentTaskDetailsSchema.optional().meta({
+    description:
+      'RFC 9396 §9.2: what the person approved the agent for, as the token carries it. Absent when the token has none, as an exchanged token does.',
   }),
 });
 

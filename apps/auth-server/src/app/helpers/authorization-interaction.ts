@@ -8,6 +8,7 @@ import {
   ceremonyPagePath,
   stepUrn,
 } from '@qauth-labs/shared-interaction-contract';
+import type { AgentTaskRequest } from '@qauth-labs/shared-validation';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 
 import { env } from '../../config/env';
@@ -16,6 +17,7 @@ import type { AuthorizeQuery } from '../schemas/oauth';
 import { accountPoliciesOf } from './account-policies';
 import { accountCredentialRefusal } from './account-validity';
 import { tellOfAgentGrant } from './agent-grant-notice';
+import { agentTaskTree, showedAgentTask } from './agent-task';
 import { codeStartsTree } from './authority-tree';
 import { asksForSetUp, asksForWalletLink } from './authorization-actions';
 import { mintAuthorizationCode } from './authorization-code';
@@ -262,7 +264,12 @@ export async function switchedSignInStep(
   const target =
     checked.kind === 'checked'
       ? checked.target
-      : { realm, iss: realmIssuer(realm), client: checked.client };
+      : {
+          realm,
+          iss: realmIssuer(realm),
+          client: checked.client,
+          agentTask: null,
+        };
   const start = await authorizationInteractionStart(
     fastify,
     { kind: 'sign_in' },
@@ -341,6 +348,8 @@ export interface ConsentStepSubject {
   readonly clientAudience: readonly string[];
   /** Whether the client is an AI agent (`isAgentClient`, fail-closed). */
   readonly agent: boolean;
+  /** What an agent type asks to do (ADR-014 §5), or `null` when it does not say. */
+  readonly agentTask: AgentTaskRequest | null;
   /** The realm's `sso_max_lifespan`, in seconds, `null` when it sets none. */
   readonly ssoMaxLifespan: number | null;
   /**
@@ -389,21 +398,29 @@ const shippedCatalogScope = (scope: string) =>
  *   configured audience (the resources are the audience otherwise).
  * - `agent`: present for an AI agent client (ADR-014 §11): the screen names it
  *   as one in QAuth's words, and says how long it may keep working, from the
- *   realm's `sso_max_lifespan`. Nothing in it comes from the client.
+ *   realm's `sso_max_lifespan`. Its `tree` is what the agent asks to do (#1695),
+ *   the one part that comes from the client: every right, or the request is
+ *   refused.
  * - "Remember this decision" starts checked.
  */
 export function consentStep(
   scopes: readonly string[],
   resources: readonly string[],
   subject: ConsentStepSubject
-): InteractionStep | 'invalid_scope' | 'invalid_target' {
+):
+  | InteractionStep
+  | 'invalid_scope'
+  | 'invalid_target'
+  | 'invalid_authorization_details' {
   const audience =
     resources.length === 0 && subject.clientAudience.length > 0
       ? [...subject.clientAudience]
       : undefined;
+  const tree = agentTaskTree(subject.agentTask);
   const step = (where: {
     readonly resources: readonly string[];
     readonly audience?: readonly string[];
+    readonly tree?: Record<string, unknown>;
   }): InteractionStep => ({
     name: CONSENT_STEP,
     params: {
@@ -425,10 +442,12 @@ export function consentStep(
         : { audience: [...where.audience] }),
       ...(subject.agent
         ? {
-            agent:
-              subject.ssoMaxLifespan === null
+            agent: {
+              ...(subject.ssoMaxLifespan === null
                 ? {}
-                : { max_lifespan: subject.ssoMaxLifespan },
+                : { max_lifespan: subject.ssoMaxLifespan }),
+              ...(where.tree === undefined ? {} : { tree: where.tree }),
+            },
           }
         : {}),
       remember_default: true,
@@ -444,11 +463,15 @@ export function consentStep(
     }
   };
   if (!shows(step({ resources: [] }))) return 'invalid_scope';
-  const full = step({
+  const where = {
     resources,
     ...(audience === undefined ? {} : { audience }),
-  });
-  return shows(full) ? full : 'invalid_target';
+  };
+  const full = step(where);
+  if (!shows(full)) return 'invalid_target';
+  if (tree === undefined) return full;
+  const withTree = step({ ...where, tree });
+  return shows(withTree) ? withTree : 'invalid_authorization_details';
 }
 
 /** The first step of the interaction an outcome that needs the person starts. */
@@ -503,7 +526,7 @@ export async function authorizationInteractionStart(
   fastify: FastifyInstance,
   outcome: Extract<AuthorizationOutcome, { kind: 'sign_in' | 'consent' }>,
   query: AuthorizeQuery,
-  target: Pick<AuthorizationTarget, 'realm' | 'iss' | 'client'>,
+  target: Pick<AuthorizationTarget, 'realm' | 'iss' | 'client' | 'agentTask'>,
   session: AuthorizationSubject | null,
   options: { readonly linking?: boolean } = {}
 ): Promise<
@@ -583,6 +606,7 @@ export async function authorizationInteractionStart(
       resources: outcome.resources,
     }),
     agent: isAgentClient(client),
+    agentTask: target.agentTask,
     ssoMaxLifespan: target.realm.ssoMaxLifespan,
     resourceScope: (scope) =>
       resourceScopeDisplay(
@@ -601,10 +625,12 @@ export async function authorizationInteractionStart(
         error_description:
           step === 'invalid_scope'
             ? 'the requested scopes cannot be shown for consent'
-            : outcome.resources.length > 0
-              ? 'the requested resources cannot be shown for consent'
-              : // No resource named: the client's configured audience is what the step could not carry.
-                "the client's audience cannot be shown for consent",
+            : step === 'invalid_authorization_details'
+              ? 'the authorization_details cannot be shown for consent'
+              : outcome.resources.length > 0
+                ? 'the requested resources cannot be shown for consent'
+                : // No resource named: the client's configured audience is what the step could not carry.
+                  "the client's audience cannot be shown for consent",
         state: query.state ?? undefined,
         iss: target.iss,
       },
@@ -1005,7 +1031,8 @@ function sameSet(a: readonly string[], b: readonly string[]): boolean {
  * 6. The grant is the scope set the step showed, which the interaction holds,
  *    never a field of the answer; it must still be in the client's allowlist,
  *    and the resources must be the request's (`consent_scope_mismatch`,
- *    `consent_resource_mismatch`).
+ *    `consent_resource_mismatch`). So must what the agent asks to do
+ *    (`consent_authorization_details_mismatch`, #1695).
  * 7. The step-up gate on the mint path (ADR-007 §2): a sign-in too old for
  *    what is granted (a dangerous scope, `prompt=login`, `max_age`, a
  *    `native_backend` client) gets no code, and the request continues at a
@@ -1102,7 +1129,7 @@ export async function finishConsent(
 
   /** Refuse the grant: `consent.denied` and the error at the client's `redirect_uri`. */
   const refuse = async (
-    error: 'invalid_scope' | 'invalid_target',
+    error: 'invalid_scope' | 'invalid_target' | 'invalid_authorization_details',
     reason: string,
     errorDescription: string
   ): Promise<string> => {
@@ -1211,6 +1238,15 @@ export async function finishConsent(
       'the consent step showed other resources than the request names'
     );
   }
+  // ADR-014 §5 (#1695): what the agent may do is what the step showed. The
+  // request is read again on this path, and by another process perhaps.
+  if (!showedAgentTask(step, target.agentTask)) {
+    return refuse(
+      'invalid_authorization_details',
+      'consent_authorization_details_mismatch',
+      'the consent step showed other authorization_details than the request has'
+    );
+  }
 
   // ADR-007 §2 (#185): the step-up gate on the mint path. The sign-in must be
   // fresh enough for every scope about to be granted (prior consent is not
@@ -1316,6 +1352,7 @@ export async function finishConsent(
         // it gets no refresh token, whatever consent is stored already.
         remembered: answer.remember,
         ...approval,
+        agentTask: target.agentTask,
       },
       tx
     );

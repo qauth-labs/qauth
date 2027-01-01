@@ -1,4 +1,8 @@
 import { defined } from '@qauth-labs/shared-testing/defined';
+import {
+  AGENT_TASK_TYPE,
+  type AgentTaskRequest,
+} from '@qauth-labs/shared-validation';
 import type { FastifyInstance } from 'fastify';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
@@ -48,6 +52,7 @@ const GRANT: BrowserAuthorizationCodeGrant = {
   remembered: true,
   agentClient: false,
   consentBasis: 'user',
+  agentTask: null,
   session: null,
 };
 
@@ -150,10 +155,12 @@ function stub(
 
 /** The row a grant of the redirect flow writes, but for its code and its expiry. */
 function rowOf(grant: BrowserAuthorizationCodeGrant) {
-  const { session, ...binding } = grant;
+  const { session, agentTask: _agentTask, ...binding } = grant;
   const sid = session !== null && 'sid' in session ? session.sid : null;
   return {
     ...binding,
+    authorizationDetails: null,
+    sessionRef: null,
     silentSignIn: null,
     challengeRedirectUri: null,
     codeChallengeMethod: 'S256',
@@ -195,11 +202,14 @@ describe('mintAuthorizationCode (ADR-017 Decision 10)', () => {
     const {
       session: _session,
       realmId: _realmId,
+      agentTask: _agentTask,
       ...binding
     } = CHALLENGE_GRANT;
     expect(create.mock.calls[0]).toEqual([
       {
         ...binding,
+        authorizationDetails: null,
+        sessionRef: null,
         silentSignIn: null,
         code,
         redirectUri: null,
@@ -361,6 +371,27 @@ describe('mintAuthorizationCode (ADR-017 Decision 10)', () => {
     expect(other.create.mock.calls[0]?.[0]).toMatchObject({
       agentClient: false,
     });
+  });
+
+  it('writes what the person approved an agent for, and the session it named, as the grant says (#1695)', async () => {
+    const details: AgentTaskRequest['details'] = [
+      { type: AGENT_TASK_TYPE, purpose: 'Release' },
+    ];
+    for (const [agentTask, row] of [
+      [
+        { details, sessionRef: 's 1' },
+        { authorizationDetails: details, sessionRef: 's 1' },
+      ],
+      [
+        { sessionRef: 's 1' },
+        { authorizationDetails: null, sessionRef: 's 1' },
+      ],
+      [null, { authorizationDetails: null, sessionRef: null }],
+    ] as const) {
+      const { fastify, create } = stub();
+      await mintAuthorizationCode(fastify, { ...GRANT, agentTask });
+      expect(create.mock.calls[0]?.[0]).toMatchObject(row);
+    }
   });
 
   it('writes what authorized the code, as the grant says (#958)', async () => {

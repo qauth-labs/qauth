@@ -964,6 +964,8 @@ async function mintChallengeCode(
         // consent skip does (#916); an agent client never passes the gate.
         remembered: true,
         agentClient: isAgentClient(client),
+        // The endpoint takes no `authorization_details`.
+        agentTask: null,
         consentBasis: 'administrative',
         session:
           finished !== null

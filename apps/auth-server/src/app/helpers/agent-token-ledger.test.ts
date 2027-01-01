@@ -1,3 +1,4 @@
+import { AGENT_TASK_TYPE } from '@qauth-labs/shared-validation';
 import type { FastifyInstance } from 'fastify';
 import { UnsecuredJWT } from 'jose';
 import { describe, expect, it } from 'vitest';
@@ -124,6 +125,32 @@ function setup() {
 }
 
 describe('recordTreeToken (ADR-014 §2, #1686)', () => {
+  it('writes the authorization_details of the token, and the session_ref of a root beside them (#1695)', async () => {
+    const { mint, from } = setup();
+    const authorization_details = [
+      { type: AGENT_TASK_TYPE, purpose: 'Release' },
+    ];
+    const claims = { authorization_details };
+
+    const root = await mint(
+      { kind: 'root', sessionRef: 'session 7' },
+      { claims }
+    );
+    const refresh = await mint({ kind: 'refresh' }, { claims });
+    const child = await mint(from(root));
+
+    expect(
+      [root, refresh, child].map((row) => [
+        row.sessionRef,
+        row.authorizationDetails,
+      ])
+    ).toEqual([
+      ['session 7', authorization_details],
+      [undefined, authorization_details],
+      [undefined, undefined],
+    ]);
+  });
+
   it('writes what the token itself says', async () => {
     const { mint } = setup();
 

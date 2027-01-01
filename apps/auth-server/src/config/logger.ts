@@ -118,6 +118,10 @@ export const LOG_REDACT_PATHS = [
  *   it as the identifier step's pre-fill keeps it in the step's personal data,
  *   readable only by the browser that holds the flow cookie, and the log is
  *   held to the same rule.
+ * - `authorization_details`: what an agent says it wants to do (#1695). No
+ *   secret, but up to 4096 bytes an agent wrote, the id it gives its own session
+ *   among them. The authorization endpoint logs the purpose and the task label
+ *   of a request it takes, each as a JSON value of its own (ADR-014 §5).
  *
  * Names are matched case-sensitively, as query parameter names are, and in
  * every spelling the route would accept: Fastify's querystring parser
@@ -176,6 +180,8 @@ export const LOG_REDACTED_QUERY_PARAMETERS = [
   // The value the admin API's account list filters an attribute by: an email
   // address, a name, or what any other profile field holds.
   'attributeValue',
+  // What an agent wrote about its task (#1695).
+  'authorization_details',
 ] as const;
 
 /**

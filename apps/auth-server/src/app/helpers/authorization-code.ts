@@ -2,6 +2,7 @@ import { randomBytes } from 'node:crypto';
 
 import { isUniqueConstraintError } from '@qauth-labs/shared-errors';
 import {
+  type AgentTaskRequest,
   type FirstPartyClientFields,
   resolveFirstPartyProfile,
 } from '@qauth-labs/shared-validation';
@@ -170,6 +171,13 @@ interface AuthorizationCodeBinding {
    * is minted under. Required, so no mint site can leave it out.
    */
   readonly consentBasis: ConsentBasis;
+  /**
+   * What the person approved an agent type for (ADR-014 §5, #1695), for the
+   * tokens of the grant, with the id the agent gave its own session, for the
+   * ledger. Null for every other client, and for a request that asked for
+   * nothing. Required, so no mint site can drop what the person was shown.
+   */
+  readonly agentTask: AgentTaskRequest | null;
   /**
    * ADR-019 Decisions 3 and 4 (#549): the browser session the code is issued
    * under. Its `sid` is stored on the code, and the code exchange puts it in
@@ -482,6 +490,8 @@ async function mintIn(
       remembered: grant.remembered,
       agentClient: grant.agentClient,
       consentBasis: grant.consentBasis,
+      authorizationDetails: grant.agentTask?.details ?? null,
+      sessionRef: grant.agentTask?.sessionRef ?? null,
       expiresAt,
     };
     try {

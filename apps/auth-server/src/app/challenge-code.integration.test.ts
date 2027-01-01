@@ -228,6 +228,7 @@ describe('codes of the authorization challenge endpoint (#664, real containers)'
       dpopJkt: null,
       remembered: true,
       agentClient: false,
+      agentTask: null,
       consentBasis: 'user',
       session: null,
       ...overrides,

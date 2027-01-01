@@ -502,6 +502,7 @@ describe('redactLoggedUrl', () => {
       'user_code',
       'q',
       'attributeValue',
+      'authorization_details',
     ]);
   });
 
@@ -599,6 +600,16 @@ describe('redactLoggedUrl', () => {
       )
     ).toBe(
       `/oauth/end-session?id_token_hint=${LOG_REDACT_CENSOR}&logout_hint=${LOG_REDACT_CENSOR}&state=s`
+    );
+  });
+
+  it('censors what an agent wrote in an authorization request (#1695)', () => {
+    expect(
+      redactLoggedUrl(
+        '/oauth/authorize?client_id=c&authorization%5Fdetails=%5B%7B%22purpose%22%3A%22x%22%7D%5D&state=s'
+      )
+    ).toBe(
+      `/oauth/authorize?client_id=c&authorization%5Fdetails=${LOG_REDACT_CENSOR}&state=s`
     );
   });
 
