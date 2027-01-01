@@ -1,6 +1,6 @@
 import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
 import { defined } from '@qauth-labs/shared-testing/defined';
-import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
+import type { FastifyInstance } from 'fastify';
 import {
   afterAll,
   afterEach,
@@ -25,6 +25,7 @@ import {
   createTreeWorld,
   credentialOf,
   exchangeForm,
+  expectRefusal,
   ledgerKinds,
   post,
   recordedReason,
@@ -123,19 +124,6 @@ async function reset(app: FastifyInstance): Promise<TreeWorld> {
   for (const client of [worker, reviewer])
     await registerAgentType(app, world, client, audience);
   return world;
-}
-
-/** Hold an answer to a refusal, which carries no token. */
-function expectRefusal(
-  response: LightMyRequestResponse,
-  status: number,
-  error: string
-): void {
-  expect(response.statusCode, response.body).toBe(status);
-  const body = response.json<Record<string, unknown>>();
-  expect(body).toMatchObject({ error });
-  for (const member of ['access_token', 'refresh_token', 'id_token'])
-    expect(body).not.toHaveProperty(member);
 }
 
 /** The `cnf` of an access token. */
