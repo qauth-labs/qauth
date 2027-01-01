@@ -71,6 +71,7 @@ describe('POLICIES_READ_FROM_REALM_ROW (#516)', () => {
       'mail.smtp.port',
       'mail.smtp.secure',
       'mail.smtp.user',
+      'notices.newAgentGrant',
       'notices.newDevice',
       'notices.recoveryCodesFailed',
       'passkeys.offerAfterSignIn',

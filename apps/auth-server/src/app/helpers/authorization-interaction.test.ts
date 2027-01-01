@@ -10,7 +10,7 @@ import {
   describeErrors,
 } from '@qauth-labs/shared-interaction-contract/src/testing/schema-validator';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const {
   checkAuthorizationRequest,
@@ -21,6 +21,8 @@ const {
   mintAuthorizationCode,
   readSessionSideRecord,
   resolveWalletLoginCapabilityIn,
+  tellOfAgentGrant,
+  env,
 } = vi.hoisted(() => ({
   resolveWalletLoginCapabilityIn: vi.fn(),
   checkAuthorizationRequest: vi.fn(),
@@ -30,11 +32,16 @@ const {
   emitUserEvent: vi.fn(),
   mintAuthorizationCode: vi.fn(),
   readSessionSideRecord: vi.fn(),
+  tellOfAgentGrant: vi.fn(),
+  env: {
+    DYNAMIC_CLIENT_BADGE_DAYS: 30,
+    SESSION_COOKIE_TTL: 86_400,
+    AUTHORITY_TREE_ENABLED: false,
+  },
 }));
 
-vi.mock('../../config/env', () => ({
-  env: { DYNAMIC_CLIENT_BADGE_DAYS: 30, SESSION_COOKIE_TTL: 86_400 },
-}));
+vi.mock('../../config/env', () => ({ env }));
+vi.mock('./agent-grant-notice', () => ({ tellOfAgentGrant }));
 vi.mock('./authorization-request', () => ({
   checkAuthorizationRequest,
   decideAuthorization,
@@ -199,6 +206,8 @@ const fastify = {
 } as unknown as FastifyInstance;
 const request = {} as FastifyRequest;
 const reply = {} as FastifyReply;
+/** The engine's mail, which the consent's agent notice goes out through (#1688). */
+const mailer = { sendUncounted: vi.fn() };
 
 function finished(
   transaction: FinishedAuthorization['transaction']
@@ -1937,7 +1946,8 @@ describe('a registration (#640)', () => {
           fastify,
           realmRequest,
           reply,
-          consentOf(['openid', 'email'])
+          consentOf(['openid', 'email']),
+          mailer
         )
       );
 
@@ -1977,7 +1987,8 @@ describe('a registration (#640)', () => {
           fastify,
           realmRequest,
           reply,
-          consentOf(['openid', 'write:notes'], { scope: 'openid write:notes' })
+          consentOf(['openid', 'write:notes'], { scope: 'openid write:notes' }),
+          mailer
         );
 
         expect(raw).toBe(`${ISS}${ceremonyPagePath(NEXT_ID)}`);
@@ -2002,7 +2013,8 @@ describe('a registration (#640)', () => {
         fastify,
         realmRequest,
         reply,
-        consentOf(['openid', 'email'])
+        consentOf(['openid', 'email']),
+        mailer
       );
 
       expect(mintAuthorizationCode).not.toHaveBeenCalled();
@@ -2016,7 +2028,8 @@ describe('a registration (#640)', () => {
         fastify,
         realmRequest,
         reply,
-        consentOf(['openid', 'email'])
+        consentOf(['openid', 'email']),
+        mailer
       );
 
       expect(mintAuthorizationCode).not.toHaveBeenCalled();
@@ -2116,7 +2129,8 @@ describe('finishConsent', () => {
       fastify,
       realmRequest,
       reply,
-      finished
+      finished,
+      mailer
     );
     return { location: new URL(location), raw: location, target };
   }
@@ -2206,7 +2220,8 @@ describe('finishConsent', () => {
           fastify,
           realmRequest,
           reply,
-          answered({ answer: { decision: 'deny' } })
+          answered({ answer: { decision: 'deny' } }),
+          mailer
         )
       );
 
@@ -2223,7 +2238,7 @@ describe('finishConsent', () => {
     });
 
     const location = new URL(
-      await finishConsent(fastify, realmRequest, reply, answered())
+      await finishConsent(fastify, realmRequest, reply, answered(), mailer)
     );
 
     expectClientError(location, 'invalid_request');
@@ -2235,7 +2250,7 @@ describe('finishConsent', () => {
     checkAuthorizationRequest.mockRejectedValue(refused);
 
     await expect(
-      finishConsent(fastify, realmRequest, reply, answered())
+      finishConsent(fastify, realmRequest, reply, answered(), mailer)
     ).rejects.toBe(refused);
     expectNothingGranted();
     expect(emitUserEvent).not.toHaveBeenCalled();
@@ -2247,7 +2262,8 @@ describe('finishConsent', () => {
         fastify,
         realmRequest,
         reply,
-        answered({ transaction: { amr: [] } })
+        answered({ transaction: { amr: [] } }),
+        mailer
       )
     ).rejects.toThrow('a consent interaction is for a signed-in user');
     expect(checkAuthorizationRequest).not.toHaveBeenCalled();
@@ -2402,6 +2418,79 @@ describe('finishConsent', () => {
       expect(state).toHaveLength(2048);
       expect(location.searchParams.get('state')).toBe(state);
       expect(mintAuthorizationCode.mock.calls[0]?.[1]).toMatchObject({ state });
+    });
+  });
+
+  describe('a new agent grant (ADR-014 §1, #1688)', () => {
+    /** An agent's consent step, answered with `answer`. */
+    const agentAnswered = (answer: Partial<ConsentAnswer> = {}) =>
+      answered({
+        query: { scope: 'email' },
+        step: stepFor(['email'], [], { agent: true }),
+        answer,
+      });
+    const AGENT = { isAgent: true, maxAgentMode: 'readonly' } as const;
+    const GRANTED = 'urn:qauth:event:consent.granted:v1-rc.0';
+
+    beforeEach(() => {
+      env.AUTHORITY_TREE_ENABLED = true;
+    });
+    afterEach(() => {
+      env.AUTHORITY_TREE_ENABLED = false;
+    });
+
+    it.each([true, false])(
+      'marks the consent and tells the owner once it has committed, remembered or not (remember=%s)',
+      async (remember) => {
+        const { target } = await decide(agentAnswered({ remember }), {
+          client: AGENT,
+        });
+
+        expect(emitted(GRANTED)).toEqual([
+          {
+            data: {
+              scopes: ['email'],
+              remembered: remember,
+              startsTree: true,
+            },
+            options: { ...USER_EVENT, tx: TX },
+          },
+        ]);
+        expect(tellOfAgentGrant).toHaveBeenCalledExactlyOnceWith(
+          fastify,
+          realmRequest,
+          mailer,
+          { userId: 'user-1', client: target.client }
+        );
+        expect(transaction.mock.settledResults[0]?.type).toBe('fulfilled');
+        expect(transaction.mock.invocationCallOrder[0]).toBeLessThan(
+          tellOfAgentGrant.mock.invocationCallOrder[0] as number
+        );
+      }
+    );
+
+    it('says and sends nothing with the tree off, or for a client that is no agent', async () => {
+      await decide(answered());
+      env.AUTHORITY_TREE_ENABLED = false;
+      await decide(agentAnswered(), { client: AGENT });
+
+      expect(emitted(GRANTED)).toHaveLength(2);
+      for (const { data } of emitted(GRANTED))
+        expect(data).not.toHaveProperty('startsTree');
+      expect(tellOfAgentGrant).not.toHaveBeenCalled();
+    });
+
+    it('sends nothing for an agent that was denied, or whose code was not written', async () => {
+      await decide(agentAnswered({ decision: 'deny' }), { client: AGENT });
+      mintAuthorizationCode.mockResolvedValueOnce('session_ended');
+      await decide(agentAnswered(), { client: AGENT });
+      upsertGrant.mockRejectedValueOnce(new Error('the database is gone'));
+      await expect(decide(agentAnswered(), { client: AGENT })).rejects.toThrow(
+        'the database is gone'
+      );
+
+      expect(emitted(GRANTED)).toEqual([]);
+      expect(tellOfAgentGrant).not.toHaveBeenCalled();
     });
   });
 
@@ -2817,7 +2906,13 @@ describe('finishConsent', () => {
     });
     liveBrowserSession.mockResolvedValue(null);
 
-    const raw = await finishConsent(fastify, realmRequest, reply, answered());
+    const raw = await finishConsent(
+      fastify,
+      realmRequest,
+      reply,
+      answered(),
+      mailer
+    );
 
     expectNothingGranted();
     expect(decideAuthorization).not.toHaveBeenCalled();

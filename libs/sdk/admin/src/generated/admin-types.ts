@@ -789,6 +789,8 @@ export interface AdminRealmPolicyPatchInput {
   notices?: {
     /** Whether a person is told by email when their account is signed in to from a browser it had not been used in before; off, only their security log says so. null gives it its default; the merged value is checked against the policy schema (422). */
     newDevice?: unknown;
+    /** Whether a person is told by email when an AI agent is given access to their account, while `AUTHORITY_TREE_ENABLED` is on; off, only their security log says so. null gives it its default; the merged value is checked against the policy schema (422). */
+    newAgentGrant?: unknown;
     /** Whether a person is told by email, at most once a day, when 100 wrong recovery codes in a row were tried on their account; off, only their security log and the operator’s alert say so. null gives it its default; the merged value is checked against the policy schema (422). */
     recoveryCodesFailed?: unknown;
   };
@@ -3146,6 +3148,7 @@ export interface AdminRealm {
     };
     notices: {
       newDevice: boolean;
+      newAgentGrant: boolean;
       recoveryCodesFailed: boolean;
     };
     posture: {
@@ -3375,6 +3378,7 @@ export interface AdminRealmCreated {
     };
     notices: {
       newDevice: boolean;
+      newAgentGrant: boolean;
       recoveryCodesFailed: boolean;
     };
     posture: {
@@ -3585,6 +3589,7 @@ export interface AdminOperatorRealmSplit {
     };
     notices: {
       newDevice: boolean;
+      newAgentGrant: boolean;
       recoveryCodesFailed: boolean;
     };
     posture: {

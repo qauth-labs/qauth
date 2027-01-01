@@ -52,7 +52,7 @@ function smtp(host: string): RealmMailSettings {
 /** What a read says of a realm that set no brand, no switch and no console address. */
 const PLAIN = {
   brand: { name: null, footer: null, colors: null },
-  notices: { newDevice: true, recoveryCodesFailed: true },
+  notices: { newDevice: true, newAgentGrant: true, recoveryCodesFailed: true },
   accountConsole: false,
   logo: async () => undefined,
 } satisfies Omit<RealmMailRead, 'version' | 'mail' | 'secretOf'>;
@@ -286,6 +286,11 @@ describe('createRealmMailService (#529)', () => {
       template: 'new_device',
       device: 'Firefox on Linux',
     } as const;
+    const AGENT_GRANT = {
+      template: 'new_agent_grant',
+      agent: { name: 'Example Agent' },
+      approvedAt: '2027-01-01T02:05:09Z',
+    } as const;
     const CODES_FAILED = { template: 'recovery_codes_failed' } as const;
 
     function serviceFor(realm: Partial<FakeRealm>) {
@@ -382,12 +387,17 @@ describe('createRealmMailService (#529)', () => {
     it.each([
       [
         NEW_DEVICE,
-        { newDevice: false, recoveryCodesFailed: true },
+        { newDevice: false, newAgentGrant: true, recoveryCodesFailed: true },
         'new_device',
       ],
       [
+        AGENT_GRANT,
+        { newDevice: true, newAgentGrant: false, recoveryCodesFailed: true },
+        'new_agent_grant',
+      ],
+      [
         CODES_FAILED,
-        { newDevice: true, recoveryCodesFailed: false },
+        { newDevice: true, newAgentGrant: true, recoveryCodesFailed: false },
         'recovery_codes_failed',
       ],
     ] as const)(
@@ -413,7 +423,11 @@ describe('createRealmMailService (#529)', () => {
 
     it('sends every other mail of a realm that switched off all it may', async () => {
       const { service, sent } = serviceFor({
-        notices: { newDevice: false, recoveryCodesFailed: false },
+        notices: {
+          newDevice: false,
+          newAgentGrant: false,
+          recoveryCodesFailed: false,
+        },
       });
       const pass = 'p'.repeat(43);
       const mandatory = [
@@ -450,7 +464,11 @@ describe('createRealmMailService (#529)', () => {
     it('needs no transport to stop a notice the realm switched off', async () => {
       const { service, onNotice } = serviceFor({
         mail: smtp('smtp-a.example.com'),
-        notices: { newDevice: false, recoveryCodesFailed: true },
+        notices: {
+          newDevice: false,
+          newAgentGrant: true,
+          recoveryCodesFailed: true,
+        },
       });
 
       await expect(

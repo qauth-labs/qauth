@@ -200,10 +200,11 @@ const TABLE: Readonly<
     'true-is-stricter',
     'never',
   ],
-  // #693: the two notices a realm may switch off. The event is recorded
+  // #693: the three notices a realm may switch off. The event is recorded
   // either way, and no effect of the closed list changes. No other notice has
   // a field: it always goes out.
   'notices.newDevice': [null, 'true-is-stricter', 'never'],
+  'notices.newAgentGrant': [null, 'true-is-stricter', 'never'],
   'notices.recoveryCodesFailed': [null, 'true-is-stricter', 'never'],
   'posture.maxEnvironmentLaxity': [null, 'ordered', 'loosening'],
   // #695: the realm row's retention columns (#536). Shortening either is

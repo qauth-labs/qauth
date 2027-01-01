@@ -144,6 +144,7 @@ export const POLICIES_READ_FROM_REALM_ROW: ReadonlySet<string> = new Set([
   // key seeds: read for every mail, and by the account API's read of the
   // notification preferences.
   'notices.newDevice',
+  'notices.newAgentGrant',
   'notices.recoveryCodesFailed',
   // The ceremony app's error page (`ceremonyErrorPageOf` in
   // `helpers/ceremony-error-page.ts`, #1106), seeded by

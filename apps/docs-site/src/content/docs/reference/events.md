@@ -1020,11 +1020,12 @@ the raw type, then says when QAuth emits it. The admin API lists every type with
 - Subject: `user`, when known
 - Schema: [consent.granted.v1-rc.0.json](/schemas/events/consent.granted.v1-rc.0.json)
 
-| Member            | Type            | Required | Meaning                                                                        |
-| ----------------- | --------------- | -------- | ------------------------------------------------------------------------------ |
-| `scopes`          | array of string | yes      | The scopes granted.                                                            |
-| `remembered`      | boolean         | yes      | Whether the approval stands for later requests: the user chose to remember it. |
-| `dangerousScopes` | array of string | no       | The granted scopes classed as dangerous.                                       |
+| Member            | Type            | Required | Meaning                                                                                                                                                                                                    |
+| ----------------- | --------------- | -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `scopes`          | array of string | yes      | The scopes granted.                                                                                                                                                                                        |
+| `remembered`      | boolean         | yes      | Whether the approval stands for later requests: the user chose to remember it.                                                                                                                             |
+| `dangerousScopes` | array of string | no       | The granted scopes classed as dangerous.                                                                                                                                                                   |
+| `startsTree`      | boolean         | no       | Present when the approval starts a new Authority Tree (ADR-014 §1): the client is an AI agent, and the deployment has the tree on. The account’s owner is then told of it by the `new_agent_grant` notice. |
 
 ### consent.administrative v1-rc.0
 

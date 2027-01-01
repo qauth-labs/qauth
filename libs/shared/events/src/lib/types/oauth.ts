@@ -149,6 +149,12 @@ export const consentGranted = defineEventType({
     dangerousScopes: scopeList(
       'The granted scopes classed as dangerous.'
     ).optional(),
+    startsTree: z
+      .literal(true)
+      .optional()
+      .describe(
+        'Present when the approval starts a new Authority Tree (ADR-014 §1): the client is an AI agent, and the deployment has the tree on. The account’s owner is then told of it by the `new_agent_grant` notice.'
+      ),
   }),
 });
 

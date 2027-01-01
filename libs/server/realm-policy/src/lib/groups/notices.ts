@@ -5,8 +5,9 @@ import { policyField } from '../field';
 
 /**
  * The security notices a realm may switch off (`notices`, #693; ADR-020 §3,
- * Emails): the mail that tells a person of a sign-in from a new device, and
- * of 100 wrong recovery codes in a row. Both are on by default.
+ * Emails): the mail that tells a person of a sign-in from a new device, of an
+ * AI agent given access to their account (#1688), and of 100 wrong recovery
+ * codes in a row. All three are on by default.
  *
  * The group holds a field for each of these and for no other notice. The
  * ones about a changed credential, the ones that carry a reset pass and the
@@ -36,6 +37,20 @@ export const NOTICES_POLICY_GROUP = {
     doc: {
       summary:
         'Whether a person is told by email when their account is signed in to from a browser it had not been used in before; off, only their security log says so.',
+      link: groupDocsLink('notices'),
+    },
+  }),
+  newAgentGrant: policyField(z.boolean(), {
+    seedEnv: null,
+    default: true,
+    direction: 'true-is-stricter',
+    securityWhen: 'never',
+    effects: [],
+    secret: false,
+    environmentBound: false,
+    doc: {
+      summary:
+        'Whether a person is told by email when an AI agent is given access to their account, while `AUTHORITY_TREE_ENABLED` is on; off, only their security log says so.',
       link: groupDocsLink('notices'),
     },
   }),

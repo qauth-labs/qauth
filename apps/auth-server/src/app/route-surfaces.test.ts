@@ -138,6 +138,7 @@ function isBrowserSessionRoute(route: RouteOptions): boolean {
     url.startsWith('/oauth/end-session/') ||
     url === '/auth/pass' ||
     url === '/auth/security-log' ||
+    url === '/auth/agents' ||
     url === '/auth/admin-enrolment' ||
     url.startsWith('/auth/admin-enrolment/') ||
     url.startsWith('/approvals/') ||

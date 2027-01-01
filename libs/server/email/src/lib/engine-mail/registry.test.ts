@@ -2,7 +2,11 @@ import { describe, expect, it } from 'vitest';
 
 import { QAUTH_MAIL_LOGO_IMAGE } from '../templates/qauth-logo';
 import { DEFAULT_MAIL_BRAND, type MailBrand, resolveMailBrand } from './brand';
-import { MAIL_PASS_PATH, MAIL_SECURITY_LOG_PATH } from './links';
+import {
+  MAIL_AGENTS_PATH,
+  MAIL_PASS_PATH,
+  MAIL_SECURITY_LOG_PATH,
+} from './links';
 import { linksToSecurityLog, noticeOf } from './notices';
 import {
   ENGINE_MAIL_NAMES,
@@ -66,6 +70,24 @@ const EVERY_MAIL: readonly EngineMail[] = [
   { template: 'password_changed' },
   { template: 'new_device', device: 'Samsung Internet on Android' },
   { template: 'new_device' },
+  {
+    template: 'new_agent_grant',
+    agent: { host: 'agent.example.com', name: 'Example Agent' },
+    approvedAt: '2027-01-01T02:05:09.123Z',
+    device: 'Firefox on Linux',
+    location: { country: 'DE', region: 'Berlin' },
+  },
+  {
+    template: 'new_agent_grant',
+    agent: { name: 'Example Agent' },
+    approvedAt: '2027-01-01T02:05:09Z',
+    location: { country: 'DE' },
+  },
+  {
+    template: 'new_agent_grant',
+    agent: {},
+    approvedAt: '2027-01-01T02:05:09Z',
+  },
   { template: 'password_disabled', pass: PASS, passExpiresInSeconds: 86_400 },
   {
     template: 'send_ceiling',
@@ -503,7 +525,7 @@ describe('the engine mail registry (#637)', () => {
   // nothing else: no template can hold a link built from what a request sent
   // (#693).
   it.each(EVERY_MAIL.map((mail) => [JSON.stringify(mail), mail] as const))(
-    'links %s to nothing but the realm’s pass and security-log pages (#693)',
+    'links %s to nothing but the realm’s pass, security-log and agents pages (#693, #1688)',
     async (_name, mail) => {
       const { subject, html, text } = await renderEngineMail(mail, {
         baseUrl: BASE_URL,
@@ -522,6 +544,9 @@ describe('the engine mail registry (#637)', () => {
           : [`${BASE_URL}${MAIL_PASS_PATH}?pass=${secret}`]),
         ...(linksToSecurityLog(mail)
           ? [`${BASE_URL}${MAIL_SECURITY_LOG_PATH}`]
+          : []),
+        ...(mail.template === 'new_agent_grant'
+          ? [`${BASE_URL}${MAIL_AGENTS_PATH}`]
           : []),
       ];
 
@@ -585,6 +610,92 @@ describe('the engine mail registry (#637)', () => {
       ).rejects.toBeInstanceOf(EngineMailError);
     }
   );
+
+  describe('the notice of a new agent grant (#1688)', () => {
+    const GRANT = {
+      template: 'new_agent_grant',
+      agent: { host: 'agent.example.com', name: 'Example Agent' },
+      approvedAt: '2027-01-01T02:05:09Z',
+      device: 'Firefox on Linux',
+      location: { country: 'DE', region: 'Berlin' },
+    } as const;
+    const context = { baseUrl: BASE_URL, brand: DEFAULT_MAIL_BRAND };
+    const textOf = async (mail: EngineMail) =>
+      (await renderEngineMail(mail, context)).text.replace(/\s+/g, ' ');
+
+    it('names the agent, the time, the device and the place', async () => {
+      const text = await textOf(GRANT);
+
+      expect(text).toContain(
+        'Agent: agent.example.com, which calls itself “Example Agent”'
+      );
+      expect(text).toMatch(/Time: 1 January 2027\b.*\b02:05 UTC/);
+      expect(text).toContain('Device: Firefox on Linux');
+      expect(text).toContain('Approximate location: Berlin, Germany');
+    });
+
+    it('says that nobody verified an app it knows only by its name, and leaves out what it does not know', async () => {
+      const { approvedAt } = GRANT;
+      const named = await textOf({
+        template: 'new_agent_grant',
+        agent: { name: 'Example Agent' },
+        approvedAt,
+        location: { country: 'DE' },
+      });
+      const unknown = await textOf({
+        template: 'new_agent_grant',
+        agent: {},
+        approvedAt,
+      });
+
+      expect(named).toContain(
+        'Agent: an app this service has not verified, which calls itself “Example Agent”'
+      );
+      expect(named).toContain('Approximate location: Germany');
+      expect(named).not.toContain('Device:');
+      expect(unknown).toContain(
+        'Agent: an app this service has not verified Time:'
+      );
+      expect(unknown).not.toContain('location:');
+    });
+
+    it('shows a name that holds markup as text, in the HTML and in the text part', async () => {
+      const name = '<b>Agent</b> & <a href="https://evil.example">x</a>';
+      const { subject, html, text } = await renderEngineMail(
+        { ...GRANT, agent: { name } },
+        context
+      );
+
+      expect(html).not.toContain('<b>Agent');
+      expect(html).not.toMatch(/<a [^>]*evil/);
+      expect(html).toContain(
+        '&lt;b&gt;Agent&lt;/b&gt; &amp; &lt;a href=&quot;https://evil.example&quot;&gt;x&lt;/a&gt;'
+      );
+      // The text part is made from the HTML: no tag of the name was read as one.
+      expect(text.replace(/\s+/g, ' ')).toContain(`“${name}”`);
+      expect(subject).toBe('An AI agent was given access to your account');
+    });
+
+    it.each([
+      ['a host that is none', { agent: { host: 'evil.example/path' } }],
+      ['a host with markup', { agent: { host: '<b>x</b>' } }],
+      ['an empty name', { agent: { name: ' ' } }],
+      ['a name of two lines', { agent: { name: 'Agent\nTime: now' } }],
+      ['a name too long', { agent: { name: 'a'.repeat(65) } }],
+      ['a time that is none', { approvedAt: 'yesterday' }],
+      ['a time out of range', { approvedAt: '2027-13-01T00:00:00Z' }],
+      ['a device no list holds', { device: 'https://evil.example' }],
+      ['a country that is no code', { location: { country: 'Germany' } }],
+      [
+        'a region of two lines',
+        { location: { country: 'DE', region: 'Berlin\nAgent: none' } },
+      ],
+    ])('refuses %s', async (_what, member) => {
+      await expect(
+        renderEngineMail({ ...GRANT, ...member }, context)
+      ).rejects.toBeInstanceOf(EngineMailError);
+    });
+  });
 
   it('shows an uploaded logo in place of the name, carried in the mail (#693)', async () => {
     const png = Buffer.concat([
@@ -943,12 +1054,12 @@ describe('the engine mail registry (#637)', () => {
     expect(text.replace(/\s+/g, ' ')).toContain(says);
   });
 
-  it('lets a realm switch off two templates of the registry and no other (#693)', () => {
+  it('lets a realm switch off three templates of the registry and no other (#693)', () => {
     const everything = new Set<string>(ENGINE_MAIL_NAMES);
 
     expect(
       ENGINE_MAIL_NAMES.filter((name) => isSwitchedOffByRealm(name, everything))
-    ).toEqual(['new_device', 'recovery_codes_failed']);
+    ).toEqual(['new_device', 'new_agent_grant', 'recovery_codes_failed']);
     expect(
       ENGINE_MAIL_NAMES.filter((name) => isSwitchedOffByRealm(name, new Set()))
     ).toEqual([]);

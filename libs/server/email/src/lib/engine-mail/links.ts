@@ -23,6 +23,13 @@ export const MAIL_PASS_PARAMETER = 'pass';
  */
 export const MAIL_SECURITY_LOG_PATH = '/auth/security-log';
 
+/**
+ * The auth-server path the notice of a new agent grant links to for the
+ * agents with access to the account (#1688), as {@link MAIL_SECURITY_LOG_PATH}
+ * does for the security log.
+ */
+export const MAIL_AGENTS_PATH = '/auth/agents';
+
 /** A pass: 32 CSPRNG bytes, base64url without padding (43 characters, 256 bits). */
 export const MAIL_PASS_PATTERN = /^[A-Za-z0-9_-]{43}$/;
 
@@ -93,4 +100,14 @@ export function mailPassUrl(baseUrl: string, pass: string): string {
  */
 export function mailSecurityLogUrl(baseUrl: string): string {
   return mailLink(baseUrl, MAIL_SECURITY_LOG_PATH);
+}
+
+/**
+ * The link to the agents with access to the account: `<issuer>/auth/agents`.
+ * It names no agent and no account: the console asks for a sign-in.
+ *
+ * @throws Error as {@link mailLink}
+ */
+export function mailAgentsUrl(baseUrl: string): string {
+  return mailLink(baseUrl, MAIL_AGENTS_PATH);
 }

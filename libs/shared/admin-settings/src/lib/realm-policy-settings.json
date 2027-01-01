@@ -810,6 +810,22 @@
       "environmentBound": false
     },
     {
+      "path": "notices.newAgentGrant",
+      "summary": "Whether a person is told by email when an AI agent is given access to their account, while `AUTHORITY_TREE_ENABLED` is on; off, only their security log says so.",
+      "docs": "https://docs.qauth.dev/reference/realm-policies/#notices",
+      "default": true,
+      "secret": false,
+      "direction": "true-is-stricter",
+      "securityWhen": "never",
+      "class": {
+        "tightening": "write",
+        "loosening": "write",
+        "neutral": "write"
+      },
+      "effects": [],
+      "environmentBound": false
+    },
+    {
       "path": "notices.recoveryCodesFailed",
       "summary": "Whether a person is told by email, at most once a day, when 100 wrong recovery codes in a row were tried on their account; off, only their security log and the operator’s alert say so.",
       "docs": "https://docs.qauth.dev/reference/realm-policies/#notices",

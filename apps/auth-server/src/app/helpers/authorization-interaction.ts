@@ -10,10 +10,13 @@ import {
 } from '@qauth-labs/shared-interaction-contract';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 
+import { env } from '../../config/env';
 import { MINT_TRANSACTION } from '../constants';
 import type { AuthorizeQuery } from '../schemas/oauth';
 import { accountPoliciesOf } from './account-policies';
 import { accountCredentialRefusal } from './account-validity';
+import { tellOfAgentGrant } from './agent-grant-notice';
+import { codeStartsTree } from './authority-tree';
 import { asksForSetUp, asksForWalletLink } from './authorization-actions';
 import { mintAuthorizationCode } from './authorization-code';
 import {
@@ -44,6 +47,7 @@ import { clientDisplay } from './client-display';
 import { isAgentClient } from './client-resolution';
 import { unmetClientSignInPolicy } from './client-sign-in-session';
 import { forcesLoginPrompt } from './consent';
+import type { EngineMailer } from './engine-mail';
 import {
   continueInteraction,
   type InteractionContinuation,
@@ -1010,7 +1014,11 @@ function sameSet(a: readonly string[], b: readonly string[]): boolean {
  *    (`step_up.elevated` for a dangerous scope, `consent.granted`) commit in
  *    one transaction (#549): a session that ended under the request leaves
  *    none of them, and the request continues at a sign-in.
+ * 9. An approval that starts an Authority Tree (ADR-014 §1) says so in its
+ *    `consent.granted` (`startsTree`), and the account's owner is told by mail
+ *    once it has committed, unless the realm switched that off (#1688).
  *
+ * @param mailer - tells the account's owner of a new agent grant
  * @throws InvalidRequestError or UnauthorizedClientError, as the endpoint,
  *   when the client or its redirect URI no longer qualify: no redirect goes
  *   to a URI the client no longer holds
@@ -1019,7 +1027,8 @@ export async function finishConsent(
   fastify: FastifyInstance,
   request: FastifyRequest,
   reply: FastifyReply,
-  finishedConsent: FinishedConsent
+  finishedConsent: FinishedConsent,
+  mailer: Pick<EngineMailer, 'sendUncounted'>
 ): Promise<string> {
   // A registration's request is an ordinary one from here (#640), and so is
   // one whose account was chosen (#657).
@@ -1270,6 +1279,18 @@ export async function finishConsent(
   // and for an agent client only for a code whose answer remembered it
   // (#916).
   const dangerous = scopes.filter(isDangerousScope);
+  const approval = {
+    // The step named the client an agent, which the check above holds it
+    // still is (#845).
+    agentClient: isAgentClient(client),
+    // #958: the user answered the consent step.
+    consentBasis: 'user',
+  } as const;
+  // By the rule `/oauth/token` starts the tree of the code by. The owner is
+  // told here and not there: only this request comes from the browser of
+  // whoever approved the agent, and its device and place are what the owner
+  // can judge it by. The code is redeemed by the agent's own server.
+  const startsTree = env.AUTHORITY_TREE_ENABLED && codeStartsTree(approval);
   const minted = await fastify.db.transaction(async (tx) => {
     const outcome = await mintAuthorizationCode(
       fastify,
@@ -1294,11 +1315,7 @@ export async function finishConsent(
         // #916: the answer's "remember". An agent's code answered without
         // it gets no refresh token, whatever consent is stored already.
         remembered: answer.remember,
-        // The step named the client an agent, which the check above holds it
-        // still is (#845).
-        agentClient: isAgentClient(client),
-        // #958: the user answered the consent step.
-        consentBasis: 'user',
+        ...approval,
       },
       tx
     );
@@ -1347,6 +1364,7 @@ export async function finishConsent(
         scopes,
         remembered: answer.remember,
         ...(dangerous.length > 0 ? { dangerousScopes: dangerous } : {}),
+        ...(startsTree ? { startsTree } : {}),
       },
       { ...userEvent, tx }
     );
@@ -1374,6 +1392,8 @@ export async function finishConsent(
       }
     );
   }
+  if (startsTree)
+    await tellOfAgentGrant(fastify, request, mailer, { userId, client });
   return buildRedirectUrl(query.redirect_uri, {
     code: minted.code,
     state,

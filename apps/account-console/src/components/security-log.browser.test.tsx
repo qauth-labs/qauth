@@ -145,6 +145,34 @@ describe('the security log', () => {
     expect(older?.getAttribute('href')).toBe('/security-log?cursor=MjA');
   });
 
+  it('says of a consent that it was an AI agent’s, and lists it under its kind (#1688)', async () => {
+    const consent = {
+      kind: 'consent_granted',
+      occurredAt: '2027-01-01T02:05:09Z',
+      initiator: 'user',
+      delegated: false,
+      reportable: false,
+      client: { id: 'agent-app', name: 'agent.example.com' },
+    } as const;
+    await renderPage({
+      log: {
+        items: [
+          { ...consent, id: SIGN_IN, newAgentGrant: true },
+          { ...consent, id: PHONE },
+        ],
+        nextCursor: null,
+      },
+      older: false,
+    });
+    const headings = [
+      ...document.querySelectorAll('[data-kind="consent_granted"] h3'),
+    ].map((heading) => heading.textContent);
+    expect(headings).toEqual([
+      en.t('account.security-log.new-agent-grant'),
+      en.t('account.security-log.kind.consent-granted'),
+    ]);
+  });
+
   it('keeps the kind chosen in the filter and in the link to older entries', async () => {
     await renderPage({ ...VIEW, kind: 'new_device' });
     const select = document.querySelector<HTMLSelectElement>(

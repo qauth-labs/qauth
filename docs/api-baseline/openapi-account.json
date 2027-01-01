@@ -3830,6 +3830,10 @@
                               "recovery_codes"
                             ]
                           },
+                          "newAgentGrant": {
+                            "description": "For `consent_granted`, and only when true: the app is an AI agent, and this approval started a new Authority Tree.",
+                            "type": "boolean"
+                          },
                           "reportable": {
                             "type": "boolean",
                             "description": "Whether \"this wasn’t me\" may be reported on it: a sign-in not yet reported."
@@ -4802,6 +4806,7 @@
                             "type": "string",
                             "enum": [
                               "new_device",
+                              "new_agent_grant",
                               "password_changed",
                               "credential_disabled",
                               "credential_added",

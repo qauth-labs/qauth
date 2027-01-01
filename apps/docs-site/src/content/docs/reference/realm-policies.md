@@ -208,6 +208,7 @@ needs what its strictest change needs.
 | Field                         | Default | Seeded from | Stricter when | Class   | Description                                                                                                                                                                              |
 | ----------------------------- | ------- | ----------- | ------------- | ------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `notices.newDevice`           | `true`  | none        | `true`        | `write` | Whether a person is told by email when their account is signed in to from a browser it had not been used in before; off, only their security log says so.                                |
+| `notices.newAgentGrant`       | `true`  | none        | `true`        | `write` | Whether a person is told by email when an AI agent is given access to their account, while `AUTHORITY_TREE_ENABLED` is on; off, only their security log says so.                         |
 | `notices.recoveryCodesFailed` | `true`  | none        | `true`        | `write` | Whether a person is told by email, at most once a day, when 100 wrong recovery codes in a row were tried on their account; off, only their security log and the operator’s alert say so. |
 
 ### `posture`

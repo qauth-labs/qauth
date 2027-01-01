@@ -41,6 +41,12 @@ import {
 } from '../templates/engine/invitation';
 import { SecurityLogUrl } from '../templates/engine/layout';
 import {
+  type GrantedAgent,
+  type GrantLocation,
+  NEW_AGENT_GRANT_SUBJECT,
+  NewAgentGrantEmail,
+} from '../templates/engine/new-agent-grant';
+import {
   NEW_DEVICE_SUBJECT,
   NewDeviceEmail,
 } from '../templates/engine/new-device';
@@ -98,6 +104,7 @@ import { type MailBrand, mailImagesOf } from './brand';
 import {
   isMailBaseUrl,
   isMailPass,
+  mailAgentsUrl,
   mailPassUrl,
   mailSecurityLogUrl,
 } from './links';
@@ -118,9 +125,9 @@ import { linksToSecurityLog } from './notices';
  *   caps, and only such a mail may be quietly dropped at a cap (ADR-017
  *   Decision 5: "Mail that carries no code does not count toward these caps
  *   and is never suppressed by them");
- * - whether a realm may switch it off (#693). Two may be: the notice of a
- *   sign-in from a new device, and the one of 100 wrong recovery codes in a
- *   row. Every other goes out: the code and "account exists" mails are steps
+ * - whether a realm may switch it off (#693). Three may be: the notice of a
+ *   sign-in from a new device, the one of a new agent grant (#1688), and the
+ *   one of 100 wrong recovery codes in a row. Every other goes out: the code and "account exists" mails are steps
  *   of a flow, "password changed" and the notices of the recovery codes
  *   (#649) and the TOTP (#653) are about a credential, the notice of a wrong
  *   second factor after a correct password always goes out (ADR-017
@@ -135,6 +142,11 @@ import { linksToSecurityLog } from './notices';
 
 /** What a mailed code proves, by the `email_code` step's purpose. */
 export type { MailCodePurpose } from '../templates/engine/code-email';
+/** The agent a grant notice names, and where its approval came from. */
+export type {
+  GrantedAgent,
+  GrantLocation,
+} from '../templates/engine/new-agent-grant';
 /** What a mailed pass starts. */
 export type { MailPassFlow } from '../templates/engine/send-ceiling';
 
@@ -179,6 +191,17 @@ export type EngineMail =
        * Absent when it named neither.
        */
       readonly device?: string;
+    }
+  | {
+      /** An AI agent was given access to the account (#1688). */
+      readonly template: 'new_agent_grant';
+      readonly agent: GrantedAgent;
+      /** When the person approved it: RFC 3339, in UTC. */
+      readonly approvedAt: string;
+      /** The browser it was approved in, as `new_device` names one. */
+      readonly device?: string;
+      /** Where that browser was, approximately; absent when unknown. */
+      readonly location?: GrantLocation;
     }
   | {
       readonly template: 'password_disabled';
@@ -286,8 +309,9 @@ export interface EngineMailContext {
   /**
    * Whether the realm says where its account console answers
    * (`accounts.consoleUrl`), so that `/auth/security-log` leads somewhere.
-   * Then a notice links to the account's security log (`linksToSecurityLog`);
-   * it takes no address, so nothing but the issuer can start the link.
+   * Then a notice links to the account's security log (`linksToSecurityLog`),
+   * and the one of a new agent grant to the account's agents; it takes no
+   * address, so nothing but the issuer can start a link.
    */
   readonly securityLog?: boolean;
 }
@@ -440,6 +464,64 @@ function checkDevice(device: unknown): string | undefined {
     throw new EngineMailError('a device is named by plain words');
   }
   return device;
+}
+
+/** One line of plain text, up to `max` code points: nothing that draws nothing or moves the text. */
+function isShownText(value: unknown, max: number): value is string {
+  return (
+    typeof value === 'string' &&
+    value.trim().length > 0 &&
+    Array.from(value).length <= max &&
+    !/\p{C}/u.test(value)
+  );
+}
+
+/** The longest name an agent declares that a notice shows, and the longest region. */
+const SHOWN_NAME_MAX_LENGTH = 64;
+
+/** A DNS name, as the auth server's client display gives a verified host. */
+const VERIFIED_HOST = /^[a-z0-9](?:[a-z0-9.-]{0,251}[a-z0-9])?$/;
+
+function checkGrantedAgent(agent: GrantedAgent): GrantedAgent {
+  const { host, name } = agent;
+  if (host !== undefined && !VERIFIED_HOST.test(host))
+    throw new EngineMailError('a verified host is a DNS name');
+  if (name !== undefined && !isShownText(name, SHOWN_NAME_MAX_LENGTH)) {
+    throw new EngineMailError(
+      `an agent's name is 1 to ${SHOWN_NAME_MAX_LENGTH} characters of one line`
+    );
+  }
+  return {
+    ...(host === undefined ? {} : { host }),
+    ...(name === undefined ? {} : { name }),
+  };
+}
+
+function checkTime(at: unknown): Date {
+  const time =
+    typeof at === 'string' &&
+    /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z$/.test(at)
+      ? new Date(at)
+      : undefined;
+  if (time === undefined || Number.isNaN(time.getTime()))
+    throw new EngineMailError('a time is an RFC 3339 time in UTC');
+  return time;
+}
+
+function checkLocation(
+  location: GrantLocation | undefined
+): GrantLocation | undefined {
+  if (location === undefined) return undefined;
+  const { country, region } = location;
+  if (
+    !/^[A-Z]{2}$/.test(country) ||
+    (region !== undefined && !isShownText(region, SHOWN_NAME_MAX_LENGTH))
+  ) {
+    throw new EngineMailError(
+      'a location is an ISO 3166-1 country code and a region of one line'
+    );
+  }
+  return { country, ...(region === undefined ? {} : { region }) };
 }
 
 /** Who removed a credential or the account: nobody named (the owner), or an administrator (#1323). */
@@ -608,6 +690,29 @@ export const ENGINE_MAIL_TEMPLATES: {
         baseUrl,
         device: checkDevice(mail.device),
       }),
+  }),
+  new_agent_grant: Object.freeze({
+    // Not about a credential, and it carries no pass (ADR-020 §3, Emails).
+    realmMaySwitchOff: true,
+    carriesPass: false,
+    carriesCode: () => false,
+    subject: () => NEW_AGENT_GRANT_SUBJECT,
+    element: (
+      mail: MailOf<'new_agent_grant'>,
+      { baseUrl, brand, securityLog }: EngineMailContext
+    ) => {
+      const device = checkDevice(mail.device);
+      const location = checkLocation(mail.location);
+      return createElement(NewAgentGrantEmail, {
+        brand,
+        baseUrl,
+        agent: checkGrantedAgent(mail.agent),
+        approvedAt: checkTime(mail.approvedAt),
+        ...(device === undefined ? {} : { device }),
+        ...(location === undefined ? {} : { location }),
+        ...(securityLog === true ? { agentsUrl: mailAgentsUrl(baseUrl) } : {}),
+      });
+    },
   }),
   password_disabled: Object.freeze({
     realmMaySwitchOff: false,

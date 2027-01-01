@@ -413,6 +413,8 @@ export interface SecurityLogEntry {
   client?: ClientReference;
   /** For `credential_added`, `credential_removed` and `credential_disabled`: which credential. `recovery_codes` is the set of recovery codes an admin removed (`credential_removed`). */
   credentialType?: 'password' | 'passkey' | 'totp' | 'recovery_codes';
+  /** For `consent_granted`, and only when true: the app is an AI agent, and this approval started a new Authority Tree. It is what the `new_agent_grant` notice tells. */
+  newAgentGrant?: boolean;
   /** Whether "this wasn’t me" may be reported on it: a sign-in not yet reported. */
   reportable: boolean;
 }
@@ -539,9 +541,10 @@ export interface NotificationPreferences {
 
 /** One security notice. */
 export interface NoticePreference {
-  /** The notice. A minor release may add notices, such as the new-agent-grant notice of ADR-020 §3; a console shows one it does not know by its `mandatory` and `enabled` alone. */
+  /** The notice. A minor release may add notices; a console shows one it does not know by its `mandatory` and `enabled` alone. */
   notice:
     | 'new_device'
+    | 'new_agent_grant'
     | 'password_changed'
     | 'credential_disabled'
     | 'credential_added'

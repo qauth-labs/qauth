@@ -1920,10 +1920,13 @@ export default async function (fastify: FastifyInstance) {
             // held: the code, an error for the client, or the request's next
             // interaction.
             return respond(request, reply, parsed.encoding, {
-              location: await finishConsent(fastify, request, reply, {
-                ...result,
-                ...consent,
-              }),
+              location: await finishConsent(
+                fastify,
+                request,
+                reply,
+                { ...result, ...consent },
+                engines.mailer
+              ),
             });
           }
           if (accountChosen) {
