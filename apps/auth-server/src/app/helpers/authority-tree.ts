@@ -1,6 +1,5 @@
 import { randomUUID } from 'node:crypto';
 
-import { isAgentClient } from './client-kind';
 import type { ConsentBasis } from './consent';
 
 /**
@@ -24,19 +23,14 @@ export function treeIdFor(current?: string): string {
 
 /**
  * Whether redeeming `code` starts a tree: its approval was the person's own,
- * given to an agent, and the client is still one. Both, unlike the rule that
- * withholds an agent's refresh token (#916), where either is enough: a client
- * that says it is an agent only since the approval was never shown to the
- * person as one.
+ * given to an agent. What the client says it is now counts for nothing. A
+ * metadata document can drop `is_agent` for the redemption alone, and the grant
+ * would be one that ending its tree does not reach; and a client that says it
+ * is an agent only since the approval was never shown to the person as one.
  */
-export function codeStartsTree(
-  code: {
-    readonly agentClient: boolean;
-    readonly consentBasis: ConsentBasis;
-  },
-  client: Parameters<typeof isAgentClient>[0]
-): boolean {
-  return (
-    code.agentClient && isAgentClient(client) && code.consentBasis === 'user'
-  );
+export function codeStartsTree(code: {
+  readonly agentClient: boolean;
+  readonly consentBasis: ConsentBasis;
+}): boolean {
+  return code.agentClient && code.consentBasis === 'user';
 }

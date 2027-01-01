@@ -70,8 +70,8 @@ scope:
     - "the claims of the tokens: the email claims, the token mappers' claims and audiences, the narrowing of the scopes
       by a resource (#1087) and by the realm's scope catalog (#702), and the claims of the sign-in (#662)"
     - "the tree_id of an agent's access token, while AUTHORITY_TREE_ENABLED is on (ADR-014 §1): a code that a person
-      approved for the agent starts a tree, every refresh of its family keeps it, a family without one gets none, and
-      neither the ID token nor a token of client_credentials has it"
+      approved for the agent starts a tree, whatever the client says it is since, every refresh of its family keeps it,
+      a family without one gets none, and neither the ID token nor a token of client_credentials has it"
     - "the lifetimes: the realm's and the client's own (#527, #632), the shorter one of an admin or a development token,
       and the end of a refresh family"
 

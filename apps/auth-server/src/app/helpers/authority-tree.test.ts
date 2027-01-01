@@ -21,28 +21,20 @@ describe('treeIdFor (ADR-014 §1, #1679)', () => {
 describe('codeStartsTree (ADR-014 §1, #1679)', () => {
   const approved = { agentClient: true, consentBasis: 'user' } as const;
 
-  it('takes a code the person approved for an agent that is still one', () => {
-    expect(codeStartsTree(approved, { isAgent: true })).toBe(true);
+  it('takes a code the person approved for an agent', () => {
+    expect(codeStartsTree(approved)).toBe(true);
   });
 
   it.each([
     [
-      'a client that is an agent only since the approval',
+      'a client that was no agent at the approval',
       { ...approved, agentClient: false },
-      { isAgent: true },
     ],
-    ['a client that is no agent any more', { ...approved }, { isAgent: false }],
     [
       'a consent that was not the person’s own',
       { ...approved, consentBasis: 'administrative' as const },
-      { isAgent: true },
     ],
-    [
-      'a client that is no agent',
-      { ...approved, agentClient: false },
-      { isAgent: false },
-    ],
-  ])('refuses %s', (_case, code, client) => {
-    expect(codeStartsTree(code, client)).toBe(false);
+  ])('refuses %s', (_case, code) => {
+    expect(codeStartsTree(code)).toBe(false);
   });
 });

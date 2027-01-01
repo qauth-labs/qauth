@@ -3526,7 +3526,7 @@ describe('POST /oauth/token route — authorization_code grant', () => {
   });
 
   describe('the Authority Tree a code starts (ADR-014 §1, #1679)', () => {
-    /** The stub of a code a person approved for an agent, which is still one, with the tree on. */
+    /** The stub of a code a person approved for an agent, with the tree on. */
     function treeStub(
       code: Record<string, unknown> = {},
       client: Record<string, unknown> = {}
@@ -3614,6 +3614,21 @@ describe('POST /oauth/token route — authorization_code grant', () => {
       expect(storedTokens(stub.fastify)).toEqual([]);
     });
 
+    it('starts one for a client that says it is no agent any more', async () => {
+      const stub = treeStub({}, { isAgent: false });
+
+      await redeem(stub);
+
+      const [signed] = signedAccessTokens(stub.fastify);
+      expect(signed).toMatchObject({ treeId: RANDOM_UUID });
+      expect(storedTokens(stub.fastify)).toEqual([
+        expect.objectContaining({
+          treeId: signed?.['treeId'],
+          grantedAud: ['https://api.example.com'],
+        }),
+      ]);
+    });
+
     it('stores the audience it issued, with the one a token mapper added', async () => {
       const stub = treeStub();
       withAudienceMapper(stub.fastify, 'https://mapped.example.com');
@@ -3639,7 +3654,6 @@ describe('POST /oauth/token route — authorization_code grant', () => {
         {},
         true,
       ],
-      ['for a client that is no agent any more', {}, { isAgent: false }, true],
       [
         'for a client that is no agent',
         { agentClient: false },

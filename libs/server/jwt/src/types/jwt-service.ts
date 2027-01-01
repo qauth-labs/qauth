@@ -134,7 +134,8 @@ export interface SignAccessTokenPayload {
    * `tree_id` claim, the same on every token of the tree. It names the
    * person's grant to the root agent, is public and grants nothing. The
    * authorization code, refresh token and token exchange grants pass it, for
-   * an agent client alone. Omitted (claim absent) for a token in no tree.
+   * what a person approved for an agent and what an agent exchanges. Omitted
+   * (claim absent) for a token in no tree.
    */
   treeId?: string;
   /**

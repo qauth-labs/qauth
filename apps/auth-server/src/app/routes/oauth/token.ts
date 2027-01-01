@@ -2051,7 +2051,7 @@ async function handleAuthorizationCode(
   // refresh token. A redemption that loses the compare-and-set below throws
   // it away with its tokens. Never on the ID token.
   const treeId =
-    env.AUTHORITY_TREE_ENABLED && codeStartsTree(authCode, client)
+    env.AUTHORITY_TREE_ENABLED && codeStartsTree(authCode)
       ? treeIdFor()
       : undefined;
 

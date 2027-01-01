@@ -207,13 +207,16 @@ async function tokensOf(
 /**
  * The tokens of a new approval: the person allows `client` on the consent
  * screen, with "Remember this decision" ticked unless `remember` is false, and
- * the client redeems its code.
+ * the client redeems its code, once `beforeRedeeming` has run.
  */
 async function approve(
   app: FastifyInstance,
   { jar }: World,
   client: TestClient,
-  remember = true
+  {
+    remember = true,
+    beforeRedeeming,
+  }: { remember?: boolean; beforeRedeeming?: () => void } = {}
 ): Promise<Tokens> {
   const pkce = pkcePair();
   const cookie = defined(jar.header());
@@ -253,6 +256,7 @@ async function approve(
     throw new Error(`the consent goes on at ${answer.interaction.step}`);
   const code = new URL(answer.location).searchParams.get('code');
   if (code === null) throw new Error(`no code in ${answer.location}`);
+  beforeRedeeming?.();
   return tokensOf(app, client, {
     grant_type: 'authorization_code',
     code,
@@ -400,7 +404,7 @@ describe('with AUTHORITY_TREE_ENABLED=true (#1679, real containers)', () => {
   });
 
   it('starts a tree for an approval that gives no refresh token', async () => {
-    const granted = await approve(app, world, AGENT, false);
+    const granted = await approve(app, world, AGENT, { remember: false });
 
     expect(granted).not.toHaveProperty('refresh_token');
     expect(treeOf(granted)).toMatch(UUID);
@@ -424,8 +428,8 @@ describe('with AUTHORITY_TREE_ENABLED=true (#1679, real containers)', () => {
     });
   });
 
-  it('gives no tree to the family of a client whose metadata document says is_agent only since the consent', async () => {
-    let isAgent = false;
+  /** Serve the metadata document of the CIMD client, which says what `isAgent` gives at each fetch. */
+  function serveDocument(isAgent: () => boolean): void {
     egressGet.mockImplementation(async (_fastify: unknown, url: string) => {
       expect(url).toBe(CIMD.id);
       return {
@@ -437,7 +441,7 @@ describe('with AUTHORITY_TREE_ENABLED=true (#1679, real containers)', () => {
           grant_types: ['authorization_code', 'refresh_token'],
           response_types: ['code'],
           token_endpoint_auth_method: 'none',
-          ...(isAgent ? { is_agent: true } : {}),
+          ...(isAgent() ? { is_agent: true } : {}),
         }),
         headers: {
           'content-type': 'application/json',
@@ -445,13 +449,44 @@ describe('with AUTHORITY_TREE_ENABLED=true (#1679, real containers)', () => {
         },
       };
     });
-    const storedAsAgent = async () =>
-      (
-        await app.dbPool.query<{ is_agent: boolean }>(
-          'SELECT is_agent FROM oauth_clients WHERE client_id = $1',
-          [CIMD.id]
-        )
-      ).rows[0]?.is_agent;
+  }
+
+  /** What the CIMD client's document said at its last fetch. */
+  async function storedAsAgent(): Promise<boolean | undefined> {
+    const { rows } = await app.dbPool.query<{ is_agent: boolean }>(
+      'SELECT is_agent FROM oauth_clients WHERE client_id = $1',
+      [CIMD.id]
+    );
+    return rows[0]?.is_agent;
+  }
+
+  it('starts a tree for a client whose metadata document drops is_agent after the consent, and keeps it', async () => {
+    let isAgent = true;
+    serveDocument(() => isAgent);
+
+    const granted = await approve(app, world, CIMD, {
+      beforeRedeeming: () => {
+        isAgent = false;
+      },
+    });
+
+    expect(await storedAsAgent()).toBe(false);
+    const treeId = treeOf(granted);
+    expect(treeId).toMatch(UUID);
+    expect(await rowOf(app, granted)).toMatchObject({
+      tree_id: treeId,
+      granted_aud: [audienceOf(granted)].flat(),
+    });
+
+    isAgent = true;
+    const refreshed = await tokensOf(app, CIMD, refreshForm(granted));
+    expect(await storedAsAgent()).toBe(true);
+    expect(treeOf(refreshed)).toBe(treeId);
+  });
+
+  it('gives no tree to the family of a client whose metadata document says is_agent only since the consent', async () => {
+    let isAgent = false;
+    serveDocument(() => isAgent);
     const granted = await approve(app, world, CIMD);
     expect(treeOf(granted)).toBeUndefined();
     expect(await storedAsAgent()).toBe(false);
