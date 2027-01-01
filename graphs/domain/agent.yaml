@@ -37,7 +37,7 @@ policies:
     needs: qauth:account:read
     where: "Agent.ownerUserId = caller: another person's agent reads as one that does not exist"
     read: [Agent]
-    source: apps/auth-server/src/app/routes/account/agents.ts:296
+    source: apps/auth-server/src/app/routes/account/agents.ts:295
   - actor: account
     needs: qauth:account:write
     where: 'Agent.ownerUserId = caller: the owner is the sub of the token, never a value of the request'
@@ -47,7 +47,7 @@ policies:
 
 actions:
   Agent.create:
-    source: apps/auth-server/src/app/helpers/account-agents.ts:220
+    source: apps/auth-server/src/app/helpers/account-agents.ts:229
     body:
       type: object
       required: [realmId, ownerUserId, handle, displayName]
@@ -63,11 +63,12 @@ actions:
     sideEffects:
       - "in one transaction, the owner's row is locked, the agent is written, active, and user.agent_created is recorded"
     note: >-
-      It writes nothing and says why when an agent of the realm has the handle, or had it and is gone, which is one
-      answer, and when the account was deleted since its token was checked.
+      It writes nothing and says why when the account was deleted since its token was checked, when the person owns as
+      many agents as one may, and when another agent of the realm has the handle or one that is gone had it last, which
+      is one answer.
 
   Agent.change:
-    source: apps/auth-server/src/app/helpers/account-agents.ts:172
+    source: apps/auth-server/src/app/helpers/account-agents.ts:181
     body:
       type: object
       required: [realmId, ownerUserId, id]
@@ -90,5 +91,5 @@ actions:
         recorded
     note: >-
       It writes nothing and says why, in this order: no agent of the person has the id; the agent is at another version
-      than If-Match names; the ceiling the patch makes allows what the stored one does not; the realm has given the
-      handle before; the agent was bound to a platform once, and keeps its handle.
+      than If-Match names; the ceiling the patch makes allows what the stored one does not; another agent of the realm
+      has the handle, or one that is gone had it last; the agent was bound to a platform once, and keeps its handle.

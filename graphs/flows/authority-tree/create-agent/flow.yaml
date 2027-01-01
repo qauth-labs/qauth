@@ -18,7 +18,7 @@ summary: >-
   A person creates an agent they own. The account API refuses a token of an agent, counts the person's calls, and asks
   for a fresh sign-in with the account's strongest factor. Only an account whose primary identity is proved, or that an
   operator verified, may own an agent: any other is refused and recorded. The agent and its event are written in one
-  transaction, and a handle the realm has given before is refused.
+  transaction. A person owns a hundred agents at most, and the handle of another agent of the realm is refused.
 
 scope:
   shows: the creation, from the request with a token of the account API to the response
@@ -49,7 +49,7 @@ context:
     initial: any
     say:
       within: 'the person has creations left in this hour'
-      over: 'they have made as many as the route allows, those refused included'
+      over: 'they have made as many as the route allows, those its rules refused included'
   signIn:
     values: [fresh, stale]
     initial: any
@@ -80,12 +80,18 @@ context:
     say:
       verified: "the account's primary identity is proved, or an operator verified the account"
       unverified: 'neither holds: the account has no primary identity, or nothing proves the one it has'
+  owned:
+    values: [room, full]
+    initial: any
+    say:
+      room: 'the person owns fewer agents than one may'
+      full: 'they own a hundred, the inactive ones included'
   handle:
     values: [free, taken]
     initial: any
     say:
-      free: 'no agent of the realm ever had it'
-      taken: 'an agent of the realm has it, or had it and is gone'
+      free: 'no agent of the realm has it, and none that is gone had it last; an agent may have had it before a rename'
+      taken: 'another agent of the realm has it, or one that is gone had it last'
   account:
     values: [there, gone]
     initial: any
@@ -96,7 +102,7 @@ context:
 
 guards:
   ofTree: "token == 'ofTree'"
-  overLimit: "calls == 'over'"
+  overLimit: "calls == 'over' and token != 'delegated'"
   delegated: "token == 'delegated'"
   stale: "signIn == 'stale'"
   sessionEnded: "session == 'ended'"
@@ -104,6 +110,7 @@ guards:
   bodyRefused: "body == 'refused'"
   unverified: "owner == 'unverified'"
   accountGone: "account == 'gone'"
+  ownsFull: "owned == 'full'"
   handleTaken: "handle == 'taken'"
 
 effects:
@@ -125,6 +132,7 @@ main:
     factor: strongest
     body: fits
     owner: verified
+    owned: room
     handle: free
     account: there
   events: [CREATE, DONE, DONE, DONE, DONE]
@@ -160,15 +168,15 @@ states:
     description: >-
       Once the token is accepted and before the operation's own rules, so a call they refuse counts too. The count is the
       person's alone, whatever client or sign-in the token came through, and no other route spends it (ADR-015 Decision
-      6).
-    source: apps/auth-server/src/app/helpers/account-agent-limits.ts:74
+      6). An act-chain token, which is refused next, spends none of it, so nobody who holds one keeps the person out.
+    source: apps/auth-server/src/app/helpers/account-agent-limits.ts:77
     always:
       - guard: overLimit
         target: too_many_requests.person
         say: 'the person is past the limit of the route'
-        source: apps/auth-server/src/app/helpers/account-agent-limits.ts:77
+        source: apps/auth-server/src/app/helpers/account-agent-limits.ts:80
       - target: checkingToken
-        say: 'within it'
+        say: 'within it, or an act-chain token'
 
   checkingToken:
     title: Refuse an act-chain token and a stale sign-in
@@ -235,12 +243,12 @@ states:
 
   checkingBody:
     title: Check what the person says of the agent
-    source: apps/auth-server/src/app/routes/account/agents.ts:127
+    source: apps/auth-server/src/app/routes/account/agents.ts:128
     always:
       - guard: bodyRefused
         target: validation_error.body
         say: 'a member is missing, unknown or breaks its rule'
-        source: apps/auth-server/src/app/routes/account/agents.ts:279
+        source: apps/auth-server/src/app/routes/account/agents.ts:278
       - target: readingOwner
         say: 'the body fits'
 
@@ -274,9 +282,10 @@ states:
   creating:
     title: Create the agent and record it
     description: >-
-      In one transaction: the account's row is locked, which a deletion of the account holds too, the agent is written
-      and user.agent_created is recorded. The database refuses a handle that an agent of the realm has, or had.
-    source: apps/auth-server/src/app/helpers/account-agents.ts:220
+      In one transaction: the account's row is locked, which a deletion of the account holds too, the person's agents are
+      counted, the agent is written and user.agent_created is recorded. The database refuses the handle of another agent
+      of the realm, also of one that is gone.
+    source: apps/auth-server/src/app/helpers/account-agents.ts:229
     invoke: { action: Agent.create }
     on:
       DONE:
@@ -288,16 +297,20 @@ states:
 
   decidingCreation:
     title: Answer as the transaction did
-    source: apps/auth-server/src/app/routes/account/agents.ts:284
+    source: apps/auth-server/src/app/routes/account/agents.ts:283
     always:
       - guard: accountGone
         target: invalid_access_token.account_gone
         say: 'the account was deleted meanwhile'
-        source: apps/auth-server/src/app/helpers/account-agents.ts:225
+        source: apps/auth-server/src/app/helpers/account-agents.ts:234
+      - guard: ownsFull
+        target: forbidden.agent_limit
+        say: 'the person owns as many agents as one may'
+        source: apps/auth-server/src/app/helpers/account-agents.ts:241
       - guard: handleTaken
         target: conflict.handle_taken
-        say: 'the realm has given the handle before'
-        source: apps/auth-server/src/app/helpers/account-agents.ts:242
+        say: 'another agent of the realm has the handle, or one that is gone had it last'
+        source: apps/auth-server/src/app/helpers/account-agents.ts:261
       - target: created
         effect: [create]
         say: 'the agent is there, active, and the person owns it'
@@ -308,7 +321,7 @@ states:
     type: final
     title: Answer the new agent
     description: user.agent_created names the agent by its id and its handle.
-    source: apps/auth-server/src/app/routes/account/agents.ts:290
+    source: apps/auth-server/src/app/routes/account/agents.ts:289
     response:
       status: 201
       headers:
@@ -429,9 +442,21 @@ states:
         code: forbidden
         trace_id: the request id
 
+  forbidden.agent_limit:
+    type: final
+    title: Refuse one agent more than a person may own
+    description: 'The detail says how many. An agent is never deleted, so the inactive ones count.'
+    response:
+      status: 403
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#forbidden
+        status: 403
+        code: forbidden
+        trace_id: the request id
+
   conflict.handle_taken:
     type: final
-    title: Refuse a handle the realm has given before
+    title: Refuse the handle of another agent
     description: 'Whether its agent is there, private or gone: one answer, so nobody learns of an agent that is gone.'
     response:
       status: 409
@@ -481,6 +506,10 @@ states:
       body: the error handler's problem document, with the trace id
 
 assertions:
+  - id: no-agent-past-the-limit
+    never: 'created and ownsFull'
+    say: 'Nobody owns more than a hundred agents'
+    source: apps/auth-server/src/app/helpers/account-agents.ts:241
   - id: no-agent-makes-an-agent
     never: "created and token != 'own'"
     say: 'Neither a token of a tree nor one with an act chain creates an agent'
@@ -488,12 +517,12 @@ assertions:
   - id: no-agent-without-a-verified-owner
     never: 'created and unverified'
     say: 'An account whose identity nobody proved owns no agent'
-    source: apps/auth-server/src/app/helpers/account-agents.ts:219
+    source: apps/auth-server/src/app/helpers/account-agents.ts:228
   - id: no-agent-on-a-stale-sign-in
     never: 'created and (stale or sessionEnded or weakerFactor)'
     say: "Only a fresh sign-in with the account's strongest factor, whose session is live, creates one"
     source: apps/auth-server/src/app/helpers/account-operation-guard.ts:423
-  - id: a-handle-is-given-once
+  - id: a-taken-handle-is-given-to-nobody
     never: "created and handle == 'taken'"
-    say: 'No two agents of a realm ever have one handle'
-    source: apps/auth-server/src/app/helpers/account-agents.ts:242
+    say: 'No two agents of a realm have one handle, and the last one of an agent that is gone goes to no other'
+    source: apps/auth-server/src/app/helpers/account-agents.ts:261

@@ -97,7 +97,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   serves `/account/v1-rc.1/agents`: list, create, read, change, deactivate and
   reactivate. An agent has a handle, a display name, a description, a profile
   visibility and a root ceiling, the most a tree that starts in it may ever ask for. Only a
-  verified account creates one, after a fresh sign-in with its strongest factor. A
+  verified account creates one, after a fresh sign-in with its strongest factor, and
+  a person owns at most 100. A
   change may lower the root ceiling and never raise it. Each creation, change,
   deactivation and reactivation is an event. The six operations are marked
   `experimental` in the contract, which now names the stability of each operation.
