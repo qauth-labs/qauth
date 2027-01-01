@@ -1114,6 +1114,82 @@ describe('PATCH /api/clients/:id (update) — #88', () => {
     expect(JSON.stringify(body)).not.toContain('clientSecretHash');
   });
 
+  // ADR-014 §1 and §4(e) (#1673): an administrator gave the owner's agent a mode.
+  describe('an agent type while the Authority Tree is on', () => {
+    const mutableEnv = env as { AUTHORITY_TREE_ENABLED?: boolean };
+    afterEach(() => {
+      delete mutableEnv.AUTHORITY_TREE_ENABLED;
+    });
+
+    const ID = '0190a000-0000-7000-8000-000000000001';
+    async function patch(
+      body: Record<string, unknown>,
+      stored: Record<string, unknown> = {}
+    ) {
+      const { fastify, ctx } = makeFastify();
+      await clientsRoute(fastify);
+      const row = makeClientRow({
+        developerId: DEV_A,
+        isAgent: true,
+        maxAgentMode: 'readonly',
+        tokenEndpointAuthMethod: 'private_key_jwt',
+        jwksUri: 'https://agent.example.com/jwks.json',
+        ...stored,
+      });
+      const { findById, update } = fastify.repositories
+        .oauthClients as unknown as Record<'findById' | 'update', Mock>;
+      findById.mockResolvedValue(row);
+      update.mockImplementation(
+        async (_realmId: string, _id: string, data: object) => ({
+          ...row,
+          ...data,
+        })
+      );
+      const answered = route(ctx, 'PATCH /:id').handler(
+        authedRequest({ params: { id: ID }, body }),
+        createReply().reply
+      );
+      return { answered, update };
+    }
+
+    it.each([
+      [{ tokenEndpointAuthMethod: 'client_secret_basic' }, /private_key_jwt/],
+      [{ tokenEndpointAuthMethod: 'none' }, /private_key_jwt/],
+      [
+        {
+          grantTypes: [
+            'authorization_code',
+            'urn:ietf:params:oauth:grant-type:device_code',
+          ],
+        },
+        /remove urn:ietf:params:oauth:grant-type:device_code/,
+      ],
+    ])('is not changed by its owner to %j', async (body, reason) => {
+      mutableEnv.AUTHORITY_TREE_ENABLED = true;
+      const { answered, update } = await patch(body);
+      await expect(answered).rejects.toMatchObject({
+        name: 'InvalidClientMetadataError',
+        errorDescription: expect.stringMatching(reason),
+      });
+      expect(update).not.toHaveBeenCalled();
+    });
+
+    it('is changed as before with the switch off, without a mode, or in another setting', async () => {
+      const secret = { tokenEndpointAuthMethod: 'client_secret_basic' };
+      await expect((await patch(secret)).answered).resolves.toMatchObject(
+        secret
+      );
+      mutableEnv.AUTHORITY_TREE_ENABLED = true;
+      await expect(
+        (await patch(secret, { maxAgentMode: null })).answered
+      ).resolves.toMatchObject(secret);
+      // Stored before the switch was on: its owner may still rename it.
+      await expect(
+        (await patch({ name: 'Renamed' }, secret)).answered
+      ).resolves.toMatchObject({ name: 'Renamed' });
+    });
+  });
+
   it("lets the owner re-enable a client it disabled (enabled is the owner's switch)", async () => {
     const { fastify, ctx } = makeFastify();
     await clientsRoute(fastify);

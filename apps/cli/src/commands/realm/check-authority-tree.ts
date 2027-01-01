@@ -21,8 +21,8 @@ import { adminClientOf, READ_SCOPE, REALM_FLAGS, realmPath } from './shared';
  * before AUTHORITY_TREE_ENABLED is turned on. It reads the realm's clients
  * through the admin API (`clients.list`), registered ones too, and names its
  * agent types, its agent clients without a mode, and what the switch would
- * stop, by the rules the server applies
- * (`authorityTreeReadiness`). It only reads, whatever the switch says.
+ * stop, by the rules the server applies (`authorityTreeReadiness`, #1673).
+ * It only reads, whatever the switch says.
  */
 
 const FLAGS = Object.freeze({
@@ -44,6 +44,9 @@ interface AgentClient extends AuthorityTreeReadiness {
   readonly mode: string | null;
 }
 
+const isStringOrNull = (value: unknown): boolean =>
+  value === null || typeof value === 'string';
+
 const isStringList = (value: unknown): value is string[] =>
   Array.isArray(value) && value.every((item) => typeof item === 'string');
 
@@ -54,8 +57,10 @@ function isListedClient(value: unknown): value is ListedClient {
   return (
     typeof client['client_id'] === 'string' &&
     typeof client['isAgent'] === 'boolean' &&
-    (client['maxAgentMode'] === null ||
-      typeof client['maxAgentMode'] === 'string') &&
+    isStringOrNull(client['maxAgentMode']) &&
+    typeof client['tokenEndpointAuthMethod'] === 'string' &&
+    typeof client['jwks'] === 'object' &&
+    isStringOrNull(client['jwksUri']) &&
     isStringList(client['grantTypes']) &&
     isStringList(client['scopes'])
   );

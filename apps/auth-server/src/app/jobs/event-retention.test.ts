@@ -103,7 +103,6 @@ describe('event-retention (#536)', () => {
         before: NOW - 90 * DAY_MS,
         through: `position-of-${REALM_A}`,
         limit: 2,
-        now: NOW,
       })),
       ...[1, 2].map(() => ({
         realmId: REALM_A,
@@ -111,7 +110,6 @@ describe('event-retention (#536)', () => {
         before: NOW - 365 * DAY_MS,
         through: `position-of-${REALM_A}`,
         limit: 2,
-        now: NOW,
       })),
     ]);
     expect(deleted.inc.mock.calls).toEqual([

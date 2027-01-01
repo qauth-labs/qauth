@@ -87,7 +87,8 @@ claims:
             account.wallet-set-up,
           ],
       }
-    POST /oauth/device_authorization: { flows: [core.device-grant] }
+    POST /oauth/device_authorization:
+      { flows: [core.device-grant, authority-tree.agent-type-request] }
     GET /oauth/end-session: { flows: [core.logout] }
     POST /oauth/end-session: { flows: [core.logout] }
     GET /oauth/end-session/status: { flows: [core.logout] }
@@ -99,7 +100,15 @@ claims:
         stateless: 'one token revoked, the same answer whether or not it was live (RFC 7009)',
       }
     POST /oauth/token:
-      { flows: [core.token, core.token-exchange, core.device-grant] }
+      {
+        flows:
+          [
+            core.token,
+            core.token-exchange,
+            core.device-grant,
+            authority-tree.agent-type-request,
+          ],
+      }
     GET /oauth/userinfo: { stateless: the claims one access token may read }
     POST /oauth/userinfo: { stateless: the claims one access token may read }
     GET /pqc/signature:

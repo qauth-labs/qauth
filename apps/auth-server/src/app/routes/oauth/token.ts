@@ -22,7 +22,10 @@ import {
   UnsupportedGrantTypeError,
   UseDpopNonceError,
 } from '@qauth-labs/shared-errors';
-import { isReservedQauthScope } from '@qauth-labs/shared-validation';
+import {
+  isAgentTypeGrant,
+  isReservedQauthScope,
+} from '@qauth-labs/shared-validation';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 
@@ -61,6 +64,7 @@ import {
   TreeEndedError,
   type TreeToken,
 } from '../../helpers/agent-token-ledger';
+import { isTreeAgentType } from '../../helpers/agent-type';
 import { codeStartsTree, treeIdFor } from '../../helpers/authority-tree';
 import { waivesPkce } from '../../helpers/authorization-code';
 import {
@@ -363,6 +367,11 @@ function isPkceLessChallengeCode(code: {
  * Client auth supports both `client_secret_post` (form body) and
  * `client_secret_basic` (Authorization header, RFC 6749 2.3.1).
  *
+ * While the Authority Tree is on, an agent type authenticates by a strict
+ * client assertion alone and may use only `authorization_code`,
+ * `refresh_token` and token exchange, whatever its row lists (ADR-014 §1,
+ * ADR-015 Decision 4, #1673).
+ *
  * Issued JWTs include `iss`, `aud` (per-client, RFC 8707 light), `exp`, `iat`,
  * and `scope` (when granted). `client_credentials` tokens set `sub = client_id`,
  * except a service account's (#522), whose `sub` is its account's user id,
@@ -611,6 +620,24 @@ export default async function (fastify: FastifyInstance) {
 
         // RFC 6749 §5.1: token responses MUST NOT be cached by intermediaries.
         reply.header('Cache-Control', 'no-store').header('Pragma', 'no-cache');
+
+        // ADR-014 §1 (#1673): an agent type of the Authority Tree uses only the
+        // grants of a tree, so its key alone never mints a token. Here, before
+        // any handler and whatever the client's row lists: a grant added to the
+        // endpoint is refused to an agent type until the list allows it.
+        if (isTreeAgentType(client) && !isAgentTypeGrant(body.grant_type)) {
+          await emitUserEvent(
+            request as FastifyRequest,
+            TOKEN_REQUEST_FAILED,
+            {
+              grantType: body.grant_type,
+              error: 'unauthorized_client',
+              reason: 'grant_type_not_allowed',
+            },
+            { realmId: realm.id, clientId: client.clientId, actor: 'client' }
+          );
+          throw new UnauthorizedClientError();
+        }
 
         // RFC 9449 §5 (#480): the request's DPoP proof, while DPoP is on. A
         // valid proof binds every access token this request is issued to its
@@ -4153,7 +4180,8 @@ async function recordTreeExchange(
  *  - GATE 2 — token-type support: only `urn:...:token-type:access_token` is
  *    accepted for `subject_token_type` / `actor_token_type` /
  *    `requested_token_type`. Anything else → `invalid_request` (RFC 8693
- *    §2.2.2).
+ *    §2.2.2). An ID-JAG may be asked for while `ID_JAG_ENABLED` is on, never by
+ *    an agent type of the Authority Tree (#1673).
  *  - GATE 3 — subject-token validity: the subject token is cryptographically
  *    verified (EdDSA signature + `exp`, and with hybrid signing on its
  *    ML-DSA-65 half, #1187) via `jwtUtils.verifyOwnAccessToken`. Since
@@ -4231,10 +4259,16 @@ async function handleTokenExchange(
   // client, which is the binding draft §4.3.3 step 1 requires. Accepting
   // `...:token-type:id_token` is a follow-up that belongs in the JWT plugin.
   //
+  // An agent type of the Authority Tree gets none (ADR-014 "Explicitly out of
+  // scope", ADR-015 question 3, #1673): an assertion leaves the tree, which
+  // could neither follow nor end what is made of it.
+  //
   // OAuth error codes are the BARE token (RFC 6749 §5.2 / RFC 8693 §2.2.2);
   // human detail goes in `error_description` via InvalidRequestError.
   const mintingIdJag =
-    env.ID_JAG_ENABLED && body.requested_token_type === TOKEN_TYPE_ID_JAG;
+    env.ID_JAG_ENABLED &&
+    body.requested_token_type === TOKEN_TYPE_ID_JAG &&
+    !isTreeAgentType(client);
 
   if (body.subject_token_type !== TOKEN_TYPE_ACCESS_TOKEN) {
     await emitRequestFailed(

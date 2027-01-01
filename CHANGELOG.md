@@ -10,16 +10,30 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - **`AUTHORITY_TREE_ENABLED`, the switch of the Authority Tree** ([#1660],
-  ADR-014). It is off by default, and then nothing changes: a test holds the
-  answers of the token and introspection endpoints to a recording made before
+  ADR-014). It is off by default, and changes nothing while it is: a test holds
+  the answers of the token and introspection endpoints to a recording made before
   any of the tree was built. It needs `DPOP_ENABLED=true`; without it the server
   refuses to start. Every node of a deployment sets the same value.
+- **With `AUTHORITY_TREE_ENABLED` on, an agent type's key alone gets no token**
+  ([#1673], ADR-014 §1, ADR-015 Decision 4). An agent type, an agent client whose
+  `max_agent_mode` an operator set, authenticates by a client assertion with
+  `typ: client-authentication+jwt`, an `iat` and at most 60 seconds of life, at
+  every endpoint that authenticates a client. It uses `authorization_code`,
+  `refresh_token` and token exchange alone, and gets no ID-JAG. While Redis cannot
+  say whether its assertion was used, it is answered `503` with `Retry-After`. The
+  admin API, a realm-file import, the seed command and the developer API store no
+  agent type that breaks these rules, and a boot names those stored already. **Turning the switch
+  on stops an agent type that uses a secret or `client_credentials`**: the
+  [upgrade guide](https://docs.qauth.dev/operate/upgrades/#turning-the-authority-tree-on-stops-some-agent-types)
+  says how to find and change them. An agent client without a mode authenticates
+  and uses its grants as before.
 - **`qauth realm check-authority-tree` lists the agent clients of a realm**
   ([#1660], ADR-014): the agent types, which have a `max_agent_mode`, and the
-  agent clients without one. It marks what turning the switch on would stop: so
-  far, an agent that may exchange tokens and is registered for no scope
-  ([#753]). `--exit-code` exits 4 while there is such a client, and a boot with
-  the switch off logs how many there are.
+  agent clients without one, and under each what turning the switch on would
+  stop: what an agent type may not be registered with ([#1673]), and an agent
+  that may exchange tokens and is registered for no scope ([#753]).
+  `--exit-code` exits 4 while there is such a client, and a boot with the switch
+  off logs how many there are.
   [Agent clients and the Authority Tree](https://docs.qauth.dev/operate/clients/#agent-clients-and-the-authority-tree)
   shows it.
 - **With the Authority Tree on, an agent delegates only scopes it is registered
@@ -33,7 +47,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   has the rule.
 - **A table for the agent token ledger, and how long it is kept** ([#1672],
   ADR-014 §2). The ledger will record every token minted in an Authority Tree.
-  Migration 0147 adds its table, and to `refresh_tokens` the tree a family belongs
+  Migration 0148 adds its table, and to `refresh_tokens` the tree a family belongs
   to and the audience its grant issued.
   `AGENT_LEDGER_RETENTION_DAYS`, 90 by default and from 1 to 3650, is how long a
   row is kept after its token expired. The new hourly job `agent-ledger-purge`
@@ -128,6 +142,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **A retired event signing key stays published for at least eight days**
   ([#1659]) instead of one, since a Security Event Token may wait a week for its
   receiver. The default retention, 14 days, is unchanged.
+- **The `delivery` role deletes only events whose retention has ended** ([#1866],
+  ADR-019 §7 and §8, ADR-020 §3). Its database user could delete any event and
+  move the point from which a realm's admin event chain is checked, so only the
+  retention job's code kept admin events for at least 90 days. Now the database
+  does: the role deletes through the function `events_delete_expired`
+  (migration 0147) alone. It takes the days from the realm, never fewer than 90
+  for admin events, and counts them from the database's clock. **Upgrading:** a
+  deployment with one database user sees no difference. Where each role has its
+  own, a `delivery` node of the previous release deletes no event once the
+  migration runner has set the new rights, and its job logs an error each hour
+  until the node runs the new version. No event is lost. Where you apply the
+  grants by hand, apply the
+  [new one and take the old ones back](https://docs.qauth.dev/operate/upgrades/#the-delivery-role-deletes-only-events-whose-retention-has-ended).
 - **CI replays the protocol flows on the job's own machine** ([#568], ADR-021
   §3). `@delurio/cli` moves from 0.32.0 to 0.32.1, whose `delurio replay --here`
   also walks a flow with no screen. The `wire-suite` job uses it, so no replay
@@ -11295,6 +11322,7 @@ It adds migrations 0068 and 0069.
 [#672]: https://github.com/qauth-labs/qauth/issues/672
 [#675]: https://github.com/qauth-labs/qauth/issues/675
 [#676]: https://github.com/qauth-labs/qauth/issues/676
+[#1866]: https://github.com/qauth-labs/qauth/issues/1866
 [#677]: https://github.com/qauth-labs/qauth/issues/677
 [#678]: https://github.com/qauth-labs/qauth/issues/678
 [#684]: https://github.com/qauth-labs/qauth/issues/684
@@ -11329,6 +11357,7 @@ It adds migrations 0068 and 0069.
 [#1845]: https://github.com/qauth-labs/qauth/issues/1845
 [#1847]: https://github.com/qauth-labs/qauth/issues/1847
 [#1854]: https://github.com/qauth-labs/qauth/issues/1854
+[#1673]: https://github.com/qauth-labs/qauth/issues/1673
 [#1543]: https://github.com/qauth-labs/qauth/issues/1543
 [#1838]: https://github.com/qauth-labs/qauth/issues/1838
 [#1853]: https://github.com/qauth-labs/qauth/issues/1853

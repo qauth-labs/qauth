@@ -1,0 +1,427 @@
+# What an agent type is held to while the Authority Tree is on (AUTHORITY_TREE_ENABLED, off by default; ADR-014 §1 and
+# §4(e), ADR-015 Decision 4, #1673): how it authenticates at every endpoint that authenticates a client, and which
+# grants it may use at the token endpoint. An agent type is an agent client whose max_agent_mode an operator set.
+#
+# - The flow draws what is an agent type's own. What it shares with every client is core.token's (graphs/flows/core/token)
+#   and is not drawn a second time: the realm, the rate limit, the body, and the other checks of a client assertion. So is
+#   what a grant does once an agent type may use it, which core.token and core.token-exchange draw.
+# - With the switch off, and for every other client, none of this runs: an agent client without a mode, which may have
+#   registered itself, authenticates and asks as core.token draws it.
+# - Each refused credential is the one answer of client authentication, the bare invalid_client (RFC 6749 §5.2). The
+#   reason goes to the log and to the endpoint's event, never to the caller. The 401 carries WWW-Authenticate: Basic when
+#   the request came with a Basic header, so a secret has two exits.
+# - A named guard of delurio-graph/0 is a bare expression and cannot carry `source:`, so each guard's anchor is the
+#   `source:` of the transition it decides: the line of the check.
+# - The two exits in camelCase are no answers: the request goes on to what its endpoint, or its grant, does.
+schema: delurio-graph/0
+kind: flow
+id: authority-tree.agent-type-request
+status: captured
+domain: qauth
+title: Hold an agent type to a strict client assertion and the grants of a tree
+summary: >-
+  An agent type's key is held by a program that runs unattended, so while the Authority Tree is on that key must mint
+  nothing on its own. An agent type authenticates by a client assertion that says what it is, when it was made and that
+  it lives a minute at most. A secret, no credential and a looser assertion are refused, whatever the client's row
+  names. At the token endpoint it may use the grants of a tree alone: a code and a refresh token, which a person's
+  consent is behind, and the token exchange, which needs a token of that tree. Any other grant is refused before it
+  runs, whatever the client's row lists, and so is an identity assertion for another authorization server.
+
+scope:
+  shows: >-
+    a request of an agent type to the token, revocation, introspection or device authorization endpoint while
+    AUTHORITY_TREE_ENABLED is on, from its credential to the grant it may use
+  world: open # what is not drawn is not ruled out; only `outOfView` and `assertions` are binding
+  outOfView:
+    - 'what core.token draws of the front of the token endpoint, which the others share: the realm of the host (421),
+      the rate limits (429), the body, two mechanisms in one request, and the other checks of an assertion, its
+      signature, issuer, keys and jti among them (401 invalid_client)'
+    - 'the jwt-bearer grant while ID_JAG_ENABLED is off: it answers unsupported_grant_type before the client
+      authenticates, as a grant the endpoint does not serve'
+    - 'the DPoP proof, which is checked once the grant is allowed (core.token, checkingProof)'
+    - 'an identity assertion while ID_JAG_ENABLED is off: it is refused in the same words to every client'
+    - 'the authorization challenge endpoint, which authenticates a client the same way and then refuses every agent
+      (core.authorization-challenge)'
+    - "where such a client is kept from being stored: clients.create, clients.update, a realm-file import, the seed
+      command and its owner's own change in the developer API refuse an agent type with another method, no key set or
+      another grant, and each boot names those stored already"
+
+claims:
+  api:
+    - POST /oauth/device_authorization
+    - POST /oauth/token
+
+context:
+  endpoint:
+    values: [token, revocation, introspection, deviceAuthorization]
+    initial: any
+    say:
+      token: 'POST /oauth/token'
+      revocation: 'POST /oauth/revoke'
+      introspection: 'POST /oauth/introspect'
+      deviceAuthorization: 'POST /oauth/device_authorization'
+  credential:
+    values: [assertion, secretInHeader, secretInBody, none]
+    initial: any
+    say:
+      assertion: 'a client_assertion with its client_assertion_type (private_key_jwt)'
+      secretInHeader: 'an Authorization header of the scheme Basic (client_secret_basic), with the right secret or not'
+      secretInBody: 'a client_secret in the body (client_secret_post), with the right secret or not'
+      none: 'a client_id at most, as a public client sends it'
+  # The checks run in this order and each refuses on its own, so one variable says which of them the assertion fails.
+  assertion:
+    values: [strict, otherType, noIssueTime, otherAudience, tooLong]
+    initial: any
+    say:
+      strict: >-
+        its typ is client-authentication+jwt (RFC 10070 §4), it has an iat, it names the realm's issuer as its sole
+        audience, and it lives 60 seconds at most
+      otherType: >-
+        it has no typ, or the generic JWT, which every other client may still send
+      noIssueTime: 'it has no iat, so how long it lives cannot be told'
+      otherAudience: "it names the token endpoint's URL, or another audience beside the issuer"
+      tooLong: 'its exp is more than 60 seconds after its iat'
+  grant:
+    values: [ofTree, idJag, other]
+    initial: any
+    say:
+      ofTree: 'authorization_code, refresh_token, or a token exchange for an access token'
+      idJag: 'a token exchange for an identity assertion (ID-JAG), while ID_JAG_ENABLED is on'
+      other: 'client_credentials, jwt-bearer, device_code, or any grant the list does not hold'
+  # what the request has done so far, for the assertions
+  authenticated:
+    values: [true, false]
+    initial: false
+    say:
+      true: 'the agent type proved itself'
+      false: 'it did not'
+  grantOpen:
+    values: [true, false]
+    initial: false
+    say:
+      true: 'the grant runs, and may issue a token'
+      false: 'no grant runs'
+
+guards:
+  secretInHeader: "credential == 'secretInHeader'"
+  secretInBody: "credential == 'secretInBody'"
+  noCredential: "credential == 'none'"
+  otherType: "assertion == 'otherType'"
+  noIssueTime: "assertion == 'noIssueTime'"
+  otherAudience: "assertion == 'otherAudience'"
+  tooLong: "assertion == 'tooLong'"
+  atToken: "endpoint == 'token'"
+  atDeviceAuthorization: "endpoint == 'deviceAuthorization'"
+  otherGrant: "grant == 'other'"
+  idJag: "grant == 'idJag'"
+
+effects:
+  authenticate: { set: { authenticated: true } }
+  openGrant: { set: { grantOpen: true } }
+
+failures:
+  spendingAssertion:
+    { from: usedAssertions, unavailable: [temporarily_unavailable] }
+
+# The main story: the program that holds an agent type's key redeems a code, or refreshes, with a strict assertion.
+main:
+  given:
+    endpoint: token
+    credential: assertion
+    assertion: strict
+    grant: ofTree
+  events: [ASK, DONE]
+
+initial: idle
+states:
+  idle:
+    title: Wait for a request of an agent type
+    source: apps/auth-server/src/app/helpers/agent-type.ts:17
+    on:
+      ASK:
+        target: readingCredential
+        say: 'an agent type sends a request to one of the four endpoints'
+        source: apps/auth-server/src/app/helpers/client-authentication.ts:344
+
+  readingCredential:
+    title: See what the agent type proves itself with
+    description: >-
+      Read once the client is known, and before anything is spent on it: no secret hash is computed, and no key set is
+      fetched. The method its row names does not matter.
+    source: apps/auth-server/src/app/helpers/client-authentication.ts:344
+    always:
+      - guard: secretInHeader
+        target: invalid_client.agent_type_secret_basic
+        say: 'a secret, in a Basic header'
+        source: apps/auth-server/src/app/helpers/client-authentication.ts:97
+      - guard: secretInBody
+        target: invalid_client.agent_type_secret
+        say: 'a secret, in the body'
+        source: apps/auth-server/src/app/helpers/client-authentication.ts:97
+      - guard: noCredential
+        target: invalid_client.agent_type_no_credential
+        say: 'no credential, though its row may name a public client'
+        source: apps/auth-server/src/app/helpers/client-authentication.ts:193
+      - guard: otherType
+        target: invalid_client.assertion_type
+        say: 'an assertion that does not say it is one'
+        source: apps/auth-server/src/app/helpers/client-assertion.ts:490
+      - target: checkingAssertion
+        say: 'an assertion that says it is one'
+        source: apps/auth-server/src/app/helpers/client-assertion.ts:495
+
+  checkingAssertion:
+    title: Check the assertion by the rules of an agent type
+    description: >-
+      With its signature. The audience is checked as for every client; the iat and the shorter life are an agent type's.
+      An endpoint that asks for something stricter keeps it.
+    source: apps/auth-server/src/app/helpers/client-assertion.ts:510
+    always:
+      - guard: noIssueTime
+        target: invalid_client.assertion_issue_time
+        say: 'it does not say when it was made'
+        source: apps/auth-server/src/app/helpers/client-assertion.ts:516
+      - guard: otherAudience
+        target: invalid_client.assertion_audience
+        say: 'the issuer is not its sole audience'
+        source: apps/auth-server/src/app/helpers/client-assertion.ts:514
+      - guard: tooLong
+        target: invalid_client.assertion_lifetime
+        say: 'it lives longer than 60 seconds'
+        source: apps/auth-server/src/app/helpers/client-assertion.ts:556
+      - target: spendingAssertion
+        say: 'the assertion is strict'
+        source: apps/auth-server/src/app/helpers/client-assertion.ts:597
+
+  spendingAssertion:
+    title: Use the assertion up
+    description: >-
+      Its jti is stored, so it is good once. An assertion that cannot be shown to be new authenticates nobody; an agent
+      type is told to try again, since a program that runs unattended reads invalid_client as final.
+    source: apps/auth-server/src/app/helpers/client-assertion.ts:597
+    invoke: { external: usedAssertions }
+    on:
+      DONE:
+        - guard: atToken
+          target: checkingGrant
+          effect: [authenticate]
+          say: 'the agent type is who it says, at the token endpoint'
+          source: apps/auth-server/src/app/routes/oauth/token.ts:614
+        - guard: atDeviceAuthorization
+          target: unauthorized_client.device_authorization
+          effect: [authenticate]
+          say: 'the device grant is none of a tree, so no device authorization is started'
+          source: apps/auth-server/src/app/routes/oauth/device-authorization.ts:264
+        - target: clientAuthenticated
+          effect: [authenticate]
+          say: 'the agent type is who it says, at the revocation or the introspection endpoint'
+          source: apps/auth-server/src/app/helpers/client-assertion.ts:600
+      FAIL.unavailable:
+        target: temporarily_unavailable.assertion_store
+        say: 'whether the assertion was used before cannot be told now'
+        source: apps/auth-server/src/app/helpers/client-assertion.ts:332
+
+  checkingGrant:
+    title: Check that the grant is one of a tree
+    description: >-
+      At the dispatch, before any handler and whatever the client's row lists. The list says what is allowed, so a grant
+      added to the endpoint is refused to an agent type until the list holds it. An identity assertion is refused in the
+      token exchange itself, among its types (GATE 2).
+    source: apps/auth-server/src/app/routes/oauth/token.ts:628
+    always:
+      - guard: otherGrant
+        target: unauthorized_client.agent_type_grant
+        say: 'the grant is none of a tree'
+        source: apps/auth-server/src/app/routes/oauth/token.ts:628
+      - guard: idJag
+        target: invalid_request.agent_type_id_jag
+        say: 'the exchange asks for an identity assertion, which no tree can follow or end'
+        source: apps/auth-server/src/app/routes/oauth/token.ts:4271
+      - target: grantAllowed
+        effect: [openGrant]
+        say: 'the grant is one of a tree'
+        source: apps/auth-server/src/app/routes/oauth/token.ts:730
+
+  # Exits: the request goes on
+
+  grantAllowed:
+    type: final
+    title: Go on with the grant
+    description: >-
+      The grant's own checks and its answer follow, as core.token and core.token-exchange draw them. A grant the
+      client's row does not list is still refused there.
+    source: apps/auth-server/src/app/routes/oauth/token.ts:730
+
+  clientAuthenticated:
+    type: final
+    title: Go on with the revocation or the introspection
+    description: >-
+      One request and one answer, as for any client that proved itself: RFC 7009 and RFC 7662.
+    source: apps/auth-server/src/app/helpers/client-assertion.ts:600
+
+  # Exits: the agent type is not authenticated
+
+  invalid_client.agent_type_secret_basic:
+    type: final
+    title: Refuse the secret of an agent type sent with a Basic header
+    code: invalid_client
+    source: apps/auth-server/src/app/helpers/client-authentication.ts:97
+    response:
+      status: 401
+      headers:
+        Content-Type: application/json; charset=utf-8
+        Cache-Control: no-store
+        WWW-Authenticate: 'Basic realm="OAuth"'
+      body:
+        error: invalid_client
+
+  invalid_client.agent_type_secret:
+    type: final
+    title: Refuse the secret of an agent type
+    code: invalid_client
+    source: apps/auth-server/src/app/helpers/client-authentication.ts:97
+    response:
+      status: 401
+      headers:
+        Content-Type: application/json; charset=utf-8
+        Cache-Control: no-store
+      body:
+        error: invalid_client
+
+  invalid_client.agent_type_no_credential:
+    type: final
+    title: Refuse an agent type that sends no credential
+    code: invalid_client
+    source: apps/auth-server/src/app/helpers/client-authentication.ts:193
+    response:
+      status: 401
+      headers:
+        Content-Type: application/json; charset=utf-8
+        Cache-Control: no-store
+      body:
+        error: invalid_client
+
+  invalid_client.assertion_type:
+    type: final
+    title: Refuse an assertion of an agent type without its explicit type
+    code: invalid_client
+    source: apps/auth-server/src/app/helpers/client-assertion.ts:490
+    response:
+      status: 401
+      headers:
+        Content-Type: application/json; charset=utf-8
+        Cache-Control: no-store
+      body:
+        error: invalid_client
+
+  invalid_client.assertion_issue_time:
+    type: final
+    title: Refuse an assertion of an agent type without iat
+    code: invalid_client
+    source: apps/auth-server/src/app/helpers/client-assertion.ts:516
+    response:
+      status: 401
+      headers:
+        Content-Type: application/json; charset=utf-8
+        Cache-Control: no-store
+      body:
+        error: invalid_client
+
+  invalid_client.assertion_audience:
+    type: final
+    title: Refuse an assertion the issuer is not the sole audience of
+    code: invalid_client
+    source: apps/auth-server/src/app/helpers/client-assertion.ts:514
+    response:
+      status: 401
+      headers:
+        Content-Type: application/json; charset=utf-8
+        Cache-Control: no-store
+      body:
+        error: invalid_client
+
+  invalid_client.assertion_lifetime:
+    type: final
+    title: Refuse an assertion of an agent type that lives longer than a minute
+    code: invalid_client
+    source: apps/auth-server/src/app/helpers/client-assertion.ts:556
+    response:
+      status: 401
+      headers:
+        Content-Type: application/json; charset=utf-8
+        Cache-Control: no-store
+      body:
+        error: invalid_client
+
+  temporarily_unavailable.assertion_store:
+    type: final
+    title: Ask to try again while used assertions cannot be told from new ones
+    description: >-
+      Nothing is issued. Any other client is answered invalid_client here (core.token,
+      invalid_client.assertion_store_unavailable). Only a caller whose signature verified is told.
+    code: temporarily_unavailable
+    source: apps/auth-server/src/app/helpers/client-assertion.ts:332
+    response:
+      status: 503
+      headers:
+        Content-Type: application/json; charset=utf-8
+        Cache-Control: no-store
+        Retry-After: '5'
+      body:
+        error: temporarily_unavailable
+
+  # Exits: the agent type is authenticated
+
+  unauthorized_client.device_authorization:
+    type: final
+    title: Refuse to start a device authorization for an agent type
+    code: unauthorized_client
+    source: apps/auth-server/src/app/routes/oauth/device-authorization.ts:264
+    response:
+      status: 400
+      headers:
+        Content-Type: application/json; charset=utf-8
+        Cache-Control: no-store
+        Pragma: no-cache
+      body:
+        error: unauthorized_client
+        error_description: the client is not allowed the device authorization grant
+
+  unauthorized_client.agent_type_grant:
+    type: final
+    title: Refuse an agent type a grant that is none of a tree
+    code: unauthorized_client
+    source: apps/auth-server/src/app/routes/oauth/token.ts:628
+    response:
+      status: 400
+      headers:
+        Content-Type: application/json; charset=utf-8
+        Cache-Control: no-store
+        Pragma: no-cache
+      body:
+        error: unauthorized_client
+
+  invalid_request.agent_type_id_jag:
+    type: final
+    title: Refuse an agent type an identity assertion for another server
+    code: invalid_request
+    source: apps/auth-server/src/app/routes/oauth/token.ts:4271
+    response:
+      status: 400
+      headers:
+        Content-Type: application/json; charset=utf-8
+        Cache-Control: no-store
+        Pragma: no-cache
+      body:
+        error: invalid_request
+        error_description: unsupported requested_token_type
+
+assertions:
+  - id: an-agent-type-proves-itself-by-a-strict-assertion
+    never: "authenticated and (credential != 'assertion' or assertion != 'strict')"
+    say: 'An agent type is authenticated by an assertion that is typed, dated, short and for this issuer alone, or not at all'
+    source: apps/auth-server/src/app/helpers/client-assertion.ts:489
+  - id: an-agent-types-key-alone-mints-no-token
+    never: "grantOpen and (not authenticated or grant != 'ofTree')"
+    say: 'No grant runs for an agent type but one that starts from a person’s consent or from a token of its tree'
+    source: apps/auth-server/src/app/routes/oauth/token.ts:628

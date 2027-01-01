@@ -7,8 +7,8 @@
 > **Proposed 2026-09-30, accepted 2026-10-11.** _Amended 2026-12-31:_ Decision
 > 11, the verified-owner check of Decision 8 and Decision 5's key rule have
 > shipped, and do not wait for `AUTHORITY_TREE_ENABLED`. _Amended 2027-01-01:_
-> the refresh rule of Decision 2 has shipped behind that switch (#1679).
-> Nothing else has.
+> behind that switch, the refresh rule of Decision 2 (#1679) has shipped, and
+> Decision 4 at the endpoints that exist (#1673). Nothing else has.
 > This record builds
 > on [ADR-014](./014-agent-authority-tree.md) as amended 2026-09-30 (PR #419)
 > and changes none of its rules. Every other rule sits behind `AUTHORITY_TREE_ENABLED`;

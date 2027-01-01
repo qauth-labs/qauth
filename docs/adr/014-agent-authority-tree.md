@@ -6,11 +6,12 @@
 
 > **Proposed 2026-09-21, accepted 2026-10-11.** Of what this record adds, these
 > exist: the switch and its readiness report for operators (#1660) and, behind
-> the switch, `tree_id` (§1, #1679), the ledger's rows (§2, #1686) and GATE 4d's
-> scope half on the delegation
-> branch (§4(d), #753). Parts it builds on have shipped: DPoP, client
-> assertions at introspection and revocation, passkeys, security-event streams
-> and `resource-guard`. Every fork takes the fail-closed option, every new
+> the switch, `tree_id` (§1, #1679), the ledger's rows (§2, #1686), an agent
+> type's strict assertion and its grants (§1, §4(e), #1673) and GATE 4d's scope
+> half on the delegation branch (§4(d), #753). Parts it builds on have shipped:
+> DPoP, client assertions at introspection and revocation, passkeys,
+> security-event streams and `resource-guard`. Every fork takes the fail-closed
+> option, every new
 > surface is inert until an operator provisions
 > it, and the whole record sits behind `AUTHORITY_TREE_ENABLED` (default `false`,
 > [Decision](#decision)), so a default deployment's behaviour is byte-for-byte

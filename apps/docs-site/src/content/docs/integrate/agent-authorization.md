@@ -3,7 +3,7 @@ title: Agent Authorization
 description: How an AI agent acts on behalf of a user — the is_agent client type, RFC 8693 token exchange, scope modes, step-up authentication, and per-agent audit.
 sidebar:
   order: 6
-lastVerified: '2026-07-27'
+lastVerified: '2026-12-31'
 ---
 
 > ADR-007 §2 · epic #181 · the agent-native authorization layer.
@@ -162,6 +162,73 @@ gates nothing dangerous. Every agent capability requires a _second_,
 The safe outcome is the same whether a client lies, omits, or sends a malformed
 value: no agent privilege.
 
+### An agent type while the Authority Tree is on
+
+An **agent type** is an agent client whose `max_agent_mode` an operator set
+(§3). A client cannot make itself one: neither registration nor a metadata
+document sets the mode. The program that holds its key runs unattended, so the
+Authority Tree
+([ADR-014](/reference/records/adr/014-agent-authority-tree/)) makes sure that
+the key alone gets no token. The operator turns that on with
+`AUTHORITY_TREE_ENABLED`, which is off by default.
+
+:::caution[Turning it on stops an agent type that uses a secret or `client_credentials`]
+Such an agent gets `invalid_client` or `unauthorized_client` from that moment,
+whatever its registration says. Before you turn the switch on,
+[list the clients it would stop](/operate/clients/#agent-clients-and-the-authority-tree)
+and change them.
+:::
+
+While it is on, an agent type:
+
+- **authenticates with a client assertion and nothing else**
+  (`private_key_jwt`, RFC 7523). A secret and a bare `client_id` are
+  `invalid_client`. The assertion is stricter than another client's:
+
+  | Part         | An agent type                                            | Another client                  |
+  | ------------ | -------------------------------------------------------- | ------------------------------- |
+  | header `typ` | `client-authentication+jwt` (RFC 10070 §4)               | the same, `JWT`, or left out    |
+  | `iat`        | required                                                 | may be left out                 |
+  | `exp`        | at most 60 seconds after `iat`                           | at most 300 seconds after `iat` |
+  | `aud`        | the realm's issuer alone, never the token endpoint's URL | the same                        |
+  | `jti`        | required, good once                                      | the same                        |
+
+- **uses only the grants of a tree**: `authorization_code`, `refresh_token` and
+  token exchange. Every other grant, `client_credentials`, `jwt-bearer` and
+  `device_code` among them, is `unauthorized_client`, and so is
+  `POST /oauth/device_authorization`.
+- **gets no ID-JAG** from a token exchange: `invalid_request`.
+
+The same holds at the revocation and introspection endpoints, where an agent
+type authenticates too.
+
+```jsonc
+// The header and the claims of an agent type's assertion.
+{ "alg": "ES256", "typ": "client-authentication+jwt", "kid": "worker-1" }
+{
+  "iss": "worker", // the client_id
+  "sub": "worker",
+  "aud": "https://auth.example.com", // the issuer, and nothing else
+  "iat": 1798761600,
+  "exp": 1798761660,
+  "jti": "0f8c1c2e-6d0b-4c56-9d0c-3f1c1b0a7a55",
+}
+```
+
+**Treat `503 temporarily_unavailable` as "try again".** QAuth accepts an
+assertion once, and answers so while it cannot tell whether one was used.
+Nothing was issued. Wait the seconds `Retry-After` names, then send a new
+assertion with a new `jti`. While Redis is down altogether, the rate limits
+fail before QAuth reads the assertion, and every client gets
+`500 server_error`: try again after that too.
+
+An agent client without a `max_agent_mode`, and every client that is no agent,
+authenticates and uses its grants as before. Two rules of the switch are for every
+agent, with a mode or without: a delegated token holds
+[only scopes the agent is registered for](#ask-for-less-than-the-subject-token-holds),
+and a refresh issues
+[no audience that the person's approval did not](/operate/clients/#agent-clients-and-the-authority-tree).
+
 ---
 
 ## 2. Token Exchange (RFC 8693) — on-behalf-of delegation
@@ -280,7 +347,9 @@ and knows a public agent `client_id`:
   (`isAgentClient(client)`, fail-closed) **and** be granted the token-exchange
   grant type. Otherwise → `unauthorized_client`.
 - **Confidential clients only.** Token exchange requires confidential client
-  authentication (`client_secret_basic` / `client_secret_post`). A public agent
+  authentication (`private_key_jwt`, `client_secret_basic` or
+  `client_secret_post`; an agent type may be held to
+  [the first alone](#an-agent-type-while-the-authority-tree-is-on)). A public agent
   (`token_endpoint_auth_method=none`) presents no secret and is rejected with
   `invalid_client`. This is a deliberate security floor (RFC 9700): on-behalf-of
   delegation must not be mintable by a client that proves only knowledge of a
