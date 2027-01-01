@@ -83,6 +83,15 @@ load_secrets() {
   export KEK SESSION_COOKIE_SECRET
 }
 
+# The server must not share what Redis holds with another: the used assertions and
+# proofs, the revoked tokens, the counts of an address. A URL with a database in
+# it, such as the one of .env.example, would give it database 0 and no error.
+check_redis() {
+  [[ "$REDIS_SERVER" =~ ^rediss?://[^/?#]+/?$ ]] \
+    || fail "REDIS_URL must name a server and no database (redis://host:port): AUTHORITY_TREE_REDIS_DB is the database."
+  [[ "$REDIS_DB" =~ ^[0-9]+$ ]] || fail "AUTHORITY_TREE_REDIS_DB must be a number: $REDIS_DB"
+}
+
 create_database() {
   # It is put in SQL and in a URL as it is.
   [[ "$DATABASE" =~ ^[a-z_][a-z0-9_]*$ ]] \
@@ -132,6 +141,7 @@ start() {
   : "${SERVER_IMAGE:?names the auth-server image}"
   : "${MIGRATION_IMAGE:?names the migration-runner image}"
   : "${DATABASE_URL:?names a Postgres database}"
+  check_redis
   umask 077
   mkdir -p "$WORK_DIR"
   load_secrets
@@ -144,7 +154,8 @@ start() {
 
   docker rm -f "$CONTAINER" >/dev/null 2>&1 || true
   # The settings of the job's first server, and beside them the switch with the
-  # DPoP it needs. Every request of the suite comes from one address, and most of
+  # DPoP it needs. It listens on this machine alone: sign-up is open and the
+  # limits are raised. Every request of the suite comes from one address, and most of
   # its token requests are refused on purpose, which the server counts for the
   # address at 30 a minute: TOKEN_RATE_LIMIT is raised above all a run sends, so
   # that no test waits. It raises the 600 a minute of the other requests too.
@@ -154,7 +165,7 @@ start() {
       --name "$CONTAINER" \
       --network host \
       -e NODE_ENV=production \
-      -e HOST=0.0.0.0 \
+      -e HOST=127.0.0.1 \
       -e PORT="$PORT" \
       -e INTERNAL_PORT="$INTERNAL_PORT" \
       -e LOG_LEVEL=info \
