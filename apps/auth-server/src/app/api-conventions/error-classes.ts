@@ -4,6 +4,7 @@ import {
   BadRequestError,
   EmailAlreadyVerifiedError,
   ForbiddenError,
+  InvalidAuthorizationDetailsError,
   InvalidClientError,
   InvalidClientMetadataError,
   InvalidConfigurationError,
@@ -235,6 +236,11 @@ export const ERROR_CLASSES: readonly ErrorClassEntry[] = [
     errorClass: EmailAlreadyVerifiedError,
     code: 'email_already_verified',
     oauthError: 'invalid_request',
+  },
+  {
+    errorClass: InvalidAuthorizationDetailsError,
+    code: 'invalid_authorization_details',
+    oauthError: 'invalid_authorization_details',
   },
   {
     errorClass: InvalidClientError,
