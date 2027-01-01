@@ -156,58 +156,59 @@ function serviceAccountRoleIssues({
 }
 
 /** Whether an entry of the file is an agent type. */
-export const isAgentTypeEntry = (
-  entry: Pick<RealmFileClient, 'is_agent' | 'max_agent_mode'>
-): boolean =>
+const isAgentTypeEntry = (entry: RealmFileClient): boolean =>
   isAgentType({ isAgent: entry.is_agent, maxAgentMode: entry.max_agent_mode });
 
+/** The agent types of a realm that holds `types`, once `entries` are written over it. */
+export function agentTypesWith(
+  types: Iterable<string>,
+  entries: readonly RealmFileClient[]
+): Set<string> {
+  const after = new Set(types);
+  for (const entry of entries) {
+    if (isAgentTypeEntry(entry)) after.add(entry.client_id);
+    else after.delete(entry.client_id);
+  }
+  return after;
+}
+
 /**
- * Why the agent types the file's clients may start (`spawn_allowlist`) cannot
- * be planned: a list on a client that is no agent type, and an entry that
- * names none (ADR-014 §11, #1687).
+ * Why the agent types `entry`, the file's client at `index`, may start
+ * (`spawn_allowlist`) cannot be stored, where `types` are the agent types it
+ * may name: a list on a client that is no agent type, and each name that is
+ * none (ADR-014 §11, #1687).
  *
  * It is a check of the import and not of the format: an admin operation can
  * take an agent type away from under a stored list, and an export of that
  * realm must still be a realm file.
  */
-function spawnAllowlistIssues({
-  state,
-  file,
-  prune,
-}: ImportSectionContext): ImportPlanIssue[] {
-  const entries = file.clients ?? [];
-  const types = new Set(state.agentTypes);
-  for (const entry of entries) {
-    if (isAgentTypeEntry(entry)) types.add(entry.client_id);
-    else types.delete(entry.client_id);
+export function spawnAllowlistIssues(
+  entry: RealmFileClient,
+  index: number,
+  types: ReadonlySet<string>
+): ImportPlanIssue[] {
+  const listed = entry.spawn_allowlist ?? [];
+  const pointer = `/clients/${index}/spawn_allowlist`;
+  if (listed.length > 0 && !isAgentTypeEntry(entry)) {
+    return [
+      {
+        pointer,
+        message:
+          'lists agent types to start on a client that is no agent type: set is_agent and a max_agent_mode, or leave the list out',
+      },
+    ];
   }
-  if (prune)
-    for (const { key } of clientsOnlyInRealm({ state, file }))
-      types.delete(key);
-  return entries.flatMap((entry, index) => {
-    const listed = entry.spawn_allowlist ?? [];
-    const pointer = `/clients/${index}/spawn_allowlist`;
-    if (listed.length > 0 && !isAgentTypeEntry(entry)) {
-      return [
-        {
-          pointer,
-          message:
-            'lists agent types to start on a client that is no agent type: set is_agent and a max_agent_mode, or leave the list out',
-        },
-      ];
-    }
-    return listed.flatMap((clientId, place) =>
-      types.has(clientId)
-        ? []
-        : [
-            {
-              pointer: `${pointer}/${place}`,
-              message:
-                'names no agent type (is_agent with a max_agent_mode): none of the file, and none of the realm the import keeps as one',
-            },
-          ]
-    );
-  });
+  return listed.flatMap((clientId, place) =>
+    types.has(clientId)
+      ? []
+      : [
+          {
+            pointer: `${pointer}/${place}`,
+            message:
+              'names no agent type (is_agent with a max_agent_mode): the realm holds none under this client_id once the file is applied',
+          },
+        ]
+  );
 }
 
 /** The clients the operator manages that the file's `clients` leaves out. */
@@ -249,7 +250,12 @@ function diffClientSection(context: ImportSectionContext): ImportSectionDiff {
     }
   });
   issues.push(...serviceAccountRoleIssues(context));
-  issues.push(...spawnAllowlistIssues(context));
+  const agentTypes = agentTypesWith(state.agentTypes, file.clients);
+  if (prune)
+    for (const { key } of clientsOnlyInRealm(context)) agentTypes.delete(key);
+  file.clients.forEach((entry, index) =>
+    issues.push(...spawnAllowlistIssues(entry, index, agentTypes))
+  );
   if (issues.length > 0) throw new ImportPlanError(issues);
 
   const current = new Map(

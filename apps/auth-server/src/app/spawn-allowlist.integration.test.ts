@@ -434,6 +434,21 @@ describe('with AUTHORITY_TREE_ENABLED=true (#1687, real containers)', () => {
     expect(params['audience']).toEqual(['lead', ...types]);
   });
 
+  it('gives a code no type added to the list since the consent step, and none taken off it', async () => {
+    const types = ['reviewer', 'tester', 'writer'].map((id) => agentType(id));
+    await seeded([LEAD(['reviewer', 'tester']), ...types]);
+    const { params, form } = await approve(app, jar, 'lead', [NOTES]);
+    expect(params['audience']).toEqual(['lead', 'reviewer', 'tester']);
+
+    await seeded([LEAD(['tester', 'writer']), ...types], '--sync');
+    const granted = await redeemed(app, 'lead', form);
+    expect(granted.aud).toEqual([NOTES, 'lead', 'tester']);
+
+    // Nor does a refresh bring it: the family never had it.
+    const refreshed = await redeemed(app, 'lead', granted.refresh);
+    expect(refreshed.aud).toEqual([NOTES, 'lead', 'tester']);
+  });
+
   it('gives the next refresh no type added to the list since the consent, and none taken off it', async () => {
     const types = ['reviewer', 'tester', 'writer'].map((id) => agentType(id));
     await seeded([LEAD(['reviewer', 'tester']), ...types]);
@@ -517,6 +532,26 @@ describe('with AUTHORITY_TREE_ENABLED=true (#1687, real containers)', () => {
       expect(stderr).toContain(`${pointer}: `);
       expect(await storedClients(app)).toBe(before);
     });
+
+    it.each<[string, string[]]>([
+      ['skips', []],
+      ['converges', ['--sync']],
+    ])(
+      'is refused whole for an entry of a client the realm holds, which the run %s',
+      async (_case, flags) => {
+        await seeded([agentType('lead')]);
+        const before = await storedClients(app);
+
+        const { code, stderr } = await seed(
+          [agentType('reviewer'), LEAD(['reviewer', 'nobody'])],
+          ...flags
+        );
+
+        expect(code).not.toBe(0);
+        expect(stderr).toContain('/clients/1/spawn_allowlist/1: ');
+        expect(await storedClients(app)).toBe(before);
+      }
+    );
   });
 
   it('takes no list from a dynamic registration, a metadata document or the developer API', async () => {
