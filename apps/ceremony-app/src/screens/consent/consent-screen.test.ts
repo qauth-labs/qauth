@@ -557,6 +557,29 @@ describe('the consent screen', () => {
     expect(self).toContain('Only this app can use the access.');
   });
 
+  it('shows the agents an AI agent may start after the resources named by the app, in one list (#1687)', async () => {
+    const html = await page(
+      read({
+        params: {
+          agent: {},
+          resources: ['https://notes.example.com/'],
+          audience: ['lead', 'reviewer'],
+        },
+      })
+    );
+    expect(elementsWith(html, 'data-resource').map(textOf)).toEqual([
+      'https://notes.example.com/ (named by the app)',
+    ]);
+    expect(elementsWith(html, 'data-audience').map(textOf)).toEqual([
+      'lead',
+      'reviewer',
+    ]);
+    expect(html.indexOf('data-resource')).toBeLessThan(
+      html.indexOf('data-audience')
+    );
+    expect(html).not.toContain('Only this app can use the access.');
+  });
+
   it('says an AI agent is one, in QAuth’s words, and how long it may keep working', async () => {
     const lifespan = await page(
       read({ params: { agent: { max_lifespan: 93_600 } } })

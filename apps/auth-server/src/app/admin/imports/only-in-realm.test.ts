@@ -124,6 +124,7 @@ function stateOf(edit: Partial<ImportState> = {}): ImportState {
       ['dev-app', 'a client a developer owns'],
       ['self-made', 'a client that registered itself'],
     ]),
+    agentTypes: new Set(),
     scopes: HELD.scopes,
     roles: HELD.roles,
     groups: HELD.groups,

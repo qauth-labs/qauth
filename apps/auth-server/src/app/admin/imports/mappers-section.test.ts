@@ -82,6 +82,7 @@ function stateOf(overrides: Partial<ImportState> = {}): ImportState {
     setSecrets: [],
     clients: [client('notes-web')],
     unmanagedClients: new Map([['dev-app', 'a client a developer owns']]),
+    agentTypes: new Set(),
     scopes: [scope('notes:read')],
     roles: [],
     groups: [],

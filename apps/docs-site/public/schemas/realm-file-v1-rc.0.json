@@ -2062,6 +2062,20 @@
               "pattern": "^[A-Za-z][A-Za-z0-9+.-]*://[^/?#\\s]*@"
             }
           },
+          "spawn_allowlist": {
+            "maxItems": 16,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255,
+              "not": {
+                "type": "string",
+                "pattern": "^[A-Za-z][A-Za-z0-9+.-]*://[^/?#\\s]*@"
+              }
+            },
+            "uniqueItems": true
+          },
           "id_jag_targets": {
             "type": "array",
             "items": {

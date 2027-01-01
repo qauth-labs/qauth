@@ -223,6 +223,7 @@ class FakeRealm {
       setSecrets: [],
       clients: [],
       unmanagedClients: new Map(),
+      agentTypes: new Set(),
       scopes: [],
       roles: [],
       groups: [],

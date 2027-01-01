@@ -208,7 +208,10 @@ A break of any of these is a finding:
   contains the token's own `client_id` or the `userinfo_endpoint` URL that
   discovery publishes. The first
   is the default audience of a grant that named no `resource` for a client with
-  no configured `audience`. A token whose `aud` names only other resource
+  no configured `audience`. It is also in the `aud` of an agent that may start
+  other agents, beside its resources (ADR-014 §11). That token is bound to the
+  agent's DPoP key (ADR-014 §3), so a resource server that is sent it cannot read
+  the person's claims with it. A token whose `aud` names only other resource
   servers is refused.
 - A refresh token is single-use. Reusing one revokes its whole family. So does
   redeeming an authorization code a second time (ADR-017 Decision 10). The

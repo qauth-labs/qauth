@@ -495,6 +495,8 @@ export async function createDeveloperClient(
     // seed manifest. Pinned empty here; `UpdateOAuthClient` excludes the
     // column, so an update cannot write it either.
     idJagTargets: [],
+    // ADR-014 §11 (#1687): so are the agent types an agent type may start.
+    spawnAllowlist: [],
     // RFC 9449 §5.2 (#480): DPoP-bound access tokens are operator state
     // too, pinned here and excluded from `UpdateOAuthClient`.
     dpopBoundAccessTokens: false,

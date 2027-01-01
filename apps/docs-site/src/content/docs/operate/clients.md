@@ -150,6 +150,10 @@ Turned on, it does this so far:
   give it one.
 - A token exchange gives an agent only scopes it is registered for
   ([Agent Authorization](/integrate/agent-authorization/#ask-for-less-than-the-subject-token-holds)).
+- An agent type with a `spawn_allowlist` gets itself and the agent types of that
+  list in the `aud` of the token a person's approval gives it, and of each refresh:
+  no agent that the `aud` leaves out may exchange the token
+  ([which agents it may start](#which-agents-an-agent-type-may-start)).
 - Each token of a tree, and each ID-JAG made from one, gets a row in the table
   `agent_token_ledger`: what it is for, the token it was made from, and the DPoP
   key its request proved. The row holds no token and no secret, and is kept for
@@ -179,6 +183,43 @@ follows the client's. And a tree that started on a release that did not write
 `agent_token_ledger` yet is not in it: its access tokens are inactive at
 introspection, its next refresh is refused with `invalid_grant`, and the person
 approves the agent anew.
+
+#### Which agents an agent type may start
+
+An agent starts another one by having it exchange its token, and a token exchange
+takes a token only from a client the token's `aud` names. `spawn_allowlist` is
+where you say which agent types those may be. The exchange also takes a proof under
+the DPoP key of the token, so an agent that has a key of its own
+[cannot be started yet](/integrate/agent-authorization/#the-agents-an-agent-may-start).
+The list is a member of a client in the
+[realm file](/reference/realm-file/#clients), so the
+[seed command](/operate/docker/#first-party-clients-adr-017) writes it. The admin
+API and the admin console do not show or change it yet: an import's dry run names
+the change, and its apply refuses it.
+
+```json
+{
+  "client_id": "lead",
+  "name": "Lead",
+  "is_agent": true,
+  "max_agent_mode": "exec",
+  "spawn_allowlist": ["reviewer", "tester"]
+}
+```
+
+- **Each entry is the `client_id` of an agent type** of the realm or of the same
+  file, and there are at most 16. A type that may start its own type names itself.
+- **The person sees them.** The consent screen lists them where the access can be
+  used, and the agent gets only those it listed. One you add later, also while the
+  screen is open, waits for the next approval.
+- **One you take off is gone at the agent's next refresh.**
+- **An entry that is no agent type any more gives nothing.** It stays in the list
+  and is left out of each token, until it is an agent type again. A file that
+  still names it is refused. So is one that names a client of the file which the
+  seed command skips or refuses, unless the realm holds it as an agent type.
+- **Without a list nothing changes**, and the agent starts nobody that its
+  `audience` does not name. It cannot exchange its own token for a narrower one
+  either, unless its `audience` names it: a list does that too.
 
 ## Change a client
 

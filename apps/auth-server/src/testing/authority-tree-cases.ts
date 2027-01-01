@@ -119,14 +119,30 @@ export function authorityTreeFixture(
   return recordingFile(FIXTURE_PREAMBLE, texts);
 }
 
+/** The agent type {@link AGENT_CLIENT} may start, when the cases give it a list (#1687). */
+const HELPER_ID = 'recorded-helper';
+
 /** The clients, in the default realm, and the person's consent to each. */
 async function createClients(
   app: FastifyInstance,
   userId: string,
-  agentClient: CaseClient
+  agentClient: CaseClient,
+  startsHelper: boolean
 ) {
   const realm = await app.repositories.realms.findByName(E2E_REALM_NAME);
   if (realm === undefined) throw new Error('the default realm is missing');
+  if (startsHelper) {
+    await app.repositories.oauthClients.create({
+      realmId: realm.id,
+      clientId: HELPER_ID,
+      clientSecretHash: 'unused',
+      name: 'Recorded helper',
+      redirectUris: [],
+      isAgent: true,
+      maxAgentMode: 'readonly',
+      provisionedByOperator: true,
+    });
+  }
   for (const client of [APP_CLIENT, agentClient]) {
     const isAgent = client === agentClient;
     const created = await app.repositories.oauthClients.create({
@@ -155,6 +171,7 @@ async function createClients(
             isAgent: true,
             maxAgentMode: 'readonly' as const,
             idJagTargets: [FOREIGN_ISSUER, FOREIGN_RESOURCE],
+            spawnAllowlist: startsHelper ? [client.id, HELPER_ID] : [],
           }
         : {}),
       enabled: true,
@@ -271,15 +288,22 @@ export function memberOf(answer: Answer, name: string): string {
  * Make every case's request at `app`, whose database holds neither client, and
  * answer them by name, the ordinary client's first. With `agentKeys` the agent
  * is registered for `private_key_jwt`, signs its requests and proves its DPoP
- * key; nothing else of it differs.
+ * key; nothing else of it differs. With `startsHelper` an operator lets it start
+ * itself and another agent type (`spawn_allowlist`, #1687).
  */
 export async function answerAuthorityTreeCases(
   app: FastifyInstance,
-  agentKeys?: AgentKeys
+  {
+    agentKeys,
+    startsHelper = false,
+  }: {
+    readonly agentKeys?: AgentKeys;
+    readonly startsHelper?: boolean;
+  } = {}
 ): Promise<Map<string, AnsweredCase>> {
   const agentClient: CaseClient = { ...AGENT_CLIENT, ...agentKeys };
   const userId = await registerPasswordAccount(app, EMAIL);
-  await createClients(app, userId, agentClient);
+  await createClients(app, userId, agentClient, startsHelper);
   const jar = await signInWithPassword(app, EMAIL);
 
   const answered = new Map<string, AnsweredCase>();

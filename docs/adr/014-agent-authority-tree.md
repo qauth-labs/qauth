@@ -9,7 +9,8 @@
 > the switch, `tree_id` (§1, #1679), the ledger's rows (§2, #1686), what
 > introspection says of them (§2, §6, #1690), an agent type's strict assertion
 > and its grants (§1, §4(e), #1673), the DPoP key its tokens are bound to, with
-> the leaf that is not (§3, #1691), and GATE 4d's scope half on the delegation
+> the leaf that is not (§3, #1691), the agent types it may start in its root's
+> `aud` and on the consent step (§11, #1687), and GATE 4d's scope half on the delegation
 > branch (§4(d), #753). Parts it builds on have shipped: DPoP, client
 > assertions at introspection and revocation, passkeys, security-event streams
 > and `resource-guard`. Every fork takes the fail-closed option, every new
@@ -261,6 +262,22 @@
 >
 > The order of every lock on a tree is in
 > `apps/auth-server/src/app/helpers/agent-token-ledger.ts`. No other rule changed.
+>
+> **Amended 2027-01-01 (#1687):** `spawn_allowlist` and the `aud` it gives a root
+> (§11) are built, behind the switch. A realm file holds the list, and the seed
+> command writes it. What the record left open:
+>
+> - An entry that names no agent type of the realm at that moment is left out of
+>   the `aud` and of the consent step. It stays in the list.
+> - A type listed once the consent step is shown waits for the next consent. The
+>   authorization code holds the types the step showed, and the code grant gives
+>   those of them that are still on the list (ADR-015 Decision 2 for a refresh).
+> - A root's `aud`, its resources counted, holds at most the 20 values a consent
+>   step shows. A request for more is `invalid_target`.
+>
+> GATE 3d (§4, #1694) is not built, so nothing reads the list at an exchange. What
+> bounds who may exchange a token of the tree is its `aud`, and its key (§3): no
+> agent exchanges it under a key of its own yet. No other rule changed.
 >
 > **Amended 2027-01-01 (#1690):** introspection serves the row (§2), behind the
 > switch: `jti`, `tree_id`, `token_use`, `act` and `qauth_delegation`, for a token
@@ -1680,7 +1697,8 @@ raised ceiling only through this screen (decision 17).
 `spawn_allowlist` follows `max_agent_mode`: seed manifest only, never DCR,
 CIMD or the developer API; once the realm file and the admin API carry it,
 a write is a security operation (§5). Enrichment is conditional on the column:
-`resolveAudience` adds the client's own `client_id` and its `spawn_allowlist`
+`resolveAudience` (_Amended 2027-01-01, #1687:_ `spawnAudienceOf` beside it, in
+`apps/auth-server/src/app/helpers/client-auth.ts`) adds the client's own `client_id` and its `spawn_allowlist`
 to `aud` only for an agent client whose `spawn_allowlist` is non-empty. A
 client with none — every DCR and CIMD client, every seeded type an operator
 has not given an allowlist, and therefore every client in a default

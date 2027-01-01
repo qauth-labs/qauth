@@ -413,6 +413,73 @@ describe('the dry run of a realm-file import (#518, real containers)', () => {
     );
   });
 
+  // Acceptance criterion of #1687: who may start whom is an operator's word.
+  it('plans an agent type added to a spawn_allowlist as a security change, and refuses one of no agent type', async () => {
+    const realm = await tenant('spawning');
+    const agentType = { isAgent: true, maxAgentMode: 'readonly' };
+    await operatorClient(realm.id, {
+      ...agentType,
+      clientId: 'lead',
+      name: 'Lead',
+      spawnAllowlist: ['lead'],
+    });
+    // A type no realm file manages: a developer owns it.
+    await operatorClient(realm.id, {
+      ...agentType,
+      clientId: 'reviewer',
+      provisionedByOperator: false,
+    });
+    await operatorClient(realm.id);
+    const token = await viewerOf(realm.id);
+    const before = await stored(realm.id);
+    const planned = (spawn_allowlist: string[]) =>
+      plan(realm.id, token, {
+        mode: 'dry-run',
+        file: {
+          realm: 'spawning',
+          clients: [
+            {
+              client_id: 'lead',
+              name: 'Lead',
+              redirect_uris: ['https://portal.example.com/callback'],
+              grant_types: ['authorization_code', 'refresh_token'],
+              scopes: ['openid', 'profile'],
+              is_agent: true,
+              max_agent_mode: 'readonly',
+              spawn_allowlist,
+            },
+          ],
+        },
+      });
+
+    const added = await planned(['lead', 'reviewer']);
+    expect(added.statusCode, added.body).toBe(200);
+    expect(added.json<PlanBody>()).toMatchObject({
+      class: 'security',
+      approvalRequired: true,
+      changes: [
+        {
+          section: 'clients',
+          key: 'lead',
+          path: 'spawn_allowlist',
+          op: 'update',
+          before: ['lead'],
+          after: ['lead', 'reviewer'],
+          direction: 'loosening',
+          class: 'security',
+          effects: ['token-content'],
+          permissions: ['clients.security'],
+        },
+      ],
+    });
+    expect(added.json<PlanBody>().changes).toHaveLength(1);
+
+    const refused = await planned(['lead', 'portal']);
+    expect(refused.statusCode, refused.body).toBe(422);
+    expect(refused.body).toContain('/file/clients/0/spawn_allowlist/1');
+    expect(await stored(realm.id)).toEqual(before);
+  });
+
   it('deletes a client the file leaves out only when the import prunes', async () => {
     const realm = await tenant('gamma');
     await operatorClient(realm.id);

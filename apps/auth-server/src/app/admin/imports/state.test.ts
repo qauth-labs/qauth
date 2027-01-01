@@ -59,6 +59,7 @@ function row(overrides: Record<string, unknown> = {}): OAuthClientRecord {
     isAgent: false,
     maxAgentMode: null,
     idJagTargets: [],
+    spawnAllowlist: [],
     webauthnAllowedOrigins: [],
     verifiedDomain: null,
     firstPartyProfile: null,
@@ -114,6 +115,7 @@ const ROWS: readonly [string, OAuthClientRecord][] = [
       redirectUris: ['http://127.0.0.1/callback'],
       environment: 'development',
       idJagTargets: ['https://as.example.com'],
+      spawnAllowlist: ['agent'],
     }),
   ],
   [
@@ -148,6 +150,7 @@ describe('a stored client as a realm file lists it (#518)', () => {
         setSecrets: [],
         clients: [entry],
         unmanagedClients: new Map<string, string>(),
+        agentTypes: new Set<string>(),
         scopes: [],
         roles: [],
         groups: [],
@@ -185,6 +188,7 @@ describe('a stored value the format normalizes (#518)', () => {
       setSecrets: [],
       clients: [entry],
       unmanagedClients: new Map<string, string>(),
+      agentTypes: new Set<string>(),
       scopes: [],
       roles: [],
       groups: [],
@@ -406,6 +410,29 @@ describe('what an import reads of the realm (#704, #714, #1511)', () => {
     expect([...state.approvedResources]).toEqual([
       'https://dev.example.com/api',
     ]);
+  });
+
+  it('names the agent types of the realm, whoever manages them (#1687)', async () => {
+    const agentType = { isAgent: true, maxAgentMode: 'readonly' } as const;
+    const clients = [
+      row({ ...agentType, clientId: 'reviewer' }),
+      row({ ...agentType, clientId: 'dev-agent', developerId: 'd1' }),
+      row({ ...agentType, clientId: 'without-a-mode', maxAgentMode: null }),
+      row({ ...agentType, clientId: 'no-agent', isAgent: false }),
+    ];
+    const state = await readImportState(
+      {
+        ...server,
+        repositories: {
+          ...server.repositories,
+          oauthClients: { pageByRealm: async () => clients },
+        },
+      } as unknown as ImportStateServer,
+      { id: REALM, name: 'acme' },
+      { systemClientId: 'system', isCimdClientId: () => false },
+      undefined
+    );
+    expect([...state.agentTypes]).toEqual(['reviewer', 'dev-agent']);
   });
 
   it('lists the roles a client of the operator’s holds as itself with the client (#1511)', async () => {

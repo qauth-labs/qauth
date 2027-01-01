@@ -1044,6 +1044,13 @@
       "when": 1798772594243,
       "tag": "0148_agent_token_ledger",
       "breakpoints": true
+    },
+    {
+      "idx": 149,
+      "version": "7",
+      "when": 1798778672095,
+      "tag": "0149_spawn_allowlist",
+      "breakpoints": true
     }
   ]
 }

@@ -1045,6 +1045,8 @@ describe('POST /oauth/register — Dynamic Client Registration (RFC 7591)', () =
           response_types: ['code'],
           id_jag_targets: ['https://as.partner.example'],
           idJagTargets: ['https://as.partner.example'],
+          spawn_allowlist: ['reviewer'],
+          spawnAllowlist: ['reviewer'],
         },
         ip: '127.0.0.1',
         headers: {},
@@ -1054,6 +1056,9 @@ describe('POST /oauth/register — Dynamic Client Registration (RFC 7591)', () =
 
     expect('id_jag_targets' in result).toBe(false);
     expect(state.createdClients[0]?.idJagTargets).toEqual([]);
+    // Nor the agent types an agent type may start (ADR-014 §11, #1687).
+    expect('spawn_allowlist' in result).toBe(false);
+    expect(state.createdClients[0]?.spawnAllowlist).toEqual([]);
   });
 
   it('never stores dpop_bound_access_tokens from the body (RFC 9449 §5.2, #480 — seed manifest only)', async () => {

@@ -84,6 +84,7 @@ function rowOf(entry: Record<string, unknown>): OAuthClientRecord {
     isAgent: false,
     maxAgentMode: null,
     idJagTargets: [],
+    spawnAllowlist: [],
     webauthnAllowedOrigins: [],
     verifiedDomain: null,
     firstPartyProfile: null,
@@ -148,6 +149,7 @@ class FakeRealm {
         normalizedClientOf(row, this.rolesOf(row.id))
       ),
       unmanagedClients: new Map(),
+      agentTypes: new Set(),
       scopes: [],
       roles: [...this.roles.values()].map(realmFileRoleOf),
       groups: [],

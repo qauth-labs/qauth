@@ -77,7 +77,8 @@
       "token_endpoint_auth_method": "private_key_jwt",
       "jwks_uri": "https://agents.example.com/.well-known/jwks.json",
       "is_agent": true,
-      "max_agent_mode": "readonly"
+      "max_agent_mode": "readonly",
+      "spawn_allowlist": ["research-agent"]
     }
   ],
   "cimd_clients": [

@@ -54,7 +54,8 @@ import {
  *   client that holds an admin scope). The roles the client holds as itself
  *   (#1511) are `clients.serviceAccountRoles.assign`'s and `.remove`'s: a
  *   security change needing `roles.security`. A member no admin operation writes
- *   yet (the audience, the ID-JAG targets, the passkey origins, the hosted
+ *   yet (the audience, the agent types an agent type may start, the ID-JAG
+ *   targets, the passkey origins, the hosted
  *   flows, the registration challenge, the management API's allowlist) fails
  *   closed: every change of it is a security change with the effect
  *   `token-content`, needing `clients.security`.
@@ -431,6 +432,11 @@ export const IMPORT_CLIENT_FIELDS = Object.freeze({
     admin: 'maxAgentMode',
     stored: (entry) => entry.max_agent_mode ?? null,
     direction: agentModeDirection,
+  },
+  spawn_allowlist: {
+    // No admin operation writes it yet (#1741), so every change fails closed.
+    stored: (entry) => listOrEmpty(entry.spawn_allowlist),
+    direction: entriesDirection,
   },
   id_jag_targets: {
     stored: (entry) => listOrEmpty(entry.id_jag_targets),

@@ -4512,6 +4512,30 @@ switch off, its default, nothing is sent.
 - An account console of your own shows an agent's approval as `consent_granted`, as before. The new
   member `newAgentGrant` of the entry says that it is an agent's.
 
+### The agents an agent may start
+
+An operator may say which agent types an agent type starts, in the new member
+`spawn_allowlist` of a realm file's client
+([#1687](https://github.com/qauth-labs/qauth/issues/1687),
+[what it does](/operate/clients/#which-agents-an-agent-type-may-start)). Migration
+0149 adds the column to `oauth_clients`, with an empty list for every client, and one
+to `authorization_codes` for the agents a consent screen listed. The previous release
+keeps running on the new schema. Nothing changes until you write a list and have
+`AUTHORITY_TREE_ENABLED` on.
+
+Before you write the first list:
+
+- **Run this release on every node.** A node of an earlier release reads no list. Its
+  consent screen shows no agents, and an approval given there gives none.
+- **Look at what your agent does with its token.** Once its type has a list, a
+  resource server that introspects the token the agent got from its approval, or by
+  a refresh, is answered `{ "active": false }`. The agent exchanges it for one that names the
+  resource alone
+  ([how](/integrate/agent-authorization/#the-agents-an-agent-may-start)).
+- **A ceremony app of your own** shows the consent step's `audience` also when
+  `resources` is not empty. Until now it was absent then, so a page that shows one
+  or the other leaves the agents out.
+
 ### The `admin` role needs two new grants for admin credentials
 
 Migration 0137 adds the functions `admin_enrolments_withdraw` and

@@ -608,6 +608,20 @@ describe('toCimdClientInsert — no ID-JAG target (ADR-011, #434)', () => {
   });
 });
 
+describe('toCimdClientInsert — no agent type it may start (ADR-014 §11, #1687)', () => {
+  it('pins spawnAllowlist to [], whatever the document says', () => {
+    const doc = cimdDocumentSchema.parse(
+      validDoc({
+        is_agent: true,
+        spawn_allowlist: ['reviewer'],
+        spawnAllowlist: ['reviewer'],
+      })
+    );
+    const insert = toCimdClientInsert('realm-1', CLIENT_ID, doc, 'sentinel');
+    expect(insert.spawnAllowlist).toEqual([]);
+  });
+});
+
 describe('toCimdClientInsert — never DPoP-bound by its document (RFC 9449 §5.2, #480)', () => {
   it('pins dpopBoundAccessTokens to false, whatever the document says', () => {
     // RFC 9449 §5.2 defines `dpop_bound_access_tokens` as client metadata, but

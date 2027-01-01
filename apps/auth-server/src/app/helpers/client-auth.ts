@@ -7,13 +7,18 @@ import {
   type FirstPartyClientFields,
   isReservedAudience,
 } from '@qauth-labs/shared-validation';
-import type { FastifyBaseLogger, FastifyRequest } from 'fastify';
+import type {
+  FastifyBaseLogger,
+  FastifyInstance,
+  FastifyRequest,
+} from 'fastify';
 import { z } from 'zod';
 
 import { OAUTH_CLIENT_ID_MAX_LENGTH } from '../constants/security';
 import { hasOnlyClientIdCharacters } from '../schemas/common';
 import { CLIENT_SECRET_MAX_LENGTH } from '../schemas/oauth';
 import { isSelfRegisteredClient, mayHoldAdminAudience } from './admin-audience';
+import { isTreeAgentType } from './agent-type';
 import { isAgentClient } from './client-resolution';
 import { systemClientId } from './oauth-client';
 import {
@@ -164,6 +169,12 @@ export type OAuthClientLike = {
    * criterion that, together with `isAgent`, gates agent-mode scopes.
    */
   maxAgentMode?: AgentMode | null;
+  /**
+   * ADR-014 §11 (#1687) the agent types this agent type may start, by
+   * `client_id`. Operator-set through a realm file only. Optional for older
+   * callers; absent ⇒ none. Read through {@link spawnAudienceOf}.
+   */
+  spawnAllowlist?: string[];
   /**
    * ADR-008 §2 (#196/#197) the client's declared environment / policy profile.
    * Optional + may arrive as a raw string from the DB column; the policy
@@ -598,16 +609,55 @@ export function resolveAudience(
  * The system client keeps its default: the developer portal signs in as it
  * without a `resource` (#710). `client_credentials` keeps its
  * default too: no user consents to it.
+ *
+ * `spawnAudience` is what the root of an Authority Tree gets after that
+ * ({@link spawnAudienceOf}). Without one the `aud` is what it is for every
+ * other user grant.
  */
 export function resolveUserGrantAudience(
   client: OAuthClientLike,
-  resource?: string[]
+  resource?: string[],
+  spawnAudience: readonly string[] = []
 ): string | string[] {
+  let own: string | string[];
   if (resource !== undefined && resource.length > 0)
-    return resolveAudience(client, resource);
-  const audience = userGrantDefaultAudience(client);
-  if (audience.length === 0) return client.clientId;
-  return audienceClaim(audience);
+    own = resolveAudience(client, resource);
+  else {
+    const audience = userGrantDefaultAudience(client);
+    own = audience.length === 0 ? client.clientId : audienceClaim(audience);
+  }
+  return spawnAudience.length === 0
+    ? own
+    : audienceClaim([...new Set([...[own].flat(), ...spawnAudience])]);
+}
+
+/**
+ * What the `aud` of the root of an Authority Tree holds beside the resources
+ * of its grant, so that the client can start another agent from it (ADR-014
+ * §11, #1687): the client itself, then each agent type of its
+ * `spawn_allowlist`. A token exchange takes a subject token only from a client
+ * its `aud` names (GATE 3c). The code grant and its refreshes add it to the
+ * token, and the consent step shows it; no exchange adds anything.
+ *
+ * Empty for a client with no list, for one that is no agent type and while
+ * `AUTHORITY_TREE_ENABLED` is off: the `aud` is then what it is without a tree.
+ * An entry that names no agent type of the realm now is left out.
+ */
+export async function spawnAudienceOf(
+  server: Pick<FastifyInstance, 'repositories'>,
+  realmId: string,
+  client: Pick<
+    OAuthClientLike,
+    'clientId' | 'isAgent' | 'maxAgentMode' | 'spawnAllowlist'
+  >
+): Promise<readonly string[]> {
+  const listed = client.spawnAllowlist ?? [];
+  if (listed.length === 0 || !isTreeAgentType(client)) return [];
+  const others = listed.filter((clientId) => clientId !== client.clientId);
+  const types = new Set(
+    await server.repositories.oauthClients.agentTypesAmong(realmId, others)
+  );
+  return [client.clientId, ...others.filter((clientId) => types.has(clientId))];
 }
 
 /**
