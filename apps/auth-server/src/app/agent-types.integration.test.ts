@@ -772,6 +772,21 @@ describe('agent types and the Authority Tree (#1673, real containers)', () => {
             dpopBoundAccessTokens: true,
           });
       });
+
+      it('with another key though it was stored unbound before, and is bound then', async () => {
+        const jwksUri = 'https://stored.example.com/new-jwks.json';
+        const updated = await update(
+          await securityAdmin(),
+          { jwks: null, jwksUri },
+          true,
+          { dpopBoundAccessTokens: false }
+        );
+        expect(updated.statusCode, updated.body).toBe(200);
+        expect(updated.json()).toMatchObject({
+          jwksUri,
+          dpopBoundAccessTokens: true,
+        });
+      });
     });
 
     describe('with the switch off', () => {
