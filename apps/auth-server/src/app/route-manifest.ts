@@ -132,6 +132,8 @@ export const ROUTE_MANIFEST: readonly RouteModule[] = [
       'adminAuditLog',
       'adminGrants',
       'adminRoles',
+      // Whether an account to delete owns an agent (#1664).
+      'agents',
       'events',
       'groups',
       'oauthClientLogos',
@@ -244,6 +246,8 @@ export const ROUTE_MANIFEST: readonly RouteModule[] = [
       'adminEnrolments',
       'adminGrants',
       'adminRoles',
+      // An approval of an account's deletion reads whether it owns an agent (#1664).
+      'agents',
       'authorizationCodes',
       'events',
       'groups',
@@ -490,6 +494,8 @@ export const ROUTE_MANIFEST: readonly RouteModule[] = [
       // A passkey removal (#1108) reads whether the account holds an admin
       // grant, where the realm's MFA policy requires a second factor of admins.
       'adminGrants',
+      // The agents the person owns (#1664), which its deletion reads as well.
+      'agents',
       // The deletion preview (#692) counts the keys the account owns.
       'apiKeys',
       'authorizationCodes',

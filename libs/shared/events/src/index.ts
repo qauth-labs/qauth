@@ -18,4 +18,5 @@ export {
   ROTATING_KEY_PURPOSES,
 } from './lib/types/key';
 export * from './lib/types/ssf';
+export { AGENT_FIELDS, AGENT_HANDLE } from './lib/types/user';
 export * from './lib/types/webhook';

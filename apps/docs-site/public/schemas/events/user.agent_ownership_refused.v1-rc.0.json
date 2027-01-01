@@ -148,9 +148,10 @@
       "properties": {
         "action": {
           "type": "string",
-          "description": "`client_registration`: an RFC 7591 dynamic registration of an agent client (`is_agent: true`) with the account’s developer access token, which would have made the account the client’s owner. The set may grow in a minor release.",
+          "description": "`client_registration`: an RFC 7591 dynamic registration of an agent client (`is_agent: true`) with the account’s developer access token, which would have made the account the client’s owner. `agent_creation`: the creation of an agent through the account API (`account.agents.create`), which the account would have owned. The set may grow in a minor release.",
           "x-extensible-enum": [
-            "client_registration"
+            "client_registration",
+            "agent_creation"
           ]
         },
         "reason": {

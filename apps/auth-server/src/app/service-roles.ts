@@ -229,6 +229,8 @@ export const SERVICE_ROLE_DEFINITIONS: Readonly<
       // retirement starts: the key operations read the keys themselves
       // through `realmPublicKeys` and never `realm_keys`.
       'realmSessionRevocations',
+      // Whether an account an admin deletes owns an agent (#1664).
+      'agents',
     ],
   },
   signer: {

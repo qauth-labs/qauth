@@ -83,39 +83,52 @@ describe('the account API contract document', () => {
     }
   });
 
-  it('holds every account operation the server serves, unchanged', () => {
-    const served = JSON.parse(
-      readFileSync(join(REPO_ROOT, 'stable-surface', 'openapi.json'), 'utf8')
-    ) as { paths: Operations };
-    const servedOperations = Object.entries(served.paths)
-      .filter(([path]) => path.startsWith(`${API_FAMILY_PREFIXES.account}/`))
-      .flatMap(([path, item]) =>
-        Object.entries(item).map(([method, operation]) => ({
-          path,
-          method,
-          operation,
-        }))
-      );
-    expect(servedOperations.length).toBeGreaterThan(0);
-    for (const { path, method, operation } of servedOperations) {
-      const at = `${method.toUpperCase()} ${path}`;
-      const contract = paths[path]?.[method];
-      expect(contract, `${at} is in the contract`).toBeDefined();
-      for (const key of [
-        'operationId',
-        'x-qauth-class',
-        'x-qauth-permission',
-      ]) {
-        expect(contract?.[key], `${at} ${key}`).toEqual(operation[key]);
-      }
-      // What the operation guard checks (#663): a served operation states
-      // the contract's rules, through `accountOperation`.
-      for (const key of ['x-qauth-fresh-authentication', 'x-qauth-act-chain']) {
-        expect(operation[key], `${at} ${key}`).toBeDefined();
-        expect(contract?.[key], `${at} ${key}`).toEqual(operation[key]);
+  it.each([
+    ['by default', join('stable-surface', 'openapi.json')],
+    [
+      'with every switch on',
+      join('apps', 'docs-site', 'public', 'openapi.json'),
+    ],
+  ])(
+    'holds every account operation the server serves %s, unchanged',
+    (_when, file) => {
+      const served = JSON.parse(
+        readFileSync(join(REPO_ROOT, file), 'utf8')
+      ) as { paths: Operations };
+      const servedOperations = Object.entries(served.paths)
+        .filter(([path]) => path.startsWith(`${API_FAMILY_PREFIXES.account}/`))
+        .flatMap(([path, item]) =>
+          Object.entries(item).map(([method, operation]) => ({
+            path,
+            method,
+            operation,
+          }))
+        );
+      expect(servedOperations.length).toBeGreaterThan(0);
+      for (const { path, method, operation } of servedOperations) {
+        const at = `${method.toUpperCase()} ${path}`;
+        const contract = paths[path]?.[method];
+        expect(contract, `${at} is in the contract`).toBeDefined();
+        for (const key of [
+          'operationId',
+          'x-qauth-class',
+          'x-qauth-permission',
+          'x-qauth-stability',
+        ]) {
+          expect(contract?.[key], `${at} ${key}`).toEqual(operation[key]);
+        }
+        // What the operation guard checks (#663): a served operation states
+        // the contract's rules, through `accountOperation`.
+        for (const key of [
+          'x-qauth-fresh-authentication',
+          'x-qauth-act-chain',
+        ]) {
+          expect(operation[key], `${at} ${key}`).toBeDefined();
+          expect(contract?.[key], `${at} ${key}`).toEqual(operation[key]);
+        }
       }
     }
-  });
+  );
 });
 
 describe('the security log kinds', () => {

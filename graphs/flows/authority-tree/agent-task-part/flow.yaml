@@ -7,8 +7,8 @@
 #   another key is authority-tree.spawn's. What the person approved for the root is authority-tree.agent-task-request's.
 # - RFC 9396 has no rule to compare two sets of details, so the type has one: one object of the token holds all the places
 #   and all the actions of each object asked for, as the same strings. Two objects are never put together for one.
-# - An exchange that names nothing gives a token with nothing. QAuth cannot tell which place belongs to which audience, so
-#   it asks, and a leaf shows a resource no more than its agent named for it.
+# - An exchange that names nothing gives a token with no authorization_details, which still has its scopes. QAuth cannot
+#   tell which place belongs to which audience, so it asks, and a leaf shows a resource no more than its agent named for it.
 # - What the event token.request_failed says of each refusal is its `reason`, and the exits name it.
 schema: delurio-graph/0
 kind: flow

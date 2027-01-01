@@ -454,26 +454,34 @@ describe('with AUTHORITY_TREE_ENABLED=true (#1700, real containers)', () => {
   });
 
   describe("a root's token is an agent's", () => {
-    /** A token for `aud` that is a root's in all else: its actor, its tree and its agent. */
+    /**
+     * A token for `aud` that is a root's in all else, its actor, its agent and its
+     * tree, and the same one in no tree, as it is read once the switch is off again:
+     * what is refused of the first alone is refused for its `tree_id` (#1664).
+     */
     async function rootFor(
       aud: string,
       scope: string,
       clientId = AGENT.id
-    ): Promise<string> {
+    ): Promise<{ readonly ofTree: string; readonly inNoTree: string }> {
       const { root } = await buildTree(app, world, { root: {} });
-      const tree = { treeId: String(root.claims['tree_id']) };
-      return signTestAccessToken(
-        app,
-        { id: world.realm.id },
-        {
-          ...tree,
-          sub: world.userId,
-          clientId,
-          aud,
-          scope,
-          act: root.claims['act'] as { sub: string },
-        }
-      );
+      const sign = (tree: { readonly treeId?: string }) =>
+        signTestAccessToken(
+          app,
+          { id: world.realm.id },
+          {
+            ...tree,
+            sub: world.userId,
+            clientId,
+            aud,
+            scope,
+            act: root.claims['act'] as { sub: string },
+          }
+        );
+      return {
+        ofTree: await sign({ treeId: String(root.claims['tree_id']) }),
+        inNoTree: await sign({}),
+      };
     }
     const call = (
       method: 'GET' | 'POST',
@@ -488,33 +496,34 @@ describe('with AUTHORITY_TREE_ENABLED=true (#1700, real containers)', () => {
         ...(payload === undefined ? {} : { payload }),
       });
 
-    it('which the account API takes where it takes an agent, and never as an admin whose session has ended', async () => {
-      const token = await rootFor(
+    it('which the account API refuses for its tree, and never as an admin whose session has ended', async () => {
+      const { ofTree, inNoTree } = await rootFor(
         ACCOUNT_API_AUDIENCE,
         'qauth:account:read qauth:account:write'
       );
 
       for (const list of ['consents', 'sessions']) {
-        const listed = await call(
-          'GET',
-          `${ACCOUNT_API_PREFIX}/${list}`,
-          token
-        );
+        const url = `${ACCOUNT_API_PREFIX}/${list}`;
+        const refused = await call('GET', url, ofTree);
+        expect(refused.statusCode, refused.body).toBe(401);
+        expect(refused.json()).toMatchObject({ code: 'invalid_access_token' });
+        // An admin's actor with no live session would be refused here (#523).
+        const listed = await call('GET', url, inNoTree);
         expect(listed.statusCode, listed.body).toBe(200);
       }
 
       const refused = await call(
         'POST',
         `${ACCOUNT_API_PREFIX}/password/change`,
-        token,
+        inNoTree,
         { currentPassword: 'irrelevant', newPassword: 'irrelevant as well' }
       );
       expect(refused.statusCode, refused.body).toBe(403);
       expect(refused.json()).toMatchObject({ code: 'delegated_token_refused' });
     });
 
-    it('which the developer API and its deprecated paths refuse, as they refuse every token with an act', async () => {
-      const token = await rootFor(
+    it('which the developer API and its deprecated paths refuse, in a tree and for its act alone', async () => {
+      const { ofTree, inNoTree } = await rootFor(
         API_FAMILY_AUDIENCES.developer,
         'qauth:developer:read',
         'system'
@@ -524,8 +533,10 @@ describe('with AUTHORITY_TREE_ENABLED=true (#1700, real containers)', () => {
       for (const url of ['/developer/v1-rc.1/clients', '/api/clients']) {
         const own = await call('GET', url, portal);
         expect(own.statusCode, `${url}: ${own.body}`).toBe(200);
-        const refused = await call('GET', url, token);
-        expect(refused.statusCode, `${url}: ${refused.body}`).toBe(401);
+        for (const token of [ofTree, inNoTree]) {
+          const refused = await call('GET', url, token);
+          expect(refused.statusCode, `${url}: ${refused.body}`).toBe(401);
+        }
       }
     });
 

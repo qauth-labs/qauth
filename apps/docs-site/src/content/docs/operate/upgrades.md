@@ -165,8 +165,9 @@ more:
 - to 0.4.3, a look at your agent clients before you turn `AUTHORITY_TREE_ENABLED`
   on; the upgrade itself changes nothing while it is off
   ([Turning the Authority Tree on stops some agent types](#turning-the-authority-tree-on-stops-some-agent-types));
-- to 0.4.4, new grants of the `web` and `api` roles, where you apply the roles'
-  grants by hand
+- to 0.4.4, new grants of the `web`, `api` and `admin` roles, where you apply the
+  roles' grants by hand, and a look at the agents that call one of QAuth's own APIs,
+  where `AUTHORITY_TREE_ENABLED` is on
   ([The tables of a realm's agents](#the-tables-of-a-realms-agents));
 - to 0.4.2 too, the signer nodes before the others, where the `signer` role runs
   on nodes of its own
@@ -4569,10 +4570,13 @@ switch off, its default, nothing is sent.
 ### The tables of a realm's agents
 
 Migration 0152 adds the empty tables `agents`, `agent_avatars`, `agent_bindings` and
-`agent_handles_retired` ([#1654](https://github.com/qauth-labs/qauth/issues/1654)). They will hold
+`agent_handles_retired` ([#1654](https://github.com/qauth-labs/qauth/issues/1654)). They hold
 the agents a person owns, each one's picture, the identity it acts as on another platform, and the
-handles no agent of a realm gets again. Nothing reads or writes them yet, and the previous release
-keeps running on the new schema. The migration also replaces the function `realms_delete`, which now
+handles no agent of a realm gets again. With `AUTHORITY_TREE_ENABLED` on, a person creates and
+changes their agents through the
+[account API](/integrate/api-reference/#get-accountv1-rc1agents)
+([#1664](https://github.com/qauth-labs/qauth/issues/1664)); nothing writes the other three tables
+yet. The previous release keeps running on the new schema. The migration also replaces the function `realms_delete`, which now
 deletes a realm's agents before its accounts. It rewrites no row. Its foreign keys make writes to
 `realms` and `users` wait until the migration runner commits; reads go on.
 
@@ -4585,10 +4589,21 @@ GRANT SELECT ON TABLE "agents", "agent_avatars" TO <web_role>;
 GRANT SELECT, INSERT, UPDATE ON TABLE "agents" TO <api_role>;
 GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE "agent_avatars" TO <api_role>;
 GRANT SELECT, INSERT, DELETE ON TABLE "agent_bindings" TO <api_role>;
+GRANT SELECT ON TABLE "agents" TO <admin_role>;
 ```
 
-Nothing uses these grants yet, so nothing fails without them until a later release does. No role
-gets one on `agent_handles_retired`: a trigger reads it as the tables' owner.
+Nothing checks the grants at boot, and `api` and `admin` need theirs with the switch off too: an
+account that owns an agent is not deleted, so each deletion looks for one. Without the grant of
+`api`, no person can delete their own account. Without that of `admin`, `users.delete` and removing
+an admin with their account fail. Each fails with `permission denied` in the log, and nothing is
+deleted. No role gets a grant on `agent_handles_retired`: a trigger reads it as the tables' owner.
+
+During a rolling upgrade, a node of the previous release does not look for an agent. The database
+still refuses the deletion, and that node answers `500` in place of `409`.
+
+With `AUTHORITY_TREE_ENABLED` on, the account API, the developer API and the admin API now refuse
+an access token that carries `tree_id`, whatever scopes it holds. Look for an agent that calls one
+of them: it is answered `401` from this release on.
 
 ### The agents an agent may start
 
@@ -4661,17 +4676,18 @@ one the person approved ([#1700](https://github.com/qauth-labs/qauth/issues/1700
 and with the switch off, its default, every token is as it was.
 
 - **Run this release on every node before you turn the switch on.** A node of an earlier
-  release takes an agent's new actor for an admin who acts for the person. Its account
-  API refuses such a token with `401`, and its events name a user as the actor. Where
-  the switch is on already, that goes on after the rollout for tokens an earlier node
-  exchanged meanwhile: it copies an actor without the member that says it is an agent.
-  So wait for the longest lifetime of an agent's access token after the last earlier
-  node has stopped, 15 minutes by default, before you rely on either.
+  release takes an agent's new actor for an admin who acts for the person, so its events
+  name a user as the actor. Where the switch is on already, that goes on after the
+  rollout for tokens an earlier node exchanged meanwhile: it copies an actor without the
+  member that says it is an agent. So wait for the longest lifetime of an agent's access
+  token after the last earlier node has stopped, 15 minutes by default, before you rely
+  on the actor of an event.
 - **The token of an approval has `act` now**, and so has each refresh of it. What refuses a
-  token with `act` refuses these too: the account API's operations that take no
-  agent, the developer and admin APIs, and a resource server with
+  token with `act` refuses these too, such as a resource server with
   `allowDelegation: false` in
-  [`@qauth-labs/resource-guard`](/sdks/resource-guard/#delegated-tokens).
+  [`@qauth-labs/resource-guard`](/sdks/resource-guard/#delegated-tokens). The account,
+  developer and admin APIs refuse every token of a tree
+  [by its `tree_id`](#the-tables-of-a-realms-agents).
 - **A chain of five different types no longer fits.** The approved agent is the first of
   the four actors now, where it was none. Starting the fifth is `invalid_request`, with the
   reason `delegation_too_deep`. Agents of one type count once, and may still go four deep.
@@ -4699,8 +4715,9 @@ agent names what a narrower token of its own, or an agent it starts, may do
 [how](/integrate/agent-authorization/#name-what-each-new-token-may-do)). There is no
 migration, and with the switch off, its default, nothing changes.
 
-- **An exchange that names nothing still gives a token with nothing.** Have each agent name
-  what it needs, before a resource server of yours refuses a token without the member.
+- **An exchange that names nothing still gives a token with no `authorization_details`.**
+  The token has its scopes all the same. Have each agent name what it needs, before a
+  resource server of yours refuses a token without the member.
 - **Run this release on every node before your agents name any.** A node of an earlier
   release refuses an exchange with the parameter, or with the claim in the assertion, with
   `invalid_request`.
