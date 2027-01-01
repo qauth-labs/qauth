@@ -312,6 +312,11 @@ upgrade_step() {
 # operator seed command from this checkout, the confidential one's secret
 # handed over in the environment and masked in CI. The suite signs its account
 # up with the code the server mailed to Mailpit.
+#
+# The suite's project `authority-tree` needs a server with the Authority Tree on
+# (#1728), and every server here has the baseline's configuration, which has no
+# such switch before 0.4.1. The blank variable leaves the project out, whatever
+# the environment holds.
 wire_suite() {
   local output secret
   output="$(seed_clients apps/wire-suite/seed/clients.json)"
@@ -331,6 +336,7 @@ wire_suite() {
       QAUTH_WIRE_CLIENT_ID=wire-confidential \
       QAUTH_WIRE_CLIENT_SECRET="$secret" \
       QAUTH_WIRE_MAIL_URL="$MAIL_URL" \
+      QAUTH_WIRE_AUTHORITY_TREE_BASE_URL='' \
       run pnpm exec nx run wire-suite:run --skip-nx-cache --output-style=static
   )
 }

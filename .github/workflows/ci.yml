@@ -1589,7 +1589,10 @@ jobs:
   # assembled from the lockfile and every workspace package, so almost any
   # change can break it.
   #
-  # Then, on the same server, delurio replays the protocol flows (#568, ADR-021
+  # Then the same image a second time, with the Authority Tree on (#1728), for
+  # the cases of agents (apps/wire-suite/src/suites/authority-tree).
+  #
+  # Then, on the first server, delurio replays the protocol flows (#568, ADR-021
   # §3): every flow graph whose binding is for HTTP is walked, and each state it
   # reaches is held to what the graph says the server answers. The engine runs on
   # this machine (`--here`): delurio fetches it from delur.io, checks its
@@ -1870,6 +1873,46 @@ jobs:
           path: dist/wire-report.json
           if-no-files-found: ignore
 
+      # The same image with the Authority Tree on (#1728), on a port, a database
+      # and a Redis database of its own. The first server proves what a default
+      # deployment hides, and its run is over before this one starts: that run has
+      # no second server, so it leaves the project `authority-tree` out. The
+      # script holds the whole start-up, so another job can call it. `env` names
+      # the server to the steps below alone.
+      - name: Start a second auth server, with the Authority Tree on
+        timeout-minutes: 5
+        run: |
+          set -euo pipefail
+          scripts/authority-tree-server/server.sh start
+          scripts/authority-tree-server/server.sh env >> "$GITHUB_ENV"
+
+      # `--project` names the one project this run is for. Without the variable of
+      # the step above there is no such project, and Vitest fails: a skipped
+      # project never passes here.
+      - name: Run the wire suite against the Authority Tree
+        timeout-minutes: 10
+        env:
+          QAUTH_WIRE_ALLOW_WRITES: '1'
+          QAUTH_WIRE_MAIL_URL: http://localhost:8025
+        run: >-
+          pnpm exec nx run wire-suite:run --
+          --project authority-tree
+          --reporter=default --reporter=json
+          --outputFile.json="$GITHUB_WORKSPACE/dist/wire-authority-tree-report.json"
+
+      - name: Upload the report of the Authority Tree
+        if: always()
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: wire-authority-tree-report
+          path: dist/wire-authority-tree-report.json
+          if-no-files-found: ignore
+
+      # Nothing below needs it. A failure of a step above leaves it for the
+      # diagnostics, and the last step stops it then.
+      - name: Stop the second auth server
+        run: scripts/authority-tree-server/server.sh stop
+
       # Every flow bound for HTTP, the token flows before the registration flows
       # (scripts/graph-bindings/flows.mjs says why). The bindings' setups run on
       # this machine: psql is the runner image's, and valkey-cli is redis-cli of
@@ -1923,17 +1966,21 @@ jobs:
         run: |
           docker ps -a
           docker logs "$CONTAINER" 2>&1 || true
+          scripts/authority-tree-server/server.sh logs 2>&1 || true
 
       - name: Stop container
         if: always()
-        run: docker rm -f "$CONTAINER" || true
+        run: |
+          docker rm -f "$CONTAINER" || true
+          scripts/authority-tree-server/server.sh stop || true
 
   # Spec-conformance matrix (#400), joining the unit suite's report from
-  # `coverage` and the wire suite's (#450). It runs only when both jobs passed:
+  # `coverage` and the wire suite's two (#450), one of each server it ran
+  # against (#1728). It runs only when both jobs passed:
   # a failed suite leaves a partial report, and matrix noise on top of a real
   # test failure helps nobody. When both are skipped, for a pull request that
   # changes prose alone, so is this job. The joiner itself exits 2 on a missing
-  # or empty report, so neither suite can drop out of the evidence silently. It
+  # or empty report, so no suite can drop out of the evidence silently. It
   # does not wait for the `affected` legs: neither report comes from them.
   conformance-matrix:
     runs-on: ubuntu-26.04
@@ -1974,6 +2021,11 @@ jobs:
       - uses: actions/download-artifact@v8.0.2
         with:
           name: wire-report
+          path: dist
+
+      - uses: actions/download-artifact@v8.0.2
+        with:
+          name: wire-authority-tree-report
           path: dist
 
       - name: Spec conformance matrix
