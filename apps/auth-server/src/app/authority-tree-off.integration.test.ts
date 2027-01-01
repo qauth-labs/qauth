@@ -13,10 +13,7 @@ import {
   authorityTreeFixture,
   ORDINARY,
 } from '../testing/authority-tree-cases';
-import {
-  type ClientAssertionKey,
-  clientAssertionKey,
-} from '../testing/client-assertion';
+import { clientAssertionKey } from '../testing/client-assertion';
 import {
   baseEnvironment,
   bootAuthServer,
@@ -46,7 +43,9 @@ import {
  * ordinary client's cases stay the fixture's for good. So far the agent's
  * access tokens that come of its code carry a `tree_id` (#1679), the
  * introspection of each has the members of its tree (#1690), and an agent
- * type gets no `client_credentials` token and no ID-JAG (#1673).
+ * type gets no `client_credentials` token and no ID-JAG (#1673). One with a
+ * `spawn_allowlist` gets more audiences, in
+ * `spawn-allowlist.integration.test.ts` (#1687).
  *
  * Locally the suite skips when no Docker daemon is reachable; on CI it fails
  * (`requireDockerOrSkip`).
@@ -66,7 +65,7 @@ let recorded: ReadonlyMap<string, string>;
 async function answersWith(
   started: E2eInfrastructure,
   environment: Readonly<Record<string, string>>,
-  agentKey?: ClientAssertionKey
+  cases: Parameters<typeof answerAuthorityTreeCases>[1]
 ): Promise<Cases> {
   const server = await bootAuthServer({
     ...baseEnvironment(started, jwt),
@@ -80,7 +79,7 @@ async function answersWith(
       environment['AUTHORITY_TREE_ENABLED'] === 'true'
     );
     await resetE2eState(server.app);
-    return await answerAuthorityTreeCases(server.app, agentKey);
+    return await answerAuthorityTreeCases(server.app, cases);
   } finally {
     await server.close();
   }
@@ -103,13 +102,15 @@ beforeAll(async () => {
   if (!(await requireDockerOrSkip())) return;
   infra = await startE2eInfrastructure();
   jwt = await generateJwtPem();
-  off = await answersWith(infra, {});
+  // Also for an agent type with a `spawn_allowlist`, which gives the root of a
+  // tree more audiences (#1687).
+  off = await answersWith(infra, {}, { startsHelper: true });
   // An agent type of the tree authenticates by an assertion alone (#1673);
   // what it is answered then is what its secret is answered today.
   on = await answersWith(
     infra,
     { AUTHORITY_TREE_ENABLED: 'true', DPOP_ENABLED: 'true' },
-    await clientAssertionKey()
+    { agentKey: await clientAssertionKey() }
   );
   recorded = readFixture(off);
 }, 300_000);

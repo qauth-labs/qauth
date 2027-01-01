@@ -967,6 +967,8 @@ async function mintChallengeCode(
         // The endpoint takes no `authorization_details`.
         agentTask: null,
         consentBasis: 'administrative',
+        // #1687: no consent step showed any.
+        spawnAudience: null,
         session:
           finished !== null
             ? { ...sessionFields, logoutOnly: finished }

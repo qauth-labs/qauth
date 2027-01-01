@@ -188,42 +188,42 @@ states:
       ALLOW:
         target: readingAgain
         say: 'the person allows it'
-        source: apps/auth-server/src/app/helpers/authorization-interaction.ts:1053
+        source: apps/auth-server/src/app/helpers/authorization-interaction.ts:1086
 
   readingAgain:
     title: Read again who asks
     description: The request is checked again as the endpoint checks it, before anything is granted.
-    source: apps/auth-server/src/app/helpers/authorization-interaction.ts:1075
+    source: apps/auth-server/src/app/helpers/authorization-interaction.ts:1108
     always:
       - guard: changedSince
         target: invalid_authorization_details.no_agent_type_any_more
         say: 'the client is no agent type any more; authorization.failed is recorded'
-        source: apps/auth-server/src/app/helpers/authorization-interaction.ts:1108
+        source: apps/auth-server/src/app/helpers/authorization-interaction.ts:1141
       - target: heldByCode
         say: 'what the step showed is bound to the code'
-        source: apps/auth-server/src/app/helpers/authorization-interaction.ts:1355
+        source: apps/auth-server/src/app/helpers/authorization-interaction.ts:1394
 
   heldByCode:
     title: Hold what was approved until the code is redeemed
     description: 'authorization_codes.authorization_details and .session_ref.'
-    source: apps/auth-server/src/app/helpers/authorization-code.ts:493
+    source: apps/auth-server/src/app/helpers/authorization-code.ts:500
     on:
       REDEEM:
         - guard: sentWithCode
           target: invalid_request.sent_with_code
           say: 'the code returns all that was approved, so it takes no authorization_details; the code is not spent'
-          source: apps/auth-server/src/app/routes/oauth/token.ts:651
+          source: apps/auth-server/src/app/routes/oauth/token.ts:652
         - guard: asksForRights
           target: grantHasDetails
           say: 'the tokens carry what was approved; the root row of the ledger has it too, with the session_ref'
-          source: apps/auth-server/src/app/routes/oauth/token.ts:2119
+          source: apps/auth-server/src/app/routes/oauth/token.ts:2136
         - target: sessionRecordedAlone
           say: 'the root row of the ledger has the session_ref, and the tokens carry nothing'
-          source: apps/auth-server/src/app/routes/oauth/token.ts:2368
+          source: apps/auth-server/src/app/routes/oauth/token.ts:2389
 
   grantHasDetails:
     title: Answer the code with what the person approved
-    source: apps/auth-server/src/app/routes/oauth/token.ts:2427
+    source: apps/auth-server/src/app/routes/oauth/token.ts:2448
     response:
       status: 200
       headers:
@@ -239,18 +239,18 @@ states:
         - guard: sentLater
           target: invalid_request.sent_with_refresh_token
           say: 'a refresh returns all that was approved, so it takes no authorization_details; the token stays usable'
-          source: apps/auth-server/src/app/routes/oauth/token.ts:651
+          source: apps/auth-server/src/app/routes/oauth/token.ts:652
         - target: tokens_refreshed
           say: 'the new token carries the same objects, whatever the refresh narrows'
-          source: apps/auth-server/src/app/routes/oauth/token.ts:3902
+          source: apps/auth-server/src/app/routes/oauth/token.ts:3931
       EXCHANGE:
         - guard: sentLater
           target: invalid_request.sent_with_exchange
           say: 'an exchange cannot ask for a part of them yet (#1710)'
-          source: apps/auth-server/src/app/routes/oauth/token.ts:651
+          source: apps/auth-server/src/app/routes/oauth/token.ts:652
         - target: token_exchanged
           say: 'the delegated token carries none'
-          source: apps/auth-server/src/app/routes/oauth/token.ts:4888
+          source: apps/auth-server/src/app/routes/oauth/token.ts:4919
 
   # Exits: the request goes on
 
@@ -264,7 +264,7 @@ states:
   tokens_refreshed:
     type: final
     title: Answer a refresh with the same authorization_details
-    source: apps/auth-server/src/app/routes/oauth/token.ts:4166
+    source: apps/auth-server/src/app/routes/oauth/token.ts:4197
     response:
       status: 200
       headers:
@@ -280,7 +280,7 @@ states:
   token_exchanged:
     type: final
     title: Answer an exchange with a token that has no authorization_details
-    source: apps/auth-server/src/app/routes/oauth/token.ts:5005
+    source: apps/auth-server/src/app/routes/oauth/token.ts:5036
     response:
       status: 200
       headers:
@@ -294,7 +294,7 @@ states:
   sessionRecordedAlone:
     type: final
     title: Answer with tokens that say nothing of the task
-    source: apps/auth-server/src/app/routes/oauth/token.ts:2368
+    source: apps/auth-server/src/app/routes/oauth/token.ts:2389
     response:
       status: 200
       headers:
@@ -368,7 +368,7 @@ states:
     title: Refuse a client that stopped being an agent type while the person read
     redirect: error
     code: invalid_authorization_details
-    source: apps/auth-server/src/app/helpers/authorization-interaction.ts:1108
+    source: apps/auth-server/src/app/helpers/authorization-interaction.ts:1141
     response:
       status: '200; for a form post whose redirect_uri is on the realm origin, 303 with the same URL in Location'
       headers:
@@ -386,7 +386,7 @@ states:
     type: final
     title: Refuse authorization_details beside a code
     code: invalid_request
-    source: apps/auth-server/src/app/routes/oauth/token.ts:665
+    source: apps/auth-server/src/app/routes/oauth/token.ts:666
     response:
       status: 400
       headers:
@@ -401,7 +401,7 @@ states:
     type: final
     title: Refuse authorization_details beside a refresh token
     code: invalid_request
-    source: apps/auth-server/src/app/routes/oauth/token.ts:665
+    source: apps/auth-server/src/app/routes/oauth/token.ts:666
     response:
       status: 400
       headers:
@@ -416,7 +416,7 @@ states:
     type: final
     title: Refuse authorization_details on a token exchange
     code: invalid_request
-    source: apps/auth-server/src/app/routes/oauth/token.ts:665
+    source: apps/auth-server/src/app/routes/oauth/token.ts:666
     response:
       status: 400
       headers:
@@ -431,7 +431,7 @@ assertions:
   - id: no-token-says-what-nobody-saw
     never: "state in ['grantHasDetails', 'tokens_refreshed', 'sessionRecordedAlone'] and not shown"
     say: 'No token of the grant carries a right, and no ledger row a session, that a person was not shown first'
-    source: apps/auth-server/src/app/helpers/authorization-interaction.ts:1243
+    source: apps/auth-server/src/app/helpers/authorization-interaction.ts:1276
   - id: only-an-agent-type-is-shown
     never: "shown and (not treeOn or asker != 'agentType' or parameter != 'conforming')"
     say: 'A person is shown what a client asks to do only for an agent type, and only as the type allows'

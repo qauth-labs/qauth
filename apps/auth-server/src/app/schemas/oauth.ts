@@ -1094,6 +1094,9 @@ export type IntrospectResponse = z.infer<typeof introspectResponseSchema>;
  *   - `id_jag_targets` (ADR-011, #434): the foreign authorization servers and
  *     MCP servers a client may name in an ID-JAG. Operator-set through the
  *     seed manifest only, like `max_agent_mode`; the route pins it to `[]`.
+ *   - `spawn_allowlist` (ADR-014 §11, #1687): the agent types an agent type may
+ *     start, which join the `aud` of its tokens. Operator-set through a realm
+ *     file only; the route pins it to `[]`.
  *   - `urn:ietf:params:oauth:grant-type:device_code` in `grant_types` (RFC
  *     8628, #659), refused here as on CIMD. The grant's known abuse is remote
  *     phishing (RFC 8628 §5.4): an attacker starts a device authorization and

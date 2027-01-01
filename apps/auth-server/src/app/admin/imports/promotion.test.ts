@@ -83,6 +83,7 @@ function liveState(edit: Partial<ImportState> = {}): ImportState {
     setSecrets: [],
     clients: [client(APP), client(NATIVE)],
     unmanagedClients: new Map(),
+    agentTypes: new Set(),
     scopes: [],
     roles: [],
     groups: [],

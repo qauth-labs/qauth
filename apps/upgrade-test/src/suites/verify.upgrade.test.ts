@@ -3,7 +3,7 @@ import { randomBytes } from 'node:crypto';
 import { beforeAll, describe, expect, it } from 'vitest';
 
 import { serverPath, upgradeConfig } from '../config';
-import { storedApiKey } from '../helpers/database';
+import { storedApiKey, storedSpawnAllowlists } from '../helpers/database';
 import { createPkcePair } from '../helpers/pkce';
 import {
   authorizeInBrowser,
@@ -164,6 +164,15 @@ describe('after the upgrade, the data the baseline wrote still works', () => {
       stored?.verifies,
       'the plaintext verifies against the stored argon2id hash'
     ).toBe(true);
+  });
+
+  it('lets no client the baseline stored start an agent type (ADR-014 §11, #1687)', async () => {
+    const lists = await storedSpawnAllowlists(databaseUrl);
+    expect(Object.keys(lists)).toEqual(
+      expect.arrayContaining([state.appClient.clientId])
+    );
+    for (const [clientId, list] of Object.entries(lists))
+      expect(list, clientId).toEqual([]);
   });
 
   it('rotates the old refresh token, and refuses it once rotated', async () => {

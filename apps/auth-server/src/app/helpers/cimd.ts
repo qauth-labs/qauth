@@ -254,6 +254,12 @@ export interface CimdClientInsert {
    */
   idJagTargets: [];
   /**
+   * No agent type it may start (ADR-014 §11, #1687): a document cannot list
+   * one. Pinned for a new row; `upsertCimdClient` leaves the column out of its
+   * conflict set.
+   */
+  spawnAllowlist: [];
+  /**
    * Not DPoP-bound (RFC 9449 §5.2, #480): only the seed manifest marks a
    * client as always using DPoP, and a document cannot. Pinned for a new row;
    * `upsertCimdClient` leaves the column out of its conflict set, so an
@@ -549,6 +555,7 @@ export function toCimdClientInsert(
     developerId: null,
     provisionedByOperator: false,
     idJagTargets: [],
+    spawnAllowlist: [],
     dpopBoundAccessTokens: false,
     verifiedDomain: null,
     // The document's `scope` grants nothing: a CIMD client's scopes are the

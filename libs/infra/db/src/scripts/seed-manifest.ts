@@ -32,6 +32,7 @@ import {
   protectedResourceScopesSchema,
   protectedResourceStatusSchema,
   redirectTarget,
+  SPAWN_ALLOWLIST_MAX_ENTRIES,
 } from '@qauth-labs/shared-validation';
 import { z } from 'zod';
 
@@ -123,6 +124,26 @@ const redirectUriZ = showableUriZ.refine(
   }
 );
 
+/**
+ * The agent types an agent type may start, each once (ADR-014 §11, #1687).
+ * Whether an entry names one, and whether the client itself is one, depends on
+ * the realm too: the import checks it (`spawnAllowlistIssues`).
+ */
+const spawnAllowlistZ = z
+  .array(z.string().min(1).max(255))
+  .max(SPAWN_ALLOWLIST_MAX_ENTRIES)
+  .superRefine((entries, ctx) => {
+    for (const [index, entry] of entries.entries()) {
+      if (entries.indexOf(entry) === index) continue;
+      ctx.addIssue({
+        code: 'custom',
+        message: `"${entry}" is in spawn_allowlist already: list each agent type once`,
+        path: [index],
+      });
+    }
+  })
+  .meta({ uniqueItems: true });
+
 export const clientSpecSchema = z
   .object({
     client_id: z.string().min(1).max(255),
@@ -193,6 +214,12 @@ export const clientSpecSchema = z
     // control must be server-set). Omitted ⇒ NULL ⇒ no agent mode permitted
     // (deny-by-default). Only meaningful together with `is_agent: true`.
     max_agent_mode: agentModeZ.optional(),
+    // ADR-014 §1 and §11 (#1687): the agent types this agent type may start,
+    // by `client_id`, itself among them when it may start its own type. Like
+    // `max_agent_mode`, no registration path, CIMD document or the developer
+    // API accepts it. Omitted ⇒ `[]` ⇒ it starts none, and the `aud` of its
+    // tokens stays what it is.
+    spawn_allowlist: spawnAllowlistZ.optional(),
     // ADR-011 (#434): the foreign authorization servers and MCP servers this
     // client may name when it mints an ID-JAG, and the resources it may redeem
     // one for. Separate from `audience`, which bounds the QAuth tokens

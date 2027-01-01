@@ -75,6 +75,7 @@ import {
   type OAuthClientLike,
   resolveAudience,
   resolveUserGrantAudience,
+  spawnAudienceOf,
   toAgentScopeContext,
   unlistedReservedAudiences,
   userGrantDefaultAudience,
@@ -1517,15 +1518,20 @@ async function accessTokenSigningFor(
 
 /**
  * Every audience a user grant's token may name (`resolveUserGrantAudience`):
- * the resources of the grant, or the client's own audience and its id.
+ * the resources of the grant, or the client's own audience and its id; and
+ * what the root of an Authority Tree has beside them (`spawnAudienceOf`).
  */
 function userGrantAudiences(
   client: OAuthClientLike,
-  resources: readonly string[]
+  resources: readonly string[],
+  spawnAudience: readonly string[] = []
 ): string[] {
-  return resources.length > 0
-    ? [...resources]
-    : [...userGrantDefaultAudience(client), client.clientId];
+  return [
+    ...(resources.length > 0
+      ? resources
+      : [...userGrantDefaultAudience(client), client.clientId]),
+    ...spawnAudience,
+  ];
 }
 
 /**
@@ -1959,6 +1965,20 @@ async function handleAuthorizationCode(
     throw err;
   }
 
+  // Whether this grant starts an Authority Tree (ADR-014 §1, #1679), and the
+  // agent types its root may be exchanged by, in the token's `aud` beside the
+  // resources (§11, #1687).
+  const startsTree = env.AUTHORITY_TREE_ENABLED && codeStartsTree(authCode);
+  // Only those the consent step showed: a type listed since waits for the next
+  // consent.
+  const shownAgents = authCode.spawnAudience ?? [];
+  const spawnAudience =
+    startsTree && shownAgents.length > 0
+      ? (await spawnAudienceOf(fastify, ctx.realmId, client)).filter((value) =>
+          shownAgents.includes(value)
+        )
+      : [];
+
   // A registered protected resource's scope (#1087) only at that resource,
   // and only while it is open to the client: a `resource` that narrows the
   // code's binding drops the scopes of the resources it leaves out, so the
@@ -1967,7 +1987,7 @@ async function handleAuthorizationCode(
   // has closed to the client since (#702) is dropped too. Every other scope
   // is the code's.
   const registered = await registeredResourcesOf(fastify, ctx.realmId, {
-    resources: userGrantAudiences(client, effectiveResource),
+    resources: userGrantAudiences(client, effectiveResource, spawnAudience),
     scopes: authCode.scopes,
   });
   const catalog = await scopeCatalogOf(fastify, ctx.realmId);
@@ -2109,17 +2129,18 @@ async function handleAuthorizationCode(
   // The Authority Tree this grant starts (ADR-014 §1, #1679), also without a
   // refresh token. A redemption that loses the compare-and-set below throws
   // it away with its tokens. Never on the ID token.
-  const treeId =
-    env.AUTHORITY_TREE_ENABLED && codeStartsTree(authCode)
-      ? treeIdFor()
-      : undefined;
+  const treeId = startsTree ? treeIdFor() : undefined;
   // What the person approved the agent for (ADR-014 §5, #1695), on this access
   // token and every later one of the family. Only in a tree.
   const authorizationDetails =
     treeId === undefined ? undefined : grantedAgentTask(authCode);
 
   // A QAuth API audience only when a `resource` named it (#509).
-  const aud = resolveUserGrantAudience(client, effectiveResource);
+  const aud = resolveUserGrantAudience(
+    client,
+    effectiveResource,
+    spawnAudience
+  );
   // Access-token lifespan under the environment policy (ADR-008 §5, #197):
   // `short` (staging/production baseline) vs `long` (development convenience),
   // mapped to concrete seconds in one place, and at most the admin ceiling for
@@ -3812,6 +3833,19 @@ async function handleRefreshToken(
     grantedScopes = [...new Set(storedToken.scopes)];
   }
 
+  // The family's Authority Tree (ADR-014 §1, #1679). A family with no tree gets
+  // none here, whatever the client says it is now, and one with a tree keeps
+  // it, also when the client is no agent any more: what ends the tree has to
+  // reach its tokens.
+  const treeId = storedToken.treeId ?? undefined;
+  // The agent types its root may be exchanged by, as they are now (§11,
+  // #1687): one added since the consent is held back below, with every other
+  // audience the code grant did not issue, and one taken away is gone.
+  const spawnAudience =
+    treeId === undefined
+      ? []
+      : await spawnAudienceOf(fastify, ctx.realmId, client);
+
   // Clamp to the agent's CURRENT server-side `max_agent_mode` (ADR-007 §2,
   // #184), exactly as client_credentials, jwt-bearer and token exchange do. A
   // refresh token carries the scopes of the grant it came from; if the
@@ -3835,7 +3869,7 @@ async function handleRefreshToken(
   // `/oauth/authorize`: a scope it has closed to the client since is refused,
   // as one taken off the client's list is.
   const registered = await registeredResourcesOf(fastify, ctx.realmId, {
-    resources: userGrantAudiences(client, effectiveResource),
+    resources: userGrantAudiences(client, effectiveResource, spawnAudience),
     scopes: grantedScopes,
   });
   const ceiling = withCatalogCeiling(
@@ -3892,15 +3926,10 @@ async function handleRefreshToken(
     isBrowserBasedClient(client)
   );
 
-  // The family's Authority Tree and what its code grant issued (ADR-014 §1,
-  // #1679). A family with no tree gets none here, whatever the client says it
-  // is now, and one with a tree keeps it, also when the client is no agent any
-  // more: what ends the tree has to reach its tokens.
-  const treeId = storedToken.treeId ?? undefined;
   // What the person approved the agent for (#1695), whatever this refresh
   // narrows: the whole of it goes on.
   const authorizationDetails = grantedAgentTask(storedToken);
-  // A tree only shrinks after the consent (ADR-015 Decision 2).
+  // A tree only shrinks after the consent (ADR-015 Decision 2, #1679).
   const withinGrant = (audience: string | string[]) =>
     treeId === undefined
       ? audience
@@ -3908,7 +3937,9 @@ async function handleRefreshToken(
 
   // A QAuth API audience only when a `resource` named it (#509). Held to the
   // grant first here, since the checks below are made on it.
-  const aud = withinGrant(resolveUserGrantAudience(client, effectiveResource));
+  const aud = withinGrant(
+    resolveUserGrantAudience(client, effectiveResource, spawnAudience)
+  );
   if (aud.length === 0) {
     // Nothing is revoked: the token works again once an operator gives the
     // client back an audience it was granted for.

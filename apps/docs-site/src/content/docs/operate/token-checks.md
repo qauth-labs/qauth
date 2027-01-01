@@ -147,6 +147,13 @@ off by default), an agent's token that carries
 while QAuth's ledger of these tokens says so. Once its row there is revoked, or
 when it has none, the answer is `{ "active": false }`.
 
+Your server is answered about a token only when every value of its `aud` is one of
+your server's own. The token an agent that may start others gets from its approval,
+or by a refresh, also names those agents
+([why](/integrate/agent-authorization/#the-agents-an-agent-may-start)), so the
+answer about it is `{ "active": false }`. That is meant: such a token is not for a
+resource server. The agent exchanges it for one that names your server alone.
+
 The answer about an active one also names where the token comes from: `tree_id`,
 its `jti`, its `act`, and `qauth_delegation` with its node, its depth and the
 tokens above it

@@ -1,16 +1,20 @@
 /**
- * Migration 0149 (#1695) adds what an agent asked to do to authorization codes
- * and refresh tokens. Expand only: the previous release goes on writing both
- * without naming the columns. How the database holds them is proved by
- * `migration-0149.integration.test.ts`.
+ * Migration 0149 (#1687) adds the agent types an agent type may start to
+ * `oauth_clients`, and the ones an approval showed to `authorization_codes`.
+ * Expand only: every existing client gets the empty list, every existing code
+ * NULL, and the previous release goes on writing both without naming a column.
+ * How the database holds the list is proved by
+ * `repositories/repositories.integration.test.ts`, and what an upgrade does to
+ * the last release's database by `apps/upgrade-test`.
  */
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 
+import { SPAWN_ALLOWLIST_MAX_ENTRIES } from '@qauth-labs/shared-validation';
 import { describe, expect, it } from 'vitest';
 
 const DRIZZLE_DIR = path.resolve(__dirname, '..', '..', '..', 'drizzle');
-const MIGRATION_TAG = '0149_agent_task_details';
+const MIGRATION_TAG = '0149_spawn_allowlist';
 const MIGRATION_IDX = 149;
 
 const journal: { entries: { idx: number; tag: string }[] } = JSON.parse(
@@ -28,11 +32,10 @@ const statements = readFileSync(
       .split('\n')
       .filter((line) => !line.trim().startsWith('--'))
       .join('\n')
-      .replace(/\s+/g, ' ')
       .trim()
   );
 
-describe('migration 0149 (what an agent asked to do)', () => {
+describe('migration 0149 (the agent types an agent type may start)', () => {
   it('is in the journal at its number', () => {
     expect(journal.entries[MIGRATION_IDX]).toMatchObject({
       idx: MIGRATION_IDX,
@@ -40,24 +43,23 @@ describe('migration 0149 (what an agent asked to do)', () => {
     });
   });
 
-  it('adds three nullable columns and CHECKs no scan validates, to authorization_codes first', () => {
-    const check = (table: string, name: string) =>
+  it('adds the list with a constant default, and the CHECK that bounds it', () => {
+    expect(statements.slice(0, 2)).toEqual([
+      `ALTER TABLE "oauth_clients" ADD COLUMN "spawn_allowlist" jsonb DEFAULT '[]'::jsonb NOT NULL;`,
       expect.stringMatching(
         new RegExp(
-          `^ALTER TABLE "${table}" ADD CONSTRAINT "${name}" CHECK .* NOT VALID;$`
+          `^ALTER TABLE "oauth_clients" ADD CONSTRAINT "oauth_clients_spawn_allowlist_is_list" CHECK .* <= ${SPAWN_ALLOWLIST_MAX_ENTRIES}\\);$`
         )
-      );
-    expect(statements).toEqual([
-      'ALTER TABLE "authorization_codes" ADD COLUMN "authorization_details" jsonb;',
-      'ALTER TABLE "authorization_codes" ADD COLUMN "session_ref" text;',
-      check('authorization_codes', 'authorization_codes_agent_task_of_agent'),
-      check(
-        'authorization_codes',
-        'authorization_codes_authorization_details_is_list'
       ),
-      check('authorization_codes', 'authorization_codes_session_ref_format'),
-      'ALTER TABLE "refresh_tokens" ADD COLUMN "authorization_details" jsonb;',
-      check('refresh_tokens', 'refresh_tokens_authorization_details_of_tree'),
+    ]);
+  });
+
+  it('adds what an approval showed with no default, and its CHECK without a scan', () => {
+    expect(statements.slice(2)).toEqual([
+      'ALTER TABLE "authorization_codes" ADD COLUMN "spawn_audience" jsonb;',
+      expect.stringMatching(
+        /^ALTER TABLE "authorization_codes" ADD CONSTRAINT "authorization_codes_spawn_audience_is_list" CHECK \(.* IS NULL OR .*\) NOT VALID;$/
+      ),
     ]);
   });
 });

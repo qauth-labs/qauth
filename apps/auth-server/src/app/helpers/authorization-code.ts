@@ -179,6 +179,13 @@ interface AuthorizationCodeBinding {
    */
   readonly agentTask: AgentTaskRequest | null;
   /**
+   * The agents the consent step showed beside the resources (#1687,
+   * `spawnAudienceOf`): the only ones `/oauth/token` may add to the token's
+   * `aud`. Null where no step showed any. Required, so no mint site can leave
+   * it out.
+   */
+  readonly spawnAudience: readonly string[] | null;
+  /**
    * ADR-019 Decisions 3 and 4 (#549): the browser session the code is issued
    * under. Its `sid` is stored on the code, and the code exchange puts it in
    * the ID token; the client is recorded against the session
@@ -492,6 +499,8 @@ async function mintIn(
       consentBasis: grant.consentBasis,
       authorizationDetails: grant.agentTask?.details ?? null,
       sessionRef: grant.agentTask?.sessionRef ?? null,
+      spawnAudience:
+        grant.spawnAudience === null ? null : [...grant.spawnAudience],
       expiresAt,
     };
     try {

@@ -2,16 +2,20 @@ import { verify } from '@node-rs/argon2';
 import pg from 'pg';
 
 /**
- * The two things the upgrade test does in the database, because no release
+ * The three things the upgrade test does in the database, because no release
  * offers them over HTTP:
  *
  * - mark a client `development`, the operator step static API keys need
  *   (ADR-008 §6; the docs site's `operate/environment-authorization` page);
  * - check a stored API key against its plaintext. No release has a route that
  *   authenticates with an API key, so this reads the row the server's own
- *   `authenticateApiKey` reads and runs the same argon2id verification.
+ *   `authenticateApiKey` reads and runs the same argon2id verification;
+ * - read which agent types each client may start, which no API answers
+ *   (`oauth_clients.spawn_allowlist`, #1687). Only the new build has the
+ *   column, so only the verify step asks.
  *
- * Only columns every release since the first baseline has are named here.
+ * Every other column named here is one every release since the first baseline
+ * has.
  */
 
 async function withClient<T>(
@@ -93,5 +97,20 @@ export async function storedApiKey(
       revoked: row.revoked_at !== null,
       verifies: await verify(row.key_hash, key),
     };
+  });
+}
+
+/** The `spawn_allowlist` of each client, by `client_id`, once the database is migrated. */
+export async function storedSpawnAllowlists(
+  databaseUrl: string
+): Promise<Record<string, unknown>> {
+  return withClient(databaseUrl, async (client) => {
+    const { rows } = await client.query<{
+      client_id: string;
+      spawn_allowlist: unknown;
+    }>('SELECT client_id, spawn_allowlist FROM oauth_clients');
+    return Object.fromEntries(
+      rows.map((row) => [row.client_id, row.spawn_allowlist])
+    );
   });
 }

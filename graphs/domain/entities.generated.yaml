@@ -379,6 +379,7 @@ entities:
       consentBasis: { type: string, enum: [user, administrative], default: user, column: { name: consent_basis, type: consent_basis } }
       authorizationDetails: { column: { name: authorization_details, type: jsonb } }
       sessionRef: { type: [string, "null"], column: { name: session_ref, type: text } }
+      spawnAudience: { column: { name: spawn_audience, type: jsonb } }
       expiresAt: { type: integer, column: { name: expires_at, type: bigint } }
       used: { type: boolean, default: false, column: { name: used, type: boolean } }
       usedAt: { type: [integer, "null"], column: { name: used_at, type: bigint } }
@@ -400,6 +401,7 @@ entities:
       authorization_codes_dpop_jkt_format: "dpop_jkt IS NULL OR dpop_jkt ~ '^[A-Za-z0-9_-]{43}$'"
       authorization_codes_redirect_uri_issued_via: "(issued_via::text IN ('authorization_challenge', 'device_authorization')) = (redirect_uri IS NULL)"
       authorization_codes_session_ref_format: "session_ref IS NULL OR session_ref ~ '^[ -~]{1,128}$'"
+      authorization_codes_spawn_audience_is_list: "spawn_audience IS NULL OR (jsonb_typeof(spawn_audience) = 'array' AND NOT jsonb_path_exists(spawn_audience, 'strict $[*] ? (@.type() != \"string\")'))"
       authorization_codes_upstream_valid: "upstream IS NULL OR (auth_time IS NOT NULL AND upstream ~ '^[a-z][a-z0-9_]{0,62}$')"
     source: libs/infra/db/src/lib/schema/tokens.ts
   Client:
@@ -422,6 +424,7 @@ entities:
       - grantTypes
       - responseTypes
       - isAgent
+      - spawnAllowlist
       - environment
       - provisionedByOperator
       - webauthnAllowedOrigins
@@ -467,6 +470,7 @@ entities:
       developerId: { type: [string, "null"], format: uuid, references: User, column: { name: developer_id, type: uuid } }
       isAgent: { type: boolean, default: false, column: { name: is_agent, type: boolean } }
       maxAgentMode: { type: [string, "null"], enum: [readonly, admin, exec, null], column: { name: max_agent_mode, type: agent_mode } }
+      spawnAllowlist: { column: { name: spawn_allowlist, type: jsonb, default: "'[]'::jsonb" } }
       environment:
         type: string
         enum: [development, staging, production]
@@ -530,6 +534,7 @@ entities:
       oauth_clients_response_types_is_array: "jsonb_typeof(response_types) = 'array'"
       oauth_clients_scopes_is_array: "jsonb_typeof(scopes) = 'array'"
       oauth_clients_sign_in_policy_object: "sign_in_policy IS NULL OR jsonb_typeof(sign_in_policy) = 'object'"
+      oauth_clients_spawn_allowlist_is_list: "(jsonb_typeof(spawn_allowlist) = 'array' AND NOT jsonb_path_exists(spawn_allowlist, 'strict $[*] ? (@.type() != \"string\")')) AND jsonb_array_length(spawn_allowlist) <= 16"
       oauth_clients_verified_domain_form: "verified_domain IS NULL OR verified_domain ~ '^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z]([a-z0-9-]{0,61}[a-z0-9])?$'"
       oauth_clients_webauthn_allowed_origins_is_array: "jsonb_typeof(webauthn_allowed_origins) = 'array'"
     source: libs/infra/db/src/lib/schema/core.ts

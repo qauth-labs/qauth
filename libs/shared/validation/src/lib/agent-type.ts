@@ -54,3 +54,10 @@ export const AGENT_TYPE_GRANT_TYPES: readonly string[] = Object.freeze([
 export function isAgentTypeGrant(grantType: string): boolean {
   return AGENT_TYPE_GRANT_TYPES.includes(grantType);
 }
+
+/**
+ * How many agent types one agent type may list as those it may start
+ * (`spawn_allowlist`, ADR-014 §11, #1687). Each one joins the `aud` of its
+ * roots, and the consent step shows at most 20 audience values.
+ */
+export const SPAWN_ALLOWLIST_MAX_ENTRIES = 16;

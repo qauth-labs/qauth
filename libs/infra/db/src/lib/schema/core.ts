@@ -2,6 +2,7 @@ import {
   ADMIN_EVENT_RETENTION_DEFAULT_DAYS,
   ADMIN_EVENT_RETENTION_MIN_DAYS,
   EVENT_RETENTION_MAX_DAYS,
+  SPAWN_ALLOWLIST_MAX_ENTRIES,
   USER_EVENT_RETENTION_DEFAULT_DAYS,
   USER_EVENT_RETENTION_MIN_DAYS,
   VERIFIED_DOMAIN_PATTERN,
@@ -37,6 +38,7 @@ import {
 } from './enums';
 import {
   EPOCH_MS_NOW,
+  isListOfStrings,
   JSONB_EMPTY_ARRAY,
   JSONB_EMPTY_OBJECT,
 } from './sql-helpers';
@@ -809,6 +811,28 @@ export const oauthClients = pgTable(
      */
     maxAgentMode: agentModeEnum('max_agent_mode'),
     /**
+     * The agent types this agent type may start, by `client_id` (ADR-014 §1
+     * and §11, issue #1687): at most `SPAWN_ALLOWLIST_MAX_ENTRIES`, each once,
+     * itself among them when it may start its own type. While
+     * `AUTHORITY_TREE_ENABLED` is on, the root of a type with a list gets those
+     * types and itself in its `aud`, since a token exchange takes a subject
+     * token only from a client its `aud` names. An empty list (the default)
+     * adds nothing, and while the switch is off the column is not read.
+     *
+     * The list holds names, not references: an entry whose client is gone, or
+     * is no agent type any more, stays in it and is left out of each `aud`.
+     *
+     * OPERATOR-SET, NOT SELF-ASSERTED, exactly like `max_agent_mode`: only a
+     * realm file's `clients` entry writes it. Dynamic registration,
+     * `POST /api/clients` and CIMD materialisation pin it to `[]`, no request
+     * body or metadata document can reach it, and `UpdateOAuthClient` excludes
+     * it so no route can change it.
+     */
+    spawnAllowlist: jsonb('spawn_allowlist')
+      .notNull()
+      .default(JSONB_EMPTY_ARRAY)
+      .$type<string[]>(),
+    /**
      * The client's declared deployment environment / policy profile
      * (ADR-008 §2, issue #196). Selects a coordinated bundle of security and
      * operational defaults (static API keys, localhost redirects, PKCE, token
@@ -1195,6 +1219,11 @@ export const oauthClients = pgTable(
     check(
       'oauth_clients_id_jag_targets_is_array',
       sql`jsonb_typeof(${t.idJagTargets}) = 'array'`
+    ),
+    // #1687: a list of strings, as short as the realm file takes it.
+    check(
+      'oauth_clients_spawn_allowlist_is_list',
+      sql`${isListOfStrings(t.spawnAllowlist)} AND jsonb_array_length(${t.spawnAllowlist}) <= ${sql.raw(String(SPAWN_ALLOWLIST_MAX_ENTRIES))}`
     ),
     // #891: NULL, or a list. The token endpoint also re-checks the members.
     check(

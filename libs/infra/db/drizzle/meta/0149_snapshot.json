@@ -1,5 +1,5 @@
 {
-  "id": "9e8f2018-a2c4-41bf-8130-a79b6c8f16ac",
+  "id": "d3b374b8-c8aa-4d74-a411-630b3d6c3242",
   "prevId": "6ac6562e-6ae6-44e5-a245-f31bac90249a",
   "version": "7",
   "dialect": "postgresql",
@@ -2521,6 +2521,13 @@
           "primaryKey": false,
           "notNull": false
         },
+        "spawn_allowlist": {
+          "name": "spawn_allowlist",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'[]'::jsonb"
+        },
         "environment": {
           "name": "environment",
           "type": "environment",
@@ -2858,6 +2865,10 @@
         "oauth_clients_id_jag_targets_is_array": {
           "name": "oauth_clients_id_jag_targets_is_array",
           "value": "jsonb_typeof(\"oauth_clients\".\"id_jag_targets\") = 'array'"
+        },
+        "oauth_clients_spawn_allowlist_is_list": {
+          "name": "oauth_clients_spawn_allowlist_is_list",
+          "value": "(jsonb_typeof(\"oauth_clients\".\"spawn_allowlist\") = 'array' AND NOT jsonb_path_exists(\"oauth_clients\".\"spawn_allowlist\", 'strict $[*] ? (@.type() != \"string\")')) AND jsonb_array_length(\"oauth_clients\".\"spawn_allowlist\") <= 16"
         },
         "oauth_clients_client_credentials_scopes_is_array": {
           "name": "oauth_clients_client_credentials_scopes_is_array",
@@ -8496,15 +8507,9 @@
           "notNull": true,
           "default": "'user'"
         },
-        "authorization_details": {
-          "name": "authorization_details",
+        "spawn_audience": {
+          "name": "spawn_audience",
           "type": "jsonb",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "session_ref": {
-          "name": "session_ref",
-          "type": "text",
           "primaryKey": false,
           "notNull": false
         },
@@ -8690,17 +8695,9 @@
           "name": "authorization_codes_code_challenge_method_paired",
           "value": "(\"authorization_codes\".\"code_challenge\" IS NULL) = (\"authorization_codes\".\"code_challenge_method\" IS NULL)"
         },
-        "authorization_codes_agent_task_of_agent": {
-          "name": "authorization_codes_agent_task_of_agent",
-          "value": "\"authorization_codes\".\"agent_client\" OR (\"authorization_codes\".\"authorization_details\" IS NULL AND \"authorization_codes\".\"session_ref\" IS NULL)"
-        },
-        "authorization_codes_authorization_details_is_list": {
-          "name": "authorization_codes_authorization_details_is_list",
-          "value": "\"authorization_codes\".\"authorization_details\" IS NULL OR (jsonb_typeof(\"authorization_codes\".\"authorization_details\") = 'array' AND \"authorization_codes\".\"authorization_details\" <> '[]'::jsonb)"
-        },
-        "authorization_codes_session_ref_format": {
-          "name": "authorization_codes_session_ref_format",
-          "value": "\"authorization_codes\".\"session_ref\" IS NULL OR \"authorization_codes\".\"session_ref\" ~ '^[ -~]{1,128}$'"
+        "authorization_codes_spawn_audience_is_list": {
+          "name": "authorization_codes_spawn_audience_is_list",
+          "value": "\"authorization_codes\".\"spawn_audience\" IS NULL OR (jsonb_typeof(\"authorization_codes\".\"spawn_audience\") = 'array' AND NOT jsonb_path_exists(\"authorization_codes\".\"spawn_audience\", 'strict $[*] ? (@.type() != \"string\")'))"
         }
       },
       "isRLSEnabled": false
@@ -8974,12 +8971,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "authorization_details": {
-          "name": "authorization_details",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": false
-        },
         "authorization_code_id": {
           "name": "authorization_code_id",
           "type": "uuid",
@@ -9196,10 +9187,6 @@
         "refresh_tokens_tree_granted_aud_paired": {
           "name": "refresh_tokens_tree_granted_aud_paired",
           "value": "(\"refresh_tokens\".\"tree_id\" IS NULL) = (\"refresh_tokens\".\"granted_aud\" IS NULL) AND (\"refresh_tokens\".\"granted_aud\" IS NULL OR (jsonb_typeof(\"refresh_tokens\".\"granted_aud\") = 'array' AND NOT jsonb_path_exists(\"refresh_tokens\".\"granted_aud\", 'strict $[*] ? (@.type() != \"string\")')))"
-        },
-        "refresh_tokens_authorization_details_of_tree": {
-          "name": "refresh_tokens_authorization_details_of_tree",
-          "value": "\"refresh_tokens\".\"authorization_details\" IS NULL OR (\"refresh_tokens\".\"tree_id\" IS NOT NULL AND (jsonb_typeof(\"refresh_tokens\".\"authorization_details\") = 'array' AND \"refresh_tokens\".\"authorization_details\" <> '[]'::jsonb))"
         }
       },
       "isRLSEnabled": false

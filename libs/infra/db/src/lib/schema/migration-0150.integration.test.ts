@@ -1,5 +1,5 @@
 /**
- * Seed-then-migrate test for migration 0149: what an agent asked to do, on
+ * Seed-then-migrate test for migration 0150: what an agent asked to do, on
  * authorization codes and refresh tokens (#1695).
  *
  * A row from before it says nothing, and so does one the previous release
@@ -22,11 +22,11 @@ import { defined } from '@qauth-labs/shared-testing/defined';
 import { Pool } from 'pg';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
-const MIGRATION_IDX = 149;
+const MIGRATION_IDX = 150;
 const NOW = 1_800_000_000_000;
 const DETAILS = '[{"type": "https://schemas.qauth.dev/agent-task/v1-rc.0"}]';
 
-describe('migration 0149 — what an agent asked to do (seed-then-migrate)', () => {
+describe('migration 0150 — what an agent asked to do (seed-then-migrate)', () => {
   let container: StartedPostgres | undefined;
   let pool: Pool;
   let seq = 0;

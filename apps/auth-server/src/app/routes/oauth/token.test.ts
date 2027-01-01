@@ -213,22 +213,28 @@ function keyedClient<T extends object>(client: T) {
 /**
  * The members of a token request that authenticate `clientId` with an
  * assertion of {@link adminClientKey} (RFC 7523 §2.2), for the realm's issuer,
- * and that send no secret.
+ * and that send no secret. With `strict`, one an agent type of the Authority
+ * Tree may send (#1673).
  */
 async function assertionOf(
-  clientId: string
+  clientId: string,
+  { strict = false }: { readonly strict?: boolean } = {}
 ): Promise<Record<string, string | undefined>> {
   if (adminClientKey === undefined)
     throw new Error('the admin client key is made before the tests');
   const now = Math.floor(Date.now() / 1000);
   const assertion = await new SignJWT({})
-    .setProtectedHeader({ alg: 'ES256', kid: 'admin-client-key' })
+    .setProtectedHeader({
+      alg: 'ES256',
+      kid: 'admin-client-key',
+      ...(strict ? { typ: 'client-authentication+jwt' } : {}),
+    })
     .setIssuer(clientId)
     .setSubject(clientId)
     .setAudience(REALM.issuer as string)
     .setJti(`jti-${Math.random().toString(36).slice(2)}`)
     .setIssuedAt(now)
-    .setExpirationTime(now + 120)
+    .setExpirationTime(now + (strict ? 60 : 120))
     .sign(adminClientKey.privateKey);
   return {
     client_secret: undefined,
@@ -295,6 +301,14 @@ const AGENT_TASK = {
   locations: ['https://git.example.com/acme/widgets'],
   actions: ['contents:read', 'pull_requests:write'],
 } as const;
+
+/** The agent types of the realm, as `agentTypesAmong` finds those of a `spawn_allowlist` (#1687). */
+function withAgentTypes(fastify: FastifyInstance, ...types: string[]): void {
+  Object.assign(fastify.repositories.oauthClients, {
+    agentTypesAmong: async (_realmId: string, clientIds: readonly string[]) =>
+      types.filter((type) => clientIds.includes(type)),
+  });
+}
 
 /** What the route asked the ledger of an Authority Tree to record, in order (#1686). */
 function ledgerTokens(): unknown[] {
@@ -3697,6 +3711,124 @@ describe('POST /oauth/token route — authorization_code grant', () => {
       expect(storedTokens(stub.fastify)).toEqual([
         expect.objectContaining({ grantedAud: aud }),
       ]);
+    });
+
+    describe('whose client is an agent type that may start others (§11, #1687)', () => {
+      const API = 'https://api.example.com';
+      const NOTES = 'https://notes.example.com';
+
+      /** The stub of its code, in a realm where `gone` is no agent type any more. */
+      function leadStub(
+        code: Record<string, unknown> = {},
+        client: Record<string, unknown> = {}
+      ) {
+        const stub = treeStub(
+          {
+            spawnAudience: ['lead', 'reviewer', 'gone', 'tester'],
+            ...code,
+          },
+          {
+            ...keyedClient({ clientId: 'lead' }),
+            maxAgentMode: 'readonly',
+            spawnAllowlist: ['reviewer', 'gone', 'tester'],
+            ...client,
+          }
+        );
+        withAgentTypes(stub.fastify, 'tester', 'reviewer');
+        return stub;
+      }
+
+      const redeemAs = async (stub: ReturnType<typeof leadStub>) =>
+        redeem(
+          stub,
+          baseRequest({
+            client_id: 'lead',
+            ...(await assertionOf('lead', { strict: true })),
+          })
+        );
+
+      it('adds it and them to the aud of the token, of the family and of the event', async () => {
+        const stub = leadStub();
+
+        await redeemAs(stub);
+
+        const aud = [API, 'lead', 'reviewer', 'tester'];
+        expect(signedAccessTokens(stub.fastify)).toEqual([
+          expect.objectContaining({ aud }),
+        ]);
+        expect(storedTokens(stub.fastify)).toEqual([
+          expect.objectContaining({ grantedAud: aud }),
+        ]);
+        expect(emittedData(TOKEN_ISSUED)).toEqual([
+          expect.objectContaining({ audience: aud }),
+        ]);
+      });
+
+      it('adds them after the resources the code is bound to, and keeps those the family’s only ones', async () => {
+        const stub = leadStub({ resource: [NOTES] });
+        (
+          stub.fastify.repositories.oauthConsents.findActive as unknown as Mock
+        ).mockResolvedValue({
+          id: 'consent-uuid-1',
+          scopes: ['openid', 'read:foo'],
+          resourceScopes: { [NOTES]: ['openid', 'read:foo'] },
+          revokedAt: null,
+        });
+
+        await redeemAs(stub);
+
+        const aud = [NOTES, 'lead', 'reviewer', 'tester'];
+        expect(signedAccessTokens(stub.fastify)).toEqual([
+          expect.objectContaining({ aud }),
+        ]);
+        expect(storedTokens(stub.fastify)).toEqual([
+          expect.objectContaining({ grantedAud: aud, resource: [NOTES] }),
+        ]);
+      });
+
+      it('refuses a QAuth API audience that is the name of a type, as one named otherwise', async () => {
+        const stub = leadStub(
+          { spawnAudience: ['lead', ADMIN_API_AUDIENCE] },
+          { spawnAllowlist: [ADMIN_API_AUDIENCE] }
+        );
+        withAgentTypes(stub.fastify, ADMIN_API_AUDIENCE);
+
+        await expect(redeemAs(stub)).rejects.toThrow(InvalidTargetError);
+
+        expect(signedAccessTokens(stub.fastify)).toEqual([]);
+        expect(
+          stub.fastify.repositories.authorizationCodes.markUsed
+        ).not.toHaveBeenCalled();
+      });
+
+      it('leaves out a type listed since the approval, which the consent step did not show', async () => {
+        const stub = leadStub({ spawnAudience: ['lead', 'reviewer'] });
+
+        await redeemAs(stub);
+
+        const aud = [API, 'lead', 'reviewer'];
+        expect(signedAccessTokens(stub.fastify)).toEqual([
+          expect.objectContaining({ aud }),
+        ]);
+        expect(storedTokens(stub.fastify)).toEqual([
+          expect.objectContaining({ grantedAud: aud }),
+        ]);
+      });
+
+      it.each<[string, Record<string, unknown>, Record<string, unknown>]>([
+        ['with an empty list', {}, { spawnAllowlist: [] }],
+        ['whose consent step showed none', { spawnAudience: null }, {}],
+        ['that is no agent type any more', {}, { maxAgentMode: null }],
+        ['whose code starts no tree', { agentClient: false }, {}],
+      ])('adds nothing for one %s', async (_case, code, client) => {
+        const stub = leadStub(code, client);
+
+        await redeemAs(stub);
+
+        expect(signedAccessTokens(stub.fastify)).toEqual([
+          expect.objectContaining({ aud: API }),
+        ]);
+      });
     });
 
     it.each<
@@ -7462,6 +7594,86 @@ describe('POST /oauth/token route — refresh_token grant', () => {
       await refresh(stub);
 
       expect(issued(stub.fastify).token).toMatchObject({ aud: [A, B] });
+    });
+
+    describe('of an agent type that may start others (ADR-014 §11, #1687)', () => {
+      /** Its family, whose grant issued `aud`, in a realm with the agent types of the case. */
+      function leadStub(
+        grantedAud: readonly string[],
+        spawnAllowlist: readonly string[],
+        types: readonly string[] = ['reviewer', 'tester']
+      ) {
+        const stub = treeStub(
+          { grantedAud },
+          {
+            ...keyedClient({ clientId: 'lead' }),
+            maxAgentMode: 'readonly',
+            audience: [A],
+            spawnAllowlist,
+          }
+        );
+        withAgentTypes(stub.fastify, ...types);
+        return stub;
+      }
+
+      const refreshAs = async (stub: ReturnType<typeof leadStub>) =>
+        refresh(stub, {
+          client_id: 'lead',
+          ...(await assertionOf('lead', { strict: true })),
+        });
+
+      it.each<[string, string[], string[], string[] | undefined, unknown]>([
+        [
+          'the types its grant issued',
+          [A, 'lead', 'reviewer'],
+          ['reviewer'],
+          undefined,
+          [A, 'lead', 'reviewer'],
+        ],
+        [
+          'no type added to its list since',
+          [A, 'lead', 'reviewer'],
+          ['reviewer', 'tester'],
+          undefined,
+          [A, 'lead', 'reviewer'],
+        ],
+        [
+          'no type taken off its list since',
+          [A, 'lead', 'reviewer', 'tester'],
+          ['tester'],
+          undefined,
+          [A, 'lead', 'tester'],
+        ],
+        [
+          'no type that is none any more',
+          [A, 'lead', 'reviewer', 'tester'],
+          ['reviewer', 'tester'],
+          ['tester'],
+          [A, 'lead', 'tester'],
+        ],
+        [
+          'none once its list is empty, its own name neither',
+          [A, 'lead', 'reviewer'],
+          [],
+          undefined,
+          A,
+        ],
+        [
+          'none for a grant that had none, whatever its list is now',
+          [A],
+          ['reviewer'],
+          undefined,
+          A,
+        ],
+      ])('issues %s', async (_case, granted, list, types, aud) => {
+        const stub = leadStub(granted, list, types);
+
+        await refreshAs(stub);
+
+        const { token, row } = issued(stub.fastify);
+        expect(token).toMatchObject({ aud });
+        expect(row).toMatchObject({ grantedAud: granted });
+      });
     });
 
     it('takes the signing algorithm from the audience it issues, not from one added since', async () => {

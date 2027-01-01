@@ -310,6 +310,10 @@ export default async function (fastify: FastifyInstance) {
         // manifest sets them. Pinned like `environment`; the request schema
         // defines no such field.
         idJagTargets: [],
+        // ADR-014 §11 (#1687): no agent type it may start. Only an operator
+        // lists them, in a realm file; pinned like `idJagTargets`, and the
+        // request schema defines no such field.
+        spawnAllowlist: [],
         // RFC 9449 §5.2 (#480): whether the client must use DPoP is the
         // operator's decision, made in the seed manifest. Pinned like
         // `idJagTargets`; the request schema defines no such field.

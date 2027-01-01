@@ -42,6 +42,7 @@ import { liveBrowserSession } from './browser-session';
 import { cimdPolicyOf } from './cimd-policy';
 import {
   findExceedingAgentScopesForClient,
+  spawnAudienceOf,
   unlistedReservedAudiences,
   userGrantDefaultAudience,
 } from './client-auth';
@@ -346,6 +347,12 @@ export interface ConsentStepSubject {
    * itself.
    */
   readonly clientAudience: readonly string[];
+  /**
+   * What the tokens' `aud` holds beside that, or beside the resources the
+   * request names, when the approval starts an Authority Tree
+   * (`spawnAudienceOf`, #1687). Left out, or empty, for any other.
+   */
+  readonly spawnAudience?: readonly string[];
   /** Whether the client is an AI agent (`isAgentClient`, fail-closed). */
   readonly agent: boolean;
   /** What an agent type asks to do (ADR-014 §5), or `null` when it does not say. */
@@ -376,6 +383,9 @@ export interface ConsentStepSubject {
     | undefined;
 }
 
+/** How many values of the tokens' `aud` a consent step shows, when it shows more than the resources. */
+const CONSENT_AUDIENCE_MAX = 20;
+
 /** The catalog every realm starts with: the system scopes, with QAuth's texts in English. */
 const shippedCatalogScope = (scope: string) =>
   catalogScopeDisplay(scope, SYSTEM_SCOPE_CATALOG, []);
@@ -395,7 +405,11 @@ const shippedCatalogScope = (scope: string) =>
  *   dangerous is the server's own classification (`isDangerousScope`).
  * - `audience`: where the tokens may be used when the request names no
  *   resource, exactly the `aud` `/oauth/token` gives them from the client's
- *   configured audience (the resources are the audience otherwise).
+ *   configured audience (the resources are the audience otherwise). For an
+ *   agent type that may start others (ADR-014 §11, #1687), also itself and
+ *   those types, beside the resources too: resources and audience together are
+ *   then the `aud` the approval gives, and no more than
+ *   {@link CONSENT_AUDIENCE_MAX} values.
  * - `agent`: present for an AI agent client (ADR-014 §11): the screen names it
  *   as one in QAuth's words, and says how long it may keep working, from the
  *   realm's `sso_max_lifespan`. Its `tree` is what the agent asks to do (#1695),
@@ -412,10 +426,13 @@ export function consentStep(
   | 'invalid_scope'
   | 'invalid_target'
   | 'invalid_authorization_details' {
-  const audience =
-    resources.length === 0 && subject.clientAudience.length > 0
-      ? [...subject.clientAudience]
-      : undefined;
+  const beside = [
+    ...new Set([
+      ...(resources.length === 0 ? subject.clientAudience : []),
+      ...(subject.spawnAudience ?? []),
+    ]),
+  ].filter((value) => !resources.includes(value));
+  const audience = beside.length > 0 ? beside : undefined;
   const tree = agentTaskTree(subject.agentTask);
   const step = (where: {
     readonly resources: readonly string[];
@@ -463,6 +480,11 @@ export function consentStep(
     }
   };
   if (!shows(step({ resources: [] }))) return 'invalid_scope';
+  if (
+    audience !== undefined &&
+    resources.length + audience.length > CONSENT_AUDIENCE_MAX
+  )
+    return 'invalid_target';
   const where = {
     resources,
     ...(audience === undefined ? {} : { audience }),
@@ -605,6 +627,9 @@ export async function authorizationInteractionStart(
       defaultAudience: userGrantDefaultAudience(client),
       resources: outcome.resources,
     }),
+    // And the agent types its tokens may be exchanged by (#1687), as the code
+    // grant adds them.
+    spawnAudience: await spawnAudienceOf(fastify, target.realm.id, client),
     agent: isAgentClient(client),
     agentTask: target.agentTask,
     ssoMaxLifespan: target.realm.ssoMaxLifespan,
@@ -998,6 +1023,14 @@ function shownResources(step: InteractionStep): string[] {
   return [...(step.params['resources'] as readonly string[])];
 }
 
+/** The values of the tokens' `aud` a consent step shows. */
+function shownAudience(step: InteractionStep): readonly string[] {
+  return [
+    ...shownResources(step),
+    ...((step.params['audience'] as readonly string[] | undefined) ?? []),
+  ];
+}
+
 /** Whether a consent step named its client as an AI agent. */
 function shownAsAgent(step: InteractionStep): boolean {
   return step.params['agent'] !== undefined;
@@ -1322,6 +1355,12 @@ export async function finishConsent(
     // #958: the user answered the consent step.
     consentBasis: 'user',
   } as const;
+  // #1687: the agents the step showed, which are all the code can give. One an
+  // operator listed since waits for the next consent.
+  const shown = shownAudience(step);
+  const spawnAudience = (
+    await spawnAudienceOf(fastify, realm.id, client)
+  ).filter((value) => shown.includes(value));
   // By the rule `/oauth/token` starts the tree of the code by. The owner is
   // told here and not there: only this request comes from the browser of
   // whoever approved the agent, and its device and place are what the owner
@@ -1353,6 +1392,7 @@ export async function finishConsent(
         remembered: answer.remember,
         ...approval,
         agentTask: target.agentTask,
+        spawnAudience: spawnAudience.length > 0 ? spawnAudience : null,
       },
       tx
     );

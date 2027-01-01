@@ -333,6 +333,18 @@ export const authorizationCodes = pgTable(
      * token carries it. NULL when it gave none.
      */
     sessionRef: text('session_ref'),
+    /**
+     * The agents the consent step showed beside the resources (issue #1687,
+     * ADR-014 §11): the client itself and the agent types of its
+     * `oauth_clients.spawn_allowlist`. `/oauth/token` puts one in the token's
+     * `aud` only when it is here and still on the list, so a type an operator
+     * lists after the approval waits for the next consent.
+     *
+     * NULL for a code that starts no Authority Tree or whose client may start
+     * no other agent, on every row written before migration 0149, and on
+     * every row a release before it writes: such a code gives none.
+     */
+    spawnAudience: jsonb('spawn_audience').$type<string[]>(),
     expiresAt: bigint('expires_at', { mode: 'number' }).notNull(),
     used: boolean('used').notNull().default(false),
     usedAt: bigint('used_at', { mode: 'number' }),
@@ -433,6 +445,10 @@ export const authorizationCodes = pgTable(
     check(
       'authorization_codes_session_ref_format',
       sql`${t.sessionRef} IS NULL OR ${t.sessionRef} ~ '^[ -~]{1,128}$'`
+    ),
+    check(
+      'authorization_codes_spawn_audience_is_list',
+      sql`${t.spawnAudience} IS NULL OR ${isListOfStrings(t.spawnAudience)}`
     ),
   ]
 );

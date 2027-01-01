@@ -79,6 +79,14 @@
       "jsonSchema": "accepts",
       "why": "A natural key listed twice: JSON Schema compares whole items, never one member of them."
     },
+    "spawn-allowlist-listed-twice.json": {
+      "path": ["clients", 0, "spawn_allowlist", 1],
+      "message": "\"reviewer\" is in spawn_allowlist already"
+    },
+    "spawn-allowlist-too-long.json": {
+      "path": ["clients", 0, "spawn_allowlist"],
+      "message": "expected array to have <=16 items"
+    },
     "system-client-listed-twice.json": {
       "path": ["system_client", "client_id"],
       "message": "client_id \"system\" is listed at clients.0 already",

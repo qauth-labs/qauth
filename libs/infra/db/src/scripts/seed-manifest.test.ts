@@ -65,6 +65,34 @@ describe('manifestSchema', () => {
     expect(result.success).toBe(false);
   });
 
+  it('takes up to 16 agent types an agent type may start, each once (ADR-014 §11, #1687)', () => {
+    const parse = (spawn_allowlist: unknown) =>
+      manifestSchema.safeParse({
+        realm: 'master',
+        clients: [{ ...machineClient, spawn_allowlist }],
+      });
+    const types = Array.from({ length: 16 }, (_, i) => `type-${i}`);
+    expect(parse(types).data?.clients?.[0]?.spawn_allowlist).toEqual(types);
+    expect(parse([]).success).toBe(true);
+
+    for (const refused of [
+      [...types, 'type-16'],
+      [''],
+      ['a'.repeat(256)],
+      'reviewer',
+      null,
+    ])
+      expect(parse(refused).success, JSON.stringify(refused)).toBe(false);
+    expect(
+      parse(['reviewer', 'tester', 'reviewer']).error?.issues
+    ).toMatchObject([
+      {
+        path: ['clients', 0, 'spawn_allowlist', 2],
+        message: expect.stringContaining('"reviewer"'),
+      },
+    ]);
+  });
+
   it('accepts a manifest with only CIMD entries, or with both kinds', () => {
     expect(
       manifestSchema.safeParse({ realm: 'master', cimd_clients: [cimdClient] })
@@ -118,6 +146,10 @@ describe('manifestSchema', () => {
     [
       'ID-JAG targets (#434)',
       { id_jag_targets: ['https://as.partner.example'] },
+    ],
+    [
+      'agent types to start (ADR-014 §11, #1687)',
+      { spawn_allowlist: ['reviewer'] },
     ],
   ])('refuses a CIMD entry carrying %s', (_label, extra) => {
     const result = manifestSchema.safeParse({

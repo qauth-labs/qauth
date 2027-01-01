@@ -53,6 +53,7 @@ const GRANT: BrowserAuthorizationCodeGrant = {
   agentClient: false,
   consentBasis: 'user',
   agentTask: null,
+  spawnAudience: null,
   session: null,
 };
 
@@ -411,6 +412,23 @@ describe('mintAuthorizationCode (ADR-017 Decision 10)', () => {
     });
     expect(user.create.mock.calls[0]?.[0]).toMatchObject({
       consentBasis: 'user',
+    });
+  });
+
+  it('writes the agents the consent step showed, and null where none did (#1687)', async () => {
+    const shown = stub();
+    await mintAuthorizationCode(shown.fastify, {
+      ...GRANT,
+      spawnAudience: ['lead', 'reviewer'],
+    });
+    expect(shown.create.mock.calls[0]?.[0]).toMatchObject({
+      spawnAudience: ['lead', 'reviewer'],
+    });
+
+    const none = stub();
+    await mintAuthorizationCode(none.fastify, GRANT);
+    expect(none.create.mock.calls[0]?.[0]).toMatchObject({
+      spawnAudience: null,
     });
   });
 

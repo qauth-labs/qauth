@@ -204,7 +204,7 @@ renewal ends a node instead of narrowing it.**
 
 - **Refresh.** Today an operator who widens a client's `audience` column
   widens every live root at its next refresh; from P1b the `spawn_allowlist`
-  enrichment of ADR-014 §11 would too. So the code grant stores the `aud` it
+  enrichment of ADR-014 §11 (_Amended 2027-01-01:_ #1687 built it) would too. So the code grant stores the `aud` it
   issued on the `refresh_tokens` row. A refresh issues at most that set,
   intersected with what the columns give now. RFC 8707 §2.2 allows "the
   originally granted ... or a subset thereof". A widening waits for the next

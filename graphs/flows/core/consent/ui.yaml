@@ -14,9 +14,10 @@
 #   never first, never alone, never in the heading. No logo: none is loaded from a URL a client supplied. Every value
 #   from the read is drawn as text.
 # - Drawn per item of the step's data (repeat), each where the data holds it: a scope's sensitive and dangerous
-#   marks, the note under a list that holds a dangerous scope, the resources the request named or else the audience
-#   the operator configured, or else the line that only the app can use the access, and the line for a list with no
-#   scope. The declared name is drawn only when the client declared one.
+#   marks, the note under a list that holds a dangerous scope, the resources the request named, then the audience the
+#   operator configured (where the request named none, and the agents an AI agent may start), or else the line that
+#   only the app can use the access, and the line for a list with no scope. The declared name is drawn only when the
+#   client declared one.
 # - Not drawn, because this flow has no state or variable that says when the read offers them: "Not you? Sign out"
 #   (the identifier step) and "Use another account" (add_account), which the Interaction API offers beside the step
 #   (#619). The screen draws each only while the read offers it.
@@ -228,7 +229,8 @@ nodes:
     text: { key: Consent.audience.heading }
     in: [showingStep, showingStepForAgent, showingPersonal]
     source: apps/ceremony-app/src/screens/consent/consent-screen.tsx
-  # The resources the request named, or else the audience the operator configured: one list, of one or the other.
+  # The resources the request named, then the audience an operator configured: the client's own where the request named
+  # no resource, and the agents an AI agent may start beside either (#1687). One list.
   audienceList:
     type: list
     component: List
