@@ -486,7 +486,7 @@ describe('createOAuthClientsRepository.findAgentClients', () => {
     expect(queries).toHaveLength(1);
     const sql = defined(queries[0]).text.toLowerCase();
     expect(sql).toBe(
-      'select "realms"."name", "oauth_clients"."client_id", "oauth_clients"."is_agent", "oauth_clients"."max_agent_mode", "oauth_clients"."token_endpoint_auth_method", case when "oauth_clients"."jwks" is not null then true end, "oauth_clients"."jwks_uri", "oauth_clients"."grant_types" from "oauth_clients" inner join "realms" on "realms"."id" = "oauth_clients"."realm_id" where "oauth_clients"."is_agent" = $1 order by "oauth_clients"."max_agent_mode" is null, "oauth_clients"."id" asc limit $2'
+      'select "realms"."name", "oauth_clients"."client_id", "oauth_clients"."is_agent", "oauth_clients"."max_agent_mode", "oauth_clients"."token_endpoint_auth_method", case when "oauth_clients"."jwks" is not null then true end, "oauth_clients"."jwks_uri", "oauth_clients"."grant_types", "oauth_clients"."scopes" from "oauth_clients" inner join "realms" on "realms"."id" = "oauth_clients"."realm_id" where "oauth_clients"."is_agent" = $1 order by "oauth_clients"."max_agent_mode" is null, "oauth_clients"."id" asc limit $2'
     );
     expect(queries[0]?.values).toEqual([true, 1001]);
   });

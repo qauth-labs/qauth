@@ -112,6 +112,40 @@ describe('qauth realm check-authority-tree', () => {
     expect(result.code).toBe(EXIT.ok);
   });
 
+  // #753: with the tree on, a delegated token holds only scopes its agent is registered for.
+  it('marks an agent client that may exchange tokens and is registered for no scope, and not one that is', async () => {
+    const grantTypes = ['urn:ietf:params:oauth:grant-type:token-exchange'];
+    const result = await check(
+      {
+        [LIST]: page([
+          listed('bare', true, null, { grantTypes }),
+          listed('lead', true, 'readonly', {
+            grantTypes,
+            scopes: ['read:docs'],
+          }),
+          listed('portal', false, null, { grantTypes }),
+        ]),
+      },
+      ['--exit-code']
+    );
+    expect(result.code).toBe(EXIT.changesPending);
+    expect(result.stdout).toBe(
+      [
+        `Agent clients of realm ${REALM_ID}`,
+        '',
+        'Agent types: the agent clients with a max_agent_mode (1)',
+        '  lead, mode readonly',
+        '',
+        'Agent clients without a max_agent_mode (1)',
+        '  bare',
+        '    ! exchange-without-scopes: it may exchange tokens and is registered for no scope, so an exchange of a token with scopes would be refused: if you know the client, add the scopes it delegates to its scopes, unless registered resources define all of them',
+        '',
+        'AUTHORITY_TREE_ENABLED=true would stop 1 of them: mend each line marked ! first.',
+        '',
+      ].join('\n')
+    );
+  });
+
   it('only reads: one GET per page, to the last page', async () => {
     const result = await check({
       [LIST]: page(realm.slice(0, 1), 'next/page'),
@@ -219,12 +253,20 @@ describe('qauth realm check-authority-tree', () => {
       { items: [], nextCursor: 7 },
       { items: [{ client_id: 'lead', isAgent: true }], nextCursor: null },
       // A server that answers less than the rules read is not judged by them.
-      ...['tokenEndpointAuthMethod', 'jwks', 'jwksUri', 'grantTypes'].map(
-        (missing) => ({
-          items: [listed('lead', true, 'exec', { [missing]: undefined })],
-          nextCursor: null,
-        })
-      ),
+      ...[
+        'tokenEndpointAuthMethod',
+        'jwks',
+        'jwksUri',
+        'grantTypes',
+        'scopes',
+      ].map((missing) => ({
+        items: [listed('lead', true, 'exec', { [missing]: undefined })],
+        nextCursor: null,
+      })),
+      {
+        items: [listed('lead', true, null, { grantTypes: 'all' })],
+        nextCursor: null,
+      },
     ]) {
       const odd = await check({ [LIST]: () => json(200, body) });
       expect(odd.code).toBe(EXIT.error);

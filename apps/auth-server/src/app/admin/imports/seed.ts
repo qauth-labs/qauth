@@ -11,7 +11,7 @@ import {
 } from '@qauth-labs/fastify-plugin-db';
 import type { RealmFile, RealmFileClient } from '@qauth-labs/realm-file';
 import {
-  authorityTreeReadiness,
+  agentTypeProblems,
   SECURITY_EFFECTS,
 } from '@qauth-labs/shared-validation';
 import type { FastifyInstance } from 'fastify';
@@ -189,8 +189,7 @@ function authorityTreeProblemsOf(
   entry: RealmFileClient,
   index: number
 ): string[] {
-  const readiness = authorityTreeReadiness(adminViewOf(storedClientOf(entry)));
-  return (readiness?.problems ?? []).map(
+  return agentTypeProblems(adminViewOf(storedClientOf(entry))).map(
     ({ field, message }) =>
       `${filePointerOf(`/${field}`, index).replace(/^\/file/, '')}: ${message}`
   );

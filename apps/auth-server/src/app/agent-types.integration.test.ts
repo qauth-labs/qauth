@@ -778,7 +778,7 @@ describe('agent types and the Authority Tree (#1673, real containers)', () => {
     });
     await store('machine', { grantTypes: ['client_credentials'] });
     await store('ready', { grantTypes: ['authorization_code'] });
-    // The tree says nothing of an agent client without a mode.
+    // The rules for agent types say nothing of an agent client without a mode.
     await store('notes', { maxAgentMode: null });
     const saidAtBoot = () =>
       log.filter(({ msg }) => msg.includes('AUTHORITY_TREE_ENABLED'));

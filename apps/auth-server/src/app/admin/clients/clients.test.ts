@@ -1203,6 +1203,18 @@ describe('the checks of a client’s settings (#632)', () => {
       ).toEqual([[], []]);
     });
 
+    it('is taken with the token exchange and no scopes: a registered resource may define what it delegates (#753)', () => {
+      const body = {
+        grantTypes: [
+          'authorization_code',
+          'urn:ietf:params:oauth:grant-type:token-exchange',
+        ],
+        scopes: [],
+      };
+      expect(refusedAt(agentType(), body)).toEqual([[], []]);
+      expect(refusedAt(agentType(body), {}, true)).toEqual([[], []]);
+    });
+
     it('is taken when the change mends it, ends it, or names no setting the rules read', () => {
       const breaking = agentType({ grantTypes: ['client_credentials'] });
       expect(

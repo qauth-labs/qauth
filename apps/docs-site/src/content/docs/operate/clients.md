@@ -54,12 +54,12 @@ name in `If-Match`.
 ### Agent clients and the Authority Tree
 
 The Authority Tree
-([ADR-014](/reference/records/adr/014-agent-authority-tree/)) asks more of an
-**agent type**: an agent client whose `maxAgentMode` is set, which only an
-operator or an admin can do. It is being built. `AUTHORITY_TREE_ENABLED`, off by
-default, turns on what is there: the rules for how an agent type proves itself
-and what it may use. This command says which clients of a realm the switch would
-stop, while it is still off:
+([ADR-014](/reference/records/adr/014-agent-authority-tree/)) asks more of agent
+clients, and most of an **agent type**: one whose `maxAgentMode` is set, which
+only an operator or an admin can do. It is being built. `AUTHORITY_TREE_ENABLED`,
+off by default, turns on what is there: how an agent type proves itself, which
+grants it may use, and which scopes an agent may delegate. This command says
+which clients of a realm the switch would stop, while it is still off:
 
 ```bash
 qauth realm check-authority-tree --realm <realm id>
@@ -70,35 +70,48 @@ It reads `clients.list` and changes nothing
 
 - the **agent types**;
 - the **agent clients without a mode**, those that registered themselves among
-  them, which the switch leaves as they are;
-- under each agent type, on a line marked `!`, what turning the switch on would
-  stop, and what to change:
+  them;
+- under each client, on a line marked `!`, what turning the switch on would stop.
+  A client without a mode can have only the last of these lines:
 
-| Line                     | The agent type                                           | Change                                                                          |
-| ------------------------ | -------------------------------------------------------- | ------------------------------------------------------------------------------- |
-| `agent-type-auth-method` | authenticates with a secret, or as a public client       | `tokenEndpointAuthMethod` to `private_key_jwt`                                  |
-| `agent-type-key-set`     | has no key set its assertions could be checked with      | set `jwks` or `jwksUri`                                                         |
-| `agent-type-grants`      | holds a grant no tree uses, such as `client_credentials` | remove every grant but `authorization_code`, `refresh_token` and token exchange |
+| Line                      | What it means                                                                                                           | What to do                                                                                                                           |
+| ------------------------- | ----------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| `agent-type-auth-method`  | The agent type authenticates with a secret, or as a public client.                                                      | Set `tokenEndpointAuthMethod` to `private_key_jwt`.                                                                                  |
+| `agent-type-key-set`      | The agent type has no key set its assertions could be checked with.                                                     | Set `jwks` or `jwksUri`.                                                                                                             |
+| `agent-type-grants`       | The agent type holds a grant no tree uses, such as `client_credentials`.                                                | Remove every grant but `authorization_code`, `refresh_token` and token exchange.                                                     |
+| `exchange-without-scopes` | The client may exchange tokens and is registered for no scope, so its exchange of a token with scopes would be refused. | If you know the client, add the scopes it delegates to its `scopes`. Nothing, if registered resources open to it define all of them. |
 
 With `--exit-code` it exits 4 while a client has a line marked `!`.
 
+While registration is open, anyone can register a client with an
+`exchange-without-scopes` line. Give no scope to one you do not know: its
+exchanges are then refused, as they should be.
+
+The report does not see an agent that is registered for some scopes and
+exchanges tokens with others: before you turn the switch on, compare each
+agent's `scopes` with what it delegates.
+
 **Leave the switch off until a release says that the tree is built.** Turned on
-now, it holds agent types to these rules and starts no tree, and a later
-release's rules would stop a client without the count that a boot gives while
-the switch is off.
+now, it holds agent types to these rules, and a token exchange gives an agent
+only scopes it is registered for
+([Agent Authorization](/integrate/agent-authorization/#ask-for-less-than-the-subject-token-holds)).
+It starts no tree, and a later release's rules would stop a client without the
+count that a boot gives while the switch is off.
 
 While the switch is off and there is such a client, each boot of a server that
 serves the token endpoint logs one warning with the number of them. While it is
 on:
 
-- each such boot names the agent types that break a rule, by realm and
-  `client_id`: the server refuses what breaks it;
+- each such boot names the agent types that have one of the first three lines,
+  by realm and `client_id`: the server refuses what breaks the rule;
 - `clients.create`, `clients.update` and applying a realm-file import answer
-  `422` for a client that would break one, and name the member. The dry run of
-  an import does not make these checks. The developer API answers a
+  `422` for a client that would have one of these three, and name the member. The
+  dry run of an import does not make these checks. The developer API answers a
   developer's change of their own agent type `400 invalid_client_metadata`. The
   seed command refuses the entry, writes the rest and exits 1, when
-  `AUTHORITY_TREE_ENABLED` is set in its own environment as in the server's.
+  `AUTHORITY_TREE_ENABLED` is set in its own environment as in the server's;
+- an agent with the line `exchange-without-scopes` is stored, and no boot names
+  it: only its exchanges of a token with scopes are refused.
 
 [An agent type while the Authority Tree is on](/integrate/agent-authorization/#an-agent-type-while-the-authority-tree-is-on)
 says what the agent has to send.

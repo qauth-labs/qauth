@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  AGENT_TYPE_RULE_SETTINGS,
+  AGENT_TYPE_RULES,
+  agentTypeProblems,
   AUTHORITY_TREE_RULES,
-  AUTHORITY_TREE_SETTINGS,
   type AuthorityTreeClient,
   authorityTreeReadiness,
   type AuthorityTreeRule,
@@ -22,10 +24,11 @@ const client = (
   jwks: { keys: [{ kty: 'OKP' }] },
   jwksUri: null,
   grantTypes: ['authorization_code', 'refresh_token', EXCHANGE],
+  scopes: ['read:docs'],
   ...changes,
 });
 
-/** What a client that breaks every rule is registered with. */
+/** What an agent type that breaks every rule for one is registered with. */
 const BREAKING = {
   tokenEndpointAuthMethod: 'client_secret_basic',
   jwks: null,
@@ -143,7 +146,58 @@ describe('the rules for an agent type (#1673)', () => {
         return Reflect.get(target, name, receiver);
       },
     });
-    for (const rule of AUTHORITY_TREE_RULES) rule(recording);
-    expect([...read].sort()).toEqual([...AUTHORITY_TREE_SETTINGS].sort());
+    for (const rule of AGENT_TYPE_RULES) rule(recording);
+    expect([...read].sort()).toEqual([...AGENT_TYPE_RULE_SETTINGS].sort());
+  });
+
+  it('are among those the report and the boot before the switch judge by', () => {
+    expect(AUTHORITY_TREE_RULES).toEqual(
+      expect.arrayContaining([...AGENT_TYPE_RULES])
+    );
+  });
+});
+
+// #753, GATE 4d: a delegated token holds only scopes its agent is registered for.
+describe('the rule for an agent client that may exchange tokens (#753)', () => {
+  const exchanging = { grantTypes: ['refresh_token', EXCHANGE], scopes: [] };
+
+  it.each([null, 'readonly'])(
+    'finds one that is registered for no scope, with the mode %s',
+    (maxAgentMode) => {
+      expect(problemsOf({ ...exchanging, maxAgentMode })).toEqual([
+        expect.objectContaining({
+          name: 'exchange-without-scopes',
+          field: 'scopes',
+        }),
+      ]);
+    }
+  );
+
+  it('finds nothing once it is registered for a scope', () => {
+    expect(problemsOf({ ...exchanging, scopes: ['read:docs'] })).toEqual([]);
+  });
+
+  it('is about no other client', () => {
+    expect(problemsOf({ grantTypes: ['refresh_token'], scopes: [] })).toEqual(
+      []
+    );
+    expect(
+      authorityTreeReadiness(client({ ...exchanging, isAgent: false }))
+    ).toBeNull();
+  });
+});
+
+describe('agentTypeProblems, for a client that is written (#1673)', () => {
+  it('has the problems of an agent type, and none for another client', () => {
+    expect(agentTypeProblems(client(BREAKING)).map(({ name }) => name)).toEqual(
+      ['agent-type-auth-method', 'agent-type-key-set', 'agent-type-grants']
+    );
+    expect(agentTypeProblems(client({ ...BREAKING, isAgent: false }))).toEqual(
+      []
+    );
+  });
+
+  it('refuses no agent type for its empty scopes: registered resources may define what it delegates', () => {
+    expect(agentTypeProblems(client({ scopes: [] }))).toEqual([]);
   });
 });

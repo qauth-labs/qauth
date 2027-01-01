@@ -47,6 +47,9 @@ interface AgentClient extends AuthorityTreeReadiness {
 const isStringOrNull = (value: unknown): boolean =>
   value === null || typeof value === 'string';
 
+const isStringList = (value: unknown): value is string[] =>
+  Array.isArray(value) && value.every((item) => typeof item === 'string');
+
 /** Whether `value` is a client as the admin API lists one. */
 function isListedClient(value: unknown): value is ListedClient {
   if (typeof value !== 'object' || value === null) return false;
@@ -58,8 +61,8 @@ function isListedClient(value: unknown): value is ListedClient {
     typeof client['tokenEndpointAuthMethod'] === 'string' &&
     typeof client['jwks'] === 'object' &&
     isStringOrNull(client['jwksUri']) &&
-    Array.isArray(client['grantTypes']) &&
-    client['grantTypes'].every((grant) => typeof grant === 'string')
+    isStringList(client['grantTypes']) &&
+    isStringList(client['scopes'])
   );
 }
 

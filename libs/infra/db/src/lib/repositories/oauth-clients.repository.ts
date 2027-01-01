@@ -1102,6 +1102,7 @@ export function createOAuthClientsRepository(
           >`case when ${oauthClients.jwks} is not null then true end`,
           jwksUri: oauthClients.jwksUri,
           grantTypes: oauthClients.grantTypes,
+          scopes: oauthClients.scopes,
         })
         .from(oauthClients)
         .innerJoin(realms, eq(realms.id, oauthClients.realmId))

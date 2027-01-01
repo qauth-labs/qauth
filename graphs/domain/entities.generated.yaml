@@ -741,6 +741,17 @@ entities:
       event_delivery_positions_kind_not_empty: "destination_kind <> ''"
       event_delivery_positions_seq_valid: "seq >= 0"
     source: libs/infra/db/src/lib/schema/event-deliveries.ts
+  EventPlainCursorLimit:
+    table: event_plain_cursor_limits
+    key: [onlyRow]
+    required: [onlyRow, xid, createdAt]
+    fields:
+      onlyRow: { type: boolean, default: true, column: { name: only_row, type: boolean } }
+      xid: { type: integer, column: { name: xid, type: xid8 } }
+      createdAt: { type: integer, column: { name: created_at, type: bigint, default: "(EXTRACT(EPOCH FROM NOW())::bigint * 1000)" } }
+    checks:
+      event_plain_cursor_limits_one_row: only_row
+    source: libs/infra/db/src/lib/schema/events.ts
   EventRetentionMark:
     table: event_retention_marks
     key: [realmId, category]

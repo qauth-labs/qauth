@@ -19,6 +19,6 @@ export const AUTHORITY_TREE_KEYS = defineKeys([
     owner: 'authority-tree',
     default: 'false',
     since: '0.4.1',
-    docs: 'Turn the Authority Tree (ADR-014) on, which is being built: so far it holds an agent type, an agent client with a `max_agent_mode`, to `private_key_jwt` with a strict assertion and to the grants of a tree, and stops one that uses a secret or `client_credentials`; it needs `DPOP_ENABLED=true`, without which the server refuses to start, and `qauth realm check-authority-tree` names the agent clients of a realm that it would stop.',
+    docs: 'Turn the Authority Tree (ADR-014) on, which is being built: so far it holds an agent type, an agent client with a `max_agent_mode`, to `private_key_jwt` with a strict assertion and to the grants of a tree, and stops one that uses a secret or `client_credentials`, and a token exchange then gives an agent only scopes it is registered for; it needs `DPOP_ENABLED=true`, without which the server refuses to start, and `qauth realm check-authority-tree` names the agent clients of a realm that it would stop.',
   },
 ]);

@@ -4051,12 +4051,13 @@ function arrayToAud(values: string[]): string | string[] {
  * Fail-closed via `toAgentScopeContext`: a capped agent cannot launder a
  * higher-mode scope through delegation even when the subject token carried it.
  *
- * GATE 4d — the agent's registered `scopes` (ADR-011 §3, amended 2026-10-19):
- * applied on the ID-JAG mint branch only, in {@link mintIdJagForExchange}. An
- * assertion leaves QAuth's trust domain and cannot be revoked, so its scope
- * must also be one the operator registered for this agent, as on every other
- * grant the agent can use. The delegation branch does not apply it yet; ADR-014
- * adds it there behind `AUTHORITY_TREE_ENABLED`.
+ * GATE 4d — the agent's registered `scopes` ({@link enforceRegisteredScopes};
+ * ADR-014 §4(d), ADR-011 §3): whatever the subject token carries, the agent
+ * gets no scope it is not registered for, as on every other grant it can use.
+ * The ID-JAG mint branch always runs it, since an assertion leaves QAuth's
+ * trust domain and cannot be revoked. The delegation branch runs it while
+ * `AUTHORITY_TREE_ENABLED` is on; with the switch off, only the two narrower
+ * rules before the issuance apply there.
  */
 /** Whether a verification error refused the token, rather than failing to check it. */
 function isTokenRefusal(error: unknown): boolean {
@@ -4456,9 +4457,10 @@ async function handleTokenExchange(
   // Because the target now comes from the agent's registration and not from
   // the subject token, the scope must be bounded by the agent's registration
   // too, or the assertion would pair a target the operator granted with a
-  // scope it did not. The mint branch therefore adds GATE 4d, the client's
-  // registered `scopes`, exactly as `client_credentials` applies both columns
-  // together (ADR-011 §3, amended 2026-10-19).
+  // scope it did not. The mint branch therefore runs GATE 4d, the client's
+  // registered `scopes`, whatever `AUTHORITY_TREE_ENABLED` says, exactly as
+  // `client_credentials` applies both columns together (ADR-011 §3, amended
+  // 2026-10-19).
   if (mintingIdJag) {
     return mintIdJagForExchange({
       fastify,
@@ -4537,6 +4539,33 @@ async function handleTokenExchange(
   // The algorithm the narrowed audience asks for (#1177): a delegated token
   // for a resource that asked for RS256 is signed with it.
   const accessTokenSigning = await accessTokenSigningFor(ctx, aud, user.id);
+  const catalog = await scopeCatalogOf(ctx.fastify, ctx.realmId);
+  // GATE 4d — the agent's registered `scopes`, behind the Authority Tree's
+  // switch (ADR-014 §4(d), #753). It needs the narrowed audience: a scope that
+  // a registered resource defines (#1087) counts by that resource's rule. The
+  // resources asked are the entries of the audience that are registered and in
+  // force. The rest, the client ids among them, are no resource, and one entry
+  // that is none would make the rule grant nothing. A registration that is not
+  // in force is left out too: anyone with an account may ask for one, and it
+  // must not take a scope away from another resource's token.
+  if (env.AUTHORITY_TREE_ENABLED) {
+    const registered = await registeredResourcesOf(fastify, ctx.realmId, {
+      resources: effectiveAudience,
+      scopes: grantedScopes,
+    });
+    const inForce = new Set(
+      registered.filter(isInForce).map(({ resource }) => resource)
+    );
+    await enforceRegisteredScopes({
+      client,
+      scopes: grantedScopes,
+      catalog,
+      resources: effectiveAudience.filter((target) => inForce.has(target)),
+      registered,
+      emitFailure: (error, reason) =>
+        emitRequestFailed(ctx, error, reason, user.id),
+    });
+  }
   // A family scope the subject token carried still reaches the delegated
   // token (#933): it names the user, and the agent's client must list the
   // family's audience. The account API refuses an act-chain token per
@@ -4546,15 +4575,15 @@ async function handleTokenExchange(
   // grant issues one only to a client whose `scopes` list it
   // (`validateScopes`): the operator who gave the agent the family's audience
   // also says which of its scopes the agent may act with. One it does not list
-  // is withheld, and when nothing else is left the exchange is refused. This
-  // is the rule of QAuth's reserved scopes, not GATE 4d, which ADR-014 brings
-  // to this branch for every scope behind `AUTHORITY_TREE_ENABLED`.
+  // is withheld, and when nothing else is left the exchange is refused.
   //
   // A scope the realm's scope catalog does not open to the agent (#702) is
   // withheld too: the catalog keeps it from every client it is not open to,
   // on every grant, whatever the subject token carried.
+  //
+  // With `AUTHORITY_TREE_ENABLED` on, both find nothing left to withhold:
+  // GATE 4d above has refused such a request.
   const registeredScopes = new Set(client.scopes);
-  const catalog = await scopeCatalogOf(ctx.fastify, ctx.realmId);
   const unregisteredFamily = (scope: string) =>
     familyScopeOf(scope) !== undefined && !registeredScopes.has(scope);
   const unregistered = grantedScopes.filter(
@@ -5104,6 +5133,54 @@ function idJagTargetAllowlist(client: OAuthClientLike): string[] {
 }
 
 /**
+ * GATE 4d of a token exchange, its scope half (ADR-014 §4(d), ADR-011 §3): the
+ * registration ceiling. The subject token says what the USER granted to the
+ * app that holds it (GATE 4a); the registration says what the OPERATOR lets
+ * THIS agent hold. What the exchange issues must satisfy both.
+ *
+ * A scope outside the ceiling refuses the request (`invalid_scope`, recorded as
+ * `scope_not_allowed_for_client`) and is never trimmed: the agent sends `scope`
+ * when it wants less than the subject token holds. An agent registered with no
+ * scopes gets no scope of its own list, and may still exchange for a token
+ * without one. The refusal is final: no approval lifts it (ADR-014 §14, step 1).
+ *
+ * The ceiling is the one the refresh grant applies (`scopeCeilingAt`): the
+ * client's own list, narrowed by the realm's scope catalog (#702), where a
+ * scope that a registered resource defines counts by the rule of that resource
+ * at `resources` (#1087). Without `resources` and `registered`, as for an
+ * ID-JAG, whose target is a foreign server, the client's list decides alone.
+ */
+async function enforceRegisteredScopes(args: {
+  client: OAuthClientLike;
+  /** The scopes to be issued, as GATE 4a narrowed them. */
+  scopes: readonly string[];
+  /** The realm's scope catalog. */
+  catalog: Parameters<typeof withCatalogCeiling>[1];
+  /** The registered resources the issued token is for, each one in force. */
+  resources?: readonly string[];
+  /** The realm's registered resources that decide the request. */
+  registered?: RegisteredResources;
+  /** Record a refusal (`token.request_failed`), with its OAuth `error` and its reason. */
+  emitFailure: (error: string, reason: string) => Promise<void>;
+}): Promise<void> {
+  const { client, scopes, catalog, resources = [], registered = [] } = args;
+  try {
+    validateScopes(
+      scopes.join(' '),
+      scopeCeilingAt(
+        withCatalogCeiling(client, catalog),
+        resources,
+        registered
+      ),
+      toAgentScopeContext(client)
+    );
+  } catch (err) {
+    await args.emitFailure(oauthErrorCode(err), 'scope_not_allowed_for_client');
+    throw err;
+  }
+}
+
+/**
  * MINT an Identity Assertion Authorization Grant through RFC 8693 token
  * exchange (ADR-011, MCP EMA §4). QAuth acts as the enterprise IdP; the
  * assertion is redeemed at a THIRD-PARTY resource authorization server.
@@ -5114,12 +5191,9 @@ function idJagTargetAllowlist(client: OAuthClientLike): string[] {
  *
  *  - GATE 4d — every scope the assertion would carry (the subject token's
  *    scope, or the narrower `scope` the request named) must be in the client's
- *    registered `scopes` (`validateScopes`, the check `client_credentials` and
- *    the jwt-bearer consume side run). An empty list denies any scoped
- *    assertion. The request is refused (`invalid_scope`), never trimmed: the
- *    agent narrows with `scope` when it wants less. ADR-011 §3, amended
- *    2026-10-19: the assertion leaves QAuth's trust domain and cannot be
- *    revoked, so this cannot wait for ADR-014.
+ *    registered `scopes` ({@link enforceRegisteredScopes}). It runs whatever
+ *    `AUTHORITY_TREE_ENABLED` says (ADR-011 §3, amended 2026-10-19): the
+ *    assertion leaves QAuth's trust domain and cannot be revoked.
  *
  *  - `audience` (EMA §4, MUST) — the issuer identifier of the resource
  *    authorization server, and becomes the assertion's `aud`. Exactly one value:
@@ -5163,26 +5237,16 @@ async function mintIdJagForExchange(args: {
     emitFailure,
   } = args;
 
-  // GATE 4d — the client's registered `scopes` are a ceiling on the assertion,
-  // beside the subject token's scope (GATE 4a). The subject token says what the
-  // USER granted to the app that holds it; the registration says what the
-  // OPERATOR lets THIS agent hold. The assertion is QAuth's word to a foreign
-  // authorization server that its policy was evaluated, so it must satisfy both.
-  // The realm's scope catalog (#702) narrows the registration as everywhere.
-  const ceiling = withCatalogCeiling(
+  // GATE 4d. The assertion is QAuth's word to a foreign authorization server
+  // that its policy was evaluated, so its scope must be one the agent is
+  // registered for, beside the subject token's (GATE 4a). It comes before the
+  // target checks: no resource of this realm is the target.
+  await enforceRegisteredScopes({
     client,
-    await scopeCatalogOf(fastify, realmId)
-  );
-  try {
-    validateScopes(
-      grantedScopes.join(' '),
-      ceiling.scopes,
-      toAgentScopeContext(client)
-    );
-  } catch (err) {
-    await emitFailure(oauthErrorCode(err), 'scope_not_allowed_for_client');
-    throw err;
-  }
+    scopes: grantedScopes,
+    catalog: await scopeCatalogOf(fastify, realmId),
+    emitFailure,
+  });
 
   const allowedTargets = idJagTargetAllowlist(client);
 

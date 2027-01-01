@@ -25,15 +25,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   agent type that breaks these rules, and a boot names those stored already. **Turning the switch
   on stops an agent type that uses a secret or `client_credentials`**: the
   [upgrade guide](https://docs.qauth.dev/operate/upgrades/#turning-the-authority-tree-on-stops-some-agent-types)
-  says how to find and change them. An agent client without a mode is left as it
-  is.
+  says how to find and change them. An agent client without a mode authenticates
+  and uses its grants as before.
 - **`qauth realm check-authority-tree` lists the agent clients of a realm**
   ([#1660], ADR-014): the agent types, which have a `max_agent_mode`, and the
   agent clients without one, and under each what turning the switch on would
-  stop. `--exit-code` exits 4 while there is such a client, and a boot with the
-  switch off logs how many there are.
+  stop: what an agent type may not be registered with ([#1673]), and an agent
+  that may exchange tokens and is registered for no scope ([#753]).
+  `--exit-code` exits 4 while there is such a client, and a boot with the switch
+  off logs how many there are.
   [Agent clients and the Authority Tree](https://docs.qauth.dev/operate/clients/#agent-clients-and-the-authority-tree)
   shows it.
+- **With the Authority Tree on, an agent delegates only scopes it is registered
+  for** ([#753], ADR-014 §4(d)). A token exchange takes the scopes of the subject
+  token, also those that the agent is not registered for. With the switch on, one
+  such scope refuses the exchange with `invalid_scope`, and none is dropped: the
+  agent sends `scope` when it wants less than the subject token holds. A scope
+  that a registered resource defines counts by that resource's rule. With the
+  switch off, its default, an exchange answers as before.
+  [Agent Authorization](https://docs.qauth.dev/integrate/agent-authorization/#ask-for-less-than-the-subject-token-holds)
+  has the rule.
 - **An SSF receiver without a public address polls for its events** ([#1659],
   RFC 8936, ADR-014 §6). A poll stream has an address of QAuth's own,
   `/ssf/poll/{stream_id}`. Each event is given with every poll until the
@@ -359,11 +370,42 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   than 1,024 fields no longer fails for its event: `data.omittedChanges` says
   how many the diff leaves out.
   [Upgrade guide](https://docs.qauth.dev/operate/upgrades/#every-change-through-the-admin-api-writes-an-admin-event).
+- **The cursor of the event API no longer shows the server's own counters**
+  ([#1868], ADR-019 Decision 8). The `nextCursor` of `events.list` was plain
+  base64url text: whoever decoded it read a transaction number and a sequence
+  number of the whole server, which grow with the activity of every realm. It is
+  now encrypted with the realm's `data_at_rest` key and opens only in its realm.
+  The order of the events and the filters are the same, and a cursor stored before
+  the upgrade still works. Nothing authenticates an old cursor, so one made up
+  could still have found the counters by trial: migration 0146 records the
+  transaction it runs in, and an old cursor that names a later one gets
+  `400 invalid_cursor`.
+  **Upgrading:** stop what reads your events before the migration runs, and start
+  it again when every node runs the new release. A reader that goes on may get
+  an old cursor after the migration, which no new node takes: it then has to read
+  again from `earliest`. A new cursor has about 240 characters, up to 512, where
+  an old one had 107 at most. Where you apply the roles' grants by hand, apply the
+  new one of the `admin` role. `events.list` now needs the signer, and
+  answers `503` while it does not answer, and a `data_at_rest` key in the realm:
+  one made outside the admin API may lack it. The
+  [upgrade guide](https://docs.qauth.dev/operate/upgrades/#the-event-apis-cursor-is-sealed)
+  has the grant, and a query that finds such a realm.
 - **An SSF event names the admin who acted on a person's account** ([#1842],
   ADR-019 Decision 8). When an admin revokes a consent, removes a passkey or an
   authenticator app, or signs a person out with an act-chain token, the event a
   receiver gets has the `initiating_entity` `admin`. It said `user`. A receiver
   that reads the member sees the changed value.
+- **An admin event that an operation writes itself names who approved it**
+  ([#1890], ADR-019 Decision 7). `admin.change_applied` names the approvals a
+  change ran on, but an operation with an event of its own writes no such event:
+  when two admins deleted an account, `user.deleted` did not say who approved it,
+  and only the admin audit log did. Ten types now have the optional member
+  `data.approvals`, in the same form: `user.deleted`, `user.session_revoked`,
+  `user.enabled`, `user.verified`, `key.next_created`, `key.emergency_retired`,
+  `client.suspended`, `client.suspension_lifted`, `client.first_party_changed`
+  and `client.verified_domain_changed`. It is absent when the change ran on no
+  approval. Shared Signals receivers do not get it.
+  [Upgrade guide](https://docs.qauth.dev/operate/upgrades/#more-admin-events-name-their-approvals).
 - **The admin console gives the keyboard focus back when a review closes**
   ([#1846], ADR-020 §5). After "Back to editing" the focus fell to the start of
   the page, so a person who uses a keyboard or a screen reader began again from
@@ -11235,10 +11277,13 @@ It adds migrations 0068 and 0069.
 [#1858]: https://github.com/qauth-labs/qauth/issues/1858
 [#1846]: https://github.com/qauth-labs/qauth/issues/1846
 [#1842]: https://github.com/qauth-labs/qauth/issues/1842
+[#1890]: https://github.com/qauth-labs/qauth/issues/1890
 [#1851]: https://github.com/qauth-labs/qauth/issues/1851
+[#1868]: https://github.com/qauth-labs/qauth/issues/1868
 [#1845]: https://github.com/qauth-labs/qauth/issues/1845
 [#1847]: https://github.com/qauth-labs/qauth/issues/1847
 [#1854]: https://github.com/qauth-labs/qauth/issues/1854
+[#1673]: https://github.com/qauth-labs/qauth/issues/1673
 [#1543]: https://github.com/qauth-labs/qauth/issues/1543
 [#1838]: https://github.com/qauth-labs/qauth/issues/1838
 [#1853]: https://github.com/qauth-labs/qauth/issues/1853
@@ -11262,7 +11307,7 @@ It adds migrations 0068 and 0069.
 [#1870]: https://github.com/qauth-labs/qauth/issues/1870
 [#1659]: https://github.com/qauth-labs/qauth/issues/1659
 [#1660]: https://github.com/qauth-labs/qauth/issues/1660
-[#1673]: https://github.com/qauth-labs/qauth/issues/1673
+[#753]: https://github.com/qauth-labs/qauth/issues/753
 [#1811]: https://github.com/qauth-labs/qauth/issues/1811
 [#1837]: https://github.com/qauth-labs/qauth/issues/1837
 [#1848]: https://github.com/qauth-labs/qauth/issues/1848

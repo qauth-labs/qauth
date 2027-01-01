@@ -11,7 +11,7 @@ import type {
   RegisteredEventType,
 } from '@qauth-labs/shared-events';
 import {
-  authorityTreeReadiness,
+  agentTypeProblems,
   isReservedQauthScope,
 } from '@qauth-labs/shared-validation';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
@@ -597,8 +597,7 @@ function assertAgentTypeAllowed(
   ) {
     return;
   }
-  const problems =
-    authorityTreeReadiness({ ...existing, ...effective })?.problems ?? [];
+  const problems = agentTypeProblems({ ...existing, ...effective });
   if (problems.length > 0) {
     throw new InvalidClientMetadataError(
       problems.map(({ message }) => message).join('; ')

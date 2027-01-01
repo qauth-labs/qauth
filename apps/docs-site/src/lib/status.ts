@@ -599,7 +599,7 @@ export const FEATURE_STATUS: FeatureStatus[] = [
     feature: 'Authority Tree',
     state: 'planned',
     summary:
-      'Delegation between agents as a tree that starts at a person’s consent (ADR-014): every token of the tree names its root, a child never holds more than its parent, and ending a node ends everything under it. The switch is in place, with the report of the clients it would stop (`qauth realm check-authority-tree`). Behind it so far: an agent type authenticates by a strict client assertion alone and uses only the grants of a tree. Open: the tree itself (#718).',
+      'Delegation between agents as a tree that starts at a person’s consent (ADR-014): every token of the tree names its root, a child never holds more than its parent, and ending a node ends everything under it. The switch is in place, with the report of the clients it would stop (`qauth realm check-authority-tree`). Behind it so far: an agent type authenticates by a strict client assertion alone and uses only the grants of a tree, and a token exchange gives an agent only scopes it is registered for. Open: the tree itself (#718).',
     flag: { name: 'AUTHORITY_TREE_ENABLED', default: 'off' },
   },
   {

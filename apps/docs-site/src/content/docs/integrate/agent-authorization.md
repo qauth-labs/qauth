@@ -74,12 +74,24 @@ curl -s -X POST http://localhost:3000/oauth/register \
 >   ],
 >   "response_types": [],
 >   "token_endpoint_auth_method": "client_secret_basic",
+>   "scope": "read:docs",
 >   "is_agent": true,
 > }
 > ```
 >
-> Two constraints to know:
+> Three constraints to know:
 >
+> - **Register the scopes the agent delegates**, here `read:docs`. With the
+>   Authority Tree on, a delegated token holds no scope the agent is not
+>   registered for (see §2). Registration drops a scope that the realm's
+>   allowlist for dynamic registration lacks, and by default it has the OpenID
+>   Connect scopes and `offline_access` alone. So check `scope` in the response,
+>   and have the operator add a missing scope to this one client
+>   ([Change a client](/operate/clients/#change-a-client)). The allowlist
+>   ([`registration.dynamicRegistrationAllowedScopes`](/reference/realm-policies/))
+>   is not the place for it, unless any client may have the scope: while
+>   registration is open, anyone can register a client with a scope on that list,
+>   and get a token with it through `client_credentials`, with no user involved.
 > - **The client must be confidential.** Token exchange authenticates the agent
 >   through the confidential client-auth path, so
 >   `token_endpoint_auth_method: "none"` is refused at registration rather than
@@ -211,7 +223,9 @@ fail before QAuth reads the assertion, and every client gets
 `500 server_error`: try again after that too.
 
 An agent client without a `max_agent_mode`, and every client that is no agent,
-authenticates and asks as before.
+authenticates and uses its grants as before. One rule of the switch is for every
+agent, with a mode or without: a delegated token holds
+[only scopes the agent is registered for](#ask-for-less-than-the-subject-token-holds).
 
 ---
 
@@ -257,8 +271,27 @@ Response — `issued_token_type` is required by RFC 8693 §2.2.1:
 | `actor_token`           | no       | The acting party's token. When present, `actor_token_type` is **required** (RFC 8693 §2.1).   |
 | `actor_token_type`      | cond.    | Required iff `actor_token` is sent; must be the access-token type, else `invalid_request`.    |
 | `requested_token_type`  | no       | If present, must be the access-token type; anything else → `invalid_request`.                 |
-| `scope`                 | no       | Space-separated; a **subset** of the subject token's scope. Omit to inherit the full set.     |
+| `scope`                 | no       | Space-separated; a **subset** of the subject token's scope. Omit to ask for the full set.     |
 | `resource` / `audience` | no       | RFC 8707 / RFC 8693 targets; must fall **within** the subject token's `aud`. Omit to inherit. |
+
+### Ask for less than the subject token holds
+
+A user's token often holds scopes the agent has no use for. The agent then sends
+`scope` with the ones it wants, as the request above does. Without `scope` it
+asks for every scope of the subject token.
+
+This matters once the operator turns the Authority Tree on
+(`AUTHORITY_TREE_ENABLED`, off by default). The delegated token may then hold
+only scopes the agent is registered for. One scope outside them refuses the
+whole exchange with `invalid_scope`; QAuth does not drop it. A scope that a
+[registered resource](/integrate/oauth-flow/#scopes-of-a-registered-resource)
+defines counts by that resource instead: the token must be for the resource, and
+the resource open to the agent. An agent registered with no scopes can still
+exchange a token that has none.
+
+With the switch off, the agent gets the scopes it asks for, except two kinds,
+which QAuth leaves out of the token: a scope of QAuth's own APIs that the agent
+is not registered for, and one that the realm's scope catalog closes to it.
 
 ### The `act` claim shape
 
@@ -306,6 +339,9 @@ and knows a public agent `client_id`:
 - **Scope and audience are narrowed, never widened.** A requested `scope` must
   be a subset of the subject token's scope (else `invalid_scope`); `resource` /
   `audience` must fall within the subject token's `aud` (else `invalid_target`).
+- **The agent's registered scopes are a ceiling** while the Authority Tree is on:
+  a scope outside them refuses the exchange (`invalid_scope`), whatever the
+  subject token holds ([above](#ask-for-less-than-the-subject-token-holds)).
 - **Scope-mode cap still applies.** Any reserved `agent:*` scope that survives
   narrowing is additionally checked against the agent's server-side
   `max_agent_mode` (see §3), so a capped agent cannot launder a higher mode

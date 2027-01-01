@@ -13,8 +13,8 @@ import {
  * settings, and everything that applies them calls it, so none of them can
  * disagree with another: the operator's report before the switch is on
  * (`qauth realm check-authority-tree`), the auth server's boot warnings, and
- * the check of a client that is written (the admin API, a realm-file import
- * and the seed command).
+ * the check of a client that is written (the admin API, the developer API, a
+ * realm-file import and the seed command).
  *
  * The settings carry the names the admin API and the database rows give them.
  */
@@ -31,7 +31,10 @@ export interface AuthorityTreeClient {
   readonly jwks: unknown;
   /** Where the client's key set is fetched from, or null. */
   readonly jwksUri: string | null;
+  /** The grant types the client is registered for. */
   readonly grantTypes: readonly string[];
+  /** The scopes the client is registered for. */
+  readonly scopes: readonly string[];
 }
 
 /** One reason the Authority Tree would stop a client. */
@@ -84,20 +87,45 @@ const holdsTreeGrants: AuthorityTreeRule = (client) => {
   };
 };
 
-/**
- * Every rule of the Authority Tree, for an agent client. Each part of the
- * tree that would stop a client adds its rule here (#1691, #753; #1709 adds
- * the backchannel grant to {@link AGENT_TYPE_GRANT_TYPES}).
- */
-export const AUTHORITY_TREE_RULES: readonly AuthorityTreeRule[] = Object.freeze(
-  [authenticatesByAssertion, hasKeySet, holdsTreeGrants]
-);
+/** The grant type of a token exchange (RFC 8693). */
+const TOKEN_EXCHANGE_GRANT_TYPE =
+  'urn:ietf:params:oauth:grant-type:token-exchange';
 
 /**
- * The settings the rules read: a change that names none of them cannot make a
- * client break one.
+ * An agent that may exchange tokens and is registered for no scope (#753). With
+ * the tree on, a delegated token holds only scopes the agent is registered for
+ * (GATE 4d, ADR-014 §4(d)), so its exchange of a token with scopes is refused.
+ * A scope that a registered resource defines is the exception: the resource
+ * decides it, and the client's settings do not say which resources are open to
+ * it.
  */
-export const AUTHORITY_TREE_SETTINGS: readonly (keyof AuthorityTreeClient)[] =
+const exchangeWithoutScopes: AuthorityTreeRule = ({ grantTypes, scopes }) =>
+  grantTypes.includes(TOKEN_EXCHANGE_GRANT_TYPE) && scopes.length === 0
+    ? {
+        name: 'exchange-without-scopes',
+        field: 'scopes',
+        message:
+          'it may exchange tokens and is registered for no scope, so an exchange of a token with scopes would be refused: if you know the client, add the scopes it delegates to its scopes, unless registered resources define all of them',
+      }
+    : null;
+
+/**
+ * The rules for an agent type (#1673). While the tree is on, the server always
+ * refuses what breaks one of them: so it stores no such client then, and each
+ * boot names those stored before. #1709 adds the backchannel grant to
+ * {@link AGENT_TYPE_GRANT_TYPES}.
+ */
+export const AGENT_TYPE_RULES: readonly AuthorityTreeRule[] = Object.freeze([
+  authenticatesByAssertion,
+  hasKeySet,
+  holdsTreeGrants,
+]);
+
+/**
+ * The settings {@link AGENT_TYPE_RULES} read: a change that names none of them
+ * cannot make a client break one.
+ */
+export const AGENT_TYPE_RULE_SETTINGS: readonly (keyof AuthorityTreeClient)[] =
   Object.freeze([
     'isAgent',
     'maxAgentMode',
@@ -106,6 +134,20 @@ export const AUTHORITY_TREE_SETTINGS: readonly (keyof AuthorityTreeClient)[] =
     'jwksUri',
     'grantTypes',
   ]);
+
+/**
+ * Every rule of the Authority Tree, for an agent client: what the operator's
+ * report names and the boot counts before the switch is on. Each part of the
+ * tree that would stop a client adds its rule here (#1691 is to come).
+ *
+ * `exchangeWithoutScopes` is not among {@link AGENT_TYPE_RULES}. A client that
+ * breaks it may be as its operator means it, when registered resources define
+ * the scopes it delegates, so no write is refused for it. It concerns an agent
+ * without a mode too, which anyone may register, so no boot names one for it.
+ */
+export const AUTHORITY_TREE_RULES: readonly AuthorityTreeRule[] = Object.freeze(
+  [...AGENT_TYPE_RULES, exchangeWithoutScopes]
+);
 
 /**
  * What an agent client is to the tree. An agent type is an agent client whose
@@ -135,4 +177,15 @@ export function authorityTreeReadiness(
     kind: isAgentType(client) ? 'agent-type' : 'agent-without-mode',
     problems: rules.flatMap((rule) => rule(client) ?? []),
   };
+}
+
+/**
+ * What the Authority Tree, while it is on, refuses of the agent type `client`
+ * ({@link AGENT_TYPE_RULES}), for the check of a client that is written. Empty
+ * for every other client.
+ */
+export function agentTypeProblems(
+  client: AuthorityTreeClient
+): readonly AuthorityTreeProblem[] {
+  return authorityTreeReadiness(client, AGENT_TYPE_RULES)?.problems ?? [];
 }

@@ -49,6 +49,7 @@ import {
 import { uuidv7 } from '../events/uuidv7';
 import {
   eventChainAnchors,
+  eventPlainCursorLimits,
   eventRetentionMarks,
   events,
 } from '../schema/events';
@@ -1064,6 +1065,24 @@ export function createEventsRepository(
           compareEventPositions(horizon, begin) > 0 ? horizon : begin
         ),
       };
+    },
+
+    async acceptsPlainPosition(
+      position: string,
+      client: DbClient = defaultDb
+    ): Promise<boolean> {
+      let from: EventPositionParts;
+      try {
+        from = decodeEventPosition(position);
+      } catch (error) {
+        if (error instanceof EventPositionError) return false;
+        throw error;
+      }
+      const [limit] = await client
+        .select({ xid: eventPlainCursorLimits.xid })
+        .from(eventPlainCursorLimits)
+        .limit(1);
+      return limit !== undefined && from.xid <= limit.xid;
     },
 
     async oldestKept(

@@ -9,6 +9,7 @@ import {
   RISC_ACCOUNT_ENABLED,
   RISC_ACCOUNT_PURGED,
 } from '../ssf-mapping';
+import { operationApprovals } from './admin';
 import {
   FIRST_RELEASE,
   identifierHmac,
@@ -453,7 +454,11 @@ export const userEnabled = defineEventType({
   severity: 'info',
   since: FIRST_RELEASE,
   subject: 'user',
-  data: z.strictObject({}),
+  data: z.strictObject({
+    approvals: operationApprovals(
+      'the operator tool on the server host enabled the account'
+    ),
+  }),
   security: true,
   ssf: { event: RISC_ACCOUNT_ENABLED },
 });
@@ -494,6 +499,9 @@ export const userSessionRevoked = defineEventType({
     ),
     reason: extensibleEnum(SESSION_REVOCATION_REASONS).describe(
       '`account_disabled`: the account was disabled. `account_deleted`: an admin deleted the account. `credentials_removed`: an admin removed credentials of the account (#1320). `admin_revoked`: an admin ended this one session (#699). `admin_signed_out`: an admin signed the account out everywhere, ending every session it held (#699). `realm_signed_out`: an admin signed the whole realm out, or everyone who used it since a time (#1510). The set may grow in a minor release.'
+    ),
+    approvals: operationApprovals(
+      'the operation needed none, such as disabling the account or ending this one session, when the operator tool on the server host ended it, and for `realm_signed_out`, whose approvals the `admin.change_applied` event of the sign-out names'
     ),
   }),
   security: true,
@@ -550,7 +558,11 @@ export const userDeleted = defineEventType({
   severity: 'warning',
   since: 'v0.2.8',
   subject: 'user',
-  data: z.strictObject({}),
+  data: z.strictObject({
+    approvals: operationApprovals(
+      'the person deleted their own account, or a service account with the role `account-closer` deleted it unattended'
+    ),
+  }),
   security: true,
   ssf: { event: RISC_ACCOUNT_PURGED },
 });
@@ -1141,6 +1153,7 @@ export const userVerified = defineEventType({
     method: extensibleEnum(ACCOUNT_VERIFICATION_METHODS).describe(
       '`operator`: the admin security operation `users.verify`, run with its approval; the actor is the admin account that filed it. `operator_cli`: the `verify-account` command of the migration runner, run on the server host where no admin API is set up; the actor is `operator_cli`, with the operating-system user when the host names one. The set may grow in a minor release.'
     ),
+    approvals: operationApprovals('the method is `operator_cli`'),
   }),
   security: true,
   ssf: 'none',

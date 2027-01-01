@@ -149,10 +149,14 @@ more:
 - to 0.4.2, a look at your webhook receivers and scripts that read admin events:
   they get more of them
   ([Every change through the admin API writes an admin event](#every-change-through-the-admin-api-writes-an-admin-event));
+- to 0.4.2 too, a look at what reads your events through the admin API: stop it
+  for the upgrade, and see how much room it has for a cursor; and, where you apply
+  the roles' grants by hand, one grant of the `admin` role
+  ([The event API's cursor is sealed](#the-event-apis-cursor-is-sealed));
 - to 0.4.2, a look at your realm files, where a job runs
   `qauth realm diff --exit-code`
   ([The realm drift check counts what only the realm has](#the-realm-drift-check-counts-what-only-the-realm-has));
-- to 0.4.3, a look at your agent types before you turn `AUTHORITY_TREE_ENABLED`
+- to 0.4.3, a look at your agent clients before you turn `AUTHORITY_TREE_ENABLED`
   on; the upgrade itself changes nothing while it is off
   ([Turning the Authority Tree on stops some agent types](#turning-the-authority-tree-on-stops-some-agent-types));
 - to 0.4.2 too, the signer nodes before the others, where the `signer` role runs
@@ -4973,7 +4977,7 @@ deployment that keeps its default realm has nothing to do. There is no migration
 Nothing changes while `AUTHORITY_TREE_ENABLED` is off, its default. **Turning it
 on stops an agent type that uses a secret or `client_credentials`.** An agent
 type is an agent client whose `max_agent_mode` an operator set; an agent client
-without one is left as it is.
+without one authenticates and uses its grants as before.
 
 With the switch on, an agent type:
 
@@ -4985,17 +4989,26 @@ With the switch on, an agent type:
   grant is `400 unauthorized_client`, though its row lists it;
 - gets no ID-JAG: `400 invalid_request`.
 
+One rule is for every agent client, with a mode or without: a token exchange
+gives it only scopes it is registered for, and is `400 invalid_scope` otherwise
+([Agent Authorization](/integrate/agent-authorization/#ask-for-less-than-the-subject-token-holds)).
+
 Before you turn it on, per realm:
 
 1. Run `qauth realm check-authority-tree --realm <realm id>`. It names each
-   agent type the switch would stop, and what to change.
-2. Give each a key set and `private_key_jwt`, take the other grants away, and
-   have its program sign
+   agent client the switch would stop, and
+   [what to change](/operate/clients/#agent-clients-and-the-authority-tree).
+2. Give each agent type a key set and `private_key_jwt`, take the other grants
+   away, and have its program sign
    [the stricter assertion](/integrate/agent-authorization/#an-agent-type-while-the-authority-tree-is-on),
    which QAuth accepts with the switch off too. A program that has no person
    behind it cannot be an agent type: remove its `max_agent_mode`, and it keeps
    `client_credentials` without the `agent:*` scopes.
-3. Run it again with `--exit-code`: it exits 0 once nothing would stop.
+3. Compare the `scopes` of each agent that exchanges tokens with the scopes it
+   delegates, which the command cannot see.
+4. Run the command again with `--exit-code`: it exits 0 once no client has a
+   line. One that somebody you do not know registered may keep its
+   `exchange-without-scopes`.
 
 Set the same value for the seed command, so that it refuses an entry the server
 would refuse. The tree itself is still being built: leave the switch off until a
@@ -5121,6 +5134,30 @@ receiver that reads `initiating_entity` of these events: one that acts only on
 `user` misses an admin's change afterwards. The stored events do not change, and
 an event recorded before the upgrade and sent after it has the new value
 ([Common members](/reference/ssf-events/#common-members)).
+
+### More admin events name their approvals
+
+From 0.4.2, an admin event that an operation writes itself, in place of
+`admin.change_applied`, says who approved the operation
+([#1890](https://github.com/qauth-labs/qauth/issues/1890)). There is no
+migration and no setting.
+
+- **`data.approvals` is new** in `user.deleted`, `user.session_revoked`,
+  `user.enabled`, `user.verified`, `key.next_created`, `key.emergency_retired`,
+  `client.suspended`, `client.suspension_lifted`, `client.first_party_changed`
+  and `client.verified_domain_changed`. It has the form it has in
+  `admin.change_applied`: for each approval the approver, the passkey credential,
+  who made the approver an admin, and the time.
+- **It is absent when the change ran on no approval:** a change by the person, by
+  a job or by a command on the server host, and an operation that needs none.
+  Events stored before the upgrade do not have it either; the admin audit log
+  holds their approvals.
+- **Before the upgrade,** check a receiver that refuses members it does not know,
+  such as one that expects `data` of `user.deleted` to be empty. The published
+  JSON Schemas allow new members, so a copy you saved still accepts the events.
+- **Who sees it.** The approvals go where the event goes: the admin API, webhooks
+  and the telemetry export. A webhook's receiver then learns the account id and
+  the passkey credential id of each approver. A Shared Signals receiver does not.
 
 ### The consoles and the portal tell browsers to use `https`
 
@@ -5269,6 +5306,76 @@ turns it off.
 - **Personal data.** An event shows an account's name and address masked, as the audit log does.
   It is kept as long as the realm's other admin events (`retention.adminEventDays`, 365 days unless
   set), so the event store grows with your admin activity.
+
+### The event API's cursor is sealed
+
+_Only for a deployment whose events something reads through the admin API
+(`events.list`, [Reading events](/integrate/reading-events/)), such as a SIEM._
+
+The `nextCursor` of `events.list` was plain base64url text. Whoever decoded it
+read two counters of the whole server, which grow with the activity of every
+realm. From 0.4.2 on, the cursor is encrypted with the realm's `data_at_rest` key
+([#1868](https://github.com/qauth-labs/qauth/issues/1868)). The order of the
+events, the filters and what a cursor means stay the same. A cursor that a reader
+stored before the upgrade still works, and the page it gets answers a new one.
+
+Nothing authenticates an old cursor. A reader could make some up and find the two
+counters by trial. So migration 0146 records the number of the transaction it runs
+in, in the new table `event_plain_cursor_limits`, and an old cursor that names a
+later transaction gets `400 invalid_cursor`. Every old cursor answered before the
+migration ended is still read. The migration changes and locks no other table.
+There is no setting, and the signer nodes and the others may be upgraded in any
+order. Before the upgrade, look at four things:
+
+- **The readers during a rolling upgrade.** Stop them before the migration runs,
+  and start them again when every node that serves the admin API runs the new
+  release: each then reads on from the cursor it has. Of a reader that goes on
+  meanwhile, two cursors are refused with `400 invalid_cursor`:
+  - an old one that a node of the previous release answered after the migration,
+    once the reader had read everything from before it. No new node takes it, also
+    later. The reader goes back to a cursor it stored before the migration, or
+    starts from `earliest`. It then gets events that it has already read, and knows
+    them by their `id`. One that starts from `latest` misses some;
+  - a new one that it sends to a node of the previous release. It is good again
+    once a new node gets it.
+
+  After a return to the previous release a reader needs a cursor from before the
+  upgrade, and what that release answers then is refused when you upgrade again.
+
+- **A grant of the `admin` role.** A deployment whose migration runner grants the
+  roles' database users
+  ([above](#each-role-can-connect-as-a-database-user-of-its-own)), or whose roles
+  connect as the one user that owns the tables, needs nothing. One that applies
+  the grants by hand runs `db:grants`, or this, before the new version starts:
+
+  ```sql
+  GRANT SELECT ON TABLE "event_plain_cursor_limits" TO <admin_role>;
+  ```
+
+  Nothing checks the grants at boot. Without it a read from an old cursor fails
+  with `500` and logs `permission denied`. The cursor stays good.
+
+- **The room for a cursor.** A new one has about 240 characters, and never more
+  than 512; an old one had 107 at most. A reader that keeps it in a shorter
+  database column cannot store it.
+- **The key of a realm made outside the admin API.** The default realm gets a
+  `data_at_rest` key at start, and a realm that the admin API creates gets one with
+  it. For a realm without one, `events.list` now answers `500`. This finds them:
+
+  ```sql
+  SELECT r.name FROM realms r
+  WHERE NOT EXISTS (
+    SELECT 1 FROM realm_keys k
+    WHERE k.realm_id = r.id AND k.purpose = 'data_at_rest' AND k.status = 'active'
+  );
+  ```
+
+  Create the key with
+  [`auth-server:keys:create`](/operate/keys/#adding-a-key-auth-serverkeyscreate):
+  `--realm=<realm> --purpose=data_at_rest --algorithm=A256GCM`.
+
+Where the roles run as services of their own, a page of events now needs the
+signer: while it does not answer, `events.list` answers `503` with `Retry-After`.
 
 ### The admin and developer APIs count before they read
 

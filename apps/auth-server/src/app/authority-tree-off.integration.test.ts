@@ -174,6 +174,9 @@ describe('with AUTHORITY_TREE_ENABLED=true', () => {
   const NO_TOKEN = `${AGENT}: introspection of the client_credentials access token`;
   const ID_JAG = `${AGENT}: token exchange minting an ID-JAG`;
 
+  // GATE 4d (#753) changes none of them: the agent is registered for every
+  // scope its exchanges ask for. What it refuses is in
+  // token-exchange-registered-scopes.flow.integration.test.ts.
   it('answers every other case of the agent client as recorded', () => {
     const others = new Map(
       [...on].filter(([name]) => ![CLIENT_CREDENTIALS, ID_JAG].includes(name))

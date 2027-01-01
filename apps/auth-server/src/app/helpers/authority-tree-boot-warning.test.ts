@@ -32,8 +32,14 @@ const agent = (changes: Partial<Agent> = {}): Agent => ({
   jwks: true,
   jwksUri: null,
   grantTypes: ['authorization_code', 'refresh_token'],
+  scopes: [],
   ...changes,
 });
+/** What makes an agent client break the one rule that is not about agent types alone (#753). */
+const EXCHANGING = {
+  grantTypes: ['urn:ietf:params:oauth:grant-type:token-exchange'],
+  scopes: [],
+} satisfies Partial<Agent>;
 const many = (length: number, changes: Partial<Agent> = {}): Agent[] =>
   Array.from({ length }, () => agent(changes));
 
@@ -87,10 +93,14 @@ describe('logAuthorityTreeProblems, while the switch is off', () => {
       agent({ grantTypes: ['client_credentials'] }),
       agent({ grantTypes: ['client_credentials'], maxAgentMode: null }),
       agent(),
+      // #753: it may exchange tokens, and is registered for no scope.
+      agent(EXCHANGING),
+      agent({ ...EXCHANGING, maxAgentMode: null }),
+      agent({ ...EXCHANGING, scopes: ['read:docs'] }),
     ]);
     expect(warn).toHaveBeenCalledExactlyOnceWith(
-      { clients: 2 },
-      authorityTreeWarning(2, false)
+      { clients: 4 },
+      authorityTreeWarning(4, false)
     );
   });
 
@@ -102,22 +112,7 @@ describe('logAuthorityTreeProblems, while the switch is off', () => {
     expect(warn).not.toHaveBeenCalled();
   });
 
-  it.each([logAuthorityTreeProblems, logRefusedAgentTypes])(
-    'says nothing of a crowd of agents that registered themselves: no rule concerns them',
-    async (logAtBoot) => {
-      const { warn } = await run(logAtBoot, [
-        agent(),
-        ...many(AUTHORITY_TREE_CLIENTS_READ, {
-          maxAgentMode: null,
-          tokenEndpointAuthMethod: 'none',
-          jwks: null,
-        }),
-      ]);
-      expect(warn).not.toHaveBeenCalled();
-    }
-  );
-
-  it('says "at least" when there are more agent types than it read', async () => {
+  it('says "at least" when there are more agent clients than it read', async () => {
     const { warn } = await run(
       logAuthorityTreeProblems,
       many(AUTHORITY_TREE_CLIENTS_READ + 1, { maxAgentMode: 'exec' }),
@@ -144,6 +139,16 @@ describe('logAuthorityTreeProblems, while the switch is off', () => {
     expect(warn).toHaveBeenCalledExactlyOnceWith(
       { clients: 0 },
       'AUTHORITY_TREE_ENABLED is off, and the boot checked only 1000 agent clients for what turning it on would stop, and found none: `qauth realm check-authority-tree --realm <id>` checks every one of a realm'
+    );
+  });
+
+  it('logs a client whose settings no rule can read, and lets the boot go on', async () => {
+    const { warn } = await run(logAuthorityTreeProblems, [
+      agent({ grantTypes: null } as never),
+    ]);
+    expect(warn).toHaveBeenCalledExactlyOnceWith(
+      { error: 'TypeError' },
+      'could not check at boot which clients the Authority Tree would stop'
     );
   });
 
@@ -201,6 +206,36 @@ describe('logRefusedAgentTypes, while the switch is on', () => {
     expect(warn).not.toHaveBeenCalled();
   });
 
+  it('names no agent that may exchange tokens and has no scopes: the server does not refuse the client', async () => {
+    const { warn } = await run(logRefusedAgentTypes, [
+      agent(EXCHANGING),
+      agent({ ...EXCHANGING, maxAgentMode: null }),
+    ]);
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  it('says nothing of a crowd of agents that registered themselves: no rule for agent types concerns them', async () => {
+    const { warn } = await run(logRefusedAgentTypes, [
+      agent(),
+      ...many(AUTHORITY_TREE_CLIENTS_READ, {
+        maxAgentMode: null,
+        tokenEndpointAuthMethod: 'none',
+        jwks: null,
+      }),
+    ]);
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  it('logs a client whose settings no rule can read, and lets the boot go on', async () => {
+    const { warn } = await run(logRefusedAgentTypes, [
+      agent({ grantTypes: null } as never),
+    ]);
+    expect(warn).toHaveBeenCalledExactlyOnceWith(
+      { error: 'TypeError' },
+      'could not check at boot which clients the Authority Tree refuses'
+    );
+  });
+
   it('names at most so many, and then says that there are more', async () => {
     const { warn } = await run(
       logRefusedAgentTypes,
@@ -220,7 +255,7 @@ describe('logRefusedAgentTypes, while the switch is on', () => {
     );
     expect(warn).toHaveBeenCalledExactlyOnceWith(
       { named: 0 },
-      expect.stringContaining('did not name or check every agent client')
+      expect.stringContaining('did not name or check every agent type')
     );
   });
 

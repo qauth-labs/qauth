@@ -4,8 +4,8 @@ import {
 } from '@qauth-labs/fastify-plugin-realm-policy';
 import { InvalidClientError, NotFoundError } from '@qauth-labs/shared-errors';
 import {
-  AUTHORITY_TREE_SETTINGS,
-  authorityTreeReadiness,
+  AGENT_TYPE_RULE_SETTINGS,
+  agentTypeProblems,
   backchannelLogoutUriProblem,
   firstPartyPolicySchema,
   InvalidVerifiedDomainError,
@@ -455,9 +455,8 @@ export function clientSettingsProblems(
 
   // ADR-014 §1 and §4(e) (#1673): while the Authority Tree is on, no agent
   // type is stored that it would refuse. The rules are the readiness report's.
-  if (context.authorityTreeEnabled && named(...AUTHORITY_TREE_SETTINGS)) {
-    for (const { field, message } of authorityTreeReadiness(client)?.problems ??
-      []) {
+  if (context.authorityTreeEnabled && named(...AGENT_TYPE_RULE_SETTINGS)) {
+    for (const { field, message } of agentTypeProblems(client)) {
       refuse(`/${field}`, message);
     }
   }

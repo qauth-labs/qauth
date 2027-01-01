@@ -1333,6 +1333,7 @@ export interface AgentClientSettings {
   jwks: true | null;
   jwksUri: OAuthClient['jwksUri'];
   grantTypes: OAuthClient['grantTypes'];
+  scopes: OAuthClient['scopes'];
 }
 
 /**
@@ -4107,6 +4108,24 @@ export interface EventsRepository {
     filters?: EventReadFilters,
     client?: DbClient
   ): Promise<EventStreamPage>;
+
+  /**
+   * Whether a position that came from outside in the plain form may be read
+   * (issue #1868): it parses, and its transaction is not after the limit that
+   * migration 0146 recorded (`event_plain_cursor_limits`). Releases before
+   * 0.4.2 answered that form, and nothing authenticates it: past the limit, a
+   * reader could only have made it up, or have it from a node of such a
+   * release that still ran after the migration.
+   *
+   * It does not look at the realm: {@link readStream} refuses a position of
+   * another one. A position the server sealed itself needs no such check.
+   * It needs `SELECT` on `event_plain_cursor_limits`; without its row, no
+   * plain position is accepted.
+   *
+   * @param position - the text to check
+   * @param client - the database or transaction to read on; the root database when omitted
+   */
+  acceptsPlainPosition(position: string, client?: DbClient): Promise<boolean>;
 
   /**
    * How long, in seconds, the oldest committed event that readers cannot take

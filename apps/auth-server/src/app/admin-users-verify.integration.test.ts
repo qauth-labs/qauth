@@ -420,7 +420,12 @@ describe('users.verify and the host command (#1052, real containers)', () => {
         actor_type: 'user',
         actor_id: requester.userId,
         subject_id: userId,
-        data: { method: 'operator' },
+        data: {
+          method: 'operator',
+          approvals: [
+            expect.objectContaining({ approverId: requester.userId }),
+          ],
+        },
       },
     ]);
     expect(await auditRows(realm.id)).toEqual([
