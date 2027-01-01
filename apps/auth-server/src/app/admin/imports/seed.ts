@@ -33,6 +33,7 @@ import {
   authenticatesWithSecret,
   storedClientOf,
 } from './client-fields';
+import { isAgentTypeEntry } from './clients-section';
 import { IMPORT_OPERATION_IDS } from './operations';
 import { type ImportPlan, planImport } from './plan';
 import type { ImportState } from './section';
@@ -177,6 +178,33 @@ export function withVouchedClients(
     unmanagedClients: new Map(
       [...state.unmanagedClients].filter(([clientId]) => !ids.has(clientId))
     ),
+  };
+}
+
+/**
+ * `state` with every agent type a `spawn_allowlist` of `clients` may name
+ * (#1687): those of the realm, which a run reads apart since it reads only the
+ * clients the file lists, and those of the file. A type of the file that the
+ * run skips or refuses counts too: it is no reason to refuse the file, and the
+ * list gives nothing until the type is stored.
+ */
+export async function withSpawnTargets(
+  server: Pick<SeedServer, 'repositories'>,
+  state: ImportState,
+  clients: readonly RealmFileClient[],
+  tx: ImportTransaction
+): Promise<ImportState> {
+  const ofRealm = await server.repositories.oauthClients.agentTypesAmong(
+    state.realmId,
+    clients.flatMap((entry) => entry.spawn_allowlist ?? []),
+    tx
+  );
+  const ofFile = clients
+    .filter(isAgentTypeEntry)
+    .map((entry) => entry.client_id);
+  return {
+    ...state,
+    agentTypes: new Set([...state.agentTypes, ...ofRealm, ...ofFile]),
   };
 }
 
@@ -829,7 +857,7 @@ export async function runSeed(
       if (row !== undefined) vouchedRows.push(row);
     }
     const state = withVouchedClients(
-      read,
+      await withSpawnTargets(server, read, clients, tx),
       vouchedRows.map((row) => normalizedClientOf(row))
     );
     const selection = selectSeedClients(

@@ -18,7 +18,7 @@ import {
   type ImportTransaction,
 } from './apply';
 import { planImport } from './plan';
-import type { ImportState } from './section';
+import { ImportPlanError, type ImportState } from './section';
 import {
   retiredSecretClients,
   SEED_COMMAND,
@@ -31,6 +31,7 @@ import {
   type SeedRun,
   selectSeedClients,
   vouchableClients,
+  withSpawnTargets,
   withVouchedClients,
 } from './seed';
 import { NOT_PROVISIONED_REASON } from './state';
@@ -71,6 +72,7 @@ function stateOf(
     setSecrets: [],
     clients: [...managed],
     unmanagedClients: new Map(Object.entries(unmanaged)),
+    agentTypes: new Set(),
     scopes: [],
     roles: [],
     groups: [],
@@ -310,6 +312,66 @@ describe('selectSeedClients', () => {
         'machine',
       ]);
     });
+  });
+});
+
+describe('withSpawnTargets (#1687)', () => {
+  const agentType = (client_id: string, fields: Record<string, unknown>) =>
+    entry({
+      client_id,
+      is_agent: true,
+      max_agent_mode: 'readonly',
+      token_endpoint_auth_method: 'private_key_jwt',
+      jwks_uri: `https://${client_id}.example.com/jwks.json`,
+      grant_types: ['authorization_code', 'refresh_token'],
+      redirect_uris: [`https://${client_id}.example.com/callback`],
+      ...fields,
+    });
+  /** A realm the run reads the clients of its file from alone, with a `reviewer` the file leaves out. */
+  const agentTypesAmong = async (
+    realmId: string,
+    clientIds: readonly string[]
+  ) => {
+    expect(realmId).toBe(REALM);
+    return clientIds.filter((clientId) => clientId === 'reviewer');
+  };
+  const server = {
+    repositories: { oauthClients: { agentTypesAmong } },
+  } as unknown as Parameters<typeof withSpawnTargets>[0];
+
+  it('lets a list name an agent type of the realm the file leaves out, and one of the file the run refuses', async () => {
+    const clients = [
+      agentType('lead', { spawn_allowlist: ['reviewer', 'tester'] }),
+      agentType('tester', {
+        token_endpoint_auth_method: undefined,
+        jwks_uri: undefined,
+      }),
+    ];
+    const state = await withSpawnTargets(server, stateOf([]), clients, TX);
+    const selection = selectSeedClients(state, clients, 'sync', true);
+    expect(selection.refused.map(({ clientId }) => clientId)).toEqual([
+      'tester',
+    ]);
+
+    const file = parseRealmFile({ realm: 'master', clients });
+    expect(seedPlan(state, file, selection).changes).toMatchObject([
+      {
+        key: 'lead',
+        op: 'create',
+        after: { spawn_allowlist: ['reviewer', 'tester'] },
+      },
+    ]);
+  });
+
+  it('refuses the whole file for a name that is no agent type of either', async () => {
+    const clients = [
+      agentType('lead', { spawn_allowlist: ['nobody'] }),
+      entry({ client_id: 'notes' }),
+    ];
+    const state = await withSpawnTargets(server, stateOf([]), clients, TX);
+    const selection = selectSeedClients(state, clients, 'create');
+    const file = parseRealmFile({ realm: 'master', clients });
+    expect(() => seedPlan(state, file, selection)).toThrow(ImportPlanError);
   });
 });
 

@@ -65,6 +65,7 @@ const state = (): ImportState => ({
     }),
   ],
   unmanagedClients: new Map(),
+  agentTypes: new Set(),
   scopes: [],
   roles: [],
   groups: [],

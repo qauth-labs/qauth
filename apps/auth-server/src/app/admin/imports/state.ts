@@ -15,7 +15,11 @@ import {
   type RealmFileScope,
   roleKeyOf,
 } from '@qauth-labs/realm-file';
-import { ANY_CLIENT, SYSTEM_SCOPES } from '@qauth-labs/shared-validation';
+import {
+  ANY_CLIENT,
+  isAgentType,
+  SYSTEM_SCOPES,
+} from '@qauth-labs/shared-validation';
 import type { FastifyInstance } from 'fastify';
 
 import {
@@ -115,6 +119,7 @@ export function realmFileClientOf(
     backchannel_logout_uri: row.backchannelLogoutUri,
     id_token_signed_response_alg: row.idTokenSignedResponseAlg,
     max_agent_mode: row.maxAgentMode,
+    spawn_allowlist: row.spawnAllowlist.length > 0 ? row.spawnAllowlist : null,
     jwks: row.jwks === null ? null : publicKeySet(row.jwks),
     jwks_uri: row.jwksUri,
     verified_domain: row.verifiedDomain,
@@ -730,8 +735,10 @@ export async function readImportState(
   );
   const clients: RealmFileClient[] = [];
   const unmanagedClients = new Map<string, string>();
+  const agentTypes = new Set<string>();
   const managed = new Map<string, string>();
   for (const row of rows) {
+    if (isAgentType(row)) agentTypes.add(row.clientId);
     const why = unmanagedReason(row, { systemClientId, serviceAccountClients });
     if (why === undefined) {
       clients.push(normalizedClientOf(row, clientRoles.get(row.id)));
@@ -761,6 +768,7 @@ export async function readImportState(
     setSecrets: setSecretsOf(policies.policies),
     clients,
     unmanagedClients,
+    agentTypes,
     reservedClientId: (clientId) => {
       if (clientId === systemClientId) {
         return 'the system client, which the system_client section describes';

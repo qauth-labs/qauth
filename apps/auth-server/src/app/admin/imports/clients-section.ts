@@ -5,6 +5,7 @@ import {
 } from '@qauth-labs/realm-file';
 import {
   ADMIN_API_AUDIENCE,
+  isAgentType,
   type SecurityEffect,
 } from '@qauth-labs/shared-validation';
 
@@ -59,6 +60,11 @@ import {
  *   applied, and is added only to a client with the `client_credentials`
  *   grant, since no token of another carries it. One such a client held
  *   already stays.
+ *
+ * - The agent types a client may start (`spawn_allowlist`, ADR-014 §11, #1687)
+ *   are taken only on an agent type, and each is an agent type once the import
+ *   is applied: one of the file, or one of the realm that it leaves as it is,
+ *   whoever manages that one ({@link spawnAllowlistIssues}).
  *
  * A file that names a client of the realm no realm file manages (one a
  * developer owns, one that registered itself, a CIMD client, the system
@@ -149,6 +155,61 @@ function serviceAccountRoleIssues({
   );
 }
 
+/** Whether an entry of the file is an agent type. */
+export const isAgentTypeEntry = (
+  entry: Pick<RealmFileClient, 'is_agent' | 'max_agent_mode'>
+): boolean =>
+  isAgentType({ isAgent: entry.is_agent, maxAgentMode: entry.max_agent_mode });
+
+/**
+ * Why the agent types the file's clients may start (`spawn_allowlist`) cannot
+ * be planned: a list on a client that is no agent type, and an entry that
+ * names none (ADR-014 §11, #1687).
+ *
+ * It is a check of the import and not of the format: an admin operation can
+ * take an agent type away from under a stored list, and an export of that
+ * realm must still be a realm file.
+ */
+function spawnAllowlistIssues({
+  state,
+  file,
+  prune,
+}: ImportSectionContext): ImportPlanIssue[] {
+  const entries = file.clients ?? [];
+  const types = new Set(state.agentTypes);
+  for (const entry of entries) {
+    if (isAgentTypeEntry(entry)) types.add(entry.client_id);
+    else types.delete(entry.client_id);
+  }
+  if (prune)
+    for (const { key } of clientsOnlyInRealm({ state, file }))
+      types.delete(key);
+  return entries.flatMap((entry, index) => {
+    const listed = entry.spawn_allowlist ?? [];
+    const pointer = `/clients/${index}/spawn_allowlist`;
+    if (listed.length > 0 && !isAgentTypeEntry(entry)) {
+      return [
+        {
+          pointer,
+          message:
+            'lists agent types to start on a client that is no agent type: set is_agent and a max_agent_mode, or leave the list out',
+        },
+      ];
+    }
+    return listed.flatMap((clientId, place) =>
+      types.has(clientId)
+        ? []
+        : [
+            {
+              pointer: `${pointer}/${place}`,
+              message:
+                'names no agent type (is_agent with a max_agent_mode): none of the file, and none of the realm the import keeps as one',
+            },
+          ]
+    );
+  });
+}
+
 /** The clients the operator manages that the file's `clients` leaves out. */
 function clientsOnlyInRealm({
   state,
@@ -188,6 +249,7 @@ function diffClientSection(context: ImportSectionContext): ImportSectionDiff {
     }
   });
   issues.push(...serviceAccountRoleIssues(context));
+  issues.push(...spawnAllowlistIssues(context));
   if (issues.length > 0) throw new ImportPlanError(issues);
 
   const current = new Map(

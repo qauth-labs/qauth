@@ -60,6 +60,7 @@ function stateOf(
     setSecrets: [],
     clients: clients.map((entry) => realmFileClientSchema.parse(entry)),
     unmanagedClients: new Map(),
+    agentTypes: new Set(),
     scopes: [],
     roles: [],
     groups: [],
@@ -259,6 +260,7 @@ describe('what an import through the admin API refuses (#531)', () => {
   it('refuses a change of a member no admin operation writes, and a created client holding one', () => {
     expect(UNWRITABLE_CLIENT_MEMBERS).toEqual([
       'audience',
+      'spawn_allowlist',
       'id_jag_targets',
       'webauthn_allowed_origins',
       'hosted_flows',
