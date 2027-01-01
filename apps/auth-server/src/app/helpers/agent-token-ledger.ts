@@ -91,11 +91,20 @@ const SPAWN_REFUSALS = {
     'this DPoP key belongs to another node of the Authority Tree',
   spawn_too_deep: 'the Authority Tree may not grow deeper',
   spawn_too_many_nodes: 'the Authority Tree has as many live nodes as it may',
+  narrowed_too_often: 'subject_token was narrowed as often as it may be',
 } as const;
 
 /**
- * The tree takes no such node (ADR-014 §4, GATE 3d). Thrown in the transaction
- * of the mint, which so rolls back; the caller answers `invalid_request`.
+ * How many times in a row a node may narrow its token, each narrowed from the one
+ * before (ADR-014 §4, "Two counts", #1700). Nothing else bounds them: a narrow adds
+ * neither an actor nor a node.
+ */
+export const MAX_NARROWS_IN_A_ROW = 8;
+
+/**
+ * The tree takes no such node (ADR-014 §4, GATE 3d), or no such token of one.
+ * Thrown in the transaction of the mint, which so rolls back; the caller answers
+ * `invalid_request`.
  */
 export class SpawnRefusedError extends Error {
   readonly reason: keyof typeof SPAWN_REFUSALS;
@@ -240,6 +249,13 @@ async function positionOf(
   const newNode = { nodeId: randomUUID(), depth: parent.depth + 1 };
   if (mint.kind === 'id-jag') return { ...derived, ...newNode, kind: 'id-jag' };
   if (isNarrow(parent, clientId, proofKey)) {
+    // Only a token that is narrowed itself can have been so too often.
+    if (parent.kind === 'narrow') {
+      const path = await ledger.findPath(of.realmId, parent.jti, reads.tx);
+      if (path === undefined) throw new TreeEndedError();
+      if (path.narrows >= MAX_NARROWS_IN_A_ROW)
+        throw new SpawnRefusedError('narrowed_too_often');
+    }
     const { nodeId, depth } = parent;
     return { ...derived, nodeId, depth, kind: 'narrow' };
   }

@@ -774,17 +774,18 @@ names the agent in `act`, and each actor before it in a nested `act`. The
 guard hands them over as `tokenClaims.actors`, the current actor first:
 
 ```ts
-// act: { sub: 'agent-b', iss: 'https://auth.example.com', act: { sub: 'agent-a' } }
+// act: { iss: 'https://auth.example.com', sub: 'agent-b', sub_profile: 'ai_agent', act: { sub: 'agent-a' } }
 request.tokenClaims?.actors;
 // [{ sub: 'agent-b', iss: 'https://auth.example.com' }, { sub: 'agent-a' }]
 ```
 
 `sub` is the actor's `client_id` in QAuth's tokens; decide on the current
-actor, `actors[0]`, and keep the rest for the audit trail (RFC 8693 §4.1). An
-empty list means the token is not delegated.
+actor, `actors[0]`, and keep the rest for the audit trail (RFC 8693 §4.1). `iss`
+is the issuer of that `client_id`. QAuth names it while its Authority Tree is on,
+so an actor may come without one. An empty list means the token is not delegated.
 
 The guard refuses (`401 invalid_token`) a chain deeper than `maxActDepth`, 4
-by default, the most QAuth mints; any delegated token when `allowDelegation`
+by default, the most QAuth mints; any token with `act` when `allowDelegation`
 is `false`, for a resource that acts only for the client that holds the
 token; and a link that is not an object naming its actor in `sub`, rather than
 skip it and name the wrong actor as current. QAuth's introspection answer
@@ -794,6 +795,12 @@ with `introspectionLocalCheck:
 false`, or while the key set cannot be fetched, from the token too when it is
 a JWS the authorization server answered active for, and from the answer alone
 when it is not.
+
+**`allowDelegation: false` refuses every token of an Authority Tree, the first one
+too.** While the operator has `AUTHORITY_TREE_ENABLED` on, the token an agent gets
+from a person's approval, and each refresh of it, names that agent in `act`. Before,
+only an exchanged token had the claim. So a resource that agents call leaves the
+option at `true`.
 
 `readActChain(act)` reads a chain without refusing anything, by the rule of
 QAuth's audit log and the shared `agent/act-chain` vectors.
@@ -866,7 +873,7 @@ does not use one that breaks it, and asks
 | `dpopReplayStore`                           | `DpopReplayStore`                                                  | in memory, 100,000 proofs                      | Share one across instances (Redis); refused while `dpop` is `'off'`                              |
 | `dpopNonces`                                | `DpopNonceSource`                                                  | —                                              | Require a nonce of the resource's own; refused while `dpop` is `'off'`                           |
 | `maxActDepth`                               | `number`                                                           | `4`                                            | Deepest delegation chain accepted, in actors                                                     |
-| `allowDelegation`                           | `boolean`                                                          | `true`                                         | `false` refuses every token with `act`                                                           |
+| `allowDelegation`                           | `boolean`                                                          | `true`                                         | `false` refuses every token with `act`, so every token of an Authority Tree                      |
 | `metadataCacheControl`                      | `string`                                                           | `public, max-age=3600`                         | `Cache-Control` for the PRM document                                                             |
 | `securityEventsPath`                        | `string`                                                           | —                                              | Fastify: serve the security-event endpoint (`POST`) at this path                                 |
 | `fetch`                                     | `FetchLike`                                                        | global `fetch`                                 | Injectable (tests / SSRF-guarded client); must pass on `redirect`                                |

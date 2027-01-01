@@ -42,7 +42,7 @@ context:
     initial: any
     say:
       own: "the person's own token"
-      ofTree: 'a token of an Authority Tree (tree_id): a root, which names the person and has no act chain, or a node'
+      ofTree: 'a token of an Authority Tree (tree_id): a root, whose act chain names its own agent (#1700), or a node'
       delegated: 'a token with an act chain (RFC 8693) and no tree_id: somebody acting for the person'
   calls:
     values: [within, over]
@@ -151,9 +151,9 @@ states:
   checkingTree:
     title: Refuse a token of an Authority Tree
     description: >-
-      The first check of the verified token, whatever else it holds: a root's token names the person in sub and carries
-      no act, so nothing else tells it from the person's own (ADR-015 Decision 3). It is the same on every route of the
-      account and the developer API.
+      The first check of the verified token, whatever else it holds. Its act chain is not enough: the account API takes
+      one on some routes, and a root's token from before #1700 has none, so that nothing but tree_id tells it from the
+      person's own (ADR-015 Decision 3). It is the same on every route of the account and the developer API.
     source: apps/auth-server/src/app/helpers/family-token.ts:161
     always:
       - guard: ofTree

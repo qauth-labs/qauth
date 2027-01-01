@@ -601,6 +601,41 @@ describe('act-chain tokens for admins acting for a user (#523, real containers)'
     expect(defined(rows[1]).act_chain).toEqual(defined(rows[0]).act_chain);
   });
 
+  it('fails once its session has ended, and is never confused with the token of an agent of an Authority Tree (#1700)', async () => {
+    const { realm, userId, requester, accessToken } = await actChainToken();
+    // An agent's actor names the same issuer as the admin's.
+    const tree = { treeId: '3b1f0c52-8d1e-4a7c-9f24-6c5d7e8f9a01' };
+    const agentToken = await signBoundAccessToken(app(), realm, {
+      ...tree,
+      sub: userId,
+      clientId: 'tree-agent',
+      aud: API_FAMILY_AUDIENCES.account,
+      scope: ACCOUNT_READ,
+      act: { iss: realm.issuer, sub: 'tree-agent', sub_profile: 'ai_agent' },
+    });
+    const answers = async () =>
+      Promise.all(
+        [accessToken, agentToken].map(
+          async (token) =>
+            (await accountCall('GET', CONSENTS, token)).statusCode
+        )
+      );
+    expect(await answers()).toEqual([200, 200]);
+
+    await app().dbPool.query(
+      `UPDATE admin_act_sessions SET created_at = created_at - 600000,
+              expires_at = created_at - 1
+        WHERE token_jti = $1`,
+      [decodeJwt(accessToken).jti]
+    );
+
+    expect(await answers()).toEqual([401, 200]);
+    // The agent's calls are none of an admin's.
+    expect(
+      (await accountCallRowsOf(requester.userId)).map(({ outcome }) => outcome)
+    ).toEqual(['succeeded', 'denied']);
+  });
+
   // Acceptance criterion: each call writes an audit row with the full act
   // chain.
   it('writes an audit row with the full act chain for each call made with it', async () => {

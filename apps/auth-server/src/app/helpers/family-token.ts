@@ -149,9 +149,9 @@ function audiencesOf(claims: JWTPayload): string[] {
  *   contact address or a linked account, and on account deletion. An agent's
  *   own client must list the family's audience to be issued one
  *   (`assertReservedAudiencesListed` in the token route).
- * - No family takes a token of an Authority Tree ({@link isTreeToken}), a
- *   root's included, which names the person in `sub` and carries no `act`. An
- *   agent that could list, change or revoke what its person owns would undo the
+ * - No family takes a token of an Authority Tree ({@link isTreeToken}), whatever
+ *   its `act`: the account family admits one, and a root's had none before #1700.
+ *   An agent that could list, change or revoke what its person owns would undo the
  *   person's control of it from inside its own ceiling (ADR-015 Decision 3).
  */
 async function assertFamilyClaims(

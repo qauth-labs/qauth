@@ -885,6 +885,31 @@ describe('ResourceGuard act chain', () => {
     ]);
   });
 
+  it('lists both agents of an Authority Tree, each with its sub and its iss (#1700)', async () => {
+    const agent = (sub: string) => ({
+      iss: ISSUER,
+      sub,
+      sub_profile: 'ai_agent',
+    });
+    const act = { ...agent('reviewer'), act: agent('lead') };
+    const validated = await guardWith().authenticate(
+      `Bearer ${await accessToken({ act })}`
+    );
+    expect(validated.actors).toEqual([
+      { sub: 'reviewer', iss: ISSUER },
+      { sub: 'lead', iss: ISSUER },
+    ]);
+    // The root of the tree names its own agent, and is refused with the rest.
+    const error = await refusal(
+      guardWith({ allowDelegation: false }).authenticate(
+        `Bearer ${await accessToken({ act: agent('lead') })}`
+      )
+    );
+    expect((error as InvalidTokenError).reason).toBe(
+      'delegated token (act) not accepted by this resource'
+    );
+  });
+
   it('accepts four actors and refuses five by default', async () => {
     const guard = guardWith();
     await expect(

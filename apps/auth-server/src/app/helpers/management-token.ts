@@ -102,7 +102,7 @@ async function managementClientOf(
  *   refused here, expired or not, and its developer signs in again.
  * - No `act` claim: a delegated token acts for an agent, never the developer.
  * - No `tree_id` claim while the Authority Tree is on (`isTreeToken`, #1664):
- *   such a token is an agent's, a root's too, which carries no `act`.
+ *   such a token is an agent's, a root's too, which had no `act` before #1700.
  * - `sub` names a user that still exists and is enabled. The token outlives
  *   the login that minted it by up to its lifetime, and an account disabled
  *   in between must not keep managing its clients — the same gate every

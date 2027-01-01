@@ -3689,11 +3689,26 @@ describe('POST /oauth/token route — authorization_code grant', () => {
           grantedAud: ['https://api.example.com'],
         }),
       ]);
-      expect(
-        (stub.fastify.jwtUtils.signIdToken as unknown as Mock).mock
-          .calls[0]?.[1]
-      ).not.toHaveProperty('treeId');
+      const idToken = (stub.fastify.jwtUtils.signIdToken as unknown as Mock)
+        .mock.calls[0]?.[1];
+      expect(idToken).not.toHaveProperty('treeId');
+      expect(idToken).not.toHaveProperty('act');
     });
+
+    it.each([true, false])(
+      'names its own agent as the actor, also when the client says is_agent=%s now (ADR-014 §3, #1700)',
+      async (isAgent) => {
+        const stub = treeStub({}, { isAgent });
+
+        await redeem(stub);
+
+        expect(signedAccessTokens(stub.fastify)[0]?.['act']).toEqual({
+          iss: REALM.issuer,
+          sub: stub.client.clientId,
+          sub_profile: 'ai_agent',
+        });
+      }
+    );
 
     it('starts another tree at each redemption', async () => {
       const stub = treeStub();
@@ -3946,6 +3961,7 @@ describe('POST /oauth/token route — authorization_code grant', () => {
 
       expect(await redeem(stub)).toHaveProperty('refresh_token');
 
+      expect(signedAccessTokens(stub.fastify)[0]).not.toHaveProperty('act');
       expect(signedAccessTokens(stub.fastify)[0]).not.toHaveProperty('treeId');
       expect(storedTokens(stub.fastify)).toEqual([
         expect.objectContaining({ treeId: null, grantedAud: null }),
@@ -7549,6 +7565,15 @@ describe('POST /oauth/token route — refresh_token grant', () => {
         const { token, row } = issued(stub.fastify);
         expect(token).toMatchObject({ treeId: TREE_ID, aud: [A, B] });
         expect(row).toMatchObject({ treeId: TREE_ID, grantedAud: [A, B] });
+        // The actor its code grant wrote, and nothing of it stored (#1700).
+        expect(JSON.stringify(token['act'])).toBe(
+          JSON.stringify({
+            iss: REALM.issuer,
+            sub: stub.agent.clientId,
+            sub_profile: 'ai_agent',
+          })
+        );
+        expect(row).not.toHaveProperty('act');
       }
     );
 
@@ -7564,6 +7589,7 @@ describe('POST /oauth/token route — refresh_token grant', () => {
 
         const { token, row } = issued(stub.fastify);
         expect(token).not.toHaveProperty('treeId');
+        expect(token).not.toHaveProperty('act');
         expect(token).toMatchObject({ aud: [A, LATER] });
         expect(row).toMatchObject({ treeId: null, grantedAud: null });
         expect(ledgerTokens()).toEqual([]);
@@ -10834,6 +10860,135 @@ describe('POST /oauth/token route — token-exchange grant (RFC 8693, ADR-007 §
       });
     });
 
+    describe('and its actors (ADR-014 §4, #1700)', () => {
+      const actor = (sub: string) => ({
+        iss: ISSUER,
+        sub,
+        sub_profile: 'ai_agent',
+      });
+
+      /** The `act` of what the agent gets for a subject token with `act`. */
+      async function actorsAfter(act: unknown, treeId?: string) {
+        const { fastify, ctx, subjectPayload } = treeStub(treeId);
+        Object.assign(subjectPayload, act === undefined ? {} : { act });
+        await invoke(fastify, ctx, exchangeRequest());
+        return defined(signedAccessTokens(fastify)[0])['act'];
+      }
+
+      it('copies the chain of a token whose newest actor is the agent, as it is', async () => {
+        for (const own of [
+          actor(AGENT_CLIENT_ID),
+          { ...actor(AGENT_CLIENT_ID), act: actor('lead') },
+          // From before the switch, and one with a member QAuth does not know.
+          { sub: AGENT_CLIENT_ID, act: { sub: 'lead' } },
+          { later: 1, ...actor(AGENT_CLIENT_ID) },
+        ])
+          expect(JSON.stringify(await actorsAfter(own, TREE_ID))).toBe(
+            JSON.stringify(own)
+          );
+      });
+
+      it('adds the agent to any other, and to a token that names none', async () => {
+        expect(await actorsAfter(undefined)).toEqual(actor(AGENT_CLIENT_ID));
+        for (const before of [actor('lead'), { sub: 'lead' }])
+          expect(await actorsAfter(before, TREE_ID)).toEqual({
+            ...actor(AGENT_CLIENT_ID),
+            act: before,
+          });
+      });
+
+      it('counts the actors of the new token: four stay four, and a fifth is refused', async () => {
+        const four = (newest: string) => ({
+          ...actor(newest),
+          act: {
+            ...actor('c'),
+            act: { ...actor('b'), act: actor('a') },
+          },
+        });
+        expect(await actorsAfter(four(AGENT_CLIENT_ID), TREE_ID)).toEqual(
+          four(AGENT_CLIENT_ID)
+        );
+        expect(emittedData(TOKEN_ISSUED)).toEqual([
+          expect.objectContaining({ delegationDepth: 4 }),
+        ]);
+
+        await expect(actorsAfter(four('d'), TREE_ID)).rejects.toThrow(
+          InvalidRequestError
+        );
+        expect(emittedData(TOKEN_REQUEST_FAILED)).toEqual([
+          {
+            grantType: GRANT,
+            error: 'invalid_request',
+            reason: 'delegation_too_deep',
+          },
+        ]);
+      });
+
+      it('never passes a may_act on', async () => {
+        const { fastify, ctx, subjectPayload } = treeStub(TREE_ID);
+        Object.assign(subjectPayload, { may_act: { sub: 'someone' } });
+        await invoke(fastify, ctx, exchangeRequest());
+        expect(
+          JSON.stringify(
+            (fastify.jwtUtils.signAccessToken as unknown as Mock).mock.calls[0]
+          )
+        ).not.toContain('may_act');
+      });
+
+      describe('with an actor token that has a chain of its own', () => {
+        async function withActorToken(act: unknown, on = true) {
+          const stub = treeStub(on ? TREE_ID : undefined);
+          mockEnv['AUTHORITY_TREE_ENABLED'] = on;
+          (
+            stub.fastify.jwtUtils.verifyOwnAccessToken as unknown as Mock
+          ).mockImplementation(async (_realm: unknown, token: string) =>
+            token === 'actor.jwt.token'
+              ? { ...stub.subjectPayload, jti: 'actor-jti', act }
+              : stub.subjectPayload
+          );
+          return {
+            fastify: stub.fastify,
+            answer: invoke(
+              stub.fastify,
+              stub.ctx,
+              exchangeRequest({
+                actor_token: 'actor.jwt.token',
+                actor_token_type: ACCESS_TOKEN_TYPE,
+              })
+            ),
+          };
+        }
+
+        it('is refused, and takes one without', async () => {
+          const { fastify, answer } = await withActorToken({ sub: 'x' });
+          await expect(answer).rejects.toThrow(InvalidRequestError);
+          expect(signedAccessTokens(fastify)).toEqual([]);
+          expect(emittedData(TOKEN_REQUEST_FAILED)).toEqual([
+            {
+              grantType: GRANT,
+              error: 'invalid_request',
+              reason: 'actor_token_delegated',
+            },
+          ]);
+
+          const without = await withActorToken(undefined);
+          await without.answer;
+          // The actor is the client all the same, never what the token says.
+          expect(signedAccessTokens(without.fastify)[0]?.['act']).toEqual(
+            actor(AGENT_CLIENT_ID)
+          );
+        });
+
+        it('is taken while the tree is off, as it was', async () => {
+          const { fastify, answer } = await withActorToken({ sub: 'x' }, false);
+          await answer;
+          expect(signedAccessTokens(fastify)[0]?.['act']).toEqual({
+            sub: AGENT_CLIENT_ID,
+          });
+        });
+      });
+    });
+
     it('starts a new one at each exchange of a subject token in none', async () => {
       const { fastify, ctx } = treeStub();
 
@@ -10908,6 +11063,7 @@ describe('POST /oauth/token route — token-exchange grant (RFC 8693, ADR-007 §
         scopes: ['read:docs', 'write:docs'],
         ...client,
       };
+      withAgentTypes(stub.fastify);
       // No client of the realm has a URL for its client_id.
       (
         stub.fastify.repositories.oauthClients.findByClientId as unknown as Mock

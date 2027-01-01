@@ -374,7 +374,7 @@ states:
       - guard: "caller == 'expiredToken'"
         target: invalid_token.expired
         say: 'the token has expired'
-        source: libs/server/jwt/src/lib/jwt-service.ts:531
+        source: libs/server/jwt/src/lib/jwt-service.ts:532
       - guard: "caller == 'revokedToken'"
         target: invalid_token.revoked
         say: 'the token is on the revocation denylist'
@@ -908,7 +908,7 @@ states:
   invalid_token.expired:
     type: final
     title: Refuse an expired token
-    source: libs/server/jwt/src/lib/jwt-service.ts:531
+    source: libs/server/jwt/src/lib/jwt-service.ts:532
     response:
       status: 401
       headers:

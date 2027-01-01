@@ -605,7 +605,7 @@ describe('the agents of a person (#1664, real containers)', () => {
       'is refused on every operation of %s',
       async (_what, operations, claims, atLeast) => {
         expect(operations.length).toBeGreaterThanOrEqual(atLeast);
-        // A root's token, which has no act chain, and one further down.
+        // A root's token from before #1700, which has no act chain, and one with.
         const tokens = [
           await world.token(owner, { ...claims, treeId: randomUUID() }),
           await world.token(owner, {

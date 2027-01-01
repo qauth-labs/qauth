@@ -253,6 +253,10 @@ the change, and its apply refuses it.
   name, and the agent gets only those it named. When you change the list while the
   screen is open, the person is asked again on a new one. One you add after the
   approval waits for the next.
+- **An agent that is started gets only the types on its own list** in its token, of
+  those its starter's token names. So a type that is to run two levels down goes on
+  the list of each type above it: with `lead` to start `reviewer` and `reviewer` to
+  start `tester`, `tester` is on both lists.
 - **One you take off is not started any more**, nor is one that runs renewed: both are
   refused with `actor_unauthorized`. It leaves the `aud` at the agent's next refresh.
 - **An entry that is no agent type any more gives nothing.** It stays in the list
