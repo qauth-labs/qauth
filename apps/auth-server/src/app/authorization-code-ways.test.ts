@@ -59,7 +59,7 @@ const PAST_THE_MINT: Readonly<Record<string, string>> = {
     'Makes the repository that everyone above reads, and writes no code.',
 };
 
-/** The one file that inserts into the table. */
+/** The file of each insert into the table: the one of `create`. */
 const INSERTS = [
   'libs/infra/db/src/lib/repositories/authorization-codes.repository.ts',
 ];
@@ -176,7 +176,7 @@ function sitesIn(
 }
 
 const INSERT =
-  /\.insert\(\s*authorizationCodes\b|\binsert\s+into\s+(?:"?\w+"?\.)?(?:"?authorization_codes\b|\$\{\s*authorizationCodes\b)/i;
+  /\.insert\(\s*authorizationCodes\b|\binsert\s+into\s+(?:"?\w+"?\.)?(?:"?authorization_codes\b|\$\{\s*authorizationCodes\b)/gi;
 
 describe('the ways to an authorization code (#1692)', () => {
   // Only a file whose text holds one of the names is parsed, which keeps the
@@ -201,7 +201,9 @@ describe('the ways to an authorization code (#1692)', () => {
   it('lists everyone who could write one past the mint, with how it treats an agent', () => {
     expect(sites(mayWritePastMint)).toEqual(Object.keys(PAST_THE_MINT).sort());
     expect(
-      sources.filter(({ text }) => INSERT.test(text)).map(({ file }) => file)
+      sources.flatMap(({ file, text }) =>
+        [...text.matchAll(INSERT)].map(() => file)
+      )
     ).toEqual(INSERTS);
   });
 
@@ -259,6 +261,6 @@ describe('the ways to an authorization code (#1692)', () => {
       '`insert into public."authorization_codes" (code) values ($1)`',
       'sql`insert into ${authorizationCodes} (code) values (${code})`',
     ])
-      expect(line).toMatch(INSERT);
+      expect(line.match(INSERT)).toHaveLength(1);
   });
 });
