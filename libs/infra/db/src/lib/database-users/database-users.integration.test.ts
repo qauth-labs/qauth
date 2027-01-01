@@ -436,6 +436,48 @@ describe('the roles’ database users (real Postgres, #498)', () => {
     ).toBe(3);
   });
 
+  it('ends a tree with its refresh token, whichever role revokes it (#1711)', async () => {
+    const realmId = await seedRealm();
+    const { rows: seeded } = await owner().query<{
+      user_id: string;
+      client_id: string;
+    }>(
+      `WITH u AS (INSERT INTO users (realm_id) VALUES ($1) RETURNING id),
+            c AS (INSERT INTO oauth_clients (realm_id, client_id, client_secret_hash, name, redirect_uris)
+                  VALUES ($1, 'tree-agent', 'hash', 'Agent', '["https://agent.example.com/cb"]') RETURNING id)
+       SELECT u.id AS user_id, c.id AS client_id FROM u, c`,
+      [realmId]
+    );
+    const { user_id: userId, client_id: clientId } = defined(seeded[0]);
+    for (const role of ['web', 'api', 'admin'] as const) {
+      const { rows: trees } = await owner().query<{ tree_id: string }>(
+        `INSERT INTO agent_token_ledger
+           (jti, tree_id, node_id, realm_id, user_id, kind, client_id, scope, aud, depth, issued_at, expires_at)
+         VALUES (uuidv7(), uuidv7(), uuidv7(), $1, $2, 'root', 'tree-agent', '[]', '[]', 0, 1, 2)
+         RETURNING tree_id`,
+        [realmId, userId]
+      );
+      const { tree_id: treeId } = defined(trees[0]);
+      await owner().query(
+        `INSERT INTO refresh_tokens
+           (user_id, oauth_client_id, token_hash, family_created_at, consent_basis, expires_at, tree_id, granted_aud)
+         VALUES ($1, $2, lpad($3, 64, '0'), 1, 'user', $4, $5, '[]')`,
+        [userId, clientId, role, Date.now() + 60_000, treeId]
+      );
+
+      await roleUser(role).query(
+        `UPDATE refresh_tokens SET revoked = true, revoked_reason = 'logout' WHERE tree_id = $1`,
+        [treeId]
+      );
+
+      const { rows } = await owner().query(
+        'SELECT ended_by, reason FROM agent_tree_ends WHERE tree_id = $1',
+        [treeId]
+      );
+      expect(rows, role).toEqual([{ ended_by: 'system', reason: 'logout' }]);
+    }
+  });
+
   it('lets api keep the agents of a realm, web show one and admin see who owns one, and nothing more (#1654, #1664)', async () => {
     const realmId = await seedRealm();
     const { rows: users } = await owner().query<{ id: string }>(
