@@ -174,6 +174,38 @@
 > claim (§2) did not fire. draft-ietf-oauth-rfc7523bis left the list as RFC 10070.
 > The sections still cite the revisions they were written against. No rule
 > changed.
+>
+> **Amended 2026-12-31 (#1662)** (before any implementation): the OAuth working
+> group adopted the actor profile on 2026-12-18, as
+> draft-ietf-oauth-actor-profile-00. It replaces
+> draft-mcguinness-oauth-actor-profile, whose April draft gave this record the
+> shape of `act`, and some of its rules differ from that draft. The record now
+> says which rules QAuth follows:
+>
+> 1. The root names its own agent in `act` (§3). The maintainer decided this on
+>    2026-12-29.
+> 2. A child of the same type leaves `act` as it is, and an exchange by any
+>    other client adds an actor (§4, P1b).
+> 3. The actors in `act` and the spawns in the ledger are two counts, each at
+>    most 4. A node narrows at most 8 times in a row (the invariant, §4,
+>    Neutral).
+> 4. An actor from before the switch, which has no `iss`, is copied as it is.
+>    This is a deviation (§3).
+> 5. Inherited actors are copied byte for byte (§3).
+> 6. An `actor_token` with an `act` of its own is refused (§4).
+> 7. This record is the companion profile that says where the actor of a spawn
+>    comes from (§4).
+> 8. A guard that cannot check a token's key refuses the token. A verifier that
+>    has never heard of DPoP keeps its bound leaf, which is a deviation (T3,
+>    §3, §10, P3).
+> 9. Each refusal has its error code, and the codes have an order (§4).
+> 10. `qauth_delegation.chain` is not `act` in another order (§2).
+>
+> A retired agent's id and handle are never given to another agent (§13). The
+> citations of the profile carry its new section numbers, and
+> draft-ietf-wimse-aims and draft-niyikiza-oauth-attenuating-agent-tokens are
+> cited at `-01` and `-02`. QAuth does not claim conformance to the profile
+> (Standards position).
 
 ## Context
 
@@ -222,10 +254,11 @@ sender constraint (RFC 9449), typed rights (RFC 9396), introspection and
 revocation (RFC 7662, RFC 7009), events (RFC 8417, SSF/CAEP), decisions
 (AuthZEN 1.0) and, since June 2026, the shape of an agent identity record
 (SCIM Agent resource, an individual draft) — and nothing about sessions,
-instances, spawn, or a tree. Three 2026 individual drafts partition the rest (McGuinness: actor identity and
-chain shape; Liu: signed per-hop records; Niyikiza: offline attenuation). In
-September 2026 none was adopted by a working group; the OAuth working group
-adopted the first on 18 December 2026 ([Watch list](#watch-list)). QAuth defines the seams itself and says so
+instances, spawn, or a tree. Three 2026 drafts partition the rest (the actor
+profile: actor identity and chain shape; Liu: signed per-hop records; Niyikiza:
+offline attenuation). In September 2026 none was adopted by a working group; the
+OAuth working group adopted the first on 18 December 2026
+([Watch list](#watch-list)). QAuth defines the seams itself and says so
 ([Standards position](#standards-position)).
 
 ### What exists today and what this record adds
@@ -335,9 +368,12 @@ single-use with a 60 s life; leaves are single-audience and short; a vended
 platform credential is cached per node for at most its upstream lifetime
 (example: a GitHub installation token's hour). Residual:
 a leaf replayed inside its lifetime at a resource that does not verify the
-proof — PostgreSQL (the example database), an OS-level authority manager, an
-mcp-guard host with DPoP off — which RFC 9449
-§7.2 concedes for any DPoP-unaware resource; the answer is the lifetime (§6).
+proof — PostgreSQL (the example database) or an OS-level authority manager,
+which RFC 9449 §7.2 concedes for any DPoP-unaware resource, or a resource
+listed in `AGENT_BEARER_LEAF_RESOURCES`, whose leaf is bound to no key (§3);
+the answer is the lifetime (§6).
+_Amended 2026-12-31 (#1662):_ an mcp-guard host with DPoP off is no longer in that
+list, because it refuses a bound token (§3).
 An OS-level authority manager is in that list for its wire alone,
 bearer-shaped and DPoP-unaware,
 not as a CLI resource a scope opens: it is the actuation gate one layer
@@ -410,9 +446,12 @@ The invariant the record exists to make provable: for every child token `c`
 with parent `p`, `scope(c) ⊆ scope(p)`, `scope(c) ⊆ registered(type(c))`,
 `aud(c) ⊆ aud(p)`, `mode(c) ≤ cap(type(c))`, `exp(c) ≤ exp(p)`,
 `rights(c) ⊆ rights(p)`, `rights(c) ⊆ registered_rights(type(c))`,
-`depth(c) ≤ 4`, `tree_id(c) = tree_id(p)`, `cnf(c)` = the key that presented the
+`depth(c) ≤ 4`, `actors(c) ≤ 4`, `tree_id(c) = tree_id(p)`, `cnf(c)` = the key
+that presented the
 exchange, and the exchange was authorised by the holder of `cnf(p)` — the
 node the broker resolved the caller to, never one a request named (§12).
+_Amended 2026-12-31 (#1662):_ `depth` is the ledger's count of spawns from the root,
+and `actors` is the number of actors in `act` (§4, "Two counts").
 Each is one check at mint; by induction every leaf is bounded by the root,
 and the root by the human's consent, which shows its scopes and its rights
 (§11), within its type's registration and, when it names an agent, that
@@ -625,6 +664,15 @@ display. Introspection and revocation also start accepting `private_key_jwt`
 _Amended 2026-10-09 (maintainer):_ that change moves to ADR-017's F0, not
 this record's P1a.
 
+**The chain is not `act`.** _Amended 2026-12-31 (#1662):_
+`qauth_delegation.chain` is not `act` in another order. The chain starts at the
+root and has an entry for each token on the way down, a narrow and a child of
+the same type included. `act` starts at the newest actor and has one object for
+each change of agent type (§3). The two can differ in length, so no reader may
+match them by position. An answer of `active: false` carries neither. QAuth
+hides no actor from a caller, so it never sends `chain_complete`, the member
+with which the actor profile (§3) reports a hidden actor (its §8.3).
+
 **draft-liu's `delegation_chain` claim is not adopted** (the Alternatives
 table has the size, the `wit://` scheme — WIMSE defines `wimse://` and has
 asked IANA to register it, WIMSE-ID — and the moving signed-field set); its
@@ -664,43 +712,142 @@ audience — an accepted, stated weakness. The one case
 an mcp-guard host with DPoP verification on, reached by an MCP client that
 sends Bearer only (for example, Claude Code's does, by the documentation read
 2026-09-21).
-For exactly those resources the operator
-lists the resource identifier in `AGENT_BEARER_LEAF_RESOURCES` (default empty,
+For exactly those resources, and for an mcp-guard host with DPoP off (below),
+the operator lists the resource identifier in `AGENT_BEARER_LEAF_RESOURCES` (default empty,
 operator-set like `ID_JAG_TRUSTED_ISSUERS`) and QAuth exercises §5's election:
 their leaves are `token_type: Bearer` without `cnf`, protected by lifetime and
 audience alone. mcp-guard's DPoP verification is a per-resource opt-in; a
 resource that opts in is reached through the broker's proxy (§9) or listed.
 
+**A guard that cannot check a bound token refuses it.**
+_Amended 2026-12-31 (#1662):_ mcp-guard (`@qauth-labs/resource-guard`) refuses
+a token that carries `cnf` while its DPoP check is off
+(`libs/sdk/resource-guard/src/lib/sender-constraint.ts`). It does not read the
+token as a bearer. So the operator of such a host either turns the check on or
+lists the resource in `AGENT_BEARER_LEAF_RESOURCES`.
+
+A verifier that has never heard of DPoP, such as a database or an OS-level
+authority manager, still gets a bound leaf and reads it as a bearer, because
+§10 uses `cnf.jkt` as the name of the instance. This is a deviation from the
+actor profile (below). Its §3.7 says that a recipient "MUST NOT treat a token
+carrying a top-level `cnf` claim as a bearer token solely because it does not
+support the confirmation method". RFC 9449 §7.2 expects a resource that is
+unaware of DPoP to do exactly that.
+
 **The model never touches the key.** Keys are generated and held by
 `qauth-broker` (§9), one per agent process, in memory, keyed to the process's
 pidfd (§12), never on disk, in env or in a file the model can read —
-draft-ietf-wimse-aims-00 §8: the LLM MUST
+draft-ietf-wimse-aims-01 §8: the LLM MUST
 NOT have access to an agent's credentials. The broker signs proofs and
 assertions on request and never returns a private key. A key dies with the
 process (§6). The one exception is a by-type sub-agent node
 ([Harness adapter contract](#harness-adapter-contract)): its key is held per
 (session, agent type) behind the proxy path and dies with the session process.
 
-`act` adopts draft-mcguinness's shape — `iss`, `sub`, `sub_profile` set to
-`ai_agent`, optional nested `act` — where `iss` is QAuth's issuer identifier
-(the namespace of `sub`), `sub` is the actor's `client_id` — the value an
-RFC 7523 client assertion presented as `actor_token` would yield (§6.3.1,
-§6.3.1.2 step 3; §14.2 calls `iss` = `sub` = `client_id` the conformant
-pattern); §3.2 keeps `client_id` itself an auxiliary client-identity signal,
-so the draft's actor identifier is the (`act.iss`, `act.sub`) pair, durable
-and never a thumbprint (§14.12) — and nested `act` is the prior chain,
-preserved exactly. This deviates from §14.7's SHOULD: where one `client_id`
-fronts several acting instances the draft wants `act.sub` to name the
-specific instance; QAuth keeps the instance in `cnf.jkt` and the ledger node
-instead, because §14.12 says `act.sub` SHOULD NOT be key-derived and this
-record mints no other per-instance identifier (§2; Alternatives, "One DCR
-client per agent instance"). Prior actors' thumbprints
-live in the ledger, not inside `act`: RFC 8693 §4.1 makes `act` members
-identity claims only, and the draft defines no per-actor confirmation. The
-current presenter is the top-level `cnf` (§3.7.1). `actClaimSchema`
+`act` follows the shape of draft-ietf-oauth-actor-profile-00, "the actor
+profile" or "the profile" from here to the end of §4: `iss`, `sub`,
+`sub_profile` set to `ai_agent`, and an optional nested `act` (its §3.4). `iss`
+is the realm's issuer identifier, the namespace of `sub`. `sub` is the actor's
+`client_id`, the value that an RFC 7523 client assertion presented as
+`actor_token` would yield (profile §5.2.1, §5.2 rule 2; its §13.2 calls `iss` =
+`sub` = `client_id` the conformant pattern for such an assertion). The
+profile's §3.2 keeps `client_id` itself the identity of the OAuth client, so
+the actor's identifier is the (`act.iss`, `act.sub`) pair, durable and never a
+thumbprint (profile §13.10). The nested `act` is the prior chain (profile
+§3.6), preserved exactly.
+
+This deviates from a SHOULD of the profile's §13.5: when several actors share a
+client registration, it wants `act.sub` to identify the specific actor. QAuth
+keeps the instance in `cnf.jkt` and the ledger node instead, because the
+profile's §13.10 says that `act.sub` SHOULD NOT be key-derived and this record
+mints no other per-instance identifier (§2; Alternatives, "One DCR client per
+agent instance"). Prior actors' thumbprints live in the ledger, not inside
+`act`: RFC 8693 §4.1 makes `act` members identity claims only, and the profile
+leaves per-actor confirmation members out of its scope. The current presenter
+is the top-level `cnf` (profile §3.7). `actClaimSchema`
 (`libs/server/jwt/src/lib/access-token-claims.ts:29`) becomes a loose object
-requiring `sub` and admitting `iss` and `sub_profile`, so extension members
-are ignored rather than stripped (§3.4).
+requiring `sub` and admitting `iss` and `sub_profile`, so extension members are
+ignored rather than stripped (profile §3.4).
+
+**The root has an actor.** _Amended 2026-12-31 (#1662):_ the maintainer decided
+this on 2026-12-29. With the switch on, a token that the code grant issues with
+a `tree_id` (§1) carries `act = { iss, sub, sub_profile }` of its own client,
+and so does each refresh of it. The person's consent names that agent, and the
+profile says that a code-grant token with such a basis "carries `act`" (its
+§6.5). Without it, the first agent would disappear from the chain at the first
+exchange. The refresh writes the same object again. The object follows from the
+client and the realm's issuer, so nothing new is stored. Whether a refresh
+writes it depends on the family's `tree_id` alone, never on the client's
+settings at that moment. The `tree_id` does not change in a family, so a
+refresh carries the `act` of its grant, as the profile's §6.5 wants. A refresh
+family with no `tree_id` keeps today's lifecycle here too: its code grant
+issued no `act`, so its refreshes carry none.
+
+- An agent's root token is then refused wherever a token with `act` is refused
+  today (`family-token.ts`, `management-token.ts` and `ssf-receiver.ts` in
+  `apps/auth-server/src/app/helpers/`, and `admin/pipeline.ts`), as ADR-015
+  Decision 3 wants. The audit row of a root's request names the agent as the
+  actor, not the person (`helpers/user-events.ts`).
+- An agent client without a mode is not an agent type, but its code grant gives
+  a `tree_id` too (§1). So the rule covers it, and its exchanges write the new
+  shape as well.
+
+**An `iss` no longer marks an administrator.** _Amended 2026-12-31 (#1662):_
+today `isAdminActChain` (`apps/auth-server/src/app/helpers/admin-act-chain.ts`)
+takes an actor that names an `iss` or a `client_id` for an administrator who
+acts for a user, and ADR-019 Decision 7 rests on that. With the switch on, each
+actor that QAuth adds for an agent names an `iss` too. #1700 changes the check
+together with the shape, and neither may land without the other.
+
+**Inherited actors are copied byte for byte.** _Amended 2026-12-31 (#1662):_ an
+exchange adds, removes and rewrites no member of an actor it inherits, and it
+keeps the members it does not know (profile §3.6.2). `sub_profile` is
+`ai_agent` on each actor that QAuth adds for an agent. `client_profile` never
+appears in `act` (profile §3.4). A `may_act` is never copied into the new token
+(profile §5.3).
+
+**An old actor without `iss` is copied as it is.**
+_Amended 2026-12-31 (#1662):_ only a token minted before the switch was turned
+on has such an actor. QAuth never adds the member to an inherited actor, which
+the profile's §3.4 forbids. The new chain then holds an incomplete actor, for
+at most one access-token lifetime, since no child outlives its subject token.
+This is a deviation: the profile does not let a chain with such an actor into a
+conforming token. Refusing it instead would break every exchange that is
+running at that moment.
+
+**Worked example.** _Amended 2026-12-31 (#1662):_ `lead` is a root type whose
+`spawn_allowlist` names `reviewer` and itself, in the realm whose issuer is
+`https://auth.example.com`. The root's `act`:
+
+```json
+{
+  "iss": "https://auth.example.com",
+  "sub": "lead",
+  "sub_profile": "ai_agent"
+}
+```
+
+The `act` of a `reviewer` that this root spawns:
+
+```json
+{
+  "iss": "https://auth.example.com",
+  "sub": "reviewer",
+  "sub_profile": "ai_agent",
+  "act": {
+    "iss": "https://auth.example.com",
+    "sub": "lead",
+    "sub_profile": "ai_agent"
+  }
+}
+```
+
+| Token                  | How it is minted                     | `client_id` | `act`                        | Actors in `act` | Ledger `depth` |
+| ---------------------- | ------------------------------------ | ----------- | ---------------------------- | --------------- | -------------- |
+| Root                   | The code grant, and each refresh     | `lead`      | The first object             | 1               | 0              |
+| Child of another type  | The root spawns a `reviewer`         | `reviewer`  | The second object            | 2               | 1              |
+| Child of the same type | The root spawns a `lead`             | `lead`      | The first object, unchanged  | 1               | 1              |
+| Leaf                   | The `reviewer` narrows its own token | `reviewer`  | The second object, unchanged | 2               | 1              |
 
 ### 4. Spawn = RFC 8693 exchange with a parent-signed spawn assertion
 
@@ -718,10 +865,17 @@ broker on the child's behalf: `subject_token` is the parent's token,
   parent `client_id`, `sub` = child `client_id`, `aud` = QAuth issuer
   identifier (the RFC 10070 rule), `iat`, `exp` ≤ `iat` + 60 s, `jti` (single
   use), `ath` = the hash of the `subject_token` computed as RFC 9449 §4.2
-  computes it for a DPoP proof (binding one token instance —
-  draft-niyikiza's `par_hash` property), `cnf.jkt` = the child's key
+  computes it for a DPoP proof (binding one token instance, the property of
+  `par_hash` in draft-niyikiza-oauth-attenuating-agent-tokens-02 §4.6),
+  `cnf.jkt` = the child's key
   thumbprint, `scope` = the ceiling the parent grants, `authorization_details`
   = the child's purpose and rights (§5), optional `resource`/`audience`.
+
+_Amended 2026-12-31 (#1662):_ revision `-02` of that draft keeps `par_hash` in
+§4.6 and adds `aat_hash` (§7.2). `aat_hash` does for its proof what `ath` does
+for a DPoP proof, but it hashes the token's signing input, as `par_hash` does,
+and not the whole token. No rule of this record changes: `ath` in the spawn
+assertion stays RFC 9449's.
 
 The AS adds one gate, **3d**, after GATE 3c and before the enabled-user check:
 when the subject has a ledger row, that row has `revoked_at IS NULL` (the
@@ -730,7 +884,8 @@ on every exchange, `apps/auth-server/src/app/routes/oauth/token.ts:1431-1449`,
 GHSA-6fcx-34r3-24v4); `typ` exact; header `jwk` thumbprint equals the subject
 token's `cnf.jkt`; signature verifies under that key; `aud` equals the issuer;
 unexpired, lifetime ≤ 60 s; `jti` unseen (Redis, the `consumeIdJagJti` idiom,
-`apps/auth-server/src/app/helpers/id-jag.ts:244`; store unavailable ⇒ refuse);
+`apps/auth-server/src/app/helpers/id-jag.ts:244`; a store that does not answer
+⇒ nothing is issued, see "Errors" below);
 `ath` matches the presented `subject_token`; `sub` equals the authenticated
 client; `iss` equals the subject token's `client_id`; `sub` is in the
 registered `spawn_allowlist` of the `iss` type (one `oauth_clients` lookup by
@@ -742,9 +897,11 @@ proof's key; and when (`tree_id`, `cnf.jkt`) already names a node, that node has
 `revoked_at IS NULL`, the same `client_id` as the assertion's `sub` and the
 same parent node as the subject token's — a spawn onto a revoked or foreign
 key is `invalid_request`, so a revoked node cannot be renewed by the next
-sweep and two agent types can never share one node. Any failure is
+sweep and two agent types can never share one node. Any failure but a type
+outside the allowlist ("Errors" below) is
 `invalid_request` (RFC 8693 §2.2.2), as the shipped subject-token gates
-(GATE 3, 3a, 3b and 3c) answer, and is audited (the ledger check also runs for a legacy bearer subject, where
+(GATE 3, 3a, 3b and 3c) answer, and each is audited (the ledger check also
+runs for a legacy bearer subject, where
 it is the only new part of 3d; GATE 4d below runs for every subject, bearer
 or bound). The DPoP key is generated per process and
 is never a key registered in the type's `jwks`, so no assertion it signs can
@@ -761,14 +918,57 @@ without a spawn assertion**; a DPoP-bound token presented by a party that
 cannot prove the holder authorised it is exactly the captured token GATE 3c
 exists to stop.
 
-This is **QAuth-defined, not draft-mcguinness's presenter rebind**: §3.7.3
-installs a new presenter only through a validated `actor_token` whose own
-top-level `sub` names it, and there is no `actor_token` here. The profile's
-conformant shape is §6.3.1 — the child's RFC 7523 client assertion as
+**Where a new actor comes from.** This is **QAuth-defined**.
+_Amended 2026-12-31 (#1662):_ the actor profile (§3) knows two sources of a new
+actor in a token exchange: a validated `actor_token`, and the authenticated
+client that the subject token's `may_act` names (profile §3.6). It lets a
+companion profile define another source, if that profile says how the source
+sets the actor's `iss` and `sub` and how it proves the new presenter (profile
+§11). This record is that companion profile:
+
+- `iss` is the realm's issuer.
+- `sub` is the `client_id` that the exchange authenticated.
+- The presenter is proved by the DPoP proof under the key that the spawn
+  assertion names. A subject token with no `cnf` takes no assertion. There the
+  presenter is the client that the exchange authenticated and GATE 3c admitted.
+
+A proof under the subject token's own key is a continuation, and a proof under
+any other key is a presenter rebind (profile §5.4, Table 7). A continuation is
+open only to the client that the subject token names in `client_id`. In a tree,
+the same key from another client is `invalid_request`, since two agent types
+never share one node and no spawn assertion allowed the change. A subject token
+with no `tree_id` has no node. There such an exchange works as it does today,
+adds the client as an actor and starts a new tree (§1). The profile's own shape
+for an OAuth client is its §5.2.1 — the child's RFC 7523 client assertion as
 `actor_token` with `actor_token_type=urn:ietf:params:oauth:token-type:jwt`,
 which GATE 2 refuses today
 (`apps/auth-server/src/app/routes/oauth/token.ts:1366`) — the future
 conformance path, **not adopted** for the reason the Alternatives table gives.
+
+**An `actor_token` brings no chain.** _Amended 2026-12-31 (#1662):_ with the
+switch on, an `actor_token` that has an `act` of its own is refused with
+`invalid_request` (profile §5.2 rule 1). One without an `act` is checked as it
+is today and never sets the actor, which is always the client that the exchange
+authenticated. This is a deviation: the profile's §5.2 rule 2 takes the new
+actor from the `sub` of the `actor_token`, and in a QAuth access token that is
+the person.
+
+**Errors.** _Amended 2026-12-31 (#1662):_ a refused exchange answers with the
+code of its reason:
+
+- `actor_unauthorized`, for a client that the `spawn_allowlist` of its parent's
+  type does not name: policy forbids the pair (profile §3.6.2, §9).
+- `invalid_request`, for a broken, replayed or mismatched assertion, a revoked
+  row, and a depth over either cap ("Two counts" below).
+- `invalid_scope`, for a scope over the ceiling.
+- `invalid_dpop_proof`, for a bad proof.
+
+When several apply, the answer is the first of these groups: client
+authentication and proof, then `invalid_request`, then the rest, GATE 4b's
+`invalid_target` included (profile §9). QAuth puts GATE 4d's
+`invalid_authorization_details`, which the profile does not name, in that last
+group too. A store that does not answer is no refusal. The answer is then `503`
+`temporarily_unavailable`, and nothing is issued.
 
 The existing gates all still run and all still narrow: **(c)** GATE 3c and
 the 3d allowlist bound the types, as above; **(d)** GATE 4a scope ⊆ subject
@@ -782,7 +982,7 @@ same floor for `agent:*` through `max_agent_mode` (`enforceAgentScopeCap`,
 half gives it for rights: the child's `authorization_details` ⊆ its type's
 `registered_rights` (§5), `invalid_authorization_details` otherwise, so a
 type registered without a write action never holds one either; GATE 4b
-`aud` ⊆ subject `aud`; the lifetime clamp; the depth cap; rights narrowing
+`aud` ⊆ subject `aud`; the lifetime clamp; the two depth caps; rights narrowing
 (§5).
 **(e)** The requesting client is the child's agent type, authenticated by a
 `private_key_jwt` client assertion under a key the broker holds; exchange
@@ -791,7 +991,8 @@ stays confidential-only. An agent type never authenticates by client secret
 `private_key_jwt`, and the code already refuses a secret from such a client
 (`apps/auth-server/src/app/helpers/client-auth.ts:183`). The client
 credential names the type, not the instance (§9); the instance is the DPoP key (§3). The minted token: `sub` = user,
-`client_id` = child type, `cnf.jkt` = child key, `act` extended (§3), `tree_id`
+`client_id` = child type, `cnf.jkt` = child key, `act` extended unless its
+newest actor is the child's type already (below), `tree_id`
 inherited, new `jti`, **no refresh token** — the code's invariant stands, so
 `exp(c) ≤ exp(p)` holds on the token itself. A node renews by re-spawn under
 its parent's current token with a fresh assertion for the same key, root-down
@@ -800,18 +1001,44 @@ same node.
 
 **Narrow versus spawn.** A **self-narrowing** — same client _and same key_,
 deriving a single-audience leaf — is `kind: narrow`: the DPoP proof under the
-subject token's own key is the possession proof (draft-mcguinness §3.7.2,
-presenter continuation), no assertion is needed, `act` is preserved exactly
-(§3.6.3.2, so a leaf spends no depth), and a ledger row is written all the
-same. **Same-type children.** A harness spawning a teammate of its own type
+subject token's own key is the possession proof (presenter continuation,
+profile §5.4, Table 7), no assertion is needed, `act` is preserved exactly
+(profile §3.6.2, Table 4, so a leaf spends no depth), and a ledger row is
+written all the same. **Same-type children.** A harness spawning a teammate of its own type
 (for example, Claude Code does) is a child whose
 `client_id` equals its parent's: a full hop, `iss` = `sub` in the assertion,
 allowed only when the type's own `spawn_allowlist` names itself (GATE 3d) —
 its `client_id` is always in `aud` for the narrow, so 3c alone would not gate
-it — a new key, `act` nested one deeper, depth counted. A spawn's
+it — a new key, `act` unchanged, ledger depth counted.
+_Amended 2026-12-31 (#1662):_ the child is the same actor as its parent, `iss` and
+`sub`, so the chain is left as it is (profile §3.6.2, Table 4). Its new key and
+its own ledger row tell it apart. A spawn's
 `audience`/`resource` names the child's own `client_id`, the types it may
 itself spawn and the resources it may reach, all ⊆ the parent's `aud` (GATE
 4b) and, for the types, ⊆ the child type's allowlist (3d).
+
+**When an exchange adds an actor.** _Amended 2026-12-31 (#1662):_ an exchange
+leaves `act` as it is when the newest actor of the subject token is the
+requesting client already. That is a narrow, or a child of the same type. In
+every other case it adds the client as the newest actor, also when the subject
+token has no `act`, so no exchange mints an access token without one. Two
+actors are the same when their `sub` is equal, and their `iss` too where the
+inherited actor has one.
+
+**Two counts.** _Amended 2026-12-31 (#1662):_ `MAX_DELEGATION_DEPTH` counts the
+actors in `act`, as it does today. The ledger's `depth` counts the spawns from
+the root, which is 0. Both are at most 4, and a spawn over either count is
+`invalid_request`. The root's own agent is the first actor (§3), so a
+lead, a teammate, a process and a tool of four different types still fit. An
+exchange inside a tree that is not a narrow counts as a spawn. A narrow needs
+the subject token's own key, so an exchange of a tree's token that is bound to
+no key always counts as one. An exchange of a token with no `tree_id` is
+neither: it starts a new tree, whose first row has `depth` 0 (§1). A narrow of
+a token that has an `act` changes neither count, so it has a bound of its own:
+at most 8 in a row in one node, each narrowed from the one before, and the
+ninth is `invalid_request`. A renewal or a refresh starts that count again. A
+narrowed token can be narrowed again only while its `aud` still names an agent
+type, since a leaf narrows no further (§3).
 
 ### 5. Purpose — one RFC 9396 type, narrow-only
 
@@ -1325,6 +1552,11 @@ example; it is not the only one. What QAuth promises, proposes and must not
 claim is in
 [OS-level authority manager composition](#os-level-authority-manager-composition).
 
+_Amended 2026-12-31 (#1662):_ a leaf for such a manager stays bound to its key,
+although the manager has never heard of DPoP and checks no proof. There
+`cnf.jkt` is the name of the instance. The actor profile forbids a recipient to
+read a bound token as a bearer for that reason, so this is a deviation (§3).
+
 ### 11. Consent — the tree ceiling on the screen
 
 For an agent client the consent screen states that the client is an AI agent
@@ -1550,10 +1782,17 @@ subtree (§6). A transfer (decision 10) revokes every live tree of the agent
 by the §6 walk, so from then on the agent acts only under trees the new
 owner roots; the old trees' rows keep their `user_id`. `act` is untouched:
 `act.sub` remains the harness
-type's `client_id`, because draft-mcguinness's actor identifier is a client
-identifier and §14.12 wants it durable, and the agent is not a client. A
+type's `client_id`, because that is the actor identifier the actor profile
+gives an OAuth client (draft-ietf-oauth-actor-profile-00 §5.2.1), its §13.10
+wants the identifier durable, and the agent is not a client. A
 grant with no `agent_id` is byte-for-byte today's grant: the column is NULL
 and every consumer treats NULL as "no agent named".
+
+**Retirement.** _Amended 2026-12-31 (#1662):_ an agent is retired by
+`active: false`. Its `id` and its `handle` stay taken, so no later agent gets
+either: draft-ietf-wimse-aims-01 §6 says that the identifier of a retired agent
+"must not be reassigned to a different agent". That holds after its owner's
+account is deleted too. The realm then keeps the handle alone (#1715).
 
 **SCIM projection.** `agents` is served as the SCIM `Agent` resource of
 `draft-wzdk-scim-agent-resource-00` (June 2026, individual, Informational) at
@@ -1825,7 +2064,7 @@ this record and ADR-017.
 | `may_act` as the allowed-children carrier                                                      | RFC 8693 §4.4 `may_act` is one party, a JSON object; a set of agent types is not expressible. `aud` ∋ client identifier is an example value §2.1 allows, read as "who may present this at the STS" per the splicing thread, and it is what GATE 3c already checks.                                                           |
 | A ledger `aud_ceiling` in place of GATE 4b's subject-`aud` bound                               | Moves the on-token invariant `aud(c) ⊆ aud(p)` into a table; a resource server could no longer verify audience monotonicity from the tokens alone, and the consent screen would lose the resource ceiling it shows today. Enrichment keeps 4b byte-identical.                                                                |
 | A refresh token per spawned node                                                               | Reverses "no refresh token for a delegated token", replaces the on-token floor `exp(c) ≤ exp(p)` with a ledger check, and inherits a seven-day default; RFC 9449 §5 says a confidential client's refresh token is not DPoP-bound, so the node's key would not even protect it. Renewal is a re-spawn.                        |
-| The child's client assertion as `actor_token` (draft-mcguinness §6.3.1)                        | The conformant rebind shape, and a second URN relaxation on GATE 2; it names the child, not the parent's authorisation. Named as the future path, not adopted.                                                                                                                                                               |
+| The child's client assertion as `actor_token` (draft-ietf-oauth-actor-profile-00 §5.2.1)       | The conformant rebind shape, and a second URN relaxation on GATE 2; it names the child, not the parent's authorisation. Named as the future path, not adopted.                                                                                                                                                               |
 | The spawn assertion in the `actor_token` slot                                                  | RFC 8693's `actor_token` is the acting party's own identity, and GATE 2 pins it to access tokens. A parent-signed statement about a child is a different object; a new parameter keeps the semantics honest and GATE 2 untouched.                                                                                            |
 | mTLS instead of DPoP                                                                           | A certificate per process needs a CA on the box; DPoP needs a JWK. An OS-level authority manager's wire is bearer-shaped either way; the JWT stays the credential.                                                                                                                                                           |
 | A local broker that mints platform credentials itself (for example GitHub installation tokens) | Puts the upstream app identity's long-lived private key and the vend policy on the developer box, same uid as the model's shell: the agent could widen its own ceiling by editing a file. The STS keeps both server-side; the broker forwards, caches and deletes.                                                           |
@@ -1834,7 +2073,7 @@ this record and ADR-017.
 | Macaroons / Biscuits                                                                           | HMAC chaining gives attenuation without proof of possession; Biscuits need a Datalog engine at every RS; neither is an OAuth token at mcp-guard, a git host or a database (GitHub and PostgreSQL, for example).                                                                                                              |
 | The agent as a `users` row (a service account)                                                 | A user is the on-behalf-of `sub`; making the agent one would let a tree root in it with no human, which the exchange gate refuses on purpose (§1). A user also holds credentials of its own; an agent holds none (§13).                                                                                                      |
 | The agent as an `oauth_clients` row                                                            | A `client_id` names a harness type shared across users and boxes (§6, §9); one client per agent recreates the per-instance registration ADR-012 rejected, and `developer_id` is NULL for every anonymous client. A client is not owned by a user the way an agent is.                                                        |
-| Agent identity in `act` (`act.sub` = agent)                                                    | draft-mcguinness §3.2 makes `act.sub` a client identifier and §14.12 wants it durable and never key-derived; the agent is not a client, and the harness type still has to be named. The agent is a ledger column and an introspection member, not an `act` member (§13).                                                     |
+| Agent identity in `act` (`act.sub` = agent)                                                    | draft-ietf-oauth-actor-profile-00 §5.2.1 makes `act.sub` of an OAuth client its `client_id`, and §13.10 wants it durable and never key-derived; the agent is not a client, and the harness type still has to be named. The agent is a ledger column and an introspection member, not an `act` member (§13).                  |
 | A public per-`jti` or per-commit resolver on QAuth                                             | Puts ledger rows behind a URL anyone can enumerate from public commits; `tree_id` and `jti` confer nothing, but the rows are the owner's (§2, §6). The profile shows the principal and nothing below it; resolving a commit is the owner's own systems' job (§9, §13).                                                       |
 | Model name as a ledger fact                                                                    | QAuth never sees the model: the harness hooks report it at session start and on a switch, a loopback proxy sees it on the wire, and neither is QAuth's own observation. A report stays a report (§7, T7).                                                                                                                    |
 | SSF stream management for agent-side transmitters                                              | Receiver-initiated by design (SSF 1.0 §7, §8): the receiver reads the transmitter's well-known configuration and creates the stream there, which a local daemon behind NAT cannot serve. RFC 8935 with an out-of-band `agent_transmitters` row now; a transmitter-initiated registration goes to the WG (§7).                |
@@ -1852,6 +2091,16 @@ and RFC 9700 never mention token exchange, and RFC 8693 never mentions `cnf`.**
 hops" are QAuth rules anchored on RFC 9449 §5's "regardless of grant type" and
 RFC 9396 §6.1's "fewer permissions" — composition by analogy, not text.
 
+_Amended 2026-12-31 (#1662):_ **QAuth follows the actor profile and does not
+claim conformance to it.** QAuth takes the shape of `act` from
+draft-ietf-oauth-actor-profile-00, and the rules that §2, §3 and §4 state. It
+deviates in four places: `act.sub` does not name the instance, an old actor
+without `iss` is copied as it is, a verifier that has never heard of DPoP gets
+a bound leaf (§3), and an `actor_token` never sets the actor (§4). In 1.0 QAuth
+does not advertise
+`actor_profile_token_exchange`, `actor_profile_required` or the `actor-profile`
+grant profile (`urn:ietf:params:oauth:grant-profile:actor-profile`).
+
 | Piece                                                   | Position                                                              | Hook                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
 | ------------------------------------------------------- | --------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Hop grammar, `act` nesting, top-level-only policy       | Covered                                                               | RFC 8693 §2.1, §4.1                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
@@ -1859,22 +2108,22 @@ RFC 9396 §6.1's "fewer permissions" — composition by analogy, not text.
 | Sender constraint, `cnf.jkt`, DPoP at the RS            | Covered by composition                                                | RFC 9449 §4.2, §5 ("regardless of grant type"), §5.2, §6, §7, §7.2; RFC 9700 §2.2.1; RFC 9449 never mentions exchange                                                                                                                                                                                                                                                                                                                                                               |
 | Audience narrowing per hop                              | Covered by analogy                                                    | RFC 8707 §2.2 "subset thereof" (code and refresh only), §3 multi-audience caveat; RFC 8693 §2.2.2 `invalid_target`; monotonicity across exchange is GATE 4b                                                                                                                                                                                                                                                                                                                         |
 | Purpose and ceilings                                    | Covered (mechanism); QAuth-defined (type)                             | RFC 9396 §2, §2.2, §6, §7, §9.1, §9.2, §12 (sanitise; bound by the type); RFC 9728 `authorization_details_types_supported`; the `agent-task` type and its subset rule are QAuth's, and §6.1 says no comparison is standardised                                                                                                                                                                                                                                                      |
-| `act.iss`, `sub_profile`, loose schema, preserve/extend | Proposed by draft                                                     | draft-mcguinness-oauth-actor-profile-00 §3.2, §3.4, §3.5, §3.6.3.1, §3.6.3.2, §3.7.1, §6.3.1.2, §14.7 (deviates), §14.12                                                                                                                                                                                                                                                                                                                                                            |
-| Presenter transition on spawn                           | QAuth-defined                                                         | Neither §3.7.2 continuation (that is the narrow) nor §3.7.3 rebind (no `actor_token`); §6.3.1 named as the future path                                                                                                                                                                                                                                                                                                                                                              |
+| `act.iss`, `sub_profile`, loose schema, preserve/extend | WG draft (followed; no conformance claimed)                           | draft-ietf-oauth-actor-profile-00 §3.2, §3.4 (deviates for an old actor without `iss`), §3.6, §3.6.2 (Table 4), §3.7 (deviates for a verifier that has never heard of DPoP), §5.2 rule 2, §6.5, §13.5 (deviates), §13.10                                                                                                                                                                                                                                                            |
+| Presenter transition on spawn                           | QAuth-defined                                                         | This record is the companion profile of draft-ietf-oauth-actor-profile-00 §11: a spawn is a presenter rebind whose source of the new actor is the spawn assertion, not an `actor_token`, and the narrow is a continuation (§5.4, Table 7); §5.2.1 named as the future path                                                                                                                                                                                                          |
 | Spawn assertion                                         | QAuth-defined                                                         | Nearest: RFC 6749 §8.2 extension parameter, RFC 7521 assertion framework, RFC 10070 `aud` rule, RFC 8725 §3.11 explicit `typ`, draft-liu §5.2 `delegatee_id`, RFC 9449 §4.2 `ath` computation                                                                                                                                                                                                                                                                                       |
 | Per-hop lineage                                         | Proposed by draft (not adopted); QAuth ledger                         | draft-liu-oauth-chain-delegation-00 §4, §10.6 chain by reference                                                                                                                                                                                                                                                                                                                                                                                                                    |
-| Child bound to the exact parent token                   | Proposed by draft (idea reused)                                       | draft-niyikiza-oauth-attenuating-agent-tokens-01 §4.6 `par_hash`                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| Child bound to the exact parent token                   | Proposed by draft (idea reused)                                       | draft-niyikiza-oauth-attenuating-agent-tokens-02 §4.6 `par_hash`                                                                                                                                                                                                                                                                                                                                                                                                                    |
 | Tree identifier in access tokens                        | QAuth-defined claim; not the registered `sid`                         | `tree_id`, a private claim name (RFC 7519 §4.3); not in RFC 9068, not in the introspection registry; the IANA-registered `sid` (Front-Channel Logout 1.0 §3; Back-Channel Logout 1.0 §2.1) keeps its session meaning on ID and logout tokens (ADR-019 Decision 3), and one name cannot carry both                                                                                                                                                                                   |
 | Introspection members                                   | Covered / QAuth-defined                                               | RFC 7662 §2.2; registered `act`, `cnf`, `authorization_details`, `jti`; extension `tree_id`, `token_use`, `qauth_delegation` (cross-domain use would need Specification Required registration; `delegation` is OpenID Federation 1.0 §13.6)                                                                                                                                                                                                                                         |
 | Revocation cascade                                      | Covered (policy); QAuth-defined (API)                                 | RFC 7009 §2.1 "related tokens and the underlying authorization grant"; revoke-by-`tree_id`/`jti` endpoints are QAuth's                                                                                                                                                                                                                                                                                                                                                              |
 | Session-revoked signal                                  | Covered                                                               | SSF 1.0 §3.3 `complex`, §3.5 `jwt_id`, §7, §8.1.1; RFC 8935 push, RFC 8936 poll; CAEP 1.0 §3.1 (Final, 29 August 2025; approval announced 2 September 2025); RFC 9493 `opaque`, `iss_sub`                                                                                                                                                                                                                                                                                           |
 | Resource-side action events                             | Covered (envelope); QAuth-defined (event type)                        | RFC 8417 §2.2 (`events`, `txn`, `toe`), RFC 8935 push; the `agent-action` URI is QAuth's                                                                                                                                                                                                                                                                                                                                                                                            |
 | Agent-side transmitters and their registration          | Covered (envelope); gap (registration); QAuth-defined (members)       | RFC 8935 push with out-of-band keys; SSF 1.0 §7–§8 stream management is receiver-initiated and does not fit a NAT'd transmitter; no CAEP or SSF event type describes an agent's action (CAEP 1.0 §3 defines session, token-claims, credential, assurance-level, device-compliance and risk-level changes — states, never acts); the `model` and `reason` members and the server-written `agent_id` column are QAuth's; both gaps are what QAuth takes to the Shared Signals WG (§7) |
-| Agent identity record                                   | Proposed by draft (shape adopted); QAuth extension (avatar, bindings) | draft-wzdk-scim-agent-resource-00 §3, §4.1, §4.2 (`Agent` resource, `agentUserName`, `displayName`, `description`, `active`, `owners`; no email, no avatar, no binding), RFC 7643 §3.3 extension schemas; the `urn:qauth:…:extension:agent:1.0-rc.0` schema is QAuth's; draft-ietf-wimse-aims-00 §10.3 keeps `client_id` = the acting workload, which is why the agent is not in `act` (§13)                                                                                        |
+| Agent identity record                                   | Proposed by draft (shape adopted); QAuth extension (avatar, bindings) | draft-wzdk-scim-agent-resource-00 §3, §4.1, §4.2 (`Agent` resource, `agentUserName`, `displayName`, `description`, `active`, `owners`; no email, no avatar, no binding), RFC 7643 §3.3 extension schemas; the `urn:qauth:…:extension:agent:1.0-rc.0` schema is QAuth's; draft-ietf-wimse-aims-01 §10.3 keeps `client_id` = the acting workload, which is why the agent is not in `act` (§13)                                                                                        |
 | Commit provenance                                       | Product convention; kernel process document                           | git author/committer identities; the platform-assigned attribution address (example, GitHub: App bot login and `noreply` address); `Documentation/process/coding-assistants.rst` (`Assisted-by: AGENT:MODEL`, humans only add `Signed-off-by`); a git host's signature verification reasons (example, GitHub: `unknown_key`) for the signing question (decision 12)                                                                                                                 |
 | Out-of-band approval                                    | Covered (decoupled flow); QAuth-defined (elevation, mute, budget)     | OpenID CIBA Core 1.0 §7.1 (one hint of three, `binding_message`, `requested_expiry`, profile parameters), §10.1 (poll), §11 (errors); RFC 9396 §3 (`authorization_details` in CIBA); FAPI-CIBA working copy §4.1.1 (poll, `binding_message`, confidential clients); AuthZEN AARP Draft 1 §7, §12; OID4VP 1.0 §8.4; WebAuthn Level 3; NIST SP 800-63B-4 §3.2.5                                                                                                                       |
 | Decision API                                            | Covered; WG-draft binding; QAuth context                              | AuthZEN 1.0 §6.1, §9.2, §10.1, §11.2 (Final, 11 January 2026); COAZ-MCP Binding §7.1, §11.2 (WG Draft 1); `context.qauth` is QAuth's; AARP noted                                                                                                                                                                                                                                                                                                                                    |
-| Agent framework vocabulary                              | WG draft (Informational)                                              | draft-ietf-wimse-aims-00 §8 (LLM never holds credentials), §10.3 (`client_id` = agent, `sub` = user), §11 (audit minimums)                                                                                                                                                                                                                                                                                                                                                          |
+| Agent framework vocabulary                              | WG draft (Informational)                                              | draft-ietf-wimse-aims-01 §8 (LLM never holds credentials), §10.3 (`client_id` = agent, `sub` = user), §11 (audit minimums)                                                                                                                                                                                                                                                                                                                                                          |
 | CLI credentials                                         | Product documentation                                                 | git-credential protocol; examples: PostgreSQL 18 `oauth` HBA and validator API (database adapter), GitHub App installation tokens, `gh` environment precedence and octo-sts (`github` adapter)                                                                                                                                                                                                                                                                                      |
 | OS-level authority managers                             | Planning prose in the one worked example; no decision-log id          | The manager's own written window and ceiling rule; the example's citations are in the Example: vitrin block that closes the composition section (§10); a manager's normative entry, where owed, may amend the 300 s default                                                                                                                                                                                                                                                         |
 
@@ -1900,8 +2149,8 @@ sections above cite the revision they were written against, which can be older.
 
 | Document                                                                    | Revision · date                               | Expires                           | Why watched                                                                                                                                                                                                     | Pin row                                                 |
 | --------------------------------------------------------------------------- | --------------------------------------------- | --------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------- |
-| draft-ietf-oauth-actor-profile (WG)                                         | `-00` · 18 Dec 2026                           | 21 Jun 2027                       | `act` shape adopted; depends on entity-profiles                                                                                                                                                                 | yes                                                     |
-| draft-mcguinness-oauth-actor-profile (individual)                           | `-02` · 26 Nov 2026                           | replaced 18 Dec 2026              | the revisions before adoption. The WG document above replaced it, with the rules of its `-02`; this record still cites its `-00` (#1662)                                                                        | none: replaced by the line above                        |
+| draft-ietf-oauth-actor-profile (WG)                                         | `-00` · 18 Dec 2026                           | 21 Jun 2027                       | `act` shape and rules followed (§3, §4); depends on entity-profiles                                                                                                                                             | yes                                                     |
+| draft-mcguinness-oauth-actor-profile (individual)                           | `-02` · 26 Nov 2026                           | replaced 18 Dec 2026              | the revisions before adoption. The WG document above replaced it, with the rules of its `-02`; this record cited its `-00` until #1662                                                                          | none: replaced by the line above                        |
 | draft-mora-oauth-entity-profiles (individual)                               | `-02` · 16 Oct 2026                           | 19 Apr 2027                       | defines `ai_agent`, the `sub_profile` value in `act` (§3)                                                                                                                                                       | yes                                                     |
 | draft-liu-oauth-chain-delegation (individual)                               | `-00` · 8 Jun 2026                            | expired 10 Dec 2026, no successor | the trigger for `delegation_chain` (§2) did not fire. draft-liu-oauth-delegation-chaining-00 (2 Nov 2026), by the same author, is another design and has no such claim                                          | none: expired, no successor                             |
 | draft-niyikiza-oauth-attenuating-agent-tokens (individual)                  | `-02` · 27 Oct 2026                           | 30 Apr 2027                       | attenuation invariants                                                                                                                                                                                          | yes                                                     |
@@ -2060,8 +2309,9 @@ gate.
   allowlist cannot spawn a `reviewer` even when its `aud` names it;
   a root type spawning its own type fails when its allowlist omits itself
   (the example seed's `lead`, decision 7);
-  a same-key narrow leaves `act` byte-identical and depth unchanged; a new
-  key nests `act` once; a leaf cannot spawn.
+  a same-key narrow leaves `act` byte-identical and depth unchanged; a child
+  of another type adds one actor to `act`, and a child of the same type adds
+  none; a leaf cannot spawn.
 - **P2 — purpose, ceiling, revocation.** The `agent-task` RAR type end to end
   with server-written `caused_by` and the introspection member
   `authorization_details`; the consent ceiling; revocation by `tree_id`
@@ -2109,7 +2359,7 @@ gate.
   vended credentials; a foreign local process — another uid, or a container
   on host networking — cannot obtain a signed request or a DPoP proof from the
   proxy; mcp-guard with DPoP on rejects a bound token presented as Bearer
-  (RFC 9449 §7.2), with DPoP off accepts it; an agent-side SET for a `jti`
+  (RFC 9449 §7.2), with DPoP off refuses it too; an agent-side SET for a `jti`
   outside the transmitter's agent's trees is refused; a transmitter-supplied
   `agent` member is refused and the stored row carries the ledger's; `model`
   and `reason` never reach introspection or the §8 request; the SCIM
@@ -2179,8 +2429,8 @@ manager core or per MCP server fronting it, minted with RFC 8707 `resource`;
 a leaf that carries `cnf.jkt` — always for a manager core, which is
 single-scheme and DPoP-unaware and so is never listed in
 `AGENT_BEARER_LEAF_RESOURCES`; for an MCP server fronting it unless that
-server is listed — stable across refresh because the key does not rotate with
-the token; RFC 7662 introspection for the verifier to consult
+server is listed, as one whose guard has DPoP off must be (§3) — stable
+across refresh because the key does not rotate with the token; RFC 7662 introspection for the verifier to consult
 at refresh, off the hot path; the per-resource lifetime cap (300 s by
 default, §6) as the written window, with the
 fail-open sentence beside it (§6); verb-level scopes only, registered by the
@@ -2199,7 +2449,7 @@ principal be **(`iss`, `client_id`, `cnf.jkt`)** — the agent instance — with
 canonicalises (`iss`, `sub`, `aud`), as the worked example does, would on
 every QAuth agent token, where `sub` is the human, fold every agent of one
 person at one core into one principal and one admission cap, which per-agent
-isolation forbids. draft-ietf-wimse-aims-00 §10.3 says resource servers MUST use
+isolation forbids. draft-ietf-wimse-aims-01 §10.3 says resource servers MUST use
 `client_id` for the agent and `sub` for the user; `client_id` names the agent
 type the human sees on the consent card, `cnf.jkt` keeps one principal per
 process, and a refreshed token keeps all three. The verifier ignores `act`;
@@ -2406,8 +2656,10 @@ on 401; the Agent SDK passes `mcpServers` and headers per `query()`.
   process does not (§1, §11).
 - Every new root shows the consent screen, even when a stored consent
   covers it, and `prompt=none` cannot start one (§11).
-- Three of the shapes followed are individual drafts that may expire without
-  successors (Watch list); the `act` object may need a second migration.
+- Two of the shapes followed are individual drafts (Watch list). The SCIM
+  `Agent` resource expired without a successor, and the other may do the same.
+  The `act` object follows a working-group draft at its first revision, so it
+  may still need a second migration.
 - The MCP leg is outside the tree until P3 (Phasing; harness adapter contract,
   example adapter, row 8).
 - A public profile is a new unauthenticated surface on the realm, and an
@@ -2437,9 +2689,13 @@ on 401; the Agent SDK passes `mcpServers` and headers per `query()`.
   exists until an owner creates one (§7, §13). No approval request is
   possible until an operator sets `REMOTE_APPROVAL_ENABLED` and an owner
   registers a passkey (§14).
-- `MAX_DELEGATION_DEPTH` stays 4; draft-mcguinness's "at least depth 4" is
+- `MAX_DELEGATION_DEPTH` stays 4 and counts the actors in `act`. The "depth 4
+  or greater" of draft-ietf-oauth-actor-profile-00 §3.6.1 is
   met and draft-liu's recommended 5 is not adopted. A narrowing spends no
   depth, so lead → teammate → process → tool with a leaf per level fits.
+  _Amended 2026-12-31 (#1662):_ the ledger's `depth`, at most 4 too, counts spawns
+  from the root. The root is the first actor, so those four types fill `act`
+  (§4, "Two counts").
 - ADR-007's maintainer decision stands (the invariant paragraph); nothing on
   the wire is proprietary to a standard client; `WalletProvider.verify()` is
   untouched and still throws.
@@ -2677,7 +2933,7 @@ proceeds on that default until the maintainer decides otherwise. As of
   https://github.com/vitrin-os/vitrin-os/issues/170
 - [RFC 6749](https://www.rfc-editor.org/rfc/rfc6749.html) · [RFC 8693](https://www.rfc-editor.org/rfc/rfc8693.html) · [RFC 9449](https://www.rfc-editor.org/rfc/rfc9449.html) · [RFC 9396](https://www.rfc-editor.org/rfc/rfc9396.html) · [RFC 8707](https://www.rfc-editor.org/rfc/rfc8707.html) · [RFC 7662](https://www.rfc-editor.org/rfc/rfc7662.html) · [RFC 7009](https://www.rfc-editor.org/rfc/rfc7009.html) · [RFC 8417](https://www.rfc-editor.org/rfc/rfc8417.html) · [RFC 8935](https://www.rfc-editor.org/rfc/rfc8935.html) · [RFC 8936](https://www.rfc-editor.org/rfc/rfc8936.html) · [RFC 9493](https://www.rfc-editor.org/rfc/rfc9493.html) · [RFC 7521](https://www.rfc-editor.org/rfc/rfc7521.html) · [RFC 7523](https://www.rfc-editor.org/rfc/rfc7523.html) · [RFC 10070](https://www.rfc-editor.org/rfc/rfc10070.html) · [RFC 8252](https://www.rfc-editor.org/rfc/rfc8252.html) · [RFC 8414](https://www.rfc-editor.org/rfc/rfc8414.html) · [RFC 8725](https://www.rfc-editor.org/rfc/rfc8725.html) · [RFC 9068](https://www.rfc-editor.org/rfc/rfc9068.html) · [RFC 9728](https://www.rfc-editor.org/rfc/rfc9728.html) · [RFC 9700](https://www.rfc-editor.org/rfc/rfc9700.html)
 - [OpenID Federation 1.0 §13.6](https://openid.net/specs/openid-federation-1_0.html) · [OIDC Back-Channel Logout 1.0 §2.1](https://openid.net/specs/openid-connect-backchannel-1_0.html)
-- [draft-ietf-oauth-actor-profile](https://datatracker.ietf.org/doc/draft-ietf-oauth-actor-profile/) · [draft-mora-oauth-entity-profiles](https://datatracker.ietf.org/doc/draft-mora-oauth-entity-profiles/) · [draft-mcguinness-oauth-actor-profile-00](https://datatracker.ietf.org/doc/html/draft-mcguinness-oauth-actor-profile-00) · [draft-liu-oauth-chain-delegation-00](https://datatracker.ietf.org/doc/html/draft-liu-oauth-chain-delegation-00) · [draft-niyikiza-oauth-attenuating-agent-tokens-01](https://datatracker.ietf.org/doc/html/draft-niyikiza-oauth-attenuating-agent-tokens-01) · [draft-ietf-wimse-aims-00](https://datatracker.ietf.org/doc/html/draft-ietf-wimse-aims-00) · [draft-ietf-oauth-transaction-tokens-11](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-transaction-tokens-11) · [draft-oauth-ai-agents-on-behalf-of-user-02](https://datatracker.ietf.org/doc/html/draft-oauth-ai-agents-on-behalf-of-user-02) · [draft-asor-wimse-agent-delegation-chain-01](https://datatracker.ietf.org/doc/html/draft-asor-wimse-agent-delegation-chain-01) · [draft-ietf-oauth-client-id-metadata-document](https://datatracker.ietf.org/doc/draft-ietf-oauth-client-id-metadata-document/) · [draft-ietf-oauth-identity-assertion-authz-grant](https://datatracker.ietf.org/doc/draft-ietf-oauth-identity-assertion-authz-grant/) · [draft-ietf-wimse-workload-creds](https://datatracker.ietf.org/doc/draft-ietf-wimse-workload-creds/) · [draft-ietf-wimse-wpt](https://datatracker.ietf.org/doc/draft-ietf-wimse-wpt/) · [draft-klrc-aiagent-auth](https://datatracker.ietf.org/doc/draft-klrc-aiagent-auth/) · [draft-ietf-oauth-attestation-based-client-auth](https://datatracker.ietf.org/doc/draft-ietf-oauth-attestation-based-client-auth/)
+- [draft-ietf-oauth-actor-profile-00](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-actor-profile-00) · [draft-mora-oauth-entity-profiles](https://datatracker.ietf.org/doc/draft-mora-oauth-entity-profiles/) · [draft-liu-oauth-chain-delegation-00](https://datatracker.ietf.org/doc/html/draft-liu-oauth-chain-delegation-00) · [draft-niyikiza-oauth-attenuating-agent-tokens-02](https://datatracker.ietf.org/doc/html/draft-niyikiza-oauth-attenuating-agent-tokens-02) · [draft-ietf-wimse-aims-01](https://datatracker.ietf.org/doc/html/draft-ietf-wimse-aims-01) · [draft-ietf-oauth-transaction-tokens-11](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-transaction-tokens-11) · [draft-oauth-ai-agents-on-behalf-of-user-02](https://datatracker.ietf.org/doc/html/draft-oauth-ai-agents-on-behalf-of-user-02) · [draft-asor-wimse-agent-delegation-chain-01](https://datatracker.ietf.org/doc/html/draft-asor-wimse-agent-delegation-chain-01) · [draft-ietf-oauth-client-id-metadata-document](https://datatracker.ietf.org/doc/draft-ietf-oauth-client-id-metadata-document/) · [draft-ietf-oauth-identity-assertion-authz-grant](https://datatracker.ietf.org/doc/draft-ietf-oauth-identity-assertion-authz-grant/) · [draft-ietf-wimse-workload-creds](https://datatracker.ietf.org/doc/draft-ietf-wimse-workload-creds/) · [draft-ietf-wimse-wpt](https://datatracker.ietf.org/doc/draft-ietf-wimse-wpt/) · [draft-klrc-aiagent-auth](https://datatracker.ietf.org/doc/draft-klrc-aiagent-auth/) · [draft-ietf-oauth-attestation-based-client-auth](https://datatracker.ietf.org/doc/draft-ietf-oauth-attestation-based-client-auth/)
 - [OAuth WG thread: Delegation Chain Splicing in RFC 8693 Token Exchange](https://mailarchive.ietf.org/arch/msg/oauth/6MHkSfhGfugVmcb2p08ocM7piqQ/)
 - [OpenID AuthZEN Authorization API 1.0](https://openid.net/specs/authorization-api-1_0.html) · [COAZ-MCP Binding 1.0 (WG draft)](https://openid.github.io/authzen/authzen-coaz-mcp-binding-1_0.html) · [Access Request and Approval Profile 1.0 (WG draft)](https://openid.github.io/authzen/authzen-access-request-approval-profile-1_0.html) · [Shared Signals Framework 1.0](https://openid.net/specs/openid-sharedsignals-framework-1_0-final.html) · [CAEP 1.0](https://openid.net/specs/openid-caep-1_0-final.html) · [OIDC Front-Channel Logout 1.0 §3 (`sid`)](https://openid.net/specs/openid-connect-frontchannel-1_0.html) · [IANA JWT Claims registry](https://www.iana.org/assignments/jwt/jwt.xhtml)
 - [MCP Authorization 2026-07-28](https://modelcontextprotocol.io/specification/2026-07-28/basic/authorization) · [gitcredentials](https://git-scm.com/docs/gitcredentials) · Example database adapter, PostgreSQL: [PostgreSQL 18 OAuth authentication](https://www.postgresql.org/docs/18/auth-oauth.html) · Example credential adapter, GitHub: [GitHub App installation access tokens](https://docs.github.com/en/rest/apps/apps?apiVersion=2022-11-28#create-an-installation-access-token-for-an-app) · [octo-sts](https://github.com/octo-sts/app)
