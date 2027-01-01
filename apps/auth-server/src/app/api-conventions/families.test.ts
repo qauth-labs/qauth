@@ -46,6 +46,8 @@ describe('apiFamilyOf', () => {
     '/admin/v1-beta.0/realms',
     '/admin/v0/realms',
     '/administrators/v1-rc.0',
+    // The API of a tree's nodes is versioned, and of no family (#1712).
+    '/agent/v1-rc.0/tokens/:jti/revoke',
   ])('leaves %s outside the families', (path) => {
     expect(apiFamilyOf(path)).toBeUndefined();
   });
@@ -61,12 +63,14 @@ describe('isUnversionedFamilyPath', () => {
     expect(isUnversionedFamilyPath(path)).toBe(true);
   });
 
-  it.each(['/admin/v1-rc.0/realms', '/admin/v1/realms', '/oauth/token'])(
-    'accepts %s',
-    (path) => {
-      expect(isUnversionedFamilyPath(path)).toBe(false);
-    }
-  );
+  it.each([
+    '/admin/v1-rc.0/realms',
+    '/admin/v1/realms',
+    '/oauth/token',
+    '/agent/v1-rc.0/sessions/:tree_id/revoke',
+  ])('accepts %s', (path) => {
+    expect(isUnversionedFamilyPath(path)).toBe(false);
+  });
 });
 
 describe('API_FAMILY_AUDIENCES (#509)', () => {
