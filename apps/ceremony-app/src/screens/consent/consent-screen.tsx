@@ -219,11 +219,13 @@ const END_FORMAT: Intl.DateTimeFormatOptions = {
 
 /**
  * How long the agent of a tree may keep working, true for both answers to
- * "Remember this decision" (#916), and how far it may pass the access on.
+ * "Remember this decision" (#916), and how far it may pass the access on. Where
+ * the operator lists no agent for it to start, another can work for it only if its
+ * audience happens to name one, so the page then says no more than the bound.
  */
 function TreeSentences({ tree }: { readonly tree: AgentTree }) {
   const { t, formatDate } = useTranslator();
-  const { ends_at: endsAt, max_depth: levels } = tree;
+  const { agents, ends_at: endsAt, max_depth: levels } = tree;
   return (
     <>
       <span data-tree-end="">
@@ -235,7 +237,9 @@ function TreeSentences({ tree }: { readonly tree: AgentTree }) {
       </span>
       <span>{t('ceremony.consent.agent.not-remembered')}</span>
       <span data-tree-depth="">
-        {t('ceremony.consent.agent.delegates', { levels })}
+        {agents.length === 0
+          ? t('ceremony.consent.agent.bounds', { levels })
+          : t('ceremony.consent.agent.delegates', { levels })}
       </span>
     </>
   );

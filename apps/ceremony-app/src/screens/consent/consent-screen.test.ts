@@ -648,7 +648,11 @@ describe('the consent screen', () => {
       expect(noEnd).toContain(
         'With “Remember this decision” ticked, it may keep working until you revoke it. Otherwise'
       );
-      expect(noEnd).toContain('up to 1 level deep');
+      // It may start none: the page does not say that it passes the access on.
+      expect(noEnd).toContain(
+        'Another agent that works for it, up to 1 level deep, never gets more than this page lists.'
+      );
+      expect(noEnd).not.toContain('It may pass this access on');
     });
 
     it('names an agent it may start once, and not as a place where the access works', async () => {
