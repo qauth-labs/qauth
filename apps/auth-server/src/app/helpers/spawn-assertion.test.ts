@@ -22,6 +22,7 @@ import {
   SpawnAssertionRefusedError,
   type SpawnExchange,
   spendSpawnAssertion,
+  typesOutsideItsList,
 } from './spawn-assertion';
 
 /**
@@ -139,20 +140,20 @@ describe('checkSpawnAssertion', () => {
   });
 });
 
-describe('mayStart', () => {
-  const agentType = (
-    clientId: string,
-    spawnAllowlist?: string[],
-    change: Partial<OAuthClientLike> = {}
-  ) =>
-    ({
-      clientId,
-      isAgent: true,
-      maxAgentMode: 'exec',
-      spawnAllowlist,
-      ...change,
-    }) as OAuthClientLike;
+const agentType = (
+  clientId: string,
+  spawnAllowlist?: string[],
+  change: Partial<OAuthClientLike> = {}
+) =>
+  ({
+    clientId,
+    isAgent: true,
+    maxAgentMode: 'exec',
+    spawnAllowlist,
+    ...change,
+  }) as OAuthClientLike;
 
+describe('mayStart', () => {
   const ask = (
     parent: OAuthClientLike | undefined,
     child: OAuthClientLike,
@@ -200,6 +201,47 @@ describe('mayStart', () => {
   it('takes no child of a client that is gone, or of a token that names none', async () => {
     expect(await ask(undefined, agentType('reviewer'), 'lead')).toBe(false);
     expect(await ask(undefined, agentType('reviewer'))).toBe(false);
+  });
+});
+
+describe('typesOutsideItsList (#1700)', () => {
+  const AUDIENCE = ['https://api.example.com', 'lead', 'reviewer', 'tester'];
+
+  /** Ask it of `child`, in a realm whose agent types are `types`. */
+  const ask = (
+    child: OAuthClientLike,
+    types = ['lead', 'reviewer', 'tester']
+  ) => {
+    const agentTypesAmong = vi.fn(
+      async (_realmId: string, clientIds: readonly string[]) =>
+        types
+          .filter((type) => clientIds.includes(type))
+          .map((clientId) => ({ clientId, name: clientId }))
+    );
+    const fastify = {
+      repositories: { oauthClients: { agentTypesAmong } },
+    } as unknown as FastifyInstance;
+    return typesOutsideItsList(fastify, REALM, child, AUDIENCE);
+  };
+
+  it('names the agent types of the audience that the list leaves out, and never the type itself', async () => {
+    expect(await ask(agentType('reviewer', ['tester']))).toEqual(['lead']);
+    expect(await ask(agentType('reviewer', []))).toEqual(['lead', 'tester']);
+    expect(await ask(agentType('reviewer'))).toEqual(['lead', 'tester']);
+  });
+
+  it('takes a value that is no agent type now for a resource', async () => {
+    expect(await ask(agentType('reviewer'), ['reviewer', 'tester'])).toEqual([
+      'tester',
+    ]);
+  });
+
+  it('names none for a client that is no agent type, and while the tree is off', async () => {
+    expect(
+      await ask(agentType('reviewer', [], { maxAgentMode: null }))
+    ).toEqual([]);
+    ENV.AUTHORITY_TREE_ENABLED = false;
+    expect(await ask(agentType('reviewer'))).toEqual([]);
   });
 });
 

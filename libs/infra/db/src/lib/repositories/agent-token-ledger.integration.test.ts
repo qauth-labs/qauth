@@ -373,6 +373,7 @@ describe('the agent token ledger (real Postgres, #1672)', () => {
       depth: 0,
       revokedAt: null,
       ancestors: [],
+      narrows: 0,
     });
     // `toEqual`: an ancestor is its id, its client and its time, and no key.
     expect(await ledger.findPath(realmId, spawned)).toEqual({
@@ -381,6 +382,7 @@ describe('the agent token ledger (real Postgres, #1672)', () => {
       depth: 1,
       revokedAt: NOW,
       ancestors: above.slice(0, 1),
+      narrows: 0,
     });
     expect(await ledger.findPath(realmId, narrowed)).toEqual({
       nodeId: child.nodeId,
@@ -388,7 +390,29 @@ describe('the agent token ledger (real Postgres, #1672)', () => {
       depth: 1,
       revokedAt: null,
       ancestors: above,
+      narrows: 1,
     });
+  });
+
+  it('counts the narrows in a row that led to a token, up to the one its node was started or renewed with (#1700)', async () => {
+    const tree = randomUUID();
+    const row = [await mint(tree, 'root')];
+    for (const kind of [
+      'narrow',
+      'narrow',
+      'spawn',
+      'narrow',
+      'narrow',
+      'narrow',
+      'id-jag',
+    ] as const)
+      row.push(await mint(tree, kind, { parentJti: row.at(-1) }));
+
+    const counted = await Promise.all(
+      row.map(async (jti) => (await ledger.findPath(realmId, jti))?.narrows)
+    );
+
+    expect(counted).toEqual([0, 1, 2, 0, 1, 2, 3, 0]);
   });
 
   it('reads the whole path of a token, and none of a token of another realm or of no row', async () => {

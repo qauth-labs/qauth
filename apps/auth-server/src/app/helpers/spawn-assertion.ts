@@ -148,6 +148,31 @@ export async function mayStart(
 }
 
 /**
+ * The agent types in `audience` that a token of `child` may not name, when the
+ * token is one it got to start with and not one it narrowed (ADR-014 §4, #1700): a
+ * type that its own `spawn_allowlist` leaves out. So an agent never holds a token
+ * that says it may start what {@link mayStart} would refuse it.
+ *
+ * Its own type is none of them: with it in the `aud`, the child narrows its token.
+ * Nor is a value that names no agent type of the realm, which is a resource. None
+ * for a client that is no agent type, which has no list.
+ */
+export async function typesOutsideItsList(
+  fastify: FastifyInstance,
+  realmId: string,
+  child: OAuthClientLike,
+  audience: readonly string[]
+): Promise<readonly string[]> {
+  if (!isTreeAgentType(child)) return [];
+  const listed = [child.clientId, ...(child.spawnAllowlist ?? [])];
+  const types = await fastify.repositories.oauthClients.agentTypesAmong(
+    realmId,
+    audience.filter((value) => !listed.includes(value))
+  );
+  return types.map(({ clientId }) => clientId);
+}
+
+/**
  * Use the assertion up, so that it starts one agent and no second. Called last of
  * all, in the transaction that records the token: a request that is refused, or
  * whose row cannot be written, has spent nothing, and one that finds the assertion

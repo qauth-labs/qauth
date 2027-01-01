@@ -145,8 +145,9 @@ export function buildAccessTokenClaims(payload: SignAccessTokenPayload): {
     claims['scope'] = payload.scope;
   }
   // RFC 8693 §4.1: emit the `act` (actor) claim only on delegated tokens minted
-  // via token-exchange. It is additive — `sub` stays the end-user; `act`
-  // identifies the acting agent (nested for chained delegation).
+  // via token-exchange, and on the tokens of an Authority Tree's root. It is
+  // additive — `sub` stays the end-user; `act` identifies the acting agent
+  // (nested for chained delegation).
   if (payload.act !== undefined) {
     claims['act'] = payload.act;
   }
@@ -574,8 +575,10 @@ export async function verifyAccessToken(
     scope: claims.scope,
     aud: claims.aud,
     // RFC 8693 §4.1: surface any existing `act` chain so a subject token already
-    // carrying a delegation can be nested under the new actor.
-    act: claims.act,
+    // carrying a delegation can be nested under the new actor. As the token has
+    // it, in the order of its members: the schema has checked it, and what it
+    // returns has the members it knows first (ADR-014 §3, #1700).
+    act: payload['act'] as typeof claims.act,
     // RFC 9449 §6.1: the DPoP key a bound token is confirmed by. A protected
     // resource refuses such a token without a proof under that key.
     ...(claims.cnf === undefined ? {} : { cnf: { jkt: claims.cnf.jkt } }),

@@ -1135,7 +1135,11 @@ itself.
 
 An **agent** client exchanges a user's access token (`subject_token`) for a
 delegated access token whose `sub` is the user and whose `act` (actor) claim
-identifies the agent. Chained delegation nests `act` (RFC 8693 §4.1).
+identifies the agent. Chained delegation nests `act` (RFC 8693 §4.1). While the
+operator has `AUTHORITY_TREE_ENABLED` on, each actor has an `iss` and a
+`sub_profile` too, an agent that exchanges its own token adds none, and the token
+of the agent's authorization code has the claim as well
+([Agent Authorization](/integrate/agent-authorization/#the-act-claim-shape)).
 
 ```bash
 curl -s -X POST http://localhost:3000/oauth/token \
@@ -1210,9 +1214,13 @@ Rules and guarantees:
   `urn:ietf:params:oauth:token-type:access_token` is supported for
   `subject_token_type` / `actor_token_type` / `requested_token_type`; anything
   else returns `invalid_request`. An optional `actor_token` (the acting party)
-  requires `actor_token_type` when present.
+  requires `actor_token_type` when present. While `AUTHORITY_TREE_ENABLED` is on, one
+  with an `act` of its own is `invalid_request`.
 - **Bounded delegation depth.** Chained re-exchanges are capped (the nested
-  `act` chain may not exceed 4 actors); deeper requests get `invalid_request`.
+  `act` chain may not exceed 4 actors); deeper requests get `invalid_request`. While
+  `AUTHORITY_TREE_ENABLED` is on, so does the ninth exchange in a row by which an agent
+  narrows its own token
+  ([Agent Authorization](/integrate/agent-authorization/#narrow-your-own-token)).
 - **No refresh token** is issued — a delegated token is short-lived; the agent
   re-exchanges as needed.
 - Every exchange (success and failure) is recorded as an event

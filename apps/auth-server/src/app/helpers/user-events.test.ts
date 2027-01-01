@@ -164,7 +164,14 @@ describe('emitUserEvent', () => {
         userId: USER_ID,
         clientId: 'agent-b',
         actor: 'client',
-        act: { sub: 'agent-b', act: { sub: 'agent-a' } },
+        // One of them as the Authority Tree names an agent (#1700): its issuer
+        // makes it no admin.
+        act: {
+          iss: 'https://auth.example.test',
+          sub: 'agent-b',
+          sub_profile: 'ai_agent',
+          act: { sub: 'agent-a' },
+        },
       }
     );
 

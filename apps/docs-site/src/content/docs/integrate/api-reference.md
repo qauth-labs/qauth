@@ -367,7 +367,9 @@ Key contract facts:
   lets an **agent** client delegate on behalf of a user: `sub` stays the user and
   an `act` claim names the agent (nested for chained delegation). Agent-only and
   default-deny; scope/audience are preserved or narrowed, never widened. While
-  `AUTHORITY_TREE_ENABLED` is on, the parameter `spawn_assertion`, one compact JWT of
+  `AUTHORITY_TREE_ENABLED` is on, the tokens of an agent's approval have `act` too, an
+  exchange adds only [another agent](/integrate/agent-authorization/#the-act-claim-shape),
+  and the parameter `spawn_assertion`, one compact JWT of
   at most 8192 characters, lets an agent start another under a DPoP key of that one's
   own, and one it may not start is `400 actor_unauthorized`
   ([Start another agent](/integrate/agent-authorization/#start-another-agent)). An agent
@@ -488,7 +490,16 @@ off by default), the answer about an active token that carries
   "jti": "7a8d…",
   "tree_id": "6f1c…",
   "token_use": "access",
-  "act": { "sub": "reviewer" },
+  "act": {
+    "iss": "http://localhost:3000",
+    "sub": "reviewer",
+    "sub_profile": "ai_agent",
+    "act": {
+      "iss": "http://localhost:3000",
+      "sub": "lead",
+      "sub_profile": "ai_agent"
+    }
+  },
   "qauth_delegation": {
     "node_id": "c2b0…",
     "parent_jti": "91e4…",
@@ -502,7 +513,7 @@ off by default), the answer about an active token that carries
 | Member                        | Type    | Meaning                                                                                                                                                                                                                                                                            |
 | ----------------------------- | ------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `jti`, `tree_id`, `token_use` | string  | The token's own claims.                                                                                                                                                                                                                                                            |
-| `act`                         | object  | The token's own `act` (RFC 8693 §4.1), the newest actor outermost. Absent when the token has none.                                                                                                                                                                                 |
+| `act`                         | object  | The token's own `act` (RFC 8693 §4.1), the newest actor outermost ([its shape](/integrate/agent-authorization/#the-act-claim-shape)). Absent when the token has none, as the first token of a tree from before QAuth named its agent.                                              |
 | `authorization_details`       | array   | What the agent may do and where ([its members](/integrate/agent-authorization/#say-what-the-agent-is-going-to-do)), with `caused_by`, the `jti` of the token that started it, where another agent did. Absent when the approval or the exchange that gave the token named nothing. |
 | `qauth_delegation`            | object  | Where the token stands in its tree. Ignore a member you do not know: more will be added.                                                                                                                                                                                           |
 | ↳ `node_id`                   | string  | The node the token belongs to: the holder of its key, or the token by itself when it was made under none. A token narrowed under the same key stays in its node, and so does a refresh of the tree's first token.                                                                  |

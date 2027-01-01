@@ -13,9 +13,9 @@ import type { ActClaim } from '@qauth-labs/fastify-plugin-jwt';
 /**
  * Maximum delegation depth (number of nested `act` actors) QAuth will mint —
  * the single source of truth shared by the token-exchange minting gate
- * (`token.ts`) and the audit-chain flattener below. Each re-exchange nests
- * another `act`, growing the JWT unboundedly; this cap bounds token size (DoS)
- * and keeps provenance legible. A chain that would exceed it is rejected at
+ * (`token.ts`) and the audit-chain flattener below. Each actor an exchange adds
+ * nests another `act`, growing the JWT unboundedly; this cap bounds token size
+ * (DoS) and keeps provenance legible. A chain that would exceed it is rejected at
  * mint time, so a *verified* QAuth token never carries more than this many
  * actors.
  */

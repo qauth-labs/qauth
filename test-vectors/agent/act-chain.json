@@ -112,6 +112,27 @@
       "notes": "RFC 8693 §4.1 lets an act object carry other claims; the chain takes sub alone."
     },
     {
+      "id": "agents-of-an-authority-tree",
+      "input": {
+        "act": {
+          "iss": "https://as.example.com",
+          "sub": "reviewer",
+          "sub_profile": "ai_agent",
+          "act": {
+            "iss": "https://as.example.com",
+            "sub": "lead",
+            "sub_profile": "ai_agent"
+          }
+        }
+      },
+      "expected": {
+        "chain": ["reviewer", "lead"],
+        "depth": 2,
+        "within_cap": true
+      },
+      "notes": "How QAuth names agents while its Authority Tree is on (ADR-014 §3): lead, the agent a person approved, started reviewer. Each actor names its issuer and that it is an AI agent."
+    },
+    {
       "id": "link-without-sub-is-skipped",
       "input": {
         "act": {

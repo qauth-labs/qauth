@@ -204,6 +204,11 @@ const IN_A_TREE = [
   `${AGENT}: token exchange, delegated access token`,
 ];
 
+/** The actor of such a token (ADR-014 §3, #1700), and what the recorded one of a delegated token is. */
+const ACTOR =
+  '"act":{"iss":"https://auth.example.com","sub":"recorded-agent","sub_profile":"ai_agent"}';
+const RECORDED_ACTOR = '"act":{"sub":"recorded-agent"}';
+
 /** The introspections of those tokens by the agent. */
 const INTROSPECTED_IN_A_TREE = [
   'authorization_code',
@@ -236,8 +241,9 @@ describe('with AUTHORITY_TREE_ENABLED=true', () => {
   // GATE 4d (#753) changes none of them: the agent is registered for every
   // scope its exchanges ask for. What it refuses is in
   // token-exchange-registered-scopes.flow.integration.test.ts.
-  it('answers every other case of the agent client as recorded, but for the tree_id and the key of the access tokens that come of its code', () => {
+  it('answers every other case of the agent client as recorded, but for the tree_id, the actor and the key of the access tokens that come of its code', () => {
     const trees = new Map<string, string | undefined>();
+    const named: string[] = [];
     const bound: string[] = [];
     const otherwise = [CLIENT_CREDENTIALS, ID_JAG, ...INTROSPECTED_IN_A_TREE];
     const others: Cases = new Map(
@@ -248,7 +254,12 @@ describe('with AUTHORITY_TREE_ENABLED=true', () => {
           if (text !== answered.text) bound.push(name);
           const found = TREE_ID.exec(text);
           if (found !== null) trees.set(name, found[2]);
-          return [name, { ...answered, text: text.replace(TREE_ID, '$1') }];
+          if (text.includes(ACTOR)) named.push(name);
+          // With the switch off the exchange alone names an actor.
+          const actor = name.includes('delegated')
+            ? text.replace(ACTOR, RECORDED_ACTOR)
+            : text.replace(`,${ACTOR}`, '');
+          return [name, { ...answered, text: actor.replace(TREE_ID, '$1') }];
         })
     );
 
@@ -257,6 +268,7 @@ describe('with AUTHORITY_TREE_ENABLED=true', () => {
       NO_TOKEN,
     ]);
     expect([...trees.keys()]).toEqual(IN_A_TREE);
+    expect(named).toEqual(IN_A_TREE);
     expect(bound).toEqual(IN_A_TREE);
     const [treeId, ...otherTrees] = new Set(trees.values());
     expect(treeId).toMatch(/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/);
@@ -293,7 +305,7 @@ describe('with AUTHORITY_TREE_ENABLED=true', () => {
         'jti',
         'tree_id',
         'token_use',
-        ...(name.includes('delegated') ? ['act'] : []),
+        'act',
         'qauth_delegation',
       ]);
     }

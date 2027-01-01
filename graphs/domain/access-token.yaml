@@ -20,8 +20,11 @@ entities:
         type: object
         required: [sub]
         properties:
+          # with the Authority Tree on (ADR-014 §3): the realm's issuer. Without it an agent's actor has none
+          iss: { type: string, format: uri }
           sub: { type: string } # the actor's client_id
-          act: { type: object } # the actor before it, in the same form; four in all at most
+          sub_profile: { type: string } # with the Authority Tree on: ai_agent
+          act: { type: object } # the actor before it, as it was; four in all at most
       cnf: # RFC 9449 §6.1: the DPoP key the token is bound to; left out of a Bearer token
         type: object
         required: [jkt]
@@ -72,13 +75,20 @@ entities:
         exp: 1792919760
         jti: 1a2b3c4d-5e6f-4708-91a2-b3c4d5e6f708
         token_use: access
-      # a token of an agent the person allowed, with the Authority Tree on; every token it is refreshed or exchanged for
-      # has the same tree_id, and every refreshed one the same authorization_details
+      # a token of an agent the person allowed, with the Authority Tree on, which names itself as its actor; every token
+      # it is refreshed or exchanged for has the same tree_id, and every refreshed one the same act and
+      # authorization_details
       - iss: https://auth.example.com
         sub: 0199f9a0-11aa-7b22-8c33-4d44e55f6601
         client_id: notes-agent
         aud: [notes-agent, 'https://api.notes.example/']
         scope: read:notes
+        act:
+          {
+            iss: https://auth.example.com,
+            sub: notes-agent,
+            sub_profile: ai_agent,
+          }
         tree_id: 3b1f0c52-8d1e-4a7c-9f24-6c5d7e8f9a01
         authorization_details:
           - type: https://schemas.qauth.dev/agent-task/v1-rc.0
@@ -94,7 +104,7 @@ entities:
 actions:
   AccessToken.delegate:
     # internal: invoked by core.token-exchange, with no route and no actor policy
-    source: apps/auth-server/src/app/routes/oauth/token.ts:5230
+    source: apps/auth-server/src/app/routes/oauth/token.ts:5302
     body:
       type: object
       required: [sub, client_id, aud, act, exp]
@@ -103,11 +113,15 @@ actions:
         client_id: { type: string } # the agent
         aud: { type: [string, array], items: { type: string } } # the subject token's, or fewer
         scope: { type: string } # the subject token's, or fewer
-        act: # the agent, and beneath it the actors of the subject token
+        # the agent, and beneath it the actors of the subject token; with the Authority Tree on, those alone where the
+        # agent is the outermost of them already
+        act:
           type: object
           required: [sub]
           properties:
+            iss: { type: string, format: uri }
             sub: { type: string }
+            sub_profile: { type: string }
             act: { type: object }
         # the key of the request's DPoP proof, when it has one; left out of a leaf that an agent type narrows to one
         # resource of AGENT_BEARER_LEAF_RESOURCES, while AUTHORITY_TREE_ENABLED is on (ADR-014 §3)

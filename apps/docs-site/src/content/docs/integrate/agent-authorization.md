@@ -469,17 +469,17 @@ Response — `issued_token_type` is required by RFC 8693 §2.2.1:
 
 ### Request parameters
 
-| Parameter               | Required | Notes                                                                                                                                                                   |
-| ----------------------- | -------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `grant_type`            | yes      | Exactly `urn:ietf:params:oauth:grant-type:token-exchange`.                                                                                                              |
-| `subject_token`         | yes      | The user's QAuth-issued access token (the party being acted for).                                                                                                       |
-| `subject_token_type`    | yes      | Must be `urn:ietf:params:oauth:token-type:access_token`. Any other type → `invalid_request`.                                                                            |
-| `actor_token`           | no       | The acting party's token. When present, `actor_token_type` is **required** (RFC 8693 §2.1).                                                                             |
-| `actor_token_type`      | cond.    | Required iff `actor_token` is sent; must be the access-token type, else `invalid_request`.                                                                              |
-| `requested_token_type`  | no       | If present, must be the access-token type; anything else → `invalid_request`.                                                                                           |
-| `scope`                 | no       | Space-separated; a **subset** of the subject token's scope. Omit to ask for the full set.                                                                               |
-| `resource` / `audience` | no       | RFC 8707 / RFC 8693 targets; must fall **within** the subject token's `aud`. Omit to inherit.                                                                           |
-| `authorization_details` | no       | RFC 9396, from an agent type while the Authority Tree is on: what the new token may do of what its own may ([how](#name-what-each-new-token-may-do)). Omit for nothing. |
+| Parameter               | Required | Notes                                                                                                                                                                                                   |
+| ----------------------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `grant_type`            | yes      | Exactly `urn:ietf:params:oauth:grant-type:token-exchange`.                                                                                                                                              |
+| `subject_token`         | yes      | The user's QAuth-issued access token (the party being acted for).                                                                                                                                       |
+| `subject_token_type`    | yes      | Must be `urn:ietf:params:oauth:token-type:access_token`. Any other type → `invalid_request`.                                                                                                            |
+| `actor_token`           | no       | The acting party's token. When present, `actor_token_type` is **required** (RFC 8693 §2.1). It never sets the actor. With the Authority Tree on, one that has an `act` of its own is `invalid_request`. |
+| `actor_token_type`      | cond.    | Required iff `actor_token` is sent; must be the access-token type, else `invalid_request`.                                                                                                              |
+| `requested_token_type`  | no       | If present, must be the access-token type; anything else → `invalid_request`.                                                                                                                           |
+| `scope`                 | no       | Space-separated; a **subset** of the subject token's scope. Omit to ask for the full set.                                                                                                               |
+| `resource` / `audience` | no       | RFC 8707 / RFC 8693 targets; must fall **within** the subject token's `aud`. Omit to inherit.                                                                                                           |
+| `authorization_details` | no       | RFC 9396, from an agent type while the Authority Tree is on: what the new token may do of what its own may ([how](#name-what-each-new-token-may-do)). Omit for nothing.                                 |
 
 ### Ask for less than the subject token holds
 
@@ -519,6 +519,56 @@ pre-existing delegation chain on the subject token nests beneath it:
 The `act.sub` is always the **authenticated agent's** `client_id` — never a
 value self-declared in an `actor_token`. Access tokens also carry a
 `token_use: "access"` marker.
+
+**With the Authority Tree on** (`AUTHORITY_TREE_ENABLED`, off by default), `act`
+says which agents a token came through since the person approved one. Three things
+differ:
+
+- **The first token names its own agent.** So do the access token of the
+  authorization code and each refresh of it, not only an exchanged one.
+- **Each actor says more**: the issuer its `sub` belongs to, and that it is an AI
+  agent.
+- **Only another agent adds an actor.** When an agent exchanges its own token, or
+  starts another agent of its own type, `act` stays exactly as it was.
+
+Here `lead` was approved by the person and started `reviewer`:
+
+```jsonc
+{
+  "client_id": "reviewer",
+  "act": {
+    "iss": "https://auth.example.com", // the realm's issuer
+    "sub": "reviewer", // the agent acting now
+    "sub_profile": "ai_agent",
+    "act": {
+      "iss": "https://auth.example.com",
+      "sub": "lead", // the agent the person approved
+      "sub_profile": "ai_agent",
+    },
+  },
+}
+```
+
+| Token                                      | `act` names                        |
+| ------------------------------------------ | ---------------------------------- |
+| `lead`'s, from the approval or a refresh   | `lead`                             |
+| `lead`'s, which it narrowed                | `lead`, unchanged                  |
+| of another `lead` that it started          | `lead`, unchanged                  |
+| of a `reviewer` that it started            | `reviewer`, then `lead`            |
+| the same `reviewer`'s, narrowed for an API | `reviewer`, then `lead`, unchanged |
+
+- **Use the chain for audit and display.** Decide access by `scope`, `aud` and `sub`,
+  and look at the newest actor alone if you look at one. RFC 8693 §4.1 forbids a
+  decision by an earlier one.
+- **`sub_profile` may hold several values**, separated by spaces. Look for `ai_agent`
+  among them, and ignore a member you do not know.
+- **An actor may have its `sub` alone.** One from a token that was issued before the
+  switch was turned on is copied as it was, and is gone when that token's lifetime is
+  over.
+- **A resource server that refuses every `act` refuses these agents**, the one the
+  person approved among them: see
+  [`allowDelegation`](/sdks/resource-guard/#delegated-tokens). So do QAuth's own APIs,
+  but for the account API's operations that take an agent.
 
 ### The `tree_id` claim
 
@@ -564,8 +614,14 @@ token of its authorization code then names the agent itself and each of those in
 ```
 
 Of the other agents, only `reviewer` and `tester` may exchange it. The person saw
-these values on the consent screen. An exchange adds none: without `resource` or
-`audience` the new token has the same `aud`, and with them fewer values.
+these values on the consent screen. An exchange adds none. When the agent
+[narrows its own token](#narrow-your-own-token), the new one has the same `aud`, or
+the values that `resource` and `audience` name.
+
+**An agent that is started gets fewer.** Its token names the resources, itself and,
+of the other agents, only those on its own list. A `reviewer` whose list is empty gets
+`["https://api.example.com/notes", "reviewer"]` from the token above. So an agent that
+is to be started further down has to be on the list of every agent on the way to it.
 
 The token is bound to the key of the agent that got it, and each of the others has a
 key of its own. So the agent signs for the one it starts:
@@ -574,8 +630,22 @@ key of its own. So the agent signs for the one it starts:
 **Do not send this token to a resource server.** It is for the agents, and a
 resource server that introspects it is answered `{ "active": false }`, since not
 every `aud` value is its own. Exchange it for one that names the resource alone, and
-send that. Where your token has `authorization_details`, name in the exchange too what
-the new one may do, or it has none ([how](#name-what-each-new-token-may-do)):
+send that ([how](#narrow-your-own-token)).
+
+A refresh gives a token with the same `aud`, without an agent the operator took off
+the list since. All of this holds for that token too.
+
+An agent type with a list cannot get a token by approval for a resource with
+[a signing algorithm of its own](/integrate/oauth-flow/#access-tokens-for-a-resource-server-that-verifies-rsa-only).
+No one token can be for that resource and for the agents, so the exchange of the code
+is refused with `invalid_target`. An agent type without a list gets the `aud` it
+always had.
+
+### Narrow your own token
+
+An agent **narrows** a token when it exchanges its own token under the key that the
+token is bound to. It asks for less, one resource or fewer scopes, and needs nobody's
+word for that:
 
 ```bash
 # PROOF is a DPoP proof under the token's key, with the server's nonce.
@@ -589,14 +659,32 @@ curl -s -X POST https://auth.example.com/oauth/token \
   -d client_assertion=ASSERTION
 ```
 
-A refresh gives a token with the same `aud`, without an agent the operator took off
-the list since. All of this holds for that token too.
+Where your token has `authorization_details`, name what the new one may do too, or it
+may do nothing ([how](#name-what-each-new-token-may-do)).
 
-An agent type with a list cannot get a token by approval for a resource with
-[a signing algorithm of its own](/integrate/oauth-flow/#access-tokens-for-a-resource-server-that-verifies-rsa-only).
-No one token can be for that resource and for the agents, so the exchange of the code
-is refused with `invalid_target`. An agent type without a list gets the `aud` it
-always had.
+The narrowed token stays with the same agent: the same key, the same place in the tree
+and the same `act`. To **start** another agent is a different thing, and takes
+[that agent's own key and your signature](#start-another-agent):
+
+|                               | Narrow                                                        | Start another agent                                              |
+| ----------------------------- | ------------------------------------------------------------- | ---------------------------------------------------------------- |
+| Who asks, and under which key | the same agent, under the token's own key                     | another process, of your type or another, under a new key        |
+| What it takes                 | nothing more                                                  | a spawn assertion, and your type's list must name the other type |
+| What the new token may do     | what the request names in `authorization_details`, or nothing | what your assertion names there, or nothing                      |
+| The place in the tree         | the same                                                      | a new one, one deeper                                            |
+| `act`                         | unchanged                                                     | one actor more, or unchanged for an agent of your own type       |
+| The bound                     | 8 in a row                                                    | 4 deep, and 4 actors                                             |
+
+**Narrow the token you keep, not the one you narrowed.** Each narrow is made from a
+token, and a token made by eight narrows in a row gives no ninth: `invalid_request`. An
+agent that narrows the token it was started, renewed or refreshed with never gets there,
+however often it does.
+
+A token for one resource alone does not name you in `aud`. So it cannot be exchanged
+again, neither narrowed nor used to start an agent.
+
+An agent that holds its token under no key cannot narrow it in this sense. Each of its
+exchanges counts as a new place in the tree, one deeper, though `act` stays as it is.
 
 ### Start another agent
 
@@ -657,9 +745,15 @@ token. What it may have is in both your token and your assertion:
 - A request without `scope` gets the scope of the assertion, and one that asks for
   more is `invalid_scope`.
 - When the assertion names a `resource` or an `audience`, the same holds for those,
-  with `invalid_target`. When it names none, the token is for what yours is for.
+  with `invalid_target`. When neither it nor the request names one, the token is for
+  what yours is for, without the agents that the new one may not start.
+- An agent that the request or the assertion names in `audience` must be on the new
+  agent's own list, or be its own type. Otherwise it is `invalid_target`.
 - Its `authorization_details` are those of the assertion, and it has none when the
   assertion names none ([the rules](#name-what-each-new-token-may-do)).
+
+Its `act` names the new agent before those of your token, or is yours unchanged when it
+is an agent of your own type ([the shape](#the-act-claim-shape)).
 
 **Renew it the same way.** Before its token expires, sign a new assertion for the same
 key under your current token. The token it gets belongs to the same node of the tree.
@@ -669,14 +763,14 @@ again: start the agent with a new key.
 Sign only the claims above. Any other claim refuses the assertion, so that no bound you
 set is passed over in silence.
 
-| Answer                          | When                                                                                                                                                                                                                                                                                                                                                                                   |
-| ------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `invalid_request`               | The assertion does not hold, was used before, or comes with an `actor_token` or the parameter `authorization_details`, under your own key or with a token that is bound to no key. Your tree has ended, is four agents deep already, or has as many live nodes as the operator allows. Or the key belongs to another client, to the child of another agent, or to a node that is over. |
-| `actor_unauthorized`            | The operator does not let your agent type start that one ([`spawn_allowlist`](/operate/clients/#which-agents-an-agent-type-may-start)). A type starts its own type only when its list names itself.                                                                                                                                                                                    |
-| `invalid_scope`                 | The request asks for a scope that the assertion, your token or the registration of the new agent does not have.                                                                                                                                                                                                                                                                        |
-| `invalid_target`                | The request asks for a `resource` or an `audience` that the assertion or your token does not have.                                                                                                                                                                                                                                                                                     |
-| `invalid_authorization_details` | The assertion names a right that no one object of your token holds, or that the type of the new agent is not registered for, or something its [`authorization_details`](#name-what-each-new-token-may-do) may not have.                                                                                                                                                                |
-| `503 temporarily_unavailable`   | The server cannot tell now whether the assertion was used before. Nothing was issued. Send the same assertion again after `Retry-After`, while it lives.                                                                                                                                                                                                                               |
+| Answer                          | When                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| ------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `invalid_request`               | The assertion does not hold, was used before, or comes with an `actor_token` or the parameter `authorization_details`, under your own key or with a token that is bound to no key. Your tree has ended, is four agents deep already, or has as many live nodes as the operator allows. The new agent would be the fifth actor in `act`. Or the key belongs to another client, to the child of another agent, or to a node that is over. |
+| `actor_unauthorized`            | The operator does not let your agent type start that one ([`spawn_allowlist`](/operate/clients/#which-agents-an-agent-type-may-start)). A type starts its own type only when its list names itself.                                                                                                                                                                                                                                     |
+| `invalid_scope`                 | The request asks for a scope that the assertion, your token or the registration of the new agent does not have.                                                                                                                                                                                                                                                                                                                         |
+| `invalid_target`                | The request asks for a `resource` or an `audience` that the assertion or your token does not have, or one of the two names an agent that the new one may not start.                                                                                                                                                                                                                                                                     |
+| `invalid_authorization_details` | The assertion names a right that no one object of your token holds, or that the type of the new agent is not registered for, or something its [`authorization_details`](#name-what-each-new-token-may-do) may not have.                                                                                                                                                                                                                 |
+| `503 temporarily_unavailable`   | The server cannot tell now whether the assertion was used before. Nothing was issued. Send the same assertion again after `Retry-After`, while it lives.                                                                                                                                                                                                                                                                                |
 
 When several apply, the answer is the first of them in this order, but for an assertion
 that was used before: that is told only when nothing else is wrong. `invalid_request`
@@ -793,7 +887,9 @@ and knows a public agent `client_id`:
   `min(configured_lifespan, subject_token_remaining)`, so a delegated token can
   never outlast — or be re-exchanged to extend — the authority it derives from.
 - **Bounded delegation depth.** Each re-exchange nests another `act`. The chain
-  is capped at **4 actors**; a deeper request → `invalid_request`.
+  is capped at **4 actors**; a deeper request → `invalid_request`. While the
+  Authority Tree is on, an agent's exchange of its own token nests none, and has the
+  bounds of [its own](#narrow-your-own-token).
 - **A bound token moves to another key only by its holder's word**, while the Authority
   Tree is on: the exchange carries a spawn assertion signed with the token's own key
   ([above](#start-another-agent)).
@@ -1046,7 +1142,7 @@ the event's `data`:
 | ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `subject`               | The end user the agent acted **on behalf of**. Absent for `client_credentials` (no subject user).                                                                                                                                                                        |
 | `actor.id`              | The `client_id` **string** of the agent that performed the action. An event references no table, so the attribution survives deletion of the client row.                                                                                                                 |
-| `actor.delegationChain` | The RFC 8693 `act` chain flattened to an ordered list of actor `client_id`s — the acting agent first, each following entry a prior actor. Absent when not delegated.                                                                                                     |
+| `actor.delegationChain` | The RFC 8693 `act` chain flattened to an ordered list of actor `client_id`s — the acting agent first, each following entry a prior actor. Absent when the token has no `act`.                                                                                            |
 | `data.scopeMode`        | The effective agent scope mode (`readonly` \| `admin` \| `exec`) the action ran under — the highest-ranked mode present in the granted scope set. A rollup only: it does **not** imply the lower modes were granted. Absent when the action carries no agent-mode scope. |
 | `data.delegationDepth`  | How many actors the `act` chain of the issued token holds.                                                                                                                                                                                                               |
 

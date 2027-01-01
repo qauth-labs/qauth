@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 
+import type { ActClaim } from '@qauth-labs/fastify-plugin-jwt';
 import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
 import {
@@ -246,7 +247,7 @@ describe('SSF poll delivery (real containers)', () => {
     const [jti = ''] = await waitForSets(app, stream.streamId, 1);
     const other = await newPollReceiver(app, realmId);
     const noScope = await newPollReceiver(app, realmId, ['reports:read']);
-    const delegated = {
+    const withActor = async (act: ActClaim) => ({
       ...stream.who,
       token: await signTestAccessToken(
         app,
@@ -256,15 +257,23 @@ describe('SSF poll delivery (real containers)', () => {
           clientId: stream.who.clientId,
           aud: SSF_ISSUER,
           scope: 'ssf:stream',
-          act: { sub: 'an-agent' },
+          act,
         }
       ),
-    };
+    });
+    const delegated = await withActor({ sub: 'an-agent' });
+    // As the root of an Authority Tree names its own agent (#1700).
+    const root = await withActor({
+      iss: SSF_ISSUER,
+      sub: stream.who.clientId,
+      sub_profile: 'ai_agent',
+    });
 
     for (const [who, status] of [
       [other, 404],
       [noScope, 403],
       [delegated, 401],
+      [root, 401],
     ] as const) {
       const refused = await poll(who, stream.streamId, { ack: [jti] });
       expect(refused.statusCode, refused.body).toBe(status);

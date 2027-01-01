@@ -372,7 +372,8 @@ describe('with AUTHORITY_TREE_ENABLED=true (#1687, real containers)', () => {
     expect(root.aud).toEqual([NOTES, TASKS, 'lead', 'reviewer', 'tester']);
 
     // A type it lists may exchange the token, once the lead signs for it and its
-    // key (#1694), and adds no audience by that.
+    // key (#1694). It gets the resources and its own name, and neither the lead nor
+    // the tester: its own list names nobody (#1700).
     const reviewer = { ...agentOf('reviewer'), dpopKey: await dpopTestKey() };
     const exchanged = await post(app, '/oauth/token', reviewer, {
       grant_type: TOKEN_EXCHANGE,
@@ -390,7 +391,7 @@ describe('with AUTHORITY_TREE_ENABLED=true (#1687, real containers)', () => {
       }),
     });
     expect(decodeJwtClaims(memberOf(exchanged, 'access_token'))['aud']).toEqual(
-      root.aud
+      [NOTES, TASKS, 'reviewer']
     );
   });
 
