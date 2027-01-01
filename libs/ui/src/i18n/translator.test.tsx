@@ -386,6 +386,9 @@ describe('the test locale', () => {
       until: 'U',
       kid: 'K',
       error: 'E',
+      // #1695: what an AI agent says of itself on the consent screen.
+      task: (chunks) => chunks,
+      session: (chunks) => chunks,
     };
     // The text a reader sees, character references read as one character.
     const shownText = (translator: Translator, key: MessageKey) =>

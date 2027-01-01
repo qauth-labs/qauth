@@ -1,3 +1,4 @@
+import { INTERACTION_API_PREFIX } from '@qauth-labs/shared-interaction-contract';
 import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
 import { defined } from '@qauth-labs/shared-testing/defined';
 import { flowWalks, type WalkPlan } from '@qauth-labs/shared-testing/flow-walk';
@@ -38,7 +39,6 @@ import {
   decodeJwtClaims,
   type E2eInfrastructure,
   generateJwtPem,
-  INTERACTION_API_PREFIX,
   type PemKeyPair,
   readInteractionStep,
   resetE2eState,
