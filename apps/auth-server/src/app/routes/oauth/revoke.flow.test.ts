@@ -229,7 +229,7 @@ const ended = () =>
 const denied = () => [...denylist].map((key) => key.split(':')[1]).sort();
 /** Whom each recorded revocation names. */
 const named = () =>
-  vi.mocked(emitUserEvent).mock.calls.map(([, , , options]) => options.userId);
+  vi.mocked(emitUserEvent).mock.calls.map(([, , , options]) => options?.userId);
 
 const ENDED = ['REVOKE_TOKEN', 'DONE', 'DONE', 'DONE'];
 
@@ -308,13 +308,13 @@ describe(`${id}: a token of a tree`, () => {
 
 describe(`${id}: a token that is revoked by itself`, () => {
   it.each([
-    ['in no tree', { token: 'outsideTree' }, { tree_id: undefined }],
-    ['of a tree while the tree is off', { treeOn: false }, {}],
-  ])('is one %s', async (_, given, claims) => {
+    ['in no tree', true, { token: 'outsideTree' }, { tree_id: undefined }],
+    ['of a tree while the tree is off', false, { treeOn: false }, {}],
+  ])('is one %s', async (_, treeOn, given, claims) => {
     await walk(
       { given, events: ['REVOKE_TOKEN', 'DONE'], ends: 'revoked.token' },
       async () => {
-        ENV.AUTHORITY_TREE_ENABLED = given.treeOn ?? true;
+        ENV.AUTHORITY_TREE_ENABLED = treeOn;
         await tree();
         const { token, jti } = signed(claims);
         const answer = await revoke(token);
