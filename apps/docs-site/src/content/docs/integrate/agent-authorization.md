@@ -950,8 +950,9 @@ What an ended token still reaches:
 
 When the process of an agent is gone, end its rights at once. With the Authority Tree
 on, an agent ends itself, or any agent below it, by the `jti` of a token of that one, and
-the agent the person approved ends the whole tree by its `tree_id`. Keep the `jti` of a
-token each agent gets: its first one names it as well as any later one.
+the agent the person approved ends the whole tree by its `tree_id`. Keep the `jti` of the
+newest token each agent got. An older one names it as well, but not for ever: QAuth
+forgets a token some time after it expired (`AGENT_LEDGER_RETENTION_DAYS`).
 
 ```http
 POST /agent/v1-rc.0/tokens/0199f9a0-11aa-4b22-8c33-4d44e55f6601/revoke HTTP/1.1
@@ -979,14 +980,24 @@ share. So each request carries all three of these:
 get it too for a `jti` that is unknown or malformed, or of an agent that is not below you:
 the one that started you, one beside you, or one of another tree. Nothing ends then.
 
-| The answer | What it means                                                                                          |
-| ---------- | ------------------------------------------------------------------------------------------------------ |
-| `401`      | A proof is missing or wrong, or your own agent has ended. Nothing has ended now                        |
-| `429`      | Too many calls. Nothing has ended: send the request again after `Retry-After`                          |
-| `503`      | After `Retry-After`, send the request again. When you ended yourself and get a `401` then, it was done |
+| The answer | What it means                                                                                                    |
+| ---------- | ---------------------------------------------------------------------------------------------------------------- |
+| `401`      | A proof is missing or wrong, your token has expired, or your own agent has ended. This request has ended nothing |
+| `429`      | Too many calls. Nothing has ended: send the request again after `Retry-After`                                    |
+| `503`      | Nothing has ended, or all of it has. Send the request again after `Retry-After`                                  |
+
+Send each request again with a new assertion and a new proof, until it is answered `200`.
+After a `503` to an agent that ends itself, a `401` can mean that it has ended. It does not
+when your token has expired meanwhile (`access_token_expired`): ask with a newer one.
 
 Each route takes 60 calls a minute from one address, and 30 from the agents of one type in
 one tree. To end many agents, end the one they hang under: that is one call.
+
+Others share both counts: every program at your address, and every agent of your type in
+the tree. One of them that misbehaves can use them up, and then yours is answered `429`
+too. If you cannot wait, revoke your own token at
+[`/oauth/revoke`](#end-an-agent-and-everything-it-started), which has limits of its own: it
+ends you with everything below you.
 
 ### Security model (default-deny)
 

@@ -104,6 +104,7 @@ Every HTTP route takes untrusted input. The routes live in
 | Challenge endpoint  | `POST /oauth/authorize-challenge`, while `FIRST_PARTY_LOGIN_ENABLED` is on                                                                                                                                                                                                                              |
 | Device flow         | `POST /oauth/device_authorization`, the code-entry page `GET /device`, and the device grant at the token endpoint                                                                                                                                                                                       |
 | Account API         | `/account/v1-rc.1/*`: the signed-in person, for their own account                                                                                                                                                                                                                                       |
+| Authority Tree API  | `POST /agent/v1-rc.0/tokens/:jti/revoke`, `POST /agent/v1-rc.0/sessions/:tree_id/revoke`: a node of a tree, for itself and what is below it, while `AUTHORITY_TREE_ENABLED` is on                                                                                                                       |
 | Developer API       | `/developer/v1-rc.1/*`: a developer, for the clients and resource servers they own                                                                                                                                                                                                                      |
 | Admin API           | `/admin/v1-rc.0/*`, on its own listener, while `ADMIN_API_ENABLED` is on                                                                                                                                                                                                                                |
 | SSF transmitter     | `/ssf/*`: a receiver client that holds `ssf:stream`, which may hold a poll open for 20 seconds (`POST /ssf/poll/:stream_id`), and `GET /ssf/jwks.json` for anyone, while `SSF_TRANSMITTER_ENABLED` is on                                                                                                |
@@ -226,7 +227,8 @@ A break of any of these is a finding:
 - Revoking a consent, a token, or a user's access stops new tokens being
   minted from it. Access tokens already issued are not reached: they stay valid
   until they expire unless revoked by value, at `/oauth/revoke` (current design,
-  recorded in ADR-014), or by a replay of the grant they came from.
+  recorded in ADR-014), by a replay of the grant they came from, or with the
+  node of an Authority Tree they belong to, at `/oauth/revoke` or `/agent/v1-rc.0`.
 - A disabled user gets no tokens.
 - A client an operator suspended gets no authorization codes and cannot
   authenticate, whatever its owner's `enabled` says. Only an operator lifts a
