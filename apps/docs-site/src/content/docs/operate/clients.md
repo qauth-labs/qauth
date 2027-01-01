@@ -295,9 +295,13 @@ console do not show or change it yet.
   client](#suspend-enable-and-delete).
 - **Every token exchange is held to it too**, by the type of the agent that gets the
   token. An agent that is started gets no right its own type may not hold, though the one
-  that starts it does. And a right you take away goes into no further token by an
-  exchange: not by a narrower one, and not by the renewal of a started agent
+  that starts it does. And a right you take away from a type goes into no further token
+  that an exchange gives an agent of it: not into a narrower one, and not at the renewal
+  of a started agent
   ([what an exchange passes on](/integrate/agent-authorization/#name-what-each-new-token-may-do)).
+  **The type that passes a right on is not asked.** An agent whose token has the right can
+  still start one of another type with it, as long as that type is registered for it. To
+  stop that, take the right from both types, or suspend the client.
 - **To see what was refused**, read the event
   [`authorization.failed`](/reference/events/#authorizationfailed-v1-rc0) with the
   reason `outside_registered_rights`. It names the rights that were asked for beyond

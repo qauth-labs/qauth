@@ -416,6 +416,12 @@
 >   of the exchange. The parameter beside an assertion is `invalid_request`, and so is one
 >   in a request for an ID-JAG. A client that is no agent type names none, as at
 >   `/authorize`.
+> - A token that is bound to no key goes to another agent without an assertion (#1694). That
+>   agent names nothing of it: what its parent never signed would be recorded as the
+>   parent's word. It gets a token with none.
+> - GATE 4d asks the type that receives a token, and not the one that passes the right on. A
+>   parent that lost a right keeps it on its token, and may still name it for a child whose
+>   type has it.
 > - An object is a part of its parent's when one object of the parent's token holds all
 >   its `locations` and all its `actions`. Two are not put together: a child could then
 >   pair a place of the one with an action of the other. An object without rights, a

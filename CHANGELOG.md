@@ -145,8 +145,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   none.** QAuth writes `caused_by` on what a started agent has: the `jti` of the token that
   started it. Nobody else may write it. The answer, the token, its row in the ledger and
   introspection say the same, and the row keeps what the parent signed. A right an operator
-  takes away stays on a token until it expires, and goes into no further one by an
-  exchange. With the switch off, its default, nothing changes
+  takes away from an agent type stays on its tokens until they expire, and no exchange
+  gives an agent of the type another with it. With the switch off, its default, nothing
+  changes
   ([upgrade note](https://docs.qauth.dev/operate/upgrades/#what-an-exchange-passes-on-of-an-agents-rights)).
   [Name what each new token may do](https://docs.qauth.dev/integrate/agent-authorization/#name-what-each-new-token-may-do)
   has the rules.

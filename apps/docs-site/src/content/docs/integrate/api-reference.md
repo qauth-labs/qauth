@@ -372,7 +372,9 @@ Key contract facts:
   own, and one it may not start is `400 actor_unauthorized`
   ([Start another agent](/integrate/agent-authorization/#start-another-agent)). An agent
   type that narrows its own token names what the new one may do in
-  `authorization_details` (RFC 9396), and gets none without it
+  `authorization_details` (RFC 9396), and one that starts another names it in the
+  assertion. Where nothing is named the new token has none, and what it may not have is
+  `400 invalid_authorization_details`
   ([Name what each new token may do](/integrate/agent-authorization/#name-what-each-new-token-may-do)). See the
   [Token Exchange](/integrate/oauth-flow/#token-exchange--agent-on-behalf-of-delegation-rfc-8693)
   section and the [Agent Authorization guide](/integrate/agent-authorization/).

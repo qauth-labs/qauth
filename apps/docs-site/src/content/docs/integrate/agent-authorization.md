@@ -574,7 +574,8 @@ key of its own. So the agent signs for the one it starts:
 **Do not send this token to a resource server.** It is for the agents, and a
 resource server that introspects it is answered `{ "active": false }`, since not
 every `aud` value is its own. Exchange it for one that names the resource alone, and
-send that:
+send that. Where your token has `authorization_details`, name in the exchange too what
+the new one may do, or it has none ([how](#name-what-each-new-token-may-do)):
 
 ```bash
 # PROOF is a DPoP proof under the token's key, with the server's nonce.
@@ -728,9 +729,9 @@ request](#say-what-the-agent-is-going-to-do), without `session_ref`. Beside them
   percent-encoded letter makes it another place, which your token does not hold.
 - **The operator [registered](/operate/clients/#what-an-agent-type-may-ever-hold) the
   type that gets the token for it**, at the time of the exchange. An agent you start may
-  so be refused a right that you have. When the operator takes a right away, a token that
-  has it keeps it until it expires, and the next narrower token or renewal that names it
-  is refused.
+  so be refused a right that you have. When the operator takes a right away from a type, a
+  token of it that has the right keeps it until it expires, and its next narrower token or
+  renewal that names the right is refused.
 - **`purpose` and `task` are the new token's own.** Say what you start the agent for. An
   object may hold them alone, when your token has at least one object.
 - **QAuth writes `caused_by`**, the `jti` of the token that started the agent, on each of
@@ -744,8 +745,10 @@ same. Everything else is refused with `invalid_authorization_details`: no token 
 and an assertion is not used up. `error_description` names a member that is wrong, and
 says whether your token or the registration of the agent type does not hold what you
 named, without saying which right it was. The event `token.request_failed` has the reason:
-`authorization_details_invalid`, `authorization_details_exceed_subject_token` or
-`outside_registered_rights`.
+`authorization_details_invalid`, `authorization_details_exceed_subject_token`,
+`outside_registered_rights`, `authorization_details_not_agent_type` for an agent without a
+`max_agent_mode`, or `authorization_details_not_narrow` for one that names rights of
+another agent's token without an assertion of that one.
 
 ### Security model (default-deny)
 
