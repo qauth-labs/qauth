@@ -7829,7 +7829,8 @@
                         "properties": {
                           "notice": {
                             "type": "string",
-                            "enum": [
+                            "description": "The notice.",
+                            "x-extensible-enum": [
                               "new_device",
                               "new_agent_grant",
                               "password_changed",
@@ -7846,8 +7847,7 @@
                               "account_linked",
                               "account_unlinked",
                               "account_deleted"
-                            ],
-                            "description": "The notice."
+                            ]
                           },
                           "mandatory": {
                             "type": "boolean",

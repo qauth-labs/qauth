@@ -64,8 +64,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   console's Login settings page. The approval's `consent_granted` entry in the
   security log is marked `newAgentGrant` either way, which the account console
   shows as "AI agent allowed", and its `consent.granted` event carries
-  `startsTree`. With the Authority Tree off, its default, nothing changes. A proxy
-  that lists the paths of the `web` role adds `/auth/agents`.
+  `startsTree`. With the Authority Tree off, its default, no mail goes out and no
+  entry is marked. The account API's list of notices names the new one, and its
+  OpenAPI document now declares that list as one that may grow. A proxy that lists
+  the paths of the `web` role adds `/auth/agents`.
 - **An SSF receiver without a public address polls for its events** ([#1659],
   RFC 8936, ADR-014 §6). A poll stream has an address of QAuth's own,
   `/ssf/poll/{stream_id}`. Each event is given with every poll until the
