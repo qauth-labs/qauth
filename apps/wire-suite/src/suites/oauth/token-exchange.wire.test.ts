@@ -2,13 +2,12 @@ import { randomUUID } from 'node:crypto';
 
 import { describe, expect, it } from 'vitest';
 
-import { type SeededClient, wireConfig } from '../../config';
+import { type SeededClient, serverPath, wireConfig } from '../../config';
 import { authorizationRequest } from '../../fixtures/authorization';
 import { basicAuthorization } from '../../fixtures/clients';
 import { developerToken } from '../../fixtures/developer';
 import { signInAccount } from '../../fixtures/users';
 import { Browser } from '../../helpers/browser';
-import { serverPath } from '../../helpers/config';
 import { expectOAuthError } from '../../helpers/error-shape';
 import { getJsonObject } from '../../helpers/http';
 import { call } from '../../helpers/operations';
