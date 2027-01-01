@@ -338,9 +338,9 @@ describe('with AUTHORITY_TREE_ENABLED=true (#1694, real containers)', () => {
     ],
     ['without scope', 'scope', () => ({ claims: { scope: undefined } })],
     [
-      'with authorization_details, which nothing reads yet',
+      'with a claim that nothing reads',
       'claims_not_allowed',
-      () => ({ claims: { authorization_details: [] } }),
+      () => ({ claims: { may_act: { sub: tester.id } } }),
     ],
   ];
   it.each(REFUSED)(
