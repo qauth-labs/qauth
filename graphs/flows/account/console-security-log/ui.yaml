@@ -64,7 +64,7 @@ nodes:
         reportRefused,
         reportUndecided,
       ]
-    source: apps/account-console/src/components/security-log.tsx:650
+    source: apps/account-console/src/components/security-log.tsx:660
   heading:
     type: text
     component: Heading
@@ -83,7 +83,7 @@ nodes:
         reportRefused,
         reportUndecided,
       ]
-    source: apps/account-console/src/components/security-log.tsx:652
+    source: apps/account-console/src/components/security-log.tsx:662
   intro:
     type: text
     component: Text
@@ -101,7 +101,7 @@ nodes:
         reportRefused,
         reportUndecided,
       ]
-    source: apps/account-console/src/components/security-log.tsx:653
+    source: apps/account-console/src/components/security-log.tsx:663
   kindSelect:
     type: field
     component: Select
@@ -121,7 +121,7 @@ nodes:
         reportRefused,
         reportUndecided,
       ]
-    source: apps/account-console/src/components/security-log.tsx:612
+    source: apps/account-console/src/components/security-log.tsx:622
   showButton:
     type: action
     component: Button
@@ -143,7 +143,7 @@ nodes:
         reportRefused,
         reportUndecided,
       ]
-    source: apps/account-console/src/components/security-log.tsx:626
+    source: apps/account-console/src/components/security-log.tsx:636
   listHeading:
     type: text
     component: Heading
@@ -162,7 +162,7 @@ nodes:
         reportRefused,
         reportUndecided,
       ]
-    source: apps/account-console/src/components/security-log.tsx:520
+    source: apps/account-console/src/components/security-log.tsx:530
   # What the list holds, and the way back to every kind.
   filteredNote:
     type: text
@@ -182,7 +182,7 @@ nodes:
         reportRefused,
         reportUndecided,
       ]
-    source: apps/account-console/src/components/security-log.tsx:527
+    source: apps/account-console/src/components/security-log.tsx:537
   everyKindLink:
     type: action
     component: LinkButton
@@ -204,7 +204,7 @@ nodes:
         reportRefused,
         reportUndecided,
       ]
-    source: apps/account-console/src/components/security-log.tsx:530
+    source: apps/account-console/src/components/security-log.tsx:540
   entryList:
     type: list
     component: List
@@ -222,7 +222,7 @@ nodes:
         reportRefused,
         reportUndecided,
       ]
-    source: apps/account-console/src/components/security-log.tsx:554
+    source: apps/account-console/src/components/security-log.tsx:564
   entryHeading:
     type: text
     component: Heading
@@ -241,13 +241,13 @@ nodes:
         reportRefused,
         reportUndecided,
       ]
-    source: apps/account-console/src/components/security-log.tsx:289
+    source: apps/account-console/src/components/security-log.tsx:299
   reportedMark:
     type: text
     component: Text
     text: { key: SecurityLog.reportedMark }
     in: [reported, alreadyReported]
-    source: apps/account-console/src/components/security-log.tsx:294
+    source: apps/account-console/src/components/security-log.tsx:304
   whenLabel:
     type: text
     component: Text
@@ -265,7 +265,7 @@ nodes:
         reportRefused,
         reportUndecided,
       ]
-    source: apps/account-console/src/components/security-log.tsx:191
+    source: apps/account-console/src/components/security-log.tsx:201
   deviceLabel:
     type: text
     component: Text
@@ -283,7 +283,7 @@ nodes:
         reportRefused,
         reportUndecided,
       ]
-    source: apps/account-console/src/components/security-log.tsx:201
+    source: apps/account-console/src/components/security-log.tsx:211
   deviceValue:
     type: text
     component: Text
@@ -301,7 +301,7 @@ nodes:
         reportRefused,
         reportUndecided,
       ]
-    source: apps/account-console/src/components/security-log.tsx:201
+    source: apps/account-console/src/components/security-log.tsx:211
   locationLabel:
     type: text
     component: Text
@@ -319,7 +319,7 @@ nodes:
         reportRefused,
         reportUndecided,
       ]
-    source: apps/account-console/src/components/security-log.tsx:213
+    source: apps/account-console/src/components/security-log.tsx:223
   locationValue:
     type: text
     component: Text
@@ -345,7 +345,7 @@ nodes:
         reportRefused,
         reportUndecided,
       ]
-    source: apps/account-console/src/components/security-log.tsx:130
+    source: apps/account-console/src/components/security-log.tsx:140
   appLabel:
     type: text
     component: Text
@@ -363,7 +363,7 @@ nodes:
         reportRefused,
         reportUndecided,
       ]
-    source: apps/account-console/src/components/security-log.tsx:222
+    source: apps/account-console/src/components/security-log.tsx:232
   credentialLabel:
     type: text
     component: Text
@@ -381,7 +381,7 @@ nodes:
         reportRefused,
         reportUndecided,
       ]
-    source: apps/account-console/src/components/security-log.tsx:235
+    source: apps/account-console/src/components/security-log.tsx:245
   credentialValue:
     type: text
     component: Text
@@ -408,7 +408,7 @@ nodes:
         reportRefused,
         reportUndecided,
       ]
-    source: apps/account-console/src/components/security-log.tsx:100
+    source: apps/account-console/src/components/security-log.tsx:110
   causeNote:
     type: text
     component: Text
@@ -435,7 +435,7 @@ nodes:
         reportRefused,
         reportUndecided,
       ]
-    source: apps/account-console/src/components/security-log.tsx:259
+    source: apps/account-console/src/components/security-log.tsx:269
   reportOpen:
     type: action
     component: Button
@@ -457,7 +457,7 @@ nodes:
         reportRefused,
         reportUndecided,
       ]
-    source: apps/account-console/src/components/security-log.tsx:302
+    source: apps/account-console/src/components/security-log.tsx:312
   olderLink:
     type: action
     component: LinkButton
@@ -478,7 +478,7 @@ nodes:
         reportRefused,
         reportUndecided,
       ]
-    source: apps/account-console/src/components/security-log.tsx:576
+    source: apps/account-console/src/components/security-log.tsx:586
   # The outcome of a report, above the list; it takes the focus.
   reportedStatus:
     type: status
@@ -487,7 +487,7 @@ nodes:
     tone: success
     text: { key: SecurityLog.reported }
     in: [reported]
-    source: apps/account-console/src/components/security-log.tsx:331
+    source: apps/account-console/src/components/security-log.tsx:341
   sessionsLink:
     type: action
     component: LinkButton
@@ -496,7 +496,7 @@ nodes:
     text: { key: SecurityLog.sessionsLink }
     emits: NAVIGATE
     in: [reported]
-    source: apps/account-console/src/components/security-log.tsx:333
+    source: apps/account-console/src/components/security-log.tsx:343
   entryGoneStatus:
     type: status
     component: Status
@@ -504,7 +504,7 @@ nodes:
     tone: info
     text: { key: SecurityLog.report.notFound }
     in: [entryGone]
-    source: apps/account-console/src/components/security-log.tsx:340
+    source: apps/account-console/src/components/security-log.tsx:350
   alreadyReportedStatus:
     type: status
     component: Status
@@ -512,7 +512,7 @@ nodes:
     tone: info
     text: { key: SecurityLog.report.conflict }
     in: [alreadyReported]
-    source: apps/account-console/src/components/security-log.tsx:345
+    source: apps/account-console/src/components/security-log.tsx:355
   # The dialog.
   dialog:
     type: page
@@ -520,20 +520,20 @@ nodes:
     role: alertdialog
     name: { labelledBy: dialogTitle }
     in: [confirming, reporting, reportSignedOut, reportRefused, reportUndecided]
-    source: apps/account-console/src/components/security-log.tsx:386
+    source: apps/account-console/src/components/security-log.tsx:396
   dialogTitle:
     type: text
     component: Heading
     role: heading
     text: { key: SecurityLog.report.title }
     in: [confirming, reporting, reportSignedOut, reportRefused, reportUndecided]
-    source: apps/account-console/src/components/security-log.tsx:388
+    source: apps/account-console/src/components/security-log.tsx:398
   dialogBody:
     type: text
     component: Text
     text: { key: SecurityLog.report.body }
     in: [confirming, reporting, reportSignedOut, reportRefused, reportUndecided]
-    source: apps/account-console/src/components/security-log.tsx:412
+    source: apps/account-console/src/components/security-log.tsx:422
   cancelButton:
     type: action
     component: Button
@@ -544,7 +544,7 @@ nodes:
     emits: CANCEL
     in: [confirming, reporting, reportSignedOut, reportRefused, reportUndecided]
     disabledIn: [reporting]
-    source: apps/account-console/src/components/security-log.tsx:393
+    source: apps/account-console/src/components/security-log.tsx:403
   confirmButton:
     type: action
     component: Button
@@ -556,7 +556,7 @@ nodes:
     emits: CONFIRM
     in: [confirming, reporting, reportSignedOut, reportRefused, reportUndecided]
     disabledIn: [reporting]
-    source: apps/account-console/src/components/security-log.tsx:401
+    source: apps/account-console/src/components/security-log.tsx:411
   dialogSignedOutAlert:
     type: alert
     component: Alert

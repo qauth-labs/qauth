@@ -54,6 +54,7 @@ const PAGES = [
       'accounts.allowSelfDeletion',
       // #693: the notices a realm may switch off, and where a notice leads.
       'notices.newDevice',
+      'notices.newAgentGrant',
       'notices.recoveryCodesFailed',
       'accounts.consoleUrl',
     ],

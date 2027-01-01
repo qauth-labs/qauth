@@ -78,7 +78,7 @@ const TABLE_DEFAULTS: RealmPolicies = {
     verificationTokenExpirySeconds: 86400,
     invalidateExistingTokensOnResend: true,
   },
-  notices: { newDevice: true, recoveryCodesFailed: true },
+  notices: { newDevice: true, newAgentGrant: true, recoveryCodesFailed: true },
   posture: { maxEnvironmentLaxity: 'production' },
   retention: { userEventDays: 90, adminEventDays: 365 },
   brand: {
@@ -1067,12 +1067,14 @@ describe('the notices a realm may switch off (#693)', () => {
   it('are the new-device and the recovery-codes-failed notices, both on by default', () => {
     expect(parseRealmPolicies({}).notices).toEqual({
       newDevice: true,
+      newAgentGrant: true,
       recoveryCodesFailed: true,
     });
     expect(
       parseRealmPolicies({ notices: { newDevice: false } }).notices
     ).toEqual({
       newDevice: false,
+      newAgentGrant: true,
       recoveryCodesFailed: true,
     });
   });

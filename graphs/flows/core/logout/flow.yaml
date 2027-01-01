@@ -684,7 +684,7 @@ states:
       CANCEL:
         target: takingCancel
         say: 'the person cancels, with the CSRF value of this view'
-        source: apps/auth-server/src/app/routes/interaction-api.ts:2029
+        source: apps/auth-server/src/app/routes/interaction-api.ts:2032
 
   showingPersonal:
     title: Return the confirm step's personal data
@@ -710,7 +710,7 @@ states:
       CANCEL:
         target: takingCancel
         say: 'the person cancels, with the CSRF value of the step view'
-        source: apps/auth-server/src/app/routes/interaction-api.ts:2029
+        source: apps/auth-server/src/app/routes/interaction-api.ts:2032
 
   checkingAnswer:
     title: Check the answer against the step's grammar

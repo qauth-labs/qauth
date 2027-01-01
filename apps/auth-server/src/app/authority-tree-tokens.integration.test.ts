@@ -1,5 +1,13 @@
 import { createHash, randomUUID } from 'node:crypto';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 
+import type { EngineMail } from '@qauth-labs/fastify-plugin-email';
+import {
+  ACCOUNT_API_AUDIENCE,
+  ACCOUNT_API_PREFIX,
+} from '@qauth-labs/shared-account-contract';
 import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
 import { defined } from '@qauth-labs/shared-testing/defined';
 import type { FastifyInstance } from 'fastify';
@@ -14,6 +22,7 @@ import {
   vi,
 } from 'vitest';
 
+import { signTestAccessToken } from '../testing/access-tokens';
 import {
   AGENT,
   API,
@@ -23,6 +32,7 @@ import {
   exchangeForm,
   idJagForm,
   ledgerKinds,
+  OWNER_EMAIL,
   PARTNER_ISSUER,
   PARTNER_RESOURCE,
   post,
@@ -51,6 +61,7 @@ import {
   createFakeIdJagIssuer,
   type FakeIdJagIssuer,
 } from '../testing/fake-id-jag-issuer';
+import { buildMmdb } from '../testing/mmdb-writer';
 import { decideDeviceAuthorization } from './helpers/device-authorization';
 
 /**
@@ -62,6 +73,9 @@ import { decideDeviceAuthorization } from './helpers/device-authorization';
  * every access token a refresh or an exchange makes of it. No other token has
  * one. A refresh of a tree's family issues no audience the approval's grant did
  * not. With the switch off no tree starts and none goes on.
+ *
+ * The account's owner is told of each new tree an approval starts, by one mail
+ * and one entry of the security log (#1688), and of nothing that goes on in it.
  *
  * What a deployment is answered that never had the switch on is
  * `authority-tree-off.integration.test.ts`.
@@ -75,6 +89,14 @@ import { decideDeviceAuthorization } from './helpers/device-authorization';
 const { egressGet } = vi.hoisted(() => ({ egressGet: vi.fn() }));
 vi.mock('./helpers/egress-get', () => ({ egressGet }));
 
+/** The person's browser, at an address the suite's location database places in Berlin. */
+const FIREFOX_IN_BERLIN = {
+  remoteAddress: '192.0.2.10',
+  headers: {
+    'user-agent':
+      'Mozilla/5.0 (X11; Linux x86_64; rv:140.0) Gecko/20100101 Firefox/140.0',
+  },
+};
 const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 
 const JWT_BEARER = 'urn:ietf:params:oauth:grant-type:jwt-bearer';
@@ -100,18 +122,90 @@ const treeOf = (tokens: Tokens): unknown =>
 const audienceOf = (tokens: Tokens): unknown =>
   decodeJwtClaims(tokens.access_token)['aud'];
 
+/** A notice of a new agent grant, and what the realm's mail service did with it. */
+interface AgentNotice {
+  readonly to: string;
+  readonly mail: EngineMail;
+  readonly switchedOff: boolean;
+}
+
+/** The notices of new agent grants `app` hands to its mail service from now on, in order. */
+function agentNoticesOf(app: FastifyInstance): AgentNotice[] {
+  const notices: AgentNotice[] = [];
+  const { emailService } = app;
+  const original = emailService.sendEngineMail.bind(emailService);
+  emailService.sendEngineMail = async (realm, to, mail, context) => {
+    const result = await original(realm, to, mail, context);
+    if (mail.template === 'new_agent_grant')
+      notices.push({ to, mail, switchedOff: result.switchedOff === true });
+    return result;
+  };
+  return notices;
+}
+
+/** The consents in the person's security log, newest first, as the account API lists them. */
+async function loggedConsents(
+  app: FastifyInstance,
+  { realm, userId }: TreeWorld
+): Promise<Record<string, unknown>[]> {
+  const token = await signTestAccessToken(
+    app,
+    { id: realm.id },
+    {
+      sub: userId,
+      clientId: 'account-console',
+      aud: ACCOUNT_API_AUDIENCE,
+      scope: 'qauth:account:read',
+      amr: ['pwd'],
+      authTime: Math.floor(Date.now() / 1000) * 1000,
+    }
+  );
+  const response = await app.inject({
+    method: 'GET',
+    url: `${ACCOUNT_API_PREFIX}/security-log?kind=consent_granted&limit=50`,
+    headers: { authorization: `Bearer ${token}` },
+  });
+  expect(response.statusCode, response.body).toBe(200);
+  return response.json<{ items: Record<string, unknown>[] }>().items;
+}
+
 let infra: E2eInfrastructure | undefined;
 let jwt: PemKeyPair;
+let locationDir: string | undefined;
+let locationDb = '';
 
 beforeAll(async () => {
   if (!(await requireDockerOrSkip())) return;
+  locationDir = await mkdtemp(join(tmpdir(), 'authority-tree-location-'));
+  locationDb = join(locationDir, 'city.mmdb');
+  await writeFile(
+    locationDb,
+    buildMmdb({
+      ipVersion: 6,
+      entries: [
+        {
+          network: '192.0.2.0/24',
+          data: {
+            country: { iso_code: 'DE', names: { en: 'Germany' } },
+            subdivisions: [{ iso_code: 'BE', names: { en: 'Berlin' } }],
+          },
+        },
+      ],
+    })
+  );
   infra = await startE2eInfrastructure();
   jwt = await generateJwtPem();
 }, 240_000);
 
 afterAll(async () => {
   await infra?.teardown();
-  for (const name of [...Object.keys(SETTINGS), 'AUTHORITY_TREE_ENABLED'])
+  if (locationDir !== undefined)
+    await rm(locationDir, { recursive: true, force: true });
+  for (const name of [
+    ...Object.keys(SETTINGS),
+    'AUTHORITY_TREE_ENABLED',
+    'DEVICE_LOCATION_DB_PATH',
+  ])
     delete process.env[name];
 });
 
@@ -125,6 +219,7 @@ function boot(on: boolean): Promise<BootedAuthServer> {
   return bootAuthServer({
     ...baseEnvironment(defined(infra), jwt),
     ...SETTINGS,
+    DEVICE_LOCATION_DB_PATH: locationDb,
     AUTHORITY_TREE_ENABLED: String(on),
   });
 }
@@ -133,11 +228,13 @@ describe('with AUTHORITY_TREE_ENABLED=true (#1679, real containers)', () => {
   let server: BootedAuthServer | undefined;
   let app: FastifyInstance;
   let world: TreeWorld;
+  let notices: AgentNotice[];
 
   beforeAll(async () => {
     if (infra === undefined) return;
     server = await boot(true);
     app = server.app;
+    notices = agentNoticesOf(app);
   }, 240_000);
 
   afterAll(async () => {
@@ -147,6 +244,7 @@ describe('with AUTHORITY_TREE_ENABLED=true (#1679, real containers)', () => {
   beforeEach(async () => {
     await resetE2eState(app);
     world = await createTreeWorld(app);
+    notices.length = 0;
   });
 
   it('puts one tree_id on the access tokens of the code, the refresh and the exchange, and none on the ID token', async () => {
@@ -174,6 +272,83 @@ describe('with AUTHORITY_TREE_ENABLED=true (#1679, real containers)', () => {
         granted_aud: [AGENT.id, API],
       });
     }
+  });
+
+  it('tells the owner of a new tree once, by mail and in the security log, and of nothing that goes on in it (#1688)', async () => {
+    const granted = await approve(app, world, AGENT, {
+      from: FIREFOX_IN_BERLIN,
+    });
+
+    await expect.poll(() => notices.length, { timeout: 5_000 }).toBe(1);
+    // The browser the person approved it in, and not the agent's own server.
+    expect(notices[0]).toEqual({
+      to: OWNER_EMAIL,
+      mail: {
+        template: 'new_agent_grant',
+        agent: { name: AGENT.id },
+        approvedAt: expect.any(String),
+        remembered: true,
+        device: 'Firefox on Linux',
+        location: { country: 'DE', region: 'Berlin' },
+      },
+      switchedOff: false,
+    });
+    const told = JSON.stringify(notices[0]);
+    for (const left of [
+      String(treeOf(granted)),
+      'read:notes',
+      FIREFOX_IN_BERLIN.remoteAddress,
+    ])
+      expect(told).not.toContain(left);
+    const entry = {
+      kind: 'consent_granted',
+      newAgentGrant: true,
+      initiator: 'user',
+      client: { client_id: AGENT.id },
+      device: { label: 'Firefox on Linux' },
+      location: { country: 'DE', region: 'Berlin' },
+    };
+    const first = await loggedConsents(app, world);
+    expect(first).toHaveLength(1);
+    expect(first[0]).toMatchObject(entry);
+    expect(JSON.stringify(first)).not.toContain(String(treeOf(granted)));
+
+    // The tree goes on by a refresh and grows by an exchange, and an exchange
+    // of an ordinary app's token starts one of its own.
+    const refreshed = await tokensOf(app, AGENT, refreshForm(granted));
+    await tokensOf(app, AGENT, exchangeForm(refreshed));
+    const ordinary = await approve(app, world, APP);
+    expect(treeOf(await tokensOf(app, AGENT, exchangeForm(ordinary)))).toMatch(
+      UUID
+    );
+    // Another approval is the next the owner is told of.
+    await approve(app, world, AGENT, { remember: false });
+
+    await expect.poll(() => notices.length, { timeout: 5_000 }).toBe(2);
+    expect(notices[1]?.mail).toMatchObject({ remembered: false });
+    const marks = (await loggedConsents(app, world)).map(
+      (item) => item['newAgentGrant']
+    );
+    expect(marks).toEqual([true, undefined, true]);
+  });
+
+  it('sends no mail while the realm has the notice switched off, and the security log still has the entry (#1688)', async () => {
+    const { realm } = world;
+    const { version } = defined(await app.policyStore.get(realm.id));
+    await app.policyStore.update(
+      realm.id,
+      { notices: { newAgentGrant: false } },
+      { expectedVersion: version }
+    );
+    app.realmHostCache.clear();
+
+    await approve(app, world, AGENT);
+
+    await expect.poll(() => notices.length, { timeout: 5_000 }).toBe(1);
+    expect(notices[0]?.switchedOff).toBe(true);
+    expect(await loggedConsents(app, world)).toMatchObject([
+      { client: { client_id: AGENT.id }, newAgentGrant: true },
+    ]);
   });
 
   it('starts another tree at each approval of one agent by one person', async () => {
@@ -504,6 +679,23 @@ describe('when AUTHORITY_TREE_ENABLED is turned off and on again (#1679, real co
       await server.close();
     }
   }
+
+  it('tells the owner of no agent grant while it is off (#1688)', async () => {
+    let notices: readonly AgentNotice[] | undefined;
+    await during(false, async (app) => {
+      await resetE2eState(app);
+      const world = await createTreeWorld(app);
+      notices = agentNoticesOf(app);
+
+      expect(treeOf(await approve(app, world, AGENT))).toBeUndefined();
+
+      const logged = await loggedConsents(app, world);
+      expect(logged).toMatchObject([{ client: { client_id: AGENT.id } }]);
+      expect(logged[0]).not.toHaveProperty('newAgentGrant');
+    });
+    // The server waits for its mail as it closes.
+    expect(notices).toEqual([]);
+  }, 240_000);
 
   it('ends the trees of before for good, and leaves an ordinary client alone', async () => {
     const before = await during(true, async (app) => {

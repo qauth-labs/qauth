@@ -6855,6 +6855,10 @@
                               "recovery_codes"
                             ]
                           },
+                          "newAgentGrant": {
+                            "description": "For `consent_granted`, and only when true: the app is an AI agent, and this approval started a new Authority Tree.",
+                            "type": "boolean"
+                          },
                           "reportable": {
                             "type": "boolean",
                             "description": "Whether \"this wasn’t me\" may be reported on it: a sign-in not yet reported."
@@ -7825,8 +7829,10 @@
                         "properties": {
                           "notice": {
                             "type": "string",
-                            "enum": [
+                            "description": "The notice.",
+                            "x-extensible-enum": [
                               "new_device",
+                              "new_agent_grant",
                               "password_changed",
                               "credential_disabled",
                               "credential_added",
@@ -7841,8 +7847,7 @@
                               "account_linked",
                               "account_unlinked",
                               "account_deleted"
-                            ],
-                            "description": "The notice."
+                            ]
                           },
                           "mandatory": {
                             "type": "boolean",
@@ -8162,6 +8167,60 @@
         "responses": {
           "200": {
             "description": "Default Response"
+          },
+          "421": {
+            "description": "Misdirected Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/auth/agents": {
+      "get": {
+        "tags": [
+          "UI"
+        ],
+        "description": "Where the link of the notice of a new agent grant leads: redirects (303) to the page of the realm's account console that lists the agents with access to the account, at the address the realm's `accounts.consoleUrl` names. A realm that names none gets an HTML page.",
+        "x-qauth-stability": "stable",
+        "responses": {
+          "200": {
+            "description": "Default Response"
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
           },
           "421": {
             "description": "Misdirected Request",

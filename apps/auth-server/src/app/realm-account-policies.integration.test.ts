@@ -345,6 +345,7 @@ describe('account policies read from the realm row (#528, real containers)', () 
       });
       expect(policies?.notices).toEqual({
         newDevice: true,
+        newAgentGrant: true,
         recoveryCodesFailed: true,
       });
       expect(policies?.password).toEqual({

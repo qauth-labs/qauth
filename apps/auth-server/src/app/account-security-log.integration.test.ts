@@ -740,6 +740,7 @@ describe('the account API’s security log and “this wasn’t me” (#689, rea
     expect(notices.map(({ notice }) => notice)).toEqual(contract.NOTICE_NAMES);
     expect(notices.filter(({ mandatory }) => !mandatory)).toEqual([
       { notice: 'new_device', mandatory: false, enabled: false },
+      { notice: 'new_agent_grant', mandatory: false, enabled: true },
       { notice: 'recovery_codes_failed', mandatory: false, enabled: true },
     ]);
     expect(

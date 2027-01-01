@@ -25,7 +25,9 @@
  * branch on every value. Adding a kind is a breaking change of the account
  * API (it raises the release candidate before 1.0.0), so the list covers
  * every kind behind the notices #693 sends, which an account with no contact
- * address sees only here (ADR-020 §3, Emails).
+ * address sees only here (ADR-020 §3, Emails). The notice of a new agent grant
+ * (#1688) came later and has no kind of its own: it tells of a consent, so its
+ * entry is that consent's `consent_granted`, marked `newAgentGrant`.
  */
 
 /**
@@ -174,7 +176,8 @@ export const SECURITY_LOG_KINDS = {
     reportable: false,
   },
   consent_granted: {
-    description: 'The person let an app access the account.',
+    description:
+      'The person let an app access the account. `newAgentGrant` marks the entry of an AI agent’s new grant.',
     sources: [registered('consent.granted')],
     reportable: false,
   },

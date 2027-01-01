@@ -838,6 +838,9 @@ export const securityLogEntrySchema = object(
       ['password', 'passkey', 'totp', 'recovery_codes'],
       'For `credential_added`, `credential_removed` and `credential_disabled`: which credential. `recovery_codes` is the set of recovery codes an admin removed (`credential_removed`).'
     ),
+    newAgentGrant: boolean(
+      'For `consent_granted`, and only when true: the app is an AI agent, and this approval started a new Authority Tree. It is what the `new_agent_grant` notice tells.'
+    ),
     reportable: boolean(
       'Whether "this wasn’t me" may be reported on it: a sign-in not yet reported.'
     ),
@@ -1025,7 +1028,7 @@ export const noticePreferenceSchema = object(
       NOTICE_NAMES,
       '^[a-z][a-z0-9_]{0,63}$',
       64,
-      'The notice. A minor release may add notices, such as the new-agent-grant notice of ADR-020 §3; a console shows one it does not know by its `mandatory` and `enabled` alone.'
+      'The notice. A minor release may add notices; a console shows one it does not know by its `mandatory` and `enabled` alone.'
     ),
     mandatory: boolean(
       'Whether it always goes out: no setting switches it off.'

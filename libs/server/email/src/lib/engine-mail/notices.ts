@@ -17,12 +17,14 @@ import type { EngineMail, EngineMailName } from './registry';
  *
  * The events are recorded whether or not a mail goes out. An account with no
  * address, or a realm that switched a notice off, has the entry in the
- * account's security log.
+ * account's security log: of the kind named as the notice, except that a new
+ * agent grant (#1688) is the `consent_granted` entry of its approval.
  */
 
 /** The realm's notice policies (`notices.*`): whether each notice a realm may switch off goes out. */
 export interface NoticeSwitches {
   readonly newDevice: boolean;
+  readonly newAgentGrant: boolean;
   readonly recoveryCodesFailed: boolean;
 }
 
@@ -47,6 +49,12 @@ export const SECURITY_NOTICES = Object.freeze({
     events: ['user.new_device_seen'],
     mails: ['new_device'],
     policy: 'newDevice',
+  },
+  new_agent_grant: {
+    // Only a consent whose `startsTree` says so.
+    events: ['consent.granted'],
+    mails: ['new_agent_grant'],
+    policy: 'newAgentGrant',
   },
   password_changed: {
     events: ['user.password_reset', 'user.password_changed'],

@@ -60,6 +60,7 @@ export function LoginScreen({ data, view }: PolicyScreenProps) {
     'accounts.requireVerifiedAccount': t('admin.login.require-verified'),
     'accounts.allowSelfDeletion': t('admin.login.allow-self-deletion'),
     'notices.newDevice': t('admin.login.notice-new-device'),
+    'notices.newAgentGrant': t('admin.login.notice-new-agent-grant'),
     'notices.recoveryCodesFailed': t(
       'admin.login.notice-recovery-codes-failed'
     ),
@@ -146,6 +147,19 @@ export function LoginScreen({ data, view }: PolicyScreenProps) {
               value={editor.value('notices.newDevice')}
               onChange={(value) => editor.set('notices.newDevice', value)}
               text={t('admin.login.notice-new-device-text')}
+            />
+          )}
+        />
+        <RealmSettingRow
+          path="notices.newAgentGrant"
+          label={labels['notices.newAgentGrant']}
+          value={editor.saved('notices.newAgentGrant')}
+          control={(field) => (
+            <BooleanControl
+              field={field}
+              value={editor.value('notices.newAgentGrant')}
+              onChange={(value) => editor.set('notices.newAgentGrant', value)}
+              text={t('admin.login.notice-new-agent-grant-text')}
             />
           )}
         />

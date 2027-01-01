@@ -515,7 +515,11 @@ describe('realmMailSource (#529)', () => {
     const defaults = await plain.read(REALM.id);
     expect(defaults).toMatchObject({
       brand: { name: null, footer: null, colors: null },
-      notices: { newDevice: true, recoveryCodesFailed: true },
+      notices: {
+        newDevice: true,
+        newAgentGrant: true,
+        recoveryCodesFailed: true,
+      },
       accountConsole: false,
     });
     expect(await defaults?.logo()).toBeUndefined();
@@ -537,7 +541,11 @@ describe('realmMailSource (#529)', () => {
             EN: { name: 'Example Notes', footer: 'Example Ltd' },
           },
         },
-        notices: { newDevice: false, recoveryCodesFailed: true },
+        notices: {
+          newDevice: false,
+          newAgentGrant: true,
+          recoveryCodesFailed: true,
+        },
         accounts: {
           ...SMTP_POLICIES.accounts,
           consoleUrl: 'https://account.example.com',
@@ -553,7 +561,11 @@ describe('realmMailSource (#529)', () => {
     const read = await branded.source.read(REALM.id);
     expect(read).toMatchObject({
       brand: { name: 'Example Notes', footer: 'Example Ltd', colors },
-      notices: { newDevice: false, recoveryCodesFailed: true },
+      notices: {
+        newDevice: false,
+        newAgentGrant: true,
+        recoveryCodesFailed: true,
+      },
       accountConsole: true,
     });
     expect(await read?.logo()).toEqual({
