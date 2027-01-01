@@ -409,22 +409,35 @@ describe.each([true, false])(
       [
         'an agent type was taken off its list',
         `spawn_allowlist = '["tester"]'`,
-        { agents: [{ client_id: 'tester', name: 'tester' }] },
+        {
+          agent: {
+            tree: { agents: [{ client_id: 'tester', name: 'tester' }] },
+          },
+        },
       ],
       [
         'an agent type was put on its list',
         `spawn_allowlist = '["reviewer", "tester", "lead"]'`,
         {
-          agents: ['reviewer', 'tester', 'lead'].map((name) => ({
-            client_id: name,
-            name,
-          })),
+          agent: {
+            tree: {
+              agents: ['reviewer', 'tester', 'lead'].map((name) => ({
+                client_id: name,
+                name,
+              })),
+            },
+          },
         },
       ],
       [
         'another system gives its rights',
         `registered_rights = '${JSON.stringify({ mirror: RIGHTS })}'`,
-        { rights: [{ adapters: ['mirror'], ...RIGHTS }] },
+        { agent: { tree: { rights: [{ adapters: ['mirror'], ...RIGHTS }] } } },
+      ],
+      [
+        'its tokens work at another place',
+        `audience = '${JSON.stringify([API, NOTES])}'`,
+        { audience: [API, NOTES, 'lead', 'reviewer', 'tester'] },
       ],
     ])(
       'gives no code and asks again when %s while the person reads',
@@ -452,8 +465,10 @@ describe.each([true, false])(
             const next = await browser.expectAt(jar, response, 'consent');
             expect(next.id).not.toBe(interactionId);
             const { params } = await browser.stepOf(next);
-            expect(defined(params)[CONSENT]?.['agent']).toMatchObject({
-              tree: { binding_code: BINDING_CODE, ...now },
+            const shown = defined(params)[CONSENT];
+            expect(shown).toMatchObject(now);
+            expect(shown).toMatchObject({
+              agent: { tree: { binding_code: BINDING_CODE } },
             });
             return httpAnswer(response);
           }

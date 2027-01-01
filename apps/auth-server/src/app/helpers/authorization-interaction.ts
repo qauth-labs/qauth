@@ -90,6 +90,7 @@ import {
   approvalStartsTree,
   showedCeiling,
   shownEnd,
+  shownTree,
   type TreeCeiling,
   treeCeiling,
 } from './tree-ceiling';
@@ -548,6 +549,20 @@ const familyEndOf = (
     isRegisteredSubject(subject) ? null : subject.expiresAt
   );
 
+/** What {@link requestedConsentStep} made of a request. */
+type RequestedConsentStep =
+  | {
+      readonly step: InteractionStep;
+      /** What its audience has for the agents the client may start (#1687). */
+      readonly spawnAudience: readonly string[];
+      readonly error?: never;
+    }
+  | {
+      readonly error: AuthorizationErrorParams;
+      readonly step?: never;
+      readonly spawnAudience?: never;
+    };
+
 /**
  * The consent step for what a request asks for, or the error for the client's
  * `redirect_uri` when the step cannot show it whole.
@@ -573,10 +588,7 @@ async function requestedConsentStep(
     'realm' | 'iss' | 'client' | 'agentTask' | 'bindingCode'
   >,
   endsAt: number | null
-): Promise<
-  | { readonly step: InteractionStep }
-  | { readonly error: AuthorizationErrorParams }
-> {
+): Promise<RequestedConsentStep> {
   // A registered protected resource's own words for its scopes (#1087), and
   // the realm's scope catalog's for every other scope it holds (#702), in the
   // request's `ui_locales` (OpenID Connect Core 1.0 §3.1.2.1).
@@ -612,7 +624,7 @@ async function requestedConsentStep(
       resourceScopeDisplay(scope, client, asked.resources, registered, locales),
     catalogScope: (scope) => catalogScopeDisplay(scope, catalog, locales),
   });
-  if (typeof step !== 'string') return { step };
+  if (typeof step !== 'string') return { step, spawnAudience };
   return {
     error: {
       error: step,
@@ -654,7 +666,7 @@ export async function unshowableTree(
     target,
     null
   );
-  if ('step' in shown) return null;
+  if (shown.error === undefined) return null;
   await emitUserEvent(
     request,
     'urn:qauth:event:authorization.failed:v1-rc.0',
@@ -760,7 +772,7 @@ export async function authorizationInteractionStart(
     target,
     familyEndOf(target.realm, session)
   );
-  if ('error' in shown) return shown;
+  if (shown.error !== undefined) return { error: shown.error };
   const { step } = shown;
   if (isRegisteredSubject(session)) {
     // The consent of a user just registered (#640): for the account, with no
@@ -1165,8 +1177,9 @@ function sameSet(a: readonly string[], b: readonly string[]): boolean {
  *    checked again: `invalid_scope` / `invalid_target`, no code.
  * 5. A client that changed whether it is an AI agent since the step was shown
  *    gets nothing, and neither does one whose tree may do something else by now:
- *    the agents it may start, its rights or its depth. The request is decided
- *    again, so the person sees the step the client needs now (ADR-014 §11).
+ *    the agents it may start, its rights, its depth or where its tokens work. The
+ *    request is decided again, so the person sees the step the client needs now
+ *    (ADR-014 §11).
  * 6. The grant is the scope set the step showed, which the interaction holds,
  *    never a field of the answer; it must still be in the client's allowlist,
  *    and the resources must be the request's (`consent_scope_mismatch`,
@@ -1312,16 +1325,24 @@ export async function finishConsent(
   // (#845): an agent the step did not name as one, or a client it named as one
   // that is no longer, gets nothing. An operator can change what the tree may do
   // (#1714): an agent type put on the client's list or taken off it, a right
-  // another credential adapter gives. Either way the request is decided again,
-  // so the person sees the step the client needs now.
-  const spawning = await spawningOf(fastify, realm.id, client);
+  // another credential adapter gives, a place its tokens work. Either way the
+  // request is decided again, so the person sees the step the client needs now.
   const startsTree = approvalStartsTree(client);
-  const ceiling = startsTree
-    ? treeCeiling({ ...target, agents: spawning.agents, endsAt: null })
+  const now = startsTree
+    ? await requestedConsentStep(
+        fastify,
+        { scopes: shownScopes(step), resources },
+        query,
+        target,
+        null
+      )
     : undefined;
+  const spawnAudience = now?.spawnAudience ?? [];
   if (
     shownAsAgent(step) !== isAgentClient(client) ||
-    !showedCeiling(step, ceiling)
+    !showedCeiling(step, now?.step && shownTree(now.step)) ||
+    (now !== undefined &&
+      !(now.step && sameSet(shownAudience(step), shownAudience(now.step))))
   ) {
     request.log.warn(
       {
@@ -1460,12 +1481,6 @@ export async function finishConsent(
     // #958: the user answered the consent step.
     consentBasis: 'user',
   } as const;
-  // #1687: only what the step showed. Its agents are those of now, as the check
-  // above holds; the client itself may have come to the list since.
-  const shown = shownAudience(step);
-  const spawnAudience = spawning.audience.filter((value) =>
-    shown.includes(value)
-  );
   // The owner of a new tree is told here and not where `/oauth/token` starts it:
   // only this request comes from the browser of whoever approved the agent, and
   // its device and place are what the owner can judge it by. The code is redeemed
@@ -1487,7 +1502,8 @@ export async function finishConsent(
         // authentication for a user just registered or reset (#640; ADR-017
         // Decision 10), and a logout-only session's `sid` (#1144).
         ...subject,
-        // #1714: and no family ends later than the step said.
+        // #1714: no family ends later than the step said, while the realm
+        // sets a limit.
         sessionExpiresAt: earlier(subject.sessionExpiresAt, shownEnd(step)),
         scopes,
         resource: [...resources],
@@ -1499,6 +1515,7 @@ export async function finishConsent(
         remembered: answer.remember,
         ...approval,
         agentTask: target.agentTask,
+        // #1687: what the step showed, as the check above holds.
         spawnAudience: spawnAudience.length > 0 ? spawnAudience : null,
       },
       tx
