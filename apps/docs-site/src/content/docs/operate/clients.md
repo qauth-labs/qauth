@@ -75,13 +75,13 @@ It reads `clients.list` and changes nothing
 - under each client, on a line marked `!`, what turning the switch on would stop.
   A client without a mode can have only the last of these lines:
 
-| Line                      | What it means                                                                                                           | What to do                                                                                                                           |
-| ------------------------- | ----------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
-| `agent-type-auth-method`  | The agent type authenticates with a secret, or as a public client.                                                      | Set `tokenEndpointAuthMethod` to `private_key_jwt`.                                                                                  |
-| `agent-type-key-set`      | The agent type has no key set its assertions could be checked with.                                                     | Set `jwks` or `jwksUri`.                                                                                                             |
-| `agent-type-grants`       | The agent type holds a grant no tree uses, such as `client_credentials`.                                                | Remove every grant but `authorization_code`, `refresh_token` and token exchange.                                                     |
-| `agent-type-dpop`         | The agent type is registered as a client that may send no DPoP proof, and each of its token requests will need one.     | Have its program send a proof, then set `dpopBoundAccessTokens` to `true`.                                                           |
-| `exchange-without-scopes` | The client may exchange tokens and is registered for no scope, so its exchange of a token with scopes would be refused. | If you know the client, add the scopes it delegates to its `scopes`. Nothing, if registered resources open to it define all of them. |
+| Line                      | What it means                                                                                                           | What to do                                                                                                                                                                                                                                                |
+| ------------------------- | ----------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `agent-type-auth-method`  | The agent type authenticates with a secret, or as a public client.                                                      | Set `tokenEndpointAuthMethod` to `private_key_jwt`.                                                                                                                                                                                                       |
+| `agent-type-key-set`      | The agent type has no key set its assertions could be checked with.                                                     | Set `jwks` or `jwksUri`.                                                                                                                                                                                                                                  |
+| `agent-type-grants`       | The agent type holds a grant no tree uses, such as `client_credentials`.                                                | Remove every grant but `authorization_code`, `refresh_token` and token exchange.                                                                                                                                                                          |
+| `agent-type-dpop`         | The agent type is registered as a client that may send no DPoP proof, and each of its token requests will need one.     | Have its program send a proof, then set `dpopBoundAccessTokens` to `true`. If it calls a resource that takes only `Bearer`, wait with both until you turn the switch on ([why](/operate/upgrades/#turning-the-authority-tree-on-stops-some-agent-types)). |
+| `exchange-without-scopes` | The client may exchange tokens and is registered for no scope, so its exchange of a token with scopes would be refused. | If you know the client, add the scopes it delegates to its `scopes`. Nothing, if registered resources open to it define all of them.                                                                                                                      |
 
 With `--exit-code` it exits 4 while a client has a line marked `!`.
 
@@ -108,7 +108,8 @@ on:
   `AUTHORITY_TREE_ENABLED` is set in its own environment as in the server's;
 - a new agent type that does not name `dpopBoundAccessTokens`, or
   `dpop_bound_access_tokens` in a file, is stored with `true`. So is a client that
-  a change makes an agent type;
+  a change makes an agent type, and one stored with `false` at the next change of
+  its authentication method, keys, grants or agent fields;
 - an agent with the line `exchange-without-scopes` is stored, and no boot names
   it: only its exchanges of a token with scopes are refused.
 
@@ -123,7 +124,8 @@ Turned on, it does this so far:
   the grants of a tree
   ([what it has to send](/integrate/agent-authorization/#an-agent-type-while-the-authority-tree-is-on)).
 - Each token request of an agent type carries a DPoP proof with a nonce, and every
-  token it gets is bound to that key, so a copied token is of no use alone. A
+  token it gets is bound to that key, so a copied token is of no use alone where
+  the proof is checked. A
   resource server that refuses a bound token no longer takes the agent's: turn its
   DPoP check on, or list the resource in `AGENT_BEARER_LEAF_RESOURCES`. An agent
   type that asks for a token for such a resource alone then gets it as `Bearer`,
@@ -224,9 +226,10 @@ a new registration would write it otherwise. A member the patch names may
 change another: removing first-party trust clears its policy and reason, and
 making a client `native_backend` switches DPoP on for it unless the patch says
 `dpopBoundAccessTokens: false`. With `AUTHORITY_TREE_ENABLED` on, so does making a
-client an agent type, for which `false` is refused. The preview and the audit row
-show that change. The approval does not: it only tightens, and the server binds an
-agent type's tokens whatever is stored.
+client an agent type, or changing the authentication method, keys, grants or agent
+fields of one, for which `false` is refused. The preview and the audit row
+show that change. The approval does not, and it shows `null` as `false` there: the
+server binds an agent type's tokens whatever is stored.
 Each such change is judged as its own. The generated
 [security operations](/reference/security-operations/) page lists each
 operation's effects.
