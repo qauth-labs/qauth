@@ -1131,7 +1131,7 @@ const TREE = {
   session_ref: 'widgets, terminal 2',
   rights: [
     {
-      adapters: ['github'],
+      adapters: ['code-host'],
       locations: [
         'https://git.example.com/acme/widgets',
         'https://git.example.com/acme/gears',
@@ -1149,12 +1149,12 @@ const TREE = {
 /** As much as the 4096 bytes of `authorization_details` hold: the longest place and action first. */
 const MANY_RIGHTS = [
   {
-    adapters: ['github'],
+    adapters: ['code-host'],
     locations: [`https://git.example.com/${'acme-widgets/'.repeat(37)}v2.0.0/`],
     actions: [`contents:${'read-and-'.repeat(13)}v2`],
   },
   ...Array.from({ length: 7 }, (_, group) => ({
-    adapters: ['github'],
+    adapters: ['code-host'],
     locations: Array.from(
       { length: 5 },
       (_, n) => `https://git.example.com/acme/part-${group}${n}`
