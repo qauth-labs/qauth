@@ -16,6 +16,11 @@ import {
 } from 'vitest';
 
 import {
+  type DpopTestKey,
+  dpopTestKey,
+  sendWithDpopNonce,
+} from '../testing/admin-dpop';
+import {
   ledgerKinds,
   OWNER_EMAIL,
   refreshForm,
@@ -80,6 +85,7 @@ const CLIENT_ID = 'harness';
 const REDIRECT_URI = 'https://harness.example.com/callback';
 const SCOPES = ['openid', 'read:notes'];
 const STATE = 'harness-state';
+const TOKEN_PATH = '/oauth/token';
 const DEVICE_CODE = 'urn:ietf:params:oauth:grant-type:device_code';
 /** The address of the person whom a first-party app's backend signs in. */
 const END_USER_IP = '198.51.100.23';
@@ -138,6 +144,7 @@ describe('an agent type and the consent screen of its root (#1692, real containe
   let server: BootedAuthServer | undefined;
   let app: FastifyInstance;
   let key: ClientAssertionKey;
+  let dpopKey: DpopTestKey;
   let issuer: string;
   let realmId: string;
   let userId: string;
@@ -149,6 +156,7 @@ describe('an agent type and the consent screen of its root (#1692, real containe
     if (!(await requireDockerOrSkip())) return;
     infra = await startE2eInfrastructure();
     key = await clientAssertionKey();
+    dpopKey = await dpopTestKey();
     server = await bootAuthServer({
       ...baseEnvironment(infra, await generateJwtPem()),
       ...SETTINGS,
@@ -284,25 +292,39 @@ describe('an agent type and the consent screen of its root (#1692, real containe
     await (profile === null ? becomeAgentType() : becomeAgentTypeWithProfile());
   }
 
-  /** Post `form` as the client, with the assertion an agent type must send and any client may. */
+  /**
+   * Post `form` as the client, with what an agent type must send and any client
+   * may: its assertion, and at the token endpoint a DPoP proof (#1691).
+   */
   async function post(
     url: string,
     form: Readonly<Record<string, string>>
   ): Promise<LightMyRequestResponse> {
-    return app.inject({
-      method: 'POST',
-      url,
-      headers: { 'content-type': 'application/x-www-form-urlencoded' },
-      payload: new URLSearchParams({
-        ...form,
-        ...(await clientAssertionFields(key, CLIENT_ID, issuer, {
-          typ: CLIENT_AUTHENTICATION_TYP,
-          ...(url === AUTHORIZE_CHALLENGE_PATH
-            ? { extra: { qauth_end_user_ip: END_USER_IP } }
-            : {}),
-        })),
-      }).toString(),
-    });
+    const send = async (headers: Readonly<Record<string, string>> = {}) =>
+      app.inject({
+        method: 'POST',
+        url,
+        headers: {
+          'content-type': 'application/x-www-form-urlencoded',
+          ...headers,
+        },
+        payload: new URLSearchParams({
+          ...form,
+          ...(await clientAssertionFields(key, CLIENT_ID, issuer, {
+            typ: CLIENT_AUTHENTICATION_TYP,
+            ...(url === AUTHORIZE_CHALLENGE_PATH
+              ? { extra: { qauth_end_user_ip: END_USER_IP } }
+              : {}),
+          })),
+        }).toString(),
+      });
+    return url === TOKEN_PATH
+      ? sendWithDpopNonce(
+          dpopKey,
+          { method: 'POST', url: `${issuer}${url}` },
+          send
+        )
+      : send();
   }
 
   function expectUnauthorizedClient(response: LightMyRequestResponse): void {
@@ -394,7 +416,7 @@ describe('an agent type and the consent screen of its root (#1692, real containe
   async function tokensOf(
     form: Readonly<Record<string, string>>
   ): Promise<Tokens> {
-    const response = await post('/oauth/token', form);
+    const response = await post(TOKEN_PATH, form);
     expect(response.statusCode, response.body).toBe(200);
     return response.json<Tokens>();
   }
@@ -639,7 +661,7 @@ describe('an agent type and the consent screen of its root (#1692, real containe
         await approveDevice(device.verification_uri_complete);
         if (!first) await becomeAgentType();
 
-        expectUnauthorizedClient(await post('/oauth/token', form));
+        expectUnauthorizedClient(await post(TOKEN_PATH, form));
         expect(await ledgerKinds(app)).toEqual([]);
 
         // The approval is good: an agent client without a mode redeems it.
