@@ -159,6 +159,41 @@
           "maxLength": 64,
           "pattern": "^[a-z][a-z0-9_]*$",
           "description": "Why, as a `snake_case` code such as `invalid_credentials`. The set may grow in a minor release."
+        },
+        "outsideRights": {
+          "description": "With the reason `outside_registered_rights`: each object of `authorization_details` that no one credential adapter of the client’s `registered_rights` holds (ADR-014 §5), as the client wrote it. A value shaped like a secret is `***`.",
+          "minItems": 1,
+          "maxItems": 8,
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "actions": {
+                "maxItems": 32,
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 128
+                },
+                "description": "The actions one object asks for."
+              },
+              "locations": {
+                "maxItems": 32,
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 512
+                },
+                "description": "Where it asks for them."
+              }
+            },
+            "required": [
+              "actions",
+              "locations"
+            ]
+          }
         }
       },
       "required": [
