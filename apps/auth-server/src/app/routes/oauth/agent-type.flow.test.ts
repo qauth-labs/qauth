@@ -1,5 +1,13 @@
+import { randomBytes } from 'node:crypto';
+
 import formbody from '@fastify/formbody';
+import {
+  createDpopService,
+  createHmacDpopNonceSource,
+  type DpopRedisClient,
+} from '@qauth-labs/fastify-plugin-dpop';
 import { JWTInvalidError } from '@qauth-labs/shared-errors';
+import { defined } from '@qauth-labs/shared-testing/defined';
 import { flowWalks } from '@qauth-labs/shared-testing/flow-walk';
 import Fastify, { type FastifyInstance } from 'fastify';
 import {
@@ -19,6 +27,7 @@ import {
 const { ENV } = vi.hoisted(() => ({
   ENV: {
     AUTHORITY_TREE_ENABLED: true,
+    AGENT_BEARER_LEAF_RESOURCES: ['https://mcp.example.com/notes'],
     ID_JAG_ENABLED: true,
     INTROSPECT_RATE_LIMIT: 60,
     INTROSPECT_CLIENT_RATE_LIMIT: 60,
@@ -47,7 +56,22 @@ vi.mock('../../helpers/user-events', async (importOriginal) => {
 vi.mock('../../helpers/timing', () => ({
   ensureMinimumResponseTime: vi.fn().mockResolvedValue(undefined),
 }));
+// What an exchange records is held by suites of its own, on a real database.
+vi.mock('../../helpers/agent-token-ledger', async (importOriginal) => ({
+  ...(await importOriginal<
+    typeof import('../../helpers/agent-token-ledger')
+  >()),
+  recordTreeToken: vi.fn(async () => undefined),
+}));
+vi.mock('../../helpers/grant-access-tokens', () => ({
+  recordDelegatedAccessToken: vi.fn(async () => undefined),
+}));
 
+import {
+  dpopProof,
+  type DpopTestKey,
+  dpopTestKey,
+} from '../../../testing/admin-dpop';
 import {
   CLIENT_AUTHENTICATION_TYP,
   type ClientAssertionClaims,
@@ -61,6 +85,7 @@ import { httpAnswer } from '../../../testing/http-answer';
 import { createMemoryInteractionRedis } from '../../../testing/interaction-redis';
 import { testPolicyStore } from '../../../testing/realm-policies';
 import { supplyRequestRealm, testRealm } from '../../../testing/request-realm';
+import { recordTreeToken } from '../../helpers/agent-token-ledger';
 import { emitUserEvent } from '../../helpers/user-events';
 import errorHandler from '../../plugins/error-handler';
 import deviceAuthorizationRoute from './device-authorization';
@@ -69,11 +94,12 @@ import revokeRoute from './revoke';
 import tokenRoute from './token';
 
 /**
- * The walks of `authority-tree.agent-type-request` (#1673) on the four real
- * routes that authenticate a client, with the stores behind them held in
- * memory: how an agent type authenticates while the Authority Tree is on, and
- * which grants it may use. `agent-types.integration.test.ts` makes the same
- * requests to a booted server.
+ * The walks of `authority-tree.agent-type-request` (#1673, #1691) on the four
+ * real routes that authenticate a client, with the stores behind them held in
+ * memory: how an agent type authenticates while the Authority Tree is on, which
+ * grants it may use, the DPoP proof it owes and the key its tokens are bound to.
+ * `agent-types.integration.test.ts` and `agent-type-dpop.integration.test.ts`
+ * make the same requests to a booted server.
  */
 
 const { id, walk } = flowWalks('authority-tree/agent-type-request');
@@ -105,8 +131,19 @@ const REQUESTS: Readonly<Record<Endpoint, Readonly<Record<string, string>>>> = {
   deviceAuthorization: { scope: 'read:notes' },
 };
 
+const LISTED = 'https://mcp.example.com/notes';
+const USER = '0199f9a0-11aa-7b22-8c33-4d44e55f6601';
+const TREE = '6f1c2a7e-3b4d-4e5f-9a6b-7c8d9e0f1a2b';
+
 let app: FastifyInstance;
 let key: ClientAssertionKey;
+let proofKey: DpopTestKey;
+const nonces = createHmacDpopNonceSource({ secret: randomBytes(32) });
+/** The claims of each access token signed. */
+const signAccessToken = vi.fn(
+  async (_realm: unknown, _claims: Record<string, unknown>) => 'signed.jwt'
+);
+const verifyOwnAccessToken = vi.fn<() => Promise<unknown>>();
 let row: Record<string, unknown>;
 const secrets = clientSecretsStub();
 const verifyPassword = vi.fn(async () => true);
@@ -116,12 +153,14 @@ let redis: ReturnType<typeof createMemoryInteractionRedis>;
 
 beforeAll(async () => {
   key = await clientAssertionKey();
+  proofKey = await dpopTestKey();
 });
 
 beforeEach(async () => {
   vi.clearAllMocks();
   ENV.AUTHORITY_TREE_ENABLED = true;
-  redis = createMemoryInteractionRedis({});
+  redis = createMemoryInteractionRedis({ exists: async () => 0 });
+  verifyOwnAccessToken.mockRejectedValue(new JWTInvalidError());
   // Its row lists every grant: what refuses one is the tree, not the row.
   row = {
     id: 'row-1',
@@ -152,15 +191,34 @@ beforeEach(async () => {
   app.setSerializerCompiler(serializerCompiler);
   app.decorate('repositories', {
     oauthClientSecrets: secrets,
-    oauthClients: { findByClientId: vi.fn(async () => row) },
+    oauthClients: {
+      findByClientId: vi.fn(async (_realmId: string, clientId: string) =>
+        clientId === AGENT ? row : undefined
+      ),
+    },
     refreshTokens: { findByTokenHashIncludingRevoked: findRefreshToken },
     protectedResources: { listForRequest: vi.fn(async () => []) },
     realmScopes: { listByRealm: vi.fn(async () => []) },
+    tokenMappers: { listForToken: vi.fn(async () => []) },
+    users: { findById: vi.fn(async () => ({ id: USER, enabled: true })) },
   } as never);
+  app.decorate('db', {
+    transaction: async (work: (tx: object) => Promise<unknown>) => work({}),
+  } as never);
+  app.decorate('metrics', { tokensIssued: { inc: vi.fn() } } as never);
+  app.decorate(
+    'dpop',
+    createDpopService(redis as unknown as DpopRedisClient, {
+      baseUrl: ISSUER,
+      nonces: () => nonces,
+    })
+  );
   app.decorate('passwordHasher', { verifyPassword } as never);
   app.decorate('redis', redis as never);
   app.decorate('jwtUtils', {
-    verifyOwnAccessToken: vi.fn().mockRejectedValue(new JWTInvalidError()),
+    verifyOwnAccessToken,
+    signAccessToken,
+    isHybridSigningEnabled: () => false,
     hashRefreshToken: (token: string) => token,
     getAccessTokenLifespan: () => 900,
     getRefreshTokenLifespan: () => 3600,
@@ -205,9 +263,23 @@ async function ask(
 const assertion = (claims: ClientAssertionClaims = STRICT) =>
   clientAssertionFields(key, AGENT, ISSUER, claims);
 
-/** The store of used assertions does not answer from here on. */
-function storeIsDown(): void {
-  vi.spyOn(redis, 'set').mockRejectedValue(new Error('Connection is closed.'));
+/** The header of a proof for a token request, with the nonce of now unless `claims` say otherwise. */
+const proof = async (claims: Readonly<Record<string, unknown>> = {}) => ({
+  dpop: await dpopProof(proofKey, {
+    method: 'POST',
+    url: `${ISSUER}${ENDPOINTS.token}`,
+    claims: { nonce: nonces.current(), ...claims },
+  }),
+});
+
+/** A store of used values does not answer from here on: both, or the one whose keys begin with `prefix`. */
+function storeIsDown(prefix = ''): void {
+  // The memory store's `set` is a mock already: a spy on it is the same one.
+  const set = defined(vi.mocked(redis.set).getMockImplementation());
+  vi.spyOn(redis, 'set').mockImplementation(async (name, ...args) => {
+    if (name.startsWith(prefix)) throw new Error('Connection is closed.');
+    return set(name, ...args);
+  });
 }
 
 /** The events recorded: what each says of the refusal. */
@@ -234,10 +306,11 @@ describe(`${id}: how an agent type authenticates`, () => {
           ends: AUTHENTICATED[endpoint],
         },
         async () => {
-          const answer = await ask(endpoint, {
-            ...REQUESTS[endpoint],
-            ...(await assertion()),
-          });
+          const answer = await ask(
+            endpoint,
+            { ...REQUESTS[endpoint], ...(await assertion()) },
+            endpoint === 'token' ? await proof() : {}
+          );
           expect(answer.status).not.toBe(401);
           // The refresh reached its handler, which knows no such token.
           if (endpoint === 'token') {
@@ -456,25 +529,217 @@ describe(`${id}: which grants an agent type may use`, () => {
         ends: 'invalid_request.agent_type_id_jag',
       },
       async () =>
-        ask('token', {
-          grant_type: EXCHANGE,
-          ...exchange,
-          requested_token_type: ID_JAG,
-          audience: 'https://as.partner.example.com',
-          ...(await assertion()),
-        })
+        ask(
+          'token',
+          {
+            grant_type: EXCHANGE,
+            ...exchange,
+            requested_token_type: ID_JAG,
+            audience: 'https://as.partner.example.com',
+            ...(await assertion()),
+          },
+          await proof()
+        )
     );
 
-    const forAccessToken = await ask('token', {
-      grant_type: EXCHANGE,
-      ...exchange,
-      ...(await assertion()),
-    });
+    const forAccessToken = await ask(
+      'token',
+      { grant_type: EXCHANGE, ...exchange, ...(await assertion()) },
+      await proof()
+    );
     // Past the types: the subject token itself is what does not verify.
     expect(forAccessToken.body).toMatchObject({
       error: 'invalid_request',
       error_description: expect.stringContaining('subject_token'),
     });
+  });
+});
+
+describe(`${id}: the key an agent type proves and its tokens are bound to`, () => {
+  /** A refresh with `headers`; the client's row does not say that it sends proofs. */
+  const refresh = async (headers: Record<string, string>) => {
+    row = { ...row, dpopBoundAccessTokens: false };
+    return ask('token', { ...REQUESTS.token, ...(await assertion()) }, headers);
+  };
+
+  it.each([
+    [
+      'missing',
+      'invalid_dpop_proof.agent_type_proof_required',
+      async () => ({}),
+    ],
+    [
+      'refused',
+      'invalid_dpop_proof.agent_type_proof_refused',
+      () => proof({ htu: `${ISSUER}/elsewhere` }),
+    ],
+    ['noNonce', 'use_dpop_nonce.agent_type', () => proof({ nonce: undefined })],
+    [
+      'noNonce',
+      'use_dpop_nonce.agent_type',
+      () => proof({ nonce: 'n'.repeat(43) }),
+    ],
+  ] as const)(
+    'refuses a request whose proof is %s with %s, and reads no grant',
+    async (value, ends, headers) => {
+      await walk(
+        { given: { proof: value }, events: ['ASK', 'DONE'], ends },
+        async () => {
+          const answer = await refresh(await headers());
+          expect(findRefreshToken).not.toHaveBeenCalled();
+          expect(recorded()).toEqual([
+            expect.objectContaining({
+              error: ends.split('.')[0],
+              reason: expect.stringMatching(/^dpop_/),
+            }),
+          ]);
+          return answer;
+        }
+      );
+    }
+  );
+
+  it('takes the nonce it gave, in a new proof with a new assertion, and gives the next one', async () => {
+    const used = await assertion();
+    const asked = await ask(
+      'token',
+      { ...REQUESTS.token, ...used },
+      await proof({ nonce: undefined })
+    );
+    const nonce = asked.headers['DPoP-Nonce'];
+    const again = await ask(
+      'token',
+      { ...REQUESTS.token, ...used },
+      await proof({ nonce })
+    );
+    expect(again).toMatchObject({ status: 401, body: REFUSED });
+    expect(findRefreshToken).not.toHaveBeenCalled();
+
+    const taken = await refresh(await proof({ nonce }));
+    expect(findRefreshToken).toHaveBeenCalledOnce();
+    expect(taken.headers['DPoP-Nonce']).toMatch(/^[A-Za-z0-9_-]{43}$/);
+  });
+
+  it('refuses a used proof as it refuses any other client one', async () => {
+    await walk(
+      {
+        given: { proof: 'used' },
+        events: ['ASK', 'DONE', 'DONE'],
+        ends: 'invalid_dpop_proof.agent_type_proof_refused',
+      },
+      async () => {
+        const used = await proof();
+        expect((await refresh(used)).body).toMatchObject({
+          error: 'invalid_grant',
+        });
+        return refresh(used);
+      }
+    );
+  });
+
+  it('asks to try again while the store of used proofs is down, and records why', async () => {
+    await walk(
+      {
+        events: ['ASK', 'DONE', 'FAIL.unavailable'],
+        ends: 'temporarily_unavailable.proof_store',
+      },
+      async () => {
+        storeIsDown('dpop-jti:');
+        const answer = await refresh(await proof());
+        expect(findRefreshToken).not.toHaveBeenCalled();
+        expect(recorded()).toEqual([
+          {
+            grantType: 'refresh_token',
+            error: 'temporarily_unavailable',
+            reason: 'dpop_replay_store_unavailable',
+          },
+        ]);
+        return answer;
+      }
+    );
+  });
+
+  it('tells a client that is no agent type invalid_dpop_proof then', async () => {
+    row = { ...row, maxAgentMode: null };
+    storeIsDown('dpop-jti:');
+    expect(await refresh(await proof())).toMatchObject({
+      status: 400,
+      body: { error: 'invalid_dpop_proof' },
+    });
+  });
+
+  /** What an exchange of the agent type's own token of a tree answers, narrowed to `resource`. */
+  async function narrow(...resource: string[]) {
+    row = { ...row, audience: [AGENT, LISTED, `${LISTED}/more`] };
+    verifyOwnAccessToken.mockResolvedValue({
+      sub: USER,
+      clientId: AGENT,
+      aud: [AGENT, LISTED, `${LISTED}/more`],
+      scope: 'read:notes',
+      token_use: 'access',
+      jti: '0b7c1d2e-3f40-4a51-8b62-9c73ad84be95',
+      iat: Math.floor(Date.now() / 1000),
+      exp: Math.floor(Date.now() / 1000) + 600,
+      treeId: TREE,
+      cnf: { jkt: proofKey.thumbprint },
+    });
+    const form = new URLSearchParams({
+      grant_type: EXCHANGE,
+      subject_token: 'a.b.c',
+      subject_token_type: ACCESS_TOKEN,
+      ...(await assertion()),
+    });
+    for (const target of resource) form.append('resource', target);
+    return httpAnswer(
+      await app.inject({
+        method: 'POST',
+        url: ENDPOINTS.token,
+        headers: {
+          'content-type': 'application/x-www-form-urlencoded',
+          ...(await proof()),
+        },
+        payload: form.toString(),
+      })
+    );
+  }
+
+  /** The claims of the one token signed. */
+  const signed = () => {
+    expect(signAccessToken).toHaveBeenCalledOnce();
+    return signAccessToken.mock.calls[0]?.[1];
+  };
+
+  it('binds no key to a token for the one listed resource, and keeps the key in its row', async () => {
+    await walk(
+      {
+        given: { grant: 'listedLeaf' },
+        events: ['ASK', 'DONE', 'DONE'],
+        ends: 'bearerLeafAllowed',
+      },
+      async () => {
+        const answer = await narrow(LISTED);
+        expect(answer.status, JSON.stringify(answer.body)).toBe(200);
+        expect(answer.body).toMatchObject({ token_type: 'Bearer' });
+        expect(signed()).toMatchObject({ aud: LISTED, treeId: TREE });
+        expect(signed()).not.toHaveProperty('cnf');
+        expect(recordTreeToken).toHaveBeenCalledExactlyOnceWith(
+          expect.anything(),
+          expect.objectContaining({ proofKey: proofKey.thumbprint }),
+          expect.anything()
+        );
+        return answer;
+      }
+    );
+  });
+
+  it.each([
+    ['a resource that is not listed', [`${LISTED}/more`]],
+    ['the listed resource and one more', [LISTED, `${LISTED}/more`]],
+  ])('binds a token for %s', async (_what, resource) => {
+    const answer = await narrow(...resource);
+    expect(answer.status, JSON.stringify(answer.body)).toBe(200);
+    expect(answer.body).toMatchObject({ token_type: 'DPoP' });
+    expect(signed()).toMatchObject({ cnf: { jkt: proofKey.thumbprint } });
   });
 });
 
@@ -534,6 +799,20 @@ describe('whom the rules leave as they are', () => {
       expect(answer).toMatchObject({ status: 401, body: REFUSED });
     }
   );
+
+  it.each([
+    ['an agent client without a mode', { maxAgentMode: null }, true],
+    ['an agent type while the switch is off', {}, false],
+  ])('asks %s for no DPoP proof', async (_who, change, enabled) => {
+    ENV.AUTHORITY_TREE_ENABLED = enabled;
+    row = { ...row, ...change };
+    const answer = await ask('token', {
+      ...REQUESTS.token,
+      ...(await assertion()),
+    });
+    expect(findRefreshToken).toHaveBeenCalledOnce();
+    expect(answer.headers).not.toHaveProperty('DPoP-Nonce');
+  });
 
   it('leaves an agent type as it is while the switch is off', async () => {
     ENV.AUTHORITY_TREE_ENABLED = false;

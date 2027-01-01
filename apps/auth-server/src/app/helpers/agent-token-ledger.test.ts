@@ -4,6 +4,7 @@ import { UnsecuredJWT } from 'jose';
 import { describe, expect, it } from 'vitest';
 
 import {
+  isNarrow,
   recordTreeToken,
   TreeEndedError,
   type TreeMint,
@@ -394,4 +395,25 @@ describe('recordTreeToken (ADR-014 §2, #1686)', () => {
       );
     });
   });
+});
+
+describe('isNarrow, which the ledger and the token endpoint both ask (#1691)', () => {
+  const subject = { clientId: 'worker', instanceJkt: KEY };
+
+  it('takes the same client under the same key alone', () => {
+    expect(isNarrow(subject, 'worker', KEY)).toBe(true);
+    expect(isNarrow(subject, 'another', KEY)).toBe(false);
+    expect(isNarrow(subject, 'worker', OTHER_KEY)).toBe(false);
+    expect(isNarrow(subject, 'worker', undefined)).toBe(false);
+  });
+
+  it.each([undefined, null])(
+    'takes no token whose key is %s, whatever the request proves',
+    (instanceJkt) => {
+      for (const proofKey of [KEY, undefined])
+        expect(isNarrow({ ...subject, instanceJkt }, 'worker', proofKey)).toBe(
+          false
+        );
+    }
+  );
 });

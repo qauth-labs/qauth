@@ -4,11 +4,12 @@ import { stepUrn } from '@qauth-labs/shared-interaction-contract';
 import { defined } from '@qauth-labs/shared-testing/defined';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
 
-import { dpopProof, type DpopTestKey } from './admin-dpop';
+import { dpopProof, type DpopTestKey, sendWithDpopNonce } from './admin-dpop';
 import {
   CLIENT_AUTHENTICATION_TYP,
   clientAssertionFields,
   type ClientAssertionKey,
+  clientJwks,
 } from './client-assertion';
 import {
   answerInteractionStep,
@@ -66,10 +67,14 @@ export const TREE_SETTINGS: Readonly<Record<string, string>> = Object.freeze({
 export interface TreeClient {
   readonly id: string;
   readonly redirectUri: string;
-  /** None for a public client, or for one with a `key`. */
+  /** None for a public client and for an agent type. */
   readonly secret?: string;
-  /** The key an agent type signs its strict assertions with (#1673). */
-  readonly key?: ClientAssertionKey;
+  /**
+   * The key it signs client assertions with, for an agent type (#1673). Such a
+   * client owes a DPoP proof with a nonce at each token request (#1691), so a
+   * request it makes with a {@link RequestOptions.key} asks for the nonce first.
+   */
+  readonly assertionKey?: ClientAssertionKey;
   readonly scopes: readonly string[];
 }
 
@@ -97,6 +102,7 @@ export const APP: TreeClient = {
 
 export interface Tokens {
   readonly access_token: string;
+  readonly token_type?: string;
   readonly refresh_token?: string;
   readonly id_token?: string;
 }
@@ -148,6 +154,37 @@ export async function createTreeWorld(
   };
 }
 
+/**
+ * Register `client`, an agent type: it signs assertions, holds the grants of a
+ * tree alone, and its tokens are for `audience`. Its row says that it sends no
+ * DPoP proofs, which the server asks of it all the same.
+ */
+export async function registerAgentType(
+  app: FastifyInstance,
+  { realm }: TreeWorld,
+  client: TreeClient,
+  audience: readonly string[]
+): Promise<void> {
+  await app.repositories.oauthClients.create({
+    realmId: realm.id,
+    clientId: client.id,
+    clientSecretHash: 'unused-private-key-jwt-client',
+    tokenEndpointAuthMethod: 'private_key_jwt',
+    jwks: clientJwks(defined(client.assertionKey)),
+    name: client.id,
+    redirectUris: [client.redirectUri],
+    scopes: [...client.scopes],
+    grantTypes: ['authorization_code', 'refresh_token', TOKEN_EXCHANGE],
+    audience: [...audience],
+    isAgent: true,
+    maxAgentMode: 'readonly',
+    dpopBoundAccessTokens: false,
+    enabled: true,
+    requirePkce: true,
+    provisionedByOperator: true,
+  });
+}
+
 /** The operator gives {@link AGENT} another `audience`. */
 export async function setAudience(
   app: FastifyInstance,
@@ -170,47 +207,52 @@ interface RequestOptions {
   readonly key?: DpopTestKey;
 }
 
-/** What `client` authenticates with. */
-const credentialOf = async (
-  { id, secret, key }: TreeClient,
-  issuer: string
-): Promise<Form> =>
-  key === undefined
-    ? {
-        client_id: id,
-        ...(secret === undefined ? {} : { client_secret: secret }),
-      }
-    : clientAssertionFields(key, id, issuer, {
-        typ: CLIENT_AUTHENTICATION_TYP,
-      });
+/** What `client` authenticates with: a new assertion, its secret, or its `client_id` alone. */
+export async function credentialOf({
+  id,
+  secret,
+  assertionKey,
+}: TreeClient): Promise<Form> {
+  if (assertionKey !== undefined) {
+    const issuer = defined(REQUIRED_TEST_ENVIRONMENT['JWT_ISSUER']);
+    return clientAssertionFields(assertionKey, id, issuer, {
+      typ: CLIENT_AUTHENTICATION_TYP,
+    });
+  }
+  return {
+    client_id: id,
+    ...(secret === undefined ? {} : { client_secret: secret }),
+  };
+}
 
-/** Post `form` as `client`, with its credential when it has one. */
+/** Post `form` as `client`, with its credential, and a DPoP proof when it has a `key`. */
 export async function post(
   app: FastifyInstance,
   client: TreeClient,
   form: Form,
   { url = '/oauth/token', key }: RequestOptions = {}
 ): Promise<LightMyRequestResponse> {
-  const issuer = defined(REQUIRED_TEST_ENVIRONMENT['JWT_ISSUER']);
-  return app.inject({
+  const send = async (headers: Form = {}) =>
+    app.inject({
+      method: 'POST',
+      url,
+      headers: {
+        'content-type': 'application/x-www-form-urlencoded',
+        ...headers,
+      },
+      payload: new URLSearchParams({
+        ...form,
+        ...(await credentialOf(client)),
+      }).toString(),
+    });
+  if (key === undefined) return send();
+  const target = {
     method: 'POST',
-    url,
-    headers: {
-      'content-type': 'application/x-www-form-urlencoded',
-      ...(key === undefined
-        ? {}
-        : {
-            dpop: await dpopProof(key, {
-              method: 'POST',
-              url: `${issuer}${url}`,
-            }),
-          }),
-    },
-    payload: new URLSearchParams({
-      ...form,
-      ...(await credentialOf(client, issuer)),
-    }).toString(),
-  });
+    url: `${defined(REQUIRED_TEST_ENVIRONMENT['JWT_ISSUER'])}${url}`,
+  };
+  return client.assertionKey === undefined
+    ? send({ dpop: await dpopProof(key, target) })
+    : sendWithDpopNonce(key, target, send);
 }
 
 /** The tokens `form` gets `client`. */

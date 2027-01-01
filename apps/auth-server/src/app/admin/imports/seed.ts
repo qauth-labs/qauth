@@ -32,6 +32,7 @@ import {
   adminViewOf,
   authenticatesWithSecret,
   storedClientOf,
+  withBoundAgentTypes,
 } from './client-fields';
 import { agentTypesWith, spawnAllowlistIssues } from './clients-section';
 import { IMPORT_OPERATION_IDS } from './operations';
@@ -76,7 +77,8 @@ import {
  *   (#1511) are not read, and stay as they are. While the Authority Tree is on
  *   (`AUTHORITY_TREE_ENABLED` of the seed's own environment), so is an entry
  *   that would store an agent type the tree refuses (ADR-014 §1, #1673), by
- *   the rules the admin API and an import hold one to.
+ *   the rules the admin API and an import hold one to, and one that does not say
+ *   whether its tokens are DPoP-bound says so (#1691).
  * - **The other sections** (`cimd_clients`, `resources`, `system_client`)
  *   are applied as the seed always applied them, each entry converged on the
  *   file. The import plans `resources` too (#605), but the seed keeps its
@@ -843,7 +845,10 @@ export async function runSeed(
   server: SeedServer,
   options: SeedOptions
 ): Promise<SeedResult> {
-  const { file, mode, run } = options;
+  const { mode, run } = options;
+  const file = options.authorityTreeEnabled
+    ? withBoundAgentTypes(options.file)
+    : options.file;
   const actor: ImportActor = { type: 'operator_cli', id: run.operator.name };
   const reserved = {
     systemClientId: options.systemClientId,

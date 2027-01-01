@@ -1135,6 +1135,7 @@ export function createOAuthClientsRepository(
           jwksUri: oauthClients.jwksUri,
           grantTypes: oauthClients.grantTypes,
           scopes: oauthClients.scopes,
+          dpopBoundAccessTokens: oauthClients.dpopBoundAccessTokens,
         })
         .from(oauthClients)
         .innerJoin(realms, eq(realms.id, oauthClients.realmId))

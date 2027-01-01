@@ -6,6 +6,7 @@ import { AGENT_TASK_TYPE } from '@qauth-labs/shared-validation';
 import type { FastifyInstance } from 'fastify';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
+import { type DpopTestKey, dpopTestKey } from '../testing/admin-dpop';
 import {
   AGENT,
   allowApproval,
@@ -19,17 +20,14 @@ import {
   post,
   recordedReason,
   refreshForm,
+  registerAgentType,
   type Tokens,
   tokensOf,
   TREE_SETTINGS,
   type TreeClient,
   type TreeWorld,
 } from '../testing/authority-trees';
-import {
-  type ClientAssertionKey,
-  clientAssertionKey,
-  clientJwks,
-} from '../testing/client-assertion';
+import { clientAssertionKey } from '../testing/client-assertion';
 import {
   baseEnvironment,
   bootAuthServer,
@@ -101,19 +99,20 @@ interface LogLine {
 
 let infra: E2eInfrastructure | undefined;
 let jwt: PemKeyPair;
-let key: ClientAssertionKey;
 /** An agent type: the one client that may ask. */
 let agentType: TreeClient;
+/** The DPoP key it proves at each token request (#1691). */
+let key: DpopTestKey;
 
 beforeAll(async () => {
   if (!(await requireDockerOrSkip())) return;
   infra = await startE2eInfrastructure();
   jwt = await generateJwtPem();
-  key = await clientAssertionKey();
+  key = await dpopTestKey();
   agentType = {
     id: 'tree-agent-type',
     redirectUri: 'https://type.example.com/callback',
-    key,
+    assertionKey: await clientAssertionKey(),
     scopes: ['openid', 'read:notes'],
   };
 }, 240_000);
@@ -161,28 +160,7 @@ describe.each([true, false])(
     beforeEach(async () => {
       await resetE2eState(app);
       world = await createTreeWorld(app);
-      await app.repositories.oauthClients.create({
-        realmId: world.realm.id,
-        clientId: agentType.id,
-        // No secret matches it: an agent type proves its key.
-        clientSecretHash: await app.passwordHasher.hashPassword('unused'),
-        tokenEndpointAuthMethod: 'private_key_jwt',
-        jwks: clientJwks(key),
-        name: agentType.id,
-        redirectUris: [agentType.redirectUri],
-        scopes: [...agentType.scopes],
-        grantTypes: [
-          'authorization_code',
-          'refresh_token',
-          'urn:ietf:params:oauth:grant-type:token-exchange',
-        ],
-        audience: [agentType.id, API],
-        isAgent: true,
-        maxAgentMode: 'readonly',
-        enabled: true,
-        requirePkce: true,
-        provisionedByOperator: true,
-      });
+      await registerAgentType(app, world, agentType, [agentType.id, API]);
       log = [];
     });
 
@@ -207,16 +185,20 @@ describe.each([true, false])(
       return params[CONSENT]?.['agent'];
     }
 
+    /** The tokens `form` gets the agent type. */
+    const tokensFor = (form: Readonly<Record<string, string>>) =>
+      tokensOf(app, agentType, form, { key });
+
     /** The tokens of what was `asked`, once the person allowed it. */
     const granted = async (asked: AskedApproval) =>
-      tokensOf(app, agentType, await allowApproval(app, agentType, asked));
+      tokensFor(await allowApproval(app, agentType, asked));
 
     /** What the token endpoint answers `form`, which is where the walk ends. */
     async function answeredBy(
       plan: WalkPlan,
       form: Readonly<Record<string, string>>
     ): Promise<Tokens> {
-      const response = await post(app, agentType, form);
+      const response = await post(app, agentType, form, { key });
       await walk(plan, () => httpAnswer(response));
       return response.json<Tokens>();
     }
@@ -271,7 +253,7 @@ describe.each([true, false])(
           'authorization_details'
         );
         expect(
-          await tokensOf(app, agentType, {
+          await tokensFor({
             ...refreshForm(tokens),
             authorization_details: JSON.stringify([ASKED]),
           })
@@ -343,7 +325,7 @@ describe.each([true, false])(
       });
 
       const first = await granted(asked);
-      const refreshed = await tokensOf(app, agentType, refreshForm(first));
+      const refreshed = await tokensFor(refreshForm(first));
 
       expect(await rowOf(first)).toMatchObject({ sessionRef: session });
       expect(await rowOf(refreshed)).toMatchObject({ sessionRef: null });
@@ -548,7 +530,12 @@ describe.each([true, false])(
           'sent_with_exchange',
         ],
       ] as const) {
-        const refused = await post(app, agentType, { ...form, ...sent });
+        const refused = await post(
+          app,
+          agentType,
+          { ...form, ...sent },
+          { key }
+        );
         await walk({ given, events, ends: `invalid_request.${exit}` }, () =>
           httpAnswer(refused)
         );
@@ -556,7 +543,7 @@ describe.each([true, false])(
           'authorization_details_not_taken'
         );
         // Nothing was spent: the same request without the parameter is answered.
-        await tokensOf(app, agentType, form);
+        await tokensFor(form);
       }
 
       const exchanged = await answeredBy(

@@ -635,6 +635,8 @@ export async function bootAuthServer(
       // The Authority Tree's switch (#1660), which needs DPoP on.
       key.startsWith('AUTHORITY_TREE_') ||
       key.startsWith('AGENT_LEDGER_') ||
+      // The resources that get a bearer leaf (#1691).
+      key.startsWith('AGENT_BEARER_') ||
       key.startsWith('ADMIN_API_') ||
       key.startsWith('SSF_') ||
       key.startsWith('EGRESS_') ||

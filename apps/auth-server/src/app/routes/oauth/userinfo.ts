@@ -47,7 +47,8 @@ import { userinfoResponseSchema } from '../../schemas/oauth';
  *    GATE 3c makes contain the agent's `client_id`, so it qualifies unless it
  *    was narrowed to another server. So does the token of an agent type that
  *    may start others, which names itself beside its resources (ADR-014 §11,
- *    #1687): no resource server should hold that one.
+ *    #1687): a resource server that is sent that one cannot use it here, since
+ *    it is bound to the agent's DPoP key (#1691).
  *  - the `resource` values the grant named, or the client's configured
  *    `audience`: a token for those resource servers.
  *

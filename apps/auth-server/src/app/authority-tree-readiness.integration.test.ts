@@ -39,11 +39,12 @@ type NewClient = Parameters<
   FastifyInstance['repositories']['oauthClients']['create']
 >[0];
 
-/** What the tree asks of an agent type (#1673). */
+/** What the tree asks of an agent type (#1673, #1691). */
 const READY: Partial<NewClient> = {
   tokenEndpointAuthMethod: 'private_key_jwt',
   jwksUri: 'https://agents.example.com/jwks.json',
   grantTypes: ['authorization_code', 'refresh_token'],
+  dpopBoundAccessTokens: true,
 };
 
 describe('the readiness report, with AUTHORITY_TREE_ENABLED unset (#1660, real containers)', () => {
@@ -169,13 +170,19 @@ describe('the readiness report, with AUTHORITY_TREE_ENABLED unset (#1660, real c
     expect(await audited(realmId)).toEqual(['clients.list']);
   });
 
-  it('names each of two agent types that break the rules with its problems, and exits 4 (#1673)', async () => {
+  it('names each of three agent types that break the rules with its problems, and exits 4 (#1673, #1691)', async () => {
     const realmId = await tenant('forest');
     await client(realmId, 'machine', {
       ...READY,
       isAgent: true,
       maxAgentMode: 'exec',
       grantTypes: ['authorization_code', 'client_credentials'],
+    });
+    await client(realmId, 'unbound', {
+      ...READY,
+      isAgent: true,
+      maxAgentMode: 'readonly',
+      dpopBoundAccessTokens: false,
     });
     await client(realmId, 'with-a-secret', {
       isAgent: true,
@@ -202,12 +209,15 @@ describe('the readiness report, with AUTHORITY_TREE_ENABLED unset (#1660, real c
         [
           '  machine, mode exec',
           '    ! agent-type-grants: .*remove client_credentials',
+          '  unbound, mode readonly',
+          '    ! agent-type-dpop: .*DPoP proof.*',
           '  with-a-secret, mode readonly',
           '    ! agent-type-auth-method: .*client_secret_basic.*',
           '    ! agent-type-key-set: .*',
+          '    ! agent-type-dpop: .*',
           '  worker, mode readonly',
           '',
-          'AUTHORITY_TREE_ENABLED=true would stop 2 of them: mend each line marked ! first.',
+          'AUTHORITY_TREE_ENABLED=true would stop 3 of them: mend each line marked ! first.',
         ].join('\n')
       )
     );

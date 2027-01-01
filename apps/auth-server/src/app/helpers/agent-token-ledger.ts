@@ -89,6 +89,28 @@ type Position = Pick<
   | 'sessionRef'
 >;
 
+/**
+ * Whether an exchange of `subject` by `clientId` under `proofKey` is a narrow
+ * (ADR-014 §4): the same client and the same key, so the new token stays in the
+ * node of the one it is made from. The ledger asks it of the parent's row, and
+ * the token endpoint of the subject token's claims, before it signs (#1691): a
+ * bound token's `cnf.jkt` is its row's `instanceJkt`.
+ */
+export function isNarrow(
+  subject: {
+    readonly clientId?: string;
+    readonly instanceJkt?: string | null;
+  },
+  clientId: string,
+  proofKey: string | undefined
+): boolean {
+  return (
+    proofKey !== undefined &&
+    subject.instanceJkt === proofKey &&
+    subject.clientId === clientId
+  );
+}
+
 /** `row`, unless there is none or it is revoked. */
 function live(row: LedgerRow | undefined): LedgerRow {
   if (row === undefined || row.revokedAt !== null) throw new TreeEndedError();
@@ -139,7 +161,7 @@ async function positionOf(
   if (mint.kind === 'id-jag') return { ...derived, ...newNode, kind: 'id-jag' };
   // A token under no key is a node by itself.
   if (proofKey === undefined) return { ...derived, ...newNode, kind: 'spawn' };
-  if (parent.clientId === clientId && parent.instanceJkt === proofKey) {
+  if (isNarrow(parent, clientId, proofKey)) {
     const { nodeId, depth } = parent;
     return { ...derived, nodeId, depth, kind: 'narrow' };
   }

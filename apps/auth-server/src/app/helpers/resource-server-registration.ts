@@ -203,7 +203,7 @@ const REALM_PATHS: ReadonlySet<string> = new Set([
  * it, compared as URLs, so another spelling of one is one too. Another path of
  * the same host is not: a realm's API may share the issuer's host.
  */
-function isRealmUrl(issuer: string | null, resource: string): boolean {
+export function isRealmUrl(issuer: string | null, resource: string): boolean {
   if (issuer === null || !URL.canParse(issuer) || !URL.canParse(resource))
     return false;
   const own = new URL(issuer);

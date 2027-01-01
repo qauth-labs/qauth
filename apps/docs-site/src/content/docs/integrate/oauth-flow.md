@@ -1186,6 +1186,11 @@ Rules and guarantees:
   with `invalid_scope`, not dropped, so send `scope` to ask for less than the
   subject token holds
   ([Agent Authorization](/integrate/agent-authorization/#ask-for-less-than-the-subject-token-holds)).
+- **An agent type's token is bound to its DPoP key**, while
+  `AUTHORITY_TREE_ENABLED` is on: an agent with an operator-set `max_agent_mode`
+  sends a proof with each request, and `token_type` is `DPoP`. The one exception is
+  its own token narrowed to a single resource that the operator listed
+  ([Agent Authorization](/integrate/agent-authorization/#the-key-an-agent-types-tokens-are-bound-to)).
 - **Lifetime never exceeds the subject token.** The delegated token's
   `expires_in` is clamped to `min(configured_lifespan, subject_token_remaining)`,
   so delegation can never outlast the authority it derives from.
