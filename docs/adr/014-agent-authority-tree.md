@@ -415,9 +415,9 @@
 > - An entry is `<resource>` for 300 seconds or `<resource>|<seconds>` for 10 to 900. It
 >   is a list of its own beside `AGENT_BEARER_LEAF_RESOURCES`, since a resource with a
 >   short window may well take a bound token.
-> - **The cap is for every token that names the resource, and not for a leaf alone** (§6):
->   the resource may accept any token with its identifier in `aud`, a node's too. A root
->   that names it is renewed that often, and all that is made of it ends with it.
+> - **The cap is for every token of a tree that names the resource, and not for a leaf
+>   alone** (§6): the resource may accept any with its identifier in `aud`, a node's too. A
+>   root that names it is renewed that often, and all that is made of it ends with it.
 > - The `aud` that counts is the one the token is signed with, so a resource that a token
 >   mapper adds counts as well.
 > - The first token of a tree that an exchange starts from an ordinary app's token is
