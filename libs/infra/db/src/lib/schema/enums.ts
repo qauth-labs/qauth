@@ -186,6 +186,20 @@ export const agentTokenKindEnum = pgEnum('agent_token_kind', AGENT_TOKEN_KINDS);
 export type AgentTokenKind = (typeof AGENT_TOKEN_KINDS)[number];
 
 /**
+ * Who may open an agent's profile (ADR-014 §13), persisted on
+ * `agents.profile_visibility`: everyone, or nobody but its owner.
+ */
+const AGENT_PROFILE_VISIBILITIES = ['public', 'private'] as const;
+
+export const agentProfileVisibilityEnum = pgEnum(
+  'agent_profile_visibility',
+  AGENT_PROFILE_VISIBILITIES
+);
+
+export type AgentProfileVisibility =
+  (typeof AGENT_PROFILE_VISIBILITIES)[number];
+
+/**
  * Where an authorization code was issued (issue #664, ADR-017 Decision 10),
  * persisted on `authorization_codes.issued_via`:
  *

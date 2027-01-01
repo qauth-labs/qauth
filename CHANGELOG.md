@@ -83,6 +83,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the switch off, its default, no token changes.
   [Agent clients and the Authority Tree](https://docs.qauth.dev/operate/clients/#agent-clients-and-the-authority-tree)
   has the details.
+- **Tables for the agents a person owns** ([#1654], ADR-014 §13). An agent will
+  be a record in a realm with an owner, which a tree can root in and a platform
+  identity can be bound to. Migration 0152 adds the tables of the agents, their
+  avatars, their bindings and the handles no agent of a realm gets again. Nothing
+  reads or writes them yet. The database holds the rules: a handle is unique in its
+  realm and stays as it is from the agent's first binding on, and an account that owns an
+  agent is not deleted under it. Deleting a realm deletes its agents. Where you
+  apply the roles' grants by hand, the `web` and `api` roles need new ones
+  ([upgrade note](https://docs.qauth.dev/operate/upgrades/#the-tables-of-a-realms-agents)).
 - **Every token of an Authority Tree is in the ledger, or it is not handed out**
   ([#1686], ADR-014 §2, §6). With `AUTHORITY_TREE_ENABLED` on, each code grant,
   refresh and exchange in a tree writes one row in the transaction that issues the
@@ -11481,6 +11490,7 @@ It adds migrations 0068 and 0069.
 [#1857]: https://github.com/qauth-labs/qauth/issues/1857
 [#1560]: https://github.com/qauth-labs/qauth/issues/1560
 [#1870]: https://github.com/qauth-labs/qauth/issues/1870
+[#1654]: https://github.com/qauth-labs/qauth/issues/1654
 [#1659]: https://github.com/qauth-labs/qauth/issues/1659
 [#1660]: https://github.com/qauth-labs/qauth/issues/1660
 [#753]: https://github.com/qauth-labs/qauth/issues/753

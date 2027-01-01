@@ -20,11 +20,15 @@ export const AGENT_RIGHTS_MAX_ADAPTERS = 16;
 export const AGENT_RIGHTS_MAX_ENTRIES = 64;
 
 /**
- * The name of a credential adapter. QAuth's core does not know which ones there
- * are, so it takes the name of none too: a request may ask by that entry, and no
- * adapter gives a credential for it.
+ * The name of a credential adapter: 1 to 32 lower-case letters, digits and `-`,
+ * not starting with `-`. Registered rights and an agent's root ceiling give
+ * rights by it, and an agent's binding names its platform by it (#1654), so one
+ * platform never has two spellings.
+ *
+ * QAuth's core does not know which ones there are, so it takes the name of none
+ * too: a request may ask by that entry, and no adapter gives a credential for it.
  */
-const adapterName = z.string().regex(/^[a-z0-9][a-z0-9-]{0,31}$/);
+export const CREDENTIAL_ADAPTER_NAME_PATTERN = /^[a-z0-9][a-z0-9-]{0,31}$/;
 
 /** A list an operator writes, each entry as a request may have it and once. It may be empty. */
 const rightList = (maxLength: number) =>
@@ -60,7 +64,7 @@ const rightList = (maxLength: number) =>
  */
 export const agentRightsSchema = boundedRecord(
   z.record(
-    adapterName,
+    z.string().regex(CREDENTIAL_ADAPTER_NAME_PATTERN),
     z.strictObject({
       actions: rightList(128),
       locations: rightList(512).optional(),
