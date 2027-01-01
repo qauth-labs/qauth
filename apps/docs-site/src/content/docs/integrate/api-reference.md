@@ -1739,6 +1739,69 @@ Make an inactive agent active again. Records
 [`user.agent_reactivated`](/reference/events/#useragent_reactivated-v1-rc0); an active one stays as
 it is. Needs no fresh sign-in. Answers the agent. Errors: `400`, `401`, `403`, `404`, `429`.
 
+### `GET /account/v1-rc.1/agent-sessions`
+
+The sessions of agents that act for the user, or did (#1713): the live ones first, then the newest
+first, a page at a time (`limit`, `cursor`). A session is an
+[Authority Tree](/integrate/agent-authorization/#the-tree_id-claim): it starts when the user approves
+an agent, and holds every agent that one starts. **Experimental**: this operation and the four below
+are served only while the operator has `AUTHORITY_TREE_ENABLED` on (it is off by default), and are a
+path that does not exist otherwise.
+
+Each session has its `treeId`, the `tree_id` of its tokens; its `agentType`, the client its first
+token was issued to, as `client_id` and as `client`, who that is by the rules of a connected app; the
+user's `agent` it is rooted in, or `null`; `sessionRef`, the id the program gave its own session, as
+the program wrote it; `state`, `live`, `expired` or `ended`; `liveNodes`, how many of its nodes hold a
+token that works; `startedAt` and `endedAt`; and `refreshFamily`, whose `endsAt` is when the session
+gets no new token any more, or `null` when the realm sets no such end. `refreshFamily` itself is
+`null` when no refresh token keeps the session going.
+
+All five refuse an act-chain token, an admin's included, with `403` `delegated_token_refused`, and a
+token that carries `tree_id` with `401`. They count with the other calls of the sign-in. Errors:
+`400`, `401`, `403`, `429`.
+
+### `GET /account/v1-rc.1/agent-sessions/{treeId}`
+
+One session of the user as `session`, with its `nodes`, by depth and then by start, 200 a page unless
+`limit` says less; `nodeCount` is how many there are in all, and `nextCursor` gives the next page. A
+node is an agent, or a process of one, that holds its tokens under a key of its own. Each has its
+`parentNodeId`, `agentType`, `keyThumbprint`, `depth`, `state`, `scopes`, `authorizationDetails`,
+`startedAt` and `endedAt`; `endedBy` and `endReason` when it was ended; its 20 newest `tokens`, each
+with `jti`, `kind`, `audience`, `issuedAt` and `expiresAt`; and `tokenCount`, how many it has. An
+ID-JAG has a node to itself, which `liveNodes` does not count.
+
+This is the one answer that says the keys, the scopes and the rights of the agents above and below
+one another. They are for the user, so a caller writes them to no log: the schema marks them
+`x-qauth-not-for-logs`. Another user's session is `404`. Errors: `400`, `401`, `403`, `404`, `429`.
+
+### `GET /account/v1-rc.1/agent-sessions/{treeId}/nodes/{nodeId}/tokens`
+
+Every token of one node, newest first, 20 a page unless `limit` says otherwise. Another user's
+session, and a node the session does not have, is `404`. A token stays listed for
+`AGENT_LEDGER_RETENTION_DAYS`, 90 by default, after it expired. Errors: `400`, `401`, `403`, `404`,
+`429`.
+
+### `POST /account/v1-rc.1/agent-sessions/{treeId}/revoke`
+
+End a session: every node of it, and its refresh token. Its tokens are inactive at introspection at
+once, and none of its agents gets a new one. Answers `endedNodes`, how many nodes ended, and
+`lastTokenExpiresAt`, until when a resource server that
+[verifies tokens itself](/operate/token-checks/) may still take one; `null` when none of them was
+still valid. Records
+[`user.agent_session_ended`](/reference/events/#useragent_session_ended-v1-rc0). Needs no fresh
+sign-in.
+
+Another user's session, one that does not exist and one that has ended are answered alike: `200` with
+`endedNodes` 0. **A `503` with `Retry-After` means that it has ended** and that only QAuth's cache
+could not be told: QAuth repairs that by itself, and the same call sent again answers 0. Errors:
+`400`, `401`, `403`, `429`, `503`.
+
+### `POST /account/v1-rc.1/agent-tokens/{jti}/revoke`
+
+End the node that holds the token `jti`, whichever of its tokens that is, with every node below it.
+The rest of the session goes on. A token of the root ends the whole session. Answers, records and
+fails as the end of a session does. Errors: `400`, `401`, `403`, `429`, `503`.
+
 ### `GET /account/v1-rc.1/notification-preferences`
 
 The [security notices](/operate/security-notices/) the account gets (#693). `delivery` is `email`, or

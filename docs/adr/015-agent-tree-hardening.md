@@ -9,8 +9,8 @@
 > shipped, and do not wait for `AUTHORITY_TREE_ENABLED`. _Amended 2027-01-01:_
 > behind that switch, the refresh rule of Decision 2 (#1679) has shipped, and
 > Decision 4 at the endpoints that exist (#1673). The walk of Decision 1 is built too
-> (ADR-014 §6, #1702), but no end of a refresh family calls it yet (#1711). Nothing
-> else has shipped.
+> (ADR-014 §6, #1702), but no end of a refresh family calls it yet (#1711), and so are
+> the owner's session routes of Decision 3 (#1713). Nothing else has shipped.
 > This record builds
 > on [ADR-014](./014-agent-authority-tree.md) as amended 2026-09-30 (PR #419)
 > and changes none of its rules. Every other rule sits behind `AUTHORITY_TREE_ENABLED`;
