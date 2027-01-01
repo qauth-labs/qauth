@@ -179,7 +179,7 @@ describe('an assertion that holds', () => {
     expect((await verify(value)).claims.aud).toEqual([ISSUER]);
   });
 
-  it('takes a clock that is a minute off either way, and is remembered for as long as it may be taken', async () => {
+  it('takes a clock that is a minute off either way, and is remembered for a minute longer than it may be taken', async () => {
     const value = await assertion();
     for (const now of [NOW - 60, NOW + 119])
       await verify(value, {}, { now: () => now * 1000 });
@@ -188,7 +188,8 @@ describe('an assertion that holds', () => {
         verify(value, {}, { now: () => now * 1000 }),
         'lifetime'
       );
-    expect(SPAWN_ASSERTION_REPLAY_SECONDS).toBe(180);
+    // From a clock a minute behind the signer's to the last second it is taken: 180.
+    expect(SPAWN_ASSERTION_REPLAY_SECONDS).toBe(180 + 60);
   });
 
   it('has a token type of its own, which is a release candidate', () => {
