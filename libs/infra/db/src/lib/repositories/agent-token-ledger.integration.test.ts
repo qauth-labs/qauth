@@ -235,12 +235,22 @@ describe('the agent token ledger (real Postgres, #1672)', () => {
     const other = (await createRealmsRepository(db()).create({ name: 'other' }))
       .id;
     const tree = randomUUID();
-    const root = await mint(tree, 'root');
+    const parentNodeId = randomUUID();
+    const root = await mint(tree, 'root', { nodeId: parentNodeId });
     const nodeId = randomUUID();
-    const node = { treeId: tree, instanceJkt: KEY, clientId: 'agent' };
-    const child = { nodeId, instanceJkt: KEY, parentJti: root, depth: 1 };
-    await mint(tree, 'spawn', { ...child, issuedAt: NOW - 2 * HOUR });
-    const renewed = await mint(tree, 'spawn', { ...child, expiresAt: EXPIRED });
+    const node = { treeId: tree, instanceJkt: KEY };
+    const child = { nodeId, instanceJkt: KEY, depth: 1 };
+    const below = { ...child, parentJti: root, parentNodeId };
+    await mint(tree, 'spawn', { ...below, issuedAt: NOW - 2 * HOUR });
+    const renewed = await mint(tree, 'spawn', { ...below, expiresAt: EXPIRED });
+    // The newest row of the node, whose parent is in the node itself.
+    await mint(tree, 'narrow', {
+      ...child,
+      parentJti: renewed,
+      parentNodeId: nodeId,
+      issuedAt: NOW - 1,
+      expiresAt: EXPIRED,
+    });
 
     // A leaf of its own, though its request proved the key.
     await mint(tree, 'id-jag', {
@@ -250,12 +260,17 @@ describe('the agent token ledger (real Postgres, #1672)', () => {
       issuedAt: NOW,
     });
 
-    // The newest token of the node, expired or not.
-    expect(await ledger.findNode(realmId, node)).toMatchObject({
-      jti: renewed,
+    // As its tokens say together: the last of them to expire is the first.
+    expect(await ledger.findNode(realmId, node)).toEqual({
       nodeId,
+      clientId: 'agent',
+      parentNodeId,
       depth: 1,
+      revoked: false,
+      expiresAt: LIVE,
     });
+    expect(await ledger.findRoot(realmId, tree)).toMatchObject({ jti: root });
+    expect(await ledger.findRoot(other, tree)).toBeUndefined();
     await db().transaction(async (tx) => {
       expect(await ledger.lockRoot(realmId, tree, tx)).toMatchObject({
         jti: root,
@@ -268,9 +283,7 @@ describe('the agent token ledger (real Postgres, #1672)', () => {
     });
     expect(await ledger.findByJti(other, root)).toBeUndefined();
     expect(await ledger.findNode(other, node)).toBeUndefined();
-    // A node is joined by its own client and key alone, in its own tree.
     for (const change of [
-      { clientId: 'another' },
       { instanceJkt: 'j'.repeat(43) },
       { treeId: randomUUID() },
     ]) {
@@ -278,6 +291,51 @@ describe('the agent token ledger (real Postgres, #1672)', () => {
         await ledger.findNode(realmId, { ...node, ...change })
       ).toBeUndefined();
     }
+  });
+
+  it('says that a node was revoked when any of its tokens was, whichever it is', async () => {
+    const tree = randomUUID();
+    const child = { nodeId: randomUUID(), instanceJkt: KEY, depth: 1 };
+    const revokedOf = async () =>
+      (await ledger.findNode(realmId, { treeId: tree, instanceJkt: KEY }))
+        ?.revoked;
+
+    await mint(tree, 'spawn', { ...child, issuedAt: NOW - 2 * HOUR });
+    expect(await revokedOf()).toBe(false);
+    const narrowed = await mint(tree, 'narrow', {
+      ...child,
+      issuedAt: NOW - 3 * HOUR,
+      revokedAt: NOW,
+    });
+    expect(await revokedOf()).toBe(true);
+    await pool().query('DELETE FROM agent_token_ledger WHERE jti = $1', [
+      narrowed,
+    ]);
+    expect(await revokedOf()).toBe(false);
+  });
+
+  it('counts the live nodes of one tree of one realm: each once, and none that is over', async () => {
+    const tree = randomUUID();
+    const count = (realm = realmId, treeId = tree) =>
+      ledger.countLiveNodes(realm, treeId, NOW);
+    expect(await count()).toBe(0);
+
+    const nodeId = randomUUID();
+    await mint(tree, 'root', { nodeId });
+    await mint(tree, 'refresh', { nodeId });
+    await mint(tree, 'spawn');
+    // Another tree's, an expired one, one that expires now, a revoked one and an ID-JAG.
+    await mint(randomUUID(), 'root');
+    await mint(tree, 'spawn', { expiresAt: EXPIRED });
+    await mint(tree, 'spawn', { expiresAt: NOW });
+    await mint(tree, 'spawn', { revokedAt: NOW });
+    await mint(tree, 'id-jag');
+
+    expect(await count()).toBe(2);
+    expect(await count(randomUUID())).toBe(0);
+    await db().transaction(async (tx) => {
+      expect(await ledger.countLiveNodes(realmId, tree, NOW, tx)).toBe(2);
+    });
   });
 
   it('reads where a token stands: its node, and the tokens it comes from, root first', async () => {
