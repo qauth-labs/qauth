@@ -557,29 +557,6 @@ describe('the consent screen', () => {
     expect(self).toContain('Only this app can use the access.');
   });
 
-  it('shows the agents an AI agent may start after the resources named by the app, in one list (#1687)', async () => {
-    const html = await page(
-      read({
-        params: {
-          agent: {},
-          resources: ['https://notes.example.com/'],
-          audience: ['lead', 'reviewer'],
-        },
-      })
-    );
-    expect(elementsWith(html, 'data-resource').map(textOf)).toEqual([
-      'https://notes.example.com/ (named by the app)',
-    ]);
-    expect(elementsWith(html, 'data-audience').map(textOf)).toEqual([
-      'lead',
-      'reviewer',
-    ]);
-    expect(html.indexOf('data-resource')).toBeLessThan(
-      html.indexOf('data-audience')
-    );
-    expect(html).not.toContain('Only this app can use the access.');
-  });
-
   it('says an AI agent is one, in QAuth’s words, and how long it may keep working', async () => {
     const lifespan = await page(
       read({ params: { agent: { max_lifespan: 93_600 } } })
@@ -594,65 +571,215 @@ describe('the consent screen', () => {
     expect(elementsWith(await page(read()), 'data-agent')).toEqual([]);
   });
 
-  /** What an agent asks to do: two rights of two lines each, and its own words. */
-  const TREE = {
-    purpose: 'Open the release PR',
-    task: 'pr-open',
-    session_ref: 'session 7',
-    rights: [
-      {
-        locations: ['https://git.example.com/a', 'https://git.example.com/b'],
-        actions: ['contents:read', 'pull_requests:write'],
-      },
-      { locations: ['https://ci.example.com'], actions: ['runs:read'] },
-    ],
-  };
-  const withTree = (tree: unknown) =>
-    page(read({ params: { agent: { tree } } }));
-  const textsOf = (html: string, name: string) =>
-    elementsWith(html, name).map(textOf);
+  describe('of an agent whose approval starts a tree (#1714)', () => {
+    /** A ceiling of which an operator and a request say the least. */
+    const LEAST = { agents: [], max_depth: 4, continues: false, rights: [] };
+    const TREE = {
+      ...LEAST,
+      agents: [
+        { client_id: 'reviewer', name: 'Release reviewer' },
+        { client_id: 'tester' },
+      ],
+      ends_at: '2027-01-31T09:30:12.345Z',
+      binding_code: 'K7PX29QD',
+      purpose: 'Open the release PR',
+      task: 'pr-open',
+      session_ref: 'session 7',
+      rights: [
+        {
+          adapters: ['github'],
+          locations: ['https://git.example.com/a', 'https://git.example.com/b'],
+          actions: ['contents:read', 'pull_requests:write'],
+        },
+        {
+          adapters: ['ci', 'deploys'],
+          locations: ['https://ci.example.com'],
+          actions: ['runs:read'],
+        },
+      ],
+    };
+    const withTree = (tree: object, params: object = {}) =>
+      page(
+        read({
+          params: { agent: { max_lifespan: 2_592_000, tree }, ...params },
+        })
+      );
+    const wordsIn = (html: string, name: string) =>
+      elementsWith(html, name).map(wordsOf);
 
-  it('draws every right an agent asks for, a line each, and its own words in a box that says so', async () => {
-    const html = await withTree(TREE);
-    expect(elementsWith(html, 'data-right').map(wordsOf)).toEqual([
-      'It may do all of this: contents:read pull_requests:write In all of these places: https://git.example.com/a https://git.example.com/b',
-      'It may do all of this: runs:read In all of these places: https://ci.example.com',
-    ]);
-    const says = only(html, 'data-agent-says');
-    expect(wordsOf(says)).toBe(
-      'The app wrote this itself. This service does not check it: Open the release PR Task: pr-open Session: session 7'
-    );
-    expect(attribute(says, 'role')).toBe('note');
-    // The rights come before the words, and the words stand in no right.
-    expect(html.indexOf('data-right')).toBeLessThan(
-      html.indexOf('data-agent-says')
-    );
-    for (const right of elementsWith(html, 'data-right'))
-      expect(textOf(right)).not.toContain('release');
-  });
+    it('draws every agent, right, action and place, each on a line of its own and by the system that gives it', async () => {
+      const html = await withTree(TREE);
 
-  it('draws only what an agent said', async () => {
-    const rights = await withTree({ rights: TREE.rights });
-    expect(elementsWith(rights, 'data-agent-says')).toEqual([]);
-    const session = await withTree({ rights: [], session_ref: 's' });
-    expect(elementsWith(session, 'data-right')).toEqual([]);
-    expect(session).not.toContain('What the agent asks to do, and where');
-    expect(textsOf(session, 'data-session-ref')).toEqual(['Session: s']);
-    expect(elementsWith(session, 'data-purpose')).toEqual([]);
-    expect(elementsWith(await page(read()), 'data-agent-says')).toEqual([]);
-  });
-
-  it('shows markup in what an agent asks as text', async () => {
-    const markup = '<img/src=x/onerror=alert(1)>';
-    const html = await withTree({
-      purpose: markup,
-      session_ref: markup,
-      rights: [{ locations: [markup], actions: [markup] }],
+      expect(html).toContain('It may start these agents');
+      expect(wordsIn(html, 'data-spawns')).toEqual([
+        'reviewer , registered as Release reviewer',
+        'tester',
+      ]);
+      expect(wordsIn(html, 'data-right')).toEqual([
+        'Access through github It may do all of this: contents:read pull_requests:write In all of these places: https://git.example.com/a https://git.example.com/b',
+        'Access through ci and deploys It may do all of this: runs:read In all of these places: https://ci.example.com',
+      ]);
+      expect(wordsIn(html, 'data-action')).toEqual([
+        'contents:read',
+        'pull_requests:write',
+        'runs:read',
+      ]);
+      expect(wordsIn(html, 'data-location')).toEqual([
+        'https://git.example.com/a',
+        'https://git.example.com/b',
+        'https://ci.example.com',
+      ]);
     });
-    for (const name of ['data-purpose', 'data-action', 'data-location'])
-      expect(textsOf(html, name), name).toEqual([markup]);
-    expect(textsOf(html, 'data-session-ref')).toEqual([`Session: ${markup}`]);
-    expect(html).not.toMatch(/<img/);
+
+    it('says in QAuth’s words how long it may work, for both answers, and how far it may pass the access on', async () => {
+      expect(wordsIn(await withTree(TREE), 'data-agent')).toEqual([
+        [
+          'This app is an AI agent.',
+          'With “Remember this decision” ticked, it may keep working until you revoke it, or until January 31, 2027 at 9:30 AM UTC, whichever comes first.',
+          'Otherwise it may work only until its first access runs out, and then has to ask you again.',
+          'It may pass this access on to other agents, and they to more, up to 4 levels deep, but none of them ever gets more than this page lists.',
+        ].join(' '),
+      ]);
+
+      const [noEnd] = wordsIn(
+        await withTree({ ...LEAST, max_depth: 1 }),
+        'data-agent'
+      );
+      expect(noEnd).toContain(
+        'With “Remember this decision” ticked, it may keep working until you revoke it. Otherwise'
+      );
+      expect(noEnd).toContain('up to 1 level deep');
+    });
+
+    it('names an agent it may start once, and not as a place where the access works', async () => {
+      const resource = 'https://notes.example.com/';
+      const placesIn = (html: string) => [
+        ...wordsIn(html, 'data-resource'),
+        ...wordsIn(html, 'data-audience'),
+      ];
+
+      const html = await withTree(TREE, {
+        resources: [resource],
+        audience: ['lead', 'reviewer', 'tester'],
+      });
+      expect(placesIn(html)).toEqual([
+        `${resource} (named by the app)`,
+        'lead',
+      ]);
+      expect(html.match(/reviewer<\/code>/g)).toHaveLength(1);
+
+      const alone = await withTree(TREE, { audience: ['reviewer', 'tester'] });
+      expect(placesIn(alone)).toEqual([]);
+      expect(alone).toContain(
+        'Only this app and the agents it may start can use the access.'
+      );
+      expect(alone).not.toContain('Only this app can use the access.');
+    });
+
+    it('shows the binding code large, with what to compare it with, before anything the agent may do', async () => {
+      const html = await withTree(TREE);
+      const code = only(html, 'data-binding-code');
+      expect(textOf(code)).toBe('K7PX29QD');
+      expect(attribute(code, 'class')).toContain('text-3xl');
+      expect(attribute(code, 'aria-describedby')).toBe(
+        'consent-binding-code-compare'
+      );
+      expect(html).toContain(
+        'The session you started shows a code too. Allow only if it is the same as this one.'
+      );
+      expect(html.indexOf('data-binding-code')).toBeLessThan(
+        html.indexOf('data-scope')
+      );
+      expect(html).not.toContain('High risk</p>');
+    });
+
+    it('says that it continues a session the person allowed before, with the same ceiling and end', async () => {
+      const html = await withTree({ ...TREE, continues: true });
+      expect(wordsIn(html, 'data-continues')).toEqual([
+        'This continues a session you already allowed. It may do what you allowed then and nothing more, and it still ends when it would have.',
+      ]);
+      const first = await withTree(TREE);
+      expect(elementsWith(first, 'data-continues')).toEqual([]);
+      for (const part of ['data-agent', 'data-spawns', 'data-right'])
+        expect(wordsIn(html, part), part).toEqual(wordsIn(first, part));
+    });
+
+    it('draws only what there is', async () => {
+      const html = await withTree(LEAST);
+      for (const part of [
+        'data-continues',
+        'data-binding-code',
+        'data-spawns',
+        'data-right',
+        'data-agent-says',
+      ])
+        expect(elementsWith(html, part), part).toEqual([]);
+      for (const heading of [
+        'Compare this code',
+        'It may start these agents',
+        'What the agent asks to do, and where',
+      ])
+        expect(html).not.toContain(heading);
+      const session = await withTree({ ...LEAST, session_ref: 's' });
+      expect(wordsIn(session, 'data-session-ref')).toEqual(['Session: s']);
+      expect(elementsWith(session, 'data-purpose')).toEqual([]);
+    });
+
+    it('keeps the purpose and the session to one box, which says that the app wrote them', async () => {
+      const html = await withTree(TREE);
+      const says = only(html, 'data-agent-says');
+      expect(wordsOf(says)).toBe(
+        'The app wrote this itself. This service does not check it: Open the release PR Task: pr-open Session: session 7'
+      );
+      expect(attribute(says, 'role')).toBe('note');
+      // Everything the agent may do comes before its words for it.
+      for (const part of ['data-scope', 'data-spawns', 'data-right'])
+        expect(html.lastIndexOf(part), part).toBeLessThan(
+          html.indexOf('data-agent-says')
+        );
+      const inTheBox = new Set(walk(says));
+      for (const words of [TREE.purpose, TREE.session_ref]) {
+        const holding = [...walk(parse(html))].filter(
+          (node) => node.nodeName === '#text' && textOf(node).includes(words)
+        );
+        expect(holding, words).toHaveLength(1);
+        expect(
+          [...inTheBox].filter(
+            (node) => node.nodeName === '#text' && textOf(node).includes(words)
+          ),
+          words
+        ).toHaveLength(1);
+      }
+    });
+
+    it('shows markup and a bidi control character of every string as text', async () => {
+      const hostile = '<img/src=x/onerror=alert(1)>\u202Eexe';
+      const plain = '<img/src=x/onerror=alert(1)>\\u{202E}exe';
+      const html = await withTree({
+        ...LEAST,
+        agents: [{ client_id: hostile, name: `${hostile}!` }],
+        binding_code: hostile,
+        purpose: hostile,
+        task: hostile,
+        session_ref: hostile,
+        rights: [
+          { adapters: [hostile], locations: [hostile], actions: [hostile] },
+        ],
+      });
+      for (const [part, words] of [
+        ['data-spawns', `${plain} , registered as ${plain}!`],
+        ['data-binding-code', plain],
+        ['data-purpose', plain],
+        ['data-task', `Task: ${plain}`],
+        ['data-session-ref', `Session: ${plain}`],
+        ['data-adapters', `Access through ${plain}`],
+        ['data-action', plain],
+        ['data-location', plain],
+      ] as const)
+        expect(wordsIn(html, part), part).toEqual([words]);
+      expect(html).not.toMatch(/<img/);
+      expect(html).not.toContain('\u202E');
+    });
   });
 
   it('posts Allow and Deny from one form, with the step’s CSRF value and the remember box', async () => {
