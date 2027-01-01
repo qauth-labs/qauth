@@ -530,6 +530,8 @@ services:
       AGENT_BEARER_LEAF_RESOURCES:
       # The most live nodes one tree may have.
       AGENT_TREE_MAX_LIVE_NODES:
+      # The resources with a revocation window of their own.
+      AGENT_RESOURCE_REVOCATION_WINDOWS:
 
       # Shared Signals Framework transmitter (#410). Off unless set. A poll
       # stream's receiver holds a request open for up to 20 seconds (#1659): a
