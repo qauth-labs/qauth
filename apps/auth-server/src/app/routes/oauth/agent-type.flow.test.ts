@@ -191,7 +191,11 @@ beforeEach(async () => {
   app.setSerializerCompiler(serializerCompiler);
   app.decorate('repositories', {
     oauthClientSecrets: secrets,
-    oauthClients: { findByClientId: vi.fn(async () => row) },
+    oauthClients: {
+      findByClientId: vi.fn(async (_realmId: string, clientId: string) =>
+        clientId === AGENT ? row : undefined
+      ),
+    },
     refreshTokens: { findByTokenHashIncludingRevoked: findRefreshToken },
     protectedResources: { listForRequest: vi.fn(async () => []) },
     realmScopes: { listByRealm: vi.fn(async () => []) },
@@ -617,14 +621,20 @@ describe(`${id}: the key an agent type proves and its tokens are bound to`, () =
   });
 
   it('refuses a used proof as it refuses any other client one', async () => {
-    const used = await proof();
-    expect((await refresh(used)).body).toMatchObject({
-      error: 'invalid_grant',
-    });
-    expect(await refresh(used)).toMatchObject({
-      status: 400,
-      body: { error: 'invalid_dpop_proof' },
-    });
+    await walk(
+      {
+        given: { proof: 'used' },
+        events: ['ASK', 'DONE', 'DONE'],
+        ends: 'invalid_dpop_proof.agent_type_proof_refused',
+      },
+      async () => {
+        const used = await proof();
+        expect((await refresh(used)).body).toMatchObject({
+          error: 'invalid_grant',
+        });
+        return refresh(used);
+      }
+    );
   });
 
   it('asks to try again while the store of used proofs is down, and records why', async () => {
