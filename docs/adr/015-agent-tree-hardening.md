@@ -9,8 +9,9 @@
 > shipped, and do not wait for `AUTHORITY_TREE_ENABLED`. _Amended 2027-01-01:_
 > behind that switch, the refresh rule of Decision 2 (#1679) has shipped, and
 > Decision 4 at the endpoints that exist (#1673). The walk of Decision 1 is built too
-> (ADR-014 §6, #1702), but no end of a refresh family calls it yet (#1711). Nothing
-> else has shipped.
+> (ADR-014 §6, #1702), but no end of a refresh family calls it yet (#1711). _Amended
+> 2027-01-02:_ a node's routes of Decision 3 are built, with Decision 4 at them and the
+> limits of Decision 6 (#1712). Nothing else has shipped.
 > This record builds
 > on [ADR-014](./014-agent-authority-tree.md) as amended 2026-09-30 (PR #419)
 > and changes none of its rules. Every other rule sits behind `AUTHORITY_TREE_ENABLED`;
@@ -348,6 +349,8 @@ it. A 429 mints, grants and revokes nothing.**
   unproven (`createUnauthenticatedRequests`,
   `helpers/unauthenticated-requests.ts`). Every renewal, narrow and CIBA poll
   from one address shares them. No existing limit is raised for agents.
+- _Amended 2027-01-02 (#1712):_ each of a node's two routes takes 60 requests a minute
+  from an address, whoever sends them, and 30 from the nodes of one client in one tree.
 - A 429 is not a refusal (decision 2), an approval or a revocation. The
   broker honours `Retry-After`; a revocation answered 429 is retried, within
   ADR-014's one-lifetime window.
