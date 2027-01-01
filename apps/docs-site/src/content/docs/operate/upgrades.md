@@ -4475,8 +4475,9 @@ and ends as failed.
 Migration 0148 adds the empty table `agent_token_ledger`, which will record every token
 minted in an [Authority Tree](/operate/clients/#agent-clients-and-the-authority-tree)
 ([#1672](https://github.com/qauth-labs/qauth/issues/1672)), and two nullable columns to
-`refresh_tokens`, `tree_id` and `granted_aud`. Nothing writes any of them yet, and the previous
-release keeps running on the new schema.
+`refresh_tokens`, `tree_id` and `granted_aud`. Nothing writes the table yet, and the two columns are
+filled only with `AUTHORITY_TREE_ENABLED` on. The previous release keeps running on the new schema.
+It does not copy the two columns, so turn the switch on only once every node runs this release.
 
 The migration builds an index on `refresh_tokens`, which reads the table once. Until the
 migration run commits, every request that reads or writes a refresh token waits: code exchanges,
@@ -5021,9 +5022,11 @@ With the switch on, an agent type:
   grant is `400 unauthorized_client`, though its row lists it;
 - gets no ID-JAG: `400 invalid_request`.
 
-One rule is for every agent client, with a mode or without: a token exchange
+Two rules are for every agent client, with a mode or without. A token exchange
 gives it only scopes it is registered for, and is `400 invalid_scope` otherwise
 ([Agent Authorization](/integrate/agent-authorization/#ask-for-less-than-the-subject-token-holds)).
+And a refresh issues no audience that the person's approval did not
+([what the switch does](/operate/clients/#agent-clients-and-the-authority-tree)).
 
 Before you turn it on, per realm:
 

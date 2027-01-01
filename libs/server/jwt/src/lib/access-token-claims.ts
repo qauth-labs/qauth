@@ -76,6 +76,10 @@ export const accessTokenClaimsSchema = z.looseObject({
   // The browser session behind an account API token (#663). A malformed
   // value is refused rather than read as no session.
   sid: z.string().min(1).optional(),
+  // The Authority Tree the token belongs to (ADR-014 §1, #1679), a UUID. A
+  // malformed value is refused rather than read as no tree: an exchange would
+  // start a new tree, which revoking the first would not reach.
+  tree_id: z.uuid().optional(),
   // Registered temporal/issuer claims.
   iat: z.number().optional(),
   exp: z.number().optional(),

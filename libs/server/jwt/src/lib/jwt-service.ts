@@ -166,6 +166,10 @@ export function buildAccessTokenClaims(payload: SignAccessTokenPayload): {
   if (typeof payload.sid === 'string' && payload.sid.length > 0) {
     claims['sid'] = payload.sid;
   }
+  // The Authority Tree the token belongs to (ADR-014 §1, #1679).
+  if (payload.treeId !== undefined) {
+    claims['tree_id'] = payload.treeId;
+  }
   // The claims of the realm's token mappers (#703), last: each only where
   // nothing above set its name, and never one the server sets itself.
   addMappedClaims(claims, payload.additionalClaims);
@@ -588,5 +592,7 @@ export async function verifyAccessToken(
     ...(claims.amr === undefined ? {} : { amr: claims.amr }),
     // The browser session behind an account API token (#663).
     ...(claims.sid === undefined ? {} : { sid: claims.sid }),
+    // The Authority Tree the token belongs to (ADR-014 §1, #1679).
+    ...(claims.tree_id === undefined ? {} : { treeId: claims.tree_id }),
   };
 }

@@ -130,6 +130,15 @@ export interface SignAccessTokenPayload {
    */
   sid?: string;
   /**
+   * The Authority Tree the token belongs to (ADR-014 §1, #1679), a UUID: the
+   * `tree_id` claim, the same on every token of the tree. It names the
+   * person's grant to the root agent, is public and grants nothing. The
+   * authorization code, refresh token and token exchange grants pass it, for
+   * what a person approved for an agent and what an agent exchanges. Omitted
+   * (claim absent) for a token in no tree.
+   */
+  treeId?: string;
+  /**
    * The claims the realm's token mappers add (ADR-020 fork E, #703), the
    * access token's share of what the claim step resolved. Added last, and
    * only where the builder set nothing: a name the builder already set, and

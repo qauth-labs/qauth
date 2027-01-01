@@ -4,11 +4,14 @@
 **Date:** 2026-09-21
 **Authors:** QAuth Team
 
-> **Proposed 2026-09-21, accepted 2026-10-11.** Of what this record adds, only
-> the switch and its readiness report for operators exist (#1660), and nothing
-> is behind the switch yet. Parts it builds on have shipped: DPoP, client
-> assertions at introspection and revocation, passkeys, security-event streams
-> and `resource-guard`. Every fork takes the fail-closed option, every new surface is inert until an operator provisions
+> **Proposed 2026-09-21, accepted 2026-10-11.** Of what this record adds, these
+> exist: the switch and its readiness report for operators (#1660) and, behind
+> the switch, `tree_id` (§1, #1679), an agent type's strict assertion and its
+> grants (§1, §4(e), #1673) and GATE 4d's scope half on the delegation branch
+> (§4(d), #753). Parts it builds on have shipped: DPoP, client assertions at
+> introspection and revocation, passkeys, security-event streams and
+> `resource-guard`. Every fork takes the fail-closed option, every new
+> surface is inert until an operator provisions
 > it, and the whole record sits behind `AUTHORITY_TREE_ENABLED` (default `false`,
 > [Decision](#decision)), so a default deployment's behaviour is byte-for-byte
 > unchanged by this record. No existing token-exchange gate is loosened. With
@@ -229,6 +232,15 @@
 >   one at its next refresh (Decision, #1679). A root whose consent is not
 >   remembered gets no refresh token, and its tree ends with the root's token
 >   (§11, #916).
+>
+> **Amended 2027-01-01 (#1679):** `tree_id` (§1) is built, behind the switch:
+> on the access tokens of the code, refresh and exchange grants and on the
+> `refresh_tokens` row (#1672). The ledger (§2) has its table, and nothing
+> writes it yet. §1 left one point open: what the client was at the approval
+> decides whether a code starts a tree (maintainer, decided 2027-01-01). Once
+> the switch is off again (Decision), a refresh token of a tree ends its family
+> (`invalid_grant`), and a subject token of one is refused (`invalid_request`).
+> No other rule changed.
 
 ## Context
 
@@ -512,8 +524,11 @@ Every access token minted to an agent client (`isAgentClient`,
 human-consented grant carries `tree_id`: an opaque string, unique within the
 issuer, of at least 128 bits from a CSPRNG (`randomUUID()`, as `jti` is),
 minted once per `authorization_code` grant and bound to that grant's consent
-record. It is a column on the `refresh_tokens` row, copied on rotation as
-`family_id` already is (`libs/infra/db/src/lib/schema/tokens.ts:178`), so a
+record. The client is an agent here when it was one at the approval: one that
+drops `is_agent` before it redeems the code (a CIMD document can, for that
+moment alone) gets a `tree_id` all the same. It is a column on the
+`refresh_tokens` row, copied on rotation as `family_id` already is
+(`libs/infra/db/src/lib/schema/tokens.ts:178`), so a
 refreshed token keeps it; every token derived by exchange inherits it
 unchanged. The agent the grant names (§13), when it names one, travels the
 same way: a nullable `refresh_tokens.agent_id` beside `tree_id`, copied on
@@ -606,7 +621,7 @@ the subject's `jti` and `client_id`. Refusing would break an exchange that
 works today; an agent token with no `tree_id` is one no tree can revoke.
 
 A `refresh_tokens` row with a NULL `tree_id` gains none by refresh. Such a row
-predates the migration, or its code grant was issued while its client did
+predates the migration, or the person approved it while its client did
 not declare `is_agent`. No refresh mints a `tree_id`: one comes only from a code
 grant whose consent screen showed the persistence rung (§11), or from the
 exchange rule above, whose new tree has no refresh family. A client that

@@ -47,14 +47,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   has the rule.
 - **A table for the agent token ledger, and how long it is kept** ([#1672],
   ADR-014 §2). The ledger will record every token minted in an Authority Tree.
-  Migration 0148 adds its table, and to `refresh_tokens` the tree a family belongs
-  to and the audience its grant issued; nothing writes them yet.
+  Migration 0148 adds its table, which nothing writes yet, and to `refresh_tokens`
+  the tree a family belongs to and the audience its grant issued.
   `AGENT_LEDGER_RETENTION_DAYS`, 90 by default and from 1 to 3650, is how long a
   row is kept after its token expired. The new hourly job `agent-ledger-purge`
   deletes older ones, but never what a tree that goes on still needs. The migration
   makes requests that use a refresh token wait while it runs, and where you apply
   the roles' grants by hand, the `api` role needs a new one
   ([upgrade note](https://docs.qauth.dev/operate/upgrades/#the-agent-token-ledger)).
+- **An agent's access tokens name the approval they come from** ([#1679], ADR-014
+  §1, ADR-015 Decision 2). With `AUTHORITY_TREE_ENABLED` on, an access token from
+  a person's approval of an agent carries `tree_id`, and every token a refresh or
+  an exchange makes of it carries the same one. A token exchanged from one without
+  it starts a new tree. A refresh of such a grant issues no audience the approval
+  did not: an audience added to the client since waits for the next approval, and
+  when none is left the refresh is `invalid_grant`. With the switch turned off
+  again, a refresh ends its tree for good. Change it on every node at once. With
+  the switch off, its default, no token changes.
+  [Agent clients and the Authority Tree](https://docs.qauth.dev/operate/clients/#agent-clients-and-the-authority-tree)
+  has the details.
 - **An SSF receiver without a public address polls for its events** ([#1659],
   RFC 8936, ADR-014 §6). A poll stream has an address of QAuth's own,
   `/ssf/poll/{stream_id}`. Each event is given with every poll until the
@@ -11345,6 +11356,7 @@ It adds migrations 0068 and 0069.
 [#1660]: https://github.com/qauth-labs/qauth/issues/1660
 [#753]: https://github.com/qauth-labs/qauth/issues/753
 [#1672]: https://github.com/qauth-labs/qauth/issues/1672
+[#1679]: https://github.com/qauth-labs/qauth/issues/1679
 [#1811]: https://github.com/qauth-labs/qauth/issues/1811
 [#1837]: https://github.com/qauth-labs/qauth/issues/1837
 [#1848]: https://github.com/qauth-labs/qauth/issues/1848

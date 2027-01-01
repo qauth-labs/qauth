@@ -43,7 +43,9 @@ import {
  * so does the fixture. With the switch on, a part may change what the agent
  * client is answered: it then takes that case out of the agent's comparison
  * below, and says in a test of its own what the case answers instead. The
- * ordinary client's cases stay the fixture's for good.
+ * ordinary client's cases stay the fixture's for good. So far the agent's
+ * access tokens that come of its code carry a `tree_id` (#1679), and an agent
+ * type gets no `client_credentials` token and no ID-JAG (#1673).
  *
  * Locally the suite skips when no Docker daemon is reachable; on CI it fails
  * (`requireDockerOrSkip`).
@@ -164,6 +166,16 @@ describe('with AUTHORITY_TREE_ENABLED unset', () => {
   });
 });
 
+/** The member an access token in a tree has beside the recorded ones (ADR-014 §1). */
+const TREE_ID = /^(access_token payload .*),"tree_id":"([^"]*)"/m;
+
+/** The agent's cases whose access token comes of the person's approval. */
+const IN_A_TREE = [
+  `${AGENT}: authorization_code with openid`,
+  `${AGENT}: refresh_token`,
+  `${AGENT}: token exchange, delegated access token`,
+];
+
 describe('with AUTHORITY_TREE_ENABLED=true', () => {
   it('answers every case of the ordinary client as recorded', () => {
     expectRecorded(on, ORDINARY);
@@ -177,14 +189,29 @@ describe('with AUTHORITY_TREE_ENABLED=true', () => {
   // GATE 4d (#753) changes none of them: the agent is registered for every
   // scope its exchanges ask for. What it refuses is in
   // token-exchange-registered-scopes.flow.integration.test.ts.
-  it('answers every other case of the agent client as recorded', () => {
-    const others = new Map(
-      [...on].filter(([name]) => ![CLIENT_CREDENTIALS, ID_JAG].includes(name))
+  it('answers every other case of the agent client as recorded, but for the tree_id of the access tokens that come of its code', () => {
+    const trees = new Map<string, string | undefined>();
+    const others: Cases = new Map(
+      [...on]
+        .filter(([name]) => ![CLIENT_CREDENTIALS, ID_JAG].includes(name))
+        .map(([name, answered]) => {
+          const found = TREE_ID.exec(answered.text);
+          if (found !== null) trees.set(name, found[2]);
+          return [
+            name,
+            { ...answered, text: answered.text.replace(TREE_ID, '$1') },
+          ];
+        })
     );
+
     expectRecorded(others, AGENT);
     expect([...recorded.keys()].filter((name) => !on.has(name))).toEqual([
       NO_TOKEN,
     ]);
+    expect([...trees.keys()]).toEqual(IN_A_TREE);
+    const [treeId, ...otherTrees] = new Set(trees.values());
+    expect(treeId).toMatch(/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/);
+    expect(otherTrees).toEqual([]);
   });
 
   it.each([

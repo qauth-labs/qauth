@@ -610,6 +610,24 @@ export function resolveUserGrantAudience(
 }
 
 /**
+ * `aud` without the audiences `granted` does not hold, in its order and form:
+ * what a refresh of an Authority Tree's family may issue (ADR-015 Decision 2,
+ * #1679). `granted` is the `aud` of the family's code grant
+ * (`refresh_tokens.granted_aud`), so an audience an operator or a token mapper
+ * added since waits for the next consent; `aud` is what they give now, so one
+ * taken away since is gone too (RFC 8707 §2.2). Empty when nothing is left:
+ * the caller refuses the refresh.
+ */
+export function withinGrantedAudience(
+  aud: string | string[],
+  granted: readonly string[]
+): string | string[] {
+  const values = [aud].flat();
+  const kept = values.filter((value) => granted.includes(value));
+  return kept.length === values.length ? aud : audienceClaim(kept);
+}
+
+/**
  * The `aud` a user grant's token gets from the client's configured audience,
  * when the request names no `resource` ({@link resolveUserGrantAudience}):
  * empty when the token's `aud` is the client id instead (no audience, a

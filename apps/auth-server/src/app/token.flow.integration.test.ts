@@ -226,15 +226,20 @@ describe(`${id}, a client is refused what the server cannot vouch for`, () => {
 
   /** An active refresh token of the account and the web client. */
   async function refreshTokenOf(
-    given: { readonly dpopKey?: string; readonly basis?: 'administrative' } = {}
+    given: {
+      readonly dpopKey?: string;
+      readonly basis?: 'administrative';
+      /** The Authority Tree of the family, and the audience its grant issued. */
+      readonly tree?: { readonly id: string; readonly aud: readonly string[] };
+    } = {}
   ): Promise<string> {
     const token = randomBytes(32).toString('hex');
     const now = Date.now();
     await sql(
       `INSERT INTO refresh_tokens
          (token_hash, user_id, oauth_client_id, family_created_at, family_session_expires_at,
-          consent_basis, scopes, resource, expires_at, cnf_jkt, created_at)
-       SELECT $1, $2, c.id, $3, $4, $5, '["openid", "profile"]', '[]', $6, $7, $3
+          consent_basis, scopes, resource, expires_at, cnf_jkt, created_at, tree_id, granted_aud)
+       SELECT $1, $2, c.id, $3, $4, $5, '["openid", "profile"]', '[]', $6, $7, $3, $10, $11
          FROM oauth_clients c WHERE c.realm_id = $8 AND c.client_id = $9`,
       [
         createHash('sha256').update(token).digest('hex'),
@@ -246,6 +251,8 @@ describe(`${id}, a client is refused what the server cannot vouch for`, () => {
         given.dpopKey ?? null,
         realm.id,
         WEB,
+        given.tree?.id ?? null,
+        given.tree === undefined ? null : JSON.stringify(given.tree.aud),
       ]
     );
     return token;
@@ -840,6 +847,36 @@ describe(`${id}, a client is refused what the server cannot vouch for`, () => {
           return answer;
         }
       );
+    });
+  });
+
+  describe('with the Authority Tree on', () => {
+    serverWith({ DPOP_ENABLED: 'true', AUTHORITY_TREE_ENABLED: 'true' });
+
+    it('refuses a refresh token whose client lost every audience it was granted for, and keeps it', async () => {
+      const granted = 'https://api.flow.example';
+      const token = await refreshTokenOf({
+        tree: { id: '3b1f0c52-8d1e-4a7c-9f24-6c5d7e8f9a01', aud: [granted] },
+      });
+
+      await walk(
+        {
+          given: { ...OPEN, refresh: 'audienceNotGranted' },
+          events: ['REFRESH_TOKEN'],
+          ends: 'invalid_grant.audience_not_granted',
+        },
+        async () => {
+          const answer = await refresh(token);
+          expect(await tokenIsRevoked(token)).toBe(false);
+          return answer;
+        }
+      );
+
+      await sql(
+        'UPDATE oauth_clients SET audience = $1 WHERE realm_id = $2 AND client_id = $3',
+        [JSON.stringify([granted]), realm.id, WEB]
+      );
+      expect((await refresh(token)).status).toBe(200);
     });
   });
 
