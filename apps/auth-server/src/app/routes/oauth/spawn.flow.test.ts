@@ -7,7 +7,8 @@ import {
   type DpopRedisClient,
 } from '@qauth-labs/fastify-plugin-dpop';
 import { defined } from '@qauth-labs/shared-testing/defined';
-import { flowWalks } from '@qauth-labs/shared-testing/flow-walk';
+import { flowWalks, type WalkPlan } from '@qauth-labs/shared-testing/flow-walk';
+import { AGENT_TASK_TYPE } from '@qauth-labs/shared-validation';
 import Fastify, { type FastifyInstance } from 'fastify';
 import {
   serializerCompiler,
@@ -82,12 +83,16 @@ import tokenRoute from './token';
 /**
  * The walks of `authority-tree.spawn` (#1694) on the real token route, its ledger
  * and its stores held in memory: how an agent starts another under a key of its
- * own, what refuses it, in which order, and what a refusal leaves behind.
- * `spawn-assertion.integration.test.ts` makes the same requests to a booted
- * server, where the locks are real.
+ * own, what refuses it, in which order, and what a refusal leaves behind. And those
+ * of `authority-tree.agent-task-part` (#1710): what the child, or a narrower token
+ * of the agent itself, may do of what the agent may.
+ * `spawn-assertion.integration.test.ts` and
+ * `agent-task-part.integration.test.ts` make the same requests to a booted server,
+ * where the locks are real.
  */
 
 const { id, walk } = flowWalks('authority-tree/spawn');
+const part = flowWalks('authority-tree/agent-task-part');
 
 const REALM = testRealm({ id: 'realm-1' });
 const ISSUER = REALM.issuer as string;
@@ -119,6 +124,7 @@ const signAccessToken = vi.fn(
       tree_id: claims['treeId'],
       cnf: claims['cnf'],
       act: claims['act'],
+      authorization_details: claims['authorizationDetails'],
     })
 );
 
@@ -151,6 +157,7 @@ const agentType = (clientId: string, spawnAllowlist: string[] = []) => ({
   grantTypes: ['urn:ietf:params:oauth:grant-type:token-exchange'],
   scopes: ['read:notes', 'write:notes'],
   spawnAllowlist,
+  registeredRights: { git: { actions: ['read', 'write'] } },
 });
 
 beforeAll(async () => {
@@ -264,6 +271,7 @@ async function root(claims: Record<string, unknown> = {}): Promise<Agent> {
     instanceJkt: leadKey.thumbprint,
     scope: [],
     aud: AUD,
+    authorizationDetails: claims['authorization_details'] as never,
     depth: 0,
     issuedAt: Number(iat) * 1000,
     expiresAt: Number(exp) * 1000,
@@ -817,5 +825,374 @@ describe(`${id}: what the operator and the assertion allow`, () => {
     const answer = await start(await root({ act }), { child: 'tester' });
     expect(answer.body).toMatchObject({ error: 'invalid_request' });
     expect(reasons()).toEqual(['delegation_too_deep']);
+  });
+});
+
+describe(`${part.id}: what the new token may do`, () => {
+  const type = AGENT_TASK_TYPE;
+  const WIDGETS = 'https://git.example.com/acme/widgets';
+  const GEARS = 'https://git.example.com/acme/gears';
+  /** What the lead may do: all at the first two places, and less at a third. */
+  const WIDE = { locations: [WIDGETS, GEARS], actions: ['read', 'write'] };
+  const DOCS = { locations: ['https://docs.example.com/'], actions: ['read'] };
+  const HELD = [WIDE, DOCS].map((rights) => ({
+    type,
+    purpose: 'Release',
+    ...rights,
+  }));
+  const ONE = { type, locations: [WIDGETS], actions: ['read'] };
+  const leadOf = (details: unknown = HELD) =>
+    root({ authorization_details: details });
+
+  /** The exchange by which a child gets a token, or the lead narrows its own, naming `objects`. */
+  const naming = (
+    exchange: 'child' | 'leaf',
+    objects: unknown,
+    form: Form = {}
+  ): Request =>
+    exchange === 'child'
+      ? { parts: { claims: { authorization_details: objects } }, form }
+      : {
+          child: 'lead',
+          under: leadKey,
+          parts: null,
+          form: {
+            ...(objects === undefined
+              ? {}
+              : { authorization_details: JSON.stringify(objects) }),
+            ...form,
+          },
+        };
+  const NAMED = ['EXCHANGE_TOKEN', 'DONE'];
+  const members = (answer: { readonly body: unknown }) =>
+    answer.body as Readonly<Record<string, unknown>>;
+
+  /** Walks the exchange `request` of `lead` makes, and holds a refusal to its reason. */
+  async function walked(
+    plan: WalkPlan,
+    lead: Agent,
+    request: Request,
+    reason?: string
+  ) {
+    let answer: Awaited<ReturnType<typeof start>> | undefined;
+    await part.walk(plan, async () => {
+      answer = await start(lead, request);
+      if (reason !== undefined) {
+        expect(reasons()).toEqual([reason]);
+        expect(signAccessToken).not.toHaveBeenCalled();
+        expect(kinds()).toEqual(['root']);
+        expect(used()).toEqual([]);
+      }
+      return answer;
+    });
+    return members(defined(answer));
+  }
+
+  it('gives a child what its parent named, and says which token caused it, in the answer, the claim and the row', async () => {
+    const lead = await leadOf();
+    const named = [{ ...ONE, purpose: 'Review the release', task: 'review' }];
+
+    const answer = await walked(
+      { events: NAMED, ends: 'child_has_its_task' },
+      lead,
+      naming('child', named)
+    );
+
+    const details = [{ ...named[0], caused_by: decodeJwt(lead.token).jti }];
+    expect(answer['authorization_details']).toEqual(details);
+    expect(
+      decodeJwt(String(answer['access_token']))['authorization_details']
+    ).toEqual(details);
+    expect(store.rows.at(-1)).toMatchObject({
+      kind: 'spawn',
+      authorizationDetails: details,
+      // What the parent signed, which says nothing of a token that caused it.
+      spawnReceipt: { authorization_details: named },
+    });
+  });
+
+  it('narrows a token to what its agent names, with the caused_by it had', async () => {
+    const lead = await leadOf();
+    const own = await walked(
+      { given: { exchange: 'leaf' }, events: NAMED, ends: 'token_narrowed' },
+      lead,
+      naming('leaf', [ONE], { resource: NOTES })
+    );
+    expect(own['authorization_details']).toEqual([ONE]);
+    expect(store.rows.at(-1)).toMatchObject({
+      kind: 'narrow',
+      authorizationDetails: [ONE],
+      aud: [NOTES],
+    });
+
+    // A leaf of a child, which may narrow it again.
+    clients.set('reviewer', agentType('reviewer', ['reviewer']));
+    const child = members(await start(lead, naming('child', [ONE])));
+    const reviewer = {
+      clientId: 'reviewer',
+      token: String(child['access_token']),
+      key: childKey,
+    };
+    const leaf = members(
+      await start(reviewer, {
+        ...naming('leaf', [{ ...ONE, purpose: 'Look' }]),
+        child: 'reviewer',
+        under: childKey,
+      })
+    );
+    expect(leaf['authorization_details']).toEqual([
+      { ...ONE, purpose: 'Look', caused_by: decodeJwt(lead.token).jti },
+    ]);
+  });
+
+  it.each<['child' | 'leaf', string, Form]>([
+    ['child', 'its assertion says none', {}],
+    [
+      'child',
+      'the parameter beside it has no value',
+      { authorization_details: '' },
+    ],
+    ['leaf', 'the request has none', {}],
+    ['leaf', 'the parameter has no value', { authorization_details: '' }],
+  ])('gives a %s nothing where %s', async (exchange, _why, form) => {
+    const answer = await walked(
+      {
+        given: { exchange, named: 'nowhere' },
+        events: ['EXCHANGE_TOKEN'],
+        ends: 'token_without_details',
+      },
+      await leadOf(),
+      naming(exchange, undefined, form)
+    );
+    expect(answer).not.toHaveProperty('authorization_details');
+    expect(decodeJwt(String(answer['access_token']))).not.toHaveProperty(
+      'authorization_details'
+    );
+    expect(store.rows.at(-1)?.authorizationDetails).toBeUndefined();
+  });
+
+  it('takes the parameter neither beside an assertion nor for an identity assertion', async () => {
+    const sent = { authorization_details: JSON.stringify([ONE]) };
+    await walked(
+      {
+        given: { named: 'twice' },
+        events: ['EXCHANGE_TOKEN'],
+        ends: 'invalid_request.spawn_assertion_with_authorization_details',
+      },
+      await leadOf(),
+      naming('child', [ONE], sent),
+      'spawn_assertion_with_authorization_details'
+    );
+    vi.mocked(emitUserEvent).mockClear();
+    store.rows.splice(0);
+    await walked(
+      {
+        given: { exchange: 'leaf', named: 'forIdJag' },
+        events: ['EXCHANGE_TOKEN'],
+        ends: 'invalid_request.authorization_details_not_taken',
+      },
+      await leadOf(),
+      naming('leaf', [ONE], {
+        requested_token_type: 'urn:ietf:params:oauth:token-type:id-jag',
+      }),
+      'authorization_details_not_taken'
+    );
+  });
+
+  describe.each(['child', 'leaf'] as const)('refuses a %s', (exchange) => {
+    const refused = (
+      given: WalkPlan['given'],
+      reason: string,
+      lead: Agent,
+      objects: unknown
+    ) =>
+      walked(
+        {
+          given: { exchange, ...given },
+          events: NAMED,
+          ends: `invalid_authorization_details.${reason}`,
+        },
+        lead,
+        naming(exchange, objects),
+        reason
+      );
+
+    it.each<[string, unknown]>([
+      ['an action the token lacks', [{ ...ONE, actions: ['read', 'delete'] }]],
+      ['a place it lacks', [{ ...ONE, locations: [`${WIDGETS}-2`] }]],
+      [
+        'the place of one object with the action of another',
+        [{ type, locations: DOCS.locations, actions: ['write'] }],
+      ],
+      [
+        'the places of two objects',
+        [{ type, locations: [WIDGETS, ...DOCS.locations], actions: ['read'] }],
+      ],
+      [
+        'a place with a slash at its end',
+        [{ ...ONE, locations: [`${WIDGETS}/`] }],
+      ],
+      [
+        'a place in another case',
+        [{ ...ONE, locations: [WIDGETS.replace('acme', 'Acme')] }],
+      ],
+      [
+        'a percent-encoded place',
+        [{ ...ONE, locations: [WIDGETS.replace('acme', '%61cme')] }],
+      ],
+      ['an action in another case', [{ ...ONE, actions: ['Read'] }]],
+      [
+        'one object too much beside a good one',
+        [ONE, { ...ONE, actions: ['x'] }],
+      ],
+    ])('%s', async (_what, objects) => {
+      await refused(
+        { held: 'byNone' },
+        'authorization_details_exceed_subject_token',
+        await leadOf(),
+        objects
+      );
+    });
+
+    it('whatever is named of a token that holds nothing, by its row and not by what it says', async () => {
+      const lead = await leadOf();
+      defined(store.rows[0]).authorizationDetails = null;
+      await refused(
+        { held: 'byNone' },
+        'authorization_details_exceed_subject_token',
+        lead,
+        [ONE]
+      );
+    });
+
+    it('whatever is named of a token in no tree', async () => {
+      const lead = await root({ tree_id: undefined });
+      for (const objects of [[ONE], [{ type, purpose: 'Look' }]]) {
+        vi.mocked(emitUserEvent).mockClear();
+        await refused(
+          { held: 'byNone' },
+          'authorization_details_exceed_subject_token',
+          lead,
+          objects
+        );
+      }
+    });
+
+    it.each<[string, unknown]>([
+      ['a caused_by', [{ ...ONE, caused_by: crypto.randomUUID() }]],
+      ['a session_ref', [{ ...ONE, session_ref: 'session 7' }]],
+      ['another type', [{ ...ONE, type: 'payment_initiation' }]],
+      ['an empty list', []],
+      ['one object outside a list', ONE],
+      ['null', null],
+      [
+        'more than 4096 bytes',
+        Array(8).fill({ ...ONE, locations: ['l'.repeat(500)] }),
+      ],
+    ])('%s', async (_what, objects) => {
+      await refused(
+        { objects: 'notConforming' },
+        'authorization_details_invalid',
+        await leadOf(),
+        objects
+      );
+    });
+
+    it('a right its type is not registered for, or not any more, though the token holds it', async () => {
+      const type = exchange === 'child' ? 'reviewer' : 'lead';
+      const registered = { git: { actions: ['read'] } };
+      const lead = await leadOf();
+      clients.set(type, {
+        ...agentType(type, ['lead', 'reviewer']),
+        registeredRights: registered,
+      });
+      const answer = await refused(
+        { rights: 'outside' },
+        'outside_registered_rights',
+        lead,
+        [{ ...ONE, actions: ['read', 'write'] }]
+      );
+      expect(JSON.stringify(answer)).not.toContain('write');
+      // What is left of its rights is given.
+      expect((await start(lead, naming(exchange, [ONE]))).status).toBe(200);
+    });
+  });
+
+  it('refuses a client that is no agent type', async () => {
+    clients.set('aide', { ...agentType('aide'), maxAgentMode: null });
+    const own = await root({
+      client_id: 'aide',
+      aud: ['aide'],
+      authorization_details: HELD,
+    });
+    defined(store.rows[0]).clientId = 'aide';
+    await walked(
+      {
+        given: { exchange: 'leaf', asker: 'otherClient' },
+        events: NAMED,
+        ends: 'invalid_authorization_details.authorization_details_not_agent_type',
+      },
+      own,
+      { ...naming('leaf', [ONE]), child: 'aide' },
+      'authorization_details_not_agent_type'
+    );
+  });
+
+  it('gives nothing when the row of the token cannot be read', async () => {
+    await part.walk(
+      {
+        events: ['EXCHANGE_TOKEN', 'FAIL.server'],
+        ends: 'server_error.ledger',
+      },
+      async () => {
+        const lead = await leadOf();
+        const find = store.ledger.findByJti;
+        // The tree is asked first, and answers.
+        vi.spyOn(store.ledger, 'findByJti')
+          .mockImplementationOnce(find)
+          .mockRejectedValueOnce(new Error('the database is gone'));
+        const answer = await start(lead, naming('child', [ONE]));
+        expect(kinds()).toEqual(['root']);
+        expect(used()).toEqual([]);
+        return answer;
+      }
+    );
+  });
+
+  it('reads nothing while the tree is off, whatever it is', async () => {
+    ENV.AUTHORITY_TREE_ENABLED = false;
+    for (const authorization_details of ['', '[{', JSON.stringify([ONE])])
+      await part.walk(
+        {
+          given: { treeOn: false, exchange: 'leaf' },
+          events: ['EXCHANGE_TOKEN'],
+          ends: 'exchangeGoesOn',
+        },
+        async () => {
+          const answer = await start(await root({ tree_id: undefined }), {
+            ...naming('leaf', undefined, { authorization_details }),
+          });
+          expect(answer.status, JSON.stringify(answer.body)).toBe(200);
+          expect(answer.body).not.toHaveProperty('authorization_details');
+        }
+      );
+  });
+
+  // ADR-014 §4, "Errors": what is invalid_request is told first.
+  it('tells a fault of the request, the tree or the person before one of the details', async () => {
+    const lead = await leadOf();
+    const wrong = naming('child', [{ ...ONE, caused_by: 'x' }]);
+    const error = async (request: Request) =>
+      members(await start(lead, request))['error'];
+
+    ENV.AGENT_TREE_MAX_LIVE_NODES = 1;
+    expect(await error(wrong)).toBe('invalid_request');
+    ENV.AGENT_TREE_MAX_LIVE_NODES = 200;
+    vi.mocked(app.repositories.users.findById).mockResolvedValueOnce(undefined);
+    expect(await error(wrong)).toBe('invalid_request');
+    expect(await error({ ...wrong, child: 'tester' })).toBe(
+      'actor_unauthorized'
+    );
+    expect(await error(wrong)).toBe('invalid_authorization_details');
   });
 });

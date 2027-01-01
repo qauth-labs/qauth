@@ -30,8 +30,9 @@ entities:
       # ADR-014 §1: the Authority Tree the token belongs to, the same on every token that comes of one approval of a
       # person for an agent. Public, and it grants nothing; left out of every token in no tree
       tree_id: { type: string, format: uuid }
-      # RFC 9396 §9.1: what the person approved the agent for (#1695), on the tokens of a code and of a refresh. Left out
-      # where the agent asked for nothing in it, and of every exchanged token
+      # RFC 9396 §9.1: what the agent may do and where (#1695): all the person approved on the tokens of a code and of a
+      # refresh, and on an exchanged token the part of it the exchange named (#1710), where caused_by is the jti of the
+      # token that started the agent. Left out where there is none
       authorization_details: { type: array, items: { type: object } }
       iat: { type: integer } # in seconds, as every time of a JWT
       exp: { type: integer }
@@ -93,7 +94,7 @@ entities:
 actions:
   AccessToken.delegate:
     # internal: invoked by core.token-exchange, with no route and no actor policy
-    source: apps/auth-server/src/app/routes/oauth/token.ts:5167
+    source: apps/auth-server/src/app/routes/oauth/token.ts:5218
     body:
       type: object
       required: [sub, client_id, aud, act, exp]
@@ -116,6 +117,8 @@ actions:
             jkt: { type: string }
         # while AUTHORITY_TREE_ENABLED is on: the subject token's, or a new one where it has none
         tree_id: { type: string, format: uuid }
+        # what the exchange named of the subject token's (authority-tree.agent-task-part); left out when it named none
+        authorization_details: { type: array, items: { type: object } }
         exp: { type: integer } # never after the subject token's
     result: { returns: AccessToken }
     refusals:
