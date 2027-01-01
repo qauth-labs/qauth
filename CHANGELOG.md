@@ -381,6 +381,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   authenticator app, or signs a person out with an act-chain token, the event a
   receiver gets has the `initiating_entity` `admin`. It said `user`. A receiver
   that reads the member sees the changed value.
+- **An admin event that an operation writes itself names who approved it**
+  ([#1890], ADR-019 Decision 7). `admin.change_applied` names the approvals a
+  change ran on, but an operation with an event of its own writes no such event:
+  when two admins deleted an account, `user.deleted` did not say who approved it,
+  and only the admin audit log did. Ten types now have the optional member
+  `data.approvals`, in the same form: `user.deleted`, `user.session_revoked`,
+  `user.enabled`, `user.verified`, `key.next_created`, `key.emergency_retired`,
+  `client.suspended`, `client.suspension_lifted`, `client.first_party_changed`
+  and `client.verified_domain_changed`. It is absent when the change ran on no
+  approval. Shared Signals receivers do not get it.
+  [Upgrade guide](https://docs.qauth.dev/operate/upgrades/#more-admin-events-name-their-approvals).
 - **The admin console gives the keyboard focus back when a review closes**
   ([#1846], ADR-020 §5). After "Back to editing" the focus fell to the start of
   the page, so a person who uses a keyboard or a screen reader began again from
@@ -11252,6 +11263,7 @@ It adds migrations 0068 and 0069.
 [#1858]: https://github.com/qauth-labs/qauth/issues/1858
 [#1846]: https://github.com/qauth-labs/qauth/issues/1846
 [#1842]: https://github.com/qauth-labs/qauth/issues/1842
+[#1890]: https://github.com/qauth-labs/qauth/issues/1890
 [#1851]: https://github.com/qauth-labs/qauth/issues/1851
 [#1868]: https://github.com/qauth-labs/qauth/issues/1868
 [#1845]: https://github.com/qauth-labs/qauth/issues/1845

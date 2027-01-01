@@ -192,8 +192,15 @@ show personal data, such as a contact address an admin changed: admin events are
 realm's admins.
 
 **Approvals.** `data.approvals` lists the approvals the operation ran on: both approvals of a
-two-admin operation, each with the approver, the passkey credential it was given with, and who
-created the approver's account.
+two-admin operation, each with the approver, the passkey credential it was given with, who made
+the approver an admin, and when it was given. Who made it one is `system` where no account is
+recorded, as for a break-glass enrolment on the server host. `admin.change_applied` always has the
+member, empty when the operation needed no approval. An admin event an operation writes itself in
+its place, such as `user.deleted`, has it only when the operation ran on an approval: a change
+by the person, by a job of QAuth or by a command on the server host has none, and neither has an
+event stored before the member existed. A webhook that takes the event and the OpenTelemetry
+export carry the approvals with it, the approvers' account ids and passkey credential ids
+included. A Shared Signals receiver never gets them.
 
 **The hash chain.** The event store chains a realm's admin events: each stores the hash of the one
 before it, and its own hash is SHA-256 over the chain format's id (`qauth-event-chain/1-rc.0`,
@@ -594,7 +601,9 @@ the raw type, then says when QAuth emits it. The admin API lists every type with
 - Schema: [user.enabled.v1-rc.0.json](/schemas/events/user.enabled.v1-rc.0.json)
 - Security type · SSF: `https://schemas.openid.net/secevent/risc/event-type/account-enabled` ([SSF events](/reference/ssf-events/))
 
-`data` has no members: the envelope carries the event.
+| Member      | Type            | Required | Meaning                                                                                                                                        |
+| ----------- | --------------- | -------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| `approvals` | array of object | no       | The approvals the admin operation ran on, both of a two-admin operation. Absent when the operator tool on the server host enabled the account. |
 
 ### user.session_revoked v1-rc.0
 
@@ -606,10 +615,11 @@ the raw type, then says when QAuth emits it. The admin API lists every type with
 - Schema: [user.session_revoked.v1-rc.0.json](/schemas/events/user.session_revoked.v1-rc.0.json)
 - Security type · SSF: `https://schemas.openid.net/secevent/caep/event-type/session-revoked` ([SSF events](/reference/ssf-events/))
 
-| Member   | Type                                                                                                                                           | Required | Meaning                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
-| -------- | ---------------------------------------------------------------------------------------------------------------------------------------------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `sid`    | UUID                                                                                                                                           | yes      | The session that ended: the `sid` its ID tokens carry (#549).                                                                                                                                                                                                                                                                                                                                                                                                                        |
-| `reason` | one of `account_disabled`, `account_deleted`, `credentials_removed`, `admin_revoked`, `admin_signed_out`, `realm_signed_out`, or a later value | yes      | `account_disabled`: the account was disabled. `account_deleted`: an admin deleted the account. `credentials_removed`: an admin removed credentials of the account (#1320). `admin_revoked`: an admin ended this one session (#699). `admin_signed_out`: an admin signed the account out everywhere, ending every session it held (#699). `realm_signed_out`: an admin signed the whole realm out, or everyone who used it since a time (#1510). The set may grow in a minor release. |
+| Member      | Type                                                                                                                                           | Required | Meaning                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| ----------- | ---------------------------------------------------------------------------------------------------------------------------------------------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `sid`       | UUID                                                                                                                                           | yes      | The session that ended: the `sid` its ID tokens carry (#549).                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| `reason`    | one of `account_disabled`, `account_deleted`, `credentials_removed`, `admin_revoked`, `admin_signed_out`, `realm_signed_out`, or a later value | yes      | `account_disabled`: the account was disabled. `account_deleted`: an admin deleted the account. `credentials_removed`: an admin removed credentials of the account (#1320). `admin_revoked`: an admin ended this one session (#699). `admin_signed_out`: an admin signed the account out everywhere, ending every session it held (#699). `realm_signed_out`: an admin signed the whole realm out, or everyone who used it since a time (#1510). The set may grow in a minor release. |
+| `approvals` | array of object                                                                                                                                | no       | The approvals the admin operation ran on, both of a two-admin operation. Absent when the operation needed none, such as disabling the account or ending this one session, when the operator tool on the server host ended it, and for `realm_signed_out`, whose approvals the `admin.change_applied` event of the sign-out names.                                                                                                                                                    |
 
 ### user.upstream_linked v1-rc.0
 
@@ -865,9 +875,10 @@ the raw type, then says when QAuth emits it. The admin API lists every type with
 - Schema: [user.verified.v1-rc.0.json](/schemas/events/user.verified.v1-rc.0.json)
 - Security type · SSF: none ([SSF events](/reference/ssf-events/))
 
-| Member   | Type                                                | Required | Meaning                                                                                                                                                                                                                                                                                                                                                                            |
-| -------- | --------------------------------------------------- | -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `method` | one of `operator`, `operator_cli`, or a later value | yes      | `operator`: the admin security operation `users.verify`, run with its approval; the actor is the admin account that filed it. `operator_cli`: the `verify-account` command of the migration runner, run on the server host where no admin API is set up; the actor is `operator_cli`, with the operating-system user when the host names one. The set may grow in a minor release. |
+| Member      | Type                                                | Required | Meaning                                                                                                                                                                                                                                                                                                                                                                            |
+| ----------- | --------------------------------------------------- | -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `method`    | one of `operator`, `operator_cli`, or a later value | yes      | `operator`: the admin security operation `users.verify`, run with its approval; the actor is the admin account that filed it. `operator_cli`: the `verify-account` command of the migration runner, run on the server host where no admin API is set up; the actor is `operator_cli`, with the operating-system user when the host names one. The set may grow in a minor release. |
+| `approvals` | array of object                                     | no       | The approvals the admin operation ran on, both of a two-admin operation. Absent when the method is `operator_cli`.                                                                                                                                                                                                                                                                 |
 
 ### user.imported v1-rc.0
 
@@ -921,7 +932,9 @@ the raw type, then says when QAuth emits it. The admin API lists every type with
 - Schema: [user.deleted.v1-rc.0.json](/schemas/events/user.deleted.v1-rc.0.json)
 - Security type · SSF: `https://schemas.openid.net/secevent/risc/event-type/account-purged` ([SSF events](/reference/ssf-events/))
 
-`data` has no members: the envelope carries the event.
+| Member      | Type            | Required | Meaning                                                                                                                                                                                               |
+| ----------- | --------------- | -------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `approvals` | array of object | no       | The approvals the admin operation ran on, both of a two-admin operation. Absent when the person deleted their own account, or a service account with the role `account-closer` deleted it unattended. |
 
 ### user.unclaimed_ended v1-rc.0
 
@@ -1388,7 +1401,9 @@ the raw type, then says when QAuth emits it. The admin API lists every type with
 - Schema: [client.suspended.v1-rc.0.json](/schemas/events/client.suspended.v1-rc.0.json)
 - Security type · SSF: none ([SSF events](/reference/ssf-events/))
 
-`data` has no members: the envelope carries the event.
+| Member      | Type            | Required | Meaning                                                                                                                                                                                                           |
+| ----------- | --------------- | -------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `approvals` | array of object | no       | The approvals the admin operation ran on, both of a two-admin operation. Absent when the suspension needed none, as for a client that holds no admin scope, or when the operator tool on the server host made it. |
 
 ### client.suspension_lifted v1-rc.0
 
@@ -1400,7 +1415,9 @@ the raw type, then says when QAuth emits it. The admin API lists every type with
 - Schema: [client.suspension_lifted.v1-rc.0.json](/schemas/events/client.suspension_lifted.v1-rc.0.json)
 - Security type · SSF: none ([SSF events](/reference/ssf-events/))
 
-`data` has no members: the envelope carries the event.
+| Member      | Type            | Required | Meaning                                                                                                                              |
+| ----------- | --------------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| `approvals` | array of object | no       | The approvals the admin operation ran on, both of a two-admin operation. Absent when the operator tool on the server host lifted it. |
 
 ### client.first_party_changed v1-rc.0
 
@@ -1412,15 +1429,16 @@ the raw type, then says when QAuth emits it. The admin API lists every type with
 - Schema: [client.first_party_changed.v1-rc.0.json](/schemas/events/client.first_party_changed.v1-rc.0.json)
 - Security type · SSF: none ([SSF events](/reference/ssf-events/))
 
-| Member              | Type                                                             | Required | Meaning                                                                                                                                                                                                                |
-| ------------------- | ---------------------------------------------------------------- | -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `from`              | one of `web_redirect`, `native_backend`, or a later value or any | yes      | `web_redirect` or `native_backend`: the profile before the change, or `null` when the client was not first party. The set may grow in a minor release.                                                                 |
-| `to`                | one of `web_redirect`, `native_backend`, or a later value or any | yes      | The profile after the change, or `null` when it was removed. The set may grow in a minor release.                                                                                                                      |
-| `flows`             | array of one of `login`, `register`, `reset`, or a later value   | no       | A `native_backend` client's flows after the change: `login`, `register`, `reset`. Absent for any other profile.                                                                                                        |
-| `pkceRequired`      | boolean                                                          | no       | Whether a `native_backend` client's policy requires PKCE at the authorization challenge endpoint after the change. `false` is a deviation the operator chose for this client. Absent for any other profile.            |
-| `dpopBound`         | boolean                                                          | no       | Whether a `native_backend` client's access tokens are DPoP-bound after the change, while `DPOP_ENABLED` is on. `false` is a deviation from FiPA §9.5 the operator chose for this client. Absent for any other profile. |
-| `writtenReason`     | string                                                           | no       | The reason the operator wrote for the profile, as stored with the client. Absent when the profile was removed.                                                                                                         |
-| `revokedTokenCount` | integer                                                          | yes      | How many refresh tokens the removal revoked: every token of every family of the client that was not already revoked, expired ones included. `0` when the profile was set or changed.                                   |
+| Member              | Type                                                             | Required | Meaning                                                                                                                                                                                                                                    |
+| ------------------- | ---------------------------------------------------------------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `from`              | one of `web_redirect`, `native_backend`, or a later value or any | yes      | `web_redirect` or `native_backend`: the profile before the change, or `null` when the client was not first party. The set may grow in a minor release.                                                                                     |
+| `to`                | one of `web_redirect`, `native_backend`, or a later value or any | yes      | The profile after the change, or `null` when it was removed. The set may grow in a minor release.                                                                                                                                          |
+| `flows`             | array of one of `login`, `register`, `reset`, or a later value   | no       | A `native_backend` client's flows after the change: `login`, `register`, `reset`. Absent for any other profile.                                                                                                                            |
+| `pkceRequired`      | boolean                                                          | no       | Whether a `native_backend` client's policy requires PKCE at the authorization challenge endpoint after the change. `false` is a deviation the operator chose for this client. Absent for any other profile.                                |
+| `dpopBound`         | boolean                                                          | no       | Whether a `native_backend` client's access tokens are DPoP-bound after the change, while `DPOP_ENABLED` is on. `false` is a deviation from FiPA §9.5 the operator chose for this client. Absent for any other profile.                     |
+| `writtenReason`     | string                                                           | no       | The reason the operator wrote for the profile, as stored with the client. Absent when the profile was removed.                                                                                                                             |
+| `revokedTokenCount` | integer                                                          | yes      | How many refresh tokens the removal revoked: every token of every family of the client that was not already revoked, expired ones included. `0` when the profile was set or changed.                                                       |
+| `approvals`         | array of object                                                  | no       | The approvals the admin operation ran on, both of a two-admin operation. Absent when the change needed none, as switching the DPoP binding of a `native_backend` client on, or when an operator made it with a command on the server host. |
 
 ### client.verified_domain_changed v1-rc.0
 
@@ -1432,10 +1450,11 @@ the raw type, then says when QAuth emits it. The admin API lists every type with
 - Schema: [client.verified_domain_changed.v1-rc.0.json](/schemas/events/client.verified_domain_changed.v1-rc.0.json)
 - Security type · SSF: none ([SSF events](/reference/ssf-events/))
 
-| Member | Type          | Required | Meaning                                                                                                                    |
-| ------ | ------------- | -------- | -------------------------------------------------------------------------------------------------------------------------- |
-| `from` | string or any | yes      | The verified domain before the change, in its stored form (lower case, `xn--` labels), or `null` when the client had none. |
-| `to`   | string or any | yes      | The verified domain after the change, in its stored form, or `null` when it was removed.                                   |
+| Member      | Type            | Required | Meaning                                                                                                                                             |
+| ----------- | --------------- | -------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `from`      | string or any   | yes      | The verified domain before the change, in its stored form (lower case, `xn--` labels), or `null` when the client had none.                          |
+| `to`        | string or any   | yes      | The verified domain after the change, in its stored form, or `null` when it was removed.                                                            |
+| `approvals` | array of object | no       | The approvals the admin operation ran on, both of a two-admin operation. Absent when an operator made the change with a command on the server host. |
 
 ### api_key.created v1-rc.0
 
@@ -1619,10 +1638,11 @@ the raw type, then says when QAuth emits it. The admin API lists every type with
 - Schema: [key.emergency_retired.v1-rc.0.json](/schemas/events/key.emergency_retired.v1-rc.0.json)
 - Security type · SSF: `urn:qauth:secevent:key-emergency-retired:v1-rc.0` ([SSF events](/reference/ssf-events/))
 
-| Member    | Type                                                                                                                                                                                                        | Required | Meaning                                                                                                                                                |
-| --------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `keyId`   | string                                                                                                                                                                                                      | yes      | The `kid` of the retired key. Never the key itself.                                                                                                    |
-| `purpose` | one of `token_signing`, `ml_dsa_token_signing`, `event_signing`, `federation_entity`, `trust_anchor`, `oid4vp_request_signing`, `oid4vp_response_encryption`, `upstream_client_assertion`, or a later value | yes      | What the key was for, one of the purposes whose keys QAuth publishes, such as `token_signing` or `event_signing`. The set may grow in a minor release. |
+| Member      | Type                                                                                                                                                                                                        | Required | Meaning                                                                                                                                                           |
+| ----------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `keyId`     | string                                                                                                                                                                                                      | yes      | The `kid` of the retired key. Never the key itself.                                                                                                               |
+| `purpose`   | one of `token_signing`, `ml_dsa_token_signing`, `event_signing`, `federation_entity`, `trust_anchor`, `oid4vp_request_signing`, `oid4vp_response_encryption`, `upstream_client_assertion`, or a later value | yes      | What the key was for, one of the purposes whose keys QAuth publishes, such as `token_signing` or `event_signing`. The set may grow in a minor release.            |
+| `approvals` | array of object                                                                                                                                                                                             | no       | The approvals the admin operation ran on, both of a two-admin operation. Absent when an operator retired the key with the break-glass command on the server host. |
 
 ### key.kek_rotated v1-rc.0
 
@@ -1655,6 +1675,7 @@ the raw type, then says when QAuth emits it. The admin API lists every type with
 | `purpose`     | one of `token_signing`, `ml_dsa_token_signing`, `event_signing`, `oid4vp_response_encryption`, `data_at_rest`, `cookie_hmac`, `agent_wrap`, or a later value | yes      | What the keys are for, one of the purposes the rotation replaces on a schedule, such as `token_signing` or `cookie_hmac`. The set may grow in a minor release.                                                                                                                                                                                                                |
 | `created`     | array of object                                                                                                                                              | yes      | The new keys: one key, or every key of a hybrid set.                                                                                                                                                                                                                                                                                                                          |
 | `activatesAt` | time (RFC 3339, UTC)                                                                                                                                         | yes      | The earliest moment the new keys may sign, as an RFC 3339 time in UTC: once the active key has served its period, unless an admin started the rotation before that, and the new keys have been published for the pre-publication window, and, for a cookie key, once the cookie key retired before it has left its retention. The switch itself is recorded as `key.rotated`. |
+| `approvals`   | array of object                                                                                                                                              | no       | The approvals the admin operation ran on, both of a two-admin operation. Absent when the scheduled rotation created the key.                                                                                                                                                                                                                                                  |
 
 ### key.rotated v1-rc.0
 
