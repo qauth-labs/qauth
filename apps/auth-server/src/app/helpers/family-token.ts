@@ -149,8 +149,20 @@ function audiencesOf(claims: JWTPayload): string[] {
  *   contact address or a linked account, and on account deletion. An agent's
  *   own client must list the family's audience to be issued one
  *   (`assertReservedAudiencesListed` in the token route).
+ * - No family takes a token of an Authority Tree ({@link isTreeToken}), a
+ *   root's included, which names the person in `sub` and carries no `act`. An
+ *   agent that could list, change or revoke what its person owns would undo the
+ *   person's control of it from inside its own ceiling (ADR-015 Decision 3).
  */
-function assertFamilyClaims(family: ApiFamily, claims: JWTPayload): void {
+async function assertFamilyClaims(
+  family: ApiFamily,
+  claims: JWTPayload
+): Promise<void> {
+  if (await isTreeToken(claims)) {
+    throw new JWTInvalidError(
+      `A token of an Authority Tree cannot use the ${family} API`
+    );
+  }
   // A structural check of the claims, not the refusal of a subject that names
   // no active user, which `assertSubjectOfRealm` makes once it resolves the
   // subject.
@@ -312,7 +324,7 @@ export function requireFamilyToken(
       requireTyp: true,
       ...(requireDpop === undefined ? {} : { requireDpop }),
     });
-    assertFamilyClaims(family, claims);
+    await assertFamilyClaims(family, claims);
     await assertSubjectOfRealm(
       request,
       claims as JWTPayload & { sub: string },
@@ -348,6 +360,22 @@ async function portalTokenBeforeScopes(claims: JWTPayload): Promise<boolean> {
   if (claims.scope !== undefined) return false;
   const { isPortalTokenBeforeScopes } = await import('./oauth-client');
   return isPortalTokenBeforeScopes(claims);
+}
+
+/**
+ * Whether a verified token is one of an Authority Tree (ADR-014 §1): it carries
+ * `tree_id`. While `AUTHORITY_TREE_ENABLED` is off the claim is not read, and
+ * the token is what it would be without it.
+ *
+ * The environment is imported here for the reason `portalTokenBeforeScopes`
+ * gives, on the one path that needs it: a token with the claim.
+ */
+export async function isTreeToken(
+  claims: Pick<JWTPayload, 'treeId'>
+): Promise<boolean> {
+  if (claims.treeId === undefined) return false;
+  const { env } = await import('../../config/env');
+  return env.AUTHORITY_TREE_ENABLED;
 }
 
 /**

@@ -978,13 +978,220 @@ export const consentSchema = object(
 );
 
 // ---------------------------------------------------------------------------
+// Agents
+// ---------------------------------------------------------------------------
+
+/**
+ * The bounds of an agent (ADR-014 §13), as the auth server's stores and its
+ * `shared-validation` have them; `routes/account/agents.test.ts` there keeps
+ * the two equal.
+ */
+export const AGENT_LIMITS = Object.freeze({
+  perPerson: 100,
+  displayNameMaxLength: 100,
+  descriptionMaxLength: 500,
+  ceilingScopes: 64,
+  ceilingScopeMaxLength: 128,
+  ceilingAdapters: 16,
+  ceilingLocations: 64,
+  ceilingActions: 64,
+  ceilingLocationMaxLength: 512,
+  ceilingActionMaxLength: 128,
+  ceilingBytes: 16_384,
+});
+
+/**
+ * A location or an action of a root ceiling: printable ASCII without a space or
+ * a markup bracket, so no two of them look the same to the person who reads one.
+ */
+const AGENT_RIGHT_PATTERN = '^[!-;=?-~]+$';
+
+const agentRight = (maxLength: number, description: string): JsonSchema => ({
+  type: 'string',
+  minLength: 1,
+  maxLength,
+  pattern: AGENT_RIGHT_PATTERN,
+  description,
+});
+
+/** An agent's handle. What reads as a UUID is none, so a handle is never an id. */
+const agentHandle = (description: string): JsonSchema => ({
+  type: 'string',
+  minLength: 2,
+  maxLength: 63,
+  pattern: '^[a-z0-9][a-z0-9-]{1,62}$',
+  not: { type: 'string', pattern: '^(?:[0-9a-f]{4}-?){7}[0-9a-f]{4}$' },
+  description,
+});
+
+const agentDisplayName = displayText(
+  'account',
+  AGENT_LIMITS.displayNameMaxLength,
+  'The name people read.'
+);
+
+const agentDescription = nullable(
+  displayText(
+    'account',
+    AGENT_LIMITS.descriptionMaxLength,
+    'What the agent does; `null` for none.'
+  )
+);
+
+const agentProfileVisibility = closedEnum(
+  ['public', 'private'],
+  'Who may see the agent’s profile: everybody, or, when `private`, nobody but its owner.'
+);
+
+/** A set of exact strings: a list that holds each of them once. */
+const setOf = (items: JsonSchema, max: number, description: string) => ({
+  ...array(items, 0, max, description),
+  uniqueItems: true,
+});
+
+const ceilingScopes = setOf(
+  {
+    ...scopeToken,
+    maxLength: AGENT_LIMITS.ceilingScopeMaxLength,
+  },
+  AGENT_LIMITS.ceilingScopes,
+  'The scopes.'
+);
+const ceilingLocations = setOf(
+  agentRight(
+    AGENT_LIMITS.ceilingLocationMaxLength,
+    'A location, in the words of its adapter. Compared exactly: nothing in it is a pattern.'
+  ),
+  AGENT_LIMITS.ceilingLocations,
+  'Where the agent may act.'
+);
+const ceilingActions = setOf(
+  agentRight(
+    AGENT_LIMITS.ceilingActionMaxLength,
+    'An action, in the words of its adapter. Compared exactly: nothing in it is a pattern.'
+  ),
+  AGENT_LIMITS.ceilingActions,
+  'What the agent may do there.'
+);
+
+const adapterName: JsonSchema = {
+  type: 'string',
+  minLength: 1,
+  maxLength: 32,
+  pattern: '^[a-z0-9][a-z0-9-]{0,31}$',
+  description: 'The name of a credential adapter, such as `code-host`.',
+};
+
+export const agentRootCeilingSchema = object(
+  {
+    scopes: ceilingScopes,
+    rights: map(
+      adapterName,
+      object(
+        { locations: ceilingLocations, actions: ceilingActions },
+        ['locations', 'actions'],
+        'What the agent may do through one credential adapter.'
+      ),
+      AGENT_LIMITS.ceilingAdapters,
+      'The rights, by credential adapter.'
+    ),
+  },
+  ['scopes', 'rights'],
+  `The most an Authority Tree that roots in the agent may ask for. What it does not name is not allowed, and the consent screen decides within it. The order of a list says nothing. As JSON it is at most ${AGENT_LIMITS.ceilingBytes} bytes.`
+);
+
+export const agentSchema = object(
+  {
+    id: uuid('The agent’s id.'),
+    handle: agentHandle(
+      'The agent’s name in the realm. No other agent of the realm has it, and none gets it once this one is gone.'
+    ),
+    handleFixed: boolean(
+      'Whether the handle can change no more: the agent is bound to a platform, or was.'
+    ),
+    displayName: agentDisplayName,
+    description: agentDescription,
+    profileVisibility: agentProfileVisibility,
+    active: boolean(
+      'Whether a new Authority Tree may root in it. An agent is never deleted: it is deactivated.'
+    ),
+    rootCeiling: ref('AgentRootCeiling'),
+    createdAt: dateTime('When it was created.'),
+    updatedAt: dateTime('When its owner last changed it.'),
+  },
+  [
+    'id',
+    'handle',
+    'handleFixed',
+    'displayName',
+    'description',
+    'profileVisibility',
+    'active',
+    'rootCeiling',
+    'createdAt',
+    'updatedAt',
+  ],
+  'An agent the person owns (ADR-014 §13): a record a tree can root in. It is no account and no client, and it holds no credential.'
+);
+
+export const agentCreateRequestSchema = closedObject(
+  {
+    handle: agentHandle(
+      'The agent’s name in the realm: 2 to 63 lower-case letters, digits and `-`, not starting with `-`, and nothing that reads as a UUID.'
+    ),
+    displayName: agentDisplayName,
+    description: agentDescription,
+    profileVisibility: {
+      ...agentProfileVisibility,
+      default: 'public',
+    },
+    rootCeiling: ref('AgentRootCeiling'),
+  },
+  ['handle', 'displayName'],
+  'A new agent. Without a `rootCeiling` no tree can root in it, and this API raises none afterwards: a change only lowers it.'
+);
+
+export const agentPatchSchema = closedObject(
+  {
+    handle: agentHandle(
+      'The new handle, until the agent is bound to a platform for the first time. The old one is free for others at once.'
+    ),
+    displayName: agentDisplayName,
+    description: agentDescription,
+    profileVisibility: agentProfileVisibility,
+    rootCeiling: closedObject(
+      {
+        scopes: ceilingScopes,
+        rights: map(
+          adapterName,
+          {
+            ...closedObject(
+              { locations: ceilingLocations, actions: ceilingActions },
+              [],
+              'The adapter’s lower rights; `null` takes the adapter away.'
+            ),
+            type: ['object', 'null'],
+          },
+          AGENT_LIMITS.ceilingAdapters,
+          'The changed rights, by credential adapter.'
+        ),
+      },
+      [],
+      'A lower ceiling. A list replaces the stored one, and what is left out stays.'
+    ),
+  },
+  [],
+  'A JSON Merge Patch (RFC 7396) of an agent.'
+);
+
+// ---------------------------------------------------------------------------
 // Deletion
 // ---------------------------------------------------------------------------
 
 export const deletionPreviewSchema = object(
   {
     allowed: boolean(
-      'Whether the person can delete the account themselves. `false` when the realm turned self-deletion off, and for an account only an admin deletes whatever the realm says: one that holds an admin role, owns the client of a service account, or signs in only through a linked account or wallet, which proves no factor.'
+      'Whether the person can delete the account themselves. `false` when the realm turned self-deletion off, and for an account only an admin deletes whatever the realm says: one that holds an admin role, owns the client of a service account, or signs in only through a linked account or wallet, which proves no factor. `false` too for an account that owns an agent, which nobody deletes.'
     ),
     sessions: count(10_000, 'Sessions that end.'),
     consents: count(10_000, 'Consents that go, with their refresh tokens.'),
@@ -1129,6 +1336,7 @@ export const PAGES = {
     'SecurityLogEntry',
     'A page of the security log, newest first.'
   ),
+  AgentPage: page('Agent', 'A page of the person’s agents, newest first.'),
   ConsentPage: page(
     'Consent',
     'A page of connected apps, by when each consent was first given, newest first.'

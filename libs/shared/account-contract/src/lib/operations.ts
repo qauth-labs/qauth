@@ -1,7 +1,7 @@
 import type { ActChainRule, FreshAuthenticationRule } from './identifiers';
 import { NOTICE_NAMES, NOTICES } from './notices';
 import { ACCOUNT_PROBLEM_CODES, type AccountProblemCodeName } from './problems';
-import { DELETION_CONFIRMATION } from './schemas';
+import { AGENT_LIMITS, DELETION_CONFIRMATION } from './schemas';
 
 /**
  * Every operation of the account API v1 contract (#588), with what ADR-019
@@ -24,6 +24,7 @@ export const ACCOUNT_TAGS = {
     'The upstream accounts the person can sign in through, and their removal.',
   Wallets: 'The wallets the person can sign in with, and their removal.',
   'Connected apps': 'The apps the person consented to, and their revocation.',
+  Agents: 'The agents the person owns.',
   Account: 'Deleting the account.',
   Notifications: 'The security notices the account receives.',
   Texts: 'The realm’s own texts for the account console.',
@@ -69,6 +70,12 @@ export interface AccountOperation {
   readonly tag: AccountTag;
   readonly summary: string;
   readonly description: string;
+  /**
+   * `experimental` for an operation that only a switch registers (ADR-018 §5).
+   * Left out, the operation is `stable`: every deployment serves it
+   * ({@link operationStability}).
+   */
+  readonly stability?: 'experimental';
   /** Its class: the token needs the account scope of this class (`ACCOUNT_API_SCOPES`, #933). */
   readonly class: 'read' | 'write';
   /** The permission the operation needs, a permission of its class. */
@@ -100,6 +107,7 @@ const ENTRY_ID = '019a3f0e-1b2c-7d3e-8f4a-5b6c7d8e9f01';
 const CONSENT_ID = '019a1e5d-2c3b-7a49-b8c7-d6e5f4a3b2c1';
 const LINKED_ACCOUNT_ID = '019a4c2d-3e4f-7a5b-8c6d-7e8f9a0b1c2d';
 const WALLET_ID = '019a6e1f-5a6b-7c7d-9e8f-0a1b2c3d4e5f';
+const AGENT_ID = '019b2d4e-6f7a-7b8c-9d0e-1f2a3b4c5d6e';
 const GROUP_ID = '0193d6a2-8f41-7b2c-9d3e-4f5a6b7c8d9e';
 const ETAG = '"5d41402abc4b2a76"';
 const NEXT_ETAG = '"7d793037a0760186"';
@@ -166,6 +174,27 @@ const ADDRESSES = {
   signInAddress: 'ada@example.com',
   contactAddress: 'ada@example.com',
   signInAddressChange: 'allowed',
+};
+
+const AGENT = {
+  id: AGENT_ID,
+  handle: 'release-bot',
+  handleFixed: false,
+  displayName: 'Release bot',
+  description: 'Prepares the releases of the widgets.',
+  profileVisibility: 'public',
+  active: true,
+  rootCeiling: {
+    scopes: ['openid'],
+    rights: {
+      'code-host': {
+        locations: ['https://git.example.com/acme/widgets'],
+        actions: ['contents:read', 'pull_requests:write'],
+      },
+    },
+  },
+  createdAt: '2027-01-04T10:12:00Z',
+  updatedAt: '2027-01-04T10:12:00Z',
 };
 
 // ---------------------------------------------------------------------------
@@ -981,6 +1010,211 @@ export const ACCOUNT_OPERATIONS: readonly AccountOperation[] = [
     },
   },
 
+  // Agents -----------------------------------------------------------------------
+  {
+    id: 'account.agents.list',
+    method: 'get',
+    path: '/agents',
+    tag: 'Agents',
+    summary: 'List the agents',
+    description:
+      'The agents the person owns, active or not, newest first. Served while `AUTHORITY_TREE_ENABLED` is on.',
+    stability: 'experimental',
+    class: 'read',
+    permission: 'agents.read',
+    freshAuthentication: 'none',
+    actChain: 'refused',
+    list: {},
+    success: {
+      status: 200,
+      schema: 'AgentPage',
+      description: 'A page of agents.',
+    },
+    example: {
+      summary: 'The first page',
+      query: { limit: 20 },
+      response: { items: [AGENT], nextCursor: null },
+    },
+  },
+  {
+    id: 'account.agents.create',
+    method: 'post',
+    path: '/agents',
+    tag: 'Agents',
+    summary: 'Create an agent',
+    description: `Create an agent the person owns. It starts active. Only a verified account owns one (ADR-015 Decision 8): an account whose primary identity, the credential that created it, is not proved gets \`forbidden\`, whatever the realm asks for at sign-in. A person owns at most ${AGENT_LIMITS.perPerson} agents, the inactive ones included, and one more is \`forbidden\` too. The handle of another agent of the realm, also of one that is gone, is \`conflict\`. A first \`rootCeiling\` needs no more than the fresh sign-in: until the agent exists, no tree can name it. Served while \`AUTHORITY_TREE_ENABLED\` is on.`,
+    stability: 'experimental',
+    class: 'write',
+    permission: 'agents.write',
+    freshAuthentication: 'strongest-factor',
+    actChain: 'refused',
+    body: {
+      mediaType: 'application/json',
+      schema: 'AgentCreateRequest',
+      required: true,
+    },
+    success: {
+      status: 201,
+      schema: 'Agent',
+      description: 'The new agent.',
+      etag: true,
+    },
+    codes: ['conflict'],
+    example: {
+      summary: 'An agent that may work on one repository',
+      body: {
+        handle: AGENT.handle,
+        displayName: AGENT.displayName,
+        description: AGENT.description,
+        rootCeiling: AGENT.rootCeiling,
+      },
+      response: AGENT,
+      etag: ETAG,
+    },
+  },
+  {
+    id: 'account.agents.get',
+    method: 'get',
+    path: '/agents/{agentId}',
+    tag: 'Agents',
+    summary: 'Read an agent',
+    description:
+      'One agent of the person, with the `ETag` a change names. Another person’s agent is `not_found`, as one that does not exist. Served while `AUTHORITY_TREE_ENABLED` is on.',
+    stability: 'experimental',
+    class: 'read',
+    permission: 'agents.read',
+    freshAuthentication: 'none',
+    actChain: 'refused',
+    pathParameters: { agentId: 'The agent’s id.' },
+    success: {
+      status: 200,
+      schema: 'Agent',
+      description: 'The agent.',
+      etag: true,
+    },
+    codes: ['not_found'],
+    example: {
+      summary: 'An active agent',
+      pathParams: { agentId: AGENT_ID },
+      response: AGENT,
+      etag: ETAG,
+    },
+  },
+  {
+    id: 'account.agents.update',
+    method: 'patch',
+    path: '/agents/{agentId}',
+    tag: 'Agents',
+    summary: 'Change an agent',
+    description:
+      'Change the handle, the texts, who sees the profile, or the root ceiling. The handle changes until the agent is bound to a platform for the first time; after that a change of it is `conflict`, as is the handle of another agent of the realm, also of one that is gone. A handle it gave up is free for others at once. The root ceiling only shrinks here: one that adds a scope, an adapter, a location or an action is `unprocessable_content`, and nothing of the patch is stored. A list in it replaces the stored one, and `null` takes an adapter away. Served while `AUTHORITY_TREE_ENABLED` is on.',
+    stability: 'experimental',
+    class: 'write',
+    permission: 'agents.write',
+    freshAuthentication: 'none',
+    actChain: 'refused',
+    pathParameters: { agentId: 'The agent’s id.' },
+    conditional: true,
+    body: {
+      mediaType: 'application/merge-patch+json',
+      schema: 'AgentPatch',
+      required: true,
+    },
+    success: {
+      status: 200,
+      schema: 'Agent',
+      description: 'The changed agent.',
+      etag: true,
+    },
+    codes: ['not_found', 'conflict'],
+    example: {
+      summary: 'Take an action away, and rename it',
+      pathParams: { agentId: AGENT_ID },
+      ifMatch: ETAG,
+      body: {
+        displayName: 'Release reader',
+        rootCeiling: {
+          rights: { 'code-host': { actions: ['contents:read'] } },
+        },
+      },
+      response: {
+        ...AGENT,
+        displayName: 'Release reader',
+        rootCeiling: {
+          scopes: ['openid'],
+          rights: {
+            'code-host': {
+              locations: ['https://git.example.com/acme/widgets'],
+              actions: ['contents:read'],
+            },
+          },
+        },
+        updatedAt: '2027-01-05T08:30:00Z',
+      },
+      etag: NEXT_ETAG,
+    },
+  },
+  {
+    id: 'account.agents.deactivate',
+    method: 'post',
+    path: '/agents/{agentId}/deactivate',
+    tag: 'Agents',
+    summary: 'Deactivate an agent',
+    description:
+      'Make an agent inactive: no new Authority Tree roots in it. It stays in the list, and its handle stays taken. One that is inactive stays as it is. Served while `AUTHORITY_TREE_ENABLED` is on.',
+    stability: 'experimental',
+    class: 'write',
+    permission: 'agents.write',
+    freshAuthentication: 'none',
+    actChain: 'refused',
+    pathParameters: { agentId: 'The agent’s id.' },
+    success: {
+      status: 200,
+      schema: 'Agent',
+      description: 'The inactive agent.',
+      etag: true,
+    },
+    codes: ['not_found'],
+    example: {
+      summary: 'Deactivate it',
+      pathParams: { agentId: AGENT_ID },
+      response: {
+        ...AGENT,
+        active: false,
+        updatedAt: '2027-01-05T08:30:00Z',
+      },
+      etag: NEXT_ETAG,
+    },
+  },
+  {
+    id: 'account.agents.reactivate',
+    method: 'post',
+    path: '/agents/{agentId}/reactivate',
+    tag: 'Agents',
+    summary: 'Reactivate an agent',
+    description:
+      'Make an inactive agent active again: a new Authority Tree may root in it. One that is active stays as it is. Served while `AUTHORITY_TREE_ENABLED` is on.',
+    stability: 'experimental',
+    class: 'write',
+    permission: 'agents.write',
+    freshAuthentication: 'none',
+    actChain: 'refused',
+    pathParameters: { agentId: 'The agent’s id.' },
+    success: {
+      status: 200,
+      schema: 'Agent',
+      description: 'The active agent.',
+      etag: true,
+    },
+    codes: ['not_found'],
+    example: {
+      summary: 'Reactivate it',
+      pathParams: { agentId: AGENT_ID },
+      response: { ...AGENT, updatedAt: '2027-01-05T08:30:00Z' },
+      etag: NEXT_ETAG,
+    },
+  },
+
   // Account --------------------------------------------------------------------
   {
     id: 'account.deletion.get',
@@ -1018,7 +1252,7 @@ export const ACCOUNT_OPERATIONS: readonly AccountOperation[] = [
     tag: 'Account',
     summary: 'Delete the account',
     description:
-      'Delete the account at once: every row keyed to it, its sessions and refresh-token families, with a back-channel logout to every app for its `sub`, and the developer clients and API keys it owns. Audit records stay, detached from the account. The "account deleted" notice goes to its address, if any. A realm that turned self-deletion off answers `disabled_by_realm`; then only an admin deletes. An account that holds an admin role, or owns the client of a service account, is `conflict`: only an admin deletes it. The browser session the token names in `sid` must still be live: a token whose session has ended, or a refreshed one, which names none, gets the step-up challenge.',
+      'Delete the account at once: every row keyed to it, its sessions and refresh-token families, with a back-channel logout to every app for its `sub`, and the developer clients and API keys it owns. Audit records stay, detached from the account. The "account deleted" notice goes to its address, if any. A realm that turned self-deletion off answers `disabled_by_realm`; then only an admin deletes. An account that holds an admin role, or owns the client of a service account, is `conflict`: only an admin deletes it. So is one that owns an agent, which nobody deletes. The browser session the token names in `sid` must still be live: a token whose session has ended, or a refreshed one, which names none, gets the step-up challenge.',
     class: 'write',
     permission: 'account.delete',
     freshAuthentication: 'strongest-factor',
@@ -1101,6 +1335,13 @@ export const ACCOUNT_OPERATIONS: readonly AccountOperation[] = [
     },
   },
 ];
+
+/** Whether every deployment serves the operation, or only one with its switch on. */
+export function operationStability(
+  operation: Pick<AccountOperation, 'stability'>
+): 'stable' | 'experimental' {
+  return operation.stability ?? 'stable';
+}
 
 /** The operation of `id`. */
 export function operationNamed(id: string): AccountOperation {

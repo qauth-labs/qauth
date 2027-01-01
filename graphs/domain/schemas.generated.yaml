@@ -55,18 +55,19 @@ schemas:
             locations:
               maxItems: 64
               type: array
-              items: { type: string, pattern: "^[!-~]{1,512}$" }
+              items: { type: string, maxLength: 512, pattern: "^[!-;=?-~]+$" }
               $comment: "unrepresentable: refinement"
             actions:
               maxItems: 64
               type: array
-              items: { type: string, pattern: "^[!-~]{1,128}$" }
+              items: { type: string, maxLength: 128, pattern: "^[!-;=?-~]+$" }
               $comment: "unrepresentable: refinement"
           required: [locations, actions]
           additionalProperties: false
         maxProperties: 16
     required: [scopes, rights]
     additionalProperties: false
+    $comment: "unrepresentable: refinement"
     source: libs/shared/validation/src/lib/agent-principal.ts
   AgentTaskDetails:
     minItems: 1

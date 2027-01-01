@@ -144,6 +144,9 @@ no part. Otherwise the registration is refused with `403`
 as the `user.agent_ownership_refused` event on the account, with the reason. A
 registration with no token has no owner and is not checked.
 
+The same rule decides who creates an agent of their own through the account API
+([`POST /account/v1-rc.1/agents`](/integrate/api-reference/#post-accountv1-rc1agents)).
+
 ### `is_agent` is self-asserted and untrusted
 
 `is_agent` is **client-controlled input** — the client sets it in its own DCR
@@ -581,6 +584,11 @@ and agents it came through
 Use it to tell which tokens come of one approval, in a log for example. It is
 public and proves nothing: decide access by `sub`, `scope` and `aud`. It is not
 `sid`, which names a browser session.
+
+QAuth's own APIs for managing things refuse a token that carries it with `401`: the
+account API, the developer API with its older `/api/*` paths, and the admin API. An
+agent changes nothing of the account, the clients or the realm it acts for,
+whatever scopes its token holds.
 
 ### The agents an agent may start
 

@@ -75,6 +75,7 @@ interface Fakes {
     isServiceAccount?: boolean;
   };
   grants?: { revokedAt: number | null }[];
+  ownsAgent?: boolean;
   deleted?: boolean;
   ended?: string[];
 }
@@ -108,6 +109,7 @@ function requestWith(fakes: Fakes = {}): FastifyRequest {
         adminGrants: {
           listByUser: log('read admin grants', fakes.grants ?? []),
         },
+        agents: { ownsAny: log('read agents', fakes.ownsAgent ?? false) },
         userCredentials: { findProofsByUserId: log('read credentials', []) },
         sessions: {
           revokeForUser: async (
@@ -175,6 +177,7 @@ describe("an admin's deletion of an account, step by step (#681)", () => {
       'read account tx',
       'read service account tx',
       'read admin grants tx',
+      'read agents tx',
       'read credentials tx',
       'read whole account tx',
       `end sessions realm ${USER} admin {} tx`,
@@ -255,6 +258,13 @@ describe("an admin's deletion of an account, step by step (#681)", () => {
         versionOf({ enabled: true })
       )
     ).rejects.toBeInstanceOf(AccountDeletionConflictError);
+    expect(steps.some((step) => step.startsWith('end sessions'))).toBe(false);
+  });
+
+  it('refuses again under the lock an account that owns an agent, before anything ends (#1664)', async () => {
+    await expect(
+      run(requestWith({ ownsAgent: true }), versionOf({ enabled: true }))
+    ).rejects.toMatchObject({ statusCode: 409, refusal: 'agent_owner' });
     expect(steps.some((step) => step.startsWith('end sessions'))).toBe(false);
   });
 
