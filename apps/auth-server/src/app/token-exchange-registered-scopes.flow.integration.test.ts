@@ -24,7 +24,9 @@ import { httpAnswer } from '../testing/http-answer';
  * AGENT IS REGISTERED FOR (GATE 4d, ADR-014 §4(d), #753), against a real
  * Postgres and Redis. The unit tests of the token route have every case; this
  * suite has those that a store decides: a registered resource's own rule, and
- * an agent that registered itself as the Agent Authorization guide says.
+ * an agent that registered itself as the Agent Authorization guide says. It also
+ * walks the one other exit of the flow that needs the switch on, a subject token
+ * whose tree has ended (#1686).
  *
  * Locally the suite skips when no Docker daemon is reachable; on CI it fails
  * (`requireDockerOrSkip`).
@@ -117,11 +119,15 @@ describe(`${id}, with the Authority Tree on`, () => {
   });
 
   /** An access token of the user for `aud`, signed as the server signs them. */
-  function subjectToken(scope: string, aud: string | string[]) {
+  function subjectToken(
+    scope: string,
+    aud: string | string[],
+    claims: { readonly treeId?: string } = {}
+  ) {
     return signTestAccessToken(
       app,
       { id: realmId },
-      { sub: userId, clientId: APP, aud, scope }
+      { sub: userId, clientId: APP, aud, scope, ...claims }
     );
   }
 
@@ -191,6 +197,26 @@ describe(`${id}, with the Authority Tree on`, () => {
       scope: 'read:notes',
       act: { sub: AGENT.id },
     });
+  });
+
+  it('refuses a subject token of an Authority Tree that has ended', async () => {
+    // The ledger has no row of this tree, which to an exchange is the same.
+    const subject = await subjectToken('read:notes', AGENT.id, {
+      treeId: '3b1f0c52-8d1e-4a7c-9f24-6c5d7e8f9a01',
+    });
+    await walk(
+      {
+        events: ['EXCHANGE_TOKEN', 'DONE', 'DONE', 'DONE', 'FAIL.treeEnded'],
+        ends: 'invalid_request.subject_token_authority_tree_ended',
+      },
+      async () => {
+        const answer = httpAnswer(await exchange(AGENT, subject));
+        expect(await recordedReasons()).toEqual([
+          'subject_token_authority_tree_ended',
+        ]);
+        return answer;
+      }
+    );
   });
 
   it("delegates a registered resource's scope only while the resource is open to the agent", async () => {

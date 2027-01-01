@@ -1,4 +1,4 @@
-import { createHash, randomBytes } from 'node:crypto';
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
 
 import type * as SharedErrors from '@qauth-labs/shared-errors';
 import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
@@ -853,11 +853,63 @@ describe(`${id}, a client is refused what the server cannot vouch for`, () => {
   describe('with the Authority Tree on', () => {
     serverWith({ DPOP_ENABLED: 'true', AUTHORITY_TREE_ENABLED: 'true' });
 
-    it('refuses a refresh token whose client lost every audience it was granted for, and keeps it', async () => {
-      const granted = 'https://api.flow.example';
-      const token = await refreshTokenOf({
-        tree: { id: '3b1f0c52-8d1e-4a7c-9f24-6c5d7e8f9a01', aud: [granted] },
+    const granted = 'https://api.flow.example';
+    const treeId = '3b1f0c52-8d1e-4a7c-9f24-6c5d7e8f9a01';
+
+    /** The client may use the audience of the tree again, and asks for a token. */
+    async function refreshForGranted(token: string) {
+      await sql(
+        'UPDATE oauth_clients SET audience = $1 WHERE realm_id = $2 AND client_id = $3',
+        [JSON.stringify([granted]), realm.id, WEB]
+      );
+      return refresh(token);
+    }
+
+    /** The first row of the tree in the ledger, as the code that started it left it. */
+    async function recordRoot(): Promise<void> {
+      const now = Date.now();
+      await app.repositories.agentTokenLedger.insert({
+        jti: randomUUID(),
+        treeId,
+        nodeId: randomUUID(),
+        realmId: realm.id,
+        userId,
+        kind: 'root',
+        clientId: WEB,
+        scope: ['openid', 'profile'],
+        aud: [granted],
+        depth: 0,
+        issuedAt: now - 60_000,
+        expiresAt: now + 840_000,
       });
+    }
+
+    it('refuses a refresh token whose tree has ended, and keeps it', async () => {
+      const token = await refreshTokenOf({
+        tree: { id: treeId, aud: [granted] },
+      });
+      await recordRoot();
+      await sql('UPDATE agent_token_ledger SET revoked_at = $1', [Date.now()]);
+
+      await walk(
+        {
+          given: OPEN,
+          events: ['REFRESH_TOKEN', 'DONE', 'FAIL.treeEnded'],
+          ends: 'invalid_grant.authority_tree_ended',
+        },
+        async () => {
+          const answer = await refreshForGranted(token);
+          expect(await tokenIsRevoked(token)).toBe(false);
+          return answer;
+        }
+      );
+    });
+
+    it('refuses a refresh token whose client lost every audience it was granted for, and keeps it', async () => {
+      const token = await refreshTokenOf({
+        tree: { id: treeId, aud: [granted] },
+      });
+      await recordRoot();
 
       await walk(
         {
@@ -872,11 +924,7 @@ describe(`${id}, a client is refused what the server cannot vouch for`, () => {
         }
       );
 
-      await sql(
-        'UPDATE oauth_clients SET audience = $1 WHERE realm_id = $2 AND client_id = $3',
-        [JSON.stringify([granted]), realm.id, WEB]
-      );
-      expect((await refresh(token)).status).toBe(200);
+      expect((await refreshForGranted(token)).status).toBe(200);
     });
   });
 

@@ -132,6 +132,12 @@ Turned on, it does this so far:
   give it one.
 - A token exchange gives an agent only scopes it is registered for
   ([Agent Authorization](/integrate/agent-authorization/#ask-for-less-than-the-subject-token-holds)).
+- Each token of a tree, and each ID-JAG made from one, gets a row in the table
+  `agent_token_ledger`: what it is for, the token it was made from, and the DPoP
+  key its request proved. The row holds no token and no secret, and is kept for
+  `AGENT_LEDGER_RETENTION_DAYS` after the token expired. A token whose row cannot
+  be written is not handed out: the agent gets `500 server_error` and can send
+  the same request again.
 - Grants from before the switch, and those of a client that says it is an agent
   only since the approval, stay as they are: no `tree_id`, and an audience that
   follows the client's.
@@ -147,7 +153,9 @@ they expire. So the switch does not end an agent's access at once:
 node that has it off ends the trees it is asked to refresh, also while another
 has it on. A node of an earlier release takes a grant it refreshes out of its
 tree for good: the grant goes on with no `tree_id`, and with an audience that
-follows the client's.
+follows the client's. And a tree that started on a release that did not write
+`agent_token_ledger` yet is not in it: its next refresh is refused with
+`invalid_grant`, and the person approves the agent anew.
 
 ## Change a client
 

@@ -167,7 +167,7 @@ actions:
   RefreshToken.rotate:
     # internal: invoked by core.token, with no route and no actor policy. It is one transaction of the token endpoint:
     # the presented token is revoked and its successor stored, or neither is
-    source: apps/auth-server/src/app/routes/oauth/token.ts:3972
+    source: apps/auth-server/src/app/routes/oauth/token.ts:3995
     body:
       type: object
       required: [id, tokenHash, expiresAt, scopes, resource]
@@ -186,6 +186,12 @@ actions:
           or a revocation took it. Nothing is written. core.token answers it as a replay (invalid_grant), and revokes
           the family.
         source: libs/infra/db/src/lib/repositories/refresh-tokens.repository.ts:444
+      tree_ended:
+        note: >-
+          The family belongs to an Authority Tree, and the first row of the tree in the agent token ledger is revoked,
+          or the ledger has none (ADR-014 §6). Nothing is written, so the presented token stays active. core.token
+          answers it as a token it cannot use (invalid_grant).
+        source: apps/auth-server/src/app/helpers/agent-token-ledger.ts:90
     sideEffects:
       - >-
         the presented RefreshToken gets revoked = true, revokedAt = now and revokedReason = rotated, by a
@@ -196,6 +202,9 @@ actions:
       - >-
         the access token is recorded against the family, best effort, so a replay can put it on the denylist; the
         event token.issued commits with the rotation
+      - >-
+        in an Authority Tree, a new AgentTokenLedger row of kind refresh for the access token, in the node of the root,
+        commits with the rotation too (ADR-014 §2)
     note: >-
       It holds the user's and the client's token locks in its transaction, so a revocation of the user's, the client's
       or the family's tokens either sees the new token or runs before it.

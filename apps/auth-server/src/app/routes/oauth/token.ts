@@ -59,6 +59,11 @@ import {
 } from '../../helpers/admin-issuance';
 import { isAdminScope } from '../../helpers/admin-scopes';
 import { actDepth, MAX_DELEGATION_DEPTH } from '../../helpers/agent-audit';
+import {
+  recordTreeToken,
+  TreeEndedError,
+  type TreeToken,
+} from '../../helpers/agent-token-ledger';
 import { isTreeAgentType } from '../../helpers/agent-type';
 import { codeStartsTree, treeIdFor } from '../../helpers/authority-tree';
 import { waivesPkce } from '../../helpers/authorization-code';
@@ -2314,6 +2319,22 @@ async function handleAuthorizationCode(
         tx
       );
     }
+    // The first row of the tree (ADR-014 §2, #1686). No row, no token: a write
+    // that fails leaves the code unspent.
+    if (treeId !== undefined) {
+      await recordTreeToken(
+        fastify,
+        {
+          token: accessToken.token,
+          realmId: ctx.realmId,
+          userId: user.id,
+          treeId,
+          proofKey: ctx.dpopThumbprint,
+          mint: { kind: 'root' },
+        },
+        tx
+      );
+    }
     // Recorded against the code and the family it starts, before the commit,
     // so a second redemption of the code can revoke it (ADR-017 Decision 10).
     await recordGrantAccessToken(fastify, accessToken.token, {
@@ -3489,7 +3510,9 @@ async function administrativeFamilyLapse(
  *   Omitting the parameter reuses the original scopes verbatim.
  * - Authority Tree (ADR-014 §1, ADR-015 Decision 2, #1679): a family of a tree
  *   keeps its `tree_id` and never issues an audience its code grant did not;
- *   a family of none gains none. With the tree off, one of a tree ends.
+ *   a family of none gains none. With the tree off, one of a tree ends. A tree
+ *   whose first row in the ledger is revoked or gone issues nothing (ADR-014
+ *   §6, #1686): `invalid_grant`, and the presented token is not rotated.
  */
 async function handleRefreshToken(
   ctx: HandlerContext<TokenExchangeRefreshBody>
@@ -3969,7 +3992,7 @@ async function handleRefreshToken(
     accessTokenSigning
   );
 
-  const accessToken = await fastify.db.transaction(async (tx) => {
+  const rotation = fastify.db.transaction(async (tx) => {
     const revoked = await fastify.repositories.refreshTokens.revokeIfActive(
       storedToken.id,
       'rotated',
@@ -4017,6 +4040,22 @@ async function handleRefreshToken(
       },
       tx
     );
+    // The token's row in the tree (ADR-014 §2, #1686). No row, no token: a
+    // write that fails, and a tree that has ended, leave the rotation undone.
+    if (treeId !== undefined) {
+      await recordTreeToken(
+        fastify,
+        {
+          token: signed.token,
+          realmId: ctx.realmId,
+          userId: user.id,
+          treeId,
+          proofKey: ctx.dpopThumbprint,
+          mint: { kind: 'refresh' },
+        },
+        tx
+      );
+    }
     // Recorded against the family before the commit, so a replay of its code
     // or of one of its refresh tokens can revoke it (ADR-017 Decision 10).
     await recordGrantAccessToken(fastify, signed.token, {
@@ -4044,6 +4083,16 @@ async function handleRefreshToken(
       }
     );
     return signed;
+  });
+  const accessToken = await rotation.catch(async (error: unknown) => {
+    if (!(error instanceof TreeEndedError)) throw error;
+    await emitRequestFailed(
+      ctx,
+      'invalid_grant',
+      'authority_tree_ended',
+      user.id
+    );
+    throw new InvalidGrantError(UNUSABLE_REFRESH_TOKEN);
   });
 
   if (accessToken === undefined) {
@@ -4083,6 +4132,36 @@ function audToArray(aud: string | string[] | undefined): string[] {
 function arrayToAud(values: string[]): string | string[] {
   const [only] = values;
   return only !== undefined && values.length === 1 ? only : values;
+}
+
+/**
+ * Record what an exchange minted in an Authority Tree (ADR-014 §2, §6, #1686):
+ * the row of the token and the `token.issued` event commit together, or neither
+ * does and the token is not handed out. A subject token whose tree has ended, or
+ * that the ledger does not know, is refused as a revoked one is (RFC 8693
+ * §2.2.2).
+ *
+ * @param recordIssued - writes the event in the transaction it is given
+ * @param emitFailure - records the refusal, with its OAuth `error` and its reason
+ */
+async function recordTreeExchange(
+  fastify: FastifyInstance,
+  token: TreeToken,
+  recordIssued: (tx: EventTransaction) => Promise<unknown>,
+  emitFailure: (error: string, reason: string) => Promise<void>
+): Promise<void> {
+  try {
+    await fastify.db.transaction(async (tx) => {
+      await recordTreeToken(fastify, token, tx);
+      await recordIssued(tx);
+    });
+  } catch (error) {
+    if (!(error instanceof TreeEndedError)) throw error;
+    await emitFailure('invalid_request', 'subject_token_authority_tree_ended');
+    throw new InvalidRequestError(
+      'subject_token belongs to an Authority Tree that has ended'
+    );
+  }
 }
 
 /**
@@ -4558,8 +4637,8 @@ async function handleTokenExchange(
       body,
       user,
       grantedScopes,
-      subjectAct: subjectPayload.act,
-      subjectExp: subjectPayload.exp,
+      subject: subjectPayload,
+      proofKey: ctx.dpopThumbprint,
       realmId: ctx.realmId,
       emitFailure: (error, reason) =>
         emitRequestFailed(ctx, error, reason, user.id),
@@ -4751,6 +4830,11 @@ async function handleTokenExchange(
     scopes: issuedScopes,
   });
 
+  // The subject token's Authority Tree goes on; a subject token in none, such as
+  // an ordinary app's, starts a new one (ADR-014 §1, #1679).
+  const treeId = env.AUTHORITY_TREE_ENABLED
+    ? treeIdFor(subjectPayload.treeId)
+    : undefined;
   const accessToken = await issueAccessTokenWithSignature(
     fastify,
     requestRealm(request),
@@ -4762,11 +4846,7 @@ async function handleTokenExchange(
       scope: scopeString,
       aud,
       act,
-      // The subject token's Authority Tree goes on; a subject token in none,
-      // such as an ordinary app's, starts a new one (ADR-014 §1, #1679).
-      ...(env.AUTHORITY_TREE_ENABLED
-        ? { treeId: treeIdFor(subjectPayload.treeId) }
-        : {}),
+      ...(treeId === undefined ? {} : { treeId }),
       // RFC 9449 §5 (#480): the delegated token is bound to the agent's proof
       // key, which for a bound subject token is the subject's own key (checked
       // above).
@@ -4781,6 +4861,64 @@ async function handleTokenExchange(
     },
     accessTokenSigning
   );
+
+  // Per-agent action audit (ADR-007 §2, #186). The delegated token was minted
+  // on behalf of `user` BY this agent: the event's subject is the user, and
+  // its actor the agent, with the minted token's `act` chain as its
+  // delegation chain (this agent first). Only public identifiers are
+  // recorded; no subject/actor token, secret, or minted token.
+  const scopeMode = highestAgentModeInScopes(issuedScopes);
+  const recordIssued = (tx?: EventTransaction) =>
+    emitUserEvent(
+      request,
+      TOKEN_ISSUED,
+      {
+        grantType: body.grant_type,
+        scopes: issuedScopes,
+        audience: effectiveAudience,
+        expiresIn: accessTokenExpiresIn,
+        issuedTokenType: TOKEN_TYPE_ACCESS_TOKEN,
+        delegationDepth: depth,
+        ...(scopeMode === null ? {} : { scopeMode }),
+      },
+      {
+        ...(tx === undefined ? {} : { tx }),
+        realmId: ctx.realmId,
+        userId: user.id,
+        clientId: client.clientId,
+        actor: 'client',
+        act,
+      }
+    );
+
+  // In a tree, the token's row and its event commit together (#1686). Before
+  // the check below, which has to come last: a token it then refuses has both,
+  // and nobody holds it. In no tree, the event is all there is to write, and it
+  // follows the check.
+  if (treeId !== undefined) {
+    const { jti, clientId } = subjectPayload;
+    await recordTreeExchange(
+      fastify,
+      {
+        token: accessToken.token,
+        realmId: ctx.realmId,
+        userId: user.id,
+        treeId,
+        proofKey: ctx.dpopThumbprint,
+        mint:
+          subjectPayload.treeId !== undefined
+            ? { kind: 'exchange', parentJti: jti }
+            : {
+                kind: 'root',
+                ...(jti === undefined || clientId === undefined
+                  ? {}
+                  : { origin: { jti, clientId } }),
+              },
+      },
+      recordIssued,
+      (error, reason) => emitRequestFailed(ctx, error, reason, user.id)
+    );
+  }
 
   // The delegated token is its subject token's grant's: a replay of the code or
   // the refresh token revokes it too. One that ran since GATE 3a has revoked
@@ -4799,33 +4937,7 @@ async function handleTokenExchange(
     );
     throw new InvalidRequestError('subject_token has been revoked');
   }
-
-  // Per-agent action audit (ADR-007 §2, #186). The delegated token was minted
-  // on behalf of `user` BY this agent: the event's subject is the user, and
-  // its actor the agent, with the minted token's `act` chain as its
-  // delegation chain (this agent first). Only public identifiers are
-  // recorded; no subject/actor token, secret, or minted token.
-  const scopeMode = highestAgentModeInScopes(issuedScopes);
-  await emitUserEvent(
-    request,
-    TOKEN_ISSUED,
-    {
-      grantType: body.grant_type,
-      scopes: issuedScopes,
-      audience: effectiveAudience,
-      expiresIn: accessTokenExpiresIn,
-      issuedTokenType: TOKEN_TYPE_ACCESS_TOKEN,
-      delegationDepth: depth,
-      ...(scopeMode === null ? {} : { scopeMode }),
-    },
-    {
-      realmId: ctx.realmId,
-      userId: user.id,
-      clientId: client.clientId,
-      actor: 'client',
-      act,
-    }
-  );
+  if (treeId === undefined) await recordIssued();
 
   // Token issuance metrics (#126). Token-exchange mints an access token only.
   fastify.metrics.tokensIssued.inc({
@@ -5310,9 +5422,15 @@ async function mintIdJagForExchange(args: {
   body: TokenExchangeTokenExchangeBody;
   user: { id: string };
   grantedScopes: string[];
-  subjectAct: ActClaim | undefined;
-  /** The subject token's `exp` (epoch seconds); the assertion never outlives it. */
-  subjectExp: number | undefined;
+  /** The subject token: the assertion never outlives its `exp`. */
+  subject: {
+    readonly act?: ActClaim;
+    readonly exp?: number;
+    readonly jti?: string;
+    readonly treeId?: string;
+  };
+  /** The thumbprint of the request's DPoP proof key, when it proved one. */
+  proofKey: string | undefined;
   /** The realm the client authenticated in, for the `token.issued` event. */
   realmId: string;
   /** Record a refusal (`token.request_failed`), with its OAuth `error` and its reason. */
@@ -5325,8 +5443,7 @@ async function mintIdJagForExchange(args: {
     body,
     user,
     grantedScopes,
-    subjectAct,
-    subjectExp,
+    subject,
     realmId,
     emitFailure,
   } = args;
@@ -5397,7 +5514,7 @@ async function mintIdJagForExchange(args: {
   // not become reachable just because the issued artefact happens to be smaller.
   const act: ActClaim = {
     sub: client.clientId,
-    ...(subjectAct ? { act: subjectAct } : {}),
+    ...(subject.act ? { act: subject.act } : {}),
   };
   const depth = actDepth(act);
   if (depth > MAX_DELEGATION_DEPTH) {
@@ -5410,8 +5527,8 @@ async function mintIdJagForExchange(args: {
   // crossed into the target's trust domain, so revoking the grant behind the
   // subject token ends it no later than that token would have ended.
   const subjectRemaining =
-    subjectExp !== undefined
-      ? subjectExp - Math.floor(Date.now() / 1000)
+    subject.exp !== undefined
+      ? subject.exp - Math.floor(Date.now() / 1000)
       : undefined;
   if (subjectRemaining !== undefined && subjectRemaining <= 0) {
     await emitFailure('invalid_request', 'subject_token_expired');
@@ -5465,30 +5582,57 @@ async function mintIdJagForExchange(args: {
   // The actor is this agent with the delegation chain the assertion was
   // derived through, though the assertion itself carries no `act` claim.
   const scopeMode = highestAgentModeInScopes(issuedScopes);
-  await emitUserEvent(
-    request,
-    TOKEN_ISSUED,
-    {
-      grantType: body.grant_type,
-      scopes: issuedScopes,
-      audience: [targetAuthorizationServer],
-      resources: [targetResource],
-      expiresIn: minted.expiresIn,
-      issuedTokenType: TOKEN_TYPE_ID_JAG,
-      delegationDepth: depth,
-      // Public identifiers only — the assertion itself is never recorded, only
-      // the `jti` that identifies it.
-      idJagId: minted.jti,
-      ...(scopeMode === null ? {} : { scopeMode }),
-    },
-    {
-      realmId,
-      userId: user.id,
-      clientId: client.clientId,
-      actor: 'client',
-      act,
+  const recordIssued = (tx?: EventTransaction) =>
+    emitUserEvent(
+      request,
+      TOKEN_ISSUED,
+      {
+        grantType: body.grant_type,
+        scopes: issuedScopes,
+        audience: [targetAuthorizationServer],
+        resources: [targetResource],
+        expiresIn: minted.expiresIn,
+        issuedTokenType: TOKEN_TYPE_ID_JAG,
+        delegationDepth: depth,
+        // Public identifiers only — the assertion itself is never recorded, only
+        // the `jti` that identifies it.
+        idJagId: minted.jti,
+        ...(scopeMode === null ? {} : { scopeMode }),
+      },
+      {
+        ...(tx === undefined ? {} : { tx }),
+        realmId,
+        userId: user.id,
+        clientId: client.clientId,
+        actor: 'client',
+        act,
+      }
+    );
+  // An assertion carries no `tree_id`, and the ledger knows which token of a
+  // tree it was made from (ADR-014 "Explicitly out of scope", #1686). One made
+  // from a token in no tree has no row.
+  if (subject.treeId === undefined) await recordIssued();
+  else {
+    await recordTreeExchange(
+      fastify,
+      {
+        token: minted.assertion,
+        realmId,
+        userId: user.id,
+        treeId: subject.treeId,
+        proofKey: args.proofKey,
+        mint: { kind: 'id-jag', parentJti: subject.jti },
+      },
+      recordIssued,
+      emitFailure
+    );
+    // It may have waited for the tree's locks since GATE 3a, and an assertion
+    // cannot be withdrawn: checked again, as for a delegated token.
+    if (await isJtiRevoked(fastify, subject.jti)) {
+      await emitFailure('invalid_request', 'subject_token_revoked');
+      throw new InvalidRequestError('subject_token has been revoked');
     }
-  );
+  }
 
   fastify.metrics.tokensIssued.inc({
     type: 'id_jag',
