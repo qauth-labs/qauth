@@ -108,11 +108,8 @@ import {
 } from '../../helpers/device-authorization';
 import { DeviceGrantError } from '../../helpers/device-grant-error';
 import { resolveIssuerIdentifier } from '../../helpers/discovery';
-import {
-  dpopEventReason,
-  dpopRefusalError,
-  verifyTokenRequestProof,
-} from '../../helpers/dpop';
+import { dpopRefusalError, verifyTokenRequestProof } from '../../helpers/dpop';
+import { dpopEventReason } from '../../helpers/dpop-resource';
 import { resolveEmailClaimsForScopes } from '../../helpers/email-claims';
 import {
   type EnvironmentPolicy,
@@ -651,6 +648,9 @@ export default async function (fastify: FastifyInstance) {
         // A `native_backend` client's proof must also carry a nonce of the
         // realm (§8, #716): one without is answered `use_dpop_nonce` with a
         // fresh one, before the grant is read, so its code is not spent.
+        // An agent type of the Authority Tree owes both, whatever its row says
+        // (ADR-014 §3, #1691). The client authenticated before its proof is
+        // read, so its next request needs a new client assertion too.
         let dpopThumbprint: string | undefined;
         try {
           dpopThumbprint = await verifyTokenRequestProof(
@@ -661,6 +661,7 @@ export default async function (fastify: FastifyInstance) {
           );
         } catch (err) {
           if (!(err instanceof DpopProofError)) throw err;
+          const refusal = dpopRefusalError(err, client);
           // Which check failed goes to the operator's log and the event, never
           // to the wire: it would help tune a forged proof. A replay store
           // outage refuses every proof, so it is logged as the server's error.
@@ -679,12 +680,12 @@ export default async function (fastify: FastifyInstance) {
             TOKEN_REQUEST_FAILED,
             {
               grantType: body.grant_type,
-              error: err.error,
+              error: oauthErrorCode(refusal),
               reason: dpopEventReason(err.reason),
             },
             { realmId: realm.id, clientId: client.clientId, actor: 'client' }
           );
-          throw dpopRefusalError(err);
+          throw refusal;
         }
 
         // ADR-008 §5/§7 (#197): resolve the effective environment policy ONCE,
