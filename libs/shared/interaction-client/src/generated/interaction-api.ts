@@ -749,7 +749,7 @@ export interface ConsentParams {
       }>;
       /** How many levels deep the agents may start one another below this one. No grant goes deeper. */
       max_depth: number;
-      /** When the grant ends at the latest, if the person lets the service remember the decision and does not revoke it before. Absent when the realm sets no `sso_max_lifespan`: until the person revokes it. Without `remember` the agent gets no refresh token, and the grant ends with its first access token. */
+      /** When the agent can renew its access no longer (the end of its refresh family), if the person lets the service remember the decision and does not revoke it before. The last access token may run on for its own lifetime. Absent when the realm sets no `sso_max_lifespan`: until the person revokes it. Without `remember` the agent gets no refresh token, and the grant ends with its first access token. */
       ends_at?: string;
       /** Whether the grant continues one the person allowed before, for a session that was resumed: what it allows and `ends_at` are then the same as they were. */
       continues: boolean;

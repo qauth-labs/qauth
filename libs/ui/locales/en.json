@@ -2831,6 +2831,10 @@
     "message": "It may pass this access on to other agents, and they to more, up to {levels, plural, one {# level} other {# levels}} deep, but none of them ever gets more than this page lists.",
     "description": "Under that notice: the AI agent may give other agents a part of what the person allows, and those may do the same. {levels} says how long such a chain may get."
   },
+  "ceremony.consent.agent.bounds": {
+    "message": "Another agent that works for it, up to {levels, plural, one {# level} other {# levels}} deep, never gets more than this page lists.",
+    "description": "In place of that sentence when the page lists no agents that this one may start: should another work for it all the same, it is bound by the page too."
+  },
   "ceremony.consent.agent.continues": {
     "message": "This continues a session you already allowed.",
     "description": "The title of a notice above it, when the AI agent goes on with work the person allowed before."
