@@ -920,6 +920,11 @@ come before anything has ended, or after all of it has and only QAuth's cache co
 be told. Send the request again until it is answered `200`, after `Retry-After` where
 there is one, and with a new client assertion each time if you authenticate by one.
 
+That `200` counts only if the token had not expired when you sent the request. If it
+expires while you try, nothing may have ended: refresh, and revoke the new token. When
+the refresh is refused with `invalid_grant`, the tree cannot be renewed: it has ended
+already, or it ends with the last of its access tokens.
+
 What an ended token still reaches:
 
 - A resource server that verifies tokens itself takes one until it expires, as
