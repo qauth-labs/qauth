@@ -755,6 +755,8 @@ export const ROUTE_MANIFEST: readonly RouteModule[] = [
     plugins: ['egress', 'jwt', 'password'],
     repositories: [
       'adminGrants',
+      // Where a token of an Authority Tree stands, and whether it is revoked (#1690).
+      'agentTokenLedger',
       'events',
       'oauthClientSecrets',
       'oauthClients',

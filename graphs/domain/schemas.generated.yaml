@@ -961,6 +961,43 @@ schemas:
       pqc_alg: { type: string }
       pqc_hbs_signature: { type: string }
       pqc_hbs_alg: { type: string }
+      jti:
+        description: "The token’s own `jti`. Answered only for a token of an Authority Tree, as `tree_id`, `token_use`, `act` and `qauth_delegation` are."
+        type: string
+      tree_id:
+        description: "The Authority Tree the token belongs to: the token’s own `tree_id`, the same on every token of the tree."
+        type: string
+      token_use: { description: "The token’s own `token_use`: `access`.", type: string }
+      act:
+        description: "The token’s own `act` (RFC 8693 §4.1), when it has one: the newest actor, with the actor before it in a nested `act`. For audit and display, never for an access decision."
+        type: object
+        properties: { sub: { type: string } }
+        required: [sub]
+        additionalProperties: {}
+      qauth_delegation:
+        description: "Where the token stands in its Authority Tree, by QAuth’s record of it."
+        type: object
+        properties:
+          node_id:
+            type: string
+            description: "The node the token belongs to: the holder of its key, or the token by itself when it was made under none. A token narrowed under the same key stays in its node, and so does a refresh of the tree’s first token."
+          parent_jti:
+            description: "The `jti` of the token this one was made from: the last of `chain`. Absent for the first token of a tree and for each refresh of it."
+            type: string
+          depth: { type: number, description: "How many nodes are above the token’s: 0 for the first node." }
+          revoked: { type: boolean, description: "Always false in an active answer: a token that was revoked is not active." }
+          chain:
+            type: array
+            items:
+              type: object
+              properties:
+                jti: { type: string }
+                client_id: { type: string }
+                issued_at: { type: number, description: "When the token was issued, in seconds, as `iat` is." }
+              required: [jti, client_id, issued_at]
+            description: "The tokens this one comes from, root first and without the token itself. It has an entry for each token and `act` names actors, so the two do not match by position. For audit and display, never for an access decision."
+        required: [node_id, depth, revoked, chain]
+        additionalProperties: {}
     required: [active]
     source: apps/auth-server/src/app/schemas/oauth.ts
   ListApiKeysResponse:

@@ -4,7 +4,8 @@
  *
  * What only a database can prove: a tree has one root; the session id of a
  * program stands on a root alone, in printable ASCII; a row outlives the
- * account, the client and the refresh family, and goes with its realm; and the
+ * account, the client and the refresh family, and goes with its realm; the path
+ * above a token is read whole and in its realm alone (#1690); and the
  * two purges delete what is past the retention and nothing a tree that goes on
  * needs. The grants of the roles are held by
  * `../database-users/database-users.integration.test.ts`.
@@ -276,6 +277,77 @@ describe('the agent token ledger (real Postgres, #1672)', () => {
         await ledger.findNode(realmId, { ...node, ...change })
       ).toBeUndefined();
     }
+  });
+
+  it('reads where a token stands: its node, and the tokens it comes from, root first', async () => {
+    const tree = randomUUID();
+    const nodeId = randomUUID();
+    await mint(tree, 'root', { nodeId, issuedAt: NOW - 9 * HOUR });
+    // The root's node goes on with its refresh, which has no parent.
+    const refreshed = await mint(tree, 'refresh', {
+      nodeId,
+      issuedAt: NOW - 8 * HOUR,
+      expiresAt: OLD,
+    });
+    const child = { nodeId: randomUUID(), depth: 1, clientId: 'aide' };
+    const spawned = await mint(tree, 'spawn', {
+      ...child,
+      parentJti: refreshed,
+      issuedAt: NOW - 7 * HOUR,
+      instanceJkt: KEY,
+      revokedAt: NOW,
+    });
+    const narrowed = await mint(tree, 'narrow', {
+      ...child,
+      parentJti: spawned,
+    });
+    // Another child of the same token is above neither.
+    await mint(tree, 'spawn', { parentJti: refreshed, depth: 1 });
+
+    const above = [
+      { jti: refreshed, clientId: 'agent', issuedAt: NOW - 8 * HOUR },
+      { jti: spawned, clientId: 'aide', issuedAt: NOW - 7 * HOUR },
+    ];
+    expect(await ledger.findPath(realmId, refreshed)).toEqual({
+      nodeId,
+      parentJti: null,
+      depth: 0,
+      revokedAt: null,
+      ancestors: [],
+    });
+    // `toEqual`: an ancestor is its id, its client and its time, and no key.
+    expect(await ledger.findPath(realmId, spawned)).toEqual({
+      nodeId: child.nodeId,
+      parentJti: refreshed,
+      depth: 1,
+      revokedAt: NOW,
+      ancestors: above.slice(0, 1),
+    });
+    expect(await ledger.findPath(realmId, narrowed)).toEqual({
+      nodeId: child.nodeId,
+      parentJti: spawned,
+      depth: 1,
+      revokedAt: null,
+      ancestors: above,
+    });
+  });
+
+  it('reads the whole path of a token, and none of a token of another realm or of no row', async () => {
+    const other = (await createRealmsRepository(db()).create({ name: 'other' }))
+      .id;
+    const tree = randomUUID();
+    const path = [await mint(tree, 'root')];
+    // The most the mints allow: four spawns, and eight narrows in each node.
+    for (let above = 1; above <= 44; above++)
+      path.push(await mint(tree, 'narrow', { parentJti: path.at(-1) }));
+    const last = defined(path.at(-1));
+
+    const found = defined(await ledger.findPath(realmId, last));
+    expect(found.ancestors.map(({ jti }) => jti)).toEqual(path.slice(0, -1));
+    expect(found.parentJti).toBe(path.at(-2));
+
+    expect(await ledger.findPath(other, last)).toBeUndefined();
+    expect(await ledger.findPath(realmId, randomUUID())).toBeUndefined();
   });
 
   it('deletes a tree whole, once it has no newer row and no live refresh token', async () => {

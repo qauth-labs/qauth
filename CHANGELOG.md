@@ -78,6 +78,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   of a tree without
   [the `api` role's grant on the table](https://docs.qauth.dev/operate/upgrades/#the-agent-token-ledger).
   With the switch off, its default, no row is written and nothing changes.
+- **Introspection says where an agent's token comes from** ([#1690], ADR-014 §2,
+  §6). With `AUTHORITY_TREE_ENABLED` on, the answer about an active token that
+  carries `tree_id` has five more members: `jti`, `tree_id`, `token_use`, the
+  token's own `act`, and `qauth_delegation`, which holds the token's node, its
+  depth and a `chain` of the tokens above it, root first. `chain` and `act` are for
+  audit and display, never for an access decision. A token whose row in the ledger
+  is revoked, or that has no row, is answered `{ "active": false }`, whatever the
+  denylist in Redis says. With the switch off, and for every other token, the
+  answer is what it was.
+  [Token checks](https://docs.qauth.dev/operate/token-checks/#what-the-answer-says-of-an-agents-token)
+  says how a resource server reads it.
 - **A person is told by mail of a new agent with access to their account**
   ([#1688], ADR-020 §3, ADR-014 §1). With `AUTHORITY_TREE_ENABLED` on, each
   approval of an AI agent on the consent screen sends the new notice
@@ -11387,6 +11398,7 @@ It adds migrations 0068 and 0069.
 [#1679]: https://github.com/qauth-labs/qauth/issues/1679
 [#1686]: https://github.com/qauth-labs/qauth/issues/1686
 [#1688]: https://github.com/qauth-labs/qauth/issues/1688
+[#1690]: https://github.com/qauth-labs/qauth/issues/1690
 [#1811]: https://github.com/qauth-labs/qauth/issues/1811
 [#1837]: https://github.com/qauth-labs/qauth/issues/1837
 [#1848]: https://github.com/qauth-labs/qauth/issues/1848

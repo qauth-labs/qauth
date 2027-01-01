@@ -16,6 +16,7 @@ import {
   type ZodTypeProvider,
 } from 'fastify-type-provider-zod';
 import {
+  afterEach,
   beforeAll,
   beforeEach,
   describe,
@@ -71,7 +72,9 @@ vi.mock('../../../config/env', () => ({
 
 import { defined } from '@qauth-labs/shared-testing/defined';
 
+import { env } from '../../../config/env';
 import errorHandler from '../../plugins/error-handler';
+import { introspectResponseSchema } from '../../schemas/oauth';
 import introspectRoute from './introspect';
 
 /** What a test hands the captured handler: only the realm is read by the stub itself. */
@@ -2436,5 +2439,244 @@ describe('POST /oauth/introspect — private_key_jwt client authentication (RFC 
     );
     expect(fastify.passwordHasher.verifyPassword).not.toHaveBeenCalled();
     expect(fastify.redis.set).not.toHaveBeenCalled();
+  });
+});
+
+describe('POST /oauth/introspect — a token of an Authority Tree (ADR-014 §2, §6, #1690)', () => {
+  const USER = '019dbc24-7a2d-724d-bf26-1923f21f2234';
+  const TREE = '6f1c2a7e-3b4d-4e5f-9a6b-7c8d9e0f1a2b';
+  const NODE = '0192f1c4-7777-7000-8000-000000000001';
+  const ROOT = '0192f1c4-7777-7000-8000-000000000002';
+  const CHILD = '0192f1c4-7777-7000-8000-000000000003';
+  const JTI = '0192f1c4-7777-7000-8000-000000000004';
+  const AGENT = {
+    id: 'client-1',
+    clientId: 'agent',
+    clientSecretHash: 'hashed-secret',
+    enabled: true,
+    audience: null,
+  };
+  const STRANGER = { ...AGENT, id: 'client-2', clientId: 'stranger' };
+  const TOKEN = {
+    sub: USER,
+    clientId: AGENT.clientId,
+    aud: 'https://api.example.com',
+    jti: JTI,
+    exp: 1_800_000_900,
+    iat: 1_800_000_000,
+    iss: 'https://auth.example.com',
+    token_use: 'access',
+    treeId: TREE,
+  };
+  /** What is answered of {@link TOKEN} without its tree. */
+  const WITHOUT_TREE = {
+    active: true,
+    sub: USER,
+    client_id: AGENT.clientId,
+    aud: TOKEN.aud,
+    exp: TOKEN.exp,
+    iat: TOKEN.iat,
+    iss: TOKEN.iss,
+    token_type: 'Bearer',
+  };
+  const PATH = {
+    nodeId: NODE,
+    parentJti: null,
+    depth: 0,
+    revokedAt: null,
+    ancestors: [],
+  };
+
+  const settings = env as { AUTHORITY_TREE_ENABLED?: boolean };
+  beforeEach(() => {
+    settings.AUTHORITY_TREE_ENABLED = true;
+    vi.mocked(ensureMinimumResponseTime).mockClear();
+  });
+  afterEach(() => {
+    delete settings.AUTHORITY_TREE_ENABLED;
+  });
+
+  /**
+   * An introspection of {@link TOKEN}, with `claims` over its own, by `caller`,
+   * where the ledger says `path` of it.
+   */
+  async function setup({
+    claims = {},
+    path = PATH,
+    caller = AGENT,
+  }: {
+    readonly claims?: Record<string, unknown>;
+    readonly path?: unknown;
+    readonly caller?: typeof AGENT;
+  } = {}) {
+    const { fastify, ctx } = createFastifyStub();
+    const findPath = vi.fn().mockResolvedValue(path ?? undefined);
+    Object.assign(fastify.repositories, { agentTokenLedger: { findPath } });
+    await introspectRoute(fastify);
+    (
+      fastify.repositories.oauthClients.findByClientId as unknown as Mock
+    ).mockImplementation(async (_realmId: string, clientId: string) =>
+      [AGENT, STRANGER].find((client) => client.clientId === clientId)
+    );
+    (
+      fastify.passwordHasher.verifyPassword as unknown as Mock
+    ).mockResolvedValue(true);
+    (
+      fastify.jwtUtils.verifyOwnAccessToken as unknown as Mock
+    ).mockResolvedValue({ ...TOKEN, ...claims });
+    const introspect = () =>
+      defined(ctx.handler)(
+        {
+          body: {
+            token: 'valid-token',
+            client_id: caller.clientId,
+            client_secret: 'secret',
+          },
+          ip: '127.0.0.1',
+          headers: { 'user-agent': 'vitest' },
+        },
+        { send: (body: unknown) => body }
+      );
+    return { fastify, findPath, introspect };
+  }
+
+  it('answers a token with nothing above it at depth 0, with an empty chain and no parent', async () => {
+    const { findPath, introspect } = await setup();
+
+    expect(await introspect()).toStrictEqual({
+      ...WITHOUT_TREE,
+      scope: undefined,
+      jti: JTI,
+      tree_id: TREE,
+      token_use: 'access',
+      qauth_delegation: {
+        node_id: NODE,
+        depth: 0,
+        revoked: false,
+        chain: [],
+      },
+    });
+    expect(findPath.mock.calls).toEqual([[REALM.id, JTI]]);
+  });
+
+  it("answers the token's own act, whatever its actors say, and the tokens above it with their times in seconds", async () => {
+    const act = {
+      sub: 'aide',
+      sub_profile: 'ai_agent',
+      act: { sub: 'agent', iss: 'https://auth.example.com' },
+    };
+    const { introspect } = await setup({
+      claims: { act },
+      path: {
+        ...PATH,
+        depth: 2,
+        parentJti: CHILD,
+        ancestors: [
+          { jti: ROOT, clientId: 'agent', issuedAt: 1_799_999_000_000 },
+          { jti: CHILD, clientId: 'agent', issuedAt: 1_799_999_500_000 },
+        ],
+      },
+    });
+
+    const answer = await introspect();
+
+    expect(answer).toMatchObject({
+      act,
+      qauth_delegation: {
+        parent_jti: CHILD,
+        depth: 2,
+        chain: [
+          { jti: ROOT, client_id: 'agent', issued_at: 1_799_999_000 },
+          { jti: CHILD, client_id: 'agent', issued_at: 1_799_999_500 },
+        ],
+      },
+    });
+    // The response schema lets all of it through.
+    expect(introspectResponseSchema.parse(answer)).toEqual(answer);
+  });
+
+  it.each([
+    [
+      'its row is revoked',
+      { path: { ...PATH, revokedAt: 1_800_000_100_000 } },
+      'authority_tree_token_revoked',
+    ],
+    [
+      'the ledger has no row of it',
+      { path: null },
+      'authority_tree_token_unknown',
+    ],
+    [
+      'it has no jti to find a row by',
+      { claims: { jti: undefined } },
+      'authority_tree_token_unknown',
+    ],
+  ])(
+    'answers a token inactive when %s, and records why',
+    async (_, by, reason) => {
+      const { fastify, introspect } = await setup(by);
+
+      expect(await introspect()).toStrictEqual({ active: false });
+      expect(emitUserEventMock.mock.calls).toEqual([
+        [
+          expect.anything(),
+          'urn:qauth:event:token.introspection_failed:v1-rc.0',
+          { error: 'invalid_token', reason },
+          {
+            realmId: REALM.id,
+            clientId: AGENT.clientId,
+            actor: 'client',
+            userId: USER,
+          },
+        ],
+      ]);
+      // No marker: it was not introspected as an active token.
+      expect(fastify.redis.set).not.toHaveBeenCalled();
+      expect(ensureMinimumResponseTime).toHaveBeenCalledWith(
+        expect.any(Number),
+        MIN_RESPONSE_TIME_MS.INTROSPECT
+      );
+    }
+  );
+
+  it('reads no ledger for a caller that may not introspect the token', async () => {
+    const { findPath, introspect } = await setup({ caller: STRANGER });
+
+    expect(await introspect()).toStrictEqual({ active: false });
+    expect(findPath).not.toHaveBeenCalled();
+    expect(emitUserEventMock.mock.calls.map(([, , data]) => data)).toEqual([
+      { error: 'invalid_token', reason: 'client_not_authorized' },
+    ]);
+  });
+
+  it('reads no ledger for a token the denylist has', async () => {
+    const { fastify, findPath, introspect } = await setup();
+    (fastify.redis.exists as unknown as Mock).mockResolvedValue(1);
+
+    expect(await introspect()).toStrictEqual({ active: false });
+    expect(findPath).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['in no tree', true, { treeId: undefined }],
+    ['of a tree while the switch is off', false, {}],
+  ])(
+    'answers a token %s as without a tree, and reads no ledger',
+    async (_, on, claims) => {
+      settings.AUTHORITY_TREE_ENABLED = on;
+      const { findPath, introspect } = await setup({
+        claims: { act: { sub: 'agent' }, ...claims },
+      });
+
+      expect(await introspect()).toEqual(WITHOUT_TREE);
+      expect(findPath).not.toHaveBeenCalled();
+    }
+  );
+
+  it('answers no token active while the ledger cannot be read', async () => {
+    const { findPath, introspect } = await setup();
+    findPath.mockRejectedValue(new Error('the database is down'));
+
+    await expect(introspect()).rejects.toThrow('the database is down');
   });
 });

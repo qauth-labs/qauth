@@ -788,8 +788,9 @@ by default, the most QAuth mints; any delegated token when `allowDelegation`
 is `false`, for a resource that acts only for the client that holds the
 token; and a link that is not an object naming its actor in `sub`, rather than
 skip it and name the wrong actor as current. QAuth's introspection answer
-carries no `act`, so in introspection mode the chain is read from the token,
-and an answer that names one must name the same; with `introspectionLocalCheck:
+carries `act` only for a token of an Authority Tree, so in introspection mode the
+chain is read from the token, and an answer that names one must name the same;
+with `introspectionLocalCheck:
 false`, or while the key set cannot be fetched, from the token too when it is
 a JWS the authorization server answered active for, and from the answer alone
 when it is not.

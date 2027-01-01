@@ -36,6 +36,23 @@ export interface AgentNodeKey {
   readonly clientId: string;
 }
 
+/** A token that another one comes from, by what any resource server may know of it. */
+export interface AgentTokenAncestor {
+  readonly jti: string;
+  readonly clientId: string;
+  /** In epoch ms. */
+  readonly issuedAt: number;
+}
+
+/** Where a token stands in its tree: what its row says, and the tokens it comes from. */
+export interface AgentTokenPath extends Pick<
+  AgentTokenLedgerRow,
+  'nodeId' | 'parentJti' | 'depth' | 'revokedAt'
+> {
+  /** Root first, without the token itself: none for a root or a refresh, which have no parent. */
+  readonly ancestors: readonly AgentTokenAncestor[];
+}
+
 /** What one batch of a purge of the ledger takes. */
 export interface AgentLedgerPurge {
   /** A row whose token expired before this, in epoch ms, is past the retention. */
@@ -71,6 +88,19 @@ export interface AgentTokenLedgerRepository {
     jti: string,
     tx?: DbClient
   ): Promise<AgentTokenLedgerRow | undefined>;
+
+  /**
+   * Where the realm's token stands in its tree, revoked and expired ones
+   * included, read in one query; `undefined` when the ledger has no row of it.
+   *
+   * It follows `parent_jti` up to the token with no parent and cuts nothing:
+   * how long the path may get is for the mints to say.
+   */
+  findPath(
+    realmId: string,
+    jti: string,
+    tx?: DbClient
+  ): Promise<AgentTokenPath | undefined>;
 
   /** {@link findByJti}, with the row locked until `tx` ends. Lock the tree's root row first. */
   lockByJti(
@@ -173,6 +203,46 @@ export function createAgentTokenLedgerRepository(
         .from(agentTokenLedger)
         .where(rowOf(realmId, jti));
       return row;
+    },
+
+    async findPath(realmId, jti, tx = defaultDb) {
+      // The ancestors' keys and scopes are not read: no caller may see them.
+      const { rows } = await tx.execute<{
+        jti: string;
+        node_id: string;
+        parent_jti: string | null;
+        client_id: string;
+        depth: number;
+        issued_at: string;
+        revoked_at: string | null;
+      }>(sql`
+        with recursive "path" as (
+          select "jti", "node_id", "parent_jti", "client_id", "depth", "issued_at", "revoked_at",
+                 0 as "above"
+            from ${agentTokenLedger}
+           where "realm_id" = ${realmId} and "jti" = ${jti}
+          union all
+          select "parent"."jti", "parent"."node_id", "parent"."parent_jti", "parent"."client_id",
+                 "parent"."depth", "parent"."issued_at", "parent"."revoked_at", "path"."above" + 1
+            from "path" join ${agentTokenLedger} as "parent" on "parent"."jti" = "path"."parent_jti"
+           where "parent"."realm_id" = ${realmId}
+        )
+        select "jti", "node_id", "parent_jti", "client_id", "depth", "issued_at", "revoked_at"
+          from "path" order by "above" desc
+      `);
+      const token = rows.at(-1);
+      if (token === undefined) return undefined;
+      return {
+        nodeId: token.node_id,
+        parentJti: token.parent_jti,
+        depth: token.depth,
+        revokedAt: token.revoked_at === null ? null : Number(token.revoked_at),
+        ancestors: rows.slice(0, -1).map((row) => ({
+          jti: row.jti,
+          clientId: row.client_id,
+          issuedAt: Number(row.issued_at),
+        })),
+      };
     },
 
     async lockByJti(realmId, jti, tx) {

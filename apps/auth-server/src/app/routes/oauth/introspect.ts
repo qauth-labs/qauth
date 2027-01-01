@@ -45,6 +45,7 @@ import { tokenRealm } from '../../helpers/realm-url';
 import { requestRealm } from '../../helpers/request-realm';
 import { ensureMinimumResponseTime } from '../../helpers/timing';
 import { isJtiRevoked } from '../../helpers/token-revocation';
+import { treeTokenStanding } from '../../helpers/tree-introspection';
 import { refusesCaller } from '../../helpers/unauthenticated-requests';
 import { emitUserEvent, failureData } from '../../helpers/user-events';
 import {
@@ -75,6 +76,10 @@ import {
  *   count per address (`helpers/introspection-budget.ts`).
  * - Returns token activity and selected claims for valid tokens.
  * - Returns active: false for invalid, expired, or cross-client tokens.
+ * - For a token of an Authority Tree (`tree_id`), while
+ *   `AUTHORITY_TREE_ENABLED` is on, reads the agent token ledger (ADR-014 §2,
+ *   #1690): a token whose row is revoked or missing is inactive, and an active
+ *   one is answered with its place in the tree.
  *
  * Authorization model (who may introspect what):
  *   1. Same-client: a client may always introspect tokens it itself issued
@@ -663,6 +668,34 @@ export default async function (fastify: FastifyInstance) {
           });
         }
 
+        // A token of an Authority Tree is active only by its row in the ledger
+        // (ADR-014 §6, #1690). Read last: a caller refused above never learns
+        // that the token is in a tree, nor how long the read took.
+        const tree =
+          env.AUTHORITY_TREE_ENABLED && payload.treeId !== undefined
+            ? await treeTokenStanding(fastify, realm.id, payload.jti)
+            : undefined;
+        if (tree !== undefined && 'refusal' in tree) {
+          await emitUserEvent(
+            request,
+            'urn:qauth:event:token.introspection_failed:v1-rc.0',
+            { error: 'invalid_token', reason: tree.refusal },
+            {
+              ...caller,
+              userId: hasUserSubject ? (payload.sub as string) : null,
+            }
+          );
+
+          await ensureMinimumResponseTime(
+            startTime,
+            MIN_RESPONSE_TIME_MS.INTROSPECT
+          );
+
+          return reply.send({
+            active: false as const,
+          });
+        }
+
         // The token's user, confirmed above, is the subject. A token with no
         // user subject (a client_credentials token, whose subject is its own
         // client) has none. Recorded once per token and caller: a repeat
@@ -743,6 +776,19 @@ export default async function (fastify: FastifyInstance) {
           ...(payload.cnf === undefined
             ? { token_type: 'Bearer' as const }
             : { token_type: 'DPoP' as const, cnf: { jkt: payload.cnf.jkt } }),
+          // ADR-014 §2 (#1690): what names the token and its tree, its actors,
+          // and its place among the tree's tokens.
+          ...(tree === undefined
+            ? {}
+            : {
+                jti: payload.jti,
+                tree_id: payload.treeId,
+                token_use: payload.token_use,
+                ...(payload.act === undefined
+                  ? {}
+                  : { act: { ...payload.act } }),
+                qauth_delegation: tree.delegation,
+              }),
         });
       } catch (error) {
         await emitUserEvent(

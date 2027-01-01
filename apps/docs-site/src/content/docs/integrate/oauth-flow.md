@@ -1676,6 +1676,11 @@ introspect before writes and actions that cannot be undone, where a revoked
 token must stop working within a minute
 ([Token checks at resource servers](/operate/token-checks/)).
 
+With the Authority Tree on (`AUTHORITY_TREE_ENABLED`, off by default), the answer
+about an agent's token that carries `tree_id` also says which tree it belongs to
+and which tokens it comes from
+([API reference](/integrate/api-reference/#introspection-response-post-oauthintrospect-200-ok)).
+
 > When `HYBRID_SIGNING_ENABLED=true` (the default since 0.2.11 — see the
 > [Status page](/reference/status/)), a successful response also carries
 > `pqc_signature` and `pqc_alg`: the token's detached ML-DSA signature and

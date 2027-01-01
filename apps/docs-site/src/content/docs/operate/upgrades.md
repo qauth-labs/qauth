@@ -4496,8 +4496,8 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE "agent_token_ledger" TO <api_role>
 ```
 
 Nothing checks the grant at boot. Without it the job fails with `permission denied` every hour, and,
-with `AUTHORITY_TREE_ENABLED` on, every request for a token of a tree is answered
-`500 server_error`. Nothing else fails.
+with `AUTHORITY_TREE_ENABLED` on, every request for a token of a tree, and every
+introspection of one, is answered `500 server_error`. Nothing else fails.
 
 ### The notice of a new agent grant
 

@@ -44,7 +44,8 @@ import {
  * client is answered: it then takes that case out of the agent's comparison
  * below, and says in a test of its own what the case answers instead. The
  * ordinary client's cases stay the fixture's for good. So far the agent's
- * access tokens that come of its code carry a `tree_id` (#1679), and an agent
+ * access tokens that come of its code carry a `tree_id` (#1679), the
+ * introspection of each has the members of its tree (#1690), and an agent
  * type gets no `client_credentials` token and no ID-JAG (#1673).
  *
  * Locally the suite skips when no Docker daemon is reachable; on CI it fails
@@ -176,6 +177,16 @@ const IN_A_TREE = [
   `${AGENT}: token exchange, delegated access token`,
 ];
 
+/** The introspections of those tokens by the agent. */
+const INTROSPECTED_IN_A_TREE = [
+  'authorization_code',
+  'refresh_token',
+  'delegated',
+].map((token) => `${AGENT}: introspection of the ${token} access token`);
+
+/** What such an introspection answers after the recorded members (ADR-014 §2). */
+const TREE_MEMBERS = /,"jti":"<uuid>","tree_id":.*(?=}$)/;
+
 describe('with AUTHORITY_TREE_ENABLED=true', () => {
   it('answers every case of the ordinary client as recorded', () => {
     expectRecorded(on, ORDINARY);
@@ -191,9 +202,10 @@ describe('with AUTHORITY_TREE_ENABLED=true', () => {
   // token-exchange-registered-scopes.flow.integration.test.ts.
   it('answers every other case of the agent client as recorded, but for the tree_id of the access tokens that come of its code', () => {
     const trees = new Map<string, string | undefined>();
+    const otherwise = [CLIENT_CREDENTIALS, ID_JAG, ...INTROSPECTED_IN_A_TREE];
     const others: Cases = new Map(
       [...on]
-        .filter(([name]) => ![CLIENT_CREDENTIALS, ID_JAG].includes(name))
+        .filter(([name]) => !otherwise.includes(name))
         .map(([name, answered]) => {
           const found = TREE_ID.exec(answered.text);
           if (found !== null) trees.set(name, found[2]);
@@ -228,5 +240,22 @@ describe('with AUTHORITY_TREE_ENABLED=true', () => {
     expect(answer.status).toBe(400);
     expect(JSON.parse(answer.body)).toEqual(body);
     expect(recorded.get(name)).toBeDefined();
+  });
+
+  // What the members say is in authority-tree-introspection.integration.test.ts.
+  it('answers the introspection of those access tokens as recorded, and then the members of their tree', () => {
+    for (const name of INTROSPECTED_IN_A_TREE) {
+      const { answer, text } = defined(on.get(name));
+      expect(text.replace(TREE_MEMBERS, ''), name).toBe(recorded.get(name));
+
+      const members = Object.keys(JSON.parse(answer.body) as object);
+      expect(members.slice(members.indexOf('token_type') + 1), name).toEqual([
+        'jti',
+        'tree_id',
+        'token_use',
+        ...(name.includes('delegated') ? ['act'] : []),
+        'qauth_delegation',
+      ]);
+    }
   });
 });
