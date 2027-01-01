@@ -16753,7 +16753,7 @@
                       },
                       "authorization_details": {
                         "type": "string",
-                        "description": "RFC 9396 §6: not taken on this grant. A request that sends it is refused with `invalid_request` while the server has the Authority Tree on, and the parameter is ignored otherwise."
+                        "description": "RFC 9396 §6: not taken on this grant. While the server has the Authority Tree on, a client that sends it is refused with `invalid_request`. It is ignored otherwise, and in the token exchange of a CI job, which authenticates no client."
                       },
                       "client_id": {
                         "type": "string",
@@ -16879,7 +16879,7 @@
                       },
                       "authorization_details": {
                         "type": "string",
-                        "description": "RFC 9396 §6: not taken on this grant. A request that sends it is refused with `invalid_request` while the server has the Authority Tree on, and the parameter is ignored otherwise."
+                        "description": "RFC 9396 §6: not taken on this grant. While the server has the Authority Tree on, a client that sends it is refused with `invalid_request`. It is ignored otherwise, and in the token exchange of a CI job, which authenticates no client."
                       },
                       "client_id": {
                         "type": "string",
@@ -16984,7 +16984,7 @@
                       },
                       "authorization_details": {
                         "type": "string",
-                        "description": "RFC 9396 §6: not taken on this grant. A request that sends it is refused with `invalid_request` while the server has the Authority Tree on, and the parameter is ignored otherwise."
+                        "description": "RFC 9396 §6: not taken on this grant. While the server has the Authority Tree on, a client that sends it is refused with `invalid_request`. It is ignored otherwise, and in the token exchange of a CI job, which authenticates no client."
                       },
                       "client_id": {
                         "type": "string",

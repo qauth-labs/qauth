@@ -427,12 +427,13 @@ export const authorizationDetailsParamSchema = z
  * `authorization_details` (rfc9396@rfc9396 §6) on a token request. None of the
  * grants that could take it does: while `AUTHORITY_TREE_ENABLED` is on, a request
  * with it is refused with `invalid_request`, and while it is off the parameter is
- * ignored (#1695).
+ * ignored (#1695). So it is in the exchange of a CI job's workload token, which is
+ * in no tree.
  */
 const unusedAuthorizationDetailsSchema = z.unknown().optional().meta({
   type: 'string',
   description:
-    'RFC 9396 §6: not taken on this grant. A request that sends it is refused with `invalid_request` while the server has the Authority Tree on, and the parameter is ignored otherwise.',
+    'RFC 9396 §6: not taken on this grant. While the server has the Authority Tree on, a client that sends it is refused with `invalid_request`. It is ignored otherwise, and in the token exchange of a CI job, which authenticates no client.',
 });
 
 /**
