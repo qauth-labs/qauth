@@ -5,8 +5,12 @@ import {
   AGENT_HANDLE_UUID_PATTERN,
   AGENT_ROOT_CEILING_LIMITS,
   agentRootCeilingSchema,
-  CREDENTIAL_ADAPTER_NAME_PATTERN,
 } from './agent-principal';
+import {
+  agentRightsSchema,
+  CREDENTIAL_ADAPTER_NAME_PATTERN,
+  fitsAgentRights,
+} from './agent-rights';
 import { AGENT_TASK_TYPE, agentTaskDetailsSchema } from './agent-task';
 
 describe('an agent’s handle (#1654)', () => {
@@ -130,6 +134,25 @@ describe('agentRootCeilingSchema (#1654)', () => {
       expect(isHeld(withActions(right))).toBe(isAsked(['place'], [right]));
     }
   );
+
+  it('gives rights as registered rights do, and always says where (#1701)', () => {
+    const { rights } = agentRootCeilingSchema.parse(ceiling);
+    expect(agentRightsSchema.parse(rights)).toEqual(rights);
+
+    const locations = ['https://git.example.com/acme/widgets'];
+    const actions = ['contents:read'];
+    expect(fitsAgentRights({ locations, actions }, rights)).toBe(true);
+    expect(fitsAgentRights({ locations: ['other'], actions }, rights)).toBe(
+      false
+    );
+
+    // Registered rights may leave the places open. An agent's ceiling may not.
+    const anywhere = { vault: { actions } };
+    expect(agentRightsSchema.safeParse(anywhere).success).toBe(true);
+    expect(agentRootCeilingSchema.safeParse(withRights(anywhere)).success).toBe(
+      false
+    );
+  });
 
   it('counts its lists and its adapters', () => {
     const many = (count: number) =>

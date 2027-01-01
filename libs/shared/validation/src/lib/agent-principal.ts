@@ -1,5 +1,10 @@
 import { z } from 'zod';
 
+import {
+  AGENT_RIGHTS_MAX_ADAPTERS,
+  AGENT_RIGHTS_MAX_ENTRIES,
+  CREDENTIAL_ADAPTER_NAME_PATTERN,
+} from './agent-rights';
 import { boundedArray, boundedRecord } from './bounded';
 import {
   PROTECTED_RESOURCE_LIMITS,
@@ -24,14 +29,6 @@ export const AGENT_HANDLE_PATTERN = /^[a-z0-9][a-z0-9-]{1,62}$/;
  */
 export const AGENT_HANDLE_UUID_PATTERN = /^([0-9a-f]{4}-?){7}[0-9a-f]{4}$/;
 
-/**
- * The name of a credential adapter: 1 to 32 lower-case letters, digits and `-`,
- * not starting with `-`. A root ceiling gives rights by it, as an agent type's
- * registered rights do (#1701), and a binding names its platform by it, so one
- * platform never has two spellings.
- */
-export const CREDENTIAL_ADAPTER_NAME_PATTERN = /^[a-z0-9][a-z0-9-]{0,31}$/;
-
 /** The bounds of a root ceiling: for its rights, those of registered rights (#1701). */
 export const AGENT_ROOT_CEILING_LIMITS = Object.freeze({
   /** The most scopes: as many as the consent step lists. */
@@ -39,10 +36,10 @@ export const AGENT_ROOT_CEILING_LIMITS = Object.freeze({
   /** The longest scope value the consent step shows. */
   scopeMaxLength: PROTECTED_RESOURCE_LIMITS.scopeMaxLength,
   /** The most credential adapters it gives rights at. */
-  adapters: 16,
+  adapters: AGENT_RIGHTS_MAX_ADAPTERS,
   /** The most locations, and the most actions, of one adapter. */
-  locations: 64,
-  actions: 64,
+  locations: AGENT_RIGHTS_MAX_ENTRIES,
+  actions: AGENT_RIGHTS_MAX_ENTRIES,
   /** The longest location, and the longest action, a request may ask for (#1695). */
   locationMaxLength: 512,
   actionMaxLength: 128,
