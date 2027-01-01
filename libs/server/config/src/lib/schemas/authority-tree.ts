@@ -1,8 +1,10 @@
+import { protectedResourceIndicatorProblem } from '@qauth-labs/shared-validation';
 import { z } from 'zod';
 
 /**
  * The Authority Tree's settings: its switch (ADR-014 "Decision", ADR-018 §9,
- * issue #1660) and how long its ledger is kept (ADR-014 §2, #1672).
+ * issue #1660), how long its ledger is kept (ADR-014 §2, #1672) and which
+ * resources get an agent's token as a bearer (ADR-014 §3, #1691).
  *
  * `AUTHORITY_TREE_ENABLED` gates everything of ADR-014: with it off, no tree
  * id is minted, no ledger row is written, no gate of the tree is evaluated,
@@ -40,6 +42,32 @@ export const authorityTreeEnvSchema = z.object({
     .min(1)
     .max(3650)
     .default(90),
+
+  /**
+   * The resources that take an agent's token only as `Bearer` (ADR-014 §3,
+   * #1691), separated by spaces or commas: a token an agent type narrows to one
+   * of them alone is bound to no key. Empty by default: every token of an agent
+   * type is bound.
+   *
+   * Each entry is a resource indicator, by the rules a realm's resources are
+   * registered by, and is compared with the token's `aud` exactly, so it is kept
+   * as written. A QAuth API audience (`urn:qauth:aud:`) is refused with the rest:
+   * none of QAuth's own APIs may be reached with a token that a copy is enough
+   * for, and the credential service of ADR-014 §9 is in that namespace too.
+   */
+  AGENT_BEARER_LEAF_RESOURCES: z
+    .string()
+    .default('')
+    .transform((value) => [
+      ...new Set(value.split(/[\s,]+/).filter((entry) => entry.length > 0)),
+    ])
+    .superRefine((resources, ctx) => {
+      for (const resource of resources) {
+        const problem = protectedResourceIndicatorProblem(resource);
+        if (problem !== undefined)
+          ctx.addIssue({ code: 'custom', message: `${resource} ${problem}` });
+      }
+    }),
 });
 
 export type AuthorityTreeEnv = z.infer<typeof authorityTreeEnvSchema>;
