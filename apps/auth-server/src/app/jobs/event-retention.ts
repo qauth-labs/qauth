@@ -137,8 +137,10 @@ async function listServed(
  * enabled destination has finished, then deletes in batches, oldest first:
  * user events past `user_event_retention_days`, admin events past
  * `admin_event_retention_days`. Admin events go only from the start of the
- * realm's chain, never its head, and the repository stores the last one
- * deleted as the chain's anchor in the batch's transaction. A realm another
+ * realm's chain, never its head, and the last one deleted is stored as the
+ * chain's anchor in the batch's transaction. The database applies the realm's
+ * retention by its own clock too, so a node whose clock runs ahead deletes
+ * nothing early (#1866). A realm another
  * instance holds is left to it. Cursor readers are not tracked.
  *
  * A chain break at the oldest admin event stops the admin deletions of that
@@ -191,7 +193,6 @@ export function createEventRetentionJob(
               before: Math.max(0, now() - days * DAY_MS),
               through,
               limit: batchSize,
-              now: now(),
             });
             if (batch.status === 'busy') {
               busyRealms += 1;

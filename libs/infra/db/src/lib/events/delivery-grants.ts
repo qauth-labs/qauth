@@ -12,7 +12,7 @@ import { quoteRoleName, type TablePrivilege } from '../role-grants';
  *   #538), and only through `events_append_webhook_subscription_disabled`
  *   (migration 0094), an admin event whose chain it reads through the writer
  *   functions of migration 0033 (`EVENT_DELIVERY_FUNCTIONS`). It deletes no
- *   event here: only the retention job's grants delete (#536).
+ *   event here: that takes the retention job's grants (#536).
  * - `event_delivery_attempts`: `INSERT` only, the delivery history's row of
  *   each attempt, written in the statement that records the attempt (#538).
  * - `event_deliveries`: `SELECT`, `INSERT` and `UPDATE`, to write the

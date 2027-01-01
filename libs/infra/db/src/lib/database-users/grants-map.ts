@@ -39,7 +39,9 @@ import { DATABASE_ROLES, type DatabaseRole } from './roles';
  * - `delivery` gets its outbox and nothing beyond it (ADR-019 Decision 8):
  *   the event store, its queue and the columns that say where an event goes
  *   (`eventDeliveryGrantStatements`), and, since the retention job runs on
- *   it, what that job deletes (`eventRetentionGrantStatements`). It runs no
+ *   it, what that job reads (`eventRetentionGrantStatements`). It deletes
+ *   events through `events_delete_expired` (0147, #1866) alone, which applies
+ *   the realm's retention and the chain's rules itself. It runs no
  *   default realm boot step, so it never writes `realms`. Like every role,
  *   it registers in the node list (#499), through its functions alone.
  * - `deployment_nodes`, the node list: no role holds anything on the table.
@@ -175,7 +177,8 @@ export const TABLE_GRANTS: TableGrants = Object.freeze({
   // write here during a rolling upgrade. Narrow it to `{ api: SD }` in the next.
   email_verification_tokens: { web: SIU, api: SIUD },
   // The retention job's anchor of each realm's admin chain (#536).
-  event_chain_anchors: { delivery: SIU },
+  // Moved by migration 0147's function alone (FUNCTION_GRANTS below).
+  event_chain_anchors: { delivery: S },
   // The delivery queue (#460). `api` enqueues the SSF verification event for
   // a stream and reads a stream's delivery status; `admin` enqueues a
   // webhook subscription's test event (`webhooks.test`, #537).
@@ -196,11 +199,12 @@ export const TABLE_GRANTS: TableGrants = Object.freeze({
   event_retention_marks: { admin: S },
   // The event store (#457): written by `web` and `api`, by `admin` for the
   // events its operations record (`user.verified`, #1052), and by `signer`
-  // for the steps of the key rotation job (`key.rotated`, #542); read and
-  // pruned by `delivery` alone, which writes only the event of a webhook
-  // subscription it disabled (`webhook.subscription_disabled`, #538), and
-  // only through migration 0094's function (FUNCTION_GRANTS below).
-  events: { web: I, api: I, admin: I, signer: I, delivery: SD },
+  // for the steps of the key rotation job (`key.rotated`, #542); read by
+  // `delivery` alone, which writes only the event of a webhook subscription
+  // it disabled (`webhook.subscription_disabled`, #538), and deletes only
+  // events whose retention has ended (#1866), each through a function of its
+  // own (0094 and 0147, FUNCTION_GRANTS below).
+  events: { web: I, api: I, admin: I, signer: I, delivery: S },
   // A realm's flat groups, their accounts and the roles they carry (#1324):
   // the admin API writes and reads them. An account created on any path joins
   // the realm's default groups through migration 0099's trigger, as the
@@ -814,6 +818,12 @@ export const FUNCTION_GRANTS: FunctionGrants = Object.freeze({
   // subscription the same transaction disabled: `delivery` holds no INSERT
   // on `events` (ADR-019 Decision 8).
   '"events_append_webhook_subscription_disabled"(uuid, uuid, varchar, varchar, bigint, varchar, varchar, jsonb, varchar, varchar, varchar, varchar, varchar, varchar, jsonb, smallint, bytea, bytea)':
+    ['delivery'],
+  // The retention job's delete (migration 0147, #1866): a batch of one realm's
+  // events whose retention has ended, admin events never before 90 days and
+  // only from the start of the chain, whose anchor it moves. `delivery` holds
+  // no DELETE on `events` and no write on `event_chain_anchors`.
+  '"events_delete_expired"(uuid, text, bigint, xid8, bigint, integer, bigint[])':
     ['delivery'],
   '"event_deliveries_redeliver"(uuid, uuid, uuid, bigint)': ['admin'],
   // A page of a webhook subscription's deliveries with each event's type,

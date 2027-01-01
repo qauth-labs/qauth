@@ -79,6 +79,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **A retired event signing key stays published for at least eight days**
   ([#1659]) instead of one, since a Security Event Token may wait a week for its
   receiver. The default retention, 14 days, is unchanged.
+- **The `delivery` role deletes only events whose retention has ended** ([#1866],
+  ADR-019 §7 and §8, ADR-020 §3). Its database user could delete any event and
+  move the point from which a realm's admin event chain is checked, so only the
+  retention job's code kept admin events for at least 90 days. Now the database
+  does: the role deletes through the function `events_delete_expired`
+  (migration 0147) alone. It takes the days from the realm, never fewer than 90
+  for admin events, and counts them from the database's clock. **Upgrading:** a
+  deployment with one database user sees no difference. Where each role has its
+  own, a `delivery` node of the previous release deletes no event once the
+  migration runner has set the new rights, and its job logs an error each hour
+  until the node runs the new version. No event is lost. Where you apply the
+  grants by hand, apply the
+  [new one and take the old ones back](https://docs.qauth.dev/operate/upgrades/#the-delivery-role-deletes-only-events-whose-retention-has-ended).
 - **CI replays the protocol flows on the job's own machine** ([#568], ADR-021
   §3). `@delurio/cli` moves from 0.32.0 to 0.32.1, whose `delurio replay --here`
   also walks a flow with no screen. The `wire-suite` job uses it, so no replay
@@ -11246,6 +11259,7 @@ It adds migrations 0068 and 0069.
 [#672]: https://github.com/qauth-labs/qauth/issues/672
 [#675]: https://github.com/qauth-labs/qauth/issues/675
 [#676]: https://github.com/qauth-labs/qauth/issues/676
+[#1866]: https://github.com/qauth-labs/qauth/issues/1866
 [#677]: https://github.com/qauth-labs/qauth/issues/677
 [#678]: https://github.com/qauth-labs/qauth/issues/678
 [#684]: https://github.com/qauth-labs/qauth/issues/684

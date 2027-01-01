@@ -1030,6 +1030,13 @@
       "when": 1798752689218,
       "tag": "0146_event_plain_cursor_limits",
       "breakpoints": true
+    },
+    {
+      "idx": 147,
+      "version": "7",
+      "when": 1798767754994,
+      "tag": "0147_events_delete_expired",
+      "breakpoints": true
     }
   ]
 }

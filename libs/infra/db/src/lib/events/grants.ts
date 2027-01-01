@@ -10,8 +10,9 @@ import { quoteRoleName, type TablePrivilege } from '../role-grants';
  * the row its own transaction wrote, read back to check its hash. It holds
  * no `SELECT`: with it, a writer could read every realm's events, request
  * IPs, user agents and admin diffs included. No writer is granted `UPDATE`
- * (a trigger refuses it for every role anyway) or `DELETE`, which only the
- * retention job's role holds (#536). The identity column needs no sequence
+ * (a trigger refuses it for every role anyway) or `DELETE`: the retention
+ * job's role deletes through a function of its own (`retention-grants.ts`,
+ * #1866). The identity column needs no sequence
  * grant.
  *
  * QAuth creates no database users: the operator does. The grants map of #498
