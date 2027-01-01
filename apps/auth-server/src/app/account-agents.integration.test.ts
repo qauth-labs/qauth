@@ -519,6 +519,37 @@ describe('the agents of a person (#1664, real containers)', () => {
     ]);
   });
 
+  it('leave the handle they had before a change to others', async () => {
+    const { url, etag } = await world.agentOf(bearer);
+    const renamed = await world.call(bearer, 'PATCH', url, {
+      ifMatch: etag,
+      body: { handle: 'builder' },
+    });
+    expect(renamed.statusCode, renamed.body).toBe(200);
+    await world.agentOf(await world.token(await world.person()));
+  });
+
+  it('are a hundred at most for one person, also when two are created at the same time', async () => {
+    const { MAX_AGENTS_PER_PERSON } = await import('./helpers/account-agents');
+    const realm = await world.realmId();
+    for (let n = 1; n < MAX_AGENTS_PER_PERSON; n += 1)
+      await app().repositories.agents.create(realm, {
+        handle: `agent-${n}`,
+        displayName: 'One of many',
+        ownerUserId: owner,
+      });
+    const create = (handle: string) =>
+      world.call(bearer, 'POST', AGENTS, {
+        body: { handle, displayName: 'One more' },
+      });
+    const both = await Promise.all([create('last-one'), create('one-more')]);
+    expect(both.map(({ statusCode }) => statusCode).sort()).toEqual([201, 403]);
+    expect(await app().repositories.agents.countByOwner(realm, owner)).toBe(
+      MAX_AGENTS_PER_PERSON
+    );
+    await world.agentOf(await world.token(await world.person()));
+  });
+
   it('are switched off and on, each recorded once', async () => {
     const { id, url } = await world.agentOf(bearer);
     for (const [verb, active] of [

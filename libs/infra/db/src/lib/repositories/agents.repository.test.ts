@@ -270,6 +270,7 @@ describe('what is no id (#1654)', () => {
       await agents.lockOwned(realmId, OWNER_ID, agentId, db)
     ).toBeUndefined();
     expect(await agents.ownsAny(realmId, agentId)).toBe(false);
+    expect(await agents.countByOwner(realmId, agentId)).toBe(0);
     expect(await agents.update(realmId, agentId, {}, 1)).toBeUndefined();
     expect(await avatars.find(realmId, agentId)).toBeUndefined();
     expect(await avatars.findImage(realmId, agentId)).toBeUndefined();

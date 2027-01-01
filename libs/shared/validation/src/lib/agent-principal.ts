@@ -44,6 +44,8 @@ export const AGENT_ROOT_CEILING_LIMITS = Object.freeze({
   actions: 100,
   locationMaxLength: 2048,
   actionMaxLength: 256,
+  /** The most bytes of the whole ceiling as JSON: a list of agents carries each one's. */
+  bytes: 16_384,
 });
 
 /**
@@ -54,7 +56,7 @@ export const AGENT_ROOT_CEILING_LIMITS = Object.freeze({
  * no lone surrogate, and no white space around it. Nor `<` or `>`, which no text
  * of that screen or of the account API holds (ADR-019 Decision 6).
  */
-const RIGHT_PATTERN =
+export const AGENT_RIGHT_PATTERN =
   /^(?!\s)[^<>\p{C}\p{Zl}\p{Zp}\p{Default_Ignorable_Code_Point}]+(?<!\s)$/u;
 
 /** A set of exact strings, as a list that holds each of them once. */
@@ -72,37 +74,46 @@ const setOf = (member: z.ZodString, max: number) =>
  * set of exact strings: nothing in it is a pattern, and its order says
  * nothing. What it does not name is not allowed.
  */
-export const agentRootCeilingSchema = z.strictObject({
-  scopes: setOf(
-    z
-      .string()
-      .max(AGENT_ROOT_CEILING_LIMITS.scopeMaxLength)
-      .regex(SCOPE_VALUE_PATTERN),
-    AGENT_ROOT_CEILING_LIMITS.scopes
-  ),
-  rights: boundedRecord(
-    z.record(
-      z.string().regex(CREDENTIAL_ADAPTER_NAME_PATTERN),
-      z.strictObject({
-        locations: setOf(
-          z
-            .string()
-            .max(AGENT_ROOT_CEILING_LIMITS.locationMaxLength)
-            .regex(RIGHT_PATTERN),
-          AGENT_ROOT_CEILING_LIMITS.locations
-        ),
-        actions: setOf(
-          z
-            .string()
-            .max(AGENT_ROOT_CEILING_LIMITS.actionMaxLength)
-            .regex(RIGHT_PATTERN),
-          AGENT_ROOT_CEILING_LIMITS.actions
-        ),
-      })
+export const agentRootCeilingSchema = z
+  .strictObject({
+    scopes: setOf(
+      z
+        .string()
+        .max(AGENT_ROOT_CEILING_LIMITS.scopeMaxLength)
+        .regex(SCOPE_VALUE_PATTERN),
+      AGENT_ROOT_CEILING_LIMITS.scopes
     ),
-    AGENT_ROOT_CEILING_LIMITS.adapters
-  ),
-});
+    rights: boundedRecord(
+      z.record(
+        z.string().regex(CREDENTIAL_ADAPTER_NAME_PATTERN),
+        z.strictObject({
+          locations: setOf(
+            z
+              .string()
+              .max(AGENT_ROOT_CEILING_LIMITS.locationMaxLength)
+              .regex(AGENT_RIGHT_PATTERN),
+            AGENT_ROOT_CEILING_LIMITS.locations
+          ),
+          actions: setOf(
+            z
+              .string()
+              .max(AGENT_ROOT_CEILING_LIMITS.actionMaxLength)
+              .regex(AGENT_RIGHT_PATTERN),
+            AGENT_ROOT_CEILING_LIMITS.actions
+          ),
+        })
+      ),
+      AGENT_ROOT_CEILING_LIMITS.adapters
+    ),
+  })
+  .refine(
+    (ceiling) =>
+      new TextEncoder().encode(JSON.stringify(ceiling)).length <=
+      AGENT_ROOT_CEILING_LIMITS.bytes,
+    {
+      message: `is longer than ${AGENT_ROOT_CEILING_LIMITS.bytes} bytes as JSON`,
+    }
+  );
 
 /** The most a tree rooted in an agent may ask for: {@link agentRootCeilingSchema}. */
 export type AgentRootCeiling = z.infer<typeof agentRootCeilingSchema>;

@@ -1,7 +1,7 @@
 import type { ActChainRule, FreshAuthenticationRule } from './identifiers';
 import { NOTICE_NAMES, NOTICES } from './notices';
 import { ACCOUNT_PROBLEM_CODES, type AccountProblemCodeName } from './problems';
-import { DELETION_CONFIRMATION } from './schemas';
+import { AGENT_LIMITS, DELETION_CONFIRMATION } from './schemas';
 
 /**
  * Every operation of the account API v1 contract (#588), with what ADR-019
@@ -1042,8 +1042,7 @@ export const ACCOUNT_OPERATIONS: readonly AccountOperation[] = [
     path: '/agents',
     tag: 'Agents',
     summary: 'Create an agent',
-    description:
-      'Create an agent the person owns. It starts active. Only a verified account owns one (ADR-015 Decision 8): an account whose primary identity, the credential that created it, is not proved gets `forbidden`, whatever the realm asks for at sign-in. A handle the realm has given before, also to an agent that is gone, is `conflict`. A first `rootCeiling` needs no more than the fresh sign-in: until the agent exists, no tree can name it. Served while `AUTHORITY_TREE_ENABLED` is on.',
+    description: `Create an agent the person owns. It starts active. Only a verified account owns one (ADR-015 Decision 8): an account whose primary identity, the credential that created it, is not proved gets \`forbidden\`, whatever the realm asks for at sign-in. A person owns at most ${AGENT_LIMITS.perPerson} agents, the inactive ones included, and one more is \`forbidden\` too. The handle of another agent of the realm, also of one that is gone, is \`conflict\`. A first \`rootCeiling\` needs no more than the fresh sign-in: until the agent exists, no tree can name it. Served while \`AUTHORITY_TREE_ENABLED\` is on.`,
     stability: 'experimental',
     class: 'write',
     permission: 'agents.write',
@@ -1108,7 +1107,7 @@ export const ACCOUNT_OPERATIONS: readonly AccountOperation[] = [
     tag: 'Agents',
     summary: 'Change an agent',
     description:
-      'Change the handle, the texts, who sees the profile, or the root ceiling. The handle changes until the agent is bound to a platform for the first time; after that a change of it is `conflict`, as is a handle the realm has given before. The root ceiling only shrinks here: one that adds a scope, an adapter, a location or an action is `unprocessable_content`, and nothing of the patch is stored. A list in it replaces the stored one, and `null` takes an adapter away. Served while `AUTHORITY_TREE_ENABLED` is on.',
+      'Change the handle, the texts, who sees the profile, or the root ceiling. The handle changes until the agent is bound to a platform for the first time; after that a change of it is `conflict`, as is the handle of another agent of the realm, also of one that is gone. A handle it gave up is free for others at once. The root ceiling only shrinks here: one that adds a scope, an adapter, a location or an action is `unprocessable_content`, and nothing of the patch is stored. A list in it replaces the stored one, and `null` takes an adapter away. Served while `AUTHORITY_TREE_ENABLED` is on.',
     stability: 'experimental',
     class: 'write',
     permission: 'agents.write',

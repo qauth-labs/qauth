@@ -11,6 +11,7 @@ import { AGENT_FIELDS, AGENT_HANDLE } from '@qauth-labs/shared-events';
 import { flowWalks } from '@qauth-labs/shared-testing/flow-walk';
 import {
   AGENT_HANDLE_PATTERN,
+  AGENT_RIGHT_PATTERN,
   AGENT_ROOT_CEILING_LIMITS,
 } from '@qauth-labs/shared-validation';
 import Fastify, { type FastifyInstance, type RouteOptions } from 'fastify';
@@ -33,7 +34,10 @@ import {
   AGENT_ADDRESS_LIMIT,
   AGENT_PERSON_LIMITS,
 } from '../../helpers/account-agent-limits';
-import type { AgentRecord } from '../../helpers/account-agents';
+import {
+  type AgentRecord,
+  MAX_AGENTS_PER_PERSON,
+} from '../../helpers/account-agents';
 import { realmRateLimitKey } from '../../helpers/realm-rate-limit';
 import { tokenRealm } from '../../helpers/realm-url';
 import { requestRealm } from '../../helpers/request-realm';
@@ -84,6 +88,8 @@ let verified: boolean;
 let sessionEndedAt: number | null;
 /** Whether the accounts are still there when a creation locks its owner's. */
 let accountThere: boolean;
+/** How many agents each account owns beside those in `agents`. */
+let ownedElsewhere: number;
 const routes: RouteOptions[] = [];
 
 const taken = (handle: string, id?: string) =>
@@ -118,6 +124,9 @@ const agentsRepository = () => ({
     const agent = agents.get(id);
     return agent?.ownerUserId === owner ? agent : undefined;
   },
+  countByOwner: async (_realmId: string, owner: string) =>
+    ownedElsewhere +
+    [...agents.values()].filter((agent) => agent.ownerUserId === owner).length,
   create: async (realmId: string, agent: Partial<AgentRecord>) => {
     if (taken(String(agent.handle))) return 'handle_taken';
     const row = {
@@ -158,6 +167,7 @@ beforeEach(async () => {
   agents = new Map();
   events = [];
   verified = true;
+  ownedElsewhere = 0;
   sessionEndedAt = null;
   accountThere = true;
   routes.length = 0;
@@ -391,6 +401,8 @@ describe('the contract', () => {
 
   it('bounds an agent as the stores and the events do', () => {
     expect(contract.AGENT_LIMITS).toMatchObject({
+      perPerson: MAX_AGENTS_PER_PERSON,
+      ceilingBytes: AGENT_ROOT_CEILING_LIMITS.bytes,
       ceilingScopes: AGENT_ROOT_CEILING_LIMITS.scopes,
       ceilingScopeMaxLength: AGENT_ROOT_CEILING_LIMITS.scopeMaxLength,
       ceilingAdapters: AGENT_ROOT_CEILING_LIMITS.adapters,
@@ -410,6 +422,41 @@ describe('the contract', () => {
       }
     ).components.schemas.AgentPatch.properties;
     expect(Object.keys(patch).sort()).toEqual([...AGENT_FIELDS].sort());
+  });
+
+  it('takes the locations and actions the contract takes, and no others', () => {
+    const text = JSON.stringify(contract.ACCOUNT_OPENAPI);
+    const { rights } = (
+      JSON.parse(text) as {
+        components: {
+          schemas: {
+            AgentRootCeiling: {
+              properties: {
+                rights: {
+                  additionalProperties: {
+                    properties: Record<
+                      'locations' | 'actions',
+                      { items: { pattern: string } }
+                    >;
+                  };
+                };
+              };
+            };
+          };
+        };
+      }
+    ).components.schemas.AgentRootCeiling.properties;
+    const { locations, actions } = rights.additionalProperties.properties;
+    expect(actions.items.pattern).toBe(locations.items.pattern);
+    const specified = new RegExp(locations.items.pattern, 'u');
+    const differing: string[] = [];
+    for (let code = 0; code <= 0x10ffff; code += 1) {
+      const character = String.fromCodePoint(code);
+      for (const value of [`a${character}b`, character])
+        if (specified.test(value) !== AGENT_RIGHT_PATTERN.test(value))
+          differing.push(code.toString(16));
+    }
+    expect(differing).toEqual([]);
   });
 });
 
@@ -801,6 +848,17 @@ describe('the limits of a route', () => {
     ).toBe(401);
   });
 
+  it('count no call of an act-chain token as the person’s', async () => {
+    const { max } = AGENT_PERSON_LIMITS['account.agents.deactivate'];
+    const { path } = await created();
+    const bearer = await token(ADA, { act: { sub: 'somebody' } });
+    for (let n = 0; n <= max; n += 1)
+      expect(
+        (await call('POST', `${path}/deactivate`, { bearer })).statusCode
+      ).toBe(403);
+    expect((await call('POST', `${path}/deactivate`)).statusCode).toBe(200);
+  });
+
   it('count an address before its token is read', async () => {
     const at = { bearer: 'no-token', address: '192.0.2.7' };
     for (let n = 0; n < AGENT_ADDRESS_LIMIT; n += 1)
@@ -825,7 +883,8 @@ describe('the walks of the flows', () => {
     method: 'POST' | 'PATCH',
     path: string
   ): Promise<void> {
-    const bearer = await token(ADA, { act: { sub: 'somebody' } });
+    // Refused by the route's own rules, each of which comes after the count.
+    const bearer = await token(ADA, { age: 600 });
     for (let n = 0; n < AGENT_PERSON_LIMITS[operation].max; n += 1)
       await call(method, path, { bearer });
   }
@@ -898,6 +957,9 @@ describe('the walks of the flows', () => {
         () => create()
       );
       accountThere = true;
+      ownedElsewhere = MAX_AGENTS_PER_PERSON;
+      await walked({ owned: 'full' }, 'forbidden.agent_limit', () => create());
+      ownedElsewhere = MAX_AGENTS_PER_PERSON - 2;
       await created();
       await walked({ handle: 'taken' }, 'conflict.handle_taken', () =>
         create()

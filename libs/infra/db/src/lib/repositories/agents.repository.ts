@@ -115,6 +115,12 @@ export interface AgentsRepository {
     ownerUserId: string,
     tx?: DbClient
   ): Promise<boolean>;
+  /** How many agents of the realm the user owns, active or not. */
+  countByOwner(
+    realmId: string,
+    ownerUserId: string,
+    tx?: DbClient
+  ): Promise<number>;
   /**
    * Create an agent. Answers the new agent, or `'handle_taken'`, after which
    * `tx` holds a failed statement and must be rolled back. An owner of another
@@ -263,6 +269,15 @@ export function createAgentsRepository(defaultDb: DbClient): AgentsRepository {
         .where(ownedBy(realmId, ownerUserId))
         .limit(1);
       return rows.length > 0;
+    },
+
+    async countByOwner(realmId, ownerUserId, tx) {
+      if (!isUuid(realmId) || !isUuid(ownerUserId)) return 0;
+      const [row] = await (tx ?? defaultDb)
+        .select({ count: sql<number>`count(*)::int` })
+        .from(agents)
+        .where(ownedBy(realmId, ownerUserId));
+      return row?.count ?? 0;
     },
 
     async create(realmId, agent, tx) {

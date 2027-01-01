@@ -7,7 +7,7 @@ import {
   agentRootCeilingSchema,
   boundedRecord,
 } from '@qauth-labs/shared-validation';
-import type { FastifyInstance, FastifyRequest } from 'fastify';
+import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 
 import {
@@ -37,6 +37,7 @@ import {
   type AgentRecord,
   changeOwnAgent,
   createOwnAgent,
+  MAX_AGENTS_PER_PERSON,
   setOwnAgentActive,
 } from '../../helpers/account-agents';
 import {
@@ -130,8 +131,7 @@ const agentCreationSchema = z.strictObject({
   description: descriptionSchema.optional(),
   profileVisibility: profileVisibilitySchema.optional(),
   rootCeiling: agentRootCeilingSchema.optional().meta({
-    description:
-      'The most a tree rooted in the agent may ask for. Left out, no tree can root in it.',
+    description: `The most a tree rooted in the agent may ask for, at most ${AGENT_ROOT_CEILING_LIMITS.bytes} bytes as JSON. Left out, no tree can root in it.`,
   }),
 });
 
@@ -271,8 +271,7 @@ export function registerAccountAgentRoutes(fastify: FastifyInstance): void {
   fastify.post<{ Body: AgentCreationBody }>('/agents', {
     preValidation: create.guard,
     schema: {
-      description:
-        "Create an agent the token's user owns. It starts active. Only a verified account owns one: an account whose primary identity is not proved is 403, whatever `REQUIRE_VERIFIED_ACCOUNT` says. Needs a fresh sign-in with the account's strongest factor and refuses an act-chain token. A handle the realm has given before, also to an agent that is gone, is 409.",
+      description: `Create an agent the token's user owns. It starts active. Only a verified account owns one: an account whose primary identity is not proved is 403, whatever \`REQUIRE_VERIFIED_ACCOUNT\` says. A user owns at most ${MAX_AGENTS_PER_PERSON} agents, the deactivated ones included; one more is 403. Needs a fresh sign-in with the account's strongest factor and refuses an act-chain token. The handle of another agent of the realm, also of one that is gone, is 409.`,
       ...common,
       ...create.schema,
       'x-qauth-errors': [400, 401, 403, 409, 503],
@@ -328,7 +327,7 @@ export function registerAccountAgentRoutes(fastify: FastifyInstance): void {
       preValidation: [update.guard, requireMergePatch, requireIfMatch],
       schema: {
         description:
-          "Change one of the token's user's agents with a JSON Merge Patch (RFC 7396). `If-Match` must name the agent's current `ETag`: 428 without it, 412 when the agent changed since. The handle changes until the agent is bound to a platform for the first time, and is 409 after that, as is one the realm has given before. The root ceiling only shrinks: one that adds a scope, an adapter, a location or an action is 422, and nothing of the patch is stored. An act-chain token is refused. An agent of another user is 404.",
+          "Change one of the token's user's agents with a JSON Merge Patch (RFC 7396). `If-Match` must name the agent's current `ETag`: 428 without it, 412 when the agent changed since. The handle changes until the agent is bound to a platform for the first time, and is 409 after that, as is the handle of another agent of the realm, also of one that is gone. A changed handle is free for others at once. The root ceiling only shrinks: one that adds a scope, an adapter, a location or an action is 422, and nothing of the patch is stored. An act-chain token is refused. An agent of another user is 404.",
         ...common,
         ...update.schema,
         'x-qauth-errors': [400, 401, 403, 404, 409, 412, 415, 422, 428],
@@ -358,46 +357,59 @@ export function registerAccountAgentRoutes(fastify: FastifyInstance): void {
     }
   );
 
-  for (const { verb, active, effect } of [
-    {
-      verb: 'deactivate',
-      active: false,
-      effect:
-        "Deactivate one of the token's user's agents: no new Authority Tree roots in it. Its handle stays taken, and it can be active again.",
+  /** What the two routes that switch an agent share, but for their guard and text. */
+  const switched = {
+    params: agentParamsSchema,
+    response: { 200: agentSchema },
+    'x-qauth-errors': [400, 401, 403, 404],
+  } as const;
+  const deactivate = operation('account.agents.deactivate', {
+    operationClass: 'write',
+    freshAuthentication: 'none',
+  });
+  const reactivate = operation('account.agents.reactivate', {
+    operationClass: 'write',
+    freshAuthentication: 'none',
+  });
+  const answerSwitched = async (
+    request: FastifyRequest<{ Params: AgentParams }>,
+    reply: FastifyReply,
+    active: boolean
+  ) => {
+    const agent = await setOwnAgentActive(
+      request,
+      ownerOf(request),
+      request.params.agentId,
+      active
+    );
+    return reply
+      .header('ETag', agentEntityTag(agent))
+      .send(toRepresentation(agent));
+  };
+
+  fastify.post<{ Params: AgentParams }>('/agents/:agentId/deactivate', {
+    preValidation: deactivate.guard,
+    schema: {
+      description:
+        "Deactivate one of the token's user's agents: no new Authority Tree roots in it. Its handle stays taken, and it can be active again. An agent that is inactive already stays as it is. An act-chain token is refused. An agent of another user is 404.",
+      ...common,
+      ...deactivate.schema,
+      ...switched,
     },
-    {
-      verb: 'reactivate',
-      active: true,
-      effect:
-        "Make one of the token's user's agents active again: a new Authority Tree may root in it.",
+    config: AGENT_ROUTE_CONFIG,
+    handler: (request, reply) => answerSwitched(request, reply, false),
+  });
+
+  fastify.post<{ Params: AgentParams }>('/agents/:agentId/reactivate', {
+    preValidation: reactivate.guard,
+    schema: {
+      description:
+        "Make one of the token's user's agents active again: a new Authority Tree may root in it. An agent that is active already stays as it is. An act-chain token is refused. An agent of another user is 404.",
+      ...common,
+      ...reactivate.schema,
+      ...switched,
     },
-  ] as const) {
-    const change = operation(`account.agents.${verb}`, {
-      operationClass: 'write',
-      freshAuthentication: 'none',
-    });
-    fastify.post<{ Params: AgentParams }>(`/agents/:agentId/${verb}`, {
-      preValidation: change.guard,
-      schema: {
-        description: `${effect} An agent that is so already stays as it is. An act-chain token is refused. An agent of another user is 404.`,
-        ...common,
-        ...change.schema,
-        'x-qauth-errors': [400, 401, 403, 404],
-        params: agentParamsSchema,
-        response: { 200: agentSchema },
-      },
-      config: AGENT_ROUTE_CONFIG,
-      handler: async (request, reply) => {
-        const agent = await setOwnAgentActive(
-          request,
-          ownerOf(request),
-          request.params.agentId,
-          active
-        );
-        return reply
-          .header('ETag', agentEntityTag(agent))
-          .send(toRepresentation(agent));
-      },
-    });
-  }
+    config: AGENT_ROUTE_CONFIG,
+    handler: (request, reply) => answerSwitched(request, reply, true),
+  });
 }

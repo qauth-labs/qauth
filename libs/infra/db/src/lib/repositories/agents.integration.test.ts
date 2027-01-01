@@ -329,6 +329,7 @@ describe('the agents of a realm (real Postgres, #1654)', () => {
       id,
     });
     expect(await agents().ownsAny(realmId, ownerUserId)).toBe(true);
+    expect(await agents().countByOwner(realmId, ownerUserId)).toBe(1);
     for (const [realm, user] of [
       [realmId, neighbour],
       [otherRealmId, ownerUserId],
@@ -339,6 +340,7 @@ describe('the agents of a realm (real Postgres, #1654)', () => {
       ).toBeUndefined();
       expect(await agents().pageByOwner(realm, user, { limit: 5 })).toEqual([]);
       expect(await agents().ownsAny(realm, user)).toBe(false);
+      expect(await agents().countByOwner(realm, user)).toBe(0);
     }
   });
 

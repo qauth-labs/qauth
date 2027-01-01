@@ -8273,7 +8273,7 @@
       "post": {
         "operationId": "account.agents.create",
         "summary": "Create an agent",
-        "description": "Create an agent the person owns. It starts active. Only a verified account owns one (ADR-015 Decision 8): an account whose primary identity, the credential that created it, is not proved gets `forbidden`, whatever the realm asks for at sign-in. A handle the realm has given before, also to an agent that is gone, is `conflict`. A first `rootCeiling` needs no more than the fresh sign-in: until the agent exists, no tree can name it. Served while `AUTHORITY_TREE_ENABLED` is on.\n\nToken: audience `urn:qauth:aud:account:v1-rc.1`; fresh authentication with the account’s strongest factor (at most 300 seconds old); an act-chain token is refused.",
+        "description": "Create an agent the person owns. It starts active. Only a verified account owns one (ADR-015 Decision 8): an account whose primary identity, the credential that created it, is not proved gets `forbidden`, whatever the realm asks for at sign-in. A person owns at most 100 agents, the inactive ones included, and one more is `forbidden` too. The handle of another agent of the realm, also of one that is gone, is `conflict`. A first `rootCeiling` needs no more than the fresh sign-in: until the agent exists, no tree can name it. Served while `AUTHORITY_TREE_ENABLED` is on.\n\nToken: audience `urn:qauth:aud:account:v1-rc.1`; fresh authentication with the account’s strongest factor (at most 300 seconds old); an act-chain token is refused.",
         "tags": [
           "Agents"
         ],
@@ -8937,7 +8937,7 @@
       "patch": {
         "operationId": "account.agents.update",
         "summary": "Change an agent",
-        "description": "Change the handle, the texts, who sees the profile, or the root ceiling. The handle changes until the agent is bound to a platform for the first time; after that a change of it is `conflict`, as is a handle the realm has given before. The root ceiling only shrinks here: one that adds a scope, an adapter, a location or an action is `unprocessable_content`, and nothing of the patch is stored. A list in it replaces the stored one, and `null` takes an adapter away. Served while `AUTHORITY_TREE_ENABLED` is on.\n\nToken: audience `urn:qauth:aud:account:v1-rc.1`; no fresh authentication; an act-chain token is refused.",
+        "description": "Change the handle, the texts, who sees the profile, or the root ceiling. The handle changes until the agent is bound to a platform for the first time; after that a change of it is `conflict`, as is the handle of another agent of the realm, also of one that is gone. A handle it gave up is free for others at once. The root ceiling only shrinks here: one that adds a scope, an adapter, a location or an action is `unprocessable_content`, and nothing of the patch is stored. A list in it replaces the stored one, and `null` takes an adapter away. Served while `AUTHORITY_TREE_ENABLED` is on.\n\nToken: audience `urn:qauth:aud:account:v1-rc.1`; no fresh authentication; an act-chain token is refused.",
         "tags": [
           "Agents"
         ],
@@ -12881,7 +12881,7 @@
               "type": "string",
               "pattern": "^(?:[0-9a-f]{4}-?){7}[0-9a-f]{4}$"
             },
-            "description": "The agent’s name in the realm, which no other agent of the realm gets, also once this one is gone."
+            "description": "The agent’s name in the realm. No other agent of the realm has it, and none gets it once this one is gone."
           },
           "handleFixed": {
             "type": "boolean",
@@ -12952,7 +12952,7 @@
       },
       "AgentRootCeiling": {
         "type": "object",
-        "description": "The most an Authority Tree that roots in the agent may ask for. What it does not name is not allowed, and the consent screen decides within it. The order of a list says nothing.",
+        "description": "The most an Authority Tree that roots in the agent may ask for. What it does not name is not allowed, and the consent screen decides within it. The order of a list says nothing. As JSON it is at most 16384 bytes.",
         "properties": {
           "scopes": {
             "type": "array",
@@ -12989,8 +12989,7 @@
                     "type": "string",
                     "minLength": 1,
                     "maxLength": 2048,
-                    "pattern": "^[^<>\\p{C}\\p{Z}\\u115F\\u1160\\u3164\\uFFA0](?:[^<>\\p{C}\\p{Zl}\\p{Zp}\\u115F\\u1160\\u3164\\uFFA0]*[^<>\\p{C}\\p{Z}\\u115F\\u1160\\u3164\\uFFA0])?$",
-                    "x-qauth-display": "account",
+                    "pattern": "^[^<>\\p{C}\\p{Z}\\u115F\\u1160\\u3164\\uFFA0\\u034F\\u17B4\\u17B5\\u180B-\\u180D\\u180F\\uFE00-\\uFE0F\\u{E0100}-\\u{E01EF}](?:[^<>\\p{C}\\p{Zl}\\p{Zp}\\u115F\\u1160\\u3164\\uFFA0\\u034F\\u17B4\\u17B5\\u180B-\\u180D\\u180F\\uFE00-\\uFE0F\\u{E0100}-\\u{E01EF}]*[^<>\\p{C}\\p{Z}\\u115F\\u1160\\u3164\\uFFA0\\u034F\\u17B4\\u17B5\\u180B-\\u180D\\u180F\\uFE00-\\uFE0F\\u{E0100}-\\u{E01EF}])?$",
                     "description": "A location, in the words of its adapter. Compared exactly: nothing in it is a pattern."
                   },
                   "minItems": 0,
@@ -13004,8 +13003,7 @@
                     "type": "string",
                     "minLength": 1,
                     "maxLength": 256,
-                    "pattern": "^[^<>\\p{C}\\p{Z}\\u115F\\u1160\\u3164\\uFFA0](?:[^<>\\p{C}\\p{Zl}\\p{Zp}\\u115F\\u1160\\u3164\\uFFA0]*[^<>\\p{C}\\p{Z}\\u115F\\u1160\\u3164\\uFFA0])?$",
-                    "x-qauth-display": "account",
+                    "pattern": "^[^<>\\p{C}\\p{Z}\\u115F\\u1160\\u3164\\uFFA0\\u034F\\u17B4\\u17B5\\u180B-\\u180D\\u180F\\uFE00-\\uFE0F\\u{E0100}-\\u{E01EF}](?:[^<>\\p{C}\\p{Zl}\\p{Zp}\\u115F\\u1160\\u3164\\uFFA0\\u034F\\u17B4\\u17B5\\u180B-\\u180D\\u180F\\uFE00-\\uFE0F\\u{E0100}-\\u{E01EF}]*[^<>\\p{C}\\p{Z}\\u115F\\u1160\\u3164\\uFFA0\\u034F\\u17B4\\u17B5\\u180B-\\u180D\\u180F\\uFE00-\\uFE0F\\u{E0100}-\\u{E01EF}])?$",
                     "description": "An action, in the words of its adapter. Compared exactly: nothing in it is a pattern."
                   },
                   "minItems": 0,
@@ -13124,7 +13122,7 @@
               "type": "string",
               "pattern": "^(?:[0-9a-f]{4}-?){7}[0-9a-f]{4}$"
             },
-            "description": "The new handle, until the agent is bound to a platform for the first time."
+            "description": "The new handle, until the agent is bound to a platform for the first time. The old one is free for others at once."
           },
           "displayName": {
             "type": "string",
@@ -13195,8 +13193,7 @@
                         "type": "string",
                         "minLength": 1,
                         "maxLength": 2048,
-                        "pattern": "^[^<>\\p{C}\\p{Z}\\u115F\\u1160\\u3164\\uFFA0](?:[^<>\\p{C}\\p{Zl}\\p{Zp}\\u115F\\u1160\\u3164\\uFFA0]*[^<>\\p{C}\\p{Z}\\u115F\\u1160\\u3164\\uFFA0])?$",
-                        "x-qauth-display": "account",
+                        "pattern": "^[^<>\\p{C}\\p{Z}\\u115F\\u1160\\u3164\\uFFA0\\u034F\\u17B4\\u17B5\\u180B-\\u180D\\u180F\\uFE00-\\uFE0F\\u{E0100}-\\u{E01EF}](?:[^<>\\p{C}\\p{Zl}\\p{Zp}\\u115F\\u1160\\u3164\\uFFA0\\u034F\\u17B4\\u17B5\\u180B-\\u180D\\u180F\\uFE00-\\uFE0F\\u{E0100}-\\u{E01EF}]*[^<>\\p{C}\\p{Z}\\u115F\\u1160\\u3164\\uFFA0\\u034F\\u17B4\\u17B5\\u180B-\\u180D\\u180F\\uFE00-\\uFE0F\\u{E0100}-\\u{E01EF}])?$",
                         "description": "A location, in the words of its adapter. Compared exactly: nothing in it is a pattern."
                       },
                       "minItems": 0,
@@ -13210,8 +13207,7 @@
                         "type": "string",
                         "minLength": 1,
                         "maxLength": 256,
-                        "pattern": "^[^<>\\p{C}\\p{Z}\\u115F\\u1160\\u3164\\uFFA0](?:[^<>\\p{C}\\p{Zl}\\p{Zp}\\u115F\\u1160\\u3164\\uFFA0]*[^<>\\p{C}\\p{Z}\\u115F\\u1160\\u3164\\uFFA0])?$",
-                        "x-qauth-display": "account",
+                        "pattern": "^[^<>\\p{C}\\p{Z}\\u115F\\u1160\\u3164\\uFFA0\\u034F\\u17B4\\u17B5\\u180B-\\u180D\\u180F\\uFE00-\\uFE0F\\u{E0100}-\\u{E01EF}](?:[^<>\\p{C}\\p{Zl}\\p{Zp}\\u115F\\u1160\\u3164\\uFFA0\\u034F\\u17B4\\u17B5\\u180B-\\u180D\\u180F\\uFE00-\\uFE0F\\u{E0100}-\\u{E01EF}]*[^<>\\p{C}\\p{Z}\\u115F\\u1160\\u3164\\uFFA0\\u034F\\u17B4\\u17B5\\u180B-\\u180D\\u180F\\uFE00-\\uFE0F\\u{E0100}-\\u{E01EF}])?$",
                         "description": "An action, in the words of its adapter. Compared exactly: nothing in it is a pattern."
                       },
                       "minItems": 0,

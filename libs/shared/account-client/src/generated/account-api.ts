@@ -513,7 +513,7 @@ export interface ConsentPage {
 export interface Agent {
   /** The agent’s id. */
   id: string;
-  /** The agent’s name in the realm, which no other agent of the realm gets, also once this one is gone. */
+  /** The agent’s name in the realm. No other agent of the realm has it, and none gets it once this one is gone. */
   handle: string;
   /** Whether the handle can change no more: the agent is bound to a platform, or was. */
   handleFixed: boolean;
@@ -532,7 +532,7 @@ export interface Agent {
   updatedAt: string;
 }
 
-/** The most an Authority Tree that roots in the agent may ask for. What it does not name is not allowed, and the consent screen decides within it. The order of a list says nothing. */
+/** The most an Authority Tree that roots in the agent may ask for. What it does not name is not allowed, and the consent screen decides within it. The order of a list says nothing. As JSON it is at most 16384 bytes. */
 export interface AgentRootCeiling {
   /** The scopes. */
   scopes: string[];
@@ -570,7 +570,7 @@ export interface AgentCreateRequest {
 
 /** A JSON Merge Patch (RFC 7396) of an agent. */
 export interface AgentPatch {
-  /** The new handle, until the agent is bound to a platform for the first time. */
+  /** The new handle, until the agent is bound to a platform for the first time. The old one is free for others at once. */
   handle?: string;
   /** The name people read. */
   displayName?: string;

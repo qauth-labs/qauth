@@ -983,10 +983,11 @@ export const consentSchema = object(
 
 /**
  * The bounds of an agent (ADR-014 §13), as the auth server's stores and its
- * `shared-validation` have them; `account-contract.test.ts` there keeps the two
- * equal.
+ * `shared-validation` have them; `routes/account/agents.test.ts` there keeps
+ * the two equal.
  */
 export const AGENT_LIMITS = Object.freeze({
+  perPerson: 100,
   displayNameMaxLength: 100,
   descriptionMaxLength: 500,
   ceilingScopes: 64,
@@ -996,6 +997,25 @@ export const AGENT_LIMITS = Object.freeze({
   ceilingActions: 100,
   ceilingLocationMaxLength: 2048,
   ceilingActionMaxLength: 256,
+  ceilingBytes: 16_384,
+});
+
+/** What a screen shows as nothing though its category is a letter or a mark: fillers and selectors. */
+const INVISIBLE = `${FILLERS}\\u034F\\u17B4\\u17B5\\u180B-\\u180D\\u180F\\uFE00-\\uFE0F\\u{E0100}-\\u{E01EF}`;
+
+/**
+ * A location or an action of a root ceiling: display text that holds none of
+ * {@link INVISIBLE} either. A ceiling is compared by the string and read by a
+ * person, so no two may look the same.
+ */
+const AGENT_RIGHT_PATTERN = `^[^<>\\p{C}\\p{Z}${INVISIBLE}](?:[^<>\\p{C}\\p{Zl}\\p{Zp}${INVISIBLE}]*[^<>\\p{C}\\p{Z}${INVISIBLE}])?$`;
+
+const agentRight = (maxLength: number, description: string): JsonSchema => ({
+  type: 'string',
+  minLength: 1,
+  maxLength,
+  pattern: AGENT_RIGHT_PATTERN,
+  description,
 });
 
 /** An agent's handle. What reads as a UUID is none, so a handle is never an id. */
@@ -1042,8 +1062,7 @@ const ceilingScopes = setOf(
   'The scopes.'
 );
 const ceilingLocations = setOf(
-  displayText(
-    'account',
+  agentRight(
     AGENT_LIMITS.ceilingLocationMaxLength,
     'A location, in the words of its adapter. Compared exactly: nothing in it is a pattern.'
   ),
@@ -1051,8 +1070,7 @@ const ceilingLocations = setOf(
   'Where the agent may act.'
 );
 const ceilingActions = setOf(
-  displayText(
-    'account',
+  agentRight(
     AGENT_LIMITS.ceilingActionMaxLength,
     'An action, in the words of its adapter. Compared exactly: nothing in it is a pattern.'
   ),
@@ -1083,14 +1101,14 @@ export const agentRootCeilingSchema = object(
     ),
   },
   ['scopes', 'rights'],
-  'The most an Authority Tree that roots in the agent may ask for. What it does not name is not allowed, and the consent screen decides within it. The order of a list says nothing.'
+  `The most an Authority Tree that roots in the agent may ask for. What it does not name is not allowed, and the consent screen decides within it. The order of a list says nothing. As JSON it is at most ${AGENT_LIMITS.ceilingBytes} bytes.`
 );
 
 export const agentSchema = object(
   {
     id: uuid('The agent’s id.'),
     handle: agentHandle(
-      'The agent’s name in the realm, which no other agent of the realm gets, also once this one is gone.'
+      'The agent’s name in the realm. No other agent of the realm has it, and none gets it once this one is gone.'
     ),
     handleFixed: boolean(
       'Whether the handle can change no more: the agent is bound to a platform, or was.'
@@ -1140,7 +1158,7 @@ export const agentCreateRequestSchema = closedObject(
 export const agentPatchSchema = closedObject(
   {
     handle: agentHandle(
-      'The new handle, until the agent is bound to a platform for the first time.'
+      'The new handle, until the agent is bound to a platform for the first time. The old one is free for others at once.'
     ),
     displayName: agentDisplayName,
     description: agentDescription,

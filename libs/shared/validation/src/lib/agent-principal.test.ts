@@ -116,6 +116,29 @@ describe('agentRootCeilingSchema (#1654)', () => {
     expect(accepts(withLocations(...many(locations)))).toBe(true);
     expect(accepts(withLocations(...many(locations + 1)))).toBe(false);
   });
+
+  it('counts the bytes of the whole', () => {
+    const { bytes, locationMaxLength } = AGENT_ROOT_CEILING_LIMITS;
+    // Seven locations of two bytes a letter, and what is left filled to the byte.
+    const long = Array.from({ length: 7 }, (_, index) =>
+      `${index}`.padEnd(1000, 'ş')
+    );
+    const sizeOf = (value: unknown) =>
+      new TextEncoder().encode(JSON.stringify(value)).length;
+    const left = bytes - sizeOf(withLocations(...long, ''));
+    const filled = (size: number) => {
+      const last = 'a'.repeat(Math.min(size, locationMaxLength));
+      const rest = size - last.length;
+      return rest === 0
+        ? withLocations(...long, last)
+        : withLocations(...long, last, 'b'.repeat(rest - 3));
+    };
+    expect(sizeOf(filled(left))).toBe(bytes);
+    expect(agentRootCeilingSchema.safeParse(filled(left)).success).toBe(true);
+    expect(agentRootCeilingSchema.safeParse(filled(left + 1)).success).toBe(
+      false
+    );
+  });
 });
 
 describe('isWithinRootCeiling (#1664)', () => {

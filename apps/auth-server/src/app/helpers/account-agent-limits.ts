@@ -13,11 +13,13 @@ import { requestRealm } from './request-realm';
  *   of its people from one address, so this one is wide.
  * - **By person**, once the token is accepted and before the operation's own
  *   rules, so a call they refuse counts too. It is the same count whatever
- *   client or sign-in the token came through.
+ *   client or sign-in the token came through. An act-chain token spends none of
+ *   it: each route refuses one next, and whoever holds it must not keep the
+ *   person from switching their own agent off.
  *
  * A handle that is taken is answered `409`, also when the agent's profile is
- * private, and a handle once given is never free again. So the count of
- * creations is low, and it is an hour's.
+ * private. So the counts of the two routes that take a handle are low, and they
+ * are an hour's.
  */
 
 const MINUTE_MS = 60_000;
@@ -71,6 +73,7 @@ export function createAgentPersonLimit(
     keyGenerator: agentPersonRateLimitKey,
   });
   return async (request, reply) => {
+    if (request.jwtPayload?.act !== undefined) return;
     const count = await calls(request);
     if (count.isAllowed || !count.isExceeded) return;
     reply.header('Retry-After', String(count.ttlInSeconds));

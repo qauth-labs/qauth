@@ -5268,7 +5268,7 @@
         "tags": [
           "Account API"
         ],
-        "description": "Create an agent the token's user owns. It starts active. Only a verified account owns one: an account whose primary identity is not proved is 403, whatever `REQUIRE_VERIFIED_ACCOUNT` says. Needs a fresh sign-in with the account's strongest factor and refuses an act-chain token. A handle the realm has given before, also to an agent that is gone, is 409.",
+        "description": "Create an agent the token's user owns. It starts active. Only a verified account owns one: an account whose primary identity is not proved is 403, whatever `REQUIRE_VERIFIED_ACCOUNT` says. A user owns at most 100 agents, the deactivated ones included; one more is 403. Needs a fresh sign-in with the account's strongest factor and refuses an act-chain token. The handle of another agent of the realm, also of one that is gone, is 409.",
         "requestBody": {
           "required": true,
           "content": {
@@ -5311,7 +5311,7 @@
                     "description": "Who may see the agent's profile: everybody, or, when `private`, nobody but its owner."
                   },
                   "rootCeiling": {
-                    "description": "The most a tree rooted in the agent may ask for. Left out, no tree can root in it.",
+                    "description": "The most a tree rooted in the agent may ask for, at most 16384 bytes as JSON. Left out, no tree can root in it.",
                     "type": "object",
                     "properties": {
                       "scopes": {
@@ -5829,7 +5829,7 @@
         "tags": [
           "Account API"
         ],
-        "description": "Change one of the token's user's agents with a JSON Merge Patch (RFC 7396). `If-Match` must name the agent's current `ETag`: 428 without it, 412 when the agent changed since. The handle changes until the agent is bound to a platform for the first time, and is 409 after that, as is one the realm has given before. The root ceiling only shrinks: one that adds a scope, an adapter, a location or an action is 422, and nothing of the patch is stored. An act-chain token is refused. An agent of another user is 404.",
+        "description": "Change one of the token's user's agents with a JSON Merge Patch (RFC 7396). `If-Match` must name the agent's current `ETag`: 428 without it, 412 when the agent changed since. The handle changes until the agent is bound to a platform for the first time, and is 409 after that, as is the handle of another agent of the realm, also of one that is gone. A changed handle is free for others at once. The root ceiling only shrinks: one that adds a scope, an adapter, a location or an action is 422, and nothing of the patch is stored. An act-chain token is refused. An agent of another user is 404.",
         "requestBody": {
           "required": true,
           "content": {
@@ -6219,7 +6219,7 @@
         "tags": [
           "Account API"
         ],
-        "description": "Deactivate one of the token's user's agents: no new Authority Tree roots in it. Its handle stays taken, and it can be active again. An agent that is so already stays as it is. An act-chain token is refused. An agent of another user is 404.",
+        "description": "Deactivate one of the token's user's agents: no new Authority Tree roots in it. Its handle stays taken, and it can be active again. An agent that is inactive already stays as it is. An act-chain token is refused. An agent of another user is 404.",
         "parameters": [
           {
             "schema": {
@@ -6448,7 +6448,7 @@
         "tags": [
           "Account API"
         ],
-        "description": "Make one of the token's user's agents active again: a new Authority Tree may root in it. An agent that is so already stays as it is. An act-chain token is refused. An agent of another user is 404.",
+        "description": "Make one of the token's user's agents active again: a new Authority Tree may root in it. An agent that is active already stays as it is. An act-chain token is refused. An agent of another user is 404.",
         "parameters": [
           {
             "schema": {

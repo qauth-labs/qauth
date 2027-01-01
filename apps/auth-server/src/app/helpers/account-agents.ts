@@ -1,4 +1,5 @@
 import {
+  ForbiddenError,
   NotFoundError,
   PreconditionFailedError,
 } from '@qauth-labs/shared-errors';
@@ -29,11 +30,19 @@ import { assertVerifiedOwner } from './verified-owner';
  *   name it, and a root that names no agent is bounded by its type and the
  *   consent screen alone.
  * - An agent is never deleted. An inactive one roots no new tree, and its id and
- *   its handle stay taken.
+ *   its handle stay taken. So a person owns a number of them at most
+ *   ({@link MAX_AGENTS_PER_PERSON}).
  *
  * A change locks the agent's row first, so the version a caller names is still
  * the stored one at the write, and its event commits with it.
  */
+
+/**
+ * The most agents one person owns in a realm, the inactive ones included. A
+ * person's list stays short enough to read and to answer, and nobody fills the
+ * table or takes the realm's handles one by one.
+ */
+export const MAX_AGENTS_PER_PERSON = 100;
 
 /** One agent, as the realm stores it. */
 export type AgentRecord = NonNullable<
@@ -205,9 +214,9 @@ async function changeLocked(
  * Create an agent the person owns. It starts active.
  *
  * @throws ForbiddenError when the account is not verified, which is recorded as
- *   `user.agent_ownership_refused`
- * @throws AgentHandleConflictError when the realm has, or had, an agent of that
- *   handle
+ *   `user.agent_ownership_refused`, or owns {@link MAX_AGENTS_PER_PERSON} agents
+ * @throws AgentHandleConflictError when another agent of the realm has the
+ *   handle, or one that is gone had it last
  */
 export async function createOwnAgent(
   request: FastifyRequest,
@@ -223,6 +232,16 @@ export async function createOwnAgent(
       !(await server.repositories.userCredentials.lockUser(realmId, userId, tx))
     )
       throw inactiveSubjectError();
+    // Under that lock, so creations at the same time count each other.
+    const owned = await server.repositories.agents.countByOwner(
+      realmId,
+      userId,
+      tx
+    );
+    if (owned >= MAX_AGENTS_PER_PERSON)
+      throw new ForbiddenError(
+        `Agent limit reached: a person owns at most ${MAX_AGENTS_PER_PERSON} agents, the deactivated ones included`
+      );
     const agent = await server.repositories.agents.create(
       realmId,
       {
