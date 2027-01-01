@@ -161,6 +161,31 @@ export const consentBasisEnum = pgEnum('consent_basis', CONSENT_BASES);
 export type ConsentBasis = (typeof CONSENT_BASES)[number];
 
 /**
+ * How a token of an Authority Tree was minted (ADR-014 §2), persisted on
+ * `agent_token_ledger.kind`:
+ *
+ * - `root`: the token a tree starts with, from a code grant or from the
+ *   exchange of a subject token that belongs to no tree;
+ * - `refresh`: a refresh of the root's grant;
+ * - `spawn`: an exchange that gives another node a token;
+ * - `narrow`: an exchange in which a node lessens its own token;
+ * - `id-jag`: an ID-JAG for another authorization server;
+ * - `elevation`: the token of one step the owner approved.
+ */
+const AGENT_TOKEN_KINDS = [
+  'root',
+  'refresh',
+  'spawn',
+  'narrow',
+  'id-jag',
+  'elevation',
+] as const;
+
+export const agentTokenKindEnum = pgEnum('agent_token_kind', AGENT_TOKEN_KINDS);
+
+export type AgentTokenKind = (typeof AGENT_TOKEN_KINDS)[number];
+
+/**
  * Where an authorization code was issued (issue #664, ADR-017 Decision 10),
  * persisted on `authorization_codes.issued_via`:
  *

@@ -5,6 +5,7 @@ import {
   type AdminEnrolmentsRepository,
   type AdminGrantsRepository,
   type AdminRolesRepository,
+  type AgentTokenLedgerRepository,
   type ApiKeysRepository,
   type AuthorizationCodesRepository,
   type BackchannelLogoutClientsRepository,
@@ -14,6 +15,7 @@ import {
   createAdminEnrolmentsRepository,
   createAdminGrantsRepository,
   createAdminRolesRepository,
+  createAgentTokenLedgerRepository,
   createApiKeysRepository,
   createAuditLogsRepository,
   createAuthorizationCodesRepository,
@@ -251,6 +253,12 @@ declare module 'fastify' {
        */
       adminActSessions: AdminActSessionsRepository;
       /**
+       * The agent token ledger (ADR-014 §2, #1672): one row for every token
+       * minted in an Authority Tree. The hourly purge deletes the rows past
+       * `AGENT_LEDGER_RETENTION_DAYS`.
+       */
+      agentTokenLedger: AgentTokenLedgerRepository;
+      /**
        * The published keys of each realm (`realm_public_keys`, #491): public
        * material every service role reads. A process without the signer
        * verifies a realm's tokens and serves its JWKS with them (#495).
@@ -401,6 +409,7 @@ const ALL_REPOSITORIES: Readonly<Record<RepositoryName, true>> = {
   adminEnrolments: true,
   adminApprovals: true,
   adminActSessions: true,
+  agentTokenLedger: true,
   realmPublicKeys: true,
   realmSecrets: true,
   realmSessionRevocations: true,
@@ -546,6 +555,7 @@ export const databasePlugin = fp<DatabasePluginOptions>(
       adminEnrolments: () => createAdminEnrolmentsRepository(database.db),
       adminApprovals: () => createAdminApprovalsRepository(database.db),
       adminActSessions: () => createAdminActSessionsRepository(database.db),
+      agentTokenLedger: () => createAgentTokenLedgerRepository(database.db),
       realmPublicKeys: () => createRealmPublicKeysRepository(database.db),
       realmSecrets: () => createRealmSecretsRepository(database.db),
       realmSessionRevocations: () =>

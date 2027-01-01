@@ -1,7 +1,8 @@
 import { z } from 'zod';
 
 /**
- * The Authority Tree's switch (ADR-014 "Decision", ADR-018 §9, issue #1660).
+ * The Authority Tree's settings: its switch (ADR-014 "Decision", ADR-018 §9,
+ * issue #1660) and how long its ledger is kept (ADR-014 §2, #1672).
  *
  * `AUTHORITY_TREE_ENABLED` gates everything of ADR-014: with it off, no tree
  * id is minted, no ledger row is written, no gate of the tree is evaluated,
@@ -26,6 +27,19 @@ export const authorityTreeEnvSchema = z.object({
       z.enum(['true', 'false']).optional()
     )
     .transform((value) => value === 'true'),
+
+  /**
+   * How long, in days, a row of the agent token ledger is kept once its token
+   * has expired (ADR-014 §2, #1672). The purge runs whatever
+   * `AUTHORITY_TREE_ENABLED` says, so the rows written while it was on still
+   * go. Default 90. At least a day and at most ten years.
+   */
+  AGENT_LEDGER_RETENTION_DAYS: z.coerce
+    .number()
+    .int()
+    .min(1)
+    .max(3650)
+    .default(90),
 });
 
 export type AuthorityTreeEnv = z.infer<typeof authorityTreeEnvSchema>;

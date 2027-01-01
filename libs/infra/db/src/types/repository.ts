@@ -924,13 +924,17 @@ export type RefreshToken = InferSelectModel<typeof refreshTokens>;
  * the user in), so a rotation cannot drop the provider they name (#1176). And
  * `consentBasis`, which the column's lack of a default
  * makes required, so a rotation cannot turn an administrative family into a
- * user one and lift its bounds (#958).
+ * user one and lift its bounds (#958). And `treeId` and `grantedAud` (both null
+ * when the family belongs to no Authority Tree), so a rotation cannot take a
+ * family out of its tree or lift the bound on its audience (#1672).
  */
 export type NewRefreshToken = InferInsertModel<typeof refreshTokens> & {
   familySessionExpiresAt: number | null;
   authTime: number | null;
   amr: string[] | null;
   upstream: string | null;
+  treeId: string | null;
+  grantedAud: string[] | null;
 };
 
 /**

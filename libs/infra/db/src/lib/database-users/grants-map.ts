@@ -159,6 +159,10 @@ export const TABLE_GRANTS: TableGrants = Object.freeze({
   // Custom admin roles (#510): the admin API creates, changes and deletes a
   // realm's through migration 0096's functions alone (#1320).
   admin_roles: { web: S, api: S, admin: S },
+  // The agent token ledger (#1672): the token endpoint, on `api`, records each
+  // token of an Authority Tree and locks its rows, which takes UPDATE; the
+  // purge job, on `api` too, deletes the rows past the retention.
+  agent_token_ledger: { api: SIUD },
   // The developer API's client API keys.
   api_keys: { api: SIU },
   // Read-only since #458 and read by nothing at run time.

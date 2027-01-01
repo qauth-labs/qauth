@@ -236,7 +236,7 @@ states:
       - guard: idJag
         target: invalid_request.agent_type_id_jag
         say: 'the exchange asks for an identity assertion, which no tree can follow or end'
-        source: apps/auth-server/src/app/routes/oauth/token.ts:4117
+        source: apps/auth-server/src/app/routes/oauth/token.ts:4126
       - target: grantAllowed
         effect: [openGrant]
         say: 'the grant is one of a tree'
@@ -405,7 +405,7 @@ states:
     type: final
     title: Refuse an agent type an identity assertion for another server
     code: invalid_request
-    source: apps/auth-server/src/app/routes/oauth/token.ts:4117
+    source: apps/auth-server/src/app/routes/oauth/token.ts:4126
     response:
       status: 400
       headers:

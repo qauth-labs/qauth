@@ -29,6 +29,7 @@ import type { Database, NewRealmKey } from '../../types';
 import { createAdminActSessionsRepository } from '../repositories/admin-act-sessions.repository';
 import { createAdminApprovalsRepository } from '../repositories/admin-approvals.repository';
 import { createAdminAuditLogRepository } from '../repositories/admin-audit-log.repository';
+import { createAgentTokenLedgerRepository } from '../repositories/agent-token-ledger.repository';
 import { createGroupsRepository } from '../repositories/groups.repository';
 import {
   type IntegrationDb,
@@ -355,6 +356,42 @@ describe('the roles’ database users (real Postgres, #498)', () => {
         column
       ).toBe(DENIED);
     }
+  });
+
+  it('lets api record, lock and purge the agent token ledger, and no other role touch it (#1672)', async () => {
+    const realmId = await seedRealm();
+    const insert = `INSERT INTO agent_token_ledger
+        (jti, tree_id, node_id, realm_id, user_id, kind, client_id, scope, aud, depth, issued_at, expires_at)
+      VALUES (uuidv7(), uuidv7(), uuidv7(), '${realmId}', uuidv7(), 'root', 'agent', '[]', '[]', 0, 1, 2)`;
+    const statements = [
+      insert,
+      'SELECT * FROM agent_token_ledger',
+      'SELECT * FROM agent_token_ledger FOR UPDATE',
+      'UPDATE agent_token_ledger SET revoked_at = 3',
+      'DELETE FROM agent_token_ledger',
+    ];
+
+    for (const statement of statements) {
+      const { rowCount } = await roleUser('api').query(statement);
+      expect(rowCount, statement).toBe(1);
+    }
+    for (const role of ['web', 'admin', 'signer', 'delivery'] as const) {
+      for (const statement of statements) {
+        expect(
+          await sqlState(roleUser(role).query(statement)),
+          `${role}: ${statement}`
+        ).toBe(DENIED);
+      }
+    }
+
+    // The purges read more than they delete, all of it as `api`.
+    await roleUser('api').query(insert);
+    const ledger = createAgentTokenLedgerRepository(
+      drizzle(roleUser('api')) as unknown as Database
+    );
+    const purge = { expiredBefore: PUBLISH_AT, now: PUBLISH_AT, limit: 10 };
+    expect(await ledger.deleteOldRows(purge)).toBe(0);
+    expect(await ledger.deleteEndedTrees(purge)).toBe(1);
   });
 
   it('gives the same grants when it runs again, and finds nothing to change', async () => {

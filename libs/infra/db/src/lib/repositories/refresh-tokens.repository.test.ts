@@ -276,6 +276,8 @@ describe('the client token lock (#631)', () => {
       authTime: null,
       amr: null,
       upstream: null,
+      treeId: null,
+      grantedAud: null,
       expiresAt: 2,
       scopes: [],
     };
@@ -446,6 +448,8 @@ describe('the realm family sweep of emergency key retirement (#551)', () => {
         authTime: null,
         amr: null,
         upstream: null,
+        treeId: null,
+        grantedAud: null,
         expiresAt: 2,
         scopes: [],
       },
@@ -501,6 +505,8 @@ describe('the refresh families of a logout-only session (#1144)', () => {
     authTime: null,
     amr: null,
     upstream: null,
+    treeId: null,
+    grantedAud: null,
     expiresAt: 1_700_086_400_000,
   };
 

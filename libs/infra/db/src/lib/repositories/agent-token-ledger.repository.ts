@@ -1,0 +1,314 @@
+import {
+  and,
+  desc,
+  eq,
+  gt,
+  gte,
+  inArray,
+  type InferInsertModel,
+  type InferSelectModel,
+  lt,
+  notExists,
+  type SQL,
+  sql,
+} from 'drizzle-orm';
+import { alias } from 'drizzle-orm/pg-core';
+
+import type { DbClient } from '../../types';
+import { agentTokenLedger } from '../schema/agent-token-ledger';
+import { refreshTokens } from '../schema/tokens';
+import { withLongStatement } from './long-statement';
+import { returnedRow } from './returned-row';
+
+/** A row of the agent token ledger. */
+export type AgentTokenLedgerRow = InferSelectModel<typeof agentTokenLedger>;
+
+/** A new row of the agent token ledger. */
+export type NewAgentTokenLedgerRow = InferInsertModel<typeof agentTokenLedger>;
+
+/** What names a node: the key that holds its tokens, in one tree, for one client. */
+export interface AgentNodeKey {
+  readonly treeId: string;
+  /** The thumbprint of the key. A token bound to no key is a node by itself, and is not found by one. */
+  readonly instanceJkt: string;
+  /** The OAuth `client_id`: a node is joined only by its own client. */
+  readonly clientId: string;
+}
+
+/** What one batch of a purge of the ledger takes. */
+export interface AgentLedgerPurge {
+  /** A row whose token expired before this, in epoch ms, is past the retention. */
+  readonly expiredBefore: number;
+  /** The time to judge by whether a token is still unexpired, in epoch ms. */
+  readonly now: number;
+  /** The most trees, or rows, one batch deletes. */
+  readonly limit: number;
+}
+
+/**
+ * The agent token ledger (ADR-014 §2, #1672): `agent_token_ledger`.
+ *
+ * A mint locks its tree's root row first ({@link lockRoot}), then its parent's
+ * row ({@link lockByJti}), and inserts in the same transaction. The purges
+ * take the root rows' locks too, so none deletes under a mint.
+ */
+export interface AgentTokenLedgerRepository {
+  /**
+   * Record a token.
+   *
+   * @throws Error from the database when the row breaks a rule of the table,
+   *   such as a second root of one tree.
+   */
+  insert(
+    row: NewAgentTokenLedgerRow,
+    tx?: DbClient
+  ): Promise<AgentTokenLedgerRow>;
+
+  /** The realm's row of a token, revoked and expired ones included; `undefined` when the ledger has none. */
+  findByJti(
+    realmId: string,
+    jti: string,
+    tx?: DbClient
+  ): Promise<AgentTokenLedgerRow | undefined>;
+
+  /** {@link findByJti}, with the row locked until `tx` ends. Lock the tree's root row first. */
+  lockByJti(
+    realmId: string,
+    jti: string,
+    tx: DbClient
+  ): Promise<AgentTokenLedgerRow | undefined>;
+
+  /** Lock the root row of a tree of the realm until `tx` ends; `undefined` when there is none. */
+  lockRoot(
+    realmId: string,
+    treeId: string,
+    tx: DbClient
+  ): Promise<AgentTokenLedgerRow | undefined>;
+
+  /**
+   * The newest row of the node a key has in a tree, revoked and expired ones
+   * included; `undefined` when the key has no node there. Whether to join it
+   * or to start a node is safe to decide only under the root's lock.
+   */
+  findNode(
+    realmId: string,
+    node: AgentNodeKey,
+    tx?: DbClient
+  ): Promise<AgentTokenLedgerRow | undefined>;
+
+  /**
+   * Delete one batch of the trees that ended: every token of the tree expired
+   * before `expiredBefore`, and no unexpired, unrevoked refresh token names it.
+   * The rows of a tree go together. `limit` counts trees.
+   *
+   * @returns how many rows it deleted: 0 when none is left to delete.
+   */
+  deleteEndedTrees(purge: AgentLedgerPurge): Promise<number>;
+
+  /**
+   * Delete one batch of the rows whose token expired before `expiredBefore` in
+   * the trees that go on, but no root row, and no row an unexpired one descends
+   * from. Every later mint locks the root, and the path above a live token is
+   * read for as long as it lives. `limit` counts rows.
+   *
+   * @returns how many rows it deleted: 0 when none is left to delete.
+   */
+  deleteOldRows(purge: AgentLedgerPurge): Promise<number>;
+}
+
+/**
+ * The CTE `kept`: the `jti` of every row past the retention that an unexpired
+ * one descends from, in `trees` or in every tree. `needed`, the path above
+ * each unexpired row, is walked up once: a client may narrow its token over and
+ * over, and a walk down from each old row would read the same long chain for
+ * every row of it. Of that path `kept` holds the few old rows, materialized, so
+ * that no plan compares each old row with every live one.
+ */
+function withKeptRows(
+  { expiredBefore, now }: Pick<AgentLedgerPurge, 'expiredBefore' | 'now'>,
+  trees?: readonly string[]
+): SQL {
+  const inTrees =
+    trees === undefined
+      ? sql``
+      : sql`and "tree_id" = any(${sql.param(trees)}::uuid[])`;
+  return sql`with recursive "needed" as (
+    select "parent_jti" as "jti" from ${agentTokenLedger}
+     where "expires_at" > ${now} and "parent_jti" is not null ${inTrees}
+    union
+    select "above"."parent_jti"
+      from "needed" join ${agentTokenLedger} as "above" on "above"."jti" = "needed"."jti"
+     where "above"."parent_jti" is not null
+  ), "kept" as materialized (
+    select "row"."jti"
+      from "needed" join ${agentTokenLedger} as "row" on "row"."jti" = "needed"."jti"
+     where "row"."expires_at" < ${expiredBefore}
+  )`;
+}
+
+/**
+ * Factory for the repository of the agent token ledger (#1672).
+ *
+ * @param defaultDb - The database a call without a transaction runs on.
+ */
+export function createAgentTokenLedgerRepository(
+  defaultDb: DbClient
+): AgentTokenLedgerRepository {
+  const rowOf = (realmId: string, jti: string) =>
+    and(eq(agentTokenLedger.realmId, realmId), eq(agentTokenLedger.jti, jti));
+
+  return {
+    async insert(row, tx = defaultDb) {
+      return returnedRow(
+        await tx.insert(agentTokenLedger).values(row).returning(),
+        'agentTokenLedger.insert'
+      );
+    },
+
+    async findByJti(realmId, jti, tx = defaultDb) {
+      const [row] = await tx
+        .select()
+        .from(agentTokenLedger)
+        .where(rowOf(realmId, jti));
+      return row;
+    },
+
+    async lockByJti(realmId, jti, tx) {
+      const [row] = await tx
+        .select()
+        .from(agentTokenLedger)
+        .where(rowOf(realmId, jti))
+        .for('update');
+      return row;
+    },
+
+    async lockRoot(realmId, treeId, tx) {
+      const [row] = await tx
+        .select()
+        .from(agentTokenLedger)
+        .where(
+          and(
+            eq(agentTokenLedger.realmId, realmId),
+            eq(agentTokenLedger.treeId, treeId),
+            eq(agentTokenLedger.kind, 'root')
+          )
+        )
+        .for('update');
+      return row;
+    },
+
+    async findNode(realmId, { treeId, instanceJkt, clientId }, tx = defaultDb) {
+      const [row] = await tx
+        .select()
+        .from(agentTokenLedger)
+        .where(
+          and(
+            eq(agentTokenLedger.realmId, realmId),
+            eq(agentTokenLedger.treeId, treeId),
+            eq(agentTokenLedger.instanceJkt, instanceJkt),
+            eq(agentTokenLedger.clientId, clientId)
+          )
+        )
+        .orderBy(desc(agentTokenLedger.issuedAt), desc(agentTokenLedger.jti))
+        .limit(1);
+      return row;
+    },
+
+    async deleteEndedTrees({ expiredBefore, now, limit }) {
+      // A tree may hold many rows, and they go in one statement.
+      return withLongStatement(defaultDb, undefined, async (tx) => {
+        const newer = alias(agentTokenLedger, 'newer');
+        // Asked of a root row alone: it reads every row of an ended tree.
+        const rootOfEnded = and(
+          eq(agentTokenLedger.kind, 'root'),
+          notExists(
+            tx
+              .select({ one: sql`1` })
+              .from(newer)
+              .where(
+                and(
+                  eq(newer.treeId, agentTokenLedger.treeId),
+                  gte(newer.expiresAt, expiredBefore)
+                )
+              )
+          ),
+          notExists(
+            tx
+              .select({ one: sql`1` })
+              .from(refreshTokens)
+              .where(
+                and(
+                  eq(refreshTokens.treeId, agentTokenLedger.treeId),
+                  eq(refreshTokens.revoked, false),
+                  gt(refreshTokens.expiresAt, now)
+                )
+              )
+          )
+        );
+        // SKIP LOCKED: a tree with a mint under way has not ended.
+        const locked = await tx
+          .select({ treeId: agentTokenLedger.treeId })
+          .from(agentTokenLedger)
+          .where(
+            and(lt(agentTokenLedger.expiresAt, expiredBefore), rootOfEnded)
+          )
+          .orderBy(agentTokenLedger.expiresAt)
+          .limit(limit)
+          .for('update', { skipLocked: true });
+        if (locked.length === 0) return 0;
+        // Asked again under the locks: a mint may have committed between the
+        // read and its lock. In a statement of its own, so that no plan asks
+        // it of each row the next one deletes.
+        const ended = await tx
+          .select({ treeId: agentTokenLedger.treeId })
+          .from(agentTokenLedger)
+          .where(
+            and(
+              inArray(
+                agentTokenLedger.treeId,
+                locked.map(({ treeId }) => treeId)
+              ),
+              rootOfEnded
+            )
+          );
+        const deleted = await tx.delete(agentTokenLedger).where(
+          inArray(
+            agentTokenLedger.treeId,
+            ended.map(({ treeId }) => treeId)
+          )
+        );
+        return deleted.rowCount ?? 0;
+      });
+    },
+
+    async deleteOldRows({ expiredBefore, now, limit }) {
+      return withLongStatement(defaultDb, undefined, async (tx) => {
+        const { rows: old } = await tx.execute<{
+          jti: string;
+          tree_id: string;
+        }>(sql`
+          ${withKeptRows({ expiredBefore, now })}
+          select "old"."jti", "old"."tree_id"
+            from ${agentTokenLedger} as "old"
+            join ${agentTokenLedger} as "root"
+              on "root"."tree_id" = "old"."tree_id" and "root"."kind" = 'root'
+           where "old"."kind" <> 'root' and "old"."expires_at" < ${expiredBefore}
+             and not exists (select 1 from "kept" where "kept"."jti" = "old"."jti")
+           order by "old"."expires_at"
+           limit ${limit}
+             for update of "root" skip locked
+        `);
+        if (old.length === 0) return 0;
+        // Asked again under the roots' locks, as above.
+        const trees = [...new Set(old.map((row) => row.tree_id))];
+        const { rowCount } = await tx.execute(sql`
+          ${withKeptRows({ expiredBefore, now }, trees)}
+          delete from ${agentTokenLedger} as "old"
+           where "old"."jti" = any(${sql.param(old.map((row) => row.jti))}::uuid[])
+             and not exists (select 1 from "kept" where "kept"."jti" = "old"."jti")
+        `);
+        return rowCount ?? 0;
+      });
+    },
+  };
+}

@@ -20,7 +20,11 @@ import {
 } from './enums';
 import { userCredentials } from './identity';
 import { sessions } from './sessions';
-import { EPOCH_MS_NOW, JSONB_EMPTY_ARRAY } from './sql-helpers';
+import {
+  EPOCH_MS_NOW,
+  isListOfStrings,
+  JSONB_EMPTY_ARRAY,
+} from './sql-helpers';
 
 export const emailVerificationTokens = pgTable(
   'email_verification_tokens',
@@ -544,6 +548,24 @@ export const refreshTokens = pgTable(
      */
     cnfJkt: varchar('cnf_jkt', { length: 43 }),
     /**
+     * The Authority Tree the family belongs to (ADR-014 §1, #1672), minted at
+     * its code grant. Every rotation copies it, and none adds one.
+     *
+     * NULL for a family that belongs to no tree, and for a token the previous
+     * release rotated, which does not copy it: the family then goes on without
+     * a tree. The repository's insert type requires the key.
+     */
+    treeId: uuid('tree_id'),
+    /**
+     * The `aud` the code grant of a tree's family issued (ADR-015 Decision 2,
+     * #1672), which every rotation copies: no later refresh issues an audience
+     * outside it, whatever an operator adds to the client since. Not
+     * `resource`, which is empty for a client whose `aud` comes from its
+     * registration. Set exactly beside a `tree_id`. The repository's insert
+     * type requires the key.
+     */
+    grantedAud: jsonb('granted_aud').$type<string[]>(),
+    /**
      * The authorization code whose redemption issued this token (ADR-017
      * Decision 10, issue #627). Set only on the first token of a family the
      * code exchange starts; rotations leave it NULL and share the family's
@@ -584,6 +606,10 @@ export const refreshTokens = pgTable(
     uniqueIndex('idx_refresh_tokens_authorization_code_id')
       .on(t.authorizationCodeId)
       .where(sql`${t.authorizationCodeId} IS NOT NULL`),
+    // The families of a tree. Most belong to none.
+    index('idx_refresh_tokens_tree_id')
+      .on(t.treeId)
+      .where(sql`${t.treeId} IS NOT NULL`),
     check(
       'refresh_tokens_cnf_jkt_format',
       sql`${t.cnfJkt} IS NULL OR ${t.cnfJkt} ~ '^[A-Za-z0-9_-]{43}$'`
@@ -601,6 +627,11 @@ export const refreshTokens = pgTable(
     check(
       'refresh_tokens_upstream_valid',
       sql`${t.upstream} IS NULL OR (${t.authTime} IS NOT NULL AND ${t.upstream} ~ '^[a-z][a-z0-9_]{0,62}$')`
+    ),
+    /** A family has a tree and its granted audience, or neither. */
+    check(
+      'refresh_tokens_tree_granted_aud_paired',
+      sql`(${t.treeId} IS NULL) = (${t.grantedAud} IS NULL) AND (${t.grantedAud} IS NULL OR ${isListOfStrings(t.grantedAud)})`
     ),
   ]
 );

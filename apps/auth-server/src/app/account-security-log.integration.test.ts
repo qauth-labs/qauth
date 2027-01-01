@@ -872,6 +872,8 @@ describe('the account API’s security log and “this wasn’t me” (#689, rea
       authTime: Number(strangers.auth_time),
       amr: ['pwd'],
       upstream: null,
+      treeId: null,
+      grantedAud: null,
       scopes: ['openid'],
       expiresAt: Date.now() + 600_000,
     });
@@ -978,6 +980,8 @@ describe('the account API’s security log and “this wasn’t me” (#689, rea
       authTime: Number(strangers.auth_time),
       amr: ['pwd'],
       upstream: null,
+      treeId: null,
+      grantedAud: null,
       scopes: ['openid'],
       expiresAt: Date.now() + 600_000,
     });

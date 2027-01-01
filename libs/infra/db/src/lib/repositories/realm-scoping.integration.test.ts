@@ -123,6 +123,8 @@ describe('realm scoping of id lookups (real Postgres, #489)', () => {
       authTime: null,
       amr: null,
       upstream: null,
+      treeId: null,
+      grantedAud: null,
       expiresAt: now + 60_000,
       scopes: ['read'],
     });

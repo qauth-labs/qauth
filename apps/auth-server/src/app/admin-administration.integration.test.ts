@@ -1022,6 +1022,8 @@ describe('the administration of admins in the admin API (#1320, real containers)
       authTime: now - 1_000,
       amr: ['pop', 'mfa'],
       upstream: null,
+      treeId: null,
+      grantedAud: null,
       scopes: ['openid'],
       expiresAt: now + 600_000,
     });

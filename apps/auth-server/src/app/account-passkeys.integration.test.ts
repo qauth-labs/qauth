@@ -1160,6 +1160,8 @@ describe('the account API’s passkeys and the passkey set-up (#1108, real conta
           authTime,
           amr,
           upstream: null,
+          treeId: null,
+          grantedAud: null,
           scopes: ['openid'],
           expiresAt: Date.now() + 600_000,
         });
