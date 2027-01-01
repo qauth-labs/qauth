@@ -28,6 +28,7 @@ const { ENV } = vi.hoisted(() => ({
   ENV: {
     AUTHORITY_TREE_ENABLED: true,
     AGENT_BEARER_LEAF_RESOURCES: ['https://mcp.example.com/notes'],
+    AGENT_RESOURCE_REVOCATION_WINDOWS: [],
     ID_JAG_ENABLED: true,
     INTROSPECT_RATE_LIMIT: 60,
     INTROSPECT_CLIENT_RATE_LIMIT: 60,

@@ -412,15 +412,15 @@ export async function answerAuthorityTreeCases(
   );
 
   const agent = await commonCases(AGENT, agentClient);
-  // A delegated token ends with its subject token, some seconds sooner than
-  // the lifetime of a new one.
+  // A delegated token ends with its subject token, up to a minute sooner than
+  // the lifetime of a new one, which a tree caps (#1703).
+  const { iat, exp } = decodeJwtClaims(agent.subject);
+  const lifetime = Number(exp) - Number(iat);
+  const left = Array.from({ length: 61 }, (_, passed) => lifetime - passed);
   const untilSubjectEnds: readonly Placeholder[] = [
+    [`"exp":${String(exp)}`, '"exp":<exp of the subject token>'],
     [
-      `"exp":${String(decodeJwtClaims(agent.subject)['exp'])}`,
-      '"exp":<exp of the subject token>',
-    ],
-    [
-      /"expires_in":(?:900|8[4-9][0-9])(?=[,}])/g,
+      new RegExp(`"expires_in":(?:${left.join('|')})(?=[,}])`, 'g'),
       '"expires_in":<seconds until the subject token ends>',
     ],
   ];

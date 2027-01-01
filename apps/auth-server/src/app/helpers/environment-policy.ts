@@ -132,6 +132,14 @@ export interface EnvironmentPolicy {
   readonly pkceRequired: boolean;
   /** Access-token lifespan tier: `long` in `development`, else `short`. */
   readonly accessTokenLifespanTier: AccessTokenLifespanTier;
+  /**
+   * The most seconds an access token of an Authority Tree lives (ADR-014 §6,
+   * #1703): 300 in `staging`/`production`, 900 in `development`. It is how long a
+   * revocation may take at a resource that checks the token by itself, so it is a
+   * number of the profile and no tier of the realm's: a cap on the tier's lifetime,
+   * which still wins where it is shorter.
+   */
+  readonly agentAccessTokenLifespan: number;
   /** Refresh-token rotation is REQUIRED. True for `staging`/`production`. */
   readonly refreshRotationRequired: boolean;
   /** Rate-limit tier: `lenient` for `development`/`staging`, `strict` for `production`. */
@@ -154,7 +162,8 @@ export interface EnvironmentPolicy {
  *
  * Security relaxations live in `development` ONLY; `staging` matches
  * `production` on every security knob and differs only on operational
- * conveniences (`rateLimitTier`, `accessTokenLifespanTier`).
+ * conveniences (`rateLimitTier`, `accessTokenLifespanTier`). What bounds a
+ * revocation, `agentAccessTokenLifespan`, is a security knob.
  */
 export const ENVIRONMENT_PROFILES: Readonly<
   Record<Environment, EnvironmentPolicy>
@@ -165,6 +174,7 @@ export const ENVIRONMENT_PROFILES: Readonly<
     localhostRedirectAllowed: true,
     pkceRequired: false,
     accessTokenLifespanTier: 'long',
+    agentAccessTokenLifespan: 900,
     refreshRotationRequired: false,
     rateLimitTier: 'lenient',
     openDynamicRegistration: true,
@@ -176,6 +186,7 @@ export const ENVIRONMENT_PROFILES: Readonly<
     localhostRedirectAllowed: false,
     pkceRequired: true,
     accessTokenLifespanTier: 'short',
+    agentAccessTokenLifespan: 300,
     refreshRotationRequired: true,
     rateLimitTier: 'lenient',
     openDynamicRegistration: false,
@@ -187,6 +198,7 @@ export const ENVIRONMENT_PROFILES: Readonly<
     localhostRedirectAllowed: false,
     pkceRequired: true,
     accessTokenLifespanTier: 'short',
+    agentAccessTokenLifespan: 300,
     refreshRotationRequired: true,
     rateLimitTier: 'strict',
     openDynamicRegistration: false,
@@ -245,7 +257,8 @@ export function resolveEnvironmentPolicy(
 // Tier → concrete-value mappers (ADR-008 §5, issue #197).
 //
 // The profile table above is deliberately COARSE: it carries legible tier
-// labels (`accessTokenLifespanTier`, `rateLimitTier`), not magic numbers. The
+// labels (`accessTokenLifespanTier`, `rateLimitTier`), not magic numbers, but for
+// `agentAccessTokenLifespan`, which ADR-014 §6 fixes and no realm tunes. The
 // concrete seconds / request caps stay in realm/env config so an operator
 // tunes one place. These two pure mappers are the SINGLE point where a tier is
 // turned into a number — every policy checkpoint (#197) calls them instead of

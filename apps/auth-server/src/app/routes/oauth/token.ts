@@ -1127,26 +1127,44 @@ function accessTokenLifespanForPolicy(
 }
 
 /**
- * The access token lifetime of a token with `aud`: the tier's
- * ({@link accessTokenLifespanForPolicy}), and for a token whose audience
- * names the admin API at most the realm's `tokens.adminAccessTokenLifespanSeconds`
- * (ADR-019 Decision 7: admin tokens are short-lived, at most 900 s), whatever
- * the client's tier gives. Callers pass it as the signed `exp` override and as
- * the response `expires_in`, as for the tier's.
+ * The access token lifetime of a token with `aud`, the shortest of:
+ *
+ * - the tier's ({@link accessTokenLifespanForPolicy});
+ * - for a token whose audience names the admin API, the realm's
+ *   `tokens.adminAccessTokenLifespanSeconds` (ADR-019 Decision 7: admin tokens are
+ *   short-lived, at most 900 s), whatever the client's tier gives;
+ * - for a token of an Authority Tree, one with a `treeId`, the policy's
+ *   `agentAccessTokenLifespan`, and the window of each resource in its audience
+ *   that `AGENT_RESOURCE_REVOCATION_WINDOWS` lists (ADR-014 §6, #1703): a resource
+ *   that checks the token by itself learns of a revocation only when it expires.
+ *
+ * `aud` is the audience the token is signed with, the token mappers' included.
+ * Callers pass the result as the signed `exp` override and as the response
+ * `expires_in`, as for the tier's.
  */
 function accessTokenLifespanFor(
   lifetimes: TokenLifetimes,
   policy: EnvironmentPolicy,
-  aud: string | readonly string[]
+  aud: string | readonly string[],
+  treeId?: string
 ): number {
-  const tierSeconds = accessTokenLifespanForPolicy(lifetimes, policy);
-  return [aud].flat().includes(API_FAMILY_AUDIENCES.admin)
-    ? Math.min(
-        tierSeconds,
-        lifetimes.adminAccessTokenLifespanSeconds,
-        ADMIN_ACCESS_TOKEN_MAX_LIFESPAN_SECONDS
-      )
-    : tierSeconds;
+  const audience = [aud].flat();
+  const caps = [accessTokenLifespanForPolicy(lifetimes, policy)];
+  if (audience.includes(API_FAMILY_AUDIENCES.admin)) {
+    caps.push(
+      lifetimes.adminAccessTokenLifespanSeconds,
+      ADMIN_ACCESS_TOKEN_MAX_LIFESPAN_SECONDS
+    );
+  }
+  if (treeId !== undefined) {
+    caps.push(
+      policy.agentAccessTokenLifespan,
+      ...env.AGENT_RESOURCE_REVOCATION_WINDOWS.filter(({ resource }) =>
+        audience.includes(resource)
+      ).map(({ seconds }) => seconds)
+    );
+  }
+  return Math.min(...caps);
 }
 
 /** What a replay's `token.request_failed` adds: the family it revoked, and how much of it. */
@@ -2164,16 +2182,6 @@ async function handleAuthorizationCode(
     effectiveResource,
     spawnAudience
   );
-  // Access-token lifespan under the environment policy (ADR-008 §5, #197):
-  // `short` (staging/production baseline) vs `long` (development convenience),
-  // mapped to concrete seconds in one place, and at most the admin ceiling for
-  // the admin API's audience. Passed both as the signed `exp` override and the
-  // response `expires_in` so they always agree.
-  const accessTokenExpiresIn = accessTokenLifespanFor(
-    ctx.tokenLifetimes,
-    policy,
-    aud
-  );
   // Not burned on a refusal, like a `resource` outside the binding: the client
   // may redeem the code again with a `resource` that names no such audience.
   await assertReservedAudiencesListed(ctx, aud, user.id);
@@ -2241,6 +2249,18 @@ async function handleAuthorizationCode(
     signing: accessTokenSigning,
     resources: effectiveResource,
   });
+  // Access-token lifespan under the environment policy (ADR-008 §5, #197):
+  // `short` (staging/production baseline) vs `long` (development convenience),
+  // mapped to concrete seconds in one place, at most the admin ceiling for the
+  // admin API's audience, and at most what a tree and its resources allow. Passed
+  // both as the signed `exp` override and the response `expires_in` so they always
+  // agree.
+  const accessTokenExpiresIn = accessTokenLifespanFor(
+    ctx.tokenLifetimes,
+    policy,
+    tokenAud,
+    treeId
+  );
 
   // Signed before the transaction below, so that no database connection or
   // row lock is held while a hybrid token waits on the SLH-DSA signing pool
@@ -3978,12 +3998,6 @@ async function handleRefreshToken(
       'the client may use no audience this refresh token was granted for'
     );
   }
-  // Access-token lifespan under the environment policy (ADR-008 §5, #197).
-  const accessTokenExpiresIn = accessTokenLifespanFor(
-    ctx.tokenLifetimes,
-    policy,
-    aud
-  );
   await assertReservedAudiencesListed(ctx, aud, user.id);
   // The algorithm the resources ask for (#1177), read again on every
   // refresh: a resource that changed its algorithm since gets the new one,
@@ -4065,6 +4079,14 @@ async function handleRefreshToken(
       signing: accessTokenSigning,
       resources: effectiveResource,
     })
+  );
+  // Access-token lifespan under the environment policy (ADR-008 §5, #197), and at
+  // most what the family's tree and the token's resources allow (ADR-014 §6).
+  const accessTokenExpiresIn = accessTokenLifespanFor(
+    ctx.tokenLifetimes,
+    policy,
+    tokenAud,
+    treeId
   );
 
   // Signed before the transaction below, so that no database connection or
@@ -5239,6 +5261,12 @@ async function handleTokenExchange(
   const scopeString =
     issuedScopes.length > 0 ? issuedScopes.join(' ') : undefined;
 
+  // The subject token's Authority Tree goes on; a subject token in none, such as
+  // an ordinary app's, starts a new one (ADR-014 §1, #1679).
+  const treeId = env.AUTHORITY_TREE_ENABLED
+    ? treeIdFor(subjectPayload.treeId)
+    : undefined;
+
   // Clamp lifespan so the delegated token NEVER outlives the subject token's
   // authority (and so it cannot be re-exchanged to extend it indefinitely).
   // `exp` is in seconds; verifyOwnAccessToken already rejected an expired token,
@@ -5246,11 +5274,13 @@ async function handleTokenExchange(
   // The configured ceiling is the environment-policy lifespan (ADR-008 §5,
   // #197): a `development` delegated token may match the longer dev TTL, but is
   // still clamped to the subject token's remaining lifetime (a HARD floor — the
-  // delegated token can never outlive the authority it was derived from).
+  // delegated token can never outlive the authority it was derived from). In a
+  // tree the ceiling is ADR-014 §6's, with the windows of its resources (#1703).
   const configuredLifespan = accessTokenLifespanFor(
     ctx.tokenLifetimes,
     policy,
-    aud
+    aud,
+    treeId
   );
   const subjectRemaining =
     subjectPayload.exp !== undefined
@@ -5288,11 +5318,6 @@ async function handleTokenExchange(
     scopes: issuedScopes,
   });
 
-  // The subject token's Authority Tree goes on; a subject token in none, such as
-  // an ordinary app's, starts a new one (ADR-014 §1, #1679).
-  const treeId = env.AUTHORITY_TREE_ENABLED
-    ? treeIdFor(subjectPayload.treeId)
-    : undefined;
   // RFC 9449 §5 (#480): the delegated token is bound to the agent's proof key,
   // which for a bound subject token is the subject's own key (checked above).
   // All but a bearer leaf of an agent type: the ledger keeps its key.

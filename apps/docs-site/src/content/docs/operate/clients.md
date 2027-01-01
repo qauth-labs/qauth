@@ -178,6 +178,12 @@ Turned on, it does this so far:
   exchange** until that token expires. What the tree does not take is refused with
   `invalid_request`, and the event has the reason `spawn_too_deep` or
   `spawn_too_many_nodes`.
+- Every access token of a tree lives at most 300 seconds, or 900 for a `development`
+  client, whatever longer lifetime the realm or the client has. So an agent refreshes
+  more often, and one whose approval was not remembered works for that long alone. A
+  resource you list in
+  [`AGENT_RESOURCE_REVOCATION_WINDOWS`](/operate/configuration/) gets tokens that live
+  shorter still ([how long a revocation takes](/operate/token-checks/#the-window-of-an-agents-token)).
 - A DPoP key belongs to one client in a tree, and to the children of one agent. An
   exchange under a key that another client of the tree proved is refused.
 - Each token of a tree, and each ID-JAG made from one, gets a row in the table
@@ -413,6 +419,8 @@ lifetimes of its own, shorter than the realm's (`422` for a longer one);
 `null` takes the realm's. A move to another environment is checked against
 the lifetimes of that environment's tier. The token endpoint issues the shorter of the two,
 so a client never outlives a realm whose lifetimes were shortened after it.
+An agent's token of an Authority Tree lives shorter than both where
+[the tree allows less](/operate/token-checks/#the-window-of-an-agents-token).
 
 ### The introspection budget
 

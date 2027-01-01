@@ -247,14 +247,14 @@ states:
         - guard: asksForRights
           target: grantHasDetails
           say: 'the tokens carry what was approved; the root row of the ledger has it too, with the session_ref'
-          source: apps/auth-server/src/app/routes/oauth/token.ts:2159
+          source: apps/auth-server/src/app/routes/oauth/token.ts:2177
         - target: sessionRecordedAlone
           say: 'the root row of the ledger has the session_ref, and the tokens carry nothing'
-          source: apps/auth-server/src/app/routes/oauth/token.ts:2414
+          source: apps/auth-server/src/app/routes/oauth/token.ts:2434
 
   grantHasDetails:
     title: Answer the code with what the person approved
-    source: apps/auth-server/src/app/routes/oauth/token.ts:2473
+    source: apps/auth-server/src/app/routes/oauth/token.ts:2493
     response:
       status: 200
       headers:
@@ -273,11 +273,11 @@ states:
           source: apps/auth-server/src/app/routes/oauth/token.ts:669
         - target: tokens_refreshed
           say: 'the new token carries the same objects, whatever the refresh narrows'
-          source: apps/auth-server/src/app/routes/oauth/token.ts:3956
+          source: apps/auth-server/src/app/routes/oauth/token.ts:3976
       EXCHANGE:
         target: token_exchanged
         say: 'the exchange names none of them, so the new token has none'
-        source: apps/auth-server/src/app/routes/oauth/token.ts:4416
+        source: apps/auth-server/src/app/routes/oauth/token.ts:4438
 
   # Exits: the request goes on
 
@@ -291,7 +291,7 @@ states:
   tokens_refreshed:
     type: final
     title: Answer a refresh with the same authorization_details
-    source: apps/auth-server/src/app/routes/oauth/token.ts:4225
+    source: apps/auth-server/src/app/routes/oauth/token.ts:4247
     response:
       status: 200
       headers:
@@ -307,7 +307,7 @@ states:
   token_exchanged:
     type: final
     title: Answer an exchange with a token that has no authorization_details
-    source: apps/auth-server/src/app/routes/oauth/token.ts:5418
+    source: apps/auth-server/src/app/routes/oauth/token.ts:5443
     response:
       status: 200
       headers:
@@ -321,7 +321,7 @@ states:
   sessionRecordedAlone:
     type: final
     title: Answer with tokens that say nothing of the task
-    source: apps/auth-server/src/app/routes/oauth/token.ts:2414
+    source: apps/auth-server/src/app/routes/oauth/token.ts:2434
     response:
       status: 200
       headers:

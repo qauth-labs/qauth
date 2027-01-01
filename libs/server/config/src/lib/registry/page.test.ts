@@ -58,6 +58,20 @@ describe('the configuration page', () => {
     }
   });
 
+  it('gives each row of a table as many cells as its header, whatever a description holds', () => {
+    const cellsOf = (line: string) => line.split(/(?<!\\)\|/).length;
+    let header = 0;
+    for (const line of generatedPage().split('\n')) {
+      if (!line.startsWith('|')) header = 0;
+      else if (header === 0) header = cellsOf(line);
+      else expect(cellsOf(line), line).toBe(header);
+    }
+
+    expect(
+      rowOf(generatedPage(), 'AGENT_RESOURCE_REVOCATION_WINDOWS')
+    ).toContain('`https://r.example\\|60`');
+  });
+
   it('orders the sections: stable, advanced, experimental, then renamed keys', () => {
     const page = generatedPage();
     const headings = [

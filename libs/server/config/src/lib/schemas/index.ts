@@ -22,6 +22,7 @@ export {
 export {
   type AuthorityTreeEnv,
   authorityTreeEnvSchema,
+  type ResourceRevocationWindow,
 } from './authority-tree';
 export { type BaseEnv, baseEnvSchema } from './base';
 export {
