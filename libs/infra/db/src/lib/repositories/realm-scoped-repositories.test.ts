@@ -5,6 +5,9 @@ import { describe, expect, it } from 'vitest';
 import type { DbClient } from '../db';
 import { createAdminGrantsRepository } from './admin-grants.repository';
 import { createAdminRolesRepository } from './admin-roles.repository';
+import { createAgentAvatarsRepository } from './agent-avatars.repository';
+import { createAgentBindingsRepository } from './agent-bindings.repository';
+import { createAgentsRepository } from './agents.repository';
 import { createApiKeysRepository } from './api-keys.repository';
 import { createAuthorizationCodesRepository } from './authorization-codes.repository';
 import { createEmailVerificationTokensRepository } from './email-verification-tokens.repository';
@@ -103,6 +106,26 @@ export function requiredRealmArgument(db: DbClient): void {
   const upstreamProviders = createRealmUpstreamProvidersRepository(db);
   const providerMappers = createUpstreamProviderMappersRepository(db);
   const recoveryCodes = createUserRecoveryCodesRepository(db);
+  const agents = createAgentsRepository(db);
+  const avatars = createAgentAvatarsRepository(db);
+  const bindings = createAgentBindingsRepository(db);
+
+  // @ts-expect-error an agent is looked up in a realm (#1654)
+  void agents.findById(ID);
+  // @ts-expect-error a handle is looked up in a realm (#1654)
+  void agents.findByHandle('release-bot');
+  // @ts-expect-error an owner's agents are those of a realm (#1654)
+  void agents.listByOwner(ID);
+  // @ts-expect-error an agent is changed in a realm (#1654)
+  void agents.update(ID, { active: false }, 1);
+  // @ts-expect-error an agent's avatar is looked up in a realm (#1654)
+  void avatars.findImage(ID);
+  // @ts-expect-error an agent's avatar is deleted in a realm (#1654)
+  void avatars.delete(ID);
+  // @ts-expect-error an agent's bindings are those of a realm (#1654)
+  void bindings.listByAgent(ID);
+  // @ts-expect-error a binding is removed in a realm (#1654)
+  void bindings.delete(ID, OTHER_ID);
 
   // @ts-expect-error a provider's mappers are those of a realm (#713)
   void providerMappers.listByProvider({ providerType: 'oidc_google' });
@@ -298,6 +321,63 @@ const GROUP = {
 } as const;
 
 const CALLS: readonly RealmScopedCall[] = [
+  // The agents of a realm, their avatars and their bindings (#1654).
+  [
+    'agents.findById',
+    (db) => createAgentsRepository(db).findById(REALM_ID, ID),
+  ],
+  [
+    'agents.findByHandle',
+    (db) => createAgentsRepository(db).findByHandle(REALM_ID, 'release-bot'),
+  ],
+  [
+    'agents.listByOwner',
+    (db) => createAgentsRepository(db).listByOwner(REALM_ID, ID),
+  ],
+  [
+    'agents.update',
+    (db) =>
+      createAgentsRepository(db).update(REALM_ID, ID, { active: false }, 1),
+  ],
+  [
+    'agentAvatars.find',
+    (db) => createAgentAvatarsRepository(db).find(REALM_ID, ID),
+  ],
+  [
+    'agentAvatars.findImage',
+    (db) => createAgentAvatarsRepository(db).findImage(REALM_ID, ID),
+  ],
+  [
+    'agentAvatars.put',
+    (db) =>
+      createAgentAvatarsRepository(db).put(
+        REALM_ID,
+        ID,
+        {
+          width: 1,
+          height: 1,
+          image: Buffer.from('png'),
+          sha256: 'a'.repeat(64),
+        },
+        'b'.repeat(64)
+      ),
+  ],
+  [
+    'agentAvatars.delete',
+    (db) => createAgentAvatarsRepository(db).delete(REALM_ID, ID),
+  ],
+  [
+    'agentBindings.listByAgent',
+    (db) => createAgentBindingsRepository(db).listByAgent(REALM_ID, ID),
+  ],
+  [
+    'agentBindings.find',
+    (db) => createAgentBindingsRepository(db).find(REALM_ID, ID, 'github'),
+  ],
+  [
+    'agentBindings.delete',
+    (db) => createAgentBindingsRepository(db).delete(REALM_ID, ID, OTHER_ID),
+  ],
   // A realm's roles and groups, and what an account holds (#1324).
   [
     'roles.listByRealm',

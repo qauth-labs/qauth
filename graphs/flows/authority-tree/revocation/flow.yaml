@@ -151,7 +151,7 @@ states:
       It marks each token of the node and of every node below it that is not marked yet, and for the root's node the whole
       tree, whose refresh token it revokes. What it marked gives one row of agent_tree_ends, and the event token.revoked
       commits with it. Everything that had ended stays as it was, and the event then names no person.
-    source: libs/infra/db/drizzle/0152_agent_tree_ends.sql
+    source: libs/infra/db/drizzle/0153_agent_tree_ends.sql
     invoke: { external: agentTreeEnd }
     on:
       DONE:
@@ -323,7 +323,7 @@ assertions:
   - id: a-tree-ends-by-its-root-alone
     never: "ended == 'tree' and token != 'ofRoot'"
     say: "The whole tree ends by a token of the root's node, and by no other"
-    source: libs/infra/db/drizzle/0152_agent_tree_ends.sql
+    source: libs/infra/db/drizzle/0153_agent_tree_ends.sql
   - id: nothing-of-a-tree-ends-while-it-is-off
     never: "ended in ['node', 'tree'] and not treeOn"
     say: 'With the Authority Tree off, a revocation ends one token, as before'

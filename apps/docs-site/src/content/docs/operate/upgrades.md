@@ -165,6 +165,9 @@ more:
 - to 0.4.3, a look at your agent clients before you turn `AUTHORITY_TREE_ENABLED`
   on; the upgrade itself changes nothing while it is off
   ([Turning the Authority Tree on stops some agent types](#turning-the-authority-tree-on-stops-some-agent-types));
+- to 0.4.4, new grants of the `web` and `api` roles, where you apply the roles'
+  grants by hand
+  ([The tables of a realm's agents](#the-tables-of-a-realms-agents));
 - to 0.4.2 too, the signer nodes before the others, where the `signer` role runs
   on nodes of its own
   ([New recovery codes wait encrypted](#new-recovery-codes-wait-encrypted));
@@ -4563,6 +4566,30 @@ switch off, its default, nothing is sent.
 - An account console of your own shows an agent's approval as `consent_granted`, as before. The new
   member `newAgentGrant` of the entry says that it is an agent's.
 
+### The tables of a realm's agents
+
+Migration 0152 adds the empty tables `agents`, `agent_avatars`, `agent_bindings` and
+`agent_handles_retired` ([#1654](https://github.com/qauth-labs/qauth/issues/1654)). They will hold
+the agents a person owns, each one's picture, the identity it acts as on another platform, and the
+handles no agent of a realm gets again. Nothing reads or writes them yet, and the previous release
+keeps running on the new schema. The migration also replaces the function `realms_delete`, which now
+deletes a realm's agents before its accounts. It rewrites no row. Its foreign keys make writes to
+`realms` and `users` wait until the migration runner commits; reads go on.
+
+A deployment whose roles connect as one database user needs nothing, nor does one whose migration
+runner grants the roles' users (`DB_USER_*`). One that applies the grants by hand does so after the
+migration and before the new version starts, by running `db:grants` or with these statements:
+
+```sql
+GRANT SELECT ON TABLE "agents", "agent_avatars" TO <web_role>;
+GRANT SELECT, INSERT, UPDATE ON TABLE "agents" TO <api_role>;
+GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE "agent_avatars" TO <api_role>;
+GRANT SELECT, INSERT, DELETE ON TABLE "agent_bindings" TO <api_role>;
+```
+
+Nothing uses these grants yet, so nothing fails without them until a later release does. No role
+gets one on `agent_handles_retired`: a trigger reads it as the tables' owner.
+
 ### The agents an agent may start
 
 An operator may say which agent types an agent type starts, in the new member
@@ -4694,7 +4721,7 @@ With the switch off, its default, `/oauth/revoke` answers and revokes as before.
 - **Run this release on every node.** A node of an earlier release still revokes the one
   token alone.
 
-Migration 0152 adds the table `agent_tree_ends`, the function `agent_tree_end` and an
+Migration 0153 adds the table `agent_tree_ends`, the function `agent_tree_end` and an
 index on `agent_token_ledger`. Building the index reads that table once, and the mints of
 a tree wait meanwhile. The previous release keeps running on the new schema.
 

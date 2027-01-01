@@ -1,6 +1,6 @@
 /**
  * Real-Postgres integration tests for the end of authority in an Authority Tree
- * (ADR-014 §6, #1702): the function `agent_tree_end` of migration 0152, the record
+ * (ADR-014 §6, #1702): the function `agent_tree_end` of migration 0153, the record
  * it writes, and what the denylist is repaired from.
  *
  * What only a database can prove: which rows an end reaches and which it leaves;
