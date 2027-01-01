@@ -58,8 +58,8 @@ The Authority Tree
 clients, and most of an **agent type**: one whose `maxAgentMode` is set, which
 only an operator or an admin can do. It is being built. `AUTHORITY_TREE_ENABLED`,
 off by default, turns on what is there: how an agent type proves itself, which
-grants it may use, the key its tokens are bound to, what names the approval an agent's tokens come from, and which
-scopes an agent may delegate. This command says which clients of a realm the
+grants it may use, the key its tokens are bound to, what names the approval an
+agent's tokens come from, and which scopes an agent may delegate. This command says which clients of a realm the
 switch would stop, while it is still off:
 
 ```bash
@@ -125,8 +125,7 @@ Turned on, it does this so far:
   ([what it has to send](/integrate/agent-authorization/#an-agent-type-while-the-authority-tree-is-on)).
 - Each token request of an agent type carries a DPoP proof with a nonce, and every
   token it gets is bound to that key, so a copied token is of no use alone where
-  the proof is checked. A
-  resource server that refuses a bound token no longer takes the agent's: turn its
+  the proof is checked. A resource server that refuses a bound token no longer takes the agent's: turn its
   DPoP check on, or list the resource in `AGENT_BEARER_LEAF_RESOURCES`. An agent
   type that asks for a token for such a resource alone then gets it as `Bearer`,
   and **a copy of that one works until it expires**
