@@ -415,6 +415,22 @@ describe('the agent types a client of the file may start (#1687)', () => {
       ]);
   });
 
+  it('refuses it for the rights of an entry that is no agent type, written or not (#1701)', async () => {
+    const registered_rights = { github: { actions: ['contents:read'] } };
+    const clients = [
+      agentType('lead', { registered_rights }),
+      entry({ client_id: 'kept', registered_rights }),
+      entry({ client_id: 'new', registered_rights }),
+    ];
+    for (const mode of ['create', 'sync'] as const)
+      expect(await planned(clients, mode, stateOf([KEPT]))).toEqual(
+        [1, 2].map((index) => [
+          `/clients/${index}/registered_rights`,
+          'registers rights for a client that is no agent type',
+        ])
+      );
+  });
+
   it.each<[string, 'create' | 'sync', RealmFileClient, ImportState]>([
     [
       'the Authority Tree refuses',

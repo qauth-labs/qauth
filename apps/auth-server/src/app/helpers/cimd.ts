@@ -260,6 +260,12 @@ export interface CimdClientInsert {
    */
   spawnAllowlist: [];
   /**
+   * No right of an agent type (ADR-014 §5, #1701): a document cannot register
+   * one. Pinned for a new row; `upsertCimdClient` leaves the column out of its
+   * conflict set.
+   */
+  registeredRights: Record<string, never>;
+  /**
    * Not DPoP-bound (RFC 9449 §5.2, #480): only the seed manifest marks a
    * client as always using DPoP, and a document cannot. Pinned for a new row;
    * `upsertCimdClient` leaves the column out of its conflict set, so an
@@ -556,6 +562,7 @@ export function toCimdClientInsert(
     provisionedByOperator: false,
     idJagTargets: [],
     spawnAllowlist: [],
+    registeredRights: {},
     dpopBoundAccessTokens: false,
     verifiedDomain: null,
     // The document's `scope` grants nothing: a CIMD client's scopes are the

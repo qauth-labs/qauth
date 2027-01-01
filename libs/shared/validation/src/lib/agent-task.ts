@@ -54,11 +54,15 @@ const isPurpose = (value: string): boolean =>
   /\S/u.test(value) &&
   value === value.normalize('NFC');
 
+/** An action or a place: printable ASCII without spaces, compared as it is. */
+export const exactString = (maxLength: number): RegExp =>
+  new RegExp(`^[!-~]{1,${maxLength}}$`);
+
 /** A list of rights: exact strings, each once. */
 const entries = (maxLength: number) =>
   boundedArray(
     z
-      .array(z.string().regex(new RegExp(`^[!-~]{1,${maxLength}}$`)))
+      .array(z.string().regex(exactString(maxLength)))
       .min(1)
       .refine((values) => new Set(values).size === values.length),
     MAX_ENTRIES

@@ -147,9 +147,10 @@ Turned on, it does this so far:
   The person sees all of it on the consent screen, apart from what the agent says
   of itself, and the agent's tokens carry it
   ([what it may send](/integrate/agent-authorization/#say-what-the-agent-is-going-to-do)).
-  The server logs the agent's `purpose` and `task` with each such request. QAuth
-  does not limit what a client may ask for here yet: the person's approval is the
-  only bound.
+  The server logs the agent's `purpose` and `task` with each such request. It may
+  ask only for what you registered its type for, and **without
+  `registered_rights` for nothing at all**
+  ([what an agent type may hold](#what-an-agent-type-may-ever-hold)).
 - The account's owner gets a mail about each such approval, unless the realm
   switched it off, and their security log marks it
   ([the notice](/operate/security-notices/#a-new-agent-grant)).
@@ -233,6 +234,55 @@ the change, and its apply refuses it.
 - **Without a list nothing changes**, and the agent starts nobody that its
   `audience` does not name. It cannot exchange its own token for a narrower one
   either, unless its `audience` names it: a list does that too.
+
+#### What an agent type may ever hold
+
+The person approves what an agent asks to do, but the agent writes what the person
+reads. `registered_rights` is your bound on it: for each credential adapter, the
+`actions` an agent of this type may ever hold and, if you want, the `locations` it
+may hold them at. A request for more is refused before the person sees it. It is a
+member of a client in the [realm file](/reference/realm-file/#clients), and as with
+`spawn_allowlist` the seed command writes it, and the admin API and the admin
+console do not show or change it yet.
+
+```json
+{
+  "client_id": "release-agent",
+  "name": "Release agent",
+  "is_agent": true,
+  "max_agent_mode": "exec",
+  "registered_rights": {
+    "github": {
+      "actions": ["contents:read", "pull_requests:write"],
+      "locations": ["https://git.example.com/acme/widgets"]
+    },
+    "linear": { "actions": ["issues:read"] }
+  }
+}
+```
+
+- **An adapter you do not name gives nothing.** A type without the member may ask
+  for no right at all. Its requests without `authorization_details` still work.
+- **One adapter must hold all of an object**: every action it asks for, and every
+  place. `release-agent` above may not read issues at the repository and change a
+  pull request there in one object. It sends an object for each.
+- **Leave `locations` out to set no bound on the places.** An empty list allows
+  none.
+- **Every string is compared as it is.** There is no wildcard and no prefix: to
+  allow ten repositories, list ten.
+- **QAuth does not check the name of an adapter**, as it does not know which ones
+  there are. It takes a misspelled name, and that entry lets a request through like
+  any other.
+- **A right you take away is gone from the next approval**, also when the person is
+  reading the consent screen right then. A code or a token that has it already keeps
+  it, and so does each refresh. To end that, [suspend the
+  client](#suspend-enable-and-delete).
+- **To see what was refused**, read the event
+  [`authorization.failed`](/reference/events/#authorizationfailed-v1-rc0) with the
+  reason `outside_registered_rights`. It names the rights that were asked for beyond
+  these. The agent is told only that it asked for too much.
+- **Write nothing secret in a location.** Whoever knows the client's `client_id` and
+  redirect URI can send requests and learn from the answers which guess was right.
 
 ## Change a client
 

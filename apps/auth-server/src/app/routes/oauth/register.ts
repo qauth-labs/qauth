@@ -314,6 +314,10 @@ export default async function (fastify: FastifyInstance) {
         // lists them, in a realm file; pinned like `idJagTargets`, and the
         // request schema defines no such field.
         spawnAllowlist: [],
+        // ADR-014 §5 (#1701): no right of an agent type, which only an
+        // operator registers, in a realm file. Pinned like `spawnAllowlist`,
+        // and the request schema defines no such field.
+        registeredRights: {},
         // RFC 9449 §5.2 (#480): whether the client must use DPoP is the
         // operator's decision, made in the seed manifest. Pinned like
         // `idJagTargets`; the request schema defines no such field.

@@ -30,6 +30,7 @@ entities:
         audience: null
         idJagTargets: []
         spawnAllowlist: []
+        registeredRights: {}
         enabled: true
         suspended: false
         suspendedAt: null
@@ -69,6 +70,7 @@ entities:
         audience: null
         idJagTargets: []
         spawnAllowlist: []
+        registeredRights: {}
         enabled: true
         suspended: false
         suspendedAt: null
@@ -109,6 +111,7 @@ entities:
         audience: null
         idJagTargets: []
         spawnAllowlist: []
+        registeredRights: {}
         enabled: true
         suspended: false
         suspendedAt: null
@@ -147,7 +150,7 @@ actions:
   Client.registerDynamic:
     # internal: the write core.registration-dcr ends with. POST /oauth/register, drawn there, is open to anyone the realm
     # lets register; the policy above says what a developer's token adds
-    source: libs/infra/db/src/lib/repositories/oauth-clients.repository.ts:339
+    source: libs/infra/db/src/lib/repositories/oauth-clients.repository.ts:340
     body:
       type: object
       required:
@@ -192,15 +195,15 @@ actions:
     sideEffects:
       - >-
         a new Client, enabled, that must use PKCE, with what only an operator decides at its strictest: environment =
-        production, jwks and jwksUri = null, idJagTargets = [], spawnAllowlist = [], dpopBoundAccessTokens = false,
-        provisionedByOperator = false, verifiedDomain = null and firstPartyProfile = null
+        production, jwks and jwksUri = null, idJagTargets = [], spawnAllowlist = [], registeredRights = {},
+        dpopBoundAccessTokens = false, provisionedByOperator = false, verifiedDomain = null and firstPartyProfile = null
     note: >-
       The insert fails on the unique index on (realmId, clientId) if the random clientId were taken, which the endpoint
       answers with 409; it never tries another.
 
   Client.upsertFromMetadataDocument:
     # internal: invoked by core.registration-cimd, with no route and no actor policy
-    source: libs/infra/db/src/lib/repositories/oauth-clients.repository.ts:829
+    source: libs/infra/db/src/lib/repositories/oauth-clients.repository.ts:830
     body:
       type: object
       required:

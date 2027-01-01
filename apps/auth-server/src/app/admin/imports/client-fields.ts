@@ -12,6 +12,7 @@ import {
 } from '@qauth-labs/realm-file';
 import {
   ADMIN_API_AUDIENCE,
+  type AgentRights,
   firstPartyPolicySchema,
   isAgentType,
   isLoopbackHost,
@@ -54,15 +55,16 @@ import {
  *   client that holds an admin scope). The roles the client holds as itself
  *   (#1511) are `clients.serviceAccountRoles.assign`'s and `.remove`'s: a
  *   security change needing `roles.security`. A member no admin operation writes
- *   yet (the audience, the agent types an agent type may start, the ID-JAG
- *   targets, the passkey origins, the hosted
- *   flows, the registration challenge, the management API's allowlist) fails
- *   closed: every change of it is a security change with the effect
- *   `token-content`, needing `clients.security`.
+ *   yet (the audience, the agent types an agent type may start and the rights
+ *   it may hold, the ID-JAG targets, the passkey origins, the hosted flows, the
+ *   registration challenge, the management API's allowlist) fails closed: every
+ *   change of it is a security change with the effect `token-content`, needing
+ *   `clients.security`.
  * - **Which way it moves.** The directions of #518's table: a list tightens
- *   with fewer entries and loosens with one added; a requirement tightens
- *   when it is switched on; how the client authenticates ranks
- *   `private_key_jwt`, then the two secret methods, then `none`; being an
+ *   with fewer entries and loosens with one added; the rights of an agent type
+ *   do so adapter by adapter, and loosen when a list of places is taken off; a
+ *   requirement tightens when it is switched on; how the client authenticates
+ *   ranks `private_key_jwt`, then the two secret methods, then `none`; being an
  *   agent and the agent mode loosen as they rise; an environment loosens
  *   toward `development`; a key set, a key set's URL and the first-party and
  *   domain fields have no known direction, so any change loosens; the name
@@ -221,6 +223,48 @@ function entriesDirection(before: unknown, after: unknown): ChangeDirection {
   const now = new Set(Array.isArray(after) ? after.map(String) : []);
   if ([...now].some((value) => !was.has(value))) return 'loosening';
   return [...was].some((value) => !now.has(value)) ? 'tightening' : 'neutral';
+}
+
+/** The rights of an agent type with every list as the set it is, adapter by adapter. */
+const storedAgentRights = (rights: AgentRights | undefined): AgentRights =>
+  Object.fromEntries(
+    Object.entries(rights ?? {})
+      .sort(([left], [right]) => byCodeUnit(left, right))
+      .map(([adapter, { actions, locations }]) => [
+        adapter,
+        {
+          actions: sortedSet(actions),
+          ...(locations === undefined
+            ? {}
+            : { locations: sortedSet(locations) }),
+        },
+      ])
+  );
+
+/**
+ * The rights of an agent type (ADR-014 §5): they tighten when each adapter
+ * left had every action and every place it has now, where an entry without
+ * `locations` has every place. Any other change loosens.
+ */
+function agentRightsDirection(
+  before: unknown,
+  after: unknown
+): ChangeDirection {
+  if (isDeepStrictEqual(before, after)) return 'neutral';
+  const was = new Map(Object.entries(before as AgentRights));
+  const within = Object.entries(after as AgentRights).every(
+    ([adapter, { actions, locations }]) => {
+      const held = was.get(adapter);
+      return (
+        held !== undefined &&
+        entriesDirection(held.actions, actions) !== 'loosening' &&
+        (held.locations === undefined ||
+          (locations !== undefined &&
+            entriesDirection(held.locations, locations) !== 'loosening'))
+      );
+    }
+  );
+  return within ? 'tightening' : 'loosening';
 }
 
 /**
@@ -437,6 +481,11 @@ export const IMPORT_CLIENT_FIELDS = Object.freeze({
     // No admin operation writes it yet (#1741), so every change fails closed.
     stored: (entry) => listOrEmpty(entry.spawn_allowlist),
     direction: entriesDirection,
+  },
+  registered_rights: {
+    // No admin operation writes it yet (#1741), so every change fails closed.
+    stored: (entry) => storedAgentRights(entry.registered_rights),
+    direction: agentRightsDirection,
   },
   id_jag_targets: {
     stored: (entry) => listOrEmpty(entry.id_jag_targets),

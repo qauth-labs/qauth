@@ -622,6 +622,21 @@ describe('toCimdClientInsert — no agent type it may start (ADR-014 §11, #1687
   });
 });
 
+describe('toCimdClientInsert — no right of an agent type (ADR-014 §5, #1701)', () => {
+  it('pins registeredRights to {}, whatever the document says', () => {
+    const rights = { github: { actions: ['contents:write'] } };
+    const doc = cimdDocumentSchema.parse(
+      validDoc({
+        is_agent: true,
+        registered_rights: rights,
+        registeredRights: rights,
+      })
+    );
+    const insert = toCimdClientInsert('realm-1', CLIENT_ID, doc, 'sentinel');
+    expect(insert.registeredRights).toEqual({});
+  });
+});
+
 describe('toCimdClientInsert — never DPoP-bound by its document (RFC 9449 §5.2, #480)', () => {
   it('pins dpopBoundAccessTokens to false, whatever the document says', () => {
     // RFC 9449 §5.2 defines `dpop_bound_access_tokens` as client metadata, but

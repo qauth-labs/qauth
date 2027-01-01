@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 
 import { stepUrn } from '@qauth-labs/shared-interaction-contract';
 import { defined } from '@qauth-labs/shared-testing/defined';
+import type { AgentRights } from '@qauth-labs/shared-validation';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
 
 import { dpopProof, type DpopTestKey, sendWithDpopNonce } from './admin-dpop';
@@ -76,6 +77,8 @@ export interface TreeClient {
    */
   readonly assertionKey?: ClientAssertionKey;
   readonly scopes: readonly string[];
+  /** What an operator registered an agent type for (#1701); no right unless it says so. */
+  readonly registeredRights?: AgentRights;
 }
 
 /** An agent client: a root agent, which also holds the grants that start no tree. */
@@ -178,6 +181,7 @@ export async function registerAgentType(
     audience: [...audience],
     isAgent: true,
     maxAgentMode: 'readonly',
+    registeredRights: client.registeredRights ?? {},
     dpopBoundAccessTokens: false,
     enabled: true,
     requirePkce: true,
@@ -524,10 +528,14 @@ export async function refreshRowOf(app: FastifyInstance, tokens: Tokens) {
 }
 
 /** Why the server refused the last token request, as it recorded it. */
-export async function recordedReason(app: FastifyInstance): Promise<unknown> {
+export async function recordedReason(
+  app: FastifyInstance,
+  event = 'token.request_failed'
+): Promise<unknown> {
   const { rows } = await app.dbPool.query<{ reason: string | null }>(
     `SELECT data->>'reason' AS reason FROM events
-      WHERE type = 'urn:qauth:event:token.request_failed:v1-rc.0' ORDER BY seq DESC LIMIT 1`
+      WHERE type = $1 ORDER BY seq DESC LIMIT 1`,
+    [`urn:qauth:event:${event}:v1-rc.0`]
   );
   return rows[0]?.reason;
 }

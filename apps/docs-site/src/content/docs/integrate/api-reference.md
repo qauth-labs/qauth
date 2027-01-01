@@ -1682,7 +1682,9 @@ may: another is `403` `forbidden`, and its refusal is the event
 at most 100 agents, the inactive ones included; one more is `403` `forbidden` too. The handle of
 another agent of the realm, also of one that is gone, is `409` `conflict`. Records
 [`user.agent_created`](/reference/events/#useragent_created-v1-rc0). Needs a fresh sign-in with the
-account's strongest factor. At most 20 an hour for each person. **`201 Created`** with the agent and its
+account's strongest factor. An account whose only ways in are linked accounts and wallets has none a
+sign-in could prove, so it is `401` however recent the sign-in, until its person adds a passkey. At
+most 20 an hour for each person. **`201 Created`** with the agent and its
 `ETag`. Errors: `400`, `401`, `403`, `409`, `429`, `503`.
 
 ### `GET /account/v1-rc.1/agents/{agentId}`

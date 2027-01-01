@@ -261,6 +261,7 @@ describe('what an import through the admin API refuses (#531)', () => {
     expect(UNWRITABLE_CLIENT_MEMBERS).toEqual([
       'audience',
       'spawn_allowlist',
+      'registered_rights',
       'id_jag_targets',
       'webauthn_allowed_origins',
       'hosted_flows',

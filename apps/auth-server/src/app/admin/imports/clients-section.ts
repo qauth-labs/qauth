@@ -65,6 +65,8 @@ import {
  *   are taken only on an agent type, and each is an agent type once the import
  *   is applied: one of the file, or one of the realm that it leaves as it is,
  *   whoever manages that one ({@link spawnAllowlistIssues}).
+ * - The most an agent may hold (`registered_rights`, ADR-014 §5, #1701) is
+ *   taken only on an agent type too ({@link registeredRightsIssues}).
  *
  * A file that names a client of the realm no realm file manages (one a
  * developer owns, one that registered itself, a CIMD client, the system
@@ -211,6 +213,27 @@ export function spawnAllowlistIssues(
   );
 }
 
+/**
+ * Why the `registered_rights` of `entry`, the file's client at `index`, cannot
+ * be stored: it is no agent type, and no rule would hold it to them (#1701). A
+ * check of the import for the reason {@link spawnAllowlistIssues} is.
+ */
+export function registeredRightsIssues(
+  entry: RealmFileClient,
+  index: number
+): ImportPlanIssue[] {
+  return Object.keys(entry.registered_rights ?? {}).length === 0 ||
+    isAgentTypeEntry(entry)
+    ? []
+    : [
+        {
+          pointer: `/clients/${index}/registered_rights`,
+          message:
+            'registers rights for a client that is no agent type: set is_agent and a max_agent_mode, or leave them out',
+        },
+      ];
+}
+
 /** The clients the operator manages that the file's `clients` leaves out. */
 function clientsOnlyInRealm({
   state,
@@ -254,7 +277,10 @@ function diffClientSection(context: ImportSectionContext): ImportSectionDiff {
   if (prune)
     for (const { key } of clientsOnlyInRealm(context)) agentTypes.delete(key);
   file.clients.forEach((entry, index) =>
-    issues.push(...spawnAllowlistIssues(entry, index, agentTypes))
+    issues.push(
+      ...spawnAllowlistIssues(entry, index, agentTypes),
+      ...registeredRightsIssues(entry, index)
+    )
   );
   if (issues.length > 0) throw new ImportPlanError(issues);
 

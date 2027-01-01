@@ -85,6 +85,7 @@ function rowOf(entry: Record<string, unknown>): OAuthClientRecord {
     maxAgentMode: null,
     idJagTargets: [],
     spawnAllowlist: [],
+    registeredRights: {},
     webauthnAllowedOrigins: [],
     verifiedDomain: null,
     firstPartyProfile: null,

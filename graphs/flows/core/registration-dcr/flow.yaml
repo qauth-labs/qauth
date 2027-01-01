@@ -326,7 +326,7 @@ states:
       four grant types and the three client authentication methods a client may register for itself. It drops a field
       it does not know, such as jwks or environment, as RFC 7591 §2 asks. It runs before the token of the request is
       read.
-    source: apps/auth-server/src/app/schemas/oauth.ts:1131
+    source: apps/auth-server/src/app/schemas/oauth.ts:1133
     always:
       - guard: "gate == 'redirectUrisSchemaRefused'"
         target: invalid_redirect_uri.schema
@@ -726,17 +726,17 @@ states:
     description: >-
       The event urn:qauth:event:client.created:v1-rc.0, with the client as its subject and its actor. A failed write
       fails the request, and leaves the client stored with a client_id nobody was told.
-    source: apps/auth-server/src/app/routes/oauth/register.ts:359
+    source: apps/auth-server/src/app/routes/oauth/register.ts:363
     invoke: { external: eventStore }
     on:
       DONE:
         - guard: "authMethod == 'none'"
           target: registered.public
           say: 'the client is public: it gets no secret'
-          source: apps/auth-server/src/app/routes/oauth/register.ts:390
+          source: apps/auth-server/src/app/routes/oauth/register.ts:394
         - target: registered.confidential
           say: 'the client is confidential: it gets its secret, this once'
-          source: apps/auth-server/src/app/routes/oauth/register.ts:384
+          source: apps/auth-server/src/app/routes/oauth/register.ts:388
       FAIL.server:
         target: server_error.event
         say: 'the event store fails'
@@ -750,7 +750,7 @@ states:
     description: >-
       The client information response of RFC 7591 §3.2.1. It holds no client_secret, and no answer ever holds the hash
       the row keeps.
-    source: apps/auth-server/src/app/routes/oauth/register.ts:432
+    source: apps/auth-server/src/app/routes/oauth/register.ts:436
     response:
       status: 201
       headers:
@@ -769,7 +769,7 @@ states:
     description: >-
       The secret is 32 random bytes in hexadecimal, and this answer is the one place it is ever shown: the row keeps its
       Argon2id hash, which no answer holds.
-    source: apps/auth-server/src/app/routes/oauth/register.ts:432
+    source: apps/auth-server/src/app/routes/oauth/register.ts:436
     response:
       status: 201
       headers:
@@ -1323,7 +1323,7 @@ states:
   server_error.event:
     type: final
     title: Fail on an event store error
-    source: apps/auth-server/src/app/routes/oauth/register.ts:359
+    source: apps/auth-server/src/app/routes/oauth/register.ts:363
     response:
       status: 500
       headers:

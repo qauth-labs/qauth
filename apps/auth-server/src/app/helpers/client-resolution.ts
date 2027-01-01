@@ -5,6 +5,7 @@ import {
   InvalidRequestError,
   TemporarilyUnavailableError,
 } from '@qauth-labs/shared-errors';
+import type { AgentRights } from '@qauth-labs/shared-validation';
 import type { FastifyInstance } from 'fastify';
 
 import { MIN_RESPONSE_TIME_MS } from '../constants';
@@ -133,6 +134,13 @@ export interface ResolvedClient {
    * partially shaped object type-checks; absent reads as none.
    */
   spawnAllowlist?: string[];
+  /**
+   * ADR-014 §5 (#1701) the most an agent of this type may ever hold, by
+   * credential adapter. Operator-set through a realm file only; `{}` for every
+   * DCR, developer-API and CIMD row. Read through `readAgentTask`. Optional so
+   * a partially shaped object type-checks; absent reads as no right at all.
+   */
+  registeredRights?: AgentRights;
   /**
    * ADR-008 §2 (#196/#197) the client's declared environment / policy profile.
    * Surfaced here so the authorize / token / consent handlers that already

@@ -85,7 +85,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   has the details.
 - **Tables for the agents a person owns** ([#1654], ADR-014 §13). An agent will
   be a record in a realm with an owner, which a tree can root in and a platform
-  identity can be bound to. Migration 0151 adds the tables of the agents, their
+  identity can be bound to. Migration 0152 adds the tables of the agents, their
   avatars, their bindings and the handles no agent of a realm gets again. The
   database holds the rules: a handle is unique in its
   realm and stays as it is from the agent's first binding on, and an account that owns an
@@ -165,6 +165,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   ([upgrade note](https://docs.qauth.dev/operate/upgrades/#what-an-agent-asks-to-do)).
   [Say what the agent is going to do](https://docs.qauth.dev/integrate/agent-authorization/#say-what-the-agent-is-going-to-do)
   has every member and its limits.
+- **An operator says the most an agent type may ever hold** ([#1701], ADR-014 §4(d),
+  §5). An agent writes the request the person reads, so the person's approval alone
+  is no bound. A realm file's client takes `registered_rights`: for each credential
+  adapter the `actions`, and the `locations` where they are bounded. With
+  `AUTHORITY_TREE_ENABLED` on, `authorization_details` beyond it are refused with
+  `invalid_authorization_details` before the person sees them, and also when the
+  operator takes a right away while the consent screen is open. One adapter must
+  hold all of an object. **A type without `registered_rights` may ask for no right at
+  all**; a request without `authorization_details` works as before. The client is not
+  told which right was too much: the event `authorization.failed` says it, in the new
+  member `outsideRights`, with the reason `outside_registered_rights`. The seed
+  command writes the member, the plan of an import shows every change of it as a
+  security change, and a file that sets it on a client that is no agent type is
+  refused. An app that registers itself, a metadata document and the developer API
+  cannot set it. Migration 0151 adds the column, `{}` for every client
+  ([upgrade note](https://docs.qauth.dev/operate/upgrades/#what-an-agent-type-may-ever-hold)).
 - **A person is told by mail of a new agent with access to their account**
   ([#1688], ADR-020 §3, ADR-014 §1). With `AUTHORITY_TREE_ENABLED` on, each
   approval of an AI agent on the consent screen sends the new notice
@@ -11491,6 +11507,7 @@ It adds migrations 0068 and 0069.
 [#1690]: https://github.com/qauth-labs/qauth/issues/1690
 [#1691]: https://github.com/qauth-labs/qauth/issues/1691
 [#1695]: https://github.com/qauth-labs/qauth/issues/1695
+[#1701]: https://github.com/qauth-labs/qauth/issues/1701
 [#1811]: https://github.com/qauth-labs/qauth/issues/1811
 [#1837]: https://github.com/qauth-labs/qauth/issues/1837
 [#1848]: https://github.com/qauth-labs/qauth/issues/1848

@@ -1097,6 +1097,8 @@ export type IntrospectResponse = z.infer<typeof introspectResponseSchema>;
  *   - `spawn_allowlist` (ADR-014 §11, #1687): the agent types an agent type may
  *     start, which join the `aud` of its tokens. Operator-set through a realm
  *     file only; the route pins it to `[]`.
+ *   - `registered_rights` (ADR-014 §5, #1701): the most an agent type may ever
+ *     hold. Operator-set through a realm file only; the route pins it to `{}`.
  *   - `urn:ietf:params:oauth:grant-type:device_code` in `grant_types` (RFC
  *     8628, #659), refused here as on CIMD. The grant's known abuse is remote
  *     phishing (RFC 8628 §5.4): an attacker starts a device authorization and

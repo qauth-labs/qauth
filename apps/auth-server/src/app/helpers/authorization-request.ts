@@ -369,16 +369,18 @@ export async function checkAuthorizationRequest(
     };
   }
 
-  // ADR-014 §5 (#1695): what an agent asks to do. One that QAuth does not know
-  // is refused before anyone signs in, never dropped (rfc9396@rfc9396 §5): the
-  // person would approve less than the agent asked for, or more.
+  // ADR-014 §5 (#1695): what an agent asks to do. One that QAuth does not know,
+  // or that is beyond what an operator registered the agent type for (#1701), is
+  // refused before anyone signs in, never dropped (rfc9396@rfc9396 §5): the
+  // person would approve less than the agent asked for, or more. The client is
+  // not told which right was beyond it; the event is.
   const agentTask = readAgentTask(query, client);
   if ('refused' in agentTask) {
-    const { reason, problem } = agentTask.refused;
+    const { problem, ...why } = agentTask.refused;
     await emitUserEvent(
       request,
       'urn:qauth:event:authorization.failed:v1-rc.0',
-      { error: 'invalid_authorization_details', reason },
+      { error: 'invalid_authorization_details', ...why },
       clientEvent
     );
     return {
