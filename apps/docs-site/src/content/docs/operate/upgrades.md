@@ -5097,7 +5097,8 @@ Before you turn it on, per realm:
    [what that gives up](/integrate/agent-authorization/#a-token-for-a-resource-that-takes-only-bearer).
    The list does nothing while the switch is off. So set it in the same restart
    that turns the switch on, and have the agent type's program send proofs, and
-   ask for a token for that resource alone, from that moment.
+   exchange its own token for one for that resource alone, from that moment. What
+   it gets for a code or a refresh stays bound.
 5. Run the command again with `--exit-code`: it exits 0 once no client has a
    line. One that somebody you do not know registered may keep its
    `exchange-without-scopes`, and an agent type of step 4 its `agent-type-dpop`:

@@ -127,9 +127,11 @@ Turned on, it does this so far:
   token it gets is bound to that key, so a copied token is of no use alone where
   the proof is checked. A resource server that refuses a bound token no longer takes the agent's: turn its
   DPoP check on, or list the resource in `AGENT_BEARER_LEAF_RESOURCES`. An agent
-  type that asks for a token for such a resource alone then gets it as `Bearer`,
-  and **a copy of that one works until it expires**
+  type that exchanges its own token, under the same key, for one for such a
+  resource alone then gets it as `Bearer`, and **a copy of that one works until it
+  expires**
   ([the two rules](/integrate/agent-authorization/#the-key-an-agent-types-tokens-are-bound-to)).
+  What it gets for a code or a refresh stays bound, for a listed resource too.
 - Each time a person approves an agent on the consent screen, a tree starts. The
   access token carries its `tree_id`, and so does every token a refresh or an
   exchange makes of it, also when the client stops saying that it is an agent
