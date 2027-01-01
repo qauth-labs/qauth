@@ -381,12 +381,13 @@ async function started(
   return { clientId: child, token, key: under };
 }
 
-/** The reasons of the refusals recorded. */
+/** The reason of each refusal on record, but of the nonce each request first asks for. */
 const reasons = () =>
   vi
     .mocked(emitUserEvent)
-    .mock.calls.map(([, , data]) => (data as { reason?: string }).reason)
-    .filter((reason) => reason !== undefined);
+    .mock.calls.map(([, , data]) => data as { error?: string; reason?: string })
+    .filter(({ error }) => error !== undefined && error !== 'use_dpop_nonce')
+    .map(({ reason }) => reason);
 
 const kinds = () => store.rows.map((row) => row.kind);
 const used = () =>
