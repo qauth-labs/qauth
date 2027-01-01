@@ -91,23 +91,40 @@ const holdsAll = (held: readonly string[], asked: readonly string[]): boolean =>
   asked.every((entry) => held.includes(entry));
 
 /**
- * Whether what an object asks for is within `rights`: the entry of one adapter
- * holds every action of it and, where the entry lists places, every place. The
- * rights of two adapters are never put together for one object: an action that
- * one gives at its places would be given at the other's.
+ * The credential adapters whose entry in `rights` holds all of what an object
+ * asks for, in the order of `rights`: every action of it and, where the entry
+ * lists places, every place. The rights of two adapters are never put together
+ * for one object: an action that one gives at its places would be given at the
+ * other's.
  *
- * Strings are equal or they are not (ADR-014 §5): no prefix, no wildcard. An
- * object without `actions` asks for nothing and is within any bound.
+ * Strings are equal or they are not (ADR-014 §5): no prefix, no wildcard. None
+ * for an object without `actions`, which asks for nothing.
  */
-export function fitsAgentRights(
+export function adaptersHolding(
   { actions, locations }: AgentTaskRights,
   rights: AgentRights
+): string[] {
+  if (actions === undefined) return [];
+  return Object.entries(rights)
+    .filter(
+      ([, held]) =>
+        holdsAll(held.actions, actions) &&
+        (held.locations === undefined ||
+          (locations !== undefined && holdsAll(held.locations, locations)))
+    )
+    .map(([adapter]) => adapter);
+}
+
+/**
+ * Whether what an object asks for is within `rights`: one adapter holds all of
+ * it ({@link adaptersHolding}). An object without `actions` asks for nothing and
+ * is within any bound.
+ */
+export function fitsAgentRights(
+  asked: AgentTaskRights,
+  rights: AgentRights
 ): boolean {
-  if (actions === undefined) return true;
-  return Object.values(rights).some(
-    (held) =>
-      holdsAll(held.actions, actions) &&
-      (held.locations === undefined ||
-        (locations !== undefined && holdsAll(held.locations, locations)))
+  return (
+    asked.actions === undefined || adaptersHolding(asked, rights).length > 0
   );
 }

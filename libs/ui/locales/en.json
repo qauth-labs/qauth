@@ -2815,6 +2815,42 @@
     "message": "It may keep working until you revoke it, or until {duration} after you signed in, whichever comes first.",
     "description": "Under that notice: how long the agent may keep acting once allowed. {duration} is a length of time in your language, such as \"30 days\" or \"1 day and 2 hours\"."
   },
+  "ceremony.consent.agent.remembered.until-revoked": {
+    "message": "With “Remember this decision” ticked, it may keep working until you revoke it.",
+    "description": "Under that notice, when the service keeps the agents an AI agent starts together: how long they may keep acting, when the service sets no limit. “Remember this decision” is the checkbox further down the page; use the words of its label."
+  },
+  "ceremony.consent.agent.remembered.until-date": {
+    "message": "With “Remember this decision” ticked, it may keep working until you revoke it, or until {date}, whichever comes first.",
+    "description": "The same sentence when the service sets a limit. {date} is a date and a time in your language, such as \"January 31, 2027 at 9:30 AM UTC\"."
+  },
+  "ceremony.consent.agent.not-remembered": {
+    "message": "Otherwise it may work only until its first access runs out, and then has to ask you again.",
+    "description": "Right after either sentence: what happens when that checkbox is not ticked."
+  },
+  "ceremony.consent.agent.delegates": {
+    "message": "It may pass this access on to other agents, and they to more, up to {levels, plural, one {# level} other {# levels}} deep, but none of them ever gets more than this page lists.",
+    "description": "Under that notice: the AI agent may give other agents a part of what the person allows, and those may do the same. {levels} says how long such a chain may get."
+  },
+  "ceremony.consent.agent.bounds": {
+    "message": "Another agent that works for it, up to {levels, plural, one {# level} other {# levels}} deep, never gets more than this page lists.",
+    "description": "In place of that sentence when the page lists no agents that this one may start: should another work for it all the same, it is bound by the page too."
+  },
+  "ceremony.consent.agent.continues": {
+    "message": "This continues a session you already allowed.",
+    "description": "The title of a notice above it, when the AI agent goes on with work the person allowed before."
+  },
+  "ceremony.consent.agent.continues.unchanged": {
+    "message": "It may do what you allowed then and nothing more, and it still ends when it would have.",
+    "description": "Under that title: allowing it again changes neither what the agent may do nor when that ends."
+  },
+  "ceremony.consent.binding-code.heading": {
+    "message": "Compare this code",
+    "description": "The heading above a short code of letters and digits, shown large."
+  },
+  "ceremony.consent.binding-code.compare": {
+    "message": "The session you started shows a code too. Allow only if it is the same as this one.",
+    "description": "Under that code. The session is the window of the AI agent the person is working with, such as a terminal: when the codes differ, something else asks."
+  },
   "ceremony.consent.agent.says": {
     "message": "The app wrote this itself. This service does not check it:",
     "description": "The title of a box that holds what an AI agent says it is about to do, in its own words."
@@ -2830,6 +2866,10 @@
   "ceremony.consent.rights.heading": {
     "message": "What the agent asks to do, and where",
     "description": "The heading of the list of what an AI agent may do once allowed: technical names of actions and of the places it may act in."
+  },
+  "ceremony.consent.rights.adapters": {
+    "message": "Access through <adapters></adapters>",
+    "description": "Above one group of that list: which system gives the agent the access, such as \"github\". The page puts one or more names between the <adapters> tags; keep the tags, with nothing between them."
   },
   "ceremony.consent.rights.actions": {
     "message": "It may do all of this:",
@@ -2867,9 +2907,21 @@
     "message": "Only this app can use the access.",
     "description": "Shown in place of that list when the access is for the app alone."
   },
+  "ceremony.consent.audience.self-and-agents": {
+    "message": "Only this app and the agents it may start can use the access.",
+    "description": "Shown in place of that list when the access is for the app and for the agents it may start, which the next list names."
+  },
   "ceremony.consent.resource.declared": {
     "message": "<resource></resource> (named by the app)",
     "description": "One item of that list, an address the app asked for itself. The page puts the address between the <resource> tags; keep the tags, with nothing between them."
+  },
+  "ceremony.consent.agents.heading": {
+    "message": "It may start these agents",
+    "description": "The heading of a list of other AI agents that this one may start to work for it."
+  },
+  "ceremony.consent.agents.named": {
+    "message": "<id></id>, registered as <name></name>",
+    "description": "One item of that list: the id of the agent, then the name it is registered with. The page puts them between the <id> and <name> tags; keep both tags, with nothing between them."
   },
   "ceremony.consent.remember": {
     "message": "Remember this decision",

@@ -72,6 +72,7 @@ claims:
           [
             core.authorization,
             authority-tree.agent-task-request,
+            authority-tree.root-ceiling,
             core.registration-cimd,
             account.passkey-set-up,
             account.wallet-set-up,
@@ -84,6 +85,7 @@ claims:
           [
             core.authorization,
             authority-tree.agent-task-request,
+            authority-tree.root-ceiling,
             core.registration-cimd,
             account.passkey-set-up,
             account.wallet-set-up,

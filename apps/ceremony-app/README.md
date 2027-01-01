@@ -375,9 +375,14 @@ Decision 6, ADR-020 §3):
   without JavaScript both work at once.
 - **What it asks for**: each scope with its text (or its value), the realm's sensitive and
   dangerous flags as words, and where the tokens can be used: the resources the request named,
-  then the operator's audience, which names the agents an AI agent may start also beside them, or
-  the app alone. An AI agent client is named as one in QAuth's words,
-  with how long it may keep working.
+  then the operator's audience, or the app alone. An AI agent client is named as one in QAuth's
+  words, with how long it may keep working.
+- **The tree an agent's approval starts** ([#1714]), all of it, one item a line and never a count:
+  how long it may work for both answers to "Remember this decision", how deep it may pass the access
+  on, the code to compare with the agent's session, the agents it may start, which are not listed
+  again where the tokens can be used, and every right under the systems that give it. What the agent
+  says of itself comes last, in a box that says the app wrote it. A tree that continues one of before
+  says so first.
 - **The answer**: "Remember this decision", checked as the read's `remember_default` says, and Deny
   and Allow as two submit buttons of the same size in one plain form. "Not you? Sign out" and "Use
   another account" are shown while the read offers them.
@@ -696,4 +701,5 @@ which a tag rule cannot tell from the static one.
 [#1374]: https://github.com/qauth-labs/qauth/issues/1374
 [#1504]: https://github.com/qauth-labs/qauth/issues/1504
 [#1506]: https://github.com/qauth-labs/qauth/issues/1506
+[#1714]: https://github.com/qauth-labs/qauth/issues/1714
 [#1870]: https://github.com/qauth-labs/qauth/issues/1870

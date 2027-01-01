@@ -130,7 +130,7 @@ export interface ResolvedClient {
   /**
    * ADR-014 §11 (#1687) the agent types this agent type may start, by
    * `client_id`. Operator-set through a realm file only; `[]` for every DCR,
-   * developer-API and CIMD row. Read through `spawnAudienceOf`. Optional so a
+   * developer-API and CIMD row. Read through `spawningOf`. Optional so a
    * partially shaped object type-checks; absent reads as none.
    */
   spawnAllowlist?: string[];

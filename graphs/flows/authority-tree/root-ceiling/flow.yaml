@@ -1,0 +1,298 @@
+# What a person is shown of the whole tree an agent's approval starts, from the authorization request to the code, while
+# the Authority Tree is on (AUTHORITY_TREE_ENABLED, off by default; ADR-014 §1 and §11, #1714). The person allows a tree
+# and not one token: the ceiling is the agents it may start, its depth, its rights, where its tokens work and when it ends.
+#
+# - The flow draws what is the ceiling's own. What a request without it does is not drawn a second time:
+#   core.authorization draws the checks around it and the sign-in, core.consent the step and every other check of its
+#   answer, and authority-tree.agent-task-request the authorization_details that say the rights.
+# - Every agent client starts a tree, one without a mode among them. Only an agent type may send a qauth_binding_code,
+#   the code the person compares with the agent's session, or has rights and agents it may start.
+# - The endpoint refuses a code it does not take and a ceiling the step cannot show whole before it reads who is signed
+#   in, at the redirect_uri of a client an operator provisioned. For any other client the error is shown on the issuer, as
+#   core.authorization draws for every such error.
+# - The exit in camelCase is no answer: the request goes on as core.authorization draws it.
+schema: delurio-graph/0
+kind: flow
+id: authority-tree.root-ceiling
+status: captured
+domain: qauth
+title: Show a person all an agent's tree may do before they allow it
+summary: >-
+  An agent's authorization request starts a tree of agents once the person allows it. The consent step has the whole of
+  what that tree may do, and the code its session shows for the person to compare. A code from a client that may not send
+  one, or in another form, is refused before anyone signs in, and so is a ceiling too large for the step: it is never
+  shown in part. When an operator changes what the tree may do while the person reads, the answer grants nothing and the
+  person is shown the new ceiling. Otherwise the code is for the tree the person saw.
+
+scope:
+  shows: >-
+    the binding code and the ceiling of one authorization request of an agent, from /oauth/authorize through the consent
+    step to the code
+  world: open # what is not drawn is not ruled out; only `outOfView` and `assertions` are binding
+  outOfView:
+    - 'the sign-in before the consent step, which holds the binding code and shows none of it (core.authorization)'
+    - 'a registration (prompt=create), a set-up (qauth_action) and the account chooser, before which the same checks run'
+    - 'the other answers of the consent step and the other checks of an allowed one (core.consent)'
+    - 'a request whose client is no agent type any more once the person allows it: a binding code it holds is refused then
+      as at the endpoint (invalid_request), as its authorization_details are (authority-tree.agent-task-request)'
+    - 'a ceiling that an operator makes too large for the step between the endpoint and the start of the step, which the
+      start refuses (core.consent)'
+    - 'a request that continues a tree the person allowed before, which no client can send yet (#1759)'
+    - 'the tokens of the code (core.token): their aud and their rights are those the step showed'
+
+claims:
+  api:
+    - GET /oauth/authorize
+    - POST /oauth/authorize
+
+context:
+  treeOn:
+    values: [true, false]
+    initial: any
+    say:
+      true: 'AUTHORITY_TREE_ENABLED is on'
+      false: 'it is off, as it is by default'
+  asker:
+    values: [agentType, otherClient]
+    initial: any
+    say:
+      agentType: 'an agent client whose max_agent_mode an operator set'
+      otherClient: 'any other client, an agent client without a mode among them'
+  bindingCode:
+    values: [good, malformed]
+    initial: any
+    say:
+      good: '1 to 8 characters of A-Z and 0-9'
+      malformed: 'another character, more than 8 of them, or the parameter more than once'
+  ceiling:
+    values: [whole, tooLarge]
+    initial: any
+    say:
+      whole: 'the consent step can show every part of it'
+      tooLarge: >-
+        the step cannot: more than 20 values of the token's aud, the agents it may start among them, more than 64 scopes,
+        or a value of them it may not show
+  # what an operator changed while the step was shown
+  since:
+    values: [nothing, ceilingChanged]
+    initial: any
+    say:
+      nothing: 'the tree may do what the step showed'
+      ceilingChanged: >-
+        an agent type was put on the client's spawn_allowlist or taken off it, another credential adapter gives one of
+        its rights by now, or its audience names another place
+  # what the walk has done so far, for the assertions
+  shown:
+    values: [true, false]
+    initial: false
+    say:
+      true: 'a person saw the whole ceiling'
+      false: 'nobody did'
+
+guards:
+  treeOff: 'not treeOn'
+  notAgentType: "asker == 'otherClient'"
+  malformed: "bindingCode == 'malformed'"
+  tooLarge: "ceiling == 'tooLarge'"
+  changedSince: "since == 'ceilingChanged'"
+
+effects:
+  show: { set: { shown: true } }
+
+# The main story: a person compares the code, reads the ceiling of the tree and allows it.
+main:
+  given:
+    treeOn: true
+    asker: agentType
+    bindingCode: good
+    ceiling: whole
+    since: nothing
+  events: [ASK, ALLOW]
+
+initial: idle
+states:
+  idle:
+    title: Wait for a request with a qauth_binding_code
+    source: apps/auth-server/src/app/helpers/authorization-request.ts:379
+    on:
+      ASK:
+        target: readingCode
+        say: 'a client sends qauth_binding_code to /oauth/authorize'
+        source: apps/auth-server/src/app/helpers/authorization-request.ts:379
+
+  readingCode:
+    title: Read the code the person will compare
+    description: >-
+      After the client, its redirect URI and its dpop_jkt are checked, and before its authorization_details and anything
+      about the user. Nothing but the consent step reads the code: it proves nothing, since a model can print any code
+      into its own session.
+    source: apps/auth-server/src/app/helpers/binding-code.ts:30
+    always:
+      - guard: treeOff
+        target: requestGoesOn
+        say: 'the parameter is ignored, whatever it holds and whoever sends it'
+        source: apps/auth-server/src/app/helpers/binding-code.ts:35
+      - guard: notAgentType
+        target: invalid_request.binding_code_not_agent_type
+        say: 'the client is no agent type; authorization.failed { reason: binding_code_not_agent_type } is recorded'
+        source: apps/auth-server/src/app/helpers/binding-code.ts:37
+      - guard: malformed
+        target: invalid_request.binding_code_malformed
+        say: 'the code is not in its grammar, or there are two; authorization.failed { reason: binding_code_malformed } is recorded'
+        source: apps/auth-server/src/app/helpers/binding-code.ts:45
+      - target: measuringCeiling
+        say: 'the interaction will hold the code'
+        source: apps/auth-server/src/app/routes/oauth/authorize.ts:90
+
+  measuringCeiling:
+    title: Build the consent step of the tree, to see whether it can show it whole
+    description: >-
+      unshowableTree builds the step as the start of the consent does (requestedConsentStep), from the client and the
+      request alone, so every browser gets the same answer. It runs for every agent client, with a binding code or not.
+    source: apps/auth-server/src/app/helpers/authorization-interaction.ts:655
+    always:
+      - guard: tooLarge
+        target: invalid_target.ceiling_not_shown
+        say: >-
+          the step cannot show it whole; authorization.failed { error, reason: consent_step_unshowable } is recorded, and
+          no interaction starts
+        source: apps/auth-server/src/app/routes/oauth/authorize.ts:245
+      - target: showingCeiling
+        effect: [show]
+        say: 'the request goes on to the consent step, by a sign-in where there is none yet'
+        source: apps/auth-server/src/app/helpers/authorization-interaction.ts:669
+
+  showingCeiling:
+    title: Show the person all the tree may do
+    description: >-
+      The consent step's params.agent.tree (treeCeiling): the agent types it may start, each by its client_id and its
+      name, how many levels deep, when the refresh family ends where the realm sets sso_max_lifespan, the binding code,
+      and each right with the credential adapters whose registered rights hold it; beside them the scopes, the resources
+      and the audience of every consent step. An agent always gets the step (ADR-015 Decision 11).
+    source: apps/auth-server/src/app/helpers/tree-ceiling.ts:54
+    response:
+      status: 200
+      headers:
+        Content-Type: application/json; charset=utf-8
+        Cache-Control: no-store
+      body:
+        step: 'urn:qauth:ia:consent:v1-rc.0'
+    on:
+      ALLOW:
+        target: comparing
+        say: 'the person allows it'
+        source: apps/auth-server/src/app/helpers/authorization-interaction.ts:1204
+
+  comparing:
+    title: Compare what was shown with what is true now
+    description: >-
+      showedCeiling, all of it but the end, and the audience beside it. The code carries the earlier of the end the step
+      showed and the session's, so that no refresh family outlives what the person read while the realm sets a limit.
+    source: apps/auth-server/src/app/helpers/authorization-interaction.ts:1343
+    always:
+      - guard: changedSince
+        target: asked_again
+        say: 'nothing is granted; the request is decided again and a new consent step starts'
+        source: apps/auth-server/src/app/helpers/authorization-interaction.ts:1343
+      - target: code_issued
+        say: 'the code holds the agents, the rights and the end the step showed'
+        source: apps/auth-server/src/app/helpers/authorization-interaction.ts:1507
+
+  # Exits: the request goes on
+
+  requestGoesOn:
+    type: final
+    title: Go on as a request without the parameter
+    source: apps/auth-server/src/app/helpers/binding-code.ts:36
+
+  asked_again:
+    type: final
+    title: Send the browser to a new consent step with the ceiling as it is now
+    redirect: never
+    source: apps/auth-server/src/app/helpers/authorization-interaction.ts:1109
+    response:
+      status: '303 for a form post; 200 for a JSON answer'
+      headers:
+        Location: >-
+          for a form post, the ceremony page of the new interaction on the realm's issuer: <issuer>/ui/interaction/<the
+          interaction id>
+        Cache-Control: no-store
+      body: 'for a JSON answer, { result: redirect, location: the same URL }'
+
+  # Exits: success
+
+  code_issued:
+    type: final
+    title: Send the code of the tree the person allowed to the agent
+    redirect: success
+    carries: [code, state, iss]
+    source: apps/auth-server/src/app/helpers/authorization-interaction.ts:1603
+    response:
+      status: '200; for a form post whose redirect_uri is on the realm origin, 303 with the same URL in Location'
+      headers:
+        Content-Type: 'for a form post, text/html; charset=utf-8; for a JSON answer, application/json; charset=utf-8'
+        Cache-Control: no-store
+      body: >-
+        for a form post, the leave page (#619), whose refresh and link lead to redirect_uri with code, state when the
+        request had one, and iss; for a JSON answer, { result: redirect, location: the same URL }
+
+  # Exits: refused at the authorization endpoint, at the client's redirect_uri
+
+  invalid_request.binding_code_not_agent_type:
+    type: final
+    title: Refuse a binding code of a client that is no agent type
+    redirect: error
+    code: invalid_request
+    source: apps/auth-server/src/app/helpers/authorization-error.ts:132
+    response:
+      status: 302
+      headers:
+        Location: >-
+          redirect_uri with error=invalid_request, error_description=qauth_binding_code is taken only from an agent type of
+          this server, state when the request had one, and iss
+        Cache-Control: no-store
+
+  invalid_request.binding_code_malformed:
+    type: final
+    title: Refuse a binding code outside its grammar, or given twice
+    redirect: error
+    code: invalid_request
+    source: apps/auth-server/src/app/helpers/authorization-error.ts:132
+    response:
+      status: 302
+      headers:
+        Location: >-
+          redirect_uri with error=invalid_request, error_description=qauth_binding_code must be given once, as 1 to 8
+          characters of A-Z and 0-9, state when the request had one, and iss
+        Cache-Control: no-store
+
+  invalid_target.ceiling_not_shown:
+    type: final
+    title: Refuse a tree whose ceiling the consent step cannot show whole
+    description: >-
+      invalid_target where the audience is too much, as drawn. Scopes the step cannot show are invalid_scope, in the same
+      way and with the same reason in the event.
+    redirect: error
+    code: invalid_target
+    source: apps/auth-server/src/app/helpers/authorization-error.ts:132
+    response:
+      status: 302
+      headers:
+        Location: >-
+          redirect_uri with error=invalid_target, error_description=the requested resources cannot be shown for consent, or
+          the client's audience where the request names no resource, state when the request had one, and iss
+        Cache-Control: no-store
+
+assertions:
+  - id: no-code-for-a-ceiling-nobody-saw
+    never: "state == 'code_issued' and (not shown or changedSince)"
+    say: 'No code is made for a tree whose whole ceiling, as it is now, a person was not shown'
+    source: apps/auth-server/src/app/helpers/authorization-interaction.ts:1343
+  - id: never-shown-in-part
+    never: 'shown and tooLarge'
+    say: 'A ceiling the step cannot show whole is refused, and never shown in part'
+    source: apps/auth-server/src/app/helpers/authorization-interaction.ts:655
+  - id: only-an-agent-type-has-a-code
+    never: "shown and (not treeOn or asker != 'agentType' or bindingCode != 'good')"
+    say: 'A person is shown a binding code only of an agent type, and only in its grammar'
+    source: apps/auth-server/src/app/helpers/binding-code.ts:37

@@ -2573,7 +2573,7 @@ describe('repository integration (real Postgres)', () => {
           'elsewhere',
           'nobody',
         ])
-      ).toEqual(['reviewer']);
+      ).toEqual([{ clientId: 'reviewer', name: 'reviewer' }]);
       expect(await clients.agentTypesAmong(realm.id, [])).toEqual([]);
     });
 

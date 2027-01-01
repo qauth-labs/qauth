@@ -228,7 +228,7 @@ initial: idle
 states:
   idle:
     title: Wait for a person who chooses an upstream provider
-    source: apps/auth-server/src/app/helpers/authorization-interaction.ts:132
+    source: apps/auth-server/src/app/helpers/authorization-interaction.ts:138
     on:
       PICK:
         target: resolvingProvider
@@ -240,7 +240,7 @@ states:
         say: >-
           an authorization request that needs a sign-in names a provider with qauth_upstream; a hidden provider is
           reached this way only
-        source: apps/auth-server/src/app/routes/oauth/authorize.ts:377
+        source: apps/auth-server/src/app/routes/oauth/authorize.ts:398
 
   resolvingProvider:
     title: Find the provider among the realm's

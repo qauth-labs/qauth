@@ -1,0 +1,29 @@
+{
+  "page": "ceremony-app/consent",
+  "description": "An agent's whole tree allowed with JavaScript off (#1714): the consent shows the code to compare with the agent's session, the agents it may start, how deep and until when, and each right under the system that gives it, and the agent's own words, markup included, as plain text in a box below them. Allow posts its form with \"Remember this decision\" checked.",
+  "steps": [
+    { "goto": "/ui/interaction/Y29uc2VudC1hZ2VudC10cmVlLWludGVyYWN0aW9uLTM" },
+    {
+      "expect": {
+        "heading": "Allow access to your account?",
+        "text": "January 31, 2099 at 9:30 AM UTC"
+      }
+    },
+    { "expect": { "heading": "Compare this code", "text": "K7PX29QD" } },
+    {
+      "expect": {
+        "heading": "It may start these agents",
+        "text": "registered as Example Tester"
+      }
+    },
+    {
+      "expect": {
+        "heading": "What the agent asks to do, and where",
+        "text": "pull_requests:write"
+      }
+    },
+    { "expect": { "text": "Open the <b>release</b> PR" } },
+    { "submit": "Allow" },
+    { "expect": { "heading": "Signed in to the example client" } }
+  ]
+}

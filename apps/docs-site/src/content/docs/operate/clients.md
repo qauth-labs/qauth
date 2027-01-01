@@ -143,6 +143,11 @@ Turned on, it does this so far:
   [`/account/v1-rc.1/agents`](/integrate/api-reference/#get-accountv1-rc1agents).
   No tree names one yet. While a person owns an agent, neither they nor an admin can
   delete the account, also after the switch is off again.
+- The consent screen of an agent shows all that its tree may do: the agents it may
+  start, how deep, every right and when it ends. A request whose tree it cannot show
+  whole is refused before anyone signs in, and when you change what the tree may do
+  while a person reads, they are asked again
+  ([what the person sees](/integrate/agent-authorization/#what-the-person-sees-of-your-agent)).
 - An agent type may say in its authorization request what it asks to do and where.
   The person sees all of it on the consent screen, apart from what the agent says
   of itself, and the agent's tokens carry it
@@ -223,9 +228,10 @@ the change, and its apply refuses it.
 
 - **Each entry is the `client_id` of an agent type** of the realm or of the same
   file, and there are at most 16. A type that may start its own type names itself.
-- **The person sees them.** The consent screen lists them where the access can be
-  used, and the agent gets only those it listed. One you add later, also while the
-  screen is open, waits for the next approval.
+- **The person sees them.** The consent screen names each, by its `client_id` and its
+  name, and the agent gets only those it named. When you change the list while the
+  screen is open, the person is asked again on a new one. One you add after the
+  approval waits for the next.
 - **One you take off is gone at the agent's next refresh.**
 - **An entry that is no agent type any more gives nothing.** It stays in the list
   and is left out of each token, until it is an agent type again. A file that
@@ -271,7 +277,7 @@ console do not show or change it yet.
 - **Every string is compared as it is.** There is no wildcard and no prefix: to
   allow ten repositories, list ten.
 - **QAuth does not check the name of an adapter**, as it does not know which ones
-  there are. It takes a misspelled name, and that entry lets a request through like
+  there are. The person reads it on the consent screen, above the rights it gives. It takes a misspelled name, and that entry lets a request through like
   any other.
 - **A right you take away is gone from the next approval**, also when the person is
   reading the consent screen right then. A code or a token that has it already keeps
