@@ -244,7 +244,11 @@ function AgentTask({ tree }: { readonly tree: AgentTree }) {
           data-agent-says=""
         >
           {purpose === undefined ? null : (
-            <bdi className="wrap-anywhere" data-purpose="">
+            // Clipped to its own lines: a mark drawn above a letter covers no right.
+            <bdi
+              className="block overflow-clip wrap-anywhere whitespace-pre-wrap"
+              data-purpose=""
+            >
               {plainText(purpose)}
             </bdi>
           )}
@@ -263,7 +267,7 @@ function AgentTask({ tree }: { readonly tree: AgentTree }) {
             <span data-session-ref="">
               {rich('ceremony.consent.agent.says.session', {
                 session: () => (
-                  <code className="font-mono wrap-anywhere">
+                  <code className="font-mono wrap-anywhere whitespace-pre-wrap">
                     {plainText(sessionRef)}
                   </code>
                 ),

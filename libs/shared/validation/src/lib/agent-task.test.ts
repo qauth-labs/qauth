@@ -226,6 +226,8 @@ describe('parseAgentTaskRequest', () => {
       ['in another script', '發布 2.0 版'],
       ['with markup', '<b>Release</b> & "more"'],
       ['with an emoji', 'Ship it 🚀'],
+      ['in a script that puts marks on letters', 'မြို့ 2.0'],
+      ['with four marks on one letter', `q${'\u0302'.repeat(4)}`],
     ])('is taken %s, unchanged', (_what, purpose) => {
       expect(purposeOf(purpose)).toEqual({
         asked: { details: [{ type, purpose }] },
@@ -245,6 +247,11 @@ describe('parseAgentTaskRequest', () => {
       ['with a zero-width space', 'Re\u200Blease'],
       ['with a line separator', 'Release\u2028now'],
       ['with a lone surrogate', 'Release \uD83D'],
+      ['with a variation selector', 'Release \u26A0\uFE0F'],
+      ['with a variation selector of the supplement', 'Release\u{E0100}'],
+      ['with a Hangul filler', 'Release\u3164'],
+      ['of blank Braille patterns', '\u2800\u2800'],
+      ['with five marks on one letter', `q${'\u0302'.repeat(5)}`],
       // `é` as `e` and a combining accent: NFD.
       ['that is not in NFC', 'Cafe\u0301'],
     ])('is refused %s, and never repaired', (_what, purpose) => {

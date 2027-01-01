@@ -266,8 +266,10 @@ URL-encoded:
 - Every object of a request has the same `purpose` and the same `task`, and at
   most one value of `session_ref`. Use a second object for other actions at other
   places.
-- QAuth changes no string. A `purpose` in another Unicode form than NFC, with an
-  invisible character or a line break, is refused and not repaired.
+- QAuth changes no string. A `purpose` in another Unicode form than NFC, with a
+  line break, an invisible character (an emoji's variation selector and joiner
+  are two) or more than four combining marks in a row, is refused and not
+  repaired.
 - **`purpose`, `task` and `session_ref` are words for people.** QAuth shows them
   in a box that says the app wrote them, and decides nothing by them. Do the same
   where you read them, and write no secret in them: the server logs `purpose` and
@@ -285,6 +287,10 @@ and so have the access token and the answer of introspection, each without
 the token endpoint: a code, a refresh token and an exchange with it are refused
 with `invalid_request`. A token from an exchange carries no
 `authorization_details` yet.
+
+**Every resource server that gets the token reads all of it**, the locations at
+the others included. When one of them must not learn of another, ask for them in
+two authorization requests.
 
 Discovery lists the type in `authorization_details_types_supported` while the
 server takes it. A server with the switch off ignores the parameter: look for

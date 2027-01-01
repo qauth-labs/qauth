@@ -155,15 +155,15 @@ states:
       - guard: oversized
         target: invalid_authorization_details.oversized
         say: 'the parameter is too long, or there are two; authorization.failed is recorded'
-        source: libs/shared/validation/src/lib/agent-task.ts:169
+        source: libs/shared/validation/src/lib/agent-task.ts:179
       - guard: notJson
         target: invalid_authorization_details.not_json
         say: 'the parameter is no JSON; authorization.failed is recorded'
-        source: libs/shared/validation/src/lib/agent-task.ts:180
+        source: libs/shared/validation/src/lib/agent-task.ts:190
       - guard: notConforming
         target: invalid_authorization_details.not_conforming
         say: 'an object is not what the type allows; authorization.failed is recorded'
-        source: libs/shared/validation/src/lib/agent-task.ts:184
+        source: libs/shared/validation/src/lib/agent-task.ts:194
       - target: showingWhatIsAsked
         effect: [show]
         say: 'the request goes on to the consent step, by a sign-in where there is none yet'

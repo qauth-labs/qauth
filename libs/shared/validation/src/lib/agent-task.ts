@@ -33,14 +33,24 @@ const PURPOSE_MAX_BYTES = 200;
 /**
  * A character that prints nothing of its own: the Unicode category Other
  * (controls, the bidirectional and zero-width format characters, lone
- * surrogates, private use, unassigned), the line separators and the Hangul
- * fillers. The consent step shows no such character.
+ * surrogates, private use, unassigned), the line separators, every character a
+ * font draws as nothing (the variation selectors and the Hangul fillers among
+ * them) and the blank Braille pattern. The person would not see that it is there,
+ * and whoever reads the token would.
  */
-const NOT_PRINTABLE = /[\p{C}\p{Zl}\p{Zp}\u115F\u1160\u3164\uFFA0]/u;
+const NOT_PRINTABLE =
+  /[\p{C}\p{Zl}\p{Zp}\p{Default_Ignorable_Code_Point}\u2800]/u;
+
+/**
+ * More marks on one letter than writing needs: they are drawn on top of each
+ * other, over the lines above, which on the consent step are the rights.
+ */
+const PILED_MARKS = /[\p{Mn}\p{Me}]{5}/u;
 
 const isPurpose = (value: string): boolean =>
   new TextEncoder().encode(value).length <= PURPOSE_MAX_BYTES &&
   !NOT_PRINTABLE.test(value) &&
+  !PILED_MARKS.test(value) &&
   /\S/u.test(value) &&
   value === value.normalize('NFC');
 

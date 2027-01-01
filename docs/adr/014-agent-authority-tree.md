@@ -277,15 +277,22 @@
 >   once, in printable ASCII without spaces, and both lists or neither. Every
 >   object of a request has the same `purpose` and the same `task`.
 > - "Printable" leaves out every character of the Unicode category Other, the
->   line separators and the Hangul fillers. A `purpose` outside NFC is refused,
->   and no string is changed.
+>   line separators, every character that is drawn as nothing, such as a variation
+>   selector or a Hangul filler, and more than four combining marks in a row. A
+>   `purpose` outside NFC is refused, and no string is changed.
 > - `session_ref` is a member of a request alone: the asking program's id of its
 >   own session, 1 to 128 printable ASCII characters. The consent step shows it as
 >   the application's word, and the root's ledger row has it (§2). No token and no
 >   answer does.
+> - The claim and introspection hold every object, for every audience. §5 filters
+>   the claim to the audience (RFC 9396 §9.1), which needs a map from a location
+>   to a resource server that nothing holds yet. Until then the audiences of one
+>   root learn of each other's locations.
 > - The token endpoint takes the parameter on no grant of a tree and refuses it
 >   with `invalid_request`. An exchange takes it once a child can ask for a part
->   of its parent's (#1710), and a delegated token carries none until then.
+>   of its parent's (#1710), and a delegated token carries none until then: a
+>   resource server that holds an agent to its details refuses a token of a tree
+>   without any.
 > - The consent step carries the rights and the agent's words in `agent.tree`. The
 >   finish reads the request again and refuses one that the step did not show as
 >   it is, with `invalid_authorization_details`.
