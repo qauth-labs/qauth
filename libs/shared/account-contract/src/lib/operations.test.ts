@@ -11,6 +11,7 @@ import {
   ACCOUNT_OPERATIONS,
   operationCodes,
   operationNamed,
+  operationStability,
 } from './operations';
 
 /**
@@ -39,6 +40,7 @@ interface Operation {
   'x-qauth-act-chain': string;
   'x-qauth-class': string;
   'x-qauth-permission': string;
+  'x-qauth-stability': string;
 }
 
 const published = Object.values(paths).flatMap((item) => Object.values(item));
@@ -101,6 +103,14 @@ const EXPECTED: Record<string, readonly [string, string]> = {
   'account.addressChange.confirm': ['strongest-factor', 'refused'],
   'account.consents.list': ['none', 'accepted'],
   'account.consents.delete': ['none', 'accepted'],
+  // ADR-015 Decision 3: nothing that acts for the person reads or changes the
+  // agents they own.
+  'account.agents.list': ['none', 'refused'],
+  'account.agents.create': ['strongest-factor', 'refused'],
+  'account.agents.get': ['none', 'refused'],
+  'account.agents.update': ['none', 'refused'],
+  'account.agents.deactivate': ['none', 'refused'],
+  'account.agents.reactivate': ['none', 'refused'],
   'account.deletion.get': ['none', 'accepted'],
   'account.deletion.create': ['strongest-factor', 'refused'],
   'account.notificationPreferences.get': ['none', 'accepted'],
@@ -117,6 +127,7 @@ describe('the operations', () => {
       [
         'Account',
         'Addresses',
+        'Agents',
         'Connected apps',
         'Linked accounts',
         'Notifications',
@@ -167,14 +178,32 @@ describe('the operations', () => {
     }
   });
 
-  it('asks nothing of a read beyond the token', () => {
+  it('marks the operations only a switch registers as experimental, and every other as stable', () => {
+    const experimental = ACCOUNT_OPERATIONS.filter(
+      (operation) => operationStability(operation) === 'experimental'
+    ).map((operation) => operation.id);
+    expect(experimental).toEqual(
+      Object.keys(EXPECTED).filter((id) => id.startsWith('account.agents.'))
+    );
+    for (const operation of published) {
+      expect(operation['x-qauth-stability'], operation.operationId).toBe(
+        experimental.includes(operation.operationId) ? 'experimental' : 'stable'
+      );
+    }
+  });
+
+  it('asks nothing of a read beyond the token, but for the person’s agents, which no act-chain token reads', () => {
     for (const operation of ACCOUNT_OPERATIONS.filter(
       (entry) => entry.method === 'get'
     )) {
       expect(
         [operation.class, operation.freshAuthentication, operation.actChain],
         operation.id
-      ).toEqual(['read', 'none', 'accepted']);
+      ).toEqual([
+        'read',
+        'none',
+        operation.tag === 'Agents' ? 'refused' : 'accepted',
+      ]);
     }
   });
 

@@ -86,12 +86,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Tables for the agents a person owns** ([#1654], ADR-014 §13). An agent will
   be a record in a realm with an owner, which a tree can root in and a platform
   identity can be bound to. Migration 0152 adds the tables of the agents, their
-  avatars, their bindings and the handles no agent of a realm gets again. Nothing
-  reads or writes them yet. The database holds the rules: a handle is unique in its
+  avatars, their bindings and the handles no agent of a realm gets again. The
+  database holds the rules: a handle is unique in its
   realm and stays as it is from the agent's first binding on, and an account that owns an
   agent is not deleted under it. Deleting a realm deletes its agents. Where you
-  apply the roles' grants by hand, the `web` and `api` roles need new ones
+  apply the roles' grants by hand, the `web`, `api` and `admin` roles need new ones
   ([upgrade note](https://docs.qauth.dev/operate/upgrades/#the-tables-of-a-realms-agents)).
+- **A person keeps their agents through the account API** ([#1664], ADR-014 §13,
+  ADR-015 Decisions 3, 6 and 8). With `AUTHORITY_TREE_ENABLED` on, the account API
+  serves `/account/v1-rc.1/agents`: list, create, read, change, deactivate and
+  reactivate. An agent has a handle, a display name, a description, a profile
+  visibility and a root ceiling, the most a tree that starts in it may ever ask for. Only a
+  verified account creates one, after a fresh sign-in with its strongest factor, and
+  a person owns at most 100. A
+  change may lower the root ceiling and never raise it. Each creation, change,
+  deactivation and reactivation is an event. The six operations are marked
+  `experimental` in the contract, which now names the stability of each operation.
+  While the switch is off, its default, they answer as a path that does not exist.
 - **Every token of an Authority Tree is in the ledger, or it is not handed out**
   ([#1686], ADR-014 §2, §6). With `AUTHORITY_TREE_ENABLED` on, each code grant,
   refresh and exchange in a tree writes one row in the transaction that issues the
@@ -292,6 +303,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **With `AUTHORITY_TREE_ENABLED` on, a token of a tree manages nothing** ([#1664],
+  ADR-015 Decision 3). An access token with `tree_id` is an agent's, also when it
+  names only the person. The account API, the developer API with its older `/api/*`
+  paths, and the admin API refuse it with `401`, whatever scopes it holds. Until now
+  an agent that had the scope and the audience could call an account operation that
+  takes a delegated token. With the switch off, the claim is not read.
+- **An account that owns an agent is not deleted** ([#1664], ADR-015 Decision 8).
+  `POST /account/v1-rc.1/deletion` and the admin API's `users.delete` answer
+  `409` `conflict` for it and remove nothing, and so does removing an admin with their
+  account. An agent outlives the switch, so the rule holds with it off too. How such
+  an account is deleted comes with [#1715].
 - **An SSF stream created or replaced without `delivery` is a poll stream**
   ([#1659]), as SSF 1.0 says. Such a request was refused before. A `PUT` that
   leaves `delivery` out turns a push stream into a poll stream: read the
@@ -11541,6 +11563,7 @@ It adds migrations 0068 and 0069.
 [#1659]: https://github.com/qauth-labs/qauth/issues/1659
 [#1660]: https://github.com/qauth-labs/qauth/issues/1660
 [#753]: https://github.com/qauth-labs/qauth/issues/753
+[#1664]: https://github.com/qauth-labs/qauth/issues/1664
 [#1672]: https://github.com/qauth-labs/qauth/issues/1672
 [#1679]: https://github.com/qauth-labs/qauth/issues/1679
 [#1686]: https://github.com/qauth-labs/qauth/issues/1686

@@ -509,9 +509,94 @@ export interface ConsentPage {
   nextCursor: string | null;
 }
 
+/** An agent the person owns (ADR-014 §13): a record a tree can root in. It is no account and no client, and it holds no credential. */
+export interface Agent {
+  /** The agent’s id. */
+  id: string;
+  /** The agent’s name in the realm. No other agent of the realm has it, and none gets it once this one is gone. */
+  handle: string;
+  /** Whether the handle can change no more: the agent is bound to a platform, or was. */
+  handleFixed: boolean;
+  /** The name people read. */
+  displayName: string;
+  /** What the agent does; `null` for none. */
+  description: string | null;
+  /** Who may see the agent’s profile: everybody, or, when `private`, nobody but its owner. */
+  profileVisibility: 'public' | 'private';
+  /** Whether a new Authority Tree may root in it. An agent is never deleted: it is deactivated. */
+  active: boolean;
+  rootCeiling: AgentRootCeiling;
+  /** When it was created. */
+  createdAt: string;
+  /** When its owner last changed it. */
+  updatedAt: string;
+}
+
+/** The most an Authority Tree that roots in the agent may ask for. What it does not name is not allowed, and the consent screen decides within it. The order of a list says nothing. As JSON it is at most 16384 bytes. */
+export interface AgentRootCeiling {
+  /** The scopes. */
+  scopes: string[];
+  /** The rights, by credential adapter. */
+  rights: {
+    [key: string]: {
+      /** Where the agent may act. */
+      locations: string[];
+      /** What the agent may do there. */
+      actions: string[];
+    };
+  };
+}
+
+/** A page of the person’s agents, newest first. */
+export interface AgentPage {
+  /** This page’s items, at most `limit`. */
+  items: Agent[];
+  /** The cursor of the next page; `null` on the last page. */
+  nextCursor: string | null;
+}
+
+/** A new agent. Without a `rootCeiling` no tree can root in it, and this API raises none afterwards: a change only lowers it. */
+export interface AgentCreateRequest {
+  /** The agent’s name in the realm: 2 to 63 lower-case letters, digits and `-`, not starting with `-`, and nothing that reads as a UUID. */
+  handle: string;
+  /** The name people read. */
+  displayName: string;
+  /** What the agent does; `null` for none. */
+  description?: string | null;
+  /** Who may see the agent’s profile: everybody, or, when `private`, nobody but its owner. */
+  profileVisibility?: 'public' | 'private';
+  rootCeiling?: AgentRootCeiling;
+}
+
+/** A JSON Merge Patch (RFC 7396) of an agent. */
+export interface AgentPatch {
+  /** The new handle, until the agent is bound to a platform for the first time. The old one is free for others at once. */
+  handle?: string;
+  /** The name people read. */
+  displayName?: string;
+  /** What the agent does; `null` for none. */
+  description?: string | null;
+  /** Who may see the agent’s profile: everybody, or, when `private`, nobody but its owner. */
+  profileVisibility?: 'public' | 'private';
+  /** A lower ceiling. A list replaces the stored one, and what is left out stays. */
+  rootCeiling?: {
+    /** The scopes. */
+    scopes?: string[];
+    /** The changed rights, by credential adapter. */
+    rights?: {
+      [key: string]: {
+        /** Where the agent may act. */
+        locations?: string[];
+        /** What the agent may do there. */
+        actions?: string[];
+      } | null;
+    };
+  };
+}
+
 /** What deleting the account removes. Audit and event records stay, apart from the account (ADR-018 §3). */
 export interface DeletionPreview {
-  /** Whether the person can delete the account themselves. `false` when the realm turned self-deletion off, and for an account only an admin deletes whatever the realm says: one that holds an admin role, owns the client of a service account, or signs in only through a linked account or wallet, which proves no factor. */
+  /** Whether the person can delete the account themselves. `false` when the realm turned self-deletion off, and for an account only an admin deletes whatever the realm says: one that holds an admin role, owns the client of a service account, or signs in only through a linked account or wallet, which proves no factor. `false` too for an account that owns an agent, which nobody deletes. */
   allowed: boolean;
   /** Sessions that end. */
   sessions: number;
@@ -1031,6 +1116,113 @@ export interface Operations {
       503: Problem;
     };
   };
+  'account.agents.list': {
+    method: 'GET';
+    path: '/account/v1-rc.1/agents';
+    request: { query?: { limit?: number; cursor?: string } };
+    responses: {
+      200: AgentPage;
+      400: Problem;
+      401: Problem;
+      403: Problem;
+      421: Problem;
+      429: Problem;
+      500: Problem;
+      503: Problem;
+    };
+  };
+  'account.agents.create': {
+    method: 'POST';
+    path: '/account/v1-rc.1/agents';
+    request: { body: AgentCreateRequest };
+    responses: {
+      201: Agent;
+      400: Problem;
+      401: Problem;
+      403: Problem;
+      409: Problem;
+      413: Problem;
+      415: Problem;
+      421: Problem;
+      429: Problem;
+      500: Problem;
+      503: Problem;
+    };
+  };
+  'account.agents.get': {
+    method: 'GET';
+    path: '/account/v1-rc.1/agents/{agentId}';
+    request: { path: { agentId: string } };
+    responses: {
+      200: Agent;
+      400: Problem;
+      401: Problem;
+      403: Problem;
+      404: Problem;
+      421: Problem;
+      429: Problem;
+      500: Problem;
+      503: Problem;
+    };
+  };
+  'account.agents.update': {
+    method: 'PATCH';
+    path: '/account/v1-rc.1/agents/{agentId}';
+    request: {
+      path: { agentId: string };
+      headers: { 'If-Match': string };
+      body: AgentPatch;
+    };
+    responses: {
+      200: Agent;
+      400: Problem;
+      401: Problem;
+      403: Problem;
+      404: Problem;
+      409: Problem;
+      412: Problem;
+      413: Problem;
+      415: Problem;
+      421: Problem;
+      422: Problem;
+      428: Problem;
+      429: Problem;
+      500: Problem;
+      503: Problem;
+    };
+  };
+  'account.agents.deactivate': {
+    method: 'POST';
+    path: '/account/v1-rc.1/agents/{agentId}/deactivate';
+    request: { path: { agentId: string } };
+    responses: {
+      200: Agent;
+      400: Problem;
+      401: Problem;
+      403: Problem;
+      404: Problem;
+      421: Problem;
+      429: Problem;
+      500: Problem;
+      503: Problem;
+    };
+  };
+  'account.agents.reactivate': {
+    method: 'POST';
+    path: '/account/v1-rc.1/agents/{agentId}/reactivate';
+    request: { path: { agentId: string } };
+    responses: {
+      200: Agent;
+      400: Problem;
+      401: Problem;
+      403: Problem;
+      404: Problem;
+      421: Problem;
+      429: Problem;
+      500: Problem;
+      503: Problem;
+    };
+  };
   'account.deletion.get': {
     method: 'GET';
     path: '/account/v1-rc.1/deletion';
@@ -1447,6 +1639,88 @@ export const OPERATIONS = {
     statuses: [204, 400, 401, 403, 404, 421, 429, 500, 503],
     emptyStatuses: [204],
   },
+  'account.agents.list': {
+    method: 'GET',
+    path: '/account/v1-rc.1/agents',
+    pathPatterns: {},
+    query: ['limit', 'cursor'],
+    headers: [],
+    bodyMediaType: undefined,
+    freshAuthentication: 'none',
+    actChain: 'refused',
+    statuses: [200, 400, 401, 403, 421, 429, 500, 503],
+    emptyStatuses: [],
+  },
+  'account.agents.create': {
+    method: 'POST',
+    path: '/account/v1-rc.1/agents',
+    pathPatterns: {},
+    query: [],
+    headers: [],
+    bodyMediaType: 'application/json',
+    freshAuthentication: 'strongest-factor',
+    actChain: 'refused',
+    statuses: [201, 400, 401, 403, 409, 413, 415, 421, 429, 500, 503],
+    emptyStatuses: [],
+  },
+  'account.agents.get': {
+    method: 'GET',
+    path: '/account/v1-rc.1/agents/{agentId}',
+    pathPatterns: {
+      agentId: '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$',
+    },
+    query: [],
+    headers: [],
+    bodyMediaType: undefined,
+    freshAuthentication: 'none',
+    actChain: 'refused',
+    statuses: [200, 400, 401, 403, 404, 421, 429, 500, 503],
+    emptyStatuses: [],
+  },
+  'account.agents.update': {
+    method: 'PATCH',
+    path: '/account/v1-rc.1/agents/{agentId}',
+    pathPatterns: {
+      agentId: '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$',
+    },
+    query: [],
+    headers: ['If-Match'],
+    bodyMediaType: 'application/merge-patch+json',
+    freshAuthentication: 'none',
+    actChain: 'refused',
+    statuses: [
+      200, 400, 401, 403, 404, 409, 412, 413, 415, 421, 422, 428, 429, 500, 503,
+    ],
+    emptyStatuses: [],
+  },
+  'account.agents.deactivate': {
+    method: 'POST',
+    path: '/account/v1-rc.1/agents/{agentId}/deactivate',
+    pathPatterns: {
+      agentId: '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$',
+    },
+    query: [],
+    headers: [],
+    bodyMediaType: undefined,
+    freshAuthentication: 'none',
+    actChain: 'refused',
+    statuses: [200, 400, 401, 403, 404, 421, 429, 500, 503],
+    emptyStatuses: [],
+  },
+  'account.agents.reactivate': {
+    method: 'POST',
+    path: '/account/v1-rc.1/agents/{agentId}/reactivate',
+    pathPatterns: {
+      agentId: '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$',
+    },
+    query: [],
+    headers: [],
+    bodyMediaType: undefined,
+    freshAuthentication: 'none',
+    actChain: 'refused',
+    statuses: [200, 400, 401, 403, 404, 421, 429, 500, 503],
+    emptyStatuses: [],
+  },
   'account.deletion.get': {
     method: 'GET',
     path: '/account/v1-rc.1/deletion',
@@ -1801,6 +2075,72 @@ export function createAccountClient(options: AccountClientOptions) {
       callOperation<Operations['account.consents.delete']>(
         options,
         OPERATIONS['account.consents.delete'],
+        request,
+        init
+      ),
+    /** List the agents: `account.agents.list`. */
+    agentsList: (
+      request: Operations['account.agents.list']['request'] = {},
+      init?: CallInit
+    ) =>
+      callOperation<Operations['account.agents.list']>(
+        options,
+        OPERATIONS['account.agents.list'],
+        request,
+        init
+      ),
+    /** Create an agent: `account.agents.create`. */
+    agentsCreate: (
+      request: Operations['account.agents.create']['request'],
+      init?: CallInit
+    ) =>
+      callOperation<Operations['account.agents.create']>(
+        options,
+        OPERATIONS['account.agents.create'],
+        request,
+        init
+      ),
+    /** Read an agent: `account.agents.get`. */
+    agentsGet: (
+      request: Operations['account.agents.get']['request'],
+      init?: CallInit
+    ) =>
+      callOperation<Operations['account.agents.get']>(
+        options,
+        OPERATIONS['account.agents.get'],
+        request,
+        init
+      ),
+    /** Change an agent: `account.agents.update`. */
+    agentsUpdate: (
+      request: Operations['account.agents.update']['request'],
+      init?: CallInit
+    ) =>
+      callOperation<Operations['account.agents.update']>(
+        options,
+        OPERATIONS['account.agents.update'],
+        request,
+        init
+      ),
+    /** Deactivate an agent: `account.agents.deactivate`. */
+    agentsDeactivate: (
+      request: Operations['account.agents.deactivate']['request'],
+      init?: CallInit
+    ) =>
+      callOperation<Operations['account.agents.deactivate']>(
+        options,
+        OPERATIONS['account.agents.deactivate'],
+        request,
+        init
+      ),
+    /** Reactivate an agent: `account.agents.reactivate`. */
+    agentsReactivate: (
+      request: Operations['account.agents.reactivate']['request'],
+      init?: CallInit
+    ) =>
+      callOperation<Operations['account.agents.reactivate']>(
+        options,
+        OPERATIONS['account.agents.reactivate'],
         request,
         init
       ),
