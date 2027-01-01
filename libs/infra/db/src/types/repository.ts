@@ -1338,6 +1338,7 @@ export interface AgentClientSettings {
   jwksUri: OAuthClient['jwksUri'];
   grantTypes: OAuthClient['grantTypes'];
   scopes: OAuthClient['scopes'];
+  dpopBoundAccessTokens: OAuthClient['dpopBoundAccessTokens'];
 }
 
 /**
