@@ -13,6 +13,7 @@ import {
   type BuiltToken,
   codeForm,
   createTreeWorld,
+  denylistIsDown,
   exchangeForm,
   expectRefusal,
   idJagForm,
@@ -313,6 +314,7 @@ describe('with AUTHORITY_TREE_ENABLED=true (#1686, real containers)', () => {
       root: {},
       child: { from: 'root' },
     });
+    denylistIsDown(app);
     await setRevoked(child);
 
     for (const form of [exchangeForm(child), idJagForm(child)]) {

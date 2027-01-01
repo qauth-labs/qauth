@@ -3,16 +3,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
 import { defined } from '@qauth-labs/shared-testing/defined';
 import type { FastifyInstance } from 'fastify';
-import {
-  afterAll,
-  afterEach,
-  beforeAll,
-  beforeEach,
-  describe,
-  expect,
-  it,
-  vi,
-} from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import { type DpopTestKey, dpopTestKey } from '../testing/admin-dpop';
 import {
@@ -22,6 +13,7 @@ import {
   buildTree,
   type BuiltToken,
   createTreeWorld,
+  denylistIsDown,
   exchangeForm,
   expectRefusal,
   post,
@@ -60,8 +52,9 @@ import { createAgentDenylistRepairJob } from './jobs/agent-denylist-repair';
  * `agent-tree-ends.integration.test.ts`, and every answer of the endpoint in
  * `routes/oauth/revoke.flow.test.ts`.
  *
- * The server of a suite runs its jobs, the repair of the denylist every ten seconds
- * among them. A test that needs an empty denylist keeps Redis from taking it.
+ * Redis fails here where the walk writes the denylist, and nowhere else. A Redis that
+ * is down altogether refuses the request before: the client assertion of an agent type
+ * cannot be recorded, and the rate limiter cannot count. Nothing has ended then.
  *
  * Locally the suite skips when no Docker daemon is reachable; on CI it fails
  * (`requireDockerOrSkip`).
@@ -87,10 +80,6 @@ afterAll(async () => {
 
 beforeEach((context) => {
   if (infra === undefined) context.skip();
-});
-
-afterEach(() => {
-  vi.restoreAllMocks();
 });
 
 /** A server on the suite's database, with the switch on or off. */
@@ -185,14 +174,6 @@ describe('with AUTHORITY_TREE_ENABLED=true (#1702, real containers)', () => {
     await resetE2eState(app);
     world = await createTreeWorld(app);
   });
-
-  /** Redis takes no entry of the denylist until the function it gives is called. */
-  function denylistIsDown(): () => void {
-    const failing = vi.spyOn(app.redis, 'pipeline').mockImplementation(() => {
-      throw new Error('Connection is closed.');
-    });
-    return () => failing.mockRestore();
-  }
 
   /** A root, two children, and a child of the first one that is of another agent. */
   async function family() {
@@ -295,7 +276,7 @@ describe('with AUTHORITY_TREE_ENABLED=true (#1702, real containers)', () => {
     });
     await revoked(app, bare);
     await revoked(app, child);
-    denylistIsDown();
+    denylistIsDown(app);
     await app.redis.flushdb();
 
     for (const [subject, by, reason] of [
@@ -316,9 +297,9 @@ describe('with AUTHORITY_TREE_ENABLED=true (#1702, real containers)', () => {
     );
   });
 
-  it('answers 503 with Retry-After while Redis fails, has every token inactive all the same, and the job fills the denylist once Redis is back', async () => {
+  it('answers 503 with Retry-After while Redis takes no entry of the denylist, has every token inactive all the same, and the job fills the denylist once Redis is back', async () => {
     const tree = await family();
-    const redisIsBack = denylistIsDown();
+    const redisIsBack = denylistIsDown(app);
 
     const unavailable = await revoke(app, tree.first);
 
@@ -353,7 +334,7 @@ describe('with AUTHORITY_TREE_ENABLED=true (#1702, real containers)', () => {
 
   it('writes the denylist for a client that tries again after a 503', async () => {
     const tree = await family();
-    const redisIsBack = denylistIsDown();
+    const redisIsBack = denylistIsDown(app);
     expectRefusal(
       await revoke(app, tree.first),
       503,

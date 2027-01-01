@@ -22,6 +22,7 @@ import {
   buildTree,
   type BuiltToken,
   createTreeWorld,
+  denylistIsDown,
   post,
   setAudience,
   TREE_SETTINGS,
@@ -275,6 +276,7 @@ describe('with AUTHORITY_TREE_ENABLED=true (#1690, real containers)', () => {
     });
     await introspected(app, child);
 
+    denylistIsDown(app);
     await changeRow(child, 'SET revoked_at = $2', Date.now());
 
     expect(
@@ -304,6 +306,7 @@ describe('with AUTHORITY_TREE_ENABLED=true (#1690, real containers)', () => {
     // For a resource that is not the app's.
     await setAudience(app, [AGENT.id, 'https://api.example.com/tasks']);
     const { root } = await buildTree(app, world, { root: {} });
+    denylistIsDown(app);
     await changeRow(root, 'SET revoked_at = $2', Date.now());
     const findPath = vi.spyOn(app.repositories.agentTokenLedger, 'findPath');
     try {

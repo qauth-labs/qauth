@@ -19,6 +19,7 @@ import {
   buildTree,
   type BuiltToken,
   createTreeWorld,
+  denylistIsDown,
   exchangeForm,
   expectRefusal,
   ledgerKinds,
@@ -620,6 +621,7 @@ describe('with AUTHORITY_TREE_ENABLED=true (#1694, real containers)', () => {
       root: { client: lead, key },
       child: { from: 'root', client: reviewer, key: childKey },
     });
+    denylistIsDown(app);
     await changeRow(app, root, 'revoked_at', Date.now());
     await app.redis.flushdb();
 
