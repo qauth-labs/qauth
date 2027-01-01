@@ -336,7 +336,9 @@ describe('the agent types a client of the file may start (#1687)', () => {
     clientIds: readonly string[]
   ) => {
     expect(realmId).toBe(REALM);
-    return clientIds.filter((clientId) => clientId === 'reviewer');
+    return clientIds
+      .filter((clientId) => clientId === 'reviewer')
+      .map((clientId) => ({ clientId, name: 'Reviewer' }));
   };
   const server = {
     repositories: { oauthClients: { agentTypesAmong } },

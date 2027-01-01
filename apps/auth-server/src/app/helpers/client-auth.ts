@@ -172,7 +172,7 @@ export type OAuthClientLike = {
   /**
    * ADR-014 §11 (#1687) the agent types this agent type may start, by
    * `client_id`. Operator-set through a realm file only. Optional for older
-   * callers; absent ⇒ none. Read through {@link spawnAudienceOf}.
+   * callers; absent ⇒ none. Read through {@link spawningOf}.
    */
   spawnAllowlist?: string[];
   /**
@@ -631,33 +631,71 @@ export function resolveUserGrantAudience(
     : audienceClaim([...new Set([...[own].flat(), ...spawnAudience])]);
 }
 
+/** An agent type another may start, as its registration names it. */
+export interface SpawnableAgent {
+  readonly clientId: string;
+  readonly name?: string | undefined;
+}
+
+/** What the `spawn_allowlist` of a client gives the root of its tree. */
+export interface Spawning {
+  /** What its `aud` holds beside the resources of the grant. */
+  readonly audience: readonly string[];
+  /** The agent types it may start, in the list's order. */
+  readonly agents: readonly SpawnableAgent[];
+}
+
+const STARTS_NONE: Spawning = { audience: [], agents: [] };
+
 /**
- * What the `aud` of the root of an Authority Tree holds beside the resources
- * of its grant, so that the client can start another agent from it (ADR-014
- * §11, #1687): the client itself, then each agent type of its
- * `spawn_allowlist`. A token exchange takes a subject token only from a client
- * its `aud` names (GATE 3c). The code grant and its refreshes add it to the
- * token, and the consent step shows it; no exchange adds anything.
+ * What the root of an Authority Tree may start, and what its `aud` holds for
+ * that beside the resources of its grant (ADR-014 §11, #1687): the client
+ * itself, then each agent type of its `spawn_allowlist`. A token exchange takes
+ * a subject token only from a client its `aud` names (GATE 3c). The code grant
+ * and its refreshes add it to the token, and the consent step shows it; no
+ * exchange adds anything.
  *
- * Empty for a client with no list, for one that is no agent type and while
+ * The client is in the `aud` whatever its list names, and among the `agents`
+ * only when the list names it: to narrow its own token it needs the first, and
+ * to start another of its type the second (§4).
+ *
+ * Nothing for a client with no list, for one that is no agent type and while
  * `AUTHORITY_TREE_ENABLED` is off: the `aud` is then what it is without a tree.
  * An entry that names no agent type of the realm now is left out.
  */
-export async function spawnAudienceOf(
+export async function spawningOf(
   server: Pick<FastifyInstance, 'repositories'>,
   realmId: string,
   client: Pick<
     OAuthClientLike,
-    'clientId' | 'isAgent' | 'maxAgentMode' | 'spawnAllowlist'
+    'clientId' | 'name' | 'isAgent' | 'maxAgentMode' | 'spawnAllowlist'
   >
-): Promise<readonly string[]> {
+): Promise<Spawning> {
   const listed = client.spawnAllowlist ?? [];
-  if (listed.length === 0 || !isTreeAgentType(client)) return [];
-  const others = listed.filter((clientId) => clientId !== client.clientId);
-  const types = new Set(
-    await server.repositories.oauthClients.agentTypesAmong(realmId, others)
+  if (listed.length === 0 || !isTreeAgentType(client)) return STARTS_NONE;
+  const types = new Map<string, SpawnableAgent>(
+    (
+      await server.repositories.oauthClients.agentTypesAmong(
+        realmId,
+        listed.filter((clientId) => clientId !== client.clientId)
+      )
+    ).map((type) => [type.clientId, type])
   );
-  return [client.clientId, ...others.filter((clientId) => types.has(clientId))];
+  types.set(client.clientId, { clientId: client.clientId, name: client.name });
+  const agents = listed.flatMap((clientId) => types.get(clientId) ?? []);
+  return {
+    audience: [
+      ...new Set([client.clientId, ...agents.map(({ clientId }) => clientId)]),
+    ],
+    agents,
+  };
+}
+
+/** The {@link Spawning.audience} of `client` alone, as the token endpoint adds it. */
+export async function spawnAudienceOf(
+  ...of: Parameters<typeof spawningOf>
+): Promise<readonly string[]> {
+  return (await spawningOf(...of)).audience;
 }
 
 /**
