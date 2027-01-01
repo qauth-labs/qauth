@@ -788,8 +788,8 @@ export default async function (fastify: FastifyInstance) {
                   ? {}
                   : { act: { ...payload.act } }),
                 qauth_delegation: tree.delegation,
-                // rfc9396@rfc9396 §9.2 (#1695): what the person approved the
-                // agent for, as the token carries it.
+                // rfc9396@rfc9396 §9.2 (#1695): what the agent may do and where,
+                // as the token carries it.
                 ...(payload.authorizationDetails === undefined
                   ? {}
                   : { authorization_details: payload.authorizationDetails }),

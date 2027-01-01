@@ -40,6 +40,8 @@ export interface SpawnExchange {
   /** The parameter as the request has it. */
   readonly assertion: unknown;
   readonly hasActorToken: boolean;
+  /** Whether the request has `authorization_details` of its own. */
+  readonly hasAuthorizationDetails: boolean;
   /** The issuer identifier of the realm. */
   readonly issuer: string;
   readonly subject: {
@@ -65,6 +67,7 @@ export async function checkSpawnAssertion(
   {
     assertion,
     hasActorToken,
+    hasAuthorizationDetails,
     issuer,
     subject,
     clientId,
@@ -75,6 +78,12 @@ export async function checkSpawnAssertion(
     throw new SpawnAssertionRefusedError(
       'spawn_assertion_with_actor_token',
       'spawn_assertion is not taken beside an actor_token'
+    );
+  // The parent says what its child is to do, in the assertion alone (#1710).
+  if (hasAuthorizationDetails)
+    throw new SpawnAssertionRefusedError(
+      'spawn_assertion_with_authorization_details',
+      'authorization_details is not taken beside a spawn_assertion, which has its own'
     );
   if (subject.cnf === undefined || proofKey === undefined)
     throw new SpawnAssertionRefusedError(

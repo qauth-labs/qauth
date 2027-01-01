@@ -7,10 +7,12 @@ import {
   agentRightsSchema,
   type AgentTaskDetail,
   agentTaskDetailsSchema,
+  agentTaskHolding,
   type AgentTaskRequest,
   type AgentTypeSettings,
   fitsAgentRights,
   isAgentType,
+  parseAgentTaskPart,
   parseAgentTaskRequest,
 } from '@qauth-labs/shared-validation';
 
@@ -22,7 +24,8 @@ import type { InteractionRequest } from './interaction-record';
  * WHAT AN AGENT ASKS TO DO, FROM THE REQUEST TO ITS TOKENS (ADR-014 §5 and §11,
  * #1695). `@qauth-labs/shared-validation` says what the one type of
  * `authorization_details` may hold; this module says who may ask for it and how
- * much (#1701). What the person is shown of it is in `tree-ceiling.ts`.
+ * much (#1701), and what of it a token exchange passes on (#1710). What the person
+ * is shown of it is in `tree-ceiling.ts`.
  */
 
 /** What an authorization request says of it, as the endpoint or an interaction has it. */
@@ -41,18 +44,21 @@ interface RecordedRights {
   readonly locations: string[];
 }
 
+/** Why what was asked for is refused. */
+interface Refused {
+  readonly refused: {
+    readonly reason: string;
+    /** For the client's developer. It names no right an operator left out. */
+    readonly problem: string;
+    /** For the event alone: what was asked for beyond the registered rights. */
+    readonly outsideRights?: RecordedRights[];
+  };
+}
+
 /** What {@link readAgentTask} found: what the request asks for, or why it is refused. */
 export type AgentTaskReading =
   | { readonly task: AgentTaskRequest | null }
-  | {
-      readonly refused: {
-        readonly reason: string;
-        /** For the client's developer. It names no right an operator left out. */
-        readonly problem: string;
-        /** For the event alone: what was asked for beyond the registered rights. */
-        readonly outsideRights?: RecordedRights[];
-      };
-    };
+  | Refused;
 
 /**
  * What an event records of a list the agent wrote: an event that held a value
@@ -63,18 +69,40 @@ const recorded = (entries: readonly string[] = []): string[] =>
     isSecretShaped(entry) ? ADMIN_DIFF_SECRET_MARKER : entry
   );
 
-/** The rights of each object of `task` that is not within what `client` is registered for. */
-function rightsOutside(
-  { details = [] }: AgentTaskRequest,
+const NOT_AGENT_TYPE: Refused = {
+  refused: {
+    reason: 'authorization_details_not_agent_type',
+    problem:
+      'authorization_details is taken only from an agent type of this server',
+  },
+};
+
+const invalid = (problem: string): Refused => ({
+  refused: { reason: 'authorization_details_invalid', problem },
+});
+
+/** Why `details` are refused to `client`: an object is not within what it is registered for. */
+function outsideRegistered(
+  details: readonly AgentTaskDetail[],
   client: AskingClient
-): RecordedRights[] {
+): Refused | undefined {
   const registered = agentRightsSchema.parse(client.registeredRights ?? {});
-  return details
+  const outsideRights = details
     .filter((detail) => !fitsAgentRights(detail, registered))
     .map(({ actions, locations }) => ({
       actions: recorded(actions),
       locations: recorded(locations),
     }));
+  return outsideRights.length === 0
+    ? undefined
+    : {
+        refused: {
+          reason: 'outside_registered_rights',
+          problem:
+            'authorization_details asks for more than this agent type is registered for',
+          outsideRights,
+        },
+      };
 }
 
 /**
@@ -95,34 +123,75 @@ export function readAgentTask(
   // rfc6749@rfc6749 §3.1: a parameter sent without a value was not sent.
   const asks = held !== undefined || (sent !== undefined && sent !== '');
   if (!env.AUTHORITY_TREE_ENABLED || !asks) return { task: null };
-  if (!isAgentType(client))
-    return {
-      refused: {
-        reason: 'authorization_details_not_agent_type',
-        problem:
-          'authorization_details is taken only from an agent type of this server',
-      },
-    };
+  if (!isAgentType(client)) return NOT_AGENT_TYPE;
   const read =
     held === undefined ? parseAgentTaskRequest(sent) : { asked: held };
-  if ('problem' in read)
-    return {
-      refused: {
-        reason: 'authorization_details_invalid',
-        problem: read.problem,
-      },
-    };
-  const outsideRights = rightsOutside(read.asked, client);
-  return outsideRights.length === 0
-    ? { task: read.asked }
-    : {
+  if ('problem' in read) return invalid(read.problem);
+  return (
+    outsideRegistered(read.asked.details ?? [], client) ?? { task: read.asked }
+  );
+}
+
+/** What a token an exchange gives is made from. */
+interface PartOf {
+  /** The subject token, as its row in the ledger has it; `undefined` for one in no tree, which holds nothing. */
+  readonly parent:
+    | {
+        readonly jti: string;
+        readonly authorizationDetails: AgentTaskDetail[] | null;
+      }
+    | undefined;
+  /** Whether the agent narrows its own token (`isNarrow`), and starts or renews no other. */
+  readonly narrow: boolean;
+}
+
+/**
+ * The `authorization_details` of the token a token exchange gives, from what was
+ * `asked` for it: by the parent of a child in its spawn assertion, or by an agent
+ * that narrows its own token (ADR-014 §4(d) and §5, #1710).
+ *
+ * Each object is a part of one object of the token it is made from, and, for GATE
+ * 4d, within what the type of `client` is registered for now: a right an operator
+ * took away since the parent got its token goes no further. What an object says in
+ * `purpose` and `task` is its own.
+ *
+ * QAuth writes `caused_by`, the token that caused a child, and nobody else may. A
+ * narrower token is its agent's own still, so it keeps what the object it came
+ * from has.
+ */
+export function readAgentTaskPart(
+  asked: unknown,
+  client: AskingClient,
+  { parent, narrow }: PartOf
+): { readonly details: AgentTaskDetail[] } | Refused {
+  if (!isAgentType(client)) return NOT_AGENT_TYPE;
+  const read = parseAgentTaskPart(asked);
+  if ('problem' in read) return invalid(read.problem);
+
+  const held = (parent && grantedAgentTask(parent)) ?? [];
+  const details: AgentTaskDetail[] = [];
+  for (const detail of read.details) {
+    const from = agentTaskHolding(held, detail);
+    if (from === undefined)
+      return {
         refused: {
-          reason: 'outside_registered_rights',
+          reason: 'authorization_details_exceed_subject_token',
           problem:
-            'authorization_details asks for more than this agent type is registered for',
-          outsideRights,
+            'authorization_details asks for more than one object of the subject_token holds',
         },
       };
+    const causedBy = narrow ? from.caused_by : parent?.jti;
+    details.push({
+      ...detail,
+      ...(causedBy === undefined ? {} : { caused_by: causedBy }),
+    });
+  }
+  return (
+    outsideRegistered(details, client) ?? {
+      // Its members in the one order they have everywhere.
+      details: agentTaskDetailsSchema.parse(details),
+    }
+  );
 }
 
 /**

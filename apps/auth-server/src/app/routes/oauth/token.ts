@@ -8,6 +8,7 @@ import type {
 } from '@qauth-labs/fastify-plugin-jwt';
 import {
   ActorUnauthorizedError,
+  InvalidAuthorizationDetailsError,
   InvalidClientError,
   InvalidDpopProofError,
   InvalidGrantError,
@@ -24,6 +25,7 @@ import {
   UseDpopNonceError,
 } from '@qauth-labs/shared-errors';
 import {
+  type AgentTaskDetail,
   isAgentTypeGrant,
   isReservedQauthScope,
 } from '@qauth-labs/shared-validation';
@@ -60,7 +62,7 @@ import {
 } from '../../helpers/admin-issuance';
 import { isAdminScope } from '../../helpers/admin-scopes';
 import { actDepth, MAX_DELEGATION_DEPTH } from '../../helpers/agent-audit';
-import { grantedAgentTask } from '../../helpers/agent-task';
+import { grantedAgentTask, readAgentTaskPart } from '../../helpers/agent-task';
 import {
   assertTreeTakes,
   isNarrow,
@@ -649,14 +651,16 @@ export default async function (fastify: FastifyInstance) {
           throw new UnauthorizedClientError();
         }
 
-        // ADR-014 §5 (#1695): the grants of a tree take no
-        // `authorization_details` (rfc9396@rfc9396 §6). A code and a refresh
-        // token return all that the person approved, and an exchange gives none
-        // yet (#1710). Refused, not ignored: the client would hold a token it
-        // takes for narrower than it is. Nothing is spent.
+        // ADR-014 §5 (#1695): of the grants of a tree, only an exchange for an
+        // access token takes `authorization_details` (rfc9396@rfc9396 §6, #1710).
+        // A code and a refresh token return all that the person approved, and an
+        // ID-JAG carries none. Refused, not ignored: the client would hold a token
+        // it takes for narrower than it is. Nothing is spent.
         if (
           env.AUTHORITY_TREE_ENABLED &&
           isAgentTypeGrant(body.grant_type) &&
+          (body.grant_type !== TOKEN_EXCHANGE_GRANT_TYPE ||
+            body.requested_token_type === TOKEN_TYPE_ID_JAG) &&
           'authorization_details' in body &&
           body.authorization_details !== ''
         ) {
@@ -4349,6 +4353,42 @@ async function isBearerLeaf(
 }
 
 /**
+ * The `authorization_details` of the token an exchange gives (ADR-014 §5, #1710),
+ * with the rights half of GATE 4d (§4(d)): what was `asked` for it, once the subject
+ * token holds it and the agent's type is registered for it. An exchange that names
+ * none gives none: nothing says which of the subject token's rights belong to the
+ * new audience, so its caller does.
+ *
+ * What the subject token holds is read from its row in the ledger. Nothing changes
+ * that member of a row, so it says the same once the row is locked for the record
+ * of the new token.
+ */
+async function exchangedAgentTask(
+  ctx: HandlerContext<TokenExchangeTokenExchangeBody>,
+  asked: unknown,
+  { treeId, jti }: SubjectTokenPayload,
+  userId: string
+): Promise<AgentTaskDetail[] | undefined> {
+  if (asked === undefined) return undefined;
+  const { client, dpopThumbprint: proofKey, fastify, realmId } = ctx;
+  const parent =
+    treeId === undefined || jti === undefined
+      ? undefined
+      : await fastify.repositories.agentTokenLedger.findByJti(realmId, jti);
+  const narrow =
+    parent !== undefined && isNarrow(parent, client.clientId, proofKey);
+  const read = readAgentTaskPart(asked, client, { parent, narrow });
+  if ('details' in read) return read.details;
+  await emitRequestFailed(
+    ctx,
+    'invalid_authorization_details',
+    read.refused.reason,
+    userId
+  );
+  throw new InvalidAuthorizationDetailsError(read.refused.problem);
+}
+
+/**
  * Bound the delegation: each re-exchange nests another `act`, growing the JWT
  * unboundedly. Refused once the chain would exceed `MAX_DELEGATION_DEPTH`.
  */
@@ -4426,7 +4466,9 @@ async function refuseTooDeepDelegation(
  * The ID-JAG mint branch always runs it, since an assertion leaves QAuth's
  * trust domain and cannot be revoked. The delegation branch runs it while
  * `AUTHORITY_TREE_ENABLED` is on; with the switch off, only the two narrower
- * rules before the issuance apply there.
+ * rules before the issuance apply there. Its rights half holds the
+ * `authorization_details` of the new token to the `registered_rights` of its type
+ * ({@link exchangedAgentTask}).
  */
 /** Whether a verification error refused the token, rather than failing to check it. */
 function isTokenRefusal(error: unknown): boolean {
@@ -4709,10 +4751,10 @@ async function handleTokenExchange(
   const emitFailure = (error: string, reason: string) =>
     emitRequestFailed(ctx, error, reason);
   // Sent without a value is not sent (RFC 6749 §3.2).
-  const spawnAssertion =
-    env.AUTHORITY_TREE_ENABLED && body.spawn_assertion !== ''
-      ? body.spawn_assertion
-      : undefined;
+  const whileTreeOn = (parameter: unknown): unknown =>
+    env.AUTHORITY_TREE_ENABLED && parameter !== '' ? parameter : undefined;
+  const spawnAssertion = whileTreeOn(body.spawn_assertion);
+  const sentDetails = whileTreeOn(body.authorization_details);
   const spawn =
     spawnAssertion === undefined
       ? undefined
@@ -4721,6 +4763,7 @@ async function handleTokenExchange(
             checkSpawnAssertion(fastify, {
               assertion: spawnAssertion,
               hasActorToken: body.actor_token !== undefined,
+              hasAuthorizationDetails: sentDetails !== undefined,
               issuer: realmIssuer(requestRealm(request)),
               subject: {
                 token: body.subject_token,
@@ -5055,6 +5098,16 @@ async function handleTokenExchange(
         emitRequestFailed(ctx, error, reason, user.id),
     });
   }
+  // GATE 4d, its rights half. A child's are in the assertion of its parent, which is
+  // JSON already, and a narrower token's in the request (ADR-014 §5, #1710).
+  const authorizationDetails = await exchangedAgentTask(
+    ctx,
+    spawn === undefined
+      ? sentDetails
+      : JSON.stringify(spawn.claims.authorization_details),
+    subjectPayload,
+    user.id
+  );
   // A family scope the subject token carried still reaches the delegated
   // token (#933): it names the user, and the agent's client must list the
   // family's audience. The account API refuses an act-chain token per
@@ -5152,9 +5205,7 @@ async function handleTokenExchange(
   });
 
   // The subject token's Authority Tree goes on; a subject token in none, such as
-  // an ordinary app's, starts a new one (ADR-014 §1, #1679). What the person
-  // approved the subject's agent for stays with that token: this one carries no
-  // `authorization_details` until an exchange can ask for a part of them (#1710).
+  // an ordinary app's, starts a new one (ADR-014 §1, #1679).
   const treeId = env.AUTHORITY_TREE_ENABLED
     ? treeIdFor(subjectPayload.treeId)
     : undefined;
@@ -5176,6 +5227,7 @@ async function handleTokenExchange(
       aud,
       act,
       ...(treeId === undefined ? {} : { treeId }),
+      ...(authorizationDetails === undefined ? {} : { authorizationDetails }),
       ...dpopConfirmation(binding),
       additionalClaims: mapped.accessToken,
       expiresInOverride: accessTokenExpiresIn,
@@ -5283,6 +5335,10 @@ async function handleTokenExchange(
     expires_in: accessTokenExpiresIn,
     token_type: tokenTypeFor(binding),
     ...(scopeString ? { scope: scopeString } : {}),
+    // rfc9396@rfc9396 §7: what the exchange named, as the token has it.
+    ...(authorizationDetails === undefined
+      ? {}
+      : { authorization_details: authorizationDetails }),
   };
 }
 
