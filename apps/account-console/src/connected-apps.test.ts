@@ -246,6 +246,17 @@ describe('the removal of an app’s access', () => {
     });
   });
 
+  it('never says that nothing was removed when the API answers 503, as it may once the access is gone (#1711)', async () => {
+    const { remove, realm } = await signedIn();
+    realm.failAccountApi({ status: 503 });
+    // The code of an answer that leaves it open, which the page tells the person to check.
+    expect(await remove({ consentId: NOTES_CONSENT_ID })).toMatchObject({
+      kind: 'refused',
+      status: 503,
+      code: 'account_api_unavailable',
+    });
+  });
+
   it('refuses another person’s consent as not found, and an id that is not one before any call', async () => {
     const { remove, realm } = await signedIn();
     expect(await remove({ consentId: OTHER_PERSON_CONSENT_ID })).toMatchObject({

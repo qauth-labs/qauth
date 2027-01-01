@@ -368,7 +368,8 @@ Each factory takes a `defaultDb: DbClient`. Methods below take an optional
 - **`createAuthorizationCodesRepository(db)`**: Authorization code lifecycle
   - `create()`, `findByCode()`, `findByCodeIncludingUsed()` (spent and expired codes too, so a second redemption is recognised as a replay), `markUsed()`
 - **`createRefreshTokensRepository(db)`**: Refresh-token lifecycle + family revocation
-  - `create()`, `findByTokenHashIncludingRevoked()`, `revoke()`, `revokeFamily(familyId, reason)`, `revokeFamilyByAuthorizationCode(codeId, reason, tx?)` (the family whose first token carries `authorization_code_id`; returns `{ familyId, revokedCount }`)
+  - `create()`, `findByTokenHashIncludingRevoked()`, `revoke()`, `revokeFamily(familyId, reason)`, `revokeFamilyByAuthorizationCode(codeId, reason, tx?)` (the family whose first token carries `authorization_code_id`; returns `{ familyId, revokedCount }`), `revokeAllForUserAndClient(userId, clientId, reason, tx?)` (returns `{ revokedCount, treeIds }`, the Authority Trees that end with it)
+  - A transaction that leaves an Authority Tree no live refresh token ends the tree when it commits, whatever method or statement revoked the last one (#1711): the trigger `refresh_tokens_end_tree_at_commit` (migration 0154) calls `agent_tree_end` with the token's `revoked_reason`. A walk that fails fails the commit, so run such a transaction in READ COMMITTED. The denylist is not written here.
 - **`createEmailVerificationTokensRepository(db)`**: Verification tokens
   - `create()`, `findByTokenHash()`, `markUsed()`, `deleteExpired()`
 

@@ -136,7 +136,7 @@ states:
       POST /actions/account with the session's check value: the route takes a consent id alone, of the API's form, and
       runs account.consents.delete with the session's token. No recent sign-in is asked. The dialog cannot be closed
       while the removal is on its way.
-    source: apps/account-console/src/server/connected-apps.ts:80
+    source: apps/account-console/src/server/connected-apps.ts:84
     invoke: { external: actionRoute }
     on:
       DONE:

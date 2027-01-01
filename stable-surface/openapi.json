@@ -3453,7 +3453,7 @@
         "tags": [
           "Account API"
         ],
-        "description": "Revoke one of the token's user's OAuth consents, with every refresh token and unredeemed authorization code issued under it. A consent of another user is 404, as one that does not exist.",
+        "description": "Revoke one of the token's user's OAuth consents, with every refresh token and unredeemed authorization code issued under it, and with the Authority Tree of an agent that was approved by it. A consent of another user is 404, as one that does not exist. A 503 may come after the consent was revoked, while the tokens of its tree are not on the revocation denylist yet: the server puts them there by itself, and the same request again is then 404.",
         "parameters": [
           {
             "schema": {
@@ -3545,6 +3545,16 @@
           },
           "500": {
             "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -16065,7 +16075,7 @@
           "OAuth",
           "Revocation"
         ],
-        "description": "RFC 7009 token revocation. Send the token and the client credentials, or the client_id alone for a public client, in an application/x-www-form-urlencoded body. A client revokes only its own tokens. While the Authority Tree is on, an access token that carries tree_id ends with every token of its node and of each node below it, and a token of the root node with the whole tree and its refresh token. Revoking the last refresh token of a native app sign-in also ends its logout-only session. Always returns 200 with an empty body on success.",
+        "description": "RFC 7009 token revocation. Send the token and the client credentials, or the client_id alone for a public client, in an application/x-www-form-urlencoded body. A client revokes only its own tokens. While the Authority Tree is on, an access token that carries tree_id ends with every token of its node and of each node below it, and a token of the root node with the whole tree and its refresh token. A refresh token of such a tree ends the whole tree too. Revoking the last refresh token of a native app sign-in also ends its logout-only session. Always returns 200 with an empty body on success.",
         "requestBody": {
           "required": true,
           "content": {

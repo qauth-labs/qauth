@@ -210,6 +210,14 @@ Turned on, it does this so far:
   tokens then go on the denylist in Redis. Where Redis does not take them, the
   [`agent-denylist-repair` job](/operate/observability/#background-jobs) writes them
   within ten seconds of its coming back.
+- A tree ends with the refresh token of the agent the person approved, whoever revokes it:
+  the person, an admin, a replay, a script of yours or an `UPDATE` by hand
+  ([what does](/integrate/agent-authorization/#when-the-approval-ends)). The database does
+  it as the revocation commits, or the revocation fails. Its record in `agent_tree_ends`
+  has `ended_by` `system`, and as `reason` the `revoked_reason` of the refresh token, or
+  `unknown` where it has none. Only the client's own revocation and a consent the person
+  withdraws write the denylist themselves. For every other end the job does it, so a check
+  that asks Redis alone may take a token for up to ten seconds more.
 - Grants from before the switch, and those of a client that says it is an agent
   only since the approval, stay as they are: no `tree_id`, and an audience that
   follows the client's. An agent approved in the five minutes before the switch,
@@ -225,9 +233,10 @@ they expire. So the switch does not end an agent's access at once:
 
 **Change the switch on every node at once, once all of them run this release.** A
 node that has it off ends the trees it is asked to refresh, also while another
-has it on. A node of an earlier release takes a grant it refreshes out of its
-tree for good: the grant goes on with no `tree_id`, and with an audience that
-follows the client's. And a tree that started on a release that did not write
+has it on. A node of an earlier release that refreshes the grant of a tree ends the
+tree: the access token it gives has no `tree_id` and works until it expires, the
+refresh token it gives is refused with `invalid_grant`, and the person approves the
+agent anew. And a tree that started on a release that did not write
 `agent_token_ledger` yet is not in it: its access tokens are inactive at
 introspection, its next refresh is refused with `invalid_grant`, and the person
 approves the agent anew.

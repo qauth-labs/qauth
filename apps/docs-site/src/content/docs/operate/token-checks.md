@@ -61,10 +61,11 @@ introspects takes it for as long as it keeps the answer, as for every other toke
 
 That is for a token that was ended: revoking one
 [ends its agent and every agent below it](/integrate/agent-authorization/#end-an-agent-and-everything-it-started)
-too. Withdrawing a consent, or revoking the refresh token, makes no access token
-inactive that was issued already
-([what a revocation reaches](/integrate/oauth-flow/#what-revocation-reaches)): it works
-until it expires, also where it is introspected.
+too. A withdrawn consent, a revoked refresh token and whatever else
+[ends the approval](/integrate/agent-authorization/#when-the-approval-ends) end every
+token of the tree. The access tokens of an ordinary client are not reached by those
+([what a revocation reaches](/integrate/oauth-flow/#what-revocation-reaches)): they work
+until they expire, also where they are introspected.
 
 **A server that needs less asks its operator for a window of its own.** The operator
 lists the server's resource indicator in
