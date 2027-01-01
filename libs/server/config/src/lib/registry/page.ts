@@ -51,11 +51,13 @@ function code(value: string): string {
   return `\`${value}\``;
 }
 
+/** A Markdown table. A `|` of a cell is escaped: it would end the cell, in a code span too. */
 function table(
   header: readonly string[],
   rows: readonly (readonly string[])[]
 ): string {
   return [header, header.map(() => '---'), ...rows]
+    .map((cells) => cells.map((cell) => cell.replaceAll('|', '\\|')))
     .map((cells) => `| ${cells.join(' | ')} |`)
     .join('\n');
 }
