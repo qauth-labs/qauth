@@ -2503,6 +2503,96 @@ describe('repository integration (real Postgres)', () => {
     });
   });
 
+  describe('oauth_clients — spawn_allowlist (ADR-014 §11, #1687)', () => {
+    it('defaults to an empty list, and keeps what an import writes, in order', async () => {
+      const realm = await seedRealm('spawn-round-trip-realm');
+      const clients = createOAuthClientsRepository(db().database.db);
+      const lead = await seedClient(realm.id, 'lead');
+      expect(lead.spawnAllowlist).toEqual([]);
+
+      await clients.updateByImport(realm.id, lead.id, {
+        spawnAllowlist: ['tester', 'reviewer'],
+      });
+      const reloaded = await clients.findByClientId(realm.id, 'lead');
+      expect(reloaded?.spawnAllowlist).toEqual(['tester', 'reviewer']);
+    });
+
+    it.each([
+      ['a string', '"reviewer"'],
+      ['JSON null', 'null'],
+      ['a list of more than strings', '["reviewer", 1]'],
+      [
+        'more than 16 entries',
+        JSON.stringify(Array.from({ length: 17 }, (_, i) => `type-${i}`)),
+      ],
+    ])('refuses %s through the CHECK constraint', async (_label, value) => {
+      const realm = await seedRealm('spawn-check-realm');
+      const client = await seedClient(realm.id, 'check-client');
+      await expect(
+        db().database.pool.query(
+          `UPDATE oauth_clients SET spawn_allowlist = $1::jsonb WHERE id = $2`,
+          [value, client.id]
+        )
+      ).rejects.toThrow(/oauth_clients_spawn_allowlist_is_list/);
+    });
+
+    it('finds the agent types of the realm among the names asked for, and no other client', async () => {
+      const realm = await seedRealm('spawn-types-realm');
+      const other = await seedRealm('spawn-other-realm');
+      const clients = createOAuthClientsRepository(db().database.db);
+      const agentType = { isAgent: true, maxAgentMode: 'readonly' } as const;
+      for (const [realmId, clientId, fields] of [
+        [realm.id, 'reviewer', agentType],
+        [realm.id, 'not-asked-for', agentType],
+        [realm.id, 'without-a-mode', { isAgent: true }],
+        [realm.id, 'no-agent', { maxAgentMode: 'readonly' }],
+        [other.id, 'elsewhere', agentType],
+      ] as const)
+        await clients.createByAdmin({
+          realmId,
+          clientId,
+          clientSecretHash: 'secret-hash',
+          name: clientId,
+          ...fields,
+        });
+
+      expect(
+        await clients.agentTypesAmong(realm.id, [
+          'reviewer',
+          'reviewer',
+          'without-a-mode',
+          'no-agent',
+          'elsewhere',
+          'nobody',
+        ])
+      ).toEqual(['reviewer']);
+      expect(await clients.agentTypesAmong(realm.id, [])).toEqual([]);
+    });
+
+    it('is left alone by a CIMD re-resolution', async () => {
+      const realm = await seedRealm('spawn-cimd-realm');
+      const clients = createOAuthClientsRepository(db().database.db);
+      const insert = {
+        realmId: realm.id,
+        clientId: 'https://app.example.com/spawn.json',
+        clientSecretHash: 'sentinel-hash',
+        name: 'Before',
+        redirectUris: ['https://app.example.com/cb'],
+        tokenEndpointAuthMethod: 'none' as const,
+        enabled: true,
+      };
+      const created = await clients.upsertCimdClient(insert);
+      expect(created.spawnAllowlist).toEqual([]);
+      const refreshed = await clients.upsertCimdClient({
+        ...insert,
+        name: 'After',
+        spawnAllowlist: ['reviewer'],
+      });
+      expect(refreshed.name).toBe('After');
+      expect(refreshed.spawnAllowlist).toEqual([]);
+    });
+  });
+
   // --- Unused CIMD clients -------------------------------------------------
 
   describe('oauth_clients — the purge of unused CIMD clients', () => {
