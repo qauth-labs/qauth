@@ -96,6 +96,8 @@ let redis: ReturnType<typeof createMemoryInteractionRedis>;
 let denylist: Set<string>;
 /** Whether the cache takes an entry of the denylist. */
 let denylistIsUp: boolean;
+/** Whether this process's copy of the denylist of signing keys is current. */
+let signingKeysAreCurrent: boolean;
 /** The clients of the realm, by `client_id`. */
 let clients: Map<string, Record<string, unknown>>;
 let user: Record<string, unknown> | undefined;
@@ -129,6 +131,7 @@ beforeEach(async () => {
   store = memoryLedger();
   denylist = new Set();
   denylistIsUp = true;
+  signingKeysAreCurrent = true;
   clients = new Map([LEAD, REVIEWER].map((name) => [name, agentType(name)]));
   user = { id: USER, enabled: true };
   redis = createMemoryInteractionRedis({
@@ -190,6 +193,10 @@ beforeEach(async () => {
     accessTokenLifespan: 300,
     refreshTokenLifespan: 86_400,
     isTokenRevoked: async (jti) => denylist.has(String(jti)),
+    keyDenylist: {
+      isCurrent: () => signingKeysAreCurrent,
+      isDenied: () => false,
+    },
   });
   await app.register(rateLimit, {
     max: 1_000_000,
@@ -1092,6 +1099,20 @@ describe(`${id}: a store fails`, () => {
       });
     }
   );
+
+  it('asks to try again while the signing key of the token cannot be checked, which says nothing of the token', async () => {
+    const tree = await family();
+    signingKeysAreCurrent = false;
+    expect(await ask(tree.child, pathOf(tree.grandchild))).toMatchObject({
+      status: 503,
+      headers: { 'Retry-After': '5' },
+      body: { code: 'service_unavailable' },
+    });
+    nothingEnded();
+    signingKeysAreCurrent = true;
+    expect((await ask(tree.child, pathOf(tree.grandchild))).status).toBe(200);
+    expect(ended()).toEqual(jtis([tree.grandchild]));
+  });
 
   it.each([
     [
