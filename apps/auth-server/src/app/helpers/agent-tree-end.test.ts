@@ -1,7 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import { describe, expect, it, vi } from 'vitest';
 
-import { denylistTree, endTree } from './agent-tree-end';
+import { denylistTree, endTree, endTreeCounted } from './agent-tree-end';
 import type { EventTransaction } from './user-events';
 
 /**
@@ -46,6 +46,60 @@ describe('endTree', () => {
       ['lock', 'user-1', tx],
       ['end', ending, tx],
     ]);
+  });
+});
+
+describe('endTreeCounted', () => {
+  const ENDING = {
+    ...TREE,
+    endedBy: 'user:user-1',
+    reason: 'owner_revocation',
+  } as const;
+
+  /** What it gives when the walk marks `marked` tokens, and the calls it made, in order. */
+  async function counted(marked: number) {
+    const calls: [string, unknown][] = [];
+    const called =
+      <T>(what: string, answer: T) =>
+      async (of: unknown) => {
+        calls.push([what, of]);
+        return answer;
+      };
+    const fastify = {
+      repositories: {
+        refreshTokens: { lockForRevocation: called('lock', undefined) },
+        agentTokenLedger: {
+          endTree: called('end', marked),
+          describeEnd: called('describe', { nodes: 2, lastExpiresAt: NOW }),
+        },
+      },
+    } as unknown as FastifyInstance;
+    vi.spyOn(Date, 'now').mockReturnValue(NOW);
+    const ended = await endTreeCounted(
+      fastify,
+      { userId: 'user-1', ...ENDING },
+      {} as EventTransaction
+    );
+    vi.restoreAllMocks();
+    return { calls, ended };
+  }
+
+  it('counts what the walk marked, by the time it marked it with, all under the lock of the person', async () => {
+    const at = { ...ENDING, at: NOW };
+    expect(await counted(3)).toEqual({
+      ended: { nodes: 2, lastExpiresAt: NOW },
+      calls: [
+        ['lock', 'user-1'],
+        ['end', at],
+        ['describe', at],
+      ],
+    });
+  });
+
+  it('counts nothing where the walk marked nothing', async () => {
+    const { calls, ended } = await counted(0);
+    expect(ended).toEqual({ nodes: 0, lastExpiresAt: null });
+    expect(calls.map(([what]) => what)).toEqual(['lock', 'end']);
   });
 });
 

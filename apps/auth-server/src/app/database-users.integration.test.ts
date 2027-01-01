@@ -695,6 +695,10 @@ describe('each service role on a database user of its own (#498)', () => {
             },
           ],
           ['POST', `${path}/deactivate`, {}],
+          // The person's agent sessions (#1713), of which there is none.
+          ['GET', `${ACCOUNT}/agent-sessions`, {}],
+          ['POST', `${ACCOUNT}/agent-sessions/${realmId}/revoke`, {}],
+          ['POST', `${ACCOUNT}/agent-tokens/${realmId}/revoke`, {}],
         ] as const) {
           const answer = await server.inject({
             method,

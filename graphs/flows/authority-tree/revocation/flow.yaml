@@ -178,7 +178,7 @@ states:
     description: >-
       After the commit, every revoked token of the tree that has not expired, in one pipeline, each for the rest of its
       life. A request that ended nothing does it too: the one before may have failed here.
-    source: apps/auth-server/src/app/helpers/agent-tree-end.ts:60
+    source: apps/auth-server/src/app/helpers/agent-tree-end.ts:83
     invoke: { external: tokenDenylist }
     on:
       DONE:
@@ -199,7 +199,7 @@ states:
       FAIL.unavailable:
         target: temporarily_unavailable.token_denylist
         say: 'the cache takes no write'
-        source: apps/auth-server/src/app/helpers/agent-tree-end.ts:66
+        source: apps/auth-server/src/app/helpers/agent-tree-end.ts:89
 
   denylistingToken:
     title: Put the one token on the denylist
@@ -278,7 +278,7 @@ states:
     description: >-
       The tokens have ended in the ledger. The client has to take them for live until it is answered 200 (RFC 7009 §2.2.1).
     code: temporarily_unavailable
-    source: apps/auth-server/src/app/helpers/agent-tree-end.ts:71
+    source: apps/auth-server/src/app/helpers/agent-tree-end.ts:94
     response:
       status: 503
       headers:
