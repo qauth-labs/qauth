@@ -7,7 +7,10 @@ import type {
   RegisteredEventType,
   SecretFieldPath,
 } from '@qauth-labs/shared-events';
-import type { RedirectTargetRefusal } from '@qauth-labs/shared-validation';
+import type {
+  AgentTaskDetail,
+  RedirectTargetRefusal,
+} from '@qauth-labs/shared-validation';
 import type { InferInsertModel, InferSelectModel } from 'drizzle-orm';
 
 import type {
@@ -926,7 +929,9 @@ export type RefreshToken = InferSelectModel<typeof refreshTokens>;
  * makes required, so a rotation cannot turn an administrative family into a
  * user one and lift its bounds (#958). And `treeId` and `grantedAud` (both null
  * when the family belongs to no Authority Tree), so a rotation cannot take a
- * family out of its tree or lift the bound on its audience (#1672).
+ * family out of its tree or lift the bound on its audience (#1672). And
+ * `authorizationDetails` (null when its grant has none), so a rotation cannot
+ * drop what the person approved (#1695).
  */
 export type NewRefreshToken = InferInsertModel<typeof refreshTokens> & {
   familySessionExpiresAt: number | null;
@@ -935,6 +940,7 @@ export type NewRefreshToken = InferInsertModel<typeof refreshTokens> & {
   upstream: string | null;
   treeId: string | null;
   grantedAud: string[] | null;
+  authorizationDetails: AgentTaskDetail[] | null;
 };
 
 /**

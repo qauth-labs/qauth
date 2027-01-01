@@ -1,3 +1,4 @@
+import type { AgentTaskDetail } from '@qauth-labs/shared-validation';
 import { relations, sql } from 'drizzle-orm';
 import {
   bigint,
@@ -74,7 +75,7 @@ export const agentTokenLedger = pgTable(
     aud: jsonb('aud').notNull().$type<string[]>(),
     /** The token's RFC 9396 `authorization_details`; NULL when it has none. */
     authorizationDetails: jsonb('authorization_details').$type<
-      Record<string, unknown>[]
+      AgentTaskDetail[]
     >(),
     /** The verified claims of the spawn assertion, never the signed text; NULL without one. */
     spawnReceipt: jsonb('spawn_receipt').$type<Record<string, unknown>>(),

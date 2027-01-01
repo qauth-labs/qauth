@@ -1,3 +1,4 @@
+import type { AgentTaskDetail } from '@qauth-labs/shared-validation';
 import { relations, sql } from 'drizzle-orm';
 import {
   bigint,
@@ -22,6 +23,7 @@ import { userCredentials } from './identity';
 import { sessions } from './sessions';
 import {
   EPOCH_MS_NOW,
+  isFilledList,
   isListOfStrings,
   JSONB_EMPTY_ARRAY,
 } from './sql-helpers';
@@ -315,6 +317,22 @@ export const authorizationCodes = pgTable(
      * under a stored consent.
      */
     consentBasis: consentBasisEnum('consent_basis').notNull().default('user'),
+    /**
+     * What the agent asked to do and where, as the person approved it (ADR-014
+     * §5, #1695): the `authorization_details` of the grant this code starts.
+     *
+     * NULL when the request held none, and on every code of a client that was
+     * no agent at the approval. Never an empty list.
+     */
+    authorizationDetails: jsonb('authorization_details').$type<
+      AgentTaskDetail[]
+    >(),
+    /**
+     * The id the asking program gave its own session in that request (#1695),
+     * for the root row of the ledger (`agent_token_ledger.session_ref`). No
+     * token carries it. NULL when it gave none.
+     */
+    sessionRef: text('session_ref'),
     expiresAt: bigint('expires_at', { mode: 'number' }).notNull(),
     used: boolean('used').notNull().default(false),
     usedAt: bigint('used_at', { mode: 'number' }),
@@ -398,6 +416,23 @@ export const authorizationCodes = pgTable(
     check(
       'authorization_codes_code_challenge_method_paired',
       sql`(${t.codeChallenge} IS NULL) = (${t.codeChallengeMethod} IS NULL)`
+    ),
+    /**
+     * What an agent asked for is on an agent's code alone: the person saw it
+     * on the screen that named the client one.
+     */
+    check(
+      'authorization_codes_agent_task_of_agent',
+      sql`${t.agentClient} OR (${t.authorizationDetails} IS NULL AND ${t.sessionRef} IS NULL)`
+    ),
+    check(
+      'authorization_codes_authorization_details_is_list',
+      sql`${t.authorizationDetails} IS NULL OR ${isFilledList(t.authorizationDetails)}`
+    ),
+    // As `agent_token_ledger_session_ref_of_root` holds it.
+    check(
+      'authorization_codes_session_ref_format',
+      sql`${t.sessionRef} IS NULL OR ${t.sessionRef} ~ '^[ -~]{1,128}$'`
     ),
   ]
 );
@@ -566,6 +601,16 @@ export const refreshTokens = pgTable(
      */
     grantedAud: jsonb('granted_aud').$type<string[]>(),
     /**
+     * The `authorization_details` the person approved for a tree's family
+     * (ADR-014 §5, #1695), the authorization code's, which every rotation
+     * copies: each access token of the family carries them. NULL when the grant
+     * has none; never an empty list, and only beside a `tree_id`. The
+     * repository's insert type requires the key.
+     */
+    authorizationDetails: jsonb('authorization_details').$type<
+      AgentTaskDetail[]
+    >(),
+    /**
      * The authorization code whose redemption issued this token (ADR-017
      * Decision 10, issue #627). Set only on the first token of a family the
      * code exchange starts; rotations leave it NULL and share the family's
@@ -632,6 +677,11 @@ export const refreshTokens = pgTable(
     check(
       'refresh_tokens_tree_granted_aud_paired',
       sql`(${t.treeId} IS NULL) = (${t.grantedAud} IS NULL) AND (${t.grantedAud} IS NULL OR ${isListOfStrings(t.grantedAud)})`
+    ),
+    /** What an agent was approved for belongs to a tree. */
+    check(
+      'refresh_tokens_authorization_details_of_tree',
+      sql`${t.authorizationDetails} IS NULL OR (${t.treeId} IS NOT NULL AND ${isFilledList(t.authorizationDetails)})`
     ),
   ]
 );

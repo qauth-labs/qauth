@@ -228,6 +228,7 @@ describe('the account API’s deletion of the account (#692, real containers)', 
       upstream: null,
       treeId: null,
       grantedAud: null,
+      authorizationDetails: null,
       scopes: ['openid'],
       expiresAt: Date.now() + 600_000,
     });
