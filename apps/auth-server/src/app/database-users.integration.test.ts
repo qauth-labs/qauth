@@ -650,6 +650,9 @@ describe('each service role on a database user of its own (#498)', () => {
         authTime: (Math.floor(Date.now() / 1000) - 5) * 1000,
         amr: ['pop'],
       };
+      const session = {
+        sid: await signedInSession(app, realmId, userId, signIn),
+      };
       const token = await signTestAccessToken(
         app,
         { id: realmId },
@@ -659,7 +662,7 @@ describe('each service role on a database user of its own (#498)', () => {
           aud: API_FAMILY_AUDIENCES.account,
           scope: `${API_FAMILY_SCOPES.account.read} ${API_FAMILY_SCOPES.account.write}`,
           ...signIn,
-          sid: await signedInSession(app, realmId, userId, signIn),
+          ...session,
         }
       );
       const statuses: number[] = [];

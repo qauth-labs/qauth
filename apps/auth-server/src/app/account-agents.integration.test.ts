@@ -181,6 +181,9 @@ function worldOf(app: () => FastifyInstance) {
   ): Promise<string> {
     const realm = await realmId();
     const authTime = (Math.floor(Date.now() / 1000) - 5) * 1000;
+    const session = {
+      sid: await signedInSession(app(), realm, userId, { authTime }),
+    };
     return signTestAccessToken(
       app(),
       { id: realm },
@@ -191,7 +194,7 @@ function worldOf(app: () => FastifyInstance) {
         scope: 'qauth:account:read qauth:account:write',
         authTime,
         amr: ['pwd'],
-        sid: await signedInSession(app(), realm, userId, { authTime }),
+        ...session,
         ...claims,
       }
     );

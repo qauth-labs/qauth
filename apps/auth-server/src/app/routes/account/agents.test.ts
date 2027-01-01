@@ -274,14 +274,15 @@ async function token(
     amr?: string[];
   } = {}
 ): Promise<string> {
+  const session = { sid: SESSION };
   return app.jwtUtils.signAccessToken(tokenRealm(REALM), {
     sub: userId,
     clientId: 'account-console',
     aud: API_FAMILY_AUDIENCES.account,
     scope: 'qauth:account:read qauth:account:write',
-    sid: SESSION,
     authTime: (Math.floor(Date.now() / 1000) - age) * 1000,
     amr: ['pwd'],
+    ...session,
     ...claims,
   });
 }
