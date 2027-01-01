@@ -314,12 +314,12 @@ states:
         - guard: idJag
           target: invalid_request.agent_type_id_jag
           say: 'the exchange asks for an identity assertion, which no tree can follow or end'
-          source: apps/auth-server/src/app/routes/oauth/token.ts:4521
+          source: apps/auth-server/src/app/routes/oauth/token.ts:4543
         - guard: listedLeaf
           target: bearerLeafAllowed
           effect: [openGrantUnbound]
           say: 'the token is for one listed resource alone, so it goes out as Bearer'
-          source: apps/auth-server/src/app/routes/oauth/token.ts:5236
+          source: apps/auth-server/src/app/routes/oauth/token.ts:5261
         - target: grantAllowed
           effect: [openGrant]
           say: 'the token is bound to the key of the proof'
@@ -346,7 +346,7 @@ states:
       The checks of the exchange follow, as core.token-exchange draws them. The answer has token_type Bearer, the token
       no cnf, and its row in the ledger the key of the proof. What protects the token is its lifetime and its single
       audience alone, and it can be exchanged for no other, since it is not for the agent type itself.
-    source: apps/auth-server/src/app/routes/oauth/token.ts:5236
+    source: apps/auth-server/src/app/routes/oauth/token.ts:5261
 
   clientAuthenticated:
     type: final
@@ -564,7 +564,7 @@ states:
     type: final
     title: Refuse an agent type an identity assertion for another server
     code: invalid_request
-    source: apps/auth-server/src/app/routes/oauth/token.ts:4521
+    source: apps/auth-server/src/app/routes/oauth/token.ts:4543
     response:
       status: 400
       headers:
@@ -591,4 +591,4 @@ assertions:
   - id: an-agent-types-token-is-bound-to-its-key
     never: "grantOpen and not keyBound and grant != 'listedLeaf'"
     say: 'Every token of an agent type is bound to its key, but for one it narrows to a single listed resource'
-    source: apps/auth-server/src/app/routes/oauth/token.ts:5236
+    source: apps/auth-server/src/app/routes/oauth/token.ts:5261

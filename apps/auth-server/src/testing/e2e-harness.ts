@@ -637,6 +637,8 @@ export async function bootAuthServer(
       key.startsWith('AGENT_LEDGER_') ||
       // The resources that get a bearer leaf (#1691).
       key.startsWith('AGENT_BEARER_') ||
+      // The resources with a revocation window of their own (#1703).
+      key.startsWith('AGENT_RESOURCE_') ||
       key.startsWith('ADMIN_API_') ||
       key.startsWith('SSF_') ||
       key.startsWith('EGRESS_') ||

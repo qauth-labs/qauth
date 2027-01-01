@@ -306,9 +306,9 @@ token, until it expires. It cannot be exchanged for another token. Ask for it wh
 you need it, with the fewest `scope` values that do, and keep it out of logs.
 
 It lives as long as any other access token of the agent, and never longer than the
-token it was made from: 15 minutes by default, 8 hours for a client in
-`development`. The operator can give the agent type
-[a shorter lifetime](/operate/clients/#token-lifetimes).
+token it was made from: 5 minutes at most, 15 for a client in `development`. The
+operator can make that
+[shorter for the resource](#how-long-a-token-of-a-tree-lives).
 :::
 
 For the operator: list a resource only when it takes a bearer token and refuses a
@@ -323,6 +323,42 @@ A resource that has never heard of DPoP, such as a database, reads a bound token
 a bearer token and needs no entry. **The key protects nothing there**: a copy of
 the token works until it expires, as a listed resource's does. Give such a resource
 only a token that is for it alone.
+
+### How long a token of a tree lives
+
+With the Authority Tree on, every access token that carries `tree_id` lives at most
+**300 seconds**, or 900 for a client in `development`: the one of the approval, of a
+refresh and of an exchange alike. It is shorter still where one of these is:
+
+- the lifetime the operator gave [the realm or the client](/operate/clients/#token-lifetimes);
+- for an exchange, what its subject token has left;
+- the **revocation window** of a resource in its `aud`. An operator can promise a
+  resource that a revocation works there within 10 to 900 seconds
+  ([`AGENT_RESOURCE_REVOCATION_WINDOWS`](/operate/configuration/)). With several such
+  resources in one `aud`, the shortest window counts.
+
+Read `expires_in` and never assume a number. Get the next token before this one
+expires: refresh your own, and
+[sign for the agents you started](#start-another-agent) again, since none of them
+outlives the token it came from. An agent whose approval gave no refresh token stops
+when its first token expires, and asks the person again.
+
+A token that names a resource with a window lives that short **as a whole**, also for
+the agents and the other resources in its `aud`, and so does every token made from it.
+If you need such a resource only now and then, name your other resources with
+`resource` in the approval, and ask for this one in an approval of its own.
+
+**How long a revocation takes** depends on how the resource checks the token:
+
+| The resource                                                     | A revoked token works there                                                  |
+| ---------------------------------------------------------------- | ---------------------------------------------------------------------------- |
+| verifies the token itself                                        | until it expires: at most the lifetime above                                 |
+| [introspects it](/operate/token-checks/#the-introspection-cache) | for as long as the resource keeps the answer: at most 60 seconds by our rule |
+
+The second line is for a token that was itself revoked. When the person withdraws the
+consent, or the token yours was made from is revoked, yours is not
+([what a revocation reaches](/integrate/oauth-flow/#what-revocation-reaches)): it works
+at both until it expires.
 
 ### Say what the agent is going to do
 
@@ -801,6 +837,8 @@ and knows a public agent `client_id`:
 - **Lifetime never exceeds the subject token.** `expires_in` is clamped to
   `min(configured_lifespan, subject_token_remaining)`, so a delegated token can
   never outlast — or be re-exchanged to extend — the authority it derives from.
+  While the Authority Tree is on, the configured lifespan is
+  [the one of a tree](#how-long-a-token-of-a-tree-lives).
 - **Bounded delegation depth.** Each re-exchange nests another `act`. The chain
   is capped at **4 actors**; a deeper request → `invalid_request`. While the
   Authority Tree is on, an agent's exchange of its own token nests none, and has the

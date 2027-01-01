@@ -37,6 +37,8 @@ entities:
       # where the agent asked for nothing in it, and of every exchanged token
       authorization_details: { type: array, items: { type: object } }
       iat: { type: integer } # in seconds, as every time of a JWT
+      # of a token with a tree_id at most 300 seconds after iat, 900 for a development client, and sooner where a resource
+      # in aud has a window of its own (ADR-014 §6, AGENT_RESOURCE_REVOCATION_WINDOWS)
       exp: { type: integer }
       jti: { type: string } # what the denylist holds of a revoked token
       token_use: { const: access }
@@ -96,14 +98,14 @@ entities:
             locations: ['https://git.example.com/acme/widgets']
             actions: ['contents:read', 'pull_requests:write']
         iat: 1792918860
-        exp: 1792919760
+        exp: 1792919160
         jti: 2b3c4d5e-6f70-4819-a2b3-c4d5e6f70819
         token_use: access
 
 actions:
   AccessToken.delegate:
     # internal: invoked by core.token-exchange, with no route and no actor policy
-    source: apps/auth-server/src/app/routes/oauth/token.ts:5239
+    source: apps/auth-server/src/app/routes/oauth/token.ts:5264
     body:
       type: object
       required: [sub, client_id, aud, act, exp]

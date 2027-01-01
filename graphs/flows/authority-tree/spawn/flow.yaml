@@ -173,12 +173,12 @@ initial: idle
 states:
   idle:
     title: Wait for an exchange under another key
-    source: apps/auth-server/src/app/routes/oauth/token.ts:4753
+    source: apps/auth-server/src/app/routes/oauth/token.ts:4775
     on:
       EXCHANGE_TOKEN:
         target: checkingAssertion
         say: 'an agent sends the token of another with a proof under a key of its own'
-        source: apps/auth-server/src/app/routes/oauth/token.ts:4753
+        source: apps/auth-server/src/app/routes/oauth/token.ts:4775
 
   checkingAssertion:
     title: Hold the spawn assertion to the exchange
@@ -190,7 +190,7 @@ states:
       - guard: notAsserted
         target: invalid_request.subject_token_key_mismatch
         say: 'nobody says that the token may go to this key'
-        source: apps/auth-server/src/app/routes/oauth/token.ts:4779
+        source: apps/auth-server/src/app/routes/oauth/token.ts:4801
       - guard: withActorToken
         target: invalid_request.spawn_assertion_with_actor_token
         say: 'an actor token comes with it'
@@ -209,7 +209,7 @@ states:
         source: apps/auth-server/src/app/helpers/spawn-assertion.ts:107
       - target: readingTree
         say: 'the holder of the subject token starts this agent under this key'
-        source: apps/auth-server/src/app/routes/oauth/token.ts:4807
+        source: apps/auth-server/src/app/routes/oauth/token.ts:4829
 
   readingTree:
     title: Ask the ledger which node this is, and whether the tree takes it
@@ -250,11 +250,11 @@ states:
           source: apps/auth-server/src/app/helpers/agent-token-ledger.ts:212
         - target: checkingBounds
           say: 'the tree takes the agent, new or renewed'
-          source: apps/auth-server/src/app/routes/oauth/token.ts:4896
+          source: apps/auth-server/src/app/routes/oauth/token.ts:4918
       FAIL.server:
         target: server_error.ledger
         say: 'the ledger cannot be read'
-        source: apps/auth-server/src/app/routes/oauth/token.ts:4282
+        source: apps/auth-server/src/app/routes/oauth/token.ts:4304
 
   checkingBounds:
     title: Ask what the operator and the assertion allow
@@ -269,22 +269,22 @@ states:
       - guard: typeNotListed
         target: actor_unauthorized.spawn_allowlist
         say: 'the operator does not let the one type start the other'
-        source: apps/auth-server/src/app/routes/oauth/token.ts:4900
+        source: apps/auth-server/src/app/routes/oauth/token.ts:4922
       - guard: widerScope
         target: invalid_scope.wider_than_assertion
         say: 'the request asks for a scope the assertion does not give'
-        source: apps/auth-server/src/app/routes/oauth/token.ts:4942
+        source: apps/auth-server/src/app/routes/oauth/token.ts:4964
       - guard: otherTarget
         target: invalid_target.outside_assertion
         say: 'the request asks for a target the assertion does not give'
-        source: apps/auth-server/src/app/routes/oauth/token.ts:5044
+        source: apps/auth-server/src/app/routes/oauth/token.ts:5066
       - guard: unlistedType
         target: invalid_target.type_not_startable
         say: 'the request asks for the audience of a type that the child may not start'
-        source: apps/auth-server/src/app/routes/oauth/token.ts:5075
+        source: apps/auth-server/src/app/routes/oauth/token.ts:5097
       - target: recordingAgent
         say: 'the agent asks for no more than it may have'
-        source: apps/auth-server/src/app/routes/oauth/token.ts:5298
+        source: apps/auth-server/src/app/routes/oauth/token.ts:5323
 
   recordingAgent:
     title: Write the row of the agent's token
@@ -298,15 +298,15 @@ states:
         target: spendingAssertion
         effect: [writeRow]
         say: 'the row is written, and not yet for good'
-        source: apps/auth-server/src/app/routes/oauth/token.ts:4309
+        source: apps/auth-server/src/app/routes/oauth/token.ts:4331
       FAIL.treeChanged:
         target: invalid_request.authority_tree_ended
         say: 'the tree has ended since; a node or a place that is gone since has the refusal it has above'
-        source: apps/auth-server/src/app/routes/oauth/token.ts:4261
+        source: apps/auth-server/src/app/routes/oauth/token.ts:4283
       FAIL.server:
         target: server_error.ledger
         say: 'the row or the event cannot be written'
-        source: apps/auth-server/src/app/routes/oauth/token.ts:4282
+        source: apps/auth-server/src/app/routes/oauth/token.ts:4304
 
   spendingAssertion:
     title: Use the assertion up
@@ -326,11 +326,11 @@ states:
           target: agent_started.renewed
           effect: [startAgent]
           say: 'the child has its next token, in the node it has'
-          source: apps/auth-server/src/app/routes/oauth/token.ts:5351
+          source: apps/auth-server/src/app/routes/oauth/token.ts:5376
         - target: agent_started
           effect: [startAgent]
           say: 'the agent has its token, in a node of its own'
-          source: apps/auth-server/src/app/routes/oauth/token.ts:5351
+          source: apps/auth-server/src/app/routes/oauth/token.ts:5376
       FAIL.unavailable:
         target: temporarily_unavailable.spawn_assertion_store
         effect: [rollBack]
@@ -346,7 +346,7 @@ states:
       In the tree of the parent, one deeper, bound to the agent's key, and over no later than the parent's token. Its act
       names the agent before the actors of the parent, and is the parent's as it is where both are of one type. No
       refresh token: the agent is renewed by another assertion for the same key.
-    source: apps/auth-server/src/app/routes/oauth/token.ts:5351
+    source: apps/auth-server/src/app/routes/oauth/token.ts:5376
     response:
       status: 200
       headers:
@@ -363,7 +363,7 @@ states:
   agent_started.renewed:
     type: final
     title: Answer with the next token of an agent that runs
-    source: apps/auth-server/src/app/routes/oauth/token.ts:5351
+    source: apps/auth-server/src/app/routes/oauth/token.ts:5376
     response:
       status: 200
       headers:
@@ -384,7 +384,7 @@ states:
     title: Refuse a token under a key nobody vouches for
     description: The event says subject_token_key_mismatch.
     code: invalid_request
-    source: apps/auth-server/src/app/routes/oauth/token.ts:4786
+    source: apps/auth-server/src/app/routes/oauth/token.ts:4808
     response:
       status: 400
       headers:
@@ -479,7 +479,7 @@ states:
     title: Refuse a token of a tree that has ended
     description: The event says subject_token_authority_tree_ended.
     code: invalid_request
-    source: apps/auth-server/src/app/routes/oauth/token.ts:4267
+    source: apps/auth-server/src/app/routes/oauth/token.ts:4289
     response:
       status: 400
       headers:
@@ -588,7 +588,7 @@ states:
     title: Refuse an agent type the other may not start
     description: The event says agent_type_not_in_spawn_allowlist.
     code: actor_unauthorized
-    source: apps/auth-server/src/app/routes/oauth/token.ts:4908
+    source: apps/auth-server/src/app/routes/oauth/token.ts:4930
     response:
       status: 400
       headers:
@@ -603,7 +603,7 @@ states:
     type: final
     title: Refuse a scope the assertion leaves out
     code: invalid_scope
-    source: apps/auth-server/src/app/routes/oauth/token.ts:4950
+    source: apps/auth-server/src/app/routes/oauth/token.ts:4972
     response:
       status: 400
       headers:
@@ -618,7 +618,7 @@ states:
     type: final
     title: Refuse a target the assertion leaves out
     code: invalid_target
-    source: apps/auth-server/src/app/routes/oauth/token.ts:5053
+    source: apps/auth-server/src/app/routes/oauth/token.ts:5075
     response:
       status: 400
       headers:
@@ -634,7 +634,7 @@ states:
     title: Refuse the audience of a type the child may not start
     description: The event says audience_outside_spawn_allowlist.
     code: invalid_target
-    source: apps/auth-server/src/app/routes/oauth/token.ts:5083
+    source: apps/auth-server/src/app/routes/oauth/token.ts:5105
     response:
       status: 400
       headers:
@@ -681,7 +681,7 @@ assertions:
   - id: a-bound-token-moves-only-by-its-holders-word
     never: "agentStarted and (not treeOn or assertion != 'good')"
     say: 'A token that is bound to one key gives none under another without an assertion that holds and is new'
-    source: apps/auth-server/src/app/routes/oauth/token.ts:4779
+    source: apps/auth-server/src/app/routes/oauth/token.ts:4801
   - id: a-tree-takes-a-node-it-has-a-place-for
     never: "agentStarted and node not in ['new', 'renewed']"
     say: 'No agent is started in a tree that has ended, is too deep or is full, or under the key of another node'
@@ -689,12 +689,12 @@ assertions:
   - id: an-agent-has-no-more-than-it-was-given
     never: "agentStarted and bounds != 'within'"
     say: 'No agent is started that the operator does not allow, or with more than the assertion gives'
-    source: apps/auth-server/src/app/routes/oauth/token.ts:4900
+    source: apps/auth-server/src/app/routes/oauth/token.ts:4922
   - id: no-agent-off-the-record
     never: 'agentStarted and not rowWritten'
     say: 'An agent gets its token only once the ledger has the row of it'
-    source: apps/auth-server/src/app/routes/oauth/token.ts:4307
+    source: apps/auth-server/src/app/routes/oauth/token.ts:4329
   - id: a-refusal-spends-no-assertion
     never: 'assertionSpent and not agentStarted'
     say: 'An assertion is used up by the agent it starts, and by no request that is refused'
-    source: apps/auth-server/src/app/routes/oauth/token.ts:4309
+    source: apps/auth-server/src/app/routes/oauth/token.ts:4331
