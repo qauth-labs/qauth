@@ -42,4 +42,14 @@ export const AUTHORITY_TREE_KEYS = defineKeys([
     since: '0.4.1',
     docs: 'The resources, separated by spaces or commas, that take an agent’s token only as `Bearer`: while `AUTHORITY_TREE_ENABLED` is on, a token that an agent type narrows to one of them alone is bound to no DPoP key, so a copy of it works until it expires; each is written exactly as the token’s `aud` has it, and boot refuses one that is no absolute URI, has a fragment or is a QAuth API audience (`urn:qauth:aud:`); empty, every token of an agent type is bound to its key.',
   },
+  {
+    name: 'AGENT_TREE_MAX_LIVE_NODES',
+    tier: 'advanced',
+    role: 'deployment',
+    digest: 'shared',
+    owner: 'authority-tree',
+    default: '200',
+    since: '0.4.1',
+    docs: 'The most live nodes one Authority Tree may have: while `AUTHORITY_TREE_ENABLED` is on, a token exchange that would start one more is refused with `invalid_request`; a node is an agent under a DPoP key of its own, or one token that proves no key, and is live while a token of it is neither revoked nor expired, the root’s included; renewing a live node is not counted; it bounds what a stolen key of an agent can start; from 1 to 1000.',
+  },
 ]);
