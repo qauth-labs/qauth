@@ -664,7 +664,8 @@ among them, so that no bound you set is passed over in silence.
 | `invalid_target`              | The request asks for a `resource` or an `audience` that the assertion or your token does not have.                                                                                                                                                                                                                                            |
 | `503 temporarily_unavailable` | The server cannot tell now whether the assertion was used before. Nothing was issued. Send the same assertion again after `Retry-After`, while it lives.                                                                                                                                                                                      |
 
-When several apply, the answer is the first of them in this order. `invalid_request`
+When several apply, the answer is the first of them in this order, but for an assertion
+that was used before: that is told only when nothing else is wrong. `invalid_request`
 does not say which check failed: the operator reads it in the `reason` of the event
 `token.request_failed`, such as `spawn_assertion_ath`. A request that is refused has
 not used the assertion up, unless it was refused as used.
