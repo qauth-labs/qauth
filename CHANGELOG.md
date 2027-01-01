@@ -27,8 +27,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   [upgrade guide](https://docs.qauth.dev/operate/upgrades/#turning-the-authority-tree-on-stops-some-agent-types)
   says how to find and change them. An agent client without a mode authenticates
   and uses its grants as before.
-- **With `AUTHORITY_TREE_ENABLED` on, a copied token of an agent type is of no use
-  alone** ([#1691], ADR-014 §3, ADR-015 Decision 5). Each token request of an agent
+- **With `AUTHORITY_TREE_ENABLED` on, every token of an agent type is bound to its
+  DPoP key** ([#1691], ADR-014 §3, ADR-015 Decision 5). Each token request of an agent
   type needs a DPoP proof that carries a nonce of the server, whatever
   `dpop_bound_access_tokens` of its client says, and every token it gets is bound to
   that key. Without a proof the answer is `invalid_dpop_proof`, without a nonce
