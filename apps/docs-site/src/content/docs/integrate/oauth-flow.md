@@ -1645,6 +1645,9 @@ development client, each at most a day, and at most its
 `tokens.adminAccessTokenLifespanSeconds` (600 s by default, at most 900 s) for a
 token whose audience is the admin API, which is also bound to a DPoP key ([API
 conventions](/reference/api-conventions/#the-dpop-check-of-the-admin-listener)).
+With the Authority Tree on, an agent's token that carries `tree_id` lives at most
+300 seconds, 900 for a development client
+([why](/operate/token-checks/#the-window-of-an-agents-token)).
 A delegated token from token exchange, and an ID-JAG minted from one, never
 outlive the subject token they were derived from.
 

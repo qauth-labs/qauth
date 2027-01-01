@@ -46,6 +46,13 @@
 > authorization endpoint and the consent screen never redirect to another
 > scheme (audit reason `redirect_uri_scheme_not_allowed`).
 
+> **Amendment (2027-01-01, #1703): an agent's access tokens have a number of their
+> own.** [ADR-014](./014-agent-authority-tree.md) §6 adds the row "An Authority Tree's
+> access tokens" to §5. While `AUTHORITY_TREE_ENABLED` is on, it caps the lifetime that
+> the tier gives. Unlike the tier it is a number of the profile, since it is the time a
+> revocation may take: no realm lengthens it, and a shorter lifetime of a realm or a
+> client wins.
+
 ## Context
 
 Two needs collided while finishing the MVP and planning T3:
@@ -159,6 +166,7 @@ posture before production).
 | `http://localhost` (loopback) redirect URIs   | allowed             | allowed (PKCE-backstopped) | allowed (PKCE-backstopped) |
 | PKCE (`S256`)                                 | recommended         | required                   | required                   |
 | Access-token lifespan                         | long                | short                      | short                      |
+| An Authority Tree's access tokens, at most    | 900 s               | 300 s                      | 300 s                      |
 | Refresh-token rotation                        | optional            | required                   | required                   |
 | Rate limits                                   | lenient             | lenient (load testing)     | strict                     |
 | Open DCR / CIMD                               | open                | gated                      | gated                      |
