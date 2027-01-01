@@ -74,7 +74,8 @@ scope:
       is no longer an agent, a refusal, or a sign-in are core.authorization's finish path"
     - 'the device grant, which reuses the step and always shows it (core.device-grant)'
     - 'what an agent type asks to do in authorization_details, while the Authority Tree is on (AUTHORITY_TREE_ENABLED,
-      off by default, #1695): who may ask, what is refused before this step, and what the tokens carry.
+      off by default, #1695): who may ask, for how much (registered_rights, #1701), what is refused before this step and
+      again when the person answers, and what the tokens carry.
       authority-tree.agent-task-request draws it. The step can show whatever that check lets through, and a request it
       cannot show in full is refused all the same (invalid_authorization_details), as one with unshowable resources is'
     - 'a store failure before anything is written (the client, the realm, the session, the consent) answers 500, and a
@@ -396,7 +397,7 @@ states:
         say: >-
           decideAuthorization answers consent for a signed-in browser session (core.authorization, consentNeeded): at
           /oauth/authorize, or at the finish of a sign-in interaction of the request
-        source: apps/auth-server/src/app/helpers/authorization-request.ts:868
+        source: apps/auth-server/src/app/helpers/authorization-request.ts:870
 
   # The start (authorizationInteractionStart)
 
@@ -704,18 +705,18 @@ states:
       - guard: documentRefused
         target: invalid_request.client_document_refused
         say: "the client's CIMD document is refused by now"
-        source: apps/auth-server/src/app/helpers/client-resolution.ts:332
+        source: apps/auth-server/src/app/helpers/client-resolution.ts:340
       - guard: documentUnavailable
         target: service_unavailable.client_document
         say: "the client's CIMD document cannot be fetched now"
-        source: apps/auth-server/src/app/helpers/client-resolution.ts:333
+        source: apps/auth-server/src/app/helpers/client-resolution.ts:341
       - guard: clientUnusable
         target: unauthorized_client.client_changed
         say: 'the client may no longer use the endpoint'
         source: apps/auth-server/src/app/helpers/authorization-request.ts:304
       - target: readingDecision
         say: 'the request still passes, or only its dpop_jkt or a resource is refused'
-        source: apps/auth-server/src/app/helpers/authorization-request.ts:450
+        source: apps/auth-server/src/app/helpers/authorization-request.ts:452
 
   readingDecision:
     title: Read the decision
@@ -1601,7 +1602,7 @@ states:
     description: The interaction is over all the same, so the person starts again from the app.
     redirect: never
     code: service_unavailable
-    source: apps/auth-server/src/app/helpers/client-resolution.ts:333
+    source: apps/auth-server/src/app/helpers/client-resolution.ts:341
     response:
       status: 503
       headers:

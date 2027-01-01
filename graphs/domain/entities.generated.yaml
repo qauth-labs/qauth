@@ -425,6 +425,7 @@ entities:
       - responseTypes
       - isAgent
       - spawnAllowlist
+      - registeredRights
       - environment
       - provisionedByOperator
       - webauthnAllowedOrigins
@@ -471,6 +472,7 @@ entities:
       isAgent: { type: boolean, default: false, column: { name: is_agent, type: boolean } }
       maxAgentMode: { type: [string, "null"], enum: [readonly, admin, exec, null], column: { name: max_agent_mode, type: agent_mode } }
       spawnAllowlist: { column: { name: spawn_allowlist, type: jsonb, default: "'[]'::jsonb" } }
+      registeredRights: { column: { name: registered_rights, type: jsonb, default: "'{}'::jsonb" } }
       environment:
         type: string
         enum: [development, staging, production]
@@ -531,6 +533,7 @@ entities:
       oauth_clients_post_logout_redirect_uris_is_array: "jsonb_typeof(post_logout_redirect_uris) = 'array'"
       oauth_clients_redirect_uris_is_array: "jsonb_typeof(redirect_uris) = 'array'"
       oauth_clients_refresh_token_lifespan_bounds: refresh_token_lifespan_seconds IS NULL OR refresh_token_lifespan_seconds BETWEEN 1 AND 7776000
+      oauth_clients_registered_rights_is_object: "jsonb_typeof(registered_rights) = 'object'"
       oauth_clients_response_types_is_array: "jsonb_typeof(response_types) = 'array'"
       oauth_clients_scopes_is_array: "jsonb_typeof(scopes) = 'array'"
       oauth_clients_sign_in_policy_object: "sign_in_policy IS NULL OR jsonb_typeof(sign_in_policy) = 'object'"
