@@ -21,6 +21,9 @@ import {
   NEVER,
   object,
   openObject,
+  verbatim,
+  VERBATIM_TEXT_PATTERN,
+  VERBATIM_TOKEN_PATTERN,
   whenEquals,
 } from './schema-kit';
 import { SECURITY_LOG_KIND_NAMES } from './security-log';
@@ -1185,6 +1188,290 @@ export const agentPatchSchema = closedObject(
 );
 
 // ---------------------------------------------------------------------------
+// Agent sessions
+// ---------------------------------------------------------------------------
+
+/** How many of a node's newest tokens the read of its session shows, and a page of them holds. */
+export const AGENT_NODE_NEWEST_TOKENS = 20;
+
+/** A count with no bound of its own. */
+const total = (description: string) => count(2_147_483_647, description);
+
+/**
+ * A member that only the person whose session it is may read, and that no caller
+ * writes to a log: what the nodes of a tree hold (ADR-014 §2, ADR-015 Decision 3).
+ */
+const notForLogs = (schema: JsonSchema): JsonSchema => ({
+  ...schema,
+  'x-qauth-not-for-logs': true,
+});
+
+const sessionState = (description: string) =>
+  closedEnum(['live', 'expired', 'ended'], description);
+
+const endedAt = nullable(
+  dateTime(
+    'When it was ended, or when the last of its tokens expired; `null` while it is live.'
+  )
+);
+
+/** An object of `properties`, or `null`. */
+const nullableObject = (...of: Parameters<typeof object>): JsonSchema =>
+  nullable(object(...of));
+
+export const agentTypeSchema = object(
+  {
+    client_id: clientId('The client’s OAuth `client_id`.'),
+    client: ref('ConnectedApp'),
+  },
+  ['client_id'],
+  'What kind of agent it is: the client its tokens are issued to. `client` says who that is, and is absent once the client is deleted.'
+);
+
+export const agentSessionSchema = object(
+  {
+    treeId: uuid(
+      'The session’s id: the `tree_id` of each of its tokens. It is public and grants nothing.'
+    ),
+    agentType: ref('AgentType'),
+    agent: nullableObject(
+      {
+        id: uuid('The agent’s id.'),
+        handle: agentHandle('The agent’s name in the realm.'),
+        displayName: agentDisplayName,
+      },
+      ['id', 'handle', 'displayName'],
+      'The agent of the person the session is rooted in; `null` when its approval named none.'
+    ),
+    sessionRef: nullable(
+      verbatim(
+        '^[ -~]+$',
+        128,
+        'The id the agent gave its own session, so that the person can tell which one it is; `null` when it gave none. The agent wrote it, and no rule reads it.'
+      )
+    ),
+    state: sessionState(
+      '`live`: a token of it works, or its refresh token gets a new one. `ended`: the whole session was ended. `expired`: it ran out.'
+    ),
+    liveNodes: total(
+      'How many of its nodes hold a token that works. An ID-JAG, a token for another authorization server, has a node of its own and is not counted.'
+    ),
+    startedAt: dateTime('When it started: when its first token was issued.'),
+    endedAt,
+    refreshFamily: nullableObject(
+      {
+        endsAt: nullable(
+          dateTime(
+            'When the session gets no new token any more, whatever it does; `null` when the realm sets no such end, so that it goes on until it is ended or lies unused too long.'
+          )
+        ),
+      },
+      ['endsAt'],
+      'The refresh token that keeps the session going; `null` when it has none that works, so that it ends with its last token.'
+    ),
+  },
+  [
+    'treeId',
+    'agentType',
+    'agent',
+    'sessionRef',
+    'state',
+    'liveNodes',
+    'startedAt',
+    'endedAt',
+    'refreshFamily',
+  ],
+  'A session of an agent that acts for the person, or did: an Authority Tree (ADR-014), which starts when the person approves the agent and holds every agent that one started.'
+);
+
+export const agentTokenSchema = object(
+  {
+    jti: uuid(
+      'The token’s id, its `jti`. It is public and grants nothing; `account.agentTokens.revoke` takes it.'
+    ),
+    kind: closedEnum(
+      ['root', 'refresh', 'spawn', 'narrow', 'id-jag', 'elevation'],
+      'How the token came to be: the first one of the session, a refresh, the start or the renewal of an agent by another, a narrower one of its own, an ID-JAG for another authorization server, or one with a right the person approved on its own.'
+    ),
+    audience: array(
+      clientId('A resource or a client the token is for.'),
+      0,
+      64,
+      'What the token is for: its `aud`.'
+    ),
+    issuedAt: dateTime('When it was issued.'),
+    expiresAt: dateTime('When it expires, if nothing ended it before.'),
+  },
+  ['jti', 'kind', 'audience', 'issuedAt', 'expiresAt'],
+  'A token of a node, never the token itself.'
+);
+
+export const agentTaskDetailSchema = object(
+  {
+    type: {
+      const: 'https://schemas.qauth.dev/agent-task/v1-rc.0',
+      description: 'The one type of `authorization_details` QAuth knows.',
+    },
+    purpose: verbatim(
+      VERBATIM_TEXT_PATTERN,
+      200,
+      'What the agent says it wants to do. The agent wrote it: a console shows it apart from the rights and never in their place.'
+    ),
+    task: verbatim(
+      '^[a-z0-9][a-z0-9-]*$',
+      64,
+      'The agent’s own label for its task. No rule reads it.'
+    ),
+    caused_by: uuid(
+      'The `jti` of the token that started the agent. QAuth wrote it.'
+    ),
+    locations: array(
+      verbatim(VERBATIM_TOKEN_PATTERN, 512, 'One place.'),
+      1,
+      32,
+      'Where the agent may act.'
+    ),
+    actions: array(
+      verbatim(VERBATIM_TOKEN_PATTERN, 128, 'One action.'),
+      1,
+      32,
+      'What it may do at each of them.'
+    ),
+  },
+  ['type'],
+  'What an agent may do and where, as its token has it in `authorization_details` (RFC 9396, ADR-014 §5). The strings are those of the system that gives access, such as a git host.'
+);
+
+export const agentNodeSchema = object(
+  {
+    nodeId: uuid('The node’s id.'),
+    parentNodeId: nullable(
+      uuid(
+        'The node that started it; `null` for the root. Old tokens are deleted, so it may be a node the session does not list any more.'
+      )
+    ),
+    agentType: ref('AgentType'),
+    keyThumbprint: notForLogs(
+      nullable({
+        type: 'string',
+        minLength: 43,
+        maxLength: 43,
+        pattern: '^[A-Za-z0-9_-]{43}$',
+        description:
+          'The RFC 7638 thumbprint of the DPoP key that holds its tokens; `null` when none does.',
+      })
+    ),
+    depth: total('How many nodes are above it: 0 for the root.'),
+    state: sessionState(
+      '`live`: a token of it works. `ended`: it was ended, by itself or with a node above it. `expired`: the last of its tokens expired. The root gets a new one with the session’s refresh token.'
+    ),
+    scopes: notForLogs(
+      array(
+        scopeToken,
+        0,
+        256,
+        'The scopes of the newest token it was started, renewed or refreshed with. A narrower one of its own may hold less.'
+      )
+    ),
+    authorizationDetails: notForLogs(
+      array(
+        ref('AgentTaskDetail'),
+        0,
+        8,
+        'What that token may do and where; empty when it names nothing.'
+      )
+    ),
+    startedAt: dateTime(
+      'When it started: when its oldest token that is still kept was issued.'
+    ),
+    endedAt,
+    endedBy: nullableObject(
+      {
+        type: closedEnum(
+          ['user', 'client', 'node', 'admin', 'system'],
+          'The person themself, a client that revoked a token of its own, another node of the session, an admin, or QAuth.'
+        ),
+        client_id: clientId('For `client`: its OAuth `client_id`.'),
+        nodeId: uuid('For `node`: its id.'),
+      },
+      ['type'],
+      'Who or what ended it; `null` when nothing but time did.'
+    ),
+    endReason: nullable(
+      extensibleEnum(
+        ['client_revocation', 'owner_revocation'],
+        '^[a-z][a-z_]*$',
+        64,
+        'Why it was ended; `null` when nothing but time ended it. `client_revocation`: a client revoked a token of its own (RFC 7009). `owner_revocation`: the person ended it through this API.'
+      )
+    ),
+    tokens: array(
+      ref('AgentToken'),
+      0,
+      AGENT_NODE_NEWEST_TOKENS,
+      `Its ${AGENT_NODE_NEWEST_TOKENS} newest tokens, newest first. \`account.agentSessions.nodeTokens.list\` lists every one.`
+    ),
+    tokenCount: total(
+      'How many tokens it has. A token is kept for 90 days after it expired, unless the operator set another time.'
+    ),
+  },
+  [
+    'nodeId',
+    'parentNodeId',
+    'agentType',
+    'keyThumbprint',
+    'depth',
+    'state',
+    'scopes',
+    'authorizationDetails',
+    'startedAt',
+    'endedAt',
+    'endedBy',
+    'endReason',
+    'tokens',
+    'tokenCount',
+  ],
+  'A node of a session: one agent, or one process of it, which holds its tokens under a key of its own. An ID-JAG, a token for another authorization server, has a node to itself. `keyThumbprint`, `scopes` and `authorizationDetails` are for the person alone: `x-qauth-not-for-logs` says that no caller writes them to a log.'
+);
+
+export const agentSessionDetailSchema = object(
+  {
+    session: ref('AgentSession'),
+    nodes: array(
+      ref('AgentNode'),
+      0,
+      200,
+      'This page’s nodes, by depth and then by start, at most `limit`.'
+    ),
+    nodeCount: total(
+      'How many nodes the session has, those of the other pages among them.'
+    ),
+    nextCursor: {
+      ...nullable(CURSOR_SCHEMA),
+      description:
+        'The cursor of the next page of nodes; `null` on the last page.',
+    },
+  },
+  ['session', 'nodes', 'nodeCount', 'nextCursor'],
+  'One session, with a page of its nodes.'
+);
+
+export const agentSessionEndSchema = object(
+  {
+    endedNodes: total(
+      'How many nodes ended. 0 when nothing was left to end, and for an id that names nothing of the person’s: the answer does not say which.'
+    ),
+    lastTokenExpiresAt: nullable(
+      dateTime(
+        'When the last of their tokens expires; `null` when none of them was still valid. QAuth refuses them from now on. Until then a resource server that checks a token by its signature alone may take one.'
+      )
+    ),
+  },
+  ['endedNodes', 'lastTokenExpiresAt'],
+  'What the call ended.'
+);
+
+// ---------------------------------------------------------------------------
 // Deletion
 // ---------------------------------------------------------------------------
 
@@ -1337,6 +1624,14 @@ export const PAGES = {
     'A page of the security log, newest first.'
   ),
   AgentPage: page('Agent', 'A page of the person’s agents, newest first.'),
+  AgentSessionPage: page(
+    'AgentSession',
+    'A page of the person’s agent sessions, the live ones first, then the newest first.'
+  ),
+  AgentTokenPage: page(
+    'AgentToken',
+    'A page of the tokens of one node, newest first.'
+  ),
   ConsentPage: page(
     'Consent',
     'A page of connected apps, by when each consent was first given, newest first.'

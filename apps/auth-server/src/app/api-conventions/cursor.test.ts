@@ -24,6 +24,16 @@ describe('list cursors (#524)', () => {
     );
   });
 
+  it('carries the rank of a list that orders by one', () => {
+    const position = { rank: 2, at: 1_700_000_000_123, id: ID_A };
+    expect(
+      decodeCursor(
+        'account.agentSessions',
+        encodeCursor('account.agentSessions', position)
+      )
+    ).toEqual(position);
+  });
+
   it.each([
     ['not base64url', 'a+b/c='],
     ['not JSON', Buffer.from('{nope', 'utf8').toString('base64url')],
@@ -37,6 +47,12 @@ describe('list cursors (#524)', () => {
     [
       'a negative time',
       Buffer.from(JSON.stringify({ l: 'x', t: -1, i: ID_A })).toString(
+        'base64url'
+      ),
+    ],
+    [
+      'a rank that is no whole number',
+      Buffer.from(JSON.stringify({ l: 'x', r: 0.5, t: 1, i: ID_A })).toString(
         'base64url'
       ),
     ],

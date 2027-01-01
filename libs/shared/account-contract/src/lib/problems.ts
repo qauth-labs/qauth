@@ -114,7 +114,7 @@ export const ACCOUNT_PROBLEM_CODES = {
     type: 'delegated-token-refused',
     title: 'Delegated token refused',
     description:
-      'The token is an act-chain token (RFC 8693 `act`), and the operation changes a credential, an identifier, the contact address or a linked account, acts on the agents the person owns, or deletes the account: only the person may do that (ADR-019 Decision 7).',
+      'The token is an act-chain token (RFC 8693 `act`), and the operation changes a credential, an identifier, the contact address or a linked account, acts on the agents the person owns or on their sessions, or deletes the account: only the person may do that (ADR-019 Decision 7).',
   },
   disabled_by_realm: {
     status: 403,

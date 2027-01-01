@@ -1218,6 +1218,33 @@ export const userAgentReactivated = defineEventType({
   data: z.strictObject(agentMembers()),
 });
 
+export const userAgentSessionEnded = defineEventType({
+  name: 'user.agent_session_ended',
+  version: 1,
+  rc: 0,
+  title: 'Agent session ended',
+  description:
+    'A person ended a session of an agent that acted for them, or a part of it, through the account API (`account.agentSessions.revoke`, `account.agentTokens.revoke`): none of its tokens works any more, and no new one is issued (ADR-014 §6). One event for each call that ended something. The subject is the person. Emitted only while `AUTHORITY_TREE_ENABLED` is on.',
+  category: 'user',
+  severity: 'info',
+  since: AGENTS_RELEASE,
+  subject: 'user',
+  data: z.strictObject({
+    treeId: recordId(
+      'The session’s id: the `tree_id` of every token of its Authority Tree.'
+    ),
+    wholeSession: z
+      .boolean()
+      .describe(
+        'Whether the whole session ended, or one node of it with every node below.'
+      ),
+    endedNodes: z
+      .int()
+      .min(1)
+      .describe('How many nodes ended. Those that had ended are not counted.'),
+  }),
+});
+
 /**
  * The ways an operator verifies an account (#1052): the admin security
  * operation `users.verify`, and the migration runner's `verify-account`
@@ -1407,6 +1434,7 @@ export const USER_EVENT_TYPES = [
   userAgentChanged,
   userAgentDeactivated,
   userAgentReactivated,
+  userAgentSessionEnded,
   userVerified,
   userImported,
   userPasswordRehashed,

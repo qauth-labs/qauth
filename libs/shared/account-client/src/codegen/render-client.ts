@@ -55,6 +55,7 @@ const NON_TYPE_KEYWORDS = new Set([
   'readOnly',
   'x-qauth-display',
   'x-qauth-declared',
+  'x-qauth-not-for-logs',
 ]);
 
 /** The keywords a rule of an object (`allOf` member) may use: conditions, with no type of their own. */
