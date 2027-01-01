@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://docs.qauth.dev/schemas/events/token.revocation_failed.v1-rc.0.json",
   "title": "urn:qauth:event:token.revocation_failed:v1-rc.0",
-  "description": "The token.revocation_failed event, v1-rc.0. The revocation endpoint refused a request, for example on failed client authentication.",
+  "description": "The token.revocation_failed event, v1-rc.0. The revocation endpoint, or the API of the nodes of an Authority Tree, refused a request, for example on failed client authentication.",
   "type": "object",
   "properties": {
     "id": {

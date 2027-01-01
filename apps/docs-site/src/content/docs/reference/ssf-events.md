@@ -104,7 +104,7 @@ Notes on the mapping:
 - [`user.unclaimed_ended`](/reference/events/#userunclaimed_ended-v1-rc0): The actor is the person who proved the mailbox, under the id of their new account, and no admin. So `initiating_entity` is `user`.
 - [`consent.revoked`](/reference/events/#consentrevoked-v1-rc0): A withdrawn consent covered every scope the client held for the user, so the `scope` of its tokens for that user is now empty, and QAuth revoked the refresh tokens the consent covered.
 - [`token.family_revoked`](/reference/events/#tokenfamily_revoked-v1-rc0): A refresh family is the client’s standing session for the user, so its revocation is `session-revoked`. The replay policy revoked it, so `initiating_entity` is `policy`.
-- [`token.revoked`](/reference/events/#tokenrevoked-v1-rc0): Sent only when the revoked token was a user’s: the event’s subject. A revocation that matched no token of the client, or a refresh token whose family was revoked already, records the event without one, and no stream receives it.
+- [`token.revoked`](/reference/events/#tokenrevoked-v1-rc0): Sent only when the revoked token was a user’s: the event’s subject. A revocation that matched no token of the client, a refresh token whose family was revoked already, or a node’s request that ended nothing, records the event without one, and no stream receives it.
 - [`client.secret_rotated`](/reference/events/#clientsecret_rotated-v1-rc0): Sent only to the stream of the client whose credential changed, never to another receiver that added that client: a receiver learns of its own credentials only. A developer managing a client acts as its administrator, so `initiating_entity` is `admin`.
 - [`client.secret_added`](/reference/events/#clientsecret_added-v1-rc0): Sent only to the stream of the client whose credential changed, never to another receiver that added that client: a receiver learns of its own credentials only. A developer managing a client acts as its administrator, so `initiating_entity` is `admin`.
 - [`client.secret_retired`](/reference/events/#clientsecret_retired-v1-rc0): Sent only to the stream of the client whose credential changed, never to another receiver that added that client: a receiver learns of its own credentials only. A developer managing a client acts as its administrator, so `initiating_entity` is `admin`.
@@ -162,7 +162,7 @@ receiver ignores members it does not know (SSF 1.0 §4.2.3).
 - Identifier: `urn:qauth:secevent:token-revoked:v1-rc.0`
 - Sent for: [`token.revoked`](/reference/events/#tokenrevoked-v1-rc0)
 
-A client revoked a token of the subject at the RFC 7009 revocation endpoint. The SET goes to the stream of that client only. QAuth defines it because no CAEP event matches: `session-revoked` would say the whole session ended, and `credential-change` is about a credential the subject authenticates with.
+A client revoked a token of the subject at the RFC 7009 revocation endpoint, or a node of an Authority Tree ended tokens of the subject. The SET goes to the stream of that client only. QAuth defines it because no CAEP event matches: `session-revoked` would say the whole session ended, and `credential-change` is about a credential the subject authenticates with.
 
 | Member              | Required | Meaning                                                                                   |
 | ------------------- | -------- | ----------------------------------------------------------------------------------------- |
