@@ -177,18 +177,22 @@ The answer names no key of a token above, and no scope of one.
 
 It also has `authorization_details` when the person approved the agent for
 certain actions at certain places
-([what an agent asks for](/integrate/agent-authorization/#say-what-the-agent-is-going-to-do)).
+([what an agent asks for](/integrate/agent-authorization/#say-what-the-agent-is-going-to-do)),
+or when an exchange named a part of them for the token
+([what an exchange passes on](/integrate/agent-authorization/#name-what-each-new-token-may-do)).
 The token itself carries the same. QAuth checks neither its `actions` nor its
 `locations` when the agent calls you: a resource server that knows them may hold
 the agent to them, beside `scope` and `aud` and never in their place.
 
 **If you hold agents to the member, refuse a token that has `tree_id` and no
 `authorization_details`.** It was approved with none, or it came from an
-exchange, which passes none on yet: an agent can exchange its own token and get
+exchange that named none: an agent can exchange its own token and get
 one without the member, with the same `scope` and `aud`.
 
 Show `purpose` and `task` as the agent's own words, and
-decide nothing by them.
+decide nothing by them. `caused_by` is QAuth's: the `jti` of the token that
+started the agent, which the `chain` has too. It is for audit, and says nothing of what
+the agent may do.
 
 ## Signals shorten the window
 

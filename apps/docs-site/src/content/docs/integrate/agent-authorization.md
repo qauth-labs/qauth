@@ -386,14 +386,14 @@ error and no code.
 
 The token response has `authorization_details` with what the person approved,
 and so have the access token and the answer of introspection, each without
-`session_ref`. A refresh returns the same again. Do not send the parameter to
-the token endpoint: a code, a refresh token and an exchange with it are refused
-with `invalid_request`. A token from an exchange carries no
-`authorization_details` yet.
+`session_ref`. A refresh returns the same again. Do not send the parameter with a
+code or a refresh token: it is refused with `invalid_request`. A token exchange
+takes it, and gives a token with what you name there and nothing else
+([how](#name-what-each-new-token-may-do)).
 
 **Every resource server that gets the token reads all of it**, the locations at
-the others included. When one of them must not learn of another, ask for them in
-two authorization requests.
+the others included. When one of them must not learn of another, exchange the
+token for one that is for that server alone, and name only what it needs.
 
 Discovery lists the type in `authorization_details_types_supported` while the
 server takes it. A server with the switch off ignores the parameter: look for
@@ -469,16 +469,17 @@ Response — `issued_token_type` is required by RFC 8693 §2.2.1:
 
 ### Request parameters
 
-| Parameter               | Required | Notes                                                                                         |
-| ----------------------- | -------- | --------------------------------------------------------------------------------------------- |
-| `grant_type`            | yes      | Exactly `urn:ietf:params:oauth:grant-type:token-exchange`.                                    |
-| `subject_token`         | yes      | The user's QAuth-issued access token (the party being acted for).                             |
-| `subject_token_type`    | yes      | Must be `urn:ietf:params:oauth:token-type:access_token`. Any other type → `invalid_request`.  |
-| `actor_token`           | no       | The acting party's token. When present, `actor_token_type` is **required** (RFC 8693 §2.1).   |
-| `actor_token_type`      | cond.    | Required iff `actor_token` is sent; must be the access-token type, else `invalid_request`.    |
-| `requested_token_type`  | no       | If present, must be the access-token type; anything else → `invalid_request`.                 |
-| `scope`                 | no       | Space-separated; a **subset** of the subject token's scope. Omit to ask for the full set.     |
-| `resource` / `audience` | no       | RFC 8707 / RFC 8693 targets; must fall **within** the subject token's `aud`. Omit to inherit. |
+| Parameter               | Required | Notes                                                                                                                                                                   |
+| ----------------------- | -------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `grant_type`            | yes      | Exactly `urn:ietf:params:oauth:grant-type:token-exchange`.                                                                                                              |
+| `subject_token`         | yes      | The user's QAuth-issued access token (the party being acted for).                                                                                                       |
+| `subject_token_type`    | yes      | Must be `urn:ietf:params:oauth:token-type:access_token`. Any other type → `invalid_request`.                                                                            |
+| `actor_token`           | no       | The acting party's token. When present, `actor_token_type` is **required** (RFC 8693 §2.1).                                                                             |
+| `actor_token_type`      | cond.    | Required iff `actor_token` is sent; must be the access-token type, else `invalid_request`.                                                                              |
+| `requested_token_type`  | no       | If present, must be the access-token type; anything else → `invalid_request`.                                                                                           |
+| `scope`                 | no       | Space-separated; a **subset** of the subject token's scope. Omit to ask for the full set.                                                                               |
+| `resource` / `audience` | no       | RFC 8707 / RFC 8693 targets; must fall **within** the subject token's `aud`. Omit to inherit.                                                                           |
+| `authorization_details` | no       | RFC 9396, from an agent type while the Authority Tree is on: what the new token may do of what its own may ([how](#name-what-each-new-token-may-do)). Omit for nothing. |
 
 ### Ask for less than the subject token holds
 
@@ -621,6 +622,15 @@ copied token starts nobody.
   "cnf": { "jkt": "…" }, // the thumbprint (RFC 7638) of the new agent's key
   "scope": "read:notes", // the most it may have; "" is nothing
   "resource": "https://api.example.com/notes", // optional, and so is "audience"
+  "authorization_details": [
+    // what it is for and what it may do, a part of your own; without it, nothing
+    {
+      "type": "https://schemas.qauth.dev/agent-task/v1-rc.0",
+      "purpose": "Review the release PR",
+      "locations": ["https://git.example.com/acme/widgets"],
+      "actions": ["contents:read"],
+    },
+  ],
 }
 ```
 
@@ -647,22 +657,25 @@ token. What it may have is in both your token and your assertion:
   more is `invalid_scope`.
 - When the assertion names a `resource` or an `audience`, the same holds for those,
   with `invalid_target`. When it names none, the token is for what yours is for.
+- Its `authorization_details` are those of the assertion, and it has none when the
+  assertion names none ([the rules](#name-what-each-new-token-may-do)).
 
 **Renew it the same way.** Before its token expires, sign a new assertion for the same
 key under your current token. The token it gets belongs to the same node of the tree.
 Once the last token of a node has expired, or the node was revoked, its key gets none
 again: start the agent with a new key.
 
-Sign only the claims above. Any other claim refuses the assertion, `authorization_details`
-among them, so that no bound you set is passed over in silence.
+Sign only the claims above. Any other claim refuses the assertion, so that no bound you
+set is passed over in silence.
 
-| Answer                        | When                                                                                                                                                                                                                                                                                                                                          |
-| ----------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `invalid_request`             | The assertion does not hold, was used before, or comes with an `actor_token`, under your own key or with a token that is bound to no key. Your tree has ended, is four agents deep already, or has as many live nodes as the operator allows. Or the key belongs to another client, to the child of another agent, or to a node that is over. |
-| `actor_unauthorized`          | The operator does not let your agent type start that one ([`spawn_allowlist`](/operate/clients/#which-agents-an-agent-type-may-start)). A type starts its own type only when its list names itself.                                                                                                                                           |
-| `invalid_scope`               | The request asks for a scope that the assertion, your token or the registration of the new agent does not have.                                                                                                                                                                                                                               |
-| `invalid_target`              | The request asks for a `resource` or an `audience` that the assertion or your token does not have.                                                                                                                                                                                                                                            |
-| `503 temporarily_unavailable` | The server cannot tell now whether the assertion was used before. Nothing was issued. Send the same assertion again after `Retry-After`, while it lives.                                                                                                                                                                                      |
+| Answer                          | When                                                                                                                                                                                                                                                                                                                                                                                   |
+| ------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `invalid_request`               | The assertion does not hold, was used before, or comes with an `actor_token` or the parameter `authorization_details`, under your own key or with a token that is bound to no key. Your tree has ended, is four agents deep already, or has as many live nodes as the operator allows. Or the key belongs to another client, to the child of another agent, or to a node that is over. |
+| `actor_unauthorized`            | The operator does not let your agent type start that one ([`spawn_allowlist`](/operate/clients/#which-agents-an-agent-type-may-start)). A type starts its own type only when its list names itself.                                                                                                                                                                                    |
+| `invalid_scope`                 | The request asks for a scope that the assertion, your token or the registration of the new agent does not have.                                                                                                                                                                                                                                                                        |
+| `invalid_target`                | The request asks for a `resource` or an `audience` that the assertion or your token does not have.                                                                                                                                                                                                                                                                                     |
+| `invalid_authorization_details` | The assertion names a right that no one object of your token holds, or that the type of the new agent is not registered for, or something its [`authorization_details`](#name-what-each-new-token-may-do) may not have.                                                                                                                                                                |
+| `503 temporarily_unavailable`   | The server cannot tell now whether the assertion was used before. Nothing was issued. Send the same assertion again after `Retry-After`, while it lives.                                                                                                                                                                                                                               |
 
 When several apply, the answer is the first of them in this order, but for an assertion
 that was used before: that is told only when nothing else is wrong. `invalid_request`
@@ -671,6 +684,68 @@ does not say which check failed: the operator reads it in the `reason` of the ev
 not used the assertion up, unless it was refused as used.
 
 With the Authority Tree off, `spawn_assertion` is ignored.
+
+### Name what each new token may do
+
+While the Authority Tree is on, a token from an exchange has `authorization_details`
+only where the exchange names them. **Each time you narrow your token, and each time you
+start an agent, name the rights the new token needs. Leave them out, and it has none**,
+whatever yours has. QAuth cannot tell which `locations` belong to which `aud`, so it
+does not choose for you, and a resource server learns no more than you named for it.
+
+Where you name them depends on whose token it is:
+
+- **For a narrower token of your own**, in the parameter `authorization_details` of the
+  exchange, as in an authorization request.
+- **For an agent you start or renew**, in the claim `authorization_details` of the
+  assertion you sign: a JSON array there, and not a string. The agent that is started
+  asks for nothing itself: the parameter beside an assertion is `invalid_request`.
+
+```bash
+# PROOF is a DPoP proof under the token's key, with the server's nonce.
+curl -s -X POST https://auth.example.com/oauth/token \
+  -H "DPoP: PROOF" \
+  -d grant_type=urn:ietf:params:oauth:grant-type:token-exchange \
+  -d subject_token=THE_AGENTS_TOKEN \
+  -d subject_token_type=urn:ietf:params:oauth:token-type:access_token \
+  -d resource=https://api.example.com/notes \
+  --data-urlencode 'authorization_details=[{
+    "type": "https://schemas.qauth.dev/agent-task/v1-rc.0",
+    "locations": ["https://git.example.com/acme/widgets"],
+    "actions": ["contents:read"]
+  }]' \
+  -d client_assertion_type=urn:ietf:params:oauth:client-assertion-type:jwt-bearer \
+  -d client_assertion=ASSERTION
+```
+
+The members and their limits are [those of the authorization
+request](#say-what-the-agent-is-going-to-do), without `session_ref`. Beside them:
+
+- **One object of your token holds all of an object you name**: every one of its
+  `locations` and every one of its `actions`. Two are never put together. With one object
+  that reads at A and one that writes at B, you cannot name one that writes at A.
+- **Every string is compared as it is.** Another case, a slash at the end or a
+  percent-encoded letter makes it another place, which your token does not hold.
+- **The operator [registered](/operate/clients/#what-an-agent-type-may-ever-hold) the
+  type that gets the token for it**, at the time of the exchange. An agent you start may
+  so be refused a right that you have. When the operator takes a right away, a token that
+  has it keeps it until it expires, and the next narrower token or renewal that names it
+  is refused.
+- **`purpose` and `task` are the new token's own.** Say what you start the agent for. An
+  object may hold them alone, when your token has at least one object.
+- **QAuth writes `caused_by`**, the `jti` of the token that started the agent, on each of
+  its objects. A narrower token keeps the one it had, and a tree's first token has none.
+  An exchange that sends the member is refused.
+- A token without `authorization_details`, or without a `tree_id`, has nothing to name a
+  part of.
+
+The answer has `authorization_details` as the new token does, and introspection says the
+same. Everything else is refused with `invalid_authorization_details`: no token is issued,
+and an assertion is not used up. `error_description` names a member that is wrong, and
+says whether your token or the registration of the agent type does not hold what you
+named, without saying which right it was. The event `token.request_failed` has the reason:
+`authorization_details_invalid`, `authorization_details_exceed_subject_token` or
+`outside_registered_rights`.
 
 ### Security model (default-deny)
 
@@ -698,6 +773,10 @@ and knows a public agent `client_id`:
 - **Scope and audience are narrowed, never widened.** A requested `scope` must
   be a subset of the subject token's scope (else `invalid_scope`); `resource` /
   `audience` must fall within the subject token's `aud` (else `invalid_target`).
+- **`authorization_details` are narrowed, never widened, and never passed on unasked**
+  while the Authority Tree is on: what an exchange names must be a part of one object of
+  the subject token and within the rights the agent type is registered for (else
+  `invalid_authorization_details`) ([above](#name-what-each-new-token-may-do)).
 - **The agent's registered scopes are a ceiling** while the Authority Tree is on:
   a scope outside them refuses the exchange (`invalid_scope`), whatever the
   subject token holds ([above](#ask-for-less-than-the-subject-token-holds)).

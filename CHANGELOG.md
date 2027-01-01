@@ -133,6 +133,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   ([upgrade note](https://docs.qauth.dev/operate/upgrades/#agents-that-start-agents)).
   [Start another agent](https://docs.qauth.dev/integrate/agent-authorization/#start-another-agent)
   has every claim and every refusal.
+- **An agent passes on a part of what it may do, and names it each time** ([#1710],
+  ADR-014 §4, §5, RFC 9396). With `AUTHORITY_TREE_ENABLED` on, a token from an exchange had
+  no `authorization_details`. Now an agent names them: for one it starts in the claim
+  `authorization_details` of the spawn assertion, and for a narrower token of its own in
+  the parameter of that name. One object of the token it holds must have all the
+  `locations` and all the `actions` of each, as the same strings, and the operator must
+  have registered the type of the agent that gets the token for them. Anything else is
+  refused with the new error of the token endpoint `invalid_authorization_details`, with
+  no token and the assertion unused. **An exchange that names none gives a token with
+  none.** QAuth writes `caused_by` on what a started agent has: the `jti` of the token that
+  started it. Nobody else may write it. The answer, the token, its row in the ledger and
+  introspection say the same, and the row keeps what the parent signed. A right an operator
+  takes away stays on a token until it expires, and goes into no further one by an
+  exchange. With the switch off, its default, nothing changes
+  ([upgrade note](https://docs.qauth.dev/operate/upgrades/#what-an-exchange-passes-on-of-an-agents-rights)).
+  [Name what each new token may do](https://docs.qauth.dev/integrate/agent-authorization/#name-what-each-new-token-may-do)
+  has the rules.
 - **Introspection says where an agent's token comes from** ([#1690], ADR-014 §2,
   §6). With `AUTHORITY_TREE_ENABLED` on, the answer about an active token that
   carries `tree_id` has five more members: `jti`, `tree_id`, `token_use`, the
@@ -155,8 +172,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   objects, also after each refresh. A `session_ref` is shown and recorded in the
   ledger, and is in no token. Any other client, type or value is refused with
   `invalid_authorization_details` before anyone signs in, and the token endpoint
-  refuses the parameter with `invalid_request`. An exchanged token carries none
-  yet. Discovery lists the type in `authorization_details_types_supported`. With
+  refuses the parameter with a code or a refresh token with `invalid_request`.
+  Discovery lists the type in `authorization_details_types_supported`. With
   the switch off, its default, the parameter is ignored and nothing changes.
   Migration 0150 adds three empty columns
   ([upgrade note](https://docs.qauth.dev/operate/upgrades/#what-an-agent-asks-to-do)).
@@ -11514,6 +11531,7 @@ It adds migrations 0068 and 0069.
 [#1695]: https://github.com/qauth-labs/qauth/issues/1695
 [#1887]: https://github.com/qauth-labs/qauth/issues/1887
 [#1701]: https://github.com/qauth-labs/qauth/issues/1701
+[#1710]: https://github.com/qauth-labs/qauth/issues/1710
 [#1714]: https://github.com/qauth-labs/qauth/issues/1714
 [#1811]: https://github.com/qauth-labs/qauth/issues/1811
 [#1837]: https://github.com/qauth-labs/qauth/issues/1837

@@ -1198,6 +1198,11 @@ Rules and guarantees:
   under a key of that one's own, with a JWT it signs for it. An agent type that the
   operator does not let it start is refused with `actor_unauthorized`
   ([Agent Authorization](/integrate/agent-authorization/#start-another-agent)).
+- **What the agent may do is named at each exchange.** While `AUTHORITY_TREE_ENABLED` is
+  on, a token from an exchange has `authorization_details` (RFC 9396) only when the
+  exchange named them, each a part of the subject token's. Anything more is refused with
+  `invalid_authorization_details`
+  ([Agent Authorization](/integrate/agent-authorization/#name-what-each-new-token-may-do)).
 - **Lifetime never exceeds the subject token.** The delegated token's
   `expires_in` is clamped to `min(configured_lifespan, subject_token_remaining)`,
   so delegation can never outlast the authority it derives from.
@@ -1902,7 +1907,7 @@ QAuth returns standard OAuth error codes (RFC 6749 §5.2):
 | `unauthorized_client`           | Client not allowed to use this grant.                                                                                                                                                                                                                                                                                         |
 | `invalid_scope`                 | Requested scope outside the allowlist (or empty for `client_credentials`).                                                                                                                                                                                                                                                    |
 | `invalid_target`                | RFC 8707 `resource` outside the grant's bound audience, or a QAuth API audience (`urn:qauth:aud:`) the client's `audience` does not list. At `/oauth/authorize` also an audience the consent screen cannot show whole.                                                                                                        |
-| `invalid_authorization_details` | At `/oauth/authorize`, while the Authority Tree is on: `authorization_details` of a client that is no agent type, with a value QAuth does not take (RFC 9396 §5), or beyond what the operator registered the agent type for.                                                                                                  |
+| `invalid_authorization_details` | At `/oauth/authorize`, while the Authority Tree is on: `authorization_details` of a client that is no agent type, with a value QAuth does not take (RFC 9396 §5), or beyond what the operator registered the agent type for. At the token exchange also what no one object of the subject token holds.                        |
 | `actor_unauthorized`            | At the token exchange, while the Authority Tree is on: the operator does not let the agent type of the subject token start this one (draft-ietf-oauth-actor-profile-00 §9).                                                                                                                                                   |
 | `unsupported_grant_type`        | A `grant_type` the token endpoint does not serve; a missing one is `invalid_request`.                                                                                                                                                                                                                                         |
 | `invalid_client_metadata`       | Dynamic registration: a metadata value is not valid or not allowed (RFC 7591 §3.2.2).                                                                                                                                                                                                                                         |
