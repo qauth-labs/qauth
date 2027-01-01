@@ -1183,6 +1183,12 @@ describe('PATCH /api/clients/:id (update) — #88', () => {
       await expect(
         (await patch(secret, { maxAgentMode: null })).answered
       ).resolves.toMatchObject(secret);
+      // Its row does not say that it sends DPoP proofs, which no owner may set
+      // (#1691): that refuses no change of theirs.
+      const grants = { grantTypes: ['authorization_code', 'refresh_token'] };
+      await expect(
+        (await patch(grants, { dpopBoundAccessTokens: false })).answered
+      ).resolves.toMatchObject(grants);
       // Stored before the switch was on: its owner may still rename it.
       await expect(
         (await patch({ name: 'Renamed' }, secret)).answered

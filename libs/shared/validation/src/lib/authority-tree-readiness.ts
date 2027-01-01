@@ -5,8 +5,8 @@ import {
 } from './agent-type';
 
 /**
- * What the Authority Tree asks of a stored client (ADR-014, issues #1660 and
- * #1673).
+ * What the Authority Tree asks of a stored client (ADR-014, issues #1660,
+ * #1673 and #1691).
  *
  * `AUTHORITY_TREE_ENABLED` asks more of an agent client than QAuth does
  * without it. The rules are here, in one pure function of a client's
@@ -35,6 +35,8 @@ export interface AuthorityTreeClient {
   readonly grantTypes: readonly string[];
   /** The scopes the client is registered for. */
   readonly scopes: readonly string[];
+  /** Whether the client always sends a DPoP proof (RFC 9449 §5.2 `dpop_bound_access_tokens`). */
+  readonly dpopBoundAccessTokens: boolean;
 }
 
 /** One reason the Authority Tree would stop a client. */
@@ -87,6 +89,21 @@ const holdsTreeGrants: AuthorityTreeRule = (client) => {
   };
 };
 
+/**
+ * ADR-014 §3: the tokens of an agent type are bound to a DPoP key. The token
+ * endpoint asks it for a proof whatever its row says, so a row that says
+ * otherwise tells of a client that may not send one yet.
+ */
+const bindsTokens: AuthorityTreeRule = (client) =>
+  isAgentType(client) && client.dpopBoundAccessTokens !== true
+    ? {
+        name: 'agent-type-dpop',
+        field: 'dpopBoundAccessTokens',
+        message:
+          'the tokens of an agent type are always bound to a DPoP key, so each of its token requests needs a DPoP proof, and this one is registered as a client that may send none: have its program send one, then turn DPoP-bound access tokens on for it',
+      }
+    : null;
+
 /** The grant type of a token exchange (RFC 8693). */
 const TOKEN_EXCHANGE_GRANT_TYPE =
   'urn:ietf:params:oauth:grant-type:token-exchange';
@@ -110,7 +127,7 @@ const exchangeWithoutScopes: AuthorityTreeRule = ({ grantTypes, scopes }) =>
     : null;
 
 /**
- * The rules for an agent type (#1673). While the tree is on, the server always
+ * The rules for an agent type (#1673, #1691). While the tree is on, the server always
  * refuses what breaks one of them: so it stores no such client then, and each
  * boot names those stored before. #1709 adds the backchannel grant to
  * {@link AGENT_TYPE_GRANT_TYPES}.
@@ -119,6 +136,7 @@ export const AGENT_TYPE_RULES: readonly AuthorityTreeRule[] = Object.freeze([
   authenticatesByAssertion,
   hasKeySet,
   holdsTreeGrants,
+  bindsTokens,
 ]);
 
 /**
@@ -133,12 +151,13 @@ export const AGENT_TYPE_RULE_SETTINGS: readonly (keyof AuthorityTreeClient)[] =
     'jwks',
     'jwksUri',
     'grantTypes',
+    'dpopBoundAccessTokens',
   ]);
 
 /**
  * Every rule of the Authority Tree, for an agent client: what the operator's
  * report names and the boot counts before the switch is on. Each part of the
- * tree that would stop a client adds its rule here (#1691 is to come).
+ * tree that would stop a client adds its rule here.
  *
  * `exchangeWithoutScopes` is not among {@link AGENT_TYPE_RULES}. A client that
  * breaks it may be as its operator means it, when registered resources define

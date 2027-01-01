@@ -1130,7 +1130,7 @@ describe('the checks of a client’s settings (#632)', () => {
     expect(problems(client(), { verifiedDomain: 'example.com' })).toEqual([]);
   });
 
-  describe('an agent type (ADR-014 §1 and §4(e), #1673)', () => {
+  describe('an agent type (ADR-014 §1, §3 and §4(e), #1673, #1691)', () => {
     const agentType = (changes: Record<string, unknown> = {}) =>
       client({
         isAgent: true,
@@ -1138,6 +1138,7 @@ describe('the checks of a client’s settings (#632)', () => {
         tokenEndpointAuthMethod: 'private_key_jwt',
         jwksUri: 'https://agent.example.com/jwks.json',
         grantTypes: ['authorization_code', 'refresh_token'],
+        dpopBoundAccessTokens: true,
         ...changes,
       });
     const withTree = { ...context, authorityTreeEnabled: true };
@@ -1148,9 +1149,11 @@ describe('the checks of a client’s settings (#632)', () => {
       all = false
     ) =>
       [withTree, context].map((checks) =>
-        clientSettingsProblems(applyClientPatch(state, body), checks, all).map(
-          ({ pointer }) => pointer
-        )
+        clientSettingsProblems(
+          applyClientPatch(state, body, checks),
+          checks,
+          all
+        ).map(({ pointer }) => pointer)
       );
 
     it.each<[string, Record<string, unknown>, string[]]>([
@@ -1172,6 +1175,11 @@ describe('the checks of a client’s settings (#632)', () => {
           grantTypes: ['authorization_code', 'client_credentials'],
         },
         ['/tokenEndpointAuthMethod', '/jwks', '/grantTypes'],
+      ],
+      [
+        'tokens bound to no key',
+        { dpopBoundAccessTokens: false },
+        ['/dpopBoundAccessTokens'],
       ],
     ])(
       'is refused with %s while the tree is on, on a patch and on a creation',
@@ -1201,6 +1209,60 @@ describe('the checks of a client’s settings (#632)', () => {
           ],
         })
       ).toEqual([[], []]);
+    });
+
+    it('has DPoP on once it becomes one, unless the patch says otherwise, while the tree is on', () => {
+      const bound = (state: AdminClient, body: Record<string, unknown>) =>
+        [withTree, context].map(
+          (options) =>
+            applyClientPatch(state, body, options).client.dpopBoundAccessTokens
+        );
+      const mode = { maxAgentMode: 'readonly' };
+      const agent = agentType({
+        maxAgentMode: null,
+        dpopBoundAccessTokens: false,
+      });
+      expect(bound(agent, mode)).toEqual([true, false]);
+      expect(bound({ ...agent, isAgent: false }, mode)).toEqual([false, false]);
+      expect(bound(agent, { ...mode, dpopBoundAccessTokens: false })).toEqual([
+        false,
+        false,
+      ]);
+      // Stored before: a change that does not name it leaves it.
+      const unbound = agentType({ dpopBoundAccessTokens: false });
+      expect(bound(unbound, { name: 'Renamed' })).toEqual([false, false]);
+      expect(bound(unbound, { dpopBoundAccessTokens: null })).toEqual([
+        true,
+        false,
+      ]);
+    });
+
+    it('has the change of DPoP in its preview, which needs no more than the mode does', () => {
+      const agent = agentType({
+        maxAgentMode: null,
+        dpopBoundAccessTokens: false,
+      });
+      const preview = previewClientPatch(
+        OPERATION_REGISTRY,
+        { realmId: REALM, clientId: CLIENT },
+        { maxAgentMode: 'readonly' },
+        agent,
+        withTree
+      );
+      expect(preview.changes).toEqual([
+        expect.objectContaining({
+          path: 'dpopBoundAccessTokens',
+          before: false,
+          after: true,
+          direction: 'tightening',
+          classification: expect.objectContaining({ class: 'write' }),
+        }),
+        expect.objectContaining({ path: 'maxAgentMode' }),
+      ]);
+      expect(preview.classification).toMatchObject({
+        class: 'security',
+        effects: ['token-content'],
+      });
     });
 
     it('is taken with the token exchange and no scopes: a registered resource may define what it delegates (#753)', () => {
