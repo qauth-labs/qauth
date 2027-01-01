@@ -3,8 +3,9 @@ import { z } from 'zod';
 
 /**
  * The Authority Tree's settings: its switch (ADR-014 "Decision", ADR-018 §9,
- * issue #1660), how long its ledger is kept (ADR-014 §2, #1672) and which
- * resources get an agent's token as a bearer (ADR-014 §3, #1691).
+ * issue #1660), how long its ledger is kept (ADR-014 §2, #1672), which
+ * resources get an agent's token as a bearer (ADR-014 §3, #1691) and how many
+ * nodes a tree may have at once (#1694).
  *
  * `AUTHORITY_TREE_ENABLED` gates everything of ADR-014: with it off, no tree
  * id is minted, no ledger row is written, no gate of the tree is evaluated,
@@ -70,6 +71,20 @@ export const authorityTreeEnvSchema = z.object({
           ctx.addIssue({ code: 'custom', message: `${resource} ${problem}` });
       }
     }),
+
+  /**
+   * The most live nodes one tree may have (ADR-014 §4, #1694): agents under a key
+   * of their own whose token is neither revoked nor expired, the root's among
+   * them. An exchange that would start one more is refused. It bounds what a
+   * stolen key of a node starts, which goes round the quota of the program that
+   * starts agents. Default 200, from 1 to 1000.
+   */
+  AGENT_TREE_MAX_LIVE_NODES: z.coerce
+    .number()
+    .int()
+    .min(1)
+    .max(1000)
+    .default(200),
 });
 
 export type AuthorityTreeEnv = z.infer<typeof authorityTreeEnvSchema>;
