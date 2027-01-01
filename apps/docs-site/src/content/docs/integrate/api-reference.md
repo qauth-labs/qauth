@@ -1788,7 +1788,7 @@ refreshed one, which names none, gets the step-up challenge with `max_age="0"`.
 
 ---
 
-## Authority Tree API (`/agent/v1-rc.0`)
+## Authority Tree API (v1-rc.0)
 
 What an agent does to its own [Authority Tree](/integrate/agent-authorization/#end-an-agent-by-its-name).
 **Experimental**: both operations are served only while the operator has `AUTHORITY_TREE_ENABLED` on
@@ -1810,7 +1810,8 @@ could not be written. Errors: `400`, `401`, `429`, `503`.
 ### `POST /agent/v1-rc.0/tokens/{jti}/revoke`
 
 End the agent that has or had the access token `jti`, with every agent below it, when that is the
-caller or one below it. For the agent the person approved that is the whole tree.
+caller or one below it. For the agent the person approved that is the whole tree. Name the newest
+token you know of: one that expired longer ago than `AGENT_LEDGER_RETENTION_DAYS` names nothing.
 
 ### `POST /agent/v1-rc.0/sessions/{tree_id}/revoke`
 

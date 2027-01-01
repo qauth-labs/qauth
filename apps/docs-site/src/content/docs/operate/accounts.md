@@ -43,7 +43,8 @@ it, rather than at its next use:
 
 Neither reaches the access tokens already issued. Each stays valid until it
 expires (15 minutes by default) unless it is revoked by value, at
-`/oauth/revoke`, or by a replay of the grant it came from. QAuth's own endpoints
+`/oauth/revoke`, by a replay of the grant it came from, or with the
+[agent](/integrate/agent-authorization/#end-an-agent-and-everything-it-started) it belongs to. QAuth's own endpoints
 refuse one all the same, as above. A resource server that verifies access tokens
 itself, without introspection, accepts one until it expires, unless it acts on
 the account's signals: `account-disabled` and the `session-revoked` of each
