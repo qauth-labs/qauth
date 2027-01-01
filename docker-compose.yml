@@ -528,6 +528,8 @@ services:
       AGENT_LEDGER_RETENTION_DAYS:
       # The resources that take an agent's token only as Bearer.
       AGENT_BEARER_LEAF_RESOURCES:
+      # The most live nodes one tree may have.
+      AGENT_TREE_MAX_LIVE_NODES:
 
       # Shared Signals Framework transmitter (#410). Off unless set. A poll
       # stream's receiver holds a request open for up to 20 seconds (#1659): a

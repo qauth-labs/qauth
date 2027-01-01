@@ -4,7 +4,8 @@ import { authorityTreeEnvSchema } from './authority-tree';
 
 /**
  * The Authority Tree's switch (ADR-014 "Decision", issue #1660), its ledger's
- * retention (#1672) and the resources that get a bearer leaf (§3, #1691).
+ * retention (#1672), the resources that get a bearer leaf (§3, #1691) and the
+ * most nodes of a tree (#1694).
  */
 
 const parse = (env: Record<string, string>) =>
@@ -49,6 +50,27 @@ describe('authorityTreeEnvSchema', () => {
       expect(result.success).toBe(false);
       expect(result.error?.issues.map((issue) => issue.path)).toEqual([
         ['AGENT_LEDGER_RETENTION_DAYS'],
+      ]);
+    }
+  );
+
+  it('lets a tree have 200 live nodes by default, and takes whole numbers from 1 to 1000', () => {
+    const nodes = (env: Record<string, string>) =>
+      authorityTreeEnvSchema.parse(env).AGENT_TREE_MAX_LIVE_NODES;
+    expect(nodes({})).toBe(200);
+    expect(nodes({ AGENT_TREE_MAX_LIVE_NODES: '1' })).toBe(1);
+    expect(nodes({ AGENT_TREE_MAX_LIVE_NODES: '1000' })).toBe(1000);
+  });
+
+  it.each(['0', '1001', '2.5', '-1', 'many', ''])(
+    'refuses "%s" as the most live nodes of a tree',
+    (value) => {
+      const result = authorityTreeEnvSchema.safeParse({
+        AGENT_TREE_MAX_LIVE_NODES: value,
+      });
+      expect(result.success).toBe(false);
+      expect(result.error?.issues.map((issue) => issue.path)).toEqual([
+        ['AGENT_TREE_MAX_LIVE_NODES'],
       ]);
     }
   );
