@@ -21,9 +21,10 @@ service, action events, and remote approval. A change that builds one names its
 tests here, and the security review of each part adds the lines it finds missing.
 
 `apps/docs-checks` fails when a threat or a decision has no section, when a line
-is missing or names nothing, and when a named test is not in its file. It does not
-judge whether a test proves its line, nor whether an issue is still open: a
-review does.
+is missing or names nothing, and when a named test is not in its file or is switched
+off there. It does not see a line that was removed with the others numbered anew, nor a
+case that was taken out of the table of a test. It does not judge whether a test proves
+its line, nor whether an issue is still open. A review does all of that.
 
 ## Threats of ADR-014
 
@@ -41,10 +42,10 @@ review does.
   refused, and so is one that has actors of its own.
   - Test: `apps/auth-server/src/app/spawn-assertion.integration.test.ts`, "takes an assertion for a move to another key alone: not under the own key, not beside an actor token, not for an unbound token"
   - Test: `apps/auth-server/src/app/authority-tree-actors.integration.test.ts`, "refuses an actor token that has actors of its own, and takes none from one that has not"
-- **T1.4** Residual risk: a token that is bound to no key needs no statement. An
-  agent client without a `max_agent_mode` gets one when it sends no proof, and
-  each agent that its audience names may exchange it. An agent type gets none but
-  the leaf of T3.5, which is exchanged for nothing.
+- **T1.4** Residual risk: a token that is bound to no key needs no statement, and
+  each agent that its audience names may exchange it. An ordinary app has such tokens,
+  and so has an agent client without a `max_agent_mode` that sends no proof. An agent
+  type gets none but the leaf of T3.5, which is exchanged for nothing.
 
 ### T2: Key exfiltration via environment
 
@@ -56,7 +57,8 @@ review does.
   its key.
   - Test: `apps/auth-server/src/app/authority-tree-root-attacks.integration.test.ts`, "answers userinfo for the root under its own key alone, and never for a bearer leaf"
   - Test: `apps/auth-server/src/app/authority-tree-node-revocation.integration.test.ts`, "refuses %s with 401, and ends nothing"
-- **T2.3** A token of a tree that the ledger does not know is refused.
+- **T2.3** The token endpoint and introspection refuse a token of a tree that the
+  ledger does not know.
   - Test: `apps/auth-server/src/app/authority-tree-ledger.integration.test.ts`, "refuses every mint in a tree the ledger does not know"
   - Test: `apps/auth-server/src/app/authority-tree-introspection.integration.test.ts`, "answers a token inactive when the ledger has no row of it"
 - **T2.4** The keys and tokens of nodes stay in the memory of the broker, never on
@@ -79,7 +81,9 @@ review does.
   within its ceiling and for as long as that credential lives. Two processes of
   one operating system user are kept apart only softly: one can make the other
   act. And one that reads both the key of an agent type and the refresh token of a
-  root can go on as that root from any machine, until its tree is ended.
+  root can go on as that root from any machine, under a key of its own, until the tree
+  is ended. Userinfo asks the denylist and not the ledger, so it takes a token that has
+  lost its row.
 
 ### T3: Replay
 
@@ -109,7 +113,8 @@ review does.
   - Issue: #1747, the git credentials of a node.
 - **T3.7** Residual risk: a copy of a token works until it expires at a resource
   that does not check the proof. That is one of `AGENT_BEARER_LEAF_RESOURCES`, and
-  one that has never heard of DPoP, such as a database.
+  one that has never heard of DPoP, such as a database. And `resource-guard` remembers
+  used proofs in one process, unless it is given a store that its processes share.
 
 ### T4: Confused deputy
 
@@ -172,7 +177,9 @@ review does.
   that asked for it.
   - Issue: #1716, the credential service.
 - **T6.7** Residual risk: what an agent does within its ceiling. `purpose`, `task`
-  and `session_ref` are its own words, and nothing is decided by them.
+  and `session_ref` are its own words, and nothing is decided by them. A token that
+  names no rights still has its scopes, and a resource server that goes by the rights
+  must refuse it: `resource-guard` does not read them.
 
 ### T7: Forged attribution
 
@@ -232,9 +239,14 @@ review does.
 - **015-1.5** The call that ends every session of a person also ends what could
   still start a tree: a family in none, and a code that was issued before.
   - Issue: #1727, the one call that ends them all.
-- **015-1.6** Residual risk: a resource server that verifies tokens by itself takes
+- **015-1.6** An agent type takes nothing out of its tree that an end would not reach:
+  it gets no ID-JAG.
+  - Test: `apps/auth-server/src/app/agent-types.integration.test.ts`, "refuses an agent type an ID-JAG, and gives one to an agent client without a mode"
+- **015-1.7** Residual risk: a resource server that verifies tokens by itself takes
   one until it expires. An approval that gave no refresh token has no grant that
-  could end: its tree goes on until its access tokens expire.
+  could end: its tree goes on until its access tokens expire. An ID-JAG that an agent
+  client without a `max_agent_mode` got in a tree names no tree, and what another
+  authorization server gives for it is outside.
 
 ### ADR-015 Decision 2: A tree only shrinks after consent
 
@@ -289,6 +301,7 @@ review does.
   - Test: `apps/auth-server/src/app/agent-types.integration.test.ts`, "takes the strict assertion of an agent type at the token endpoint, and no looser one"
   - Test: `apps/auth-server/src/app/agent-types.integration.test.ts`, "refuses an untyped assertion at introspection and at revocation too"
   - Test: `apps/auth-server/src/app/routes/agent/agent.test.ts`, "lets nobody in with %s"
+  - Test: `apps/auth-server/src/app/helpers/client-assertion.test.ts`, "refuses the token endpoint URL as aud under the stricter options too"
 - **015-4.2** An agent type never authenticates by a secret, and none is stored
   that could.
   - Test: `apps/auth-server/src/app/agent-types.integration.test.ts`, "refuses the right secret of an agent type stored with %s, and hashes nothing"
@@ -393,7 +406,8 @@ review does.
   - Test: `apps/auth-server/src/app/authority-tree-ceiling.flow.integration.test.ts`, "shows both agents, both places and both actions, and the token may do that and no more"
 - **015-11.4** Residual risk: the rule is for the authorization code flow alone. An
   agent that exchanges the token of an ordinary app starts a tree with no screen of
-  its own: the person approved that app. An enterprise's ID-JAG gives an agent
+  its own: the person approved that app. It starts another with each exchange until
+  that token expires, also after the person ended the one before. An enterprise's ID-JAG gives an agent
   client without a `max_agent_mode` a person's token, in no tree, under the
   enterprise's policy.
 
