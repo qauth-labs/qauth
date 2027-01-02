@@ -126,10 +126,10 @@ export interface AgentNodeTokenPage {
   readonly after?: { readonly issuedAt: number; readonly jti: string };
 }
 
-/** Which call of `endTree` to ask about. */
+/** Which call of `endTree` or `endTreesOf` to ask about. */
 export interface AgentTreeEnded {
   readonly realmId: string;
-  readonly treeId: string;
+  readonly treeIds: readonly string[];
   readonly endedBy: AgentTreeEndedBy;
   /** What the call had as `at`. */
   readonly at: number;
@@ -167,8 +167,8 @@ export interface AgentTreeReads {
   ): Promise<AgentNodeToken[]>;
 
   /**
-   * What a call of `endTree` ended: how many nodes, and when the last of their
-   * tokens expires, in epoch ms. Ask it in the transaction of that call.
+   * What a call of `endTree` or `endTreesOf` ended: how many nodes, and when the
+   * last of their tokens expires, in epoch ms. Ask it in the transaction of that call.
    */
   describeEnd(
     ended: AgentTreeEnded,
@@ -434,7 +434,7 @@ export function createAgentTreeReads(defaultDb: DbClient): AgentTreeReads {
         .limit(limit);
     },
 
-    async describeEnd({ realmId, treeId, endedBy, at }, tx) {
+    async describeEnd({ realmId, treeIds, endedBy, at }, tx) {
       const { nodeId, expiresAt } = agentTokenLedger;
       const [ended] = await tx
         .select({
@@ -445,7 +445,8 @@ export function createAgentTreeReads(defaultDb: DbClient): AgentTreeReads {
         .where(
           and(
             eq(agentTokenLedger.realmId, realmId),
-            eq(agentTokenLedger.treeId, treeId),
+            // One array, not a parameter for each: the protocol takes 65,535.
+            sql`${agentTokenLedger.treeId} = any(${sql.param([...treeIds])}::uuid[])`,
             eq(agentTokenLedger.revokedAt, at),
             eq(agentTokenLedger.revokedBy, endedBy)
           )

@@ -22,6 +22,7 @@ import {
   resetE2eState,
   startE2eInfrastructure,
 } from '../testing/e2e-harness';
+import { plantTree } from '../testing/planted-trees';
 
 /**
  * WHAT AN OWNER'S CHANGE OF A CLIENT MAY DO, on the deprecated
@@ -33,6 +34,7 @@ import {
  * - `client_credentials` is not added to a client that holds more than its
  *   owner could give it;
  * - a change decides on the client as it is when it is written;
+ * - a deletion ends the client's nodes in Authority Trees with it;
  * - a client holds a bounded number of static API keys.
  *
  * Locally the suite skips when no Docker daemon is reachable; on CI it fails
@@ -226,6 +228,58 @@ describe("an owner's changes of a client (real containers)", () => {
       const answer = await tokenAsItself(client, 'openid');
       expect(answer.statusCode, answer.body).toBe(401);
       expect(answer.json()).toMatchObject({ error: 'invalid_client' });
+    }
+  );
+
+  it.each(ROUTES)(
+    '%s: a client the owner deletes takes its nodes out of every Authority Tree, and stays when they cannot be ended (#1725)',
+    async (route) => {
+      const token = await developer();
+      const client = await confidentialClient(token);
+      const realm = await app().repositories.realms.findByName(E2E_REALM_NAME);
+      const realmId = String(realm?.id);
+      const own = await plantTree(app(), realmId, {
+        root: { client: client.clientId },
+        child: { client: 'another', under: 'root' },
+      });
+      const other = await plantTree(app(), realmId, {
+        root: { client: 'another' },
+        child: { client: client.clientId, under: 'root' },
+        below: { client: 'another', under: 'child' },
+        beside: { client: 'another', under: 'root' },
+      });
+      const remove = () =>
+        call(
+          'DELETE',
+          route === 'the deprecated route'
+            ? `/api/clients/${client.id}`
+            : `/developer/v1-rc.1/clients/${client.id}`,
+          token
+        );
+
+      await app().dbPool.query(
+        `CREATE FUNCTION walk_fails() RETURNS trigger LANGUAGE plpgsql AS
+           $$ BEGIN RAISE EXCEPTION 'the walk fails'; END; $$;
+         CREATE TRIGGER walk_fails BEFORE UPDATE ON agent_token_ledger
+           FOR EACH ROW EXECUTE FUNCTION walk_fails();`
+      );
+      try {
+        expect((await remove()).statusCode).toBe(500);
+      } finally {
+        await app().dbPool.query('DROP FUNCTION walk_fails() CASCADE');
+      }
+      expect(
+        (await call('GET', `/developer/v1-rc.1/clients/${client.id}`, token))
+          .statusCode
+      ).toBe(200);
+      expect(await own.left()).toHaveLength(2);
+
+      const removed = await remove();
+      expect(removed.statusCode, removed.body).toBeLessThan(300);
+      expect(await own.left()).toEqual([]);
+      expect(await other.left()).toEqual(['root', 'beside']);
+      for (const tree of [own, other])
+        expect(await tree.reasons()).toEqual(['client_deleted']);
     }
   );
 

@@ -32,6 +32,7 @@ import * as ts from 'typescript/ast';
 import { API } from 'typescript/sync';
 import { afterAll, describe, expect, it } from 'vitest';
 
+import { SEED_REPOSITORIES } from './helpers/seed-oauth-clients-command';
 import { SERVER_JOBS } from './jobs';
 import { type RolePlugin, ROUTE_MANIFEST } from './route-manifest';
 import {
@@ -431,6 +432,16 @@ describe('what the roles load beside their routes (#495)', () => {
       expect(sorted(job.repositories)).toEqual(sorted(read));
     }
   );
+
+  it('builds in the seed command every repository its run reads itself', () => {
+    // Not what it reaches: the import's other sections, which the seed refuses,
+    // read more. What those it takes read, the integration suite runs.
+    const read = scan(join(APP_DIR, 'admin', 'imports', 'seed.ts'));
+    expect(read.repositories.size).toBeGreaterThan(0);
+    for (const name of read.repositories) {
+      expect(SEED_REPOSITORIES).toContain(name);
+    }
+  });
 
   it('loads in every process the repositories of the plugins every process registers', () => {
     // The plugins every process registers; the jobs plugin builds the jobs of

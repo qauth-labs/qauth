@@ -18,10 +18,11 @@
 > `authorization_details` of a child and of a narrow with GATE 4d's rights half
 > (§4(d), §5, #1710), its scope half on the delegation branch (§4(d), #753), the
 > cascade of RFC 7009 revocation (§6, #1702), the end of a tree with its root's grant
-> (§6, #1711), a node's own revocation by `jti` and `tree_id` (§6, #1712), the routes
-> by which the person reads their trees and ends one (§6, §7, #1713), a sign-out that
-> leaves them alone (decision 1, #1726), and the agent of the person's own that a tree
-> roots in (§1, §11, §13, #1696). Parts it builds on
+> (§6, #1711), the end of the nodes of a client that is deleted, suspended or lowered
+> (§6, #1725), a node's own revocation by `jti` and `tree_id` (§6, #1712), the routes
+> by which the person reads their trees and ends one (§6, §7, #1713) or all of them at once
+> (§1, §6, #1727), a sign-out that leaves them alone (decision 1, #1726), and the agent of
+> the person's own that a tree roots in (§1, §11, §13, #1696). Parts it builds on
 > have shipped: DPoP, client
 > assertions at introspection and revocation, passkeys, security-event streams
 > and `resource-guard`. Every fork takes the fail-closed option, every new
@@ -566,11 +567,31 @@
 >   them: they get no token again either. An ID-JAG has a node of its own and is counted.
 > - The ledger's reason of such an end is `owner_revocation`.
 >
-> Still open of the identifier API: the kill switch (#1727).
+> **Amended 2027-01-02 (#1727):** the kill switch is built, behind the switch:
+> `POST /account/v1-rc.1/agent-sessions/revoke-all`. What the record left open:
+>
+> - Its time is `users.agent_sessions_revoked_at`, the later of the server's clock and the
+>   database's: the one dates a token, the other a code. Each grant reads it from the account's row,
+>   which it loads anyway, so §1's copy in Redis is not made. It is compared with the margin
+>   of a second that a disablement has, since `iat` has whole seconds.
+> - A grant that starts a tree reads it under the person's token lock, held shared. The call
+>   holds that lock alone, so it finds the tree of a grant that came first, and a grant that
+>   comes later finds its time.
+> - ADR-015 Decision 1 has a code from before refused. So is an agent's device code: its token
+>   is in no tree and newer than the call, so an exchange of it would start one.
+> - The exchange of a token from before is refused for an ID-JAG too.
+> - What it ends is counted as by one end. A refresh family of an agent in no tree is not a
+>   tree, and only the event counts it. Its access tokens have no row, so they work until they
+>   expire, and start no tree.
+> - A call that ended nothing keeps the time and records no event.
 >
 > **Amended 2027-01-02 (#1711):** a tree ends with its root's refresh family, as ADR-015
 > Decision 1 has it. That record says how. Here it settles that the revocation of a tree's
 > refresh token by its client ends the tree, as that of the root's access token does.
+>
+> **Amended 2027-01-02 (#1725):** what an operator takes from a client ends its nodes, as
+> ADR-015 Decisions 1 and 2 have it, and that record says how. The walk of §6 is theirs
+> unchanged: each node ends with everything below it.
 >
 > **Amended 2027-01-02 (#1724):** a live node of the introspected token's tree sees the
 > `jkt` and the `scope` of each entry of `chain` (§2), behind the switch. What the record
@@ -1023,7 +1044,7 @@ One case is refused (decided 2026-10-09, ADR-015 question 12). A subject
 token with no `tree_id` whose `iat` is earlier than the user's last
 revoke-all (§6) is refused. Such a token has no ledger row, so revoke-all
 cannot reach it. That time is a per-user timestamp in Postgres, cached in
-Redis. The refusal is
+Redis (_Amended 2027-01-02, #1727:_ not cached). The refusal is
 `invalid_request`, as for any refused subject token (RFC 8693 §2.2.2).
 
 `tree_id` is a QAuth-defined claim. It is deliberately not `sid`, the

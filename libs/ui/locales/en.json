@@ -911,6 +911,10 @@
     "message": "No other admin can approve it now.",
     "description": "A warning for a security save when the admin is the only one who holds the right to approve it."
   },
+  "ui.diff-before-save.ending-agent-nodes": {
+    "message": "{count, plural, =0 {It stops no running agent.} one {It stops # running agent at once.} other {It stops # running agents at once.}}",
+    "description": "Above the table, for a save that lowers what an agent app may do. {count} is how many agents that run now lose their access with the save, those they started themselves among them."
+  },
   "ui.diff-before-save.save": {
     "message": "Save changes",
     "description": "The button that saves the changes in the table. For a security change it opens the approval dialog first."

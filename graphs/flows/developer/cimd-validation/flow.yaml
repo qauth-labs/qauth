@@ -159,7 +159,7 @@ states:
       - guard: anonymous
         target: unauthorized.token
         say: 'the request carries no access token'
-        source: apps/auth-server/src/app/helpers/family-token.ts:301
+        source: apps/auth-server/src/app/helpers/family-token.ts:320
       - guard: overLimit
         target: too_many_requests.developer_limit
         say: 'the developer is past CIMD_VALIDATE_USER_RATE_LIMIT in this window'
@@ -260,7 +260,7 @@ states:
   unauthorized.token:
     type: final
     title: Refuse a request without an access token
-    source: apps/auth-server/src/app/helpers/family-token.ts:301
+    source: apps/auth-server/src/app/helpers/family-token.ts:320
     response:
       status: 401
       headers:

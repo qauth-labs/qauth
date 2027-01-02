@@ -1500,6 +1500,8 @@ export interface AdminChangePreview {
   eligibleApprovers: number | null;
   /** Every field the save changes, in the order of the schema; empty when none. */
   changes: AdminChange[];
+  /** For a save that lowers what an agent client may do (isAgent, maxAgentMode): how many live nodes of Authority Trees it ends at once, those that hold a mode above the one the client keeps, each with everything it started (ADR-015 Decision 2). Counted as the preview was made. Left out for every other save, which ends none. */
+  endingAgentNodes?: number;
 }
 
 /** The value of the account's attribute, a field of the realm's user profile schema, as the claim. */
@@ -1869,7 +1871,7 @@ export interface AdminImportPlan {
   approvalRequired: boolean;
   /** The secret fields the file's choices need and the realm lacks, by path, such as mail.smtp.password or identityProviders.<alias>.client_secret: set on the realm itself, never by an import. */
   secretsToSet: string[];
-  /** What the import does not stop on but says, such as a file written for a realm of another name, or how many accounts an identity provider it deletes is linked to. */
+  /** What the import does not stop on but says, such as a file written for a realm of another name, how many accounts an identity provider it deletes is linked to, or how many live agent nodes end with the clients it deletes or gives a lower agent mode. */
   warnings: string[];
   /** Every change, section by section in the order of the realm file, each section in its own order; empty when the import would change nothing. onlyInRealm says whether the realm has more than the file. */
   changes: AdminImportChange[];
@@ -2560,7 +2562,7 @@ export interface AdminImportApplyResult {
   approvalRequired: boolean;
   /** The secret fields the file's choices need and the realm lacks, by path, such as mail.smtp.password or identityProviders.<alias>.client_secret: set on the realm itself, never by an import. */
   secretsToSet: string[];
-  /** What the import does not stop on but says, such as a file written for a realm of another name, or how many accounts an identity provider it deletes is linked to. */
+  /** What the import does not stop on but says, such as a file written for a realm of another name, how many accounts an identity provider it deletes is linked to, or how many live agent nodes end with the clients it deletes or gives a lower agent mode. */
   warnings: string[];
   /** Every change, section by section in the order of the realm file, each section in its own order; empty when the import would change nothing. onlyInRealm says whether the realm has more than the file. */
   changes: AdminImportChange[];

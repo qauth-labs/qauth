@@ -273,6 +273,8 @@ const ROUTES_ADDED_SINCE: readonly string[] = [
   'GET /account/v1-rc.1/agent-sessions/:treeId/nodes/:nodeId/tokens',
   'POST /account/v1-rc.1/agent-sessions/:treeId/revoke',
   'POST /account/v1-rc.1/agent-tokens/:jti/revoke',
+  // And the end of every one at once (#1727).
+  'POST /account/v1-rc.1/agent-sessions/revoke-all',
   // What a node of a tree ends in it (#1712), while the Authority Tree is on.
   'POST /agent/v1-rc.0/tokens/:jti/revoke',
   'POST /agent/v1-rc.0/sessions/:tree_id/revoke',

@@ -102,7 +102,7 @@ describe('migration 0098 (the admin API’s account operations)', () => {
     );
   });
 
-  it('runs each function as a definer with a pinned search path, the admin role alone executing it', () => {
+  it('runs each function as a definer with a pinned search path, the admin role alone executing it, but for the lock an account’s deletion takes too (#1725)', () => {
     for (const [name, signature] of Object.entries(SIGNATURES)) {
       const body = functionNamed(name);
       expect(body, name).toContain('SECURITY DEFINER');
@@ -117,7 +117,9 @@ describe('migration 0098 (the admin API’s account operations)', () => {
         ),
       ].map((match) => match[1]);
       expect(unqualified, name).toEqual([]);
-      expect(FUNCTION_GRANTS[signature], name).toEqual(['admin']);
+      expect(FUNCTION_GRANTS[signature], name).toEqual(
+        name === 'users_lock_for_change' ? ['web', 'api', 'admin'] : ['admin']
+      );
     }
   });
 

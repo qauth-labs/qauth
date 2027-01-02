@@ -32,6 +32,7 @@ import {
   E2E_REALM_NAME,
   type E2eInfrastructure,
   generateJwtPem,
+  type PemKeyPair,
   registerPasswordAccount,
   signInWithPassword,
   startE2eInfrastructure,
@@ -155,23 +156,36 @@ type ClientSettings = Partial<
 // outside replay: a device's own requests, and what the server answers where the stub of the pages has one answer
 describe(`${flowId}, on the real server`, () => {
   let infra: E2eInfrastructure | undefined;
+  let jwt: PemKeyPair;
   let server: BootedAuthServer | undefined;
   let app: FastifyInstance;
   let realmId: string;
   let somebody: Person;
 
-  beforeAll(async () => {
-    if (!(await requireDockerOrSkip())) return;
-    infra = await startE2eInfrastructure();
+  /** Boots the server the walks after it run on, in place of the one before. */
+  async function serve(
+    infrastructure: E2eInfrastructure,
+    environment: Record<string, string> = {}
+  ): Promise<void> {
+    await server?.close();
+    server = undefined;
     server = await bootAuthServer({
-      ...baseEnvironment(infra, await generateJwtPem()),
+      ...baseEnvironment(infrastructure, jwt),
       AUTHORIZE_RATE_LIMIT: '10000',
       AUTHORIZE_RATE_LIMIT_LENIENT: '10000',
       DEVICE_AUTHORIZATION_RATE_LIMIT: '10000',
       LOGIN_RATE_LIMIT: '10000',
       TOKEN_RATE_LIMIT: '10000',
+      ...environment,
     });
     app = server.app;
+  }
+
+  beforeAll(async () => {
+    if (!(await requireDockerOrSkip())) return;
+    infra = await startE2eInfrastructure();
+    jwt = await generateJwtPem();
+    await serve(infra);
     realmId = defined(
       await app.repositories.realms.findByName(E2E_REALM_NAME)
     ).id;
@@ -1624,6 +1638,57 @@ describe(`${flowId}, on the real server`, () => {
             });
             return sent;
           }
+        )
+      );
+    });
+  });
+
+  // The last of the file: the server of the walks above is closed for this one.
+  describe('with the Authority Tree on', () => {
+    beforeAll(async () => {
+      if (infra === undefined) return;
+      await serve(infra, {
+        DPOP_ENABLED: 'true',
+        AUTHORITY_TREE_ENABLED: 'true',
+      });
+    }, 240_000);
+
+    it('gives an agent nothing once its person ended every agent session, also while its tokens are made, and the code is spent', async () => {
+      const endAgentSessions = ({ userId }: Person) =>
+        sql('UPDATE users SET agent_sessions_revoked_at = $1 WHERE id = $2', [
+          Date.now(),
+          userId,
+        ]);
+      const isRefused = (end: (person: Person) => unknown): Promise<unknown> =>
+        answers(
+          APPROVED,
+          ['POLL', ...done(2), 'FAIL.agentsEnded'],
+          'invalid_grant.account_refused',
+          async () => {
+            const person = await newPerson();
+            const device = await approve(
+              await newDevice({ isAgent: true }),
+              person
+            );
+            await end(person);
+            const refused = await poll(device);
+            expect(await reasonsOf(device)).toContain('device_approval_ended');
+            expect(await revokedOf(device)).toEqual([]);
+            await answers(
+              { ...APPROVED, redeemed: 'spent' },
+              ['POLL'],
+              'invalid_grant.spent',
+              () => poll(device)
+            );
+            return refused;
+          }
+        );
+
+      await isRefused(endAgentSessions);
+      // Ended after this request read the account, before it holds the person's token lock.
+      await isRefused((person) =>
+        before(app.repositories.refreshTokens, 'lockForIssue', () =>
+          endAgentSessions(person)
         )
       );
     });

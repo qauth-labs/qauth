@@ -284,16 +284,16 @@ states:
         - guard: deactivatedLater
           target: invalid_grant.agent_inactive
           say: 'the code is spent; token.request_failed { error: invalid_grant, reason: agent_inactive } is recorded'
-          source: apps/auth-server/src/app/routes/oauth/token.ts:2068
+          source: apps/auth-server/src/app/routes/oauth/token.ts:2070
         - guard: loweredLater
           target: invalid_scope.lowered_later
           say: 'the code is spent; token.request_failed { error: invalid_scope, reason: outside_root_ceiling } is recorded'
-          source: apps/auth-server/src/app/routes/oauth/token.ts:2068
+          source: apps/auth-server/src/app/routes/oauth/token.ts:2070
         - target: tree_rooted
           say: >-
             in one transaction, the agent's row is locked and asked a last time, the code is spent, and the refresh token and
             the root row of the ledger are written with the agent
-          source: apps/auth-server/src/app/routes/oauth/token.ts:2430
+          source: apps/auth-server/src/app/routes/oauth/token.ts:2432
 
   # Exits: the request goes on
 
@@ -321,7 +321,7 @@ states:
   tree_rooted:
     type: final
     title: Answer the code with the first token of the agent's tree
-    source: apps/auth-server/src/app/routes/oauth/token.ts:2493
+    source: apps/auth-server/src/app/routes/oauth/token.ts:2514
     response:
       status: 200
       headers:
@@ -500,7 +500,7 @@ states:
     type: final
     title: Refuse the code of an agent that was deactivated since the answer
     code: invalid_grant
-    source: apps/auth-server/src/app/routes/oauth/token.ts:2060
+    source: apps/auth-server/src/app/routes/oauth/token.ts:2062
     response:
       status: 400
       headers:
@@ -515,7 +515,7 @@ states:
     type: final
     title: Refuse the code of a scope that left the ceiling since the answer
     code: invalid_scope
-    source: apps/auth-server/src/app/routes/oauth/token.ts:2059
+    source: apps/auth-server/src/app/routes/oauth/token.ts:2061
     response:
       status: 400
       headers:
@@ -538,11 +538,11 @@ assertions:
   - id: no-token-of-a-deactivated-agent
     never: "state == 'tree_rooted' and (agent == 'inactive' or since == 'deactivated' or later == 'deactivated')"
     say: 'An agent that is deactivated before the code is redeemed gets no token'
-    source: apps/auth-server/src/app/routes/oauth/token.ts:2430
+    source: apps/auth-server/src/app/routes/oauth/token.ts:2432
   - id: no-scope-beyond-the-ceiling
     never: "state == 'tree_rooted' and (scopes == 'outside' or since == 'lowered' or later == 'lowered')"
     say: "No tree starts with a scope that the agent's root ceiling does not hold then"
-    source: apps/auth-server/src/app/routes/oauth/token.ts:2430
+    source: apps/auth-server/src/app/routes/oauth/token.ts:2432
   - id: only-an-agent-type-names-an-agent
     never: "shown and (not treeOn or asker != 'agentType' or parameter != 'conforming' or withDetails)"
     say: 'Only an agent type names an agent, once and beside no authorization_details'

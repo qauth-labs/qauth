@@ -117,7 +117,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   beside `agent_id` are refused until [#1705]. The picture is served at the new
   `GET /interaction/v1-rc.0/agent/{agentId}/avatar/{digest}`. In the Interaction API the
   consent step has the new member `agent.tree.principal`, which a ceremony app of your
-  own shows. Migration 0157 adds a nullable `agent_id` to `authorization_codes` and
+  own shows. Migration 0159 adds a nullable `agent_id` to `authorization_codes` and
   `refresh_tokens` ([upgrade note](https://docs.qauth.dev/operate/upgrades/#the-agent-a-grant-is-for)).
   With the switch off, its default, the parameter is ignored and nothing changes.
   [Name the person's own agent](https://docs.qauth.dev/integrate/agent-authorization/#name-the-persons-own-agent)
@@ -248,6 +248,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   switch is off, its default, they answer as a path that does not exist. Migration 0154 adds
   three indexes to the ledger and drops one
   ([upgrade note](https://docs.qauth.dev/operate/upgrades/#a-persons-agent-sessions-in-the-account-api)).
+- **A person ends all of their agents with one call** ([#1727], ADR-014 §6, ADR-015
+  Decisions 1 and 6). With `AUTHORITY_TREE_ENABLED` on,
+  `POST /account/v1-rc.1/agent-sessions/revoke-all` ends every live agent session of the
+  person, and every refresh token that an agent holds in none. It asks for no fresh
+  sign-in, and no rate limit counts or refuses it. **What an agent was given before starts
+  nothing afterwards**: its authorization code or device code is `invalid_grant`, and the
+  exchange of a token from before that is in no session is `invalid_request`, until the
+  person approves the agent anew or the app gets a newer token. The answer has how many
+  sessions and nodes ended and when the last of their tokens expires, and the new event
+  `user.agent_sessions_ended` has the counts. `503` with `Retry-After` means that Redis
+  could not be read, or took no entry of the denylist: only a `200` says that all has
+  ended. An access token of an agent in no session works until it expires. The operation is `experimental`, and while
+  the switch is off, its default, it answers as a path that does not exist. Migration 0157
+  adds one nullable column to `users`
+  ([upgrade note](https://docs.qauth.dev/operate/upgrades/#ending-every-agent-of-a-person-at-once)).
 - **An agent's tree ends with the approval it grew from** ([#1711], ADR-014 §6, ADR-015
   Decision 1). Whatever revokes the refresh token of the agent a person approved now ends
   the whole Authority Tree with it, every token of every agent in it: the client's own
@@ -265,6 +280,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   ([upgrade note](https://docs.qauth.dev/operate/upgrades/#an-agents-tree-ends-with-its-approval)).
   [When the approval ends](https://docs.qauth.dev/integrate/agent-authorization/#when-the-approval-ends)
   lists what does it.
+- **A client that is deleted, suspended or given a lower agent mode loses its agents at
+  once** ([#1725], ADR-014 §6, ADR-015 Decisions 1 and 2). Deleting or suspending a client
+  ends every live node it has in an Authority Tree, in the trees of other clients too, each
+  with everything it started, and the whole tree where the client is its root. Lowering
+  `max_agent_mode`, or clearing `is_agent`, ends the nodes that hold an `agent:` scope above
+  the mode that is left; a node within it goes on, and a higher mode ends nothing. Deleting
+  an account ends every tree of that person. The database does it in the transaction of the
+  write, whoever makes it: the admin API, a realm-file import, the seed, the developer API,
+  `db:suspend-oauth-client` or a statement by hand. Where it cannot, nothing is written. A
+  suspension that is lifted brings none back. `agent_tree_ends` has the new reasons
+  `client_deleted`, `agent_mode_lowered` and `account_deleted`, which the account API
+  gives as `endReason`. The preview of a client's change has the new member
+  `endingAgentNodes`, the plan of an import says the number in a warning, and the admin
+  console shows both. A refresh at the same moment no longer makes the deletion or the
+  suspension of a client, or the deletion of an account, fail with a deadlock, and a code or
+  an exchange at that moment gives the client no new node. Migration 0158 adds the triggers,
+  an index and one function the `admin` role needs a grant for, and the `web` and `api` roles
+  need one for `users_lock_for_change`
+  ([upgrade note](https://docs.qauth.dev/operate/upgrades/#a-client-that-is-deleted-suspended-or-lowered-loses-its-agents)).
+  A Client ID Metadata Document that stops declaring `is_agent` ends nothing until the
+  person signs out. A deployment that never turned `AUTHORITY_TREE_ENABLED` on has no tree,
+  and nothing else changes.
 - **A person who signs out keeps their agents** ([#1726], ADR-014 decision 1, ADR-015
   Question 1). With `AUTHORITY_TREE_ENABLED` on, ending one session, signing out
   everywhere and the end-session endpoint leave an agent's Authority Tree alone, and its
@@ -11719,8 +11756,10 @@ It adds migrations 0068 and 0069.
 [#1703]: https://github.com/qauth-labs/qauth/issues/1703
 [#1705]: https://github.com/qauth-labs/qauth/issues/1705
 [#1713]: https://github.com/qauth-labs/qauth/issues/1713
+[#1727]: https://github.com/qauth-labs/qauth/issues/1727
 [#1726]: https://github.com/qauth-labs/qauth/issues/1726
 [#1714]: https://github.com/qauth-labs/qauth/issues/1714
+[#1725]: https://github.com/qauth-labs/qauth/issues/1725
 [#1724]: https://github.com/qauth-labs/qauth/issues/1724
 [#1729]: https://github.com/qauth-labs/qauth/issues/1729
 [#1811]: https://github.com/qauth-labs/qauth/issues/1811

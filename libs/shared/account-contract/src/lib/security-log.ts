@@ -243,6 +243,8 @@ export const NOT_IN_SECURITY_LOG: Readonly<Record<string, string>> = {
     'An agent that may root a tree again has no access yet: a tree starts with a consent, which is the entry (`consent_granted`).',
   'user.agent_session_ended':
     'The person took an agent’s access away, which no sign-in or credential of the account depends on; the list of agent sessions shows what ended, and when.',
+  'user.agent_sessions_ended':
+    'As for one session (`user.agent_session_ended`): the list of agent sessions shows each that ended.',
   'authorization.completed':
     'An app’s authorization request; the sign-in behind it is the entry.',
   'authorization.failed':

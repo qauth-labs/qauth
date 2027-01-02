@@ -229,9 +229,8 @@ Turned on, it does this so far:
   `unknown` where it has none. Only the client's own revocation and a consent the person
   withdraws write the denylist themselves. For every other end the job does it, so a check
   that asks Redis alone may take a token for up to ten seconds more.
-- **Suspend a client before you delete it.** Deleting one deletes its refresh tokens and
-  revokes none, and so does a `DELETE` by hand, so the agents it started keep their access
-  tokens until those expire. Suspending it ends its trees first.
+- Deleting or suspending a client ends its nodes, and a lower agent mode those above it
+  ([what ends](#what-ends-the-nodes-of-a-client)).
 - Grants from before the switch, and those of a client that says it is an agent
   only since the approval, stay as they are: no `tree_id`, and an audience that
   follows the client's. An agent approved in the five minutes before the switch,
@@ -357,6 +356,46 @@ console do not show or change it yet.
   the same reason and without the rights.
 - **Write nothing secret in a location.** Whoever knows the client's `client_id` and
   redirect URI can send requests and learn from the answers which guess was right.
+
+#### What ends the nodes of a client
+
+What you take from a client, you take from its agents that run now, in the trees of other
+clients too. A node ends with everything it started, and a node that is the root of a tree
+ends the whole tree:
+
+- **Deleting the client** ends every live node it has (`client_deleted`).
+- **Suspending it** does the same (`client_suspended`). Enabling it again brings none back.
+- **Lowering `max_agent_mode`, or clearing `is_agent`,** ends the nodes that hold an `agent:`
+  scope above the mode that is left (`agent_mode_lowered`): with `exec` lowered to
+  `readonly`, one that holds `agent:exec` ends and one that holds `agent:readonly` goes on.
+  The root ends for what its refresh token gives too, also when its access token holds less.
+  A higher mode ends nothing.
+- **Deleting an account** ends every tree of that person (`account_deleted`).
+
+The database does it in the transaction of the write, or the write fails and nothing
+changes. So it holds for the admin API, a realm-file import, the seed, the developer API,
+`db:suspend-oauth-client` and a statement by hand alike. The word in brackets is the
+`reason` in `agent_tree_ends`, where `ended_by` is `system`. As for every end you start, the
+[`agent-denylist-repair` job](/operate/observability/#background-jobs) writes the denylist,
+so a check that asks Redis alone may take a token for up to ten seconds more.
+
+Before you lower a mode, `clients.preview` says how many live nodes end, as
+`endingAgentNodes`, and the plan of an import says it in a warning. The number is of the
+moment you ask.
+
+These end no node:
+
+- a smaller `spawn_allowlist`, `registered_rights` or list of scopes. A node keeps its token,
+  and its next renewal is refused, within 300 seconds;
+- `enabled: false`, a developer's own switch;
+- a CIMD client's document that stops declaring `is_agent`. The trees the client is the root
+  of end when [their person signs out](/integrate/agent-authorization/#when-the-approval-ends).
+  Its `max_agent_mode`, which you set, counts as any other's.
+
+A token request that was under way as you took something from the client is refused
+(`invalid_grant`, or `invalid_request` for an exchange) unless its token is within what is
+left. Only a statement by hand leaves a gap: it takes no lock that such a request waits for,
+so one under way may still get an access token, which expires within 300 seconds.
 
 ## Change a client
 
@@ -670,8 +709,9 @@ cannot lift the suspension. Every refresh token, authorization code and access
 token the client was issued before the suspension is refused from then on,
 also once the suspension is lifted. The suspension also revokes the client's
 refresh tokens and spends its authorization codes not yet redeemed, in the
-same transaction, so lifting it brings none of them back: the client's users
-sign in through it again ([Clients and realms](/operate/accounts/#clients-and-realms)).
+same transaction, and ends [its nodes in Authority
+Trees](#what-ends-the-nodes-of-a-client), so lifting it brings none of them back: the
+client's users sign in through it again ([Clients and realms](/operate/accounts/#clients-and-realms)).
 `clients.enable` ends, as it lifts the suspension, whatever of the client a
 suspension by hand left.
 It only takes tokens away, so it needs no

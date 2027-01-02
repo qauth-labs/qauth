@@ -147,7 +147,7 @@ states:
       - guard: anonymous
         target: unauthorized.token
         say: 'the request carries no access token'
-        source: apps/auth-server/src/app/helpers/family-token.ts:301
+        source: apps/auth-server/src/app/helpers/family-token.ts:320
       - target: checkingBody
         say: 'the developer may inspect'
         source: apps/auth-server/src/app/routes/developer/search.ts:140
@@ -250,7 +250,7 @@ states:
   unauthorized.token:
     type: final
     title: Refuse a request without an access token
-    source: apps/auth-server/src/app/helpers/family-token.ts:301
+    source: apps/auth-server/src/app/helpers/family-token.ts:320
     response:
       status: 401
       headers:

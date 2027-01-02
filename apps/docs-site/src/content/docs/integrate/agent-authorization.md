@@ -1001,7 +1001,8 @@ node by itself, and ends alone with what was made from it.
 
 **The person ends it too**, whenever they want and with no word to the agent: through
 the [account API](/integrate/api-reference/#get-accountv1-rc1agent-sessions) they see every
-session that acts for them and end one, or a part of it. Expect an `invalid_grant` at a
+session that acts for them and end one, or a part of it, or all of them at once, after which a code
+or a device code you got before is refused too. Expect an `invalid_grant` at a
 refresh, or an `invalid_request` at an exchange, at any time, and do not start over
 without the person.
 
@@ -1059,7 +1060,8 @@ them again. Besides you, this ends it:
 
 **The person's own sign-out does not end it.** You go on when they end the session they
 approved you in, or sign out everywhere. They end you by withdrawing the consent, or by
-[ending your session](/integrate/api-reference/#post-accountv1-rc1agent-sessionstreeidrevoke).
+[ending your session](/integrate/api-reference/#post-accountv1-rc1agent-sessionstreeidrevoke)
+or [every agent's](/integrate/api-reference/#post-accountv1-rc1agent-sessionsrevoke-all).
 Two things still end when they sign out: a refresh token that belongs to no tree, and the
 tree of a client whose metadata document no longer says `is_agent`, as QAuth last read it.
 Your authorization code ends too, when you have not redeemed it yet.
@@ -1067,8 +1069,17 @@ Your authorization code ends too, when you have not redeemed it yet.
 A refresh ends nothing: you have the new refresh token by then. So store it before you
 use it, and send the old one again only when no answer came. An approval that gave no refresh token has
 nothing that could end before its tokens do. Its tree is over when they expire, or when
-you revoke one. And when a client or an account is deleted its refresh tokens go with it,
-unrevoked: the agents it started work on until their access tokens expire.
+you revoke one.
+
+#### When an operator takes something from your client
+
+An agent also ends, with everything it started, for what happens to its own client, in
+whoever's tree it is: when the client is deleted or suspended, and when its agent mode is
+lowered below an `agent:` scope the agent holds. The whole tree ends where that agent is the
+one the person approved, and when the person's account is deleted. Nothing tells you but the
+next answer: a refused exchange or refresh, or `{ "active": false }`.
+[What ends the nodes of a client](/operate/clients/#what-ends-the-nodes-of-a-client) has the
+operator's side.
 
 ### End an agent by its name
 

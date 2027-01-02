@@ -26,6 +26,7 @@ import {
   resetE2eState,
   startE2eInfrastructure,
 } from '../testing/e2e-harness';
+import { plantTree } from '../testing/planted-trees';
 import { API_FAMILY_AUDIENCES } from './api-conventions/families';
 import { ADMIN_SCOPE_LIST } from './helpers/admin-scopes';
 
@@ -998,6 +999,103 @@ describe('the admin client operations (#632, real containers)', () => {
       'urn:qauth:event:client.suspension_lifted:v1-rc.0',
       'urn:qauth:event:client.deleted:v1-rc.0',
     ]);
+  });
+
+  it('ends the agent nodes of a client it lowers, suspends or deletes, and says how many before a change (#1725)', async () => {
+    const realm = await defaultRealm();
+    const securityAdmin = await adminWith('security-admin');
+    const agent = await storedClient(realm.id, {
+      provisionedByOperator: true,
+      isAgent: true,
+      maxAgentMode: 'exec',
+    });
+    const host = 'host-of-the-trees';
+    const tree = await plantTree(app(), realm.id, {
+      root: { client: host },
+      exec: { client: agent.clientId, under: 'root', scope: ['agent:exec'] },
+      'below exec': { client: host, under: 'exec' },
+      plain: { client: agent.clientId, under: 'root' },
+    });
+    const own = await plantTree(app(), realm.id, {
+      'own root': { client: agent.clientId },
+      'its child': { client: host, under: 'own root' },
+    });
+    const previewOf = async (body: Record<string, unknown>) => {
+      const preview = await send(
+        'POST',
+        `${clientPath(realm.id, agent.id)}/preview`,
+        securityAdmin.token,
+        JSON.stringify(body),
+        { 'content-type': MERGE_PATCH }
+      );
+      expect(preview.statusCode, preview.body).toBe(200);
+      return preview.json<{ endingAgentNodes?: number }>();
+    };
+
+    // The mode: the node above the new one, with what is below it.
+    const lower = { maxAgentMode: 'readonly' };
+    expect(await previewOf(lower)).toMatchObject({ endingAgentNodes: 2 });
+    expect(await previewOf({ name: 'Renamed' })).not.toHaveProperty(
+      'endingAgentNodes'
+    );
+    expect(await tree.left()).toHaveLength(4);
+    const lowered = await patchClient(
+      realm.id,
+      agent.id,
+      securityAdmin,
+      lower,
+      await etagOf(realm.id, agent.id, securityAdmin),
+      {
+        'qauth-approval': await fileAndApprove(
+          realm.id,
+          securityAdmin,
+          'clients.update',
+          { clientId: agent.id },
+          lower
+        ),
+      }
+    );
+    expect(lowered.statusCode, lowered.body).toBe(200);
+    expect(await tree.left()).toEqual(['root', 'plain']);
+    expect(await tree.reasons()).toEqual(['agent_mode_lowered']);
+    expect(await own.left()).toEqual(['own root', 'its child']);
+
+    // The suspension: every node it has left, and its own tree.
+    const suspended = await send(
+      'POST',
+      `${clientPath(realm.id, agent.id)}/disable`,
+      securityAdmin.token,
+      {},
+      { 'if-match': await etagOf(realm.id, agent.id, securityAdmin) }
+    );
+    expect(suspended.statusCode, suspended.body).toBe(200);
+    expect(await tree.left()).toEqual(['root']);
+    expect(await own.left()).toEqual([]);
+    expect(await own.reasons()).toEqual(['client_suspended']);
+
+    // The deletion: what a client that is suspended by now still had.
+    const later = await plantTree(app(), realm.id, {
+      root: { client: host },
+      child: { client: agent.clientId, under: 'root' },
+    });
+    const deleted = await send(
+      'DELETE',
+      clientPath(realm.id, agent.id),
+      securityAdmin.token,
+      undefined,
+      {
+        'if-match': await etagOf(realm.id, agent.id, securityAdmin),
+        'qauth-approval': await fileAndApprove(
+          realm.id,
+          securityAdmin,
+          'clients.delete',
+          { clientId: agent.id }
+        ),
+      }
+    );
+    expect(deleted.statusCode, deleted.body).toBe(204);
+    expect(await later.left()).toEqual(['root']);
+    expect(await later.reasons()).toEqual(['client_deleted']);
   });
 
   it('treats every change of a client that obtains admin tokens as a security change', async () => {

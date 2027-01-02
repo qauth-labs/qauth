@@ -367,11 +367,11 @@ states:
           target: denylisting
           effect: [endTree]
           say: 'the whole tree has ended'
-          source: apps/auth-server/src/app/helpers/agent-tree-end.ts:49
+          source: apps/auth-server/src/app/helpers/agent-tree-end.ts:50
         - target: denylisting
           effect: [endNode]
           say: 'the node has ended with everything below it, and the rest of the tree goes on'
-          source: apps/auth-server/src/app/helpers/agent-tree-end.ts:49
+          source: apps/auth-server/src/app/helpers/agent-tree-end.ts:50
       FAIL.server:
         target: server_error.ending
         say: 'the walk or the event failed, and nothing has ended'
@@ -381,7 +381,7 @@ states:
     title: Put the ended tokens on the denylist
     description: >-
       After the commit. A request that ended nothing does it too: the one before may have failed here.
-    source: apps/auth-server/src/app/helpers/agent-tree-end.ts:91
+    source: apps/auth-server/src/app/helpers/agent-tree-end.ts:149
     invoke: { external: tokenDenylist }
     on:
       DONE:
@@ -402,7 +402,7 @@ states:
       FAIL.unavailable:
         target: temporarily_unavailable.token_denylist
         say: 'the cache takes no write'
-        source: apps/auth-server/src/app/helpers/agent-tree-end.ts:97
+        source: apps/auth-server/src/app/helpers/agent-tree-end.ts:166
 
   # Exits: the caller is a node, and is told no more
 
@@ -652,7 +652,7 @@ states:
     description: >-
       The tokens have ended in the ledger, and the job agent-denylist-repair writes the denylist. A node that ended itself is
       refused when it tries again, since it has ended.
-    source: apps/auth-server/src/app/helpers/agent-tree-end.ts:102
+    source: apps/auth-server/src/app/helpers/agent-tree-end.ts:171
     response:
       status: 503
       headers:
