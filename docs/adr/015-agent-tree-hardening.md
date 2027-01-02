@@ -9,8 +9,11 @@
 > shipped, and do not wait for `AUTHORITY_TREE_ENABLED`. _Amended 2027-01-01:_
 > behind that switch, the refresh rule of Decision 2 (#1679) has shipped, and
 > Decision 4 at the endpoints that exist (#1673). _Amended 2027-01-02:_ so have a node's
-> routes of Decision 3, with Decision 4 at them and the limits of Decision 6 (#1712), the
-> owner's session routes of Decision 3 (#1713), Decision 1 (#1711 for a refresh family that
+> routes of Decision 3, with Decision 4 at them and the limits of Decision 6 (#1712), what
+> introspection returns only to a node (Decision 3, #1724), the
+> owner's session routes of Decision 3 (#1713), the one call that ends every session
+> (Decisions 1 and 6, Question 12; #1727), what sign-out ends at the edge of a tree
+> (Decision 1, Question 1; #1726), Decision 1 (#1711 for a refresh family that
 > is revoked, #1725 for a client or an account that is deleted), and the cap of Decision 2
 > (#1725). Nothing else has shipped.
 > This record builds
@@ -186,7 +189,7 @@ deleted, the tree ends with it.**
   walk rolls the delete back. A developer-owned DCR client may assert
   `is_agent` (`apps/auth-server/src/app/routes/oauth/register.ts:143-146`).
 - _Amended 2027-01-02 (#1725):_ That walk is a trigger's too, before the row of the client
-  goes (migration 0156), so the admin API, the realm-file import, the developer API and a
+  goes (migration 0157), so the admin API, the realm-file import, the developer API and a
   statement by hand all make it. A suspended client ends its nodes as a deleted one does,
   and a deleted account its live trees. Each end is `system`'s, for `client_deleted`,
   `client_suspended` or `account_deleted`. The trigger runs when its row is locked already,
@@ -243,7 +246,7 @@ renewal ends a node instead of narrowing it.**
   live node of that type above the new cap, whichever of them made it (#1725).
   The per-mint check stays; alone, it leaves an over-cap node working for
   up to one lifetime. _Amended 2027-01-02 (#1725):_ Built as a trigger of the database
-  (migration 0156). "Above the cap" is read from what a node holds: the scopes of its live
+  (migration 0157). "Above the cap" is read from what a node holds: the scopes of its live
   tokens, and for the root those of its refresh token too, which gives them again at the
   next refresh. A client that is no agent has no cap. For a client whose metadata document
   declares `is_agent`, the document's change ends nothing, and its `max_agent_mode` alone
@@ -380,6 +383,10 @@ it. A 429 mints, grants and revokes nothing.**
   count with the other calls of the person's sign-in at the account API, 100 an hour by
   default, and never by address alone. So an owner who used them up waits, or signs in
   anew, to end one session; revoke-all (#1727) stays exempt.
+- _Amended 2027-01-02 (#1727):_ revoke-all is exempt for a person's own token of the
+  account API. Every other call, an agent's among them, counts with the others of that
+  API. The calls of one person wait for each other before they take a connection, and
+  those that wait share one end, so that no limit does not mean the whole pool.
 - A 429 is not a refusal (decision 2), an approval or a revocation. The
   broker honours `Retry-After`; a revocation answered 429 is retried, within
   ADR-014's one-lifetime window.

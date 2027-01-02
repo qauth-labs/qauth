@@ -868,7 +868,7 @@ export const FUNCTION_GRANTS: FunctionGrants = Object.freeze({
     'admin',
   ],
   // How many live nodes a change of clients would end, as a number alone
-  // (migration 0156, #1725), for the previews of the admin API: `admin` holds
+  // (migration 0157, #1725), for the previews of the admin API: `admin` holds
   // nothing on the ledger.
   '"agent_nodes_ending"(uuid, text[], text[])': ['admin'],
   // The admin audit log's prune and the admin chain's trigger function stay

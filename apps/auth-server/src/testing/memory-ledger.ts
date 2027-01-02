@@ -28,6 +28,7 @@ export interface MemoryLedger {
     | 'lockByJti'
     | 'lockRoot'
     | 'endTree'
+    | 'endTreesOf'
     | 'describeEnd'
     | 'listRevoked'
     | 'pageTrees'
@@ -133,6 +134,50 @@ export function memoryLedger(
     });
   };
 
+  const describe = ({
+    realmId,
+    treeIds,
+    endedBy,
+    at,
+  }: Parameters<Ledger['describeEnd']>[0]) => {
+    const ended = treeIds
+      .flatMap((treeId) => ofTree(realmId, treeId))
+      .filter((row) => row.revokedAt === at && row.revokedBy === endedBy);
+    return {
+      nodes: new Set(ended.map((row) => row.nodeId)).size,
+      lastExpiresAt: ended.length === 0 ? null : lastExpiry(ended),
+    };
+  };
+
+  /** Mark what `ending` ends; how many rows it marked. */
+  const end = (ending: Parameters<Ledger['endTree']>[0]): number => {
+    const { realmId, treeId, nodeId, endedBy, reason } = ending;
+    const { at = Date.now() } = ending;
+    const rows = ofTree(realmId, treeId);
+    const root = rootOf(realmId, treeId);
+    const ended = new Set([nodeId]);
+    for (let size = 0; size !== ended.size;) {
+      size = ended.size;
+      for (const row of rows)
+        if (ended.has(row.parentNodeId ?? undefined)) ended.add(row.nodeId);
+    }
+    const whole = nodeId === undefined || nodeId === root?.nodeId;
+    const marked = rows.filter(
+      (row) =>
+        root !== undefined &&
+        row.revokedAt === null &&
+        (whole || ended.has(row.nodeId))
+    );
+    for (const row of marked)
+      Object.assign(row, {
+        revokedAt: at,
+        revokedBy: endedBy,
+        revokeReason: reason,
+      });
+    if (whole && root !== undefined) families.delete(treeId);
+    return marked.length;
+  };
+
   /** The rows of `sorted` after the one `is` finds, or all of them when there is no such. */
   const following = <T>(sorted: readonly T[], is?: (row: T) => boolean): T[] =>
     sorted.slice(is === undefined ? 0 : sorted.findIndex(is) + 1);
@@ -187,15 +232,7 @@ export function memoryLedger(
             after && ((row) => row.jti === after.jti)
           ).slice(0, limit)
         ),
-      describeEnd: ({ realmId, treeId, endedBy, at }, tx) => {
-        const ended = ofTree(realmId, treeId).filter(
-          (row) => row.revokedAt === at && row.revokedBy === endedBy
-        );
-        return answer('describe end', tx, {
-          nodes: new Set(ended.map((row) => row.nodeId)).size,
-          lastExpiresAt: ended.length === 0 ? null : lastExpiry(ended),
-        });
-      },
+      describeEnd: (ended, tx) => answer('describe end', tx, describe(ended)),
       insert: (row, tx) => {
         const stored = {
           agentId: null,
@@ -229,11 +266,15 @@ export function memoryLedger(
             parentJti: token.parentJti ?? null,
             depth: token.depth,
             revokedAt: token.revokedAt,
-            ancestors: above.map(({ jti, clientId, issuedAt }) => ({
-              jti,
-              clientId,
-              issuedAt,
-            })),
+            ancestors: above.map(
+              ({ jti, clientId, instanceJkt, scope, issuedAt }) => ({
+                jti,
+                clientId,
+                instanceJkt: instanceJkt ?? null,
+                scope,
+                issuedAt,
+              })
+            ),
             nodeIds: [...new Set(path.map(({ nodeId }) => nodeId))],
             narrows: path.length - 1 - started,
           }
@@ -277,41 +318,34 @@ export function memoryLedger(
               .map((row) => row.nodeId)
           ).size
         ),
-      endTree: (ending, tx) => {
-        const { realmId, treeId, nodeId, endedBy, reason } = ending;
-        const { at = Date.now() } = ending;
-        const rows = ofTree(realmId, treeId);
-        const root = rootOf(realmId, treeId);
-        const ended = new Set([nodeId]);
-        for (let size = 0; size !== ended.size;) {
-          size = ended.size;
-          for (const row of rows)
-            if (ended.has(row.parentNodeId ?? undefined)) ended.add(row.nodeId);
-        }
-        const whole = nodeId === undefined || nodeId === root?.nodeId;
-        const marked = rows.filter(
-          (row) =>
-            root !== undefined &&
-            row.revokedAt === null &&
-            (whole || ended.has(row.nodeId))
-        );
-        for (const row of marked)
-          Object.assign(row, {
-            revokedAt: at,
-            revokedBy: endedBy,
-            revokeReason: reason,
-          });
-        if (whole && root !== undefined) families.delete(treeId);
-        return answer('end tree', tx, marked.length);
+      endTree: (ending, tx) => answer('end tree', tx, end(ending)),
+      endTreesOf: ({ userId, at, ...ending }, tx) => {
+        const { realmId, endedBy } = ending;
+        const treeIds = treesOf({
+          realmId,
+          userId,
+          now: at,
+          ssoMaxLifespan: null,
+        })
+          .filter(({ state }) => state === 'live')
+          .map(({ treeId }) => treeId);
+        for (const treeId of treeIds) end({ ...ending, treeId, at });
+        return answer('end trees', tx, {
+          trees: treeIds.length,
+          ...describe({ realmId, treeIds, endedBy, at }),
+        });
       },
-      listRevoked: ({ now, tree, after, limit }, tx) => {
+      listRevoked: ({ now, tree, person, after, limit }, tx) => {
         const revoked = rows
           .filter(
             (row) =>
               row.revokedAt !== null &&
               row.expiresAt > now &&
               (tree === undefined ||
-                (row.realmId === tree.realmId && row.treeId === tree.treeId))
+                (row.realmId === tree.realmId && row.treeId === tree.treeId)) &&
+              (person === undefined ||
+                (row.realmId === person.realmId &&
+                  row.userId === person.userId))
           )
           .sort(
             (a, b) => a.expiresAt - b.expiresAt || (a.jti < b.jti ? -1 : 1)

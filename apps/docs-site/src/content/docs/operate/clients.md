@@ -202,6 +202,8 @@ Turned on, it does this so far:
   has no row, is answered `{ "active": false }`. The answer about an active one
   says which tree and node it belongs to and which tokens it comes from
   ([what a resource server sees](/operate/token-checks/#what-the-answer-says-of-an-agents-token)).
+  The keys and the scopes of those tokens are only for an agent of the same tree
+  [that proves itself](/integrate/agent-authorization/#see-the-key-and-the-scopes-of-each-token-above-yours).
 - A client that revokes an access token of a tree ends its node with every node below
   it, and with the root's node the whole tree and its refresh token
   ([what ends](/integrate/agent-authorization/#end-an-agent-and-everything-it-started)).
@@ -380,8 +382,9 @@ These end no node:
 - a smaller `spawn_allowlist`, `registered_rights` or list of scopes. A node keeps its token,
   and its next renewal is refused, within 300 seconds;
 - `enabled: false`, a developer's own switch;
-- a CIMD client's document that stops declaring `is_agent`. Its `max_agent_mode`, which you
-  set, counts as any other's.
+- a CIMD client's document that stops declaring `is_agent`. The trees the client is the root
+  of end when [their person signs out](/integrate/agent-authorization/#when-the-approval-ends).
+  Its `max_agent_mode`, which you set, counts as any other's.
 
 A token request that was under way as you took something from the client is refused
 (`invalid_grant`, or `invalid_request` for an exchange) unless its token is within what is

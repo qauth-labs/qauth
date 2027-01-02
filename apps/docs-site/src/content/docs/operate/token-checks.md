@@ -224,7 +224,13 @@ agent did something, in which tree, and through which agents it got there.
   refresh. Two tokens of one tree may so have chains that start at different
   tokens: compare `tree_id`, not the first entry.
 
-The answer names no key of a token above, and no scope of one.
+The answer to you names no key of a token above, and no scope of one. Only an agent of
+the same tree is told those, when it
+[proves which one it is](/integrate/agent-authorization/#see-the-key-and-the-scopes-of-each-token-above-yours).
+
+If your server's client is itself an agent, do not pass on the `Authorization: DPoP` and
+`DPoP` headers of the request you ask about. QAuth would take them for your own proof, and
+answer `401`. From a client that is no agent it ignores them.
 
 It also has `authorization_details` when the person approved the agent for
 certain actions at certain places
@@ -259,7 +265,8 @@ On either, the server drops its cached introspection answers for the subject
 and, on reads, refuses the subject's tokens issued (`iat`) before the event's
 `event_timestamp`. An access token for a resource server carries no session
 id, so the subject is the finest key the server has. A client whose own session is still live
-gets a new token by refreshing it.
+gets a new token by refreshing it, and so does an agent whose person signed out, which
+[goes on](/integrate/agent-authorization/#when-the-approval-ends).
 [SSF events](/reference/ssf-events/) lists each mapping and the streams it
 reaches.
 
@@ -274,7 +281,11 @@ QAuth records introspections as user events in its event store
 - `token.introspection_failed` is recorded every time QAuth refuses an
   introspection. Its `reason` says why: `authority_tree_token_revoked` and
   `authority_tree_token_unknown` are the two of
-  [an agent's token](#what-the-answer-says-of-an-agents-token).
+  [an agent's token](#what-the-answer-says-of-an-agents-token). They can also be of the
+  token by which an agent
+  [proves which one it is](/integrate/agent-authorization/#see-the-key-and-the-scopes-of-each-token-above-yours),
+  which was then answered `401`. `authority_tree_key_mismatch`, `token_of_another_client`
+  and every reason that starts with `dpop_` are of that proof alone.
 - `token.introspected` is recorded **once per token and introspecting
   client**, at that client's first introspection of the token. A repeat while
   the token lives records nothing. Another resource server introspecting the

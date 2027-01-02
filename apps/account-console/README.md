@@ -193,6 +193,10 @@ None of the section's changes asks for a recent sign-in: they only take access a
 Apps that use the account are told of each end (back-channel logout) and can no longer renew
 their access; an access an app already holds runs out on its own, which the page says.
 
+While the realm's server has `AUTHORITY_TREE_ENABLED` on, neither sign-out stops the AI agents the
+person allowed (#1726). The page and the dialog say that an agent _may_ go on, since the console
+cannot tell whether the switch is on, and send the person to `/connected-apps` to remove its access.
+
 ## Security log
 
 `/security-log` (`src/components/security-log.tsx`) reads the account API's

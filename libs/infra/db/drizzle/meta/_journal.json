@@ -1097,8 +1097,15 @@
     {
       "idx": 156,
       "version": "7",
-      "when": 1798860587937,
-      "tag": "0156_agent_client_end",
+      "when": 1798858317394,
+      "tag": "0156_agent_sessions_revoked_at",
+      "breakpoints": true
+    },
+    {
+      "idx": 157,
+      "version": "7",
+      "when": 1798862046110,
+      "tag": "0157_agent_client_end",
       "breakpoints": true
     }
   ]

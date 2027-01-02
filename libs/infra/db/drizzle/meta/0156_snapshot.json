@@ -1,5 +1,5 @@
 {
-  "id": "df873807-91c1-4034-bea9-1d4b55e04be0",
+  "id": "8bc2f6c8-dbe4-4ef4-b76b-df4d44326d9e",
   "prevId": "18446150-5e66-4612-98e5-d1081247c46b",
   "version": "7",
   "dialect": "postgresql",
@@ -1415,34 +1415,6 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "idx_agent_token_ledger_client_live": {
-          "name": "idx_agent_token_ledger_client_live",
-          "columns": [
-            {
-              "expression": "realm_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "client_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "expires_at",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "where": "\"agent_token_ledger\".\"revoked_at\" IS NULL",
           "concurrently": false,
           "method": "btree",
           "with": {}
@@ -4156,6 +4128,12 @@
           "primaryKey": false,
           "notNull": true,
           "default": false
+        },
+        "agent_sessions_revoked_at": {
+          "name": "agent_sessions_revoked_at",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": false
         }
       },
       "indexes": {

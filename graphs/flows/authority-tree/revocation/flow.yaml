@@ -8,10 +8,11 @@
 # - Ending is one database function, agent_tree_end. Whatever ends authority in a tree calls it.
 # - A trigger of the database calls it for the grant (refresh_tokens_end_tree_at_commit, migration 0155): a transaction that
 #   revokes a refresh token of a tree and leaves the tree none that is live ends the whole tree as it commits, whoever
-#   revoked it. So a withdrawn consent, a replayed token or code, a changed password, a sign-out, a suspended client, a
+#   revoked it. So a withdrawn consent, a replayed token or code, a changed password, an admin's sign-out, a suspended client, a
 #   retired key and every other end of a family end their trees with no step of their own. Their flows say what they
-#   answer. A rotation has stored the next token when it commits, and ends nothing.
-# - Two more triggers call it for what is taken from a client or an account (migration 0156, #1725): a client that is
+#   answer. A rotation has stored the next token when it commits, and ends nothing. A person's own sign-out revokes no
+#   refresh token of a tree while its client is an agent, so the tree goes on (ADR-014 decision 1, #1726).
+# - Two more triggers call it for what is taken from a client or an account (migration 0157, #1725): a client that is
 #   deleted, suspended or lowered, and an account that is deleted. graphs/domain/client.yaml and user.yaml say what ends.
 # - The ledger decides: from its commit on, introspection has each ended token inactive and no mint goes on from one. The
 #   denylist in the cache follows, for what asks the cache alone. Where it cannot be written, the job agent-denylist-repair
@@ -218,7 +219,7 @@ states:
     description: >-
       After the commit, every revoked token of the tree that has not expired, in one pipeline, each for the rest of its
       life. A request that ended nothing does it too: the one before may have failed here.
-    source: apps/auth-server/src/app/helpers/agent-tree-end.ts:92
+    source: apps/auth-server/src/app/helpers/agent-tree-end.ts:149
     invoke: { external: tokenDenylist }
     on:
       DONE:
@@ -239,7 +240,7 @@ states:
       FAIL.unavailable:
         target: temporarily_unavailable.token_denylist
         say: 'the cache takes no write'
-        source: apps/auth-server/src/app/helpers/agent-tree-end.ts:98
+        source: apps/auth-server/src/app/helpers/agent-tree-end.ts:166
 
   denylistingToken:
     title: Put the one token on the denylist
@@ -318,7 +319,7 @@ states:
     description: >-
       The tokens have ended in the ledger. The client has to take them for live until it is answered 200 (RFC 7009 §2.2.1).
     code: temporarily_unavailable
-    source: apps/auth-server/src/app/helpers/agent-tree-end.ts:103
+    source: apps/auth-server/src/app/helpers/agent-tree-end.ts:171
     response:
       status: 503
       headers:

@@ -233,6 +233,13 @@ operations needs a fresh sign-in, and each takes an act-chain token.
   refresh-token family names no session: get a new token with an authorization request in the
   browser whose session you kept.
 
+While the operator has the
+[Authority Tree](/integrate/agent-authorization/#when-the-approval-ends) on, neither stops the
+agents the person allowed: tell them so, and end one with
+`POST /account/v1-rc.1/agent-sessions/{treeId}/revoke`. When
+[an admin acting for the person](#an-admin-acting-for-the-person) makes the call, the agents end
+too.
+
 Access tokens already issued stay valid until they expire, on every path above. An operation that
 asks for a [fresh authentication](#fresh-authentication) reads more than the token: it needs the
 session in the token's `sid` to be live still, and answers the step-up challenge when it has ended.
@@ -250,7 +257,8 @@ browser by a signed `__Host-qauth_device` cookie, so the sign-in from a browser 
 not used before has a `new_device` entry beside its `signed_in`.
 
 `POST /account/v1-rc.1/security-log/{entryId}/report` is "this wasn't me" on an entry marked
-`reportable`: the session it started ends with its refresh-token families, the account's next
+`reportable`: the session it started ends with its refresh-token families, those of agents the
+person allowed in it too, the account's next
 sign-in on the sign-in engine's pages asks for a new password, and the report is recorded. The
 sign-in your own token came from is never reportable: by its `sid`, or by its `auth_time`, when it
 carries one, once the token is refreshed. It needs no fresh sign-in, and refuses an act-chain token. Access tokens

@@ -198,15 +198,15 @@ states:
     description: >-
       By a client assertion in the form body, and by nothing else: a client_id names a type that every machine shares, and
       a secret is never a type's. The rule is the one of every endpoint that authenticates an agent type.
-    source: apps/auth-server/src/app/helpers/node-authentication.ts:77
+    source: apps/auth-server/src/app/helpers/node-authentication.ts:79
     always:
       - guard: unproven
         target: invalid_client.node
         say: 'it does not prove that it is one'
-        source: apps/auth-server/src/app/helpers/node-authentication.ts:150
+        source: apps/auth-server/src/app/helpers/node-authentication.ts:193
       - target: spendingAssertion
         say: 'the assertion is strict, and signed by a key of the type'
-        source: apps/auth-server/src/app/helpers/node-authentication.ts:151
+        source: apps/auth-server/src/app/helpers/node-authentication.ts:194
 
   spendingAssertion:
     title: Use the assertion up
@@ -216,7 +216,7 @@ states:
       DONE:
         target: checkingToken
         say: 'the caller is the agent type it says'
-        source: apps/auth-server/src/app/helpers/node-authentication.ts:120
+        source: apps/auth-server/src/app/helpers/node-authentication.ts:163
       FAIL.unavailable:
         target: temporarily_unavailable.assertion_store
         say: 'whether the assertion was used before cannot be told now'
@@ -227,7 +227,7 @@ states:
     description: >-
       As for every access token: the signature, the issuer, the expiry and the denylist. Then the scheme, since a token
       that anybody may send who has it names no node.
-    source: apps/auth-server/src/app/helpers/node-authentication.ts:120
+    source: apps/auth-server/src/app/helpers/node-authentication.ts:163
     always:
       - guard: noToken
         target: unauthorized.no_token
@@ -246,7 +246,7 @@ states:
     description: >-
       RFC 9449 §7.1: for the method and the whole URL, so for this id alone, for this token, and under the key the token
       is bound to. The reason of a refusal goes to the log and to the event.
-    source: apps/auth-server/src/app/helpers/node-authentication.ts:123
+    source: apps/auth-server/src/app/helpers/node-authentication.ts:166
     always:
       - guard: proofRefused
         target: invalid_dpop_proof.refused
@@ -272,7 +272,7 @@ states:
           source: libs/server/dpop/src/lib/verifier.ts:433
         - target: readingNode
           say: 'the holder of the key asks'
-          source: apps/auth-server/src/app/helpers/node-authentication.ts:87
+          source: apps/auth-server/src/app/helpers/node-authentication.ts:130
       FAIL.unavailable:
         target: temporarily_unavailable.proof_store
         say: 'whether the proof was used before cannot be told now'
@@ -283,14 +283,14 @@ states:
     description: >-
       The token has to be the client's, with a row that is not revoked and names the key. The person and the client have
       to stand behind it still, as for any credential.
-    source: apps/auth-server/src/app/helpers/node-authentication.ts:87
+    source: apps/auth-server/src/app/helpers/node-authentication.ts:130
     invoke: { external: agentTokenLedger }
     on:
       DONE:
         - guard: notOfLiveNode
           target: invalid_access_token.no_live_node
           say: 'the token is not one of a live node of this client'
-          source: apps/auth-server/src/app/helpers/node-authentication.ts:81
+          source: apps/auth-server/src/app/helpers/node-authentication.ts:124
         - target: countingTree
           effect: [prove]
           say: 'the node is known'
@@ -298,7 +298,7 @@ states:
       FAIL.server:
         target: server_error.node
         say: 'the ledger cannot be read'
-        source: apps/auth-server/src/app/helpers/node-authentication.ts:87
+        source: apps/auth-server/src/app/helpers/node-authentication.ts:130
 
   countingTree:
     title: Count the client in its tree
@@ -381,7 +381,7 @@ states:
     title: Put the ended tokens on the denylist
     description: >-
       After the commit. A request that ended nothing does it too: the one before may have failed here.
-    source: apps/auth-server/src/app/helpers/agent-tree-end.ts:92
+    source: apps/auth-server/src/app/helpers/agent-tree-end.ts:149
     invoke: { external: tokenDenylist }
     on:
       DONE:
@@ -402,7 +402,7 @@ states:
       FAIL.unavailable:
         target: temporarily_unavailable.token_denylist
         say: 'the cache takes no write'
-        source: apps/auth-server/src/app/helpers/agent-tree-end.ts:98
+        source: apps/auth-server/src/app/helpers/agent-tree-end.ts:166
 
   # Exits: the caller is a node, and is told no more
 
@@ -495,7 +495,7 @@ states:
     title: Refuse a caller that is not proved to be an agent type
     description: >-
       One answer for every cause. The reason goes to the log alone.
-    source: apps/auth-server/src/app/helpers/node-authentication.ts:150
+    source: apps/auth-server/src/app/helpers/node-authentication.ts:193
     response:
       status: 401
       headers:
@@ -563,7 +563,7 @@ states:
     description: >-
       One answer for every cause, and the event says which. So is a node answered that ended itself and was told to try
       again: it has ended.
-    source: apps/auth-server/src/app/helpers/node-authentication.ts:81
+    source: apps/auth-server/src/app/helpers/node-authentication.ts:124
     response:
       status: 401
       headers:
@@ -652,7 +652,7 @@ states:
     description: >-
       The tokens have ended in the ledger, and the job agent-denylist-repair writes the denylist. A node that ended itself is
       refused when it tries again, since it has ended.
-    source: apps/auth-server/src/app/helpers/agent-tree-end.ts:103
+    source: apps/auth-server/src/app/helpers/agent-tree-end.ts:171
     response:
       status: 503
       headers:
@@ -670,7 +670,7 @@ states:
     title: Fail when the ledger cannot tell who asks
     description: >-
       Nothing has ended.
-    source: apps/auth-server/src/app/helpers/node-authentication.ts:87
+    source: apps/auth-server/src/app/helpers/node-authentication.ts:130
     response:
       status: 500
       headers:

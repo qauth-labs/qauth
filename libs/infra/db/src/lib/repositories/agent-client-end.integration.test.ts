@@ -1,5 +1,5 @@
 /**
- * Real-Postgres integration tests for the triggers of migration 0156 (ADR-014 §6,
+ * Real-Postgres integration tests for the triggers of migration 0157 (ADR-014 §6,
  * ADR-015 Decisions 1 and 2, #1725): an agent type that is deleted, suspended or
  * lowered loses its nodes, and a deleted account its Authority Trees.
  *

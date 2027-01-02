@@ -168,6 +168,7 @@ What agents do for the person: every session, its nodes and their tokens, and en
 | Look into an agent session (`account.agentSessions.get`, experimental)            | `GET /agent-sessions/{treeId}`                       | —                    | Refused         | 200     | `not_found`   |
 | List the tokens of a node (`account.agentSessions.nodeTokens.list`, experimental) | `GET /agent-sessions/{treeId}/nodes/{nodeId}/tokens` | —                    | Refused         | 200     | `not_found`   |
 | End an agent session (`account.agentSessions.revoke`, experimental)               | `POST /agent-sessions/{treeId}/revoke`               | —                    | Refused         | 200     | —             |
+| End every agent session (`account.agentSessions.revokeAll`, experimental)         | `POST /agent-sessions/revoke-all`                    | —                    | Refused         | 200     | —             |
 | End a node by one of its tokens (`account.agentTokens.revoke`, experimental)      | `POST /agent-tokens/{jti}/revoke`                    | —                    | Refused         | 200     | —             |
 
 ### Account

@@ -6,6 +6,7 @@ import type { FastifyInstance } from 'fastify';
 import { decodeJwt } from 'jose';
 
 import { env } from '../../config/env';
+import { issuedBeforeAgentSessionsEnded } from './account-validity';
 import { MAX_DELEGATION_DEPTH } from './agent-audit';
 import { findExceedingAgentScopesForClient } from './client-auth';
 import type { EventTransaction } from './user-events';
@@ -29,6 +30,9 @@ import type { EventTransaction } from './user-events';
  * 5. the tree's root row, then the parent's row, then any other row of the tree;
  * 6. the admin audit chain.
  *
+ * Several trees go by `tree_id`, after 3 for each client: whoever ends all tokens of a
+ * client or a realm takes that lock alone, and locks the rows in any order.
+ *
  * A row that is being deleted is locked for that after 2 and 3: an insert that holds
  * one of those locks still needs that row for its foreign key. No trigger and no
  * database function takes 2 or 3, because it runs when rows are locked already.
@@ -44,10 +48,11 @@ import type { EventTransaction } from './user-events';
  * so after 6 in an admin's change, and for several trees in the order they were
  * revoked in. No wait goes round one tree: the transaction holds its 4, which every
  * other end of it takes first, and a mint, which may hold 5 alone, takes no lock
- * after it that such a transaction holds. Of several trees the walks of #1725 take 4
- * and 5 by `tree_id`, and a revocation of all the tokens of a person or a realm takes
- * their 4 in no order. Where those two meet on two trees PostgreSQL may end one of them
- * as a deadlock. It has then changed nothing, and can be sent again.
+ * after it that such a transaction holds. Of several trees the walks of #1725 and the
+ * end of all of a person's trees (#1727) take 4 and 5 by `tree_id`, and a revocation of
+ * all the refresh tokens of a person or a realm takes their 4 in no order. Where that
+ * one meets a walk on two trees PostgreSQL may end one of them as a deadlock. It has
+ * then changed nothing, and can be sent again.
  */
 
 type Ledger = FastifyInstance['repositories']['agentTokenLedger'];
@@ -109,6 +114,8 @@ const SPAWN_REFUSALS = {
   spawn_too_deep: 'the Authority Tree may not grow deeper',
   spawn_too_many_nodes: 'the Authority Tree has as many live nodes as it may',
   narrowed_too_often: 'subject_token was narrowed as often as it may be',
+  issued_before_agent_sessions_ended:
+    'subject_token was issued before its user ended every agent session',
 } as const;
 
 /**
@@ -119,7 +126,8 @@ const SPAWN_REFUSALS = {
 export const MAX_NARROWS_IN_A_ROW = 8;
 
 /**
- * The tree takes no such node (ADR-014 §4, GATE 3d), or no such token of one.
+ * The tree takes no such node (ADR-014 §4, GATE 3d), or no such token of one, or none
+ * may start from the subject token (ADR-014 §1, #1727).
  * Thrown in the transaction of the mint, which so rolls back; the caller answers
  * `invalid_request`.
  */
@@ -131,6 +139,34 @@ export class SpawnRefusedError extends Error {
     this.name = 'SpawnRefusedError';
     this.reason = reason;
   }
+}
+
+/**
+ * Whether the person ended every agent session of theirs since `issuedAt`, when they
+ * approved the agent or the token it exchanges was issued (ADR-014 §1 and §6, #1727).
+ *
+ * Ask it in the transaction that gives the agent its access, before it locks or writes
+ * anything of a refresh token or of a tree: it takes the person's token lock, shared.
+ * So an end of everything that is under way has committed and its time is read here, or
+ * it waits for this transaction and finds what that wrote.
+ */
+export async function agentSessionsEndedSince(
+  { repositories }: Pick<FastifyInstance, 'repositories'>,
+  {
+    realmId,
+    userId,
+    issuedAt,
+  }: {
+    readonly realmId: string;
+    readonly userId: string;
+    /** In epoch ms. */
+    readonly issuedAt: number | undefined;
+  },
+  tx: EventTransaction
+): Promise<boolean> {
+  await repositories.refreshTokens.lockForIssue(userId, tx);
+  const user = await repositories.users.findById(realmId, userId, tx);
+  return user === undefined || issuedBeforeAgentSessionsEnded(user, issuedAt);
 }
 
 /** What a row says of where its token stands in the tree. */

@@ -14,6 +14,7 @@ export const EXPERIMENTAL_OPERATIONS: readonly string[] = [
   'GET /.well-known/assetlinks.json',
   'GET /.well-known/ssf-configuration',
   'GET /account/v1-rc.1/agent-sessions',
+  'POST /account/v1-rc.1/agent-sessions/revoke-all',
   'GET /account/v1-rc.1/agent-sessions/{treeId}',
   'GET /account/v1-rc.1/agent-sessions/{treeId}/nodes/{nodeId}/tokens',
   'POST /account/v1-rc.1/agent-sessions/{treeId}/revoke',

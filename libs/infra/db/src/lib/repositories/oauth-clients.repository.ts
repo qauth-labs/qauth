@@ -57,7 +57,7 @@ function clientOfRealm(realmId: string, id: string) {
   return and(eq(oauthClients.realmId, realmId), eq(oauthClients.id, id));
 }
 
-/** The columns whose write may end nodes of Authority Trees, by a trigger (migration 0156, #1725). */
+/** The columns whose write may end nodes of Authority Trees, by a trigger (migration 0157, #1725). */
 const NODE_ENDING_COLUMNS = ['isAgent', 'maxAgentMode', 'suspended'] as const;
 
 /**
@@ -1048,7 +1048,7 @@ export function createOAuthClientsRepository(
 
     /**
      * Delete an OAuth client of the realm by ID. Its nodes in Authority Trees end
-     * with it, by a trigger (migration 0156, #1725); a caller's `tx` must be READ
+     * with it, by a trigger (migration 0157, #1725); a caller's `tx` must be READ
      * COMMITTED, and not hold the client's row `FOR UPDATE`, which a rotation
      * under way waits for.
      *

@@ -1514,6 +1514,24 @@ export const agentSessionEndSchema = object(
   'What the call ended.'
 );
 
+export const agentSessionsEndSchema = object(
+  {
+    endedSessions: total(
+      'How many sessions ended: every one that was live. 0 when none was. An agent that held a refresh token in no session lost that too, and is not counted.'
+    ),
+    endedNodes: total(
+      'How many nodes of those sessions ended, counted as for one session.'
+    ),
+    lastTokenExpiresAt: nullable(
+      dateTime(
+        'When the last token of those sessions expires; `null` when none of them was still valid. QAuth refuses them from now on. Until then a resource server that checks a token by its signature alone may take one.'
+      )
+    ),
+  },
+  ['endedSessions', 'endedNodes', 'lastTokenExpiresAt'],
+  'What the end of everything ended.'
+);
+
 // ---------------------------------------------------------------------------
 // Deletion
 // ---------------------------------------------------------------------------

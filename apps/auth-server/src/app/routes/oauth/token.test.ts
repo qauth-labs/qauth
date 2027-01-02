@@ -511,6 +511,8 @@ function createFastifyStub() {
         // An administrative family's session (#958). Deny-by-default: no
         // link, so such a family is refused unless a test says otherwise.
         findFamilySession: vi.fn().mockResolvedValue(undefined),
+        // The person's token lock, which an agent's grant holds (#1727).
+        lockForIssue: vi.fn().mockResolvedValue(undefined),
       },
       // No realm-wide sign-out covers a device's approval (#1510) unless a
       // test says so.
@@ -3709,6 +3711,126 @@ describe('POST /oauth/token route — authorization_code grant', () => {
         });
       }
     );
+
+    describe('once its person ended every agent session (ADR-015 Decision 1, #1727)', () => {
+      const ENDED_AT = Date.now() - 30_000;
+
+      /** The account's row as it stands from now on, and what was read of it in a transaction. */
+      function endedAt(
+        { fastify, user }: ReturnType<typeof treeStub>,
+        agentSessionsRevokedAt: number | null
+      ) {
+        const row = { ...user, agentSessionsRevokedAt };
+        (
+          fastify.repositories.users.findById as unknown as Mock
+        ).mockResolvedValue(row);
+      }
+
+      it.each([
+        ['an agent, whose code starts a tree', {}, {}],
+        [
+          'an agent whose approval starts none',
+          { consentBasis: 'administrative' },
+          {},
+        ],
+        ['an agent that says it is none now', {}, { isAgent: false }],
+        ['an app that says it is an agent now', { agentClient: false }, {}],
+      ])(
+        'refuses the older code of %s, which stays spent',
+        async (_case, code, client) => {
+          const stub = treeStub(
+            { ...code, createdAt: ENDED_AT - 1000 },
+            client
+          );
+          endedAt(stub, ENDED_AT);
+
+          await expect(redeem(stub)).rejects.toMatchObject({
+            errorDescription: 'Invalid or expired authorization code',
+          });
+
+          const { authorizationCodes, refreshTokens } =
+            stub.fastify.repositories;
+          // In the transaction that commits: no second write has to spend it.
+          expect(authorizationCodes.markUsed).toHaveBeenCalledExactlyOnceWith(
+            stub.authCode.id,
+            expect.anything()
+          );
+          expect(refreshTokens.create).not.toHaveBeenCalled();
+          expect(
+            refreshTokens.revokeFamilyByAuthorizationCode
+          ).not.toHaveBeenCalled();
+          expect(ledgerTokens()).toEqual([]);
+          expect(recordGrantAccessTokenMock).not.toHaveBeenCalled();
+          expect(emittedData(TOKEN_ISSUED)).toEqual([]);
+          expect(emittedData(TOKEN_REQUEST_FAILED)).toEqual([
+            {
+              grantType: 'authorization_code',
+              error: 'invalid_grant',
+              reason: 'issued_before_agent_sessions_ended',
+            },
+          ]);
+        }
+      );
+
+      it('reads the time under the lock of the person, after the code and before anything is stored', async () => {
+        const stub = treeStub({ createdAt: ENDED_AT - 1000 });
+        const { authorizationCodes, refreshTokens, users } =
+          stub.fastify.repositories;
+        const calls: string[] = [];
+        const noted = (method: unknown, name: string, answer?: unknown) =>
+          (method as Mock).mockImplementation(async (...args: unknown[]) => {
+            // The reads before the transaction have none.
+            if (args.some((arg) => arg === transaction)) calls.push(name);
+            return answer;
+          });
+        const transaction = { of: 'the grant' };
+        (stub.fastify.db.transaction as unknown as Mock).mockImplementation(
+          async (work: (tx: unknown) => Promise<unknown>) => work(transaction)
+        );
+        noted(authorizationCodes.markUsed, 'code');
+        noted(refreshTokens.lockForIssue, 'lock');
+        noted(users.findById, 'time', {
+          ...stub.user,
+          agentSessionsRevokedAt: null,
+        });
+        noted(refreshTokens.create, 'refresh token');
+
+        await redeem(stub);
+
+        expect(calls).toEqual(['code', 'lock', 'time', 'refresh token']);
+        expect(refreshTokens.lockForIssue).toHaveBeenCalledWith(
+          stub.user.id,
+          transaction
+        );
+      });
+
+      it('takes a code from after it, and one of an app whenever it is from', async () => {
+        const later = treeStub({ createdAt: ENDED_AT + 5000 });
+        endedAt(later, ENDED_AT);
+        await expect(redeem(later)).resolves.toHaveProperty('refresh_token');
+
+        const app = treeStub(
+          { agentClient: false, createdAt: ENDED_AT - 1000 },
+          { isAgent: false }
+        );
+        endedAt(app, ENDED_AT);
+        await expect(redeem(app)).resolves.toHaveProperty('refresh_token');
+        expect(
+          app.fastify.repositories.refreshTokens.lockForIssue
+        ).not.toHaveBeenCalled();
+      });
+
+      it('asks nothing of it while the tree is off', async () => {
+        const stub = treeStub({ createdAt: ENDED_AT - 1000 });
+        endedAt(stub, ENDED_AT);
+        mockEnv['AUTHORITY_TREE_ENABLED'] = false;
+
+        await expect(redeem(stub)).resolves.toHaveProperty('access_token');
+        expect(
+          stub.fastify.repositories.refreshTokens.lockForIssue
+        ).not.toHaveBeenCalled();
+      });
+    });
 
     it('starts another tree at each redemption', async () => {
       const stub = treeStub();
@@ -11034,6 +11156,97 @@ describe('POST /oauth/token route — token-exchange grant (RFC 8693, ADR-007 §
       expect(second?.['treeId']).not.toBe(first?.['treeId']);
     });
 
+    describe('once its user ended every agent session (ADR-014 §1, ADR-015 question 12, #1727)', () => {
+      const ENDED_AT = Date.now() - 30_000;
+      const REFUSED = {
+        grantType: GRANT,
+        error: 'invalid_request',
+        reason: 'issued_before_agent_sessions_ended',
+      };
+
+      /** The stub of a subject token issued `after` the end, by so many milliseconds. */
+      function endedStub(after: number, treeId?: string) {
+        const stub = treeStub(treeId);
+        Object.assign(stub.subjectPayload, {
+          iat: Math.floor((ENDED_AT + after) / 1000),
+        });
+        (
+          stub.fastify.repositories.users.findById as unknown as Mock
+        ).mockResolvedValue({ ...stub.user, agentSessionsRevokedAt: ENDED_AT });
+        return stub;
+      }
+
+      it.each([
+        ['a delegated token', {}],
+        [
+          'an ID-JAG',
+          { requested_token_type: 'urn:ietf:params:oauth:token-type:id-jag' },
+        ],
+      ])(
+        'refuses an older token in no tree before it signs, for %s',
+        async (_case, body) => {
+          const { fastify, ctx } = endedStub(-1000);
+          mockEnv['ID_JAG_ENABLED'] = true;
+
+          await expect(
+            invoke(fastify, ctx, exchangeRequest(body))
+          ).rejects.toMatchObject({
+            errorDescription:
+              'subject_token was issued before its user ended every agent session',
+          });
+
+          expect(fastify.jwtUtils.signAccessToken).not.toHaveBeenCalled();
+          expect(emittedData(TOKEN_REQUEST_FAILED)).toEqual([REFUSED]);
+        }
+      );
+
+      it('refuses one whose user ends them while it is exchanged, and writes nothing', async () => {
+        const { fastify, ctx, user } = endedStub(-1000);
+        const { users, refreshTokens } = fastify.repositories;
+        (users.findById as unknown as Mock).mockImplementation(
+          async (_realm: string, _id: string, tx?: unknown) => ({
+            ...user,
+            agentSessionsRevokedAt: tx === undefined ? null : ENDED_AT,
+          })
+        );
+
+        await expect(invoke(fastify, ctx, exchangeRequest())).rejects.toThrow(
+          InvalidRequestError
+        );
+
+        expect(refreshTokens.lockForIssue).toHaveBeenCalledWith(
+          user.id,
+          expect.anything()
+        );
+        expect(ledgerTokens()).toEqual([]);
+        expect(recordDelegatedAccessToken).not.toHaveBeenCalled();
+        expect(emittedData(TOKEN_ISSUED)).toEqual([]);
+        expect(emittedData(TOKEN_REQUEST_FAILED)).toEqual([REFUSED]);
+      });
+
+      it('takes one from after it, and leaves an older one of a tree to its tree', async () => {
+        const later = endedStub(5000);
+        await invoke(later.fastify, later.ctx, exchangeRequest());
+        expect(ledgerTokens()).toHaveLength(1);
+
+        const ofTree = endedStub(-1000, TREE_ID);
+        await invoke(ofTree.fastify, ofTree.ctx, exchangeRequest());
+        expect(ledgerTokens()).toHaveLength(2);
+        expect(
+          ofTree.fastify.repositories.refreshTokens.lockForIssue
+        ).not.toHaveBeenCalled();
+      });
+
+      it('takes an older one while the tree is off', async () => {
+        const { fastify, ctx } = endedStub(-1000);
+        mockEnv['AUTHORITY_TREE_ENABLED'] = false;
+
+        await invoke(fastify, ctx, exchangeRequest());
+
+        expect(signedAccessTokens(fastify)).toHaveLength(1);
+      });
+    });
+
     it('starts none while the tree is off', async () => {
       const { fastify, ctx } = treeStub();
       mockEnv['AUTHORITY_TREE_ENABLED'] = false;
@@ -16445,6 +16658,35 @@ describe('POST /oauth/token route — device_code grant (RFC 8628, #659)', () =>
     // The device code is spent with it.
     await expect(poll()).rejects.toThrow(InvalidGrantError);
   });
+
+  it.each([
+    ['refuses an agent', true, true, ['device_approval_ended']],
+    ['issues an app its tokens', false, true, []],
+    ['issues an agent its tokens with the tree off', true, false, []],
+  ])(
+    '%s for an approval from before the person ended every agent session (#1727)',
+    async (_case, isAgent, on, refusals) => {
+      mockEnv['AUTHORITY_TREE_ENABLED'] = on;
+      const { fastify, poll, approve } = await deviceStub({
+        client: { isAgent },
+      });
+      (
+        fastify.repositories.users.findById as unknown as Mock
+      ).mockResolvedValue({
+        ...user,
+        agentSessionsRevokedAt: Date.now() + 1000,
+      });
+      await approve();
+
+      const answer = await poll().catch((error: unknown) => error);
+
+      if (refusals.length === 0)
+        expect(answer).toMatchObject({ access_token: 'signed.jwt.token' });
+      else expect(answer).toBeInstanceOf(InvalidGrantError);
+      expect(emittedData(TOKEN_ISSUED)).toHaveLength(1 - refusals.length);
+      expect(reasons()).toEqual(refusals);
+    }
+  );
 
   it('refuses a scope taken off the client since the approval, and spends its code', async () => {
     const { fastify, client, poll, approve } = await deviceStub();

@@ -6,7 +6,7 @@
 # One effect is every writer's, and is said here once: a client that is deleted or suspended, or whose maxAgentMode or
 # isAgent is lowered, loses its nodes in every Authority Tree as the row is written, each with everything below it: all of
 # them, or for a lower mode those that hold an agent: scope above it (ADR-015 Decisions 1 and 2, #1725; the trigger
-# function oauth_clients_end_agent_nodes, libs/infra/db/drizzle/0156_agent_client_end.sql). Each AgentTokenLedger row of them
+# function oauth_clients_end_agent_nodes, libs/infra/db/drizzle/0157_agent_client_end.sql). Each AgentTokenLedger row of them
 # is then revoked by system, and one AgentTreeEnd for each says why. Where that fails, the write does as well. Lifting a
 # suspension and raising a mode end nothing, and neither does a metadata document that stops declaring is_agent.
 schema: delurio-graph/0
