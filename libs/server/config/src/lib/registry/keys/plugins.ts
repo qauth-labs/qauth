@@ -32,7 +32,7 @@ export const PLUGIN_KEYS = defineKeys([
     digestRoles: ['api'],
     owner: 'plugins',
     default: '',
-    since: '0.4.5',
+    since: '0.4.1',
     docs: 'The credential adapter packages to load at boot, by npm package name, comma-separated: each lets the agents of an Authority Tree get short-lived credentials of one outside platform at `/credentials/v1-rc.0`; the operator installs them with the deployment, each loads only while `AUTHORITY_TREE_ENABLED` and `PLUGIN_API_ENABLED` are on, and the boot says why one is skipped; a package that is not a valid adapter stops the boot.',
   },
   {
