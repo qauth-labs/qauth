@@ -33,6 +33,11 @@ import type { EventTransaction } from './user-events';
  * foreign key. No trigger and no database function takes 2 or 3, because it runs
  * when rows are locked already.
  *
+ * The triggers that end the nodes of a client and the trees of an account (#1725) take
+ * 4 and 5 as the row of 1 is written or deleted, so its writer holds 2 or 3 by then
+ * (`lockClientsForEnd` in `libs/infra/db`). One that writes several clients takes 3 for
+ * all of them first: the trees of one may be those a rotation of another waits for.
+ *
  * The trigger that ends a tree with its refresh tokens (#1711) takes 5 at the commit,
  * so after 6 in an admin's change, and for several trees in the order they were
  * revoked in. No wait goes round: the transaction holds 4 of each tree, which every
