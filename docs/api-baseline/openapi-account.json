@@ -3427,7 +3427,7 @@
         "tags": [
           "Account API"
         ],
-        "description": "End one of the token's user's sessions: its cookie stops working, its refresh-token families end, and every app it signed in to with a back-channel logout URI is sent a logout token. Needs no fresh sign-in and takes an act-chain token: ending a session only takes access away. A session of another user, or one that has ended, is 404.",
+        "description": "End one of the token's user's sessions: its cookie stops working, its refresh-token families end, and every app it signed in to with a back-channel logout URI is sent a logout token. While `AUTHORITY_TREE_ENABLED` is on, the sessions of agents the person allowed in it go on, and `account.agentSessions.revoke` ends one; they end with it only when an admin acting for the person makes the call. Needs no fresh sign-in and takes an act-chain token: ending a session only takes access away. A session of another user, or one that has ended, is 404.",
         "parameters": [
           {
             "schema": {
@@ -3536,7 +3536,7 @@
         "tags": [
           "Account API"
         ],
-        "description": "Sign out everywhere: every session of the token's user ends, each app a session signed in to with a back-channel logout URI is sent a logout token, and every unredeemed code and refresh-token family of the user is revoked. The session the token came through stays only when `keepCurrent` is true and the token names it in `sid`, which a refreshed token does not. Needs no fresh sign-in and takes an act-chain token.",
+        "description": "Sign out everywhere: every session of the token's user ends, each app a session signed in to with a back-channel logout URI is sent a logout token, and every unredeemed code and refresh-token family of the user is revoked. While `AUTHORITY_TREE_ENABLED` is on, the sessions of agents the person allowed go on, and `account.agentSessions.revoke` ends one; they end too only when an admin acting for the person makes the call. The session the token came through stays only when `keepCurrent` is true and the token names it in `sid`, which a refreshed token does not. Needs no fresh sign-in and takes an act-chain token.",
         "requestBody": {
           "required": false,
           "content": {
@@ -3945,7 +3945,7 @@
         "tags": [
           "Account API"
         ],
-        "description": "Report a sign-in the person does not recognise (\"this wasn’t me\"): the browser session it started ends with the refresh-token families its sign-in opened, found by the sign-in’s time even once the session is gone, the account’s next sign-in on the sign-in engine’s pages asks for a new password (the `update_password` required action), and the report is recorded (`user.sign_in_reported`). Only an entry the list marks `reportable`: another is `conflict`, and an entry that is not the account’s, or no longer in the log, is 404. It refuses an act-chain token.",
+        "description": "Report a sign-in the person does not recognise (\"this wasn’t me\"): the browser session it started ends with the refresh-token families its sign-in opened, those of agents the person allowed in it too, found by the sign-in’s time even once the session is gone, the account’s next sign-in on the sign-in engine’s pages asks for a new password (the `update_password` required action), and the report is recorded (`user.sign_in_reported`). Only an entry the list marks `reportable`: another is `conflict`, and an entry that is not the account’s, or no longer in the log, is 404. It refuses an act-chain token.",
         "parameters": [
           {
             "schema": {
