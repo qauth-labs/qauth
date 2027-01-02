@@ -1,4 +1,7 @@
-import { APPROVAL_PAGE_PATH_PREFIX } from '../identifiers';
+import {
+  ACCOUNT_APPROVAL_PAGE_PATH_PREFIX,
+  APPROVAL_PAGE_PATH_PREFIX,
+} from '../identifiers';
 import {
   array,
   base64url,
@@ -15,10 +18,11 @@ import { EXAMPLE_CHALLENGE } from './sign-in';
 
 /**
  * The approval of a security operation (#617; ADR-019 Decision 7, ADR-020
- * §3): the step of the approval page an approval's `approvalUrl` opens.
+ * §3), or of a change a person asked for on their own account (#1665): the
+ * step of the approval page an approval's `approvalUrl` opens.
  */
 
-/** The operation id's shape: lower camelCase segments joined by `.`, as the admin API names them. */
+/** The operation id's shape: lower camelCase segments joined by `.`, as the admin API and the account API name them. */
 const OPERATION_ID_PATTERN = '^[a-z][a-zA-Z0-9]*(?:\\.[a-z][a-zA-Z0-9]*)+$';
 
 /**
@@ -58,8 +62,8 @@ export const approval = defineStep({
   name: 'approval',
   transports: ['interaction'],
   summary:
-    'Asks an admin to approve a security operation with a passkey, or to decline it.',
-  description: `An admin's approval of a security operation (ADR-019 Decision 7): the requester's own step-up, or a second admin's approval under the two-admin rule. Filing an approval through the admin API answers with its \`approvalUrl\`, \`${APPROVAL_PAGE_PATH_PREFIX}{realmId}/{approvalId}\` on the origin of the requester's realm. Opening it, in a browser that holds a session of that realm, as an account that may give the approval now, starts an interaction at this step with its own flow cookie. Every other case gets one answer, the same for each, and no interaction: a browser with no session, an approval that is unknown, of another realm, not this account's to approve, no longer pending or expired, and a server that cannot verify an approval. The params are the WebAuthn Level 3 request options as JSON, for \`PublicKeyCredential.parseRequestOptionsFromJSON()\`, with no \`allowCredentials\`. The challenge is derived from the approval's \`op_hash\`, the hash of the canonical operation (its target, parameters, realm, requester and a nonce), so an assertion approves that operation alone, and each challenge is answered once. The personal data is the operation as its renderer showed it when the approval was filed, read from the stored approval at every read, never from the request. The requester's note comes apart, as quoted text, never as the operation. \`approve\` carries the passkey's assertion; a refused assertion comes back with \`invalid_credentials\` and a new challenge. \`deny\` declines the approval for good and carries nothing more. Either answer ends the interaction, with a redirect to a page that says how it ended; an approval that can no longer be given by then ends it as refused. A cancel decides nothing: the approval stays pending until it expires. An approval adds no \`amr\` value and signs nobody in. Approving needs JavaScript; declining works without it.`,
+    'Asks a person to approve an operation with a passkey, or to decline it: an admin, a security operation; anyone, a change they asked for on their own account.',
+  description: `The approval of one operation with a passkey, of two kinds, which the params' \`operationOf\` tells apart. \`admin\`, or absent: an admin's approval of a security operation (ADR-019 Decision 7), the requester's own step-up, or a second admin's approval under the two-admin rule. Filing an approval through the admin API answers with its \`approvalUrl\`, \`${APPROVAL_PAGE_PATH_PREFIX}{realmId}/{approvalId}\` on the origin of the requester's realm. \`account\`: a person's approval of a change they asked for on their own account (#1665), such as raising what their AI agent may do. Filing one through the account API (\`POST /account/v1-rc.1/approvals\`) answers with its \`approvalUrl\`, \`${ACCOUNT_APPROVAL_PAGE_PATH_PREFIX}{approvalId}\` on the realm's origin. Only the person who filed it can answer, so \`ownRequest\` is always true, it needs one approval, and it has no note. Opening either link, in a browser that holds a session of that realm, as an account that may give the approval now, starts an interaction at this step with its own flow cookie. Every other case starts no interaction and gets one answer, the same for each, save the two reasons the error page tells the person who filed an account's change: a browser with no session, an approval that is unknown, of another realm, not this account's to approve, no longer pending or expired, and a server that cannot verify an approval. Beside \`operationOf\`, the params are the WebAuthn Level 3 request options as JSON, for \`PublicKeyCredential.parseRequestOptionsFromJSON()\`, with no \`allowCredentials\`. The challenge is derived from the approval's \`op_hash\`, the hash of the canonical operation (its target, parameters, realm, requester and a nonce), so an assertion approves that operation alone, and each challenge is answered once. The personal data is the operation as its renderer showed it when the approval was filed, read from the stored approval at every read, never from the request. The requester's note comes apart, as quoted text, never as the operation. \`approve\` carries the passkey's assertion; a refused assertion comes back with \`invalid_credentials\` and a new challenge. \`deny\` declines the approval for good and carries nothing more. Either answer ends the interaction, with a redirect to a page that says how it ended; an approval that can no longer be given by then ends it as refused. A cancel decides nothing: the approval stays pending until it expires. An approval adds no \`amr\` value and signs nobody in. Approving needs JavaScript; declining works without it.`,
   params: object(
     {
       challenge: base64url(
@@ -80,6 +84,10 @@ export const approval = defineStep({
         description:
           'The server refuses an assertion without user verification.',
       },
+      operationOf: closedEnum(
+        ['admin', 'account'],
+        'Whose operation is approved (#1665): `account` for a change the person asked for on their own account, `admin`, or absent, for a security operation of the admin API. The page chooses its words by it, as the operation itself is personal data.'
+      ),
     },
     ['challenge', 'rpId', 'timeout', 'userVerification']
   ),
@@ -93,7 +101,7 @@ export const approval = defineStep({
             maxLength: 128,
             pattern: OPERATION_ID_PATTERN,
             description:
-              'The operation id of the admin API, such as `keys.rotate`.',
+              'The operation’s id: of the admin API, such as `keys.rotate`, or, for a change of the person’s own account, of the account API (#1665).',
           },
           headline: displayText(
             'server',
@@ -127,19 +135,19 @@ export const approval = defineStep({
           ),
         },
         ['type', 'source', 'text'],
-        'The note the requester gave when filing, shown as a quotation attributed to the requester and never as the operation. Absent when there is none.'
+        'The note the requester gave when filing, shown as a quotation attributed to the requester and never as the operation. Absent when there is none, and always for a change of the person’s own account.'
       ),
       ownRequest: {
         type: 'boolean',
         description:
-          'Whether the reader filed this request: its approval is then the requester’s own step-up.',
+          'Whether the reader filed this request: its approval is then the requester’s own step-up. Always `true` for a change of the person’s own account.',
       },
       approvalsRequired: {
         type: 'integer',
         minimum: 1,
         maximum: 2,
         description:
-          'How many approvals the operation needs: the requester’s own, and a second admin’s where the two-admin rule applies.',
+          'How many approvals the operation needs: the requester’s own, and a second admin’s where the two-admin rule applies. Always 1 for a change of the person’s own account.',
       },
       approvalsGiven: {
         type: 'integer',

@@ -41,9 +41,9 @@ export const ERROR_PAGE_CODES = {
   admin_enrolment_finished:
     'An admin enrolment ended: `enrolled` says whether the account’s first passkey was stored. With `true` the admin signs in with it from now on, and cannot approve another admin’s request for 7 days; with `false` the person cancelled, nothing was stored, and the URL works until it expires.',
   approval_refused:
-    'An approval URL decided nothing: the approval is unknown, of another realm, not this account’s to approve, no longer pending or expired, the server cannot verify an approval yet, or the approval could no longer be given when the answer came. Every one of these gets this code alone, so an approval id cannot be probed. `signed_in=false` says only that the browser held no session of the realm: the person signs in, then opens the URL again.',
+    'An approval URL decided nothing: the approval is unknown, of another realm, not this account’s to approve, no longer pending or expired, the server cannot verify an approval yet, or the approval could no longer be given when the answer came. Every one of these gets this code alone, so an approval id cannot be probed. `operation_of=account` says the URL is that of a change a person asks for on their own account (#1665); there, `reason` tells the person who asked what their account lacks. `signed_in=false` says only that the browser held no session of the realm: the person signs in, then opens the URL again.',
   approval_finished:
-    'An approval ended: `result` says how. `approved`: the approval was given, and the requester runs the operation once every approval it needs is in. `denied`: the approval was declined for good, and the operation never runs with it. `cancelled`: the person decided nothing, and the approval stays pending until it expires.',
+    'An approval ended: `result` says how. `approved`: the approval was given, and the requester runs the operation once every approval it needs is in; with `operation_of=account`, the change a person asked for on their own account goes on where they started it (#1665). `denied`: the approval was declined for good, and the operation never runs with it. `cancelled`: the person decided nothing, and the approval stays pending until it expires.',
   device_finished:
     'A device code entry at `{issuer}/device` ended (RFC 8628 §3.3): `result` says how. `approved`: the person approved the request, and the device signs in at its next poll: the page tells the person to return to it. `denied`: the person denied it, and the device gets `access_denied`. `cancelled`: the person decided nothing, and the code may be entered again until it expires. `expired`: the code expired, or was used, before the decision. `refused`: the client may no longer be approved, and nothing was decided.',
   account_finished:
@@ -64,13 +64,15 @@ export const ERROR_PAGE_PARAMETERS = {
   accounts:
     'With `logout_finished`, at most: `all`, with `signed_out=true`, when the person chose, at the confirm step, to sign out of every account on the browser, and every one of them was signed out; `one`, with `signed_out=false`, when they chose to sign out of the account the step showed, it was signed out, and another account stays signed in on the browser.',
   reason:
-    'With `authorization_refused`: `client` when the `client_id` names no client this realm lets use the authorization endpoint (unknown, a Client ID Metadata Document that was refused, disabled or suspended, or not registered for the code flow; the page does not say which), `request` when the `redirect_uri` is not one the client registered, or not one its environment permits, or when `client_id` or `redirect_uri` is missing, repeated, malformed or over its bound (#1374). A request the endpoint refuses for another parameter comes here only when its client or its `redirect_uri` is refused, with that reason (#1374).',
+    'With `authorization_refused`: `client` when the `client_id` names no client this realm lets use the authorization endpoint (unknown, a Client ID Metadata Document that was refused, disabled or suspended, or not registered for the code flow; the page does not say which), `request` when the `redirect_uri` is not one the client registered, or not one its environment permits, or when `client_id` or `redirect_uri` is missing, repeated, malformed or over its bound (#1374). A request the endpoint refuses for another parameter comes here only when its client or its `redirect_uri` is refused, with that reason (#1374). With `approval_refused` and `operation_of=account`, at most (#1665): `passkey_required` when the account holds no passkey that can approve (none, or only ones added after a password-only sign-in, still in their waiting time), `account_not_verified` when the account is not a verified one, which a change of an agent needs (ADR-015 Decision 8). Absent otherwise: every other refusal is told alike, so an approval id cannot be probed.',
   enrolled:
     'With `admin_enrolment_finished`: `true` when the account’s first passkey was stored, `false` when the person cancelled.',
   signed_in:
     'With `approval_refused`: `false` when the browser held no session of the realm, `true` otherwise.',
   result:
     'With `approval_finished`: `approved`, `denied` or `cancelled`. With `device_finished`: `approved`, `denied`, `cancelled`, `expired` or `refused`. With `account_finished`: `signed_in`, `closed`, `cancelled` or `refused`.',
+  operation_of:
+    'With `approval_refused` and `approval_finished`: `account` when the approval is for a change the person asked for on their own account (#1665); absent for an admin’s.',
 } as const;
 
 /** A member of the error page's query. */

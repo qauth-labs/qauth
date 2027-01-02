@@ -2,6 +2,7 @@ import { PSEUDO_LOCALE, translatorFor } from '@qauth-labs/ui/i18n';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import {
+  CEREMONY_ERROR_KINDS,
   type CeremonyErrorKind,
   errorText,
   errorTitle,
@@ -606,6 +607,56 @@ describe('the error page’s codes (#708, #622)', () => {
     ['code=approval_refused&signed_in=true', 'approval-refused'],
     ['code=approval_refused', 'approval-refused'],
     ['code=approval_refused&signed_in=false', 'approval-sign-in'],
+    // A change the person asked for on their own account (#1665).
+    [
+      'code=approval_finished&result=approved&operation_of=account',
+      'account-approval-approved',
+    ],
+    [
+      'code=approval_finished&result=denied&operation_of=account',
+      'account-approval-denied',
+    ],
+    [
+      'code=approval_finished&result=cancelled&operation_of=account',
+      'account-approval-cancelled',
+    ],
+    [
+      'code=approval_finished&result=other&operation_of=account',
+      'nothing-to-continue',
+    ],
+    [
+      'code=approval_refused&signed_in=true&operation_of=account',
+      'account-approval-refused',
+    ],
+    ['code=approval_refused&operation_of=account', 'account-approval-refused'],
+    [
+      'code=approval_refused&signed_in=false&operation_of=account',
+      'account-approval-sign-in',
+    ],
+    [
+      'code=approval_refused&signed_in=true&operation_of=account&reason=passkey_required',
+      'account-approval-no-passkey',
+    ],
+    [
+      'code=approval_refused&signed_in=true&operation_of=account&reason=account_not_verified',
+      'account-approval-not-verified',
+    ],
+    [
+      'code=approval_refused&signed_in=true&operation_of=account&reason=other',
+      'account-approval-refused',
+    ],
+    [
+      'code=approval_refused&signed_in=true&operation_of=other',
+      'approval-refused',
+    ],
+    [
+      'code=approval_refused&signed_in=true&reason=passkey_required',
+      'approval-refused',
+    ],
+    [
+      'code=approval_finished&result=approved&operation_of=other',
+      'approval-approved',
+    ],
     ['code=admin_enrolment_finished&enrolled=true', 'admin-enrolled'],
     [
       'code=admin_enrolment_finished&enrolled=false',
@@ -646,6 +697,17 @@ describe('the error page’s codes (#708, #622)', () => {
       expect(app.apiCalls).toHaveLength(0);
     });
   }
+
+  it('speaks of no admin where a change to the person’s own account ended (#1665)', () => {
+    const own = CEREMONY_ERROR_KINDS.filter((kind) =>
+      kind.startsWith('account-approval-')
+    );
+    expect(own).toHaveLength(7);
+    for (const kind of own)
+      expect(Object.values(errorText(english.t, kind)).join(' ')).not.toMatch(
+        /admin/i
+      );
+  });
 
   it('names the app a sign-out did not go back to as text, never as a link', async () => {
     const app = createTestApp();

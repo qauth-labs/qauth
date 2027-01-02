@@ -124,6 +124,14 @@ export const ADMIN_ENROLMENT_START_PATH = '/auth/admin-enrolment';
 export const APPROVAL_PAGE_PATH_PREFIX = '/approvals/';
 
 /**
+ * The approval page of a change a person asked for on their own account
+ * (#1665): its `approvalUrl` is `/approvals/account/{approvalId}` on the
+ * origin of the account's realm. No realm id is `account`, so the two kinds
+ * of link never meet.
+ */
+export const ACCOUNT_APPROVAL_PAGE_PATH_PREFIX = '/approvals/account/';
+
+/**
  * The auth server's own page an approval ends on, when the realm names no
  * ceremony error page: `?result=` says how it ended.
  */

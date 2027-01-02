@@ -11,7 +11,8 @@ import { CeremonyShell } from './ceremony-shell';
  * #1374, #622): a refused authorization request (`invalid-request`,
  * `client`), one over the rate limit (`too-many-requests`), a refused
  * sign-out, how a sign-out ended, how an approval ended or why its link was
- * refused, how an admin enrolment ended or that its link was refused, how a
+ * refused, also of a change a person asked for on their own account
+ * (`account-approval-*`, #1665), how an admin enrolment ended or that its link was refused, how a
  * device's code entry ended (#661), and how an account ceremony no app started
  * ended (#709).
  */
@@ -37,6 +38,13 @@ export const CEREMONY_ERROR_KINDS = [
   'approval-cancelled',
   'approval-refused',
   'approval-sign-in',
+  'account-approval-approved',
+  'account-approval-denied',
+  'account-approval-cancelled',
+  'account-approval-refused',
+  'account-approval-sign-in',
+  'account-approval-no-passkey',
+  'account-approval-not-verified',
   'admin-enrolled',
   'admin-enrolment-cancelled',
   'admin-enrolment-refused',
@@ -227,6 +235,54 @@ export function errorText(
         title: t('ceremony.error.approval-sign-in.title'),
         description: t('ceremony.error.approval-sign-in.description'),
         action: t('ceremony.error.approval-sign-in.action'),
+      };
+    // The same for a change the person asked for on their own account (#1665), whose pages speak
+    // of no one else. The last two tell them what the account lacks.
+    case 'account-approval-approved':
+      return {
+        title: t('ceremony.error.account-approval-approved.title'),
+        description: t('ceremony.error.account-approval-approved.description'),
+        action: t('ceremony.error.account-approval-approved.action'),
+      };
+    case 'account-approval-denied':
+      return {
+        title: t('ceremony.error.account-approval-denied.title'),
+        description: t('ceremony.error.account-approval-denied.description'),
+        action: t('ceremony.error.account-approval-denied.action'),
+      };
+    case 'account-approval-cancelled':
+      return {
+        title: t('ceremony.error.account-approval-cancelled.title'),
+        description: t('ceremony.error.account-approval-cancelled.description'),
+        action: t('ceremony.error.account-approval-cancelled.action'),
+      };
+    case 'account-approval-refused':
+      return {
+        title: t('ceremony.error.account-approval-refused.title'),
+        description: t('ceremony.error.account-approval-refused.description'),
+        action: t('ceremony.error.account-approval-refused.action'),
+      };
+    case 'account-approval-sign-in':
+      return {
+        title: t('ceremony.error.account-approval-sign-in.title'),
+        description: t('ceremony.error.account-approval-sign-in.description'),
+        action: t('ceremony.error.account-approval-sign-in.action'),
+      };
+    case 'account-approval-no-passkey':
+      return {
+        title: t('ceremony.error.account-approval-no-passkey.title'),
+        description: t(
+          'ceremony.error.account-approval-no-passkey.description'
+        ),
+        action: t('ceremony.error.account-approval-no-passkey.action'),
+      };
+    case 'account-approval-not-verified':
+      return {
+        title: t('ceremony.error.account-approval-not-verified.title'),
+        description: t(
+          'ceremony.error.account-approval-not-verified.description'
+        ),
+        action: t('ceremony.error.account-approval-not-verified.action'),
       };
     // How an admin enrolment ended (#622): the account's passkey is stored,
     // with the 7 days before it may approve another admin's request, or the

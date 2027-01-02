@@ -1169,6 +1169,8 @@ export interface ApprovalParams {
   timeout: number;
   /** The server refuses an assertion without user verification. */
   userVerification: 'required';
+  /** Whose operation is approved (#1665): `account` for a change the person asked for on their own account, `admin`, or absent, for a security operation of the admin API. The page chooses its words by it, as the operation itself is personal data. */
+  operationOf?: 'admin' | 'account';
 }
 
 /** An answer to `urn:qauth:ia:approval:v1-rc.0`. */
@@ -1185,7 +1187,7 @@ export interface ApprovalAnswer {
 export interface ApprovalPersonalData {
   /** The operation, as its renderer showed the request when the approval was filed. The only account of what an approval approves. */
   operation: {
-    /** The operation id of the admin API, such as `keys.rotate`. */
+    /** The operation’s id: of the admin API, such as `keys.rotate`, or, for a change of the person’s own account, of the account API (#1665). */
     id: string;
     /** What the operation does, in one line. As the approval stored it when it was filed: a character the display rules do not show as it is (a control, format, private-use or unassigned character, a space other than U+0020) is shown escaped as `\u{XXXX}`, a backslash doubled, and here also a markup bracket and a space at either end, so the text passes the display rule. */
     headline: string;
@@ -1199,7 +1201,7 @@ export interface ApprovalPersonalData {
       before?: '' | string;
     }>;
   };
-  /** The note the requester gave when filing, shown as a quotation attributed to the requester and never as the operation. Absent when there is none. */
+  /** The note the requester gave when filing, shown as a quotation attributed to the requester and never as the operation. Absent when there is none, and always for a change of the person’s own account. */
   note?: {
     /** Quoted text, never part of the operation. */
     type: 'quote';
@@ -1208,9 +1210,9 @@ export interface ApprovalPersonalData {
     /** The requester's words. As the approval stored it when it was filed: a character the display rules do not show as it is (a control, format, private-use or unassigned character, a space other than U+0020) is shown escaped as `\u{XXXX}`, a backslash doubled, and here also a markup bracket and a space at either end, so the text passes the display rule. */
     text: string;
   };
-  /** Whether the reader filed this request: its approval is then the requester’s own step-up. */
+  /** Whether the reader filed this request: its approval is then the requester’s own step-up. Always `true` for a change of the person’s own account. */
   ownRequest: boolean;
-  /** How many approvals the operation needs: the requester’s own, and a second admin’s where the two-admin rule applies. */
+  /** How many approvals the operation needs: the requester’s own, and a second admin’s where the two-admin rule applies. Always 1 for a change of the person’s own account. */
   approvalsRequired: number;
   /** How many it holds already. */
   approvalsGiven: number;

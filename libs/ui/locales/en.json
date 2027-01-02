@@ -1563,6 +1563,90 @@
     "message": "Sign in to this site with your admin account, then open the approval link again.",
     "description": "What to do, on the same page."
   },
+  "ceremony.error.account-approval-approved.title": {
+    "message": "Your approval is recorded",
+    "description": "The heading of the page an approval ends on once the person approved a change they asked for on their own account, such as what their AI agent may do."
+  },
+  "ceremony.error.account-approval-approved.description": {
+    "message": "Go back to the page where you started the change. It goes on there.",
+    "description": "What to do next, on the same page."
+  },
+  "ceremony.error.account-approval-approved.action": {
+    "message": "You can close this page.",
+    "description": "What to do with this page, on the same page."
+  },
+  "ceremony.error.account-approval-denied.title": {
+    "message": "You declined the change",
+    "description": "The heading of the page an approval ends on once the person declined a change they asked for on their own account."
+  },
+  "ceremony.error.account-approval-denied.description": {
+    "message": "The change to your account will not be made.",
+    "description": "What happened, on the same page."
+  },
+  "ceremony.error.account-approval-denied.action": {
+    "message": "You can close this page.",
+    "description": "What to do, on the same page."
+  },
+  "ceremony.error.account-approval-cancelled.title": {
+    "message": "Nothing was decided",
+    "description": "The heading of the page an approval ends on when the person left without deciding on a change they asked for on their own account."
+  },
+  "ceremony.error.account-approval-cancelled.description": {
+    "message": "The change waits for your approval until the request expires.",
+    "description": "What happened, on the same page."
+  },
+  "ceremony.error.account-approval-cancelled.action": {
+    "message": "Go back to the page where you started the change to approve or decline it.",
+    "description": "What to do, on the same page."
+  },
+  "ceremony.error.account-approval-refused.title": {
+    "message": "This approval link cannot be used",
+    "description": "The heading of the page the approval link of a change to a person's own account leads to when it cannot be used. The page never says why, so nobody can probe which requests exist."
+  },
+  "ceremony.error.account-approval-refused.description": {
+    "message": "The request may be unknown, decided already, expired or not yours.",
+    "description": "What may have happened, on the same page."
+  },
+  "ceremony.error.account-approval-refused.action": {
+    "message": "Go back to the page where you started the change and start it again.",
+    "description": "What to do, on the same page."
+  },
+  "ceremony.error.account-approval-sign-in.title": {
+    "message": "Sign in to approve",
+    "description": "The heading of the page the approval link of a change to a person's own account leads to when the browser is not signed in."
+  },
+  "ceremony.error.account-approval-sign-in.description": {
+    "message": "Only the account that asked for this change can approve it, and this browser is not signed in.",
+    "description": "What happened, on the same page."
+  },
+  "ceremony.error.account-approval-sign-in.action": {
+    "message": "Sign in to this site with the account you started the change with, then open the approval link again.",
+    "description": "What to do, on the same page."
+  },
+  "ceremony.error.account-approval-no-passkey.title": {
+    "message": "You have no passkey that can approve yet",
+    "description": "The heading of the page the approval link of a change to a person's own account leads to when the account has no passkey, or only ones too new to approve."
+  },
+  "ceremony.error.account-approval-no-passkey.description": {
+    "message": "This change needs a passkey. One you added after signing in with your password alone can approve once its waiting time is over.",
+    "description": "What happened, on the same page. A passkey added after a sign-in with only a password must wait some days before it can approve."
+  },
+  "ceremony.error.account-approval-no-passkey.action": {
+    "message": "If you have none, add a passkey in your account’s security settings. Then start the change again.",
+    "description": "What to do, on the same page."
+  },
+  "ceremony.error.account-approval-not-verified.title": {
+    "message": "Your account is not verified yet",
+    "description": "The heading of the page the approval link of a change to a person's own account leads to when nobody has confirmed the identity the account was created with."
+  },
+  "ceremony.error.account-approval-not-verified.description": {
+    "message": "This change needs an account whose identity is confirmed.",
+    "description": "What happened, on the same page."
+  },
+  "ceremony.error.account-approval-not-verified.action": {
+    "message": "Confirm the identity this account was created with, such as its email address, then start the change again.",
+    "description": "What to do, on the same page."
+  },
   "ceremony.error.device-approved.title": {
     "message": "Return to your device",
     "description": "The heading of the page a device's sign-in ends on once the person allowed the app on their device."
@@ -2309,7 +2393,7 @@
   },
   "ceremony.approval.operation.id": {
     "message": "Operation: <id></id>",
-    "description": "Under the change: the name of the admin operation, such as keys.rotate. The page puts the name between the <id> tags; keep the tags, with nothing between them."
+    "description": "Under the change: the name of the operation, such as keys.rotate. The page puts the name between the <id> tags; keep the tags, with nothing between them."
   },
   "ceremony.approval.field.before": {
     "message": "Before: <value></value>",
@@ -2366,6 +2450,34 @@
   "ceremony.approval.error": {
     "message": "That passkey did not approve the request. Try again with a passkey of your admin account.",
     "description": "Shown when the server refused the passkey the person approved with; nothing was approved."
+  },
+  "ceremony.approval.account.title": {
+    "message": "Approve a change",
+    "description": "The title of the browser tab on the page where a person approves or declines a change they asked for on their own account, such as what their AI agent may do."
+  },
+  "ceremony.approval.account.heading": {
+    "message": "Approve this change?",
+    "description": "The heading of that page."
+  },
+  "ceremony.approval.account.lead": {
+    "message": "A change to your account waits for your approval. Check what it does, then approve it with your passkey or decline it.",
+    "description": "Under the heading: what the page is for."
+  },
+  "ceremony.approval.account.expired.description": {
+    "message": "It can no longer be approved. Go back to the page you came from and start again.",
+    "description": "Under the title \"This request has expired\", shown once the request's time ran out while the page was open."
+  },
+  "ceremony.approval.account.error": {
+    "message": "That passkey did not approve the request. Try again with a passkey of this account.",
+    "description": "Shown when the server refused the passkey the person approved the change to their own account with; nothing was approved."
+  },
+  "ceremony.approval.account.device.title": {
+    "message": "A separate device is safer",
+    "description": "The title of a note above the approve button. It gives advice, not a requirement: the person can approve on this device too."
+  },
+  "ceremony.approval.account.device.description": {
+    "message": "If an AI agent works on this computer, approve on another device, such as your phone. A passkey on this computer may be unlocked with a PIN or password that a program here could type.",
+    "description": "Under that title: when to use another device, and why."
   },
   "ceremony.admin-enrolment.title": {
     "message": "Set up your admin passkey",
@@ -2569,7 +2681,7 @@
   },
   "ceremony.passkey.next.approval": {
     "message": "Try again, or decline the request.",
-    "description": "Under the title of a cancelled, timed-out or failed passkey, on the page where an admin approves or declines a security change."
+    "description": "Under the title of a cancelled, timed-out or failed passkey, on the page where an admin approves or declines a security change, or a person a change to their own account."
   },
   "ceremony.passkey.next.enrolment": {
     "message": "Try again. If it keeps failing, cancel and open the enrolment link again later or on another device.",
@@ -2577,7 +2689,7 @@
   },
   "ceremony.passkey.unsupported.approval": {
     "message": "This browser cannot use passkeys here, or JavaScript is off. Open the approval link in a browser that can, or decline the request.",
-    "description": "Under the title \"Passkeys are not available here\", on the page where an admin approves or declines a security change."
+    "description": "Under the title \"Passkeys are not available here\", on the page where an admin approves or declines a security change, or a person a change to their own account."
   },
   "ceremony.passkey.unsupported.enrolment": {
     "message": "This browser cannot create passkeys here, or JavaScript is off. Turn JavaScript on or open the enrolment link in another browser.",
@@ -3682,6 +3794,58 @@
   "account.action.renewing-link": {
     "message": "Continue",
     "description": "The link after the same sentence, for a browser that does not go on by itself."
+  },
+  "account.action.approve.heading": {
+    "message": "Approve this change with your passkey",
+    "description": "The heading of what a page shows while a change waits for the person to approve it with their passkey. What the change is follows."
+  },
+  "account.action.approve.body": {
+    "message": "This change needs your passkey. Nothing has changed yet. Open the approval page, check what it says, and approve the change there.",
+    "description": "Under the same heading and what the change is. The link to the approval page follows."
+  },
+  "account.action.approve.open": {
+    "message": "Open the approval page",
+    "description": "The link, opened in a new tab, to the page where the person approves the change with a passkey."
+  },
+  "account.action.approve.other-device": {
+    "message": "You can also open this link on another device, such as your phone. You need to be signed in there.",
+    "description": "The line under the same link: the passkey may be on another device."
+  },
+  "account.action.approve.waiting": {
+    "message": "Waiting for your approval. This page goes on by itself once you have answered.",
+    "description": "The line under the same text, for as long as the page waits. Read out by screen readers."
+  },
+  "account.action.approve.cancel": {
+    "message": "Cancel this change",
+    "description": "The button that stops waiting: the change is dropped, and the approval can no longer be given."
+  },
+  "account.action.approve.declined": {
+    "message": "The change was not made: it was declined on the approval page.",
+    "description": "What a page says when the person declined, on the approval page, a change that waited for their passkey."
+  },
+  "account.action.approve.expired": {
+    "message": "The change was not made: its approval ran out or was taken back. Start the change again.",
+    "description": "What a page says when a change waited for the person's passkey and the approval can no longer be given: its time is over, or it was withdrawn."
+  },
+  "account.action.approve.used": {
+    "message": "Your approval was already used. Check this page to see whether your change was made before you make it again.",
+    "description": "What a page says when the approval it waited for was used by another request, so it cannot tell whether the change was made."
+  },
+  "account.action.approve.required": {
+    "message": "The change was not made: it needs an approval that fits it. What you approved may have changed in the meantime. Start the change again.",
+    "description": "What a page says when the account did not take the approval the person gave, such as when the thing it changes was changed elsewhere first."
+  },
+  "account.action.approve.passkey-required": {
+    "message": "The change was not made: you approve it with a passkey, and your account has none that can approve yet. Add a passkey first. One you added after signing in with your password alone can approve once its waiting time is over.",
+    "description": "What a page says when a change needs the person's passkey and the account has none, or only ones too new to approve. The link to the page where passkeys are added follows."
+  },
+  "account.action.approve.passkey-required-link": {
+    "message": "Go to your passkeys",
+    "description": "The link after the same sentence. It opens the account's page of passkeys, where the person adds one."
+  },
+  "account.action.approve.not-verified": {
+    "message": "The change was not made: your account is not verified, so it cannot do this.",
+    "description": "What a page says when a change needs a passkey approval and nobody has confirmed the identity the account was created with, such as its email address."
   },
   "account.security.methods.heading": {
     "message": "Ways you sign in",

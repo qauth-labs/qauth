@@ -618,6 +618,13 @@ whose UI graphs are `graphs/flows/core/approval/ui.yaml` and
   `decision=approve` with the assertion) is drawn disabled and stays so until the operation is on
   the page and while the request has not expired. "Decline" (`decision=deny`) and "Decide later"
   (the interaction's cancel, which decides nothing) are plain forms that work without JavaScript.
+- **Approval of a change to the person's own account** ([#1665]), such as letting their AI agent do
+  more: the same step and script, with `operationOf: 'account'` in the params, which the server
+  render chooses its words by: "Approve this change?". Nobody else asks or approves, so the page
+  leaves out the lines about other admins and the count of approvals. A note above the button
+  recommends a separate device, and says why (ADR-015 Decision 10): a passkey on the computer an
+  agent works on may open with a PIN or password the agent could type. Its ends are the
+  `operation_of=account` pages below.
 - **Admin enrolment**: `/ui/admin-enrolment` (above) starts it; the step's page explains that the
   account has no password and signs in with this passkey, says first that it cannot approve
   another admin's request for 7 days, and registers the passkey with the step's creation options
@@ -632,35 +639,42 @@ is still selected whole by one click. A page shows the trace id the Interaction 
 carried, the id the auth server logged the read under, or else its own request's, which the app
 logs. `/ui/error` reads its page from the query alone, as text:
 
-| Query                                          | Page                                                       |
-| ---------------------------------------------- | ---------------------------------------------------------- |
-| `code=interaction_expired`                     | This sign-in has ended: go back to the app and start again |
-| `code=authorization_refused&reason=client`     | This app cannot sign you in here                           |
-| `code=authorization_refused&reason=request`    | This sign-in request is not valid                          |
-| `code=too_many_requests`                       | Too many attempts: wait, then start again from the app     |
-| `code=logout_refused`                          | This sign-out request is not valid; nothing was signed out |
-| `code=logout_finished&signed_out=true`         | You are signed out; with `host`, the app's host as text    |
-| `…&signed_out=true&accounts=all`               | You are signed out of all accounts                         |
-| `…&signed_out=false&accounts=one`              | You are signed out of this account; the others are not     |
-| `code=logout_finished&signed_out=false`        | You are still signed in                                    |
-| `code=approval_finished&result=approved`       | Your approval is recorded                                  |
-| `code=approval_finished&result=denied`         | The request is declined                                    |
-| `code=approval_finished&result=cancelled`      | Nothing was decided; the request stays open                |
-| `code=approval_refused`                        | This approval link cannot be used                          |
-| `code=approval_refused&signed_in=false`        | Sign in to approve                                         |
-| `code=device_finished&result=approved`         | Return to your device                                      |
-| `code=device_finished&result=denied`           | The device's request is denied                             |
-| `code=device_finished&result=cancelled`        | Nothing was decided; the code works until it expires       |
-| `code=device_finished&result=expired`          | The device's code expired or was used already              |
-| `code=device_finished&result=refused`          | The app on the device may no longer sign in                |
-| `code=account_finished&result=signed_in`       | You are signed in; no app started the sign-in              |
-| `code=account_finished&result=closed`          | You are done here                                          |
-| `code=account_finished&result=cancelled`       | Nothing was changed                                        |
-| `code=account_finished&result=refused`         | This link can no longer be used                            |
-| `code=admin_enrolment_finished&enrolled=true`  | Your passkey is registered; approvals after 7 days         |
-| `code=admin_enrolment_finished&enrolled=false` | The enrolment was cancelled                                |
-| `code=admin_enrolment_refused`                 | This enrolment link cannot be used                         |
-| any other code, or facts it does not know      | There is nothing to continue here                          |
+| Query                                                                    | Page                                                               |
+| ------------------------------------------------------------------------ | ------------------------------------------------------------------ |
+| `code=interaction_expired`                                               | This sign-in has ended: go back to the app and start again         |
+| `code=authorization_refused&reason=client`                               | This app cannot sign you in here                                   |
+| `code=authorization_refused&reason=request`                              | This sign-in request is not valid                                  |
+| `code=too_many_requests`                                                 | Too many attempts: wait, then start again from the app             |
+| `code=logout_refused`                                                    | This sign-out request is not valid; nothing was signed out         |
+| `code=logout_finished&signed_out=true`                                   | You are signed out; with `host`, the app's host as text            |
+| `…&signed_out=true&accounts=all`                                         | You are signed out of all accounts                                 |
+| `…&signed_out=false&accounts=one`                                        | You are signed out of this account; the others are not             |
+| `code=logout_finished&signed_out=false`                                  | You are still signed in                                            |
+| `code=approval_finished&result=approved`                                 | Your approval is recorded                                          |
+| `code=approval_finished&result=denied`                                   | The request is declined                                            |
+| `code=approval_finished&result=cancelled`                                | Nothing was decided; the request stays open                        |
+| `code=approval_refused`                                                  | This approval link cannot be used                                  |
+| `code=approval_refused&signed_in=false`                                  | Sign in to approve                                                 |
+| `code=approval_finished&result=approved&operation_of=account`            | Your approval is recorded; the change goes on where it was started |
+| `code=approval_finished&result=denied&operation_of=account`              | You declined the change; it will not be made                       |
+| `code=approval_finished&result=cancelled&operation_of=account`           | Nothing was decided; the change waits                              |
+| `code=approval_refused&operation_of=account`                             | This approval link cannot be used: start the change again          |
+| `code=approval_refused&signed_in=false&operation_of=account`             | Sign in to approve, with the account that asked                    |
+| `code=approval_refused&operation_of=account&reason=passkey_required`     | You have no passkey that can approve yet                           |
+| `code=approval_refused&operation_of=account&reason=account_not_verified` | Your account is not verified yet                                   |
+| `code=device_finished&result=approved`                                   | Return to your device                                              |
+| `code=device_finished&result=denied`                                     | The device's request is denied                                     |
+| `code=device_finished&result=cancelled`                                  | Nothing was decided; the code works until it expires               |
+| `code=device_finished&result=expired`                                    | The device's code expired or was used already                      |
+| `code=device_finished&result=refused`                                    | The app on the device may no longer sign in                        |
+| `code=account_finished&result=signed_in`                                 | You are signed in; no app started the sign-in                      |
+| `code=account_finished&result=closed`                                    | You are done here                                                  |
+| `code=account_finished&result=cancelled`                                 | Nothing was changed                                                |
+| `code=account_finished&result=refused`                                   | This link can no longer be used                                    |
+| `code=admin_enrolment_finished&enrolled=true`                            | Your passkey is registered; approvals after 7 days                 |
+| `code=admin_enrolment_finished&enrolled=false`                           | The enrolment was cancelled                                        |
+| `code=admin_enrolment_refused`                                           | This enrolment link cannot be used                                 |
+| any other code, or facts it does not know                                | There is nothing to continue here                                  |
 
 ## Imports
 
@@ -701,5 +715,6 @@ which a tag rule cannot tell from the static one.
 [#1374]: https://github.com/qauth-labs/qauth/issues/1374
 [#1504]: https://github.com/qauth-labs/qauth/issues/1504
 [#1506]: https://github.com/qauth-labs/qauth/issues/1506
+[#1665]: https://github.com/qauth-labs/qauth/issues/1665
 [#1714]: https://github.com/qauth-labs/qauth/issues/1714
 [#1870]: https://github.com/qauth-labs/qauth/issues/1870

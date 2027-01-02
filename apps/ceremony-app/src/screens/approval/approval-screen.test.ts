@@ -162,6 +162,68 @@ describe('the approval page (#622)', () => {
   });
 });
 
+describe('the approval of a change to the person’s own account (#1665)', () => {
+  const ownRead = (extra: Record<string, unknown> = {}) =>
+    approvalRead({
+      params: { [APPROVAL]: { ...PARAMS, operationOf: 'account' } },
+      ...extra,
+    });
+
+  it('speaks of their own change, and nowhere of an admin', async () => {
+    const pages = [
+      await page(ownRead()),
+      await page(
+        ownRead({ error: 'invalid_credentials', trace_id: 'trace-1' })
+      ),
+    ];
+    for (const html of pages) {
+      expect(html).toContain('<title>Approve a change</title>');
+      expect(html).toContain('Approve this change?</h1>');
+      expect(html).toContain(
+        'A change to your account waits for your approval.'
+      );
+      expect(html).toContain('You asked for this change.');
+      expect(html).toContain(
+        'Go back to the page you came from and start again.'
+      );
+      expect(html).not.toMatch(/admin/i);
+      expect(html).not.toContain('data-approval-own="false"');
+      expect(html).not.toContain('data-approval-count');
+    }
+    expect(pages[1]).toContain('Try again with a passkey of this account.');
+  });
+
+  it('recommends a separate device, and says why (ADR-015 Decision 10)', async () => {
+    const html = await page(ownRead());
+    expect(html).toContain('A separate device is safer');
+    expect(html).toContain('approve on another device, such as your phone');
+    expect(html).toContain('a PIN or password that a program here could type');
+    expect(await page(approvalRead())).not.toContain('separate device');
+  });
+
+  it('has the forms and scripts of every approval, and hands the browser the WebAuthn options alone', async () => {
+    const own = await page(ownRead());
+    const other = await page(approvalRead());
+    expect(forms(own)).toEqual(forms(other));
+    expect(scripts(own)).toEqual(scripts(other));
+    const options = (html: string) => /data-options="([^"]*)"/.exec(html)?.[1];
+    expect(options(own)).toContain('challenge');
+    expect(options(own)).toBe(options(other));
+    expect(own).not.toContain('operationOf');
+  });
+
+  it('is an admin’s page for `admin`, as with no `operationOf`', async () => {
+    vi.useFakeTimers({ now: NOW, toFake: ['Date'] });
+    const named = await page(
+      approvalRead({
+        params: { [APPROVAL]: { ...PARAMS, operationOf: 'admin' } },
+      })
+    );
+    expect(named).toContain('Review this request</h1>');
+    expect(named).toBe(await page(approvalRead()));
+  });
+});
+
 describe('the expiry line', () => {
   it('counts whole minutes, rounded up, never under one', () => {
     const at = '2030-01-01T10:05:00Z';
