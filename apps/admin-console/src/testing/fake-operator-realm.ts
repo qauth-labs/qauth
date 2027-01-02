@@ -232,6 +232,13 @@ export interface FakeOperatorRealmOptions {
   readonly decidesApprovals?: 'approved' | 'denied';
   /** How long after it is filed that decision comes, in milliseconds. Default: at once. */
   readonly decidesAfter?: number;
+  /** Whether the server's Authority Tree is on, and serves the agents of a user (#1730). Default `true`. */
+  readonly authorityTree?: boolean;
+  /**
+   * The signed-in admin holds the role `viewer` alone: their token has the scope of reads, and every
+   * other call is refused. Default `false`.
+   */
+  readonly viewer?: boolean;
   /** A service account asks each required action of an account a moment before the admin does. */
   readonly askedMeanwhile?: boolean;
 }
@@ -473,6 +480,8 @@ export async function createFakeOperatorRealm(
     seeds: options.administration ?? {},
     twoServiceAccounts: options.twoServiceAccounts === true,
     askedMeanwhile: options.askedMeanwhile === true,
+    authorityTree: options.authorityTree !== false,
+    viewer: options.viewer === true,
   });
   for (const seeded of seededApprovals()) approvals.set(seeded.id, seeded);
 
@@ -601,7 +610,10 @@ export async function createFakeOperatorRealm(
       token_type: 'DPoP',
       expires_in: 900,
       refresh_token: refreshToken,
-      scope: 'openid qauth:admin:read qauth:admin:write qauth:admin:security',
+      scope:
+        options.viewer === true
+          ? 'openid qauth:admin:read'
+          : 'openid qauth:admin:read qauth:admin:write qauth:admin:security',
     };
   }
 
@@ -744,6 +756,8 @@ export async function createFakeOperatorRealm(
     const reached = reachedBy(held);
     const realm = reached.find((candidate) => candidate.id === pathRealm);
     if (realm === undefined) return problem(404, 'not_found', 'Not Found');
+    if (options.viewer === true && request.method !== 'GET')
+      return problem(403, 'forbidden', 'Forbidden');
     const route = `${request.method} ${rest.join('/')}`;
     if (
       adminFailure !== undefined &&

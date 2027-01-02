@@ -34,6 +34,7 @@ import { Route as SignedInTwoAdminRouteImport } from './routes/_signed-in/two-ad
 import { Route as SignedInUserEventsRouteImport } from './routes/_signed-in/user-events'
 import { Route as SignedInUsersRouteImport } from './routes/_signed-in/users'
 import { Route as SignedInWebhooksRouteImport } from './routes/_signed-in/webhooks'
+import { Route as SignedInAgentsAgentIdRouteImport } from './routes/_signed-in/agents.$agentId'
 import { Route as SignedInClientsClientIdRouteImport } from './routes/_signed-in/clients_.$clientId'
 import { Route as SignedInClientsNewRouteImport } from './routes/_signed-in/clients_.new'
 import { Route as SignedInGroupsGroupIdRouteImport } from './routes/_signed-in/groups_.$groupId'
@@ -187,6 +188,11 @@ const SignedInUsersRoute = SignedInUsersRouteImport.update({
 const SignedInWebhooksRoute = SignedInWebhooksRouteImport.update({
   id: '/webhooks',
   path: '/webhooks',
+  getParentRoute: () => SignedInRoute,
+} as any)
+const SignedInAgentsAgentIdRoute = SignedInAgentsAgentIdRouteImport.update({
+  id: '/agents/$agentId',
+  path: '/agents/$agentId',
   getParentRoute: () => SignedInRoute,
 } as any)
 const SignedInClientsClientIdRoute = SignedInClientsClientIdRouteImport.update({
@@ -374,6 +380,7 @@ export interface FileRoutesByFullPath {
   '/user-events': typeof SignedInUserEventsRoute
   '/users': typeof SignedInUsersRoute
   '/webhooks': typeof SignedInWebhooksRoute
+  '/agents/$agentId': typeof SignedInAgentsAgentIdRoute
   '/clients/$clientId': typeof SignedInClientsClientIdRoute
   '/clients/new': typeof SignedInClientsNewRoute
   '/groups/$groupId': typeof SignedInGroupsGroupIdRoute
@@ -429,6 +436,7 @@ export interface FileRoutesByTo {
   '/users': typeof SignedInUsersRoute
   '/webhooks': typeof SignedInWebhooksRoute
   '/': typeof SignedInIndexRoute
+  '/agents/$agentId': typeof SignedInAgentsAgentIdRoute
   '/clients/$clientId': typeof SignedInClientsClientIdRoute
   '/clients/new': typeof SignedInClientsNewRoute
   '/groups/$groupId': typeof SignedInGroupsGroupIdRoute
@@ -486,6 +494,7 @@ export interface FileRoutesById {
   '/_signed-in/users': typeof SignedInUsersRoute
   '/_signed-in/webhooks': typeof SignedInWebhooksRoute
   '/_signed-in/': typeof SignedInIndexRoute
+  '/_signed-in/agents/$agentId': typeof SignedInAgentsAgentIdRoute
   '/_signed-in/clients_/$clientId': typeof SignedInClientsClientIdRoute
   '/_signed-in/clients_/new': typeof SignedInClientsNewRoute
   '/_signed-in/groups_/$groupId': typeof SignedInGroupsGroupIdRoute
@@ -543,6 +552,7 @@ export interface FileRouteTypes {
     | '/user-events'
     | '/users'
     | '/webhooks'
+    | '/agents/$agentId'
     | '/clients/$clientId'
     | '/clients/new'
     | '/groups/$groupId'
@@ -598,6 +608,7 @@ export interface FileRouteTypes {
     | '/users'
     | '/webhooks'
     | '/'
+    | '/agents/$agentId'
     | '/clients/$clientId'
     | '/clients/new'
     | '/groups/$groupId'
@@ -654,6 +665,7 @@ export interface FileRouteTypes {
     | '/_signed-in/users'
     | '/_signed-in/webhooks'
     | '/_signed-in/'
+    | '/_signed-in/agents/$agentId'
     | '/_signed-in/clients_/$clientId'
     | '/_signed-in/clients_/new'
     | '/_signed-in/groups_/$groupId'
@@ -865,6 +877,13 @@ declare module '@tanstack/react-router' {
       path: '/webhooks'
       fullPath: '/webhooks'
       preLoaderRoute: typeof SignedInWebhooksRouteImport
+      parentRoute: typeof SignedInRoute
+    }
+    '/_signed-in/agents/$agentId': {
+      id: '/_signed-in/agents/$agentId'
+      path: '/agents/$agentId'
+      fullPath: '/agents/$agentId'
+      preLoaderRoute: typeof SignedInAgentsAgentIdRouteImport
       parentRoute: typeof SignedInRoute
     }
     '/_signed-in/clients_/$clientId': {
@@ -1097,6 +1116,7 @@ interface SignedInRouteChildren {
   SignedInUsersRoute: typeof SignedInUsersRoute
   SignedInWebhooksRoute: typeof SignedInWebhooksRoute
   SignedInIndexRoute: typeof SignedInIndexRoute
+  SignedInAgentsAgentIdRoute: typeof SignedInAgentsAgentIdRoute
   SignedInClientsClientIdRoute: typeof SignedInClientsClientIdRoute
   SignedInClientsNewRoute: typeof SignedInClientsNewRoute
   SignedInGroupsGroupIdRoute: typeof SignedInGroupsGroupIdRoute
@@ -1152,6 +1172,7 @@ const SignedInRouteChildren: SignedInRouteChildren = {
   SignedInUsersRoute: SignedInUsersRoute,
   SignedInWebhooksRoute: SignedInWebhooksRoute,
   SignedInIndexRoute: SignedInIndexRoute,
+  SignedInAgentsAgentIdRoute: SignedInAgentsAgentIdRoute,
   SignedInClientsClientIdRoute: SignedInClientsClientIdRoute,
   SignedInClientsNewRoute: SignedInClientsNewRoute,
   SignedInGroupsGroupIdRoute: SignedInGroupsGroupIdRoute,

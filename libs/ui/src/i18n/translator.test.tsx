@@ -293,6 +293,7 @@ describe('the test locale', () => {
       clientId: 'C',
       type: 'T',
       sid: 'S',
+      treeId: 'T',
       provider: 'P',
       resourceUri: 'R',
       // A client's own sign-in policy in the admin console (#1511).
@@ -363,6 +364,7 @@ describe('the test locale', () => {
       expires: 'E',
       tokens: 2,
       sessions: 1,
+      nodes: 1,
       // #701: the admin console's client screens.
       status: 'S',
       declared: 'D',
