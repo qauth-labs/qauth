@@ -540,7 +540,7 @@ export async function checkAccountOperation(
 
 /** A route of the account API, as its guard and its schema see it. */
 export interface AccountOperationGuard {
-  /** The route's `preValidation`: the family's token guard, then the operation's rules. */
+  /** The route's `preValidation`, or its `preParsing`: the family's token guard, then the operation's rules. */
   readonly guard: (
     request: FastifyRequest,
     reply: FastifyReply
@@ -637,7 +637,7 @@ export interface AccountOperationOptions {
 
 /**
  * The guard of one account operation, built once per route: its
- * `preValidation` hook, which runs before validation so a caller without a
+ * `preValidation` hook (`preParsing` for a large body), so a caller without a
  * fitting token learns nothing about what the route accepts, and the schema
  * members that publish its rules. A route spreads both, so what the guard
  * checks and what the OpenAPI document says are one value, and

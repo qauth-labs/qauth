@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
@@ -6,7 +6,32 @@ import * as contract from '@qauth-labs/shared-account-contract';
 import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
 import { defined } from '@qauth-labs/shared-testing/defined';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { PNG } from 'pngjs';
+import {
+  afterAll,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from 'vitest';
+
+/** How many pictures the booted servers gave to the picture thread. */
+const thread = vi.hoisted(() => ({ pictures: 0 }));
+vi.mock('./admin/images/png-reencoder', async (importOriginal) => {
+  const original =
+    await importOriginal<typeof import('./admin/images/png-reencoder')>();
+  return {
+    ...original,
+    reencodePngAside: (
+      ...given: Parameters<typeof original.reencodePngAside>
+    ) => {
+      thread.pictures += 1;
+      return original.reencodePngAside(...given);
+    },
+  };
+});
 
 import { signTestAccessToken } from '../testing/access-tokens';
 import {
@@ -23,10 +48,16 @@ import {
   signedInSession,
   startE2eInfrastructure,
 } from '../testing/e2e-harness';
+import {
+  chunkTypes,
+  OTHER_FORMATS,
+  rgbaPng,
+  textChunk,
+} from '../testing/png-fixtures';
 
 /**
- * A PERSON'S AGENTS ON THE ACCOUNT API (#1664; ADR-014 §13, ADR-015 Decisions 3,
- * 6 and 8), against a real Postgres and Redis, one case per acceptance
+ * A PERSON'S AGENTS ON THE ACCOUNT API (#1664, their pictures #1675; ADR-014 §13,
+ * ADR-015 Decisions 3, 6 and 8), against a real Postgres and Redis, one case per acceptance
  * criterion:
  *
  * - a verified account creates an agent and reads it back; an unverified one is
@@ -37,7 +68,10 @@ import {
  *   agent route;
  * - a change of the root ceiling only lowers it, a stale `If-Match` is refused,
  *   and the handle stays as it is from the first binding on;
- * - a call over a route's limit is 429;
+ * - a call over a route's limit is 429, and a picture over it reaches no picture
+ *   thread;
+ * - a picture is stored as the server wrote it, without the chunks beside its
+ *   pixels, and one that is no PNG or too large is refused;
  * - with the switch off, each route answers like a path that does not exist.
  *
  * The same rules over agents kept in memory, and how a body is checked, are in
@@ -255,6 +289,9 @@ function worldOf(app: () => FastifyInstance) {
   return { realmId, person, token, call, agentOf, agentEvents };
 }
 
+/** The body of an upload of `picture`. */
+const pictured = (picture: Buffer) => ({ image: picture.toString('base64') });
+
 /** Every route of an agent, with a body it takes. */
 const agentRoutes = (url: string) =>
   [
@@ -264,6 +301,8 @@ const agentRoutes = (url: string) =>
     ['PATCH', url, { displayName: 'Changed' }],
     ['POST', `${url}/deactivate`, undefined],
     ['POST', `${url}/reactivate`, undefined],
+    ['POST', `${url}/avatar`, pictured(rgbaPng(2, 2))],
+    ['DELETE', `${url}/avatar`, undefined],
   ] as const;
 
 describe.each(['true', 'false'])(
@@ -588,6 +627,122 @@ describe('the agents of a person (#1664, real containers)', () => {
     });
     const neighbour = await world.token(await world.person());
     await world.agentOf(neighbour);
+  });
+
+  describe('the picture of one (#1675)', () => {
+    const MARKER = 'qauth-agent-avatar-marker-7d20c1';
+
+    /** The stored PNG of an agent's picture, and its SHA-256. */
+    const storedOf = async (id: string) =>
+      app().repositories.agentAvatars.findImage(await world.realmId(), id);
+    const upload = (url: string, picture: Buffer) =>
+      world.call(bearer, 'POST', `${url}/avatar`, { body: pictured(picture) });
+
+    it('is stored as the server wrote it: the pixels that were sent, and no chunk beside them', async () => {
+      const { id, url } = await world.agentOf(bearer);
+      const sent = rgbaPng(40, 24, {
+        before: [textChunk('Comment', MARKER)],
+        trailing: Buffer.from(MARKER, 'latin1'),
+      });
+      const response = await upload(url, sent);
+      expect(response.statusCode, response.body).toBe(200);
+
+      const stored = defined(await storedOf(id));
+      expect(stored.image.equals(sent)).toBe(false);
+      expect(chunkTypes(stored.image)).toEqual(['IHDR', 'IDAT', 'IEND']);
+      expect(stored.image.includes(MARKER)).toBe(false);
+      expect(
+        PNG.sync.read(stored.image).data.equals(PNG.sync.read(sent).data)
+      ).toBe(true);
+      const sha256 = createHash('sha256').update(stored.image).digest('hex');
+      expect(stored.sha256).toBe(sha256);
+      expect(response.json()).toMatchObject({
+        width: 40,
+        height: 24,
+        size: stored.image.length,
+        sha256,
+      });
+      expect((await world.agentEvents(owner)).at(-1)).toEqual({
+        name: 'user.agent_avatar_uploaded',
+        data: { agentId: id, handle: 'release-bot', sha256 },
+      });
+    });
+
+    it('is one: each upload takes the place of the last, also of one at the same time, until it is removed', async () => {
+      const { id, url } = await world.agentOf(bearer);
+      const both = await Promise.all([
+        upload(url, rgbaPng(4, 4)),
+        upload(url, rgbaPng(6, 6)),
+      ]);
+      expect(both.map(({ statusCode }) => statusCode)).toEqual([200, 200]);
+      const { sha256 } = defined(await storedOf(id));
+      expect(
+        both.map((response) => response.json<{ sha256: string }>().sha256)
+      ).toContain(sha256);
+
+      const removed = await world.call(bearer, 'DELETE', `${url}/avatar`);
+      expect(removed.statusCode, removed.body).toBe(204);
+      expect(await storedOf(id)).toBeUndefined();
+      const again = await world.call(bearer, 'DELETE', `${url}/avatar`);
+      expect(again.statusCode).toBe(404);
+      const recorded = await world.agentEvents(owner);
+      expect(recorded.map(({ name }) => name)).toEqual([
+        'user.agent_created',
+        'user.agent_avatar_uploaded',
+        'user.agent_avatar_uploaded',
+        'user.agent_avatar_removed',
+      ]);
+      expect(recorded.at(-1)?.data).toEqual({
+        agentId: id,
+        handle: 'release-bot',
+        sha256,
+      });
+    });
+
+    it('is no SVG, no JPEG and nothing over 512 KiB', async () => {
+      const { id, url } = await world.agentOf(bearer);
+      for (const type of ['image/svg+xml', 'image/jpeg'] as const) {
+        const refused = await upload(url, OTHER_FORMATS[type]);
+        expect(refused.statusCode, type).toBe(422);
+        expect(refused.json(), type).toMatchObject({
+          code: 'unprocessable_content',
+          errors: [{ pointer: '/image', reason: 'invalid_format' }],
+        });
+      }
+      const small = rgbaPng(8, 8);
+      const before = thread.pictures;
+      // The first is over the picture's limit, the second over the body's.
+      for (const length of [512 * 1024 + 1, 700 * 1024]) {
+        const padded = Buffer.concat([
+          small,
+          Buffer.alloc(length - small.length),
+        ]);
+        const refused = await upload(url, padded);
+        expect(refused.statusCode, String(length)).toBe(413);
+        expect(refused.json()).toMatchObject({ code: 'content_too_large' });
+      }
+      expect(thread.pictures).toBe(before);
+      expect(await storedOf(id)).toBeUndefined();
+      expect((await world.agentEvents(owner)).map(({ name }) => name)).toEqual([
+        'user.agent_created',
+      ]);
+    });
+
+    it('over the limit of the route is 429, and reaches no picture thread', async () => {
+      const { url } = await world.agentOf(bearer);
+      // Read from the module graph the booted app loaded.
+      const { AGENT_PERSON_LIMITS } =
+        await import('./helpers/account-agent-limits');
+      const { max } = AGENT_PERSON_LIMITS['account.agents.avatar.upload'];
+      const before = thread.pictures;
+      for (let n = 0; n < max; n += 1)
+        expect((await upload(url, rgbaPng(2, 2))).statusCode).toBe(200);
+      expect(thread.pictures).toBe(before + max);
+      const over = await upload(url, rgbaPng(2, 2));
+      expect(over.statusCode, over.body).toBe(429);
+      expect(Number(over.headers['retry-after'])).toBeGreaterThan(0);
+      expect(thread.pictures).toBe(before + max);
+    });
   });
 
   describe('a token of an Authority Tree', () => {

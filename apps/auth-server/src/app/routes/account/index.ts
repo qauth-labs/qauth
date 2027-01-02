@@ -7,6 +7,7 @@ import { registerAccountRequestCounts } from '../../helpers/account-request-coun
 import { registerAdminActChainAudit } from '../../helpers/admin-access';
 import { createEngineMailer } from '../../helpers/engine-mail';
 import { registerAccountAddressRoutes } from './addresses';
+import { registerAccountAgentAvatarRoutes } from './agent-avatars';
 import { registerAccountAgentSessionRoutes } from './agent-sessions';
 import { registerAccountAgentRoutes } from './agents';
 import { registerAccountConsentRoutes } from './consents';
@@ -40,8 +41,8 @@ import { registerAccountWalletRoutes } from './wallets';
  * preferences, which security notices the account receives (#693); then the
  * profile and its change (#698); then the realm's texts for the account
  * console (#1599); then, while `AUTHORITY_TREE_ENABLED` is on, the agents the
- * person owns (#1664), and the sessions of agents that act for the person, with
- * their end (#1713).
+ * person owns (#1664) and their pictures (#1675), and the sessions of agents that
+ * act for the person, with their end (#1713).
  *
  * Every route is guarded by `requireFamilyToken('account')` (#509): a token
  * whose only audience is `urn:qauth:aud:account:v1-rc.1`, as the account
@@ -112,6 +113,7 @@ export default async function (fastify: FastifyInstance) {
   // Off, the paths answer as ones that do not exist.
   if (env.AUTHORITY_TREE_ENABLED) {
     registerAccountAgentRoutes(fastify);
+    registerAccountAgentAvatarRoutes(fastify);
     registerAccountAgentSessionRoutes(fastify);
   }
 }

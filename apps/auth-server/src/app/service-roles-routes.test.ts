@@ -258,13 +258,15 @@ const ROUTES_ADDED_SINCE: readonly string[] = [
   'GET /interaction/v1-rc.0/wallet/link',
   'GET /interaction/v1-rc.0/wallet/return',
   'POST /interaction/v1-rc.0/wallet/link/confirm',
-  // The account API's agents (#1664), while the Authority Tree is on.
+  // The account API's agents (#1664) and their pictures (#1675), while the Authority Tree is on.
   'GET /account/v1-rc.1/agents',
   'POST /account/v1-rc.1/agents',
   'GET /account/v1-rc.1/agents/:agentId',
   'PATCH /account/v1-rc.1/agents/:agentId',
   'POST /account/v1-rc.1/agents/:agentId/deactivate',
   'POST /account/v1-rc.1/agents/:agentId/reactivate',
+  'POST /account/v1-rc.1/agents/:agentId/avatar',
+  'DELETE /account/v1-rc.1/agents/:agentId/avatar',
   // The sessions of agents that act for a person, and their end (#1713), likewise.
   'GET /account/v1-rc.1/agent-sessions',
   'GET /account/v1-rc.1/agent-sessions/:treeId',

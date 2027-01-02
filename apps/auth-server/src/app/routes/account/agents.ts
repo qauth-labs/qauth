@@ -167,9 +167,9 @@ const agentPatchSchema = z.strictObject({
 type AgentPatchBody = z.infer<typeof agentPatchSchema>;
 
 /** The path parameters of one agent. */
-const agentParamsSchema = z.object({ agentId: z.uuid() });
+export const agentParamsSchema = z.object({ agentId: z.uuid() });
 
-type AgentParams = z.infer<typeof agentParamsSchema>;
+export type AgentParams = z.infer<typeof agentParamsSchema>;
 
 /** One agent in the API's representation. Its members have a fixed order: the `ETag` is their JSON's. */
 function toRepresentation(agent: AgentRecord): AgentRepresentation {
@@ -196,7 +196,7 @@ export function agentEntityTag(agent: AgentRecord): string {
 }
 
 /** The person the token names, and the client it came through. */
-function ownerOf(request: FastifyRequest): AgentOwner {
+export function ownerOf(request: FastifyRequest): AgentOwner {
   return {
     realmId: requestRealm(request).id,
     userId: tokenUserIdOf(request),

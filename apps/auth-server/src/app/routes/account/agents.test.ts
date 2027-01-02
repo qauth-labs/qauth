@@ -1,14 +1,22 @@
-import { generateKeyPairSync, randomUUID } from 'node:crypto';
+import { createHash, generateKeyPairSync, randomUUID } from 'node:crypto';
 
 import rateLimit from '@fastify/rate-limit';
+import {
+  AGENT_AVATAR_MAX_DIMENSION,
+  AGENT_AVATAR_MAX_STORED_BYTES,
+} from '@qauth-labs/fastify-plugin-db';
 import { jwtPlugin } from '@qauth-labs/fastify-plugin-jwt';
 import {
   createTestSigner,
   type TestSigner,
 } from '@qauth-labs/fastify-plugin-signer/src/testing/memory-signer';
 import * as contract from '@qauth-labs/shared-account-contract';
+import { TemporarilyUnavailableError } from '@qauth-labs/shared-errors';
 import { AGENT_FIELDS, AGENT_HANDLE } from '@qauth-labs/shared-events';
-import { flowWalks } from '@qauth-labs/shared-testing/flow-walk';
+import {
+  flowWalks,
+  type WalkEvent,
+} from '@qauth-labs/shared-testing/flow-walk';
 import {
   AGENT_HANDLE_PATTERN,
   AGENT_RIGHT_PATTERN,
@@ -26,11 +34,47 @@ vi.mock('../../../config/env', () => ({
   env: { NODE_ENV: 'test', AUTHORITY_TREE_ENABLED: true },
 }));
 
+/** The pictures the routes gave to the picture thread, and what it does in place of its work. */
+const thread = vi.hoisted(() => ({
+  pictures: 0,
+  fails: undefined as (() => Error) | undefined,
+  meanwhile: undefined as (() => void) | undefined,
+}));
+vi.mock('../../admin/images/png-reencoder', async (importOriginal) => {
+  const original =
+    await importOriginal<typeof import('../../admin/images/png-reencoder')>();
+  return {
+    ...original,
+    reencodePngAside: async (
+      ...given: Parameters<typeof original.reencodePngAside>
+    ) => {
+      thread.pictures += 1;
+      if (thread.fails !== undefined) throw thread.fails();
+      const picture = await original.reencodePngAside(...given);
+      thread.meanwhile?.();
+      return picture;
+    },
+  };
+});
+
 import { failOnce } from '../../../testing/flow-faults';
 import { httpAnswer } from '../../../testing/http-answer';
+import {
+  chunkTypes,
+  ihdr,
+  OTHER_FORMATS,
+  PNG_SIGNATURE,
+  pngChunk,
+  rgbaPng,
+  textChunk,
+} from '../../../testing/png-fixtures';
 import { supplyRequestRealm, testRealm } from '../../../testing/request-realm';
 import { MERGE_PATCH_MEDIA_TYPE } from '../../api-conventions/conditional-requests';
 import { API_FAMILY_AUDIENCES } from '../../api-conventions/families';
+import {
+  AGENT_AVATAR_MAX_UPLOAD_BYTES,
+  type AgentAvatarRecord,
+} from '../../helpers/account-agent-avatars';
 import {
   AGENT_ADDRESS_LIMIT,
   AGENT_PERSON_LIMITS,
@@ -43,12 +87,17 @@ import { realmRateLimitKey } from '../../helpers/realm-rate-limit';
 import { tokenRealm } from '../../helpers/realm-url';
 import { requestRealm } from '../../helpers/request-realm';
 import errorHandler from '../../plugins/error-handler';
+import {
+  AGENT_AVATAR_UPLOAD_BODY_LIMIT,
+  registerAccountAgentAvatarRoutes,
+} from './agent-avatars';
 import { registerAccountAgentRoutes } from './agents';
 
 /**
- * The account API's agents (#1664) behind the real token guard and the real
+ * The account API's agents (#1664) and their pictures (#1675) behind the real token guard and the real
  * error handler, over agents kept in memory: what each route answers, writes and
- * records, with the walks of the two flows that draw them. What only a database
+ * records, with the walks of the three flows that draw them. A picture goes through
+ * the real picture thread. What only a database
  * can prove, such as a handle two people take at once, is in
  * `account-agents.integration.test.ts`.
  */
@@ -82,6 +131,8 @@ interface StoredEvent {
 let app: FastifyInstance;
 let signer: TestSigner;
 let agents: Map<string, AgentRecord>;
+/** The stored avatars, by agent. */
+let avatars: Map<string, AgentAvatarRecord & { readonly image: Buffer }>;
 let events: StoredEvent[];
 /** Whether the accounts' primary identity is proved. */
 let verified: boolean;
@@ -164,8 +215,37 @@ const agentsRepository = () => ({
   },
 });
 
+/** The avatars repository, as far as the routes use it, in memory. */
+const agentAvatarsRepository = () => ({
+  find: async (_realmId: string, agentId: string) => avatars.get(agentId),
+  put: async (
+    _realmId: string,
+    agentId: string,
+    avatar: { width: number; height: number; image: Buffer; sha256: string },
+    expected: string | null
+  ) => {
+    if ((avatars.get(agentId)?.sha256 ?? null) !== expected) return undefined;
+    const { width, height, image, sha256 } = avatar;
+    const size = image.length;
+    const row = { width, height, image, size, sha256, updatedAt: Date.now() };
+    avatars.set(agentId, row);
+    return row;
+  },
+  delete: async (_realmId: string, agentId: string) => {
+    const avatar = avatars.get(agentId);
+    avatars.delete(agentId);
+    return avatar;
+  },
+});
+
 beforeEach(async () => {
   agents = new Map();
+  avatars = new Map();
+  Object.assign(thread, {
+    pictures: 0,
+    fails: undefined,
+    meanwhile: undefined,
+  });
   events = [];
   verified = true;
   ownedElsewhere = 0;
@@ -198,6 +278,7 @@ beforeEach(async () => {
   });
   app.decorate('repositories', {
     agents: agentsRepository(),
+    agentAvatars: agentAvatarsRepository(),
     users: {
       findById: async (_realmId: string, id: string) => ({
         id,
@@ -262,6 +343,7 @@ beforeEach(async () => {
         scope.getDefaultJsonParser('error', 'error')
       );
       registerAccountAgentRoutes(scope);
+      registerAccountAgentAvatarRoutes(scope);
     },
     { prefix: PREFIX }
   );
@@ -299,7 +381,7 @@ async function token(
 }
 
 async function call(
-  method: 'GET' | 'POST' | 'PATCH',
+  method: 'GET' | 'POST' | 'PATCH' | 'DELETE',
   path: string,
   options: {
     bearer?: string;
@@ -344,7 +426,19 @@ async function created(body: Record<string, unknown> = {}) {
   };
 }
 
-/** Every route of an agent, with a body it takes. */
+/** The body of an upload of `picture`. */
+const pictured = (picture: Buffer) => ({ image: picture.toString('base64') });
+
+/** A PNG header that claims `width` by `height` pixels, with no picture behind it. */
+const claiming = (width: number, height: number) =>
+  Buffer.concat([
+    PNG_SIGNATURE,
+    ihdr(width, height),
+    pngChunk('IDAT', Buffer.alloc(16)),
+    pngChunk('IEND'),
+  ]);
+
+/** Every route of an agent, with a body it takes. The last takes back what the one before it gives. */
 const ROUTES = (path: string) =>
   [
     ['GET', '/agents'],
@@ -353,6 +447,8 @@ const ROUTES = (path: string) =>
     ['PATCH', path, { displayName: 'Changed' }],
     ['POST', `${path}/deactivate`],
     ['POST', `${path}/reactivate`],
+    ['POST', `${path}/avatar`, pictured(rgbaPng(2, 2))],
+    ['DELETE', `${path}/avatar`],
   ] as const;
 
 const typesOf = (recorded: readonly StoredEvent[]) =>
@@ -411,7 +507,11 @@ describe('the contract', () => {
       ceilingActions: AGENT_ROOT_CEILING_LIMITS.actions,
       ceilingLocationMaxLength: AGENT_ROOT_CEILING_LIMITS.locationMaxLength,
       ceilingActionMaxLength: AGENT_ROOT_CEILING_LIMITS.actionMaxLength,
+      avatarBytes: AGENT_AVATAR_MAX_UPLOAD_BYTES,
+      avatarDimension: AGENT_AVATAR_MAX_DIMENSION,
     });
+    // One number for what is sent and what is stored, as the contract says both with it.
+    expect(AGENT_AVATAR_MAX_STORED_BYTES).toBe(AGENT_AVATAR_MAX_UPLOAD_BYTES);
     expect(AGENT_HANDLE.source).toBe(AGENT_HANDLE_PATTERN.source);
     const patch = (
       contract.ACCOUNT_OPENAPI as unknown as {
@@ -534,7 +634,9 @@ describe('an agent', () => {
         body,
         ifMatch: etag,
       });
-      expect(answer.statusCode, `${method} ${url}`).toBe(200);
+      expect(answer.statusCode, `${method} ${url}`).toBe(
+        method === 'DELETE' ? 204 : 200
+      );
     }
   });
 
@@ -618,6 +720,8 @@ describe('who reaches an agent', () => {
       expect(answers).toEqual(['not_found', 'not_found']);
     }
     expect(agents.get(agent.id)?.version).toBe(1);
+    expect(avatars.size).toBe(0);
+    expect(thread.pictures).toBe(0);
   });
 
   it('is no agent: a token of a tree is 401, and one with an act chain 403, on every route', async () => {
@@ -824,7 +928,197 @@ describe('an agent switched off and on', () => {
   });
 });
 
+describe('the picture of an agent', () => {
+  const MARKER = 'left-in-the-file';
+  const sha256 = (bytes: Buffer) =>
+    createHash('sha256').update(bytes).digest('hex');
+
+  it('is stored as the server wrote it, without the chunks beside its pixels, and recorded', async () => {
+    const { agent, path, etag } = await created();
+    const sent = rgbaPng(40, 24, {
+      before: [textChunk('Comment', MARKER)],
+      trailing: Buffer.from(MARKER, 'latin1'),
+    });
+    const response = await call('POST', `${path}/avatar`, {
+      body: pictured(sent),
+    });
+    expect(response.statusCode, response.body).toBe(200);
+
+    const stored = avatars.get(agent.id);
+    if (stored === undefined) throw new Error('no avatar');
+    expect(stored.image.equals(sent)).toBe(false);
+    expect(chunkTypes(stored.image)).toEqual(['IHDR', 'IDAT', 'IEND']);
+    expect(stored.image.includes(MARKER)).toBe(false);
+    expect(response.json()).toEqual({
+      width: 40,
+      height: 24,
+      size: stored.image.length,
+      sha256: sha256(stored.image),
+      updatedAt: expect.stringMatching(/Z$/) as string,
+    });
+    expect(events.at(-1)).toMatchObject({
+      type: 'urn:qauth:event:user.agent_avatar_uploaded:v1-rc.0',
+      data: {
+        agentId: agent.id,
+        handle: 'release-bot',
+        sha256: sha256(stored.image),
+      },
+      subject: { type: 'user', id: ADA },
+      client: { id: 'account-console' },
+    });
+    // The version a change of the agent names is of its members, not its picture.
+    expect((await call('GET', path)).headers.etag).toBe(etag);
+  });
+
+  it('takes the place of the one before, and each upload is recorded', async () => {
+    const { agent, path } = await created();
+    const first = rgbaPng(4, 4);
+    for (const picture of [first, rgbaPng(6, 6), rgbaPng(6, 6), first])
+      expect(
+        (await call('POST', `${path}/avatar`, { body: pictured(picture) }))
+          .statusCode
+      ).toBe(200);
+    expect(avatars.get(agent.id)).toMatchObject({ width: 4, height: 4 });
+    expect(typesOf(events)).toEqual([
+      'user.agent_created',
+      ...Array.from({ length: 4 }, () => 'user.agent_avatar_uploaded'),
+    ]);
+  });
+
+  it('is removed once, recorded with the picture that went', async () => {
+    const { agent, path } = await created();
+    const uploaded = await call('POST', `${path}/avatar`, {
+      body: pictured(rgbaPng(4, 4)),
+    });
+    const removed = await call('DELETE', `${path}/avatar`);
+    expect(removed.statusCode, removed.body).toBe(204);
+    expect(removed.body).toBe('');
+    expect(avatars.size).toBe(0);
+    expect(events.at(-1)).toMatchObject({
+      type: 'urn:qauth:event:user.agent_avatar_removed:v1-rc.0',
+      data: {
+        agentId: agent.id,
+        handle: 'release-bot',
+        sha256: uploaded.json<{ sha256: string }>().sha256,
+      },
+    });
+
+    const again = await call('DELETE', `${path}/avatar`);
+    expect(again.statusCode).toBe(404);
+    expect(typesOf(events)).toEqual([
+      'user.agent_created',
+      'user.agent_avatar_uploaded',
+      'user.agent_avatar_removed',
+    ]);
+  });
+
+  it('may be 512 KiB and no more, in a body that holds its base64', async () => {
+    const { path } = await created();
+    const small = rgbaPng(8, 8);
+    const padded = (length: number) =>
+      Buffer.concat([small, Buffer.alloc(length - small.length)]);
+    const largest = pictured(padded(AGENT_AVATAR_MAX_UPLOAD_BYTES));
+    const taken = await call('POST', `${path}/avatar`, { body: largest });
+    expect(taken.statusCode, taken.body).toBe(200);
+    avatars.clear();
+    thread.pictures = 0;
+
+    for (const length of [
+      // Over the picture's limit in a body the route reads, then over the body's.
+      AGENT_AVATAR_MAX_UPLOAD_BYTES + 1,
+      AGENT_AVATAR_UPLOAD_BODY_LIMIT,
+    ]) {
+      const refused = await call('POST', `${path}/avatar`, {
+        body: pictured(padded(length)),
+      });
+      expect(refused.statusCode, String(length)).toBe(413);
+      expect(refused.json()).toMatchObject({ code: 'content_too_large' });
+    }
+    expect(avatars.size).toBe(0);
+    expect(thread.pictures).toBe(0);
+  });
+
+  it.each([
+    ['an SVG', OTHER_FORMATS['image/svg+xml'], 'invalid_format'],
+    ['a JPEG', OTHER_FORMATS['image/jpeg'], 'invalid_format'],
+    ['a GIF', OTHER_FORMATS['image/gif'], 'invalid_format'],
+    ['a PNG that is cut off', rgbaPng(8, 8).subarray(0, 60), 'invalid_format'],
+    [
+      'a PNG with too many pixels',
+      claiming(AGENT_AVATAR_MAX_DIMENSION + 1, 8),
+      'not_allowed',
+    ],
+  ])('is not %s', async (_what, picture, reason) => {
+    const { path } = await created();
+    const response = await call('POST', `${path}/avatar`, {
+      body: pictured(picture),
+    });
+    expect(response.statusCode, response.body).toBe(422);
+    expect(response.json()).toMatchObject({
+      code: 'unprocessable_content',
+      errors: [{ pointer: '/image', reason }],
+    });
+    expect(avatars.size).toBe(0);
+    expect(typesOf(events)).toEqual(['user.agent_created']);
+  });
+
+  it.each([
+    ['nothing', {}],
+    ['no base64', { image: 'not base64!' }],
+    ['an empty picture', { image: '' }],
+    ['an address', { url: 'https://example.com/picture.png' }],
+    [
+      'a member beside it',
+      { ...pictured(rgbaPng(2, 2)), mediaType: 'image/png' },
+    ],
+  ])('is not uploaded with %s', async (_what, body) => {
+    const { path } = await created();
+    const response = await call('POST', `${path}/avatar`, { body });
+    expect(response.statusCode, response.body).toBe(400);
+    expect(response.json()).toMatchObject({ code: 'validation_error' });
+    expect(thread.pictures).toBe(0);
+  });
+
+  it('is not read of a caller the guard refuses: the answer is the guard’s, however large the body', async () => {
+    const { path } = await created();
+    const body = pictured(Buffer.alloc(AGENT_AVATAR_UPLOAD_BODY_LIMIT));
+    const url = `${path}/avatar`;
+    for (const [bearer, status] of [
+      ['no-token', 401],
+      [await token(ADA, { treeId: randomUUID() }), 401],
+      [await token(ADA, { act: { sub: 'an-agent' } }), 403],
+    ] as const)
+      expect((await call('POST', url, { bearer, body })).statusCode).toBe(
+        status
+      );
+    expect(thread.pictures).toBe(0);
+  });
+});
+
 describe('the limits of a route', () => {
+  it('keep a picture over the limit from the picture thread, and count each route of it apart', async () => {
+    const { max } = AGENT_PERSON_LIMITS['account.agents.avatar.upload'];
+    const { path } = await created();
+    const body = pictured(rgbaPng(2, 2));
+    for (let n = 0; n < max; n += 1)
+      expect((await call('POST', `${path}/avatar`, { body })).statusCode).toBe(
+        200
+      );
+    expect(thread.pictures).toBe(max);
+    const over = await call('POST', `${path}/avatar`, { body });
+    expect(over.statusCode).toBe(429);
+    expect(Number(over.headers['retry-after'])).toBeGreaterThan(0);
+    expect(thread.pictures).toBe(max);
+
+    const { max: removals } =
+      AGENT_PERSON_LIMITS['account.agents.avatar.delete'];
+    for (let n = 0; n < removals; n += 1)
+      expect((await call('DELETE', `${path}/avatar`)).statusCode).toBe(
+        n === 0 ? 204 : 404
+      );
+    expect((await call('DELETE', `${path}/avatar`)).statusCode).toBe(429);
+  });
+
   it('count a person’s calls apart from another’s, those its rules refuse too', async () => {
     const { max } = AGENT_PERSON_LIMITS['account.agents.create'];
     const old = await token(ADA, { age: 600 });
@@ -874,6 +1168,7 @@ describe('the limits of a route', () => {
 describe('the walks of the flows', () => {
   const creation = flowWalks('authority-tree/create-agent');
   const change = flowWalks('authority-tree/change-agent');
+  const upload = flowWalks('authority-tree/upload-agent-avatar');
   type Response = Awaited<ReturnType<typeof call>>;
   type Given = Readonly<Record<string, string>>;
 
@@ -1108,6 +1403,119 @@ describe('the walks of the flows', () => {
         'FAIL.server',
       ]);
       expect(fault.failed()).toBe(true);
+    });
+  });
+
+  describe(upload.id, () => {
+    let path: string;
+
+    beforeEach(async () => {
+      path = `${(await created()).path}/avatar`;
+    });
+
+    const walked = (
+      given: Given,
+      ends: string,
+      run: () => Promise<Response>,
+      walkEvents: readonly WalkEvent[] = ['UPLOAD']
+    ) =>
+      upload.walk({ given, events: walkEvents, ends }, async () => {
+        const before = avatars.size;
+        const response = await run();
+        expect(avatars.size).toBe(before + (ends === 'uploaded' ? 1 : 0));
+        return httpAnswer(response);
+      });
+    const send = async (
+      picture: Buffer = rgbaPng(4, 4),
+      {
+        url = path,
+        body = pictured(picture),
+        ...claims
+      }: Parameters<typeof token>[1] & { url?: string; body?: unknown } = {}
+    ) => call('POST', url, { bearer: await token(ADA, claims), body });
+
+    it('stores the picture the thread wrote', () =>
+      walked({}, 'uploaded', () => send()));
+
+    it('refuses an agent’s token, and a call past the limit', async () => {
+      await walked({ token: 'ofTree' }, 'invalid_access_token.of_tree', () =>
+        send(undefined, { treeId: randomUUID() })
+      );
+      await walked(
+        { token: 'delegated' },
+        'delegated_token_refused.act_chain',
+        () => send(undefined, { act: { sub: 'somebody' } })
+      );
+      const { max } = AGENT_PERSON_LIMITS['account.agents.avatar.upload'];
+      for (let n = 0; n < max; n += 1) await send(undefined, { body: {} });
+      await walked({ calls: 'over' }, 'too_many_requests.person', () => send());
+      expect(thread.pictures).toBe(0);
+    });
+
+    it('refuses what it may not store', async () => {
+      await walked({ picture: 'tooLarge' }, 'content_too_large.picture', () =>
+        send(Buffer.alloc(AGENT_AVATAR_MAX_UPLOAD_BYTES + 1))
+      );
+      await walked({ body: 'refused' }, 'validation_error.body', () =>
+        send(undefined, { body: {} })
+      );
+      await walked({ agent: 'missing' }, 'not_found.agent', () =>
+        send(undefined, { url: `/agents/${randomUUID()}/avatar` })
+      );
+      await walked({ picture: 'notPng' }, 'unprocessable_content.not_png', () =>
+        send(OTHER_FORMATS['image/jpeg'])
+      );
+      await walked(
+        { picture: 'outOfBounds' },
+        'unprocessable_content.out_of_bounds',
+        () => send(claiming(8, AGENT_AVATAR_MAX_DIMENSION + 1))
+      );
+    });
+
+    it('stores it only for who owns the agent when it is written', async () => {
+      thread.meanwhile = () => {
+        for (const [id, agent] of agents)
+          agents.set(id, { ...agent, ownerUserId: BOB });
+      };
+      await walked({}, 'not_found.agent_gone', () => send(), [
+        'UPLOAD',
+        'DONE',
+        { event: 'DONE', then: { agent: 'missing' } },
+      ]);
+    });
+
+    it('stores nothing while the thread is busy, or something fails', async () => {
+      const { agents: agentStore, agentAvatars } = app.repositories;
+      const found = failOnce(agentStore, 'findOwned');
+      await walked({}, 'server_error.agent_store', () => send(), [
+        'UPLOAD',
+        'FAIL.server',
+      ]);
+      expect(found.failed()).toBe(true);
+
+      thread.fails = () => new TemporarilyUnavailableError(5);
+      await walked({}, 'service_unavailable.pictures_busy', () => send(), [
+        'UPLOAD',
+        'DONE',
+        'FAIL.busy',
+      ]);
+      thread.fails = () => new Error('The picture thread failed');
+      await walked({}, 'server_error.picture_thread', () => send(), [
+        'UPLOAD',
+        'DONE',
+        'FAIL.server',
+      ]);
+      thread.fails = undefined;
+
+      const stored = failOnce(agentAvatars, 'put');
+      await walked({}, 'server_error.store', () => send(), [
+        'UPLOAD',
+        'DONE',
+        'DONE',
+        'FAIL.server',
+      ]);
+      expect(stored.failed()).toBe(true);
+      expect(typesOf(events)).toEqual(['user.agent_created']);
     });
   });
 });

@@ -12,7 +12,11 @@ import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { AgentHandleConflictError } from './account-operation-errors';
 import { UnprocessableContentError } from './api-request-errors';
 import { inactiveSubjectError } from './token-subject';
-import { emitUserEvent, type EventTransaction } from './user-events';
+import {
+  emitUserEvent,
+  type EventTransaction,
+  type UserEventOptions,
+} from './user-events';
 import { assertVerifiedOwner } from './verified-owner';
 
 /**
@@ -168,14 +172,16 @@ function changesOf(
 }
 
 /** What the events of `owner`'s agents carry beside their data. */
-const eventOptions = (owner: AgentOwner, tx: EventTransaction) =>
-  ({
-    tx,
-    realmId: owner.realmId,
-    userId: owner.userId,
-    clientId: owner.clientId,
-    actor: 'user',
-  }) as const;
+export const eventOptions = (
+  owner: AgentOwner,
+  tx: EventTransaction
+): UserEventOptions => ({
+  tx,
+  realmId: owner.realmId,
+  userId: owner.userId,
+  clientId: owner.clientId,
+  actor: 'user',
+});
 
 /** Lock the owner's agent and write `changesFor` it, when there is anything to write. */
 async function changeLocked(

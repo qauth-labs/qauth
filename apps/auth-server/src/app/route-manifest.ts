@@ -497,7 +497,8 @@ export const ROUTE_MANIFEST: readonly RouteModule[] = [
       // What a withdrawn consent ended in an agent's tree goes on the denylist (#1711).
       // The sessions of agents that act for the person, and their end (#1713).
       'agentTokenLedger',
-      // The agents the person owns (#1664), which its deletion reads as well.
+      // The agents the person owns (#1664), which its deletion reads as well, and their pictures (#1675).
+      'agentAvatars',
       'agents',
       // The deletion preview (#692) counts the keys the account owns.
       'apiKeys',
