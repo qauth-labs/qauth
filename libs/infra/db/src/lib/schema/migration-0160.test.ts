@@ -1,16 +1,20 @@
 /**
- * Migration 0160 (#1696) adds the agent a tree roots in to authorization codes and
- * refresh tokens. Expand only: the previous release goes on writing both without
- * naming the column. How the database holds it is proved by
- * `migration-0160.integration.test.ts`.
+ * Migration 0160 (#1678) adds the table of what agents did, as others report it, and
+ * to `oauth_clients` the resources a client may report about. Expand only: the
+ * previous release goes on writing clients without naming the column. How the
+ * database holds them is proved by `repositories/agent-actions.integration.test.ts`
+ * and `repositories/repositories.integration.test.ts`.
  */
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 
+import { getTableConfig } from 'drizzle-orm/pg-core';
 import { describe, expect, it } from 'vitest';
 
+import { agentActions } from './agent-actions';
+
 const DRIZZLE_DIR = path.resolve(__dirname, '..', '..', '..', 'drizzle');
-const MIGRATION_TAG = '0160_root_agent';
+const MIGRATION_TAG = '0160_agent_actions';
 const MIGRATION_IDX = 160;
 
 const journal: { entries: { idx: number; tag: string }[] } = JSON.parse(
@@ -28,10 +32,12 @@ const statements = readFileSync(
       .split('\n')
       .filter((line) => !line.trim().startsWith('--'))
       .join('\n')
+      .replace(/\s+/g, ' ')
       .trim()
-  );
+  )
+  .filter((statement) => statement !== '');
 
-describe('migration 0160 (the agent a tree roots in)', () => {
+describe('migration 0160 (what agents did, and who may report it)', () => {
   it('is in the journal at its number', () => {
     expect(journal.entries[MIGRATION_IDX]).toMatchObject({
       idx: MIGRATION_IDX,
@@ -39,12 +45,38 @@ describe('migration 0160 (the agent a tree roots in)', () => {
     });
   });
 
-  it('adds two nullable columns and CHECKs no scan validates, to authorization_codes first', () => {
-    expect(statements).toEqual([
-      'ALTER TABLE "authorization_codes" ADD COLUMN "agent_id" uuid;',
-      'ALTER TABLE "authorization_codes" ADD CONSTRAINT "authorization_codes_agent_id_of_agent" CHECK ("authorization_codes"."agent_client" OR "authorization_codes"."agent_id" IS NULL) NOT VALID;',
-      'ALTER TABLE "refresh_tokens" ADD COLUMN "agent_id" uuid;',
-      'ALTER TABLE "refresh_tokens" ADD CONSTRAINT "refresh_tokens_agent_id_of_tree" CHECK ("refresh_tokens"."agent_id" IS NULL OR "refresh_tokens"."tree_id" IS NOT NULL) NOT VALID;',
+  it('changes no existing table but oauth_clients, which gains a nullable column and its CHECK, last', () => {
+    const onActions = statements.slice(0, -2);
+    expect(onActions[0]).toBe(
+      `CREATE TYPE "public"."agent_action_source" AS ENUM('resource', 'broker', 'agent');`
+    );
+    expect(onActions[1]).toMatch(/^CREATE TABLE "agent_actions" \(/);
+    for (const statement of onActions.slice(2)) {
+      expect(statement).toMatch(
+        /^(ALTER TABLE "agent_actions" ADD CONSTRAINT|CREATE INDEX "\w+" ON "agent_actions") /
+      );
+    }
+    expect(statements.slice(-2)).toEqual([
+      'ALTER TABLE "oauth_clients" ADD COLUMN "event_audiences" jsonb;',
+      expect.stringMatching(
+        /^ALTER TABLE "oauth_clients" ADD CONSTRAINT "oauth_clients_event_audiences_is_list" CHECK \("oauth_clients"\."event_audiences" IS NULL OR /
+      ),
     ]);
+  });
+
+  it('tells a resource’s event from its repeat, though neither has a signer', () => {
+    expect(statements[1]).toContain(
+      'CONSTRAINT "agent_actions_event_unique" UNIQUE NULLS NOT DISTINCT("realm_id","transmitter_client_id","signer_jkt","set_jti")'
+    );
+  });
+
+  it('ties a row to its realm alone, so it outlives the account, the client and the agent', () => {
+    const { foreignKeys } = getTableConfig(agentActions);
+    expect(
+      foreignKeys.map((key) => [
+        key.reference().columns.map((column) => column.name),
+        key.onDelete,
+      ])
+    ).toEqual([[['realm_id'], 'cascade']]);
   });
 });

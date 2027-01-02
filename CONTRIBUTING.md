@@ -82,7 +82,7 @@ interface as a function property (`readonly read: (id: string) => Row`). A name 
 purpose starts with `_`. Only `qauth/jsx-no-literals` still warns, on the developer portal's pages,
 until each moves to the message catalog.
 
-Every project extends `tsconfig.base.json`, except the two under `libs/sdk/*/examples`, which
+Every project extends `tsconfig.base.json`, except those under `libs/sdk/*/examples`, which
 stand alone as a reader's own project would. A new project does not set again a strict flag that
 file sets. With `noUncheckedIndexedAccess`, what an index, a record key or a regular expression's group gives may
 be `undefined`: check it where it is read and say what happens when it is missing, never with `!`.

@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest';
 import type { DbClient } from '../db';
 import { createAdminGrantsRepository } from './admin-grants.repository';
 import { createAdminRolesRepository } from './admin-roles.repository';
+import { createAgentActionsRepository } from './agent-actions.repository';
 import { createAgentAvatarsRepository } from './agent-avatars.repository';
 import { createAgentBindingsRepository } from './agent-bindings.repository';
 import { createAgentsRepository } from './agents.repository';
@@ -109,6 +110,23 @@ export function requiredRealmArgument(db: DbClient): void {
   const agents = createAgentsRepository(db);
   const avatars = createAgentAvatarsRepository(db);
   const bindings = createAgentBindingsRepository(db);
+  const actions = createAgentActionsRepository(db);
+
+  // @ts-expect-error what was done in a tree is read in a realm (#1678)
+  void actions.pageByTree(ID, { limit: 1 });
+  // @ts-expect-error the list of what was done is of one realm (#1678)
+  void actions.pageByRealm({ limit: 1 });
+  // @ts-expect-error the token of a report is looked up in a realm (#1678)
+  void actions.insert({
+    transmitterClientId: 'notes-api',
+    setJti: '1',
+    source: 'resource',
+    subjectJti: ID,
+    action: 'tool.call',
+    resource: 'https://api.example.com/notes',
+    decision: 'allow',
+    occurredAt: 1,
+  });
 
   // @ts-expect-error an agent is looked up in a realm (#1654)
   void agents.findById(ID);
@@ -379,6 +397,35 @@ const CALLS: readonly RealmScopedCall[] = [
   [
     'agentBindings.delete',
     (db) => createAgentBindingsRepository(db).delete(REALM_ID, ID, OTHER_ID),
+  ],
+  // What agents did, as others report it (#1678).
+  [
+    'agentActions.insert',
+    (db) =>
+      createAgentActionsRepository(db).insert(
+        {
+          realmId: REALM_ID,
+          transmitterClientId: 'notes-api',
+          setJti: '1',
+          source: 'resource',
+          subjectJti: ID,
+          action: 'tool.call',
+          resource: 'https://api.example.com/notes',
+          decision: 'allow',
+          occurredAt: 1,
+        },
+        db
+      ),
+  ],
+  [
+    'agentActions.pageByTree',
+    (db) =>
+      createAgentActionsRepository(db).pageByTree(REALM_ID, ID, { limit: 1 }),
+  ],
+  [
+    'agentActions.pageByRealm',
+    (db) =>
+      createAgentActionsRepository(db).pageByRealm(REALM_ID, { limit: 1 }),
   ],
   // A realm's roles and groups, and what an account holds (#1324).
   [

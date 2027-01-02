@@ -547,6 +547,86 @@ describe('spec-matrix — evidenceMatch narrows what counts as proof', () => {
     expect(result.stderr).toContain('unproven: rfc9999 §2');
   });
 
+  it('wants a passing test for each pattern of a list, and names the one it lacks (#1753)', () => {
+    const here = 'does it at the first endpoint (RFC 9999 §2)';
+    const there = 'does it at the second endpoint (RFC 9999 §2)';
+    const rows = [
+      row({ evidenceMatch: ['first endpoint', 'second endpoint'] }),
+    ];
+
+    const one = run({
+      rows,
+      reportBody: report([{ fullName: here }, { fullName: here }]),
+    });
+    expect(one.status).toBe(EXIT_GATE);
+    expect(one.stderr).toContain('unproven: rfc9999 §2');
+    expect(one.stderr).toContain('matches its evidenceMatch `second endpoint`');
+    expect(one.stderr).not.toContain('`first endpoint`');
+    // Nor does the matrix show the row as proven.
+    expect(readFileSync(join(one.outDir, 'matrix.md'), 'utf8')).toContain(
+      `2 test(s), e.g. ${here}; **none** for \`second endpoint\` |`
+    );
+
+    const skipped = run({
+      rows,
+      reportBody: report([
+        { fullName: here },
+        { fullName: there, status: 'skipped' },
+      ]),
+    });
+    expect(skipped.status).toBe(EXIT_GATE);
+    expect(skipped.stderr).toContain(
+      `its only citing tests did not pass (skipped: ${there})`
+    );
+
+    // A skipped test of one place hides no other that has none.
+    const two = run({
+      rows: [
+        row({ evidenceMatch: ['first', 'second endpoint', 'third endpoint'] }),
+      ],
+      reportBody: report([
+        { fullName: here },
+        { fullName: there, status: 'skipped' },
+      ]),
+    });
+    expect(two.stderr).toContain(
+      `did not pass (skipped: ${there}), and no passing test in the report cites it and matches its evidenceMatch \`third endpoint\``
+    );
+
+    const both = run({
+      rows,
+      reportBody: report([{ fullName: here }]),
+      extraReports: [report([{ fullName: there }])],
+    });
+    expect(both.status).toBe(EXIT_OK);
+    // The Evidence column names a test of each place.
+    expect(readFileSync(join(both.outDir, 'matrix.md'), 'utf8')).toContain(
+      `2 test(s), e.g. ${here}; ${there} |`
+    );
+  });
+
+  it.each([
+    ['an empty list', [], 'must be a non-empty regular-expression'],
+    ['an empty pattern', ['fixture', ''], 'must be a non-empty'],
+    ['a number', ['fixture', 9999], 'must be a non-empty'],
+    [
+      'a pattern that will not compile',
+      ['fixture', '([unterminated'],
+      'not a valid regular expression',
+    ],
+  ])(
+    'exits 1 on a list that holds or is %s, though a test matches the rest of it',
+    (_what, evidenceMatch, problem) => {
+      const result = run({
+        rows: [row({ evidenceMatch })],
+        reportBody: report([{ fullName: CITING }]),
+      });
+
+      expect(result.status).toBe(EXIT_GATE);
+      expect(result.stderr).toContain(problem);
+    }
+  );
+
   it('exits 1 when evidenceMatch is put on a row that is not `covered`', () => {
     const result = run({
       rows: [
@@ -736,4 +816,53 @@ describe('spec-matrix — the citation-coverage figures it derives', () => {
       'Joinable corpus'
     );
   });
+});
+
+/**
+ * The sections of the RFCs whose rows #1753 wrote or changed, as each one's table
+ * of contents numbers them. An RFC never changes, so neither does its list. A row
+ * of a section that is not there could be cited, and proven, all the same: the
+ * joiner compares numbers and reads no specification.
+ */
+const SECTIONS: Record<string, string> = {
+  rfc7009:
+    '1 1.1 2 2.1 2.2 2.2.1 2.3 3 4 4.1 4.1.1 4.1.2 4.1.2.1 4.1.2.2 5 6 7 7.1 7.2',
+  rfc7662: '1 1.1 1.2 2 2.1 2.2 2.3 3 3.1 3.1.1 3.1.2 4 5 6 6.1 6.2',
+  rfc8693:
+    '1 1.1 1.2 1.3 2 2.1 2.1.1 2.2 2.2.1 2.2.2 2.3 3 4 4.1 4.2 4.3 4.4 5 6 7 7.1 7.2 7.3 7.4 7.5 8 8.1 8.2',
+  rfc9396:
+    '1 1.1 2 2.1 2.2 3 3.1 3.2 4 5 6 6.1 7 7.1 8 9 9.1 9.2 10 11 11.1 11.2 11.3 11.4 12 13 14 14.1 14.2 14.3 14.4 14.5 14.6 15 15.1 15.2',
+  rfc9449:
+    '1 1.1 2 3 4 4.1 4.2 4.3 5 5.1 5.2 6 6.1 6.2 7 7.1 7.2 7.3 8 8.1 8.2 9 10 10.1 11 11.1 11.2 11.3 11.4 11.5 11.6 11.7 11.8 11.9 11.10 11.11 12 12.1 12.2 12.3 12.4 12.5 12.6 12.7 12.7.1 12.8 12.9 12.10 13 13.1 13.2',
+};
+
+describe('the requirement rows of this repository', () => {
+  const rowsOf = (specId: string) =>
+    (
+      JSON.parse(
+        readFileSync(
+          join(HERE, `../docs/conformance/requirements/${specId}.json`),
+          'utf8'
+        )
+      ) as { requirements: { id: string; section: string }[] }
+    ).requirements;
+
+  it.each(Object.entries(SECTIONS))(
+    'name only sections that %s has (#1753)',
+    (specId, sections) => {
+      const rows = rowsOf(specId);
+      expect(rows.length).toBeGreaterThan(0);
+
+      const known = new Set(sections.split(' '));
+      expect(
+        rows.filter(({ section }) => !known.has(section)).map(({ id }) => id)
+      ).toEqual([]);
+      // The id of a row carries its section, and no two rows share one.
+      for (const { id, section } of rows)
+        expect(id).toMatch(
+          new RegExp(`^${specId}-${section.replaceAll('.', '_')}-`)
+        );
+      expect(new Set(rows.map(({ id }) => id)).size).toBe(rows.length);
+    }
+  );
 });

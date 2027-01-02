@@ -134,7 +134,7 @@ describe('[POST /oauth/introspect] RFC 7662 §2.2 — an agent of an Authority T
     });
   });
 
-  it('is refused under a key that is not the one of its token, with a DPoP challenge (RFC 9449 §7.1)', async () => {
+  it('is refused under a key that is not the one of its token, with a DPoP challenge (RFC 9449 §4.3, §7.1)', async () => {
     const response = await askedByAgent(leaf, sibling.key);
 
     await expectOAuthError(response, { status: 401, error: 'invalid_token' });

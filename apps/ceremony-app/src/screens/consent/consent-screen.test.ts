@@ -836,7 +836,7 @@ describe('the consent screen', () => {
       }
     });
 
-    it('shows markup and a bidi control character of every string as text', async () => {
+    it('shows markup and a bidi control character of every string as text (RFC 9396 §12)', async () => {
       const hostile = '<img/src=x/onerror=alert(1)>\u202Eexe';
       const plain = '<img/src=x/onerror=alert(1)>\\u{202E}exe';
       const html = await withTree({

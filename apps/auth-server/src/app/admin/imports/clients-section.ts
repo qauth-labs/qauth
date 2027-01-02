@@ -67,6 +67,9 @@ import {
  *   whoever manages that one ({@link spawnAllowlistIssues}).
  * - The most an agent may hold (`registered_rights`, ADR-014 §5, #1701) is
  *   taken only on an agent type too ({@link registeredRightsIssues}).
+ * - The resources a client may report about (`event_audiences`, ADR-014 §7,
+ *   #1678) are taken only on a client that proves who it is
+ *   ({@link eventAudiencesIssues}).
  *
  * A file that names a client of the realm no realm file manages (one a
  * developer owns, one that registered itself, a CIMD client, the system
@@ -234,6 +237,29 @@ export function registeredRightsIssues(
       ];
 }
 
+/**
+ * Why the `event_audiences` of `entry`, the file's client at `index`, cannot be
+ * stored: it is a public client, which proves nothing by its `client_id`, so
+ * nothing it says of an agent is taken (#1678). A check of the import for the
+ * reason {@link spawnAllowlistIssues} is: an admin can make a client public from
+ * under its list.
+ */
+export function eventAudiencesIssues(
+  entry: RealmFileClient,
+  index: number
+): ImportPlanIssue[] {
+  return (entry.event_audiences ?? []).length === 0 ||
+    entry.token_endpoint_auth_method !== 'none'
+    ? []
+    : [
+        {
+          pointer: `/clients/${index}/event_audiences`,
+          message:
+            'lets a public client report what an agent did: set a token_endpoint_auth_method other than none, or leave the list out',
+        },
+      ];
+}
+
 /** The clients the operator manages that the file's `clients` leaves out. */
 function clientsOnlyInRealm({
   state,
@@ -279,7 +305,8 @@ function diffClientSection(context: ImportSectionContext): ImportSectionDiff {
   file.clients.forEach((entry, index) =>
     issues.push(
       ...spawnAllowlistIssues(entry, index, agentTypes),
-      ...registeredRightsIssues(entry, index)
+      ...registeredRightsIssues(entry, index),
+      ...eventAudiencesIssues(entry, index)
     )
   );
   if (issues.length > 0) throw new ImportPlanError(issues);

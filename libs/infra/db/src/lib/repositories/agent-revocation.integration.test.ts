@@ -1,6 +1,6 @@
 /**
  * Real-Postgres integration tests for the end of every live Authority Tree of one agent
- * (ADR-014 §13, #1704): the functions of migration 0161, and the locks their caller
+ * (ADR-014 §13, #1704): the functions of migration 0162, and the locks their caller
  * takes before them.
  *
  * What only a database can prove: which trees are the agent's and live, that what is

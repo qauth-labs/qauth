@@ -164,6 +164,10 @@ export const TABLE_GRANTS: TableGrants = Object.freeze({
   // Custom admin roles (#510): the admin API creates, changes and deletes a
   // realm's through migration 0096's functions alone (#1320).
   admin_roles: { web: S, api: S, admin: S },
+  // What agents did, as others report it (#1678): `api` alone takes the reports and
+  // reads them, and its purge job deletes the old ones. Nothing changes one. They
+  // are claims, so no role that sends events out reads them.
+  agent_actions: { api: SID },
   // The avatars of a realm's agents (#1654, ADR-014 §13): `web` shows one on
   // the consent step of a tree that roots in the agent; the account API, on
   // `api`, stores and deletes its owner's.
@@ -877,7 +881,7 @@ export const FUNCTION_GRANTS: FunctionGrants = Object.freeze({
   // (migration 0158, #1725), for the previews of the admin API: `admin` holds
   // nothing on the ledger.
   '"agent_nodes_ending"(uuid, text[], text[])': ['admin'],
-  // What ends and counts the live trees of one agent (migration 0161, #1704):
+  // What ends and counts the live trees of one agent (migration 0162, #1704):
   // the account API, on `api`, for the agent's owner, and the admin API, on
   // `admin`, which holds nothing on the ledger and reads the ids of the agent's
   // revoked tokens alone, which it puts on the denylist. Whoever ends them locks

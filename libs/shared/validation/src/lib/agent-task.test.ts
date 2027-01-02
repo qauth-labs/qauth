@@ -81,6 +81,15 @@ describe('parseAgentTaskRequest', () => {
     });
   });
 
+  it('takes eight objects of its one type (RFC 9396 §2)', () => {
+    const eight = Array.from({ length: 8 }, (_, i) => ({
+      type,
+      locations: RIGHTS.locations,
+      actions: [`action-${i}`],
+    }));
+    expect(read(...eight)).toEqual({ asked: { details: eight } });
+  });
+
   it('takes a purpose beside an object that holds the session_ref alone', () => {
     expect(
       read({ type, purpose: 'Release' }, { type, session_ref: 's' })
@@ -214,7 +223,7 @@ describe('parseAgentTaskRequest', () => {
     ['one object outside a list', `{"type":"${type}"}`, 'must be a JSON array'],
     ['null', 'null', 'must be a JSON array'],
     ['broken JSON', `[{"type":"${type}"`, 'is not valid JSON'],
-  ])('refuses %s', (_what, sent, problem) => {
+  ])('refuses %s (RFC 9396 §2, §5)', (_what, sent, problem) => {
     const result =
       typeof sent === 'string' ? parseAgentTaskRequest(sent) : read(...sent);
     expect(result).toEqual({ problem: expect.stringContaining(problem) });
@@ -257,7 +266,7 @@ describe('parseAgentTaskRequest', () => {
       ['with five marks on one letter', `q${'\u0302'.repeat(5)}`],
       // `é` as `e` and a combining accent: NFD.
       ['that is not in NFC', 'Cafe\u0301'],
-    ])('is refused %s, and never repaired', (_what, purpose) => {
+    ])('is refused %s, and never repaired (RFC 9396 §12)', (_what, purpose) => {
       expect(purposeOf(purpose)).toEqual({
         problem: expect.stringContaining('[0].purpose'),
       });

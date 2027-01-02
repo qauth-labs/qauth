@@ -4610,7 +4610,7 @@ of them: it is answered `401` from this release on.
 With `AUTHORITY_TREE_ENABLED` on, an agent type may name an agent of the person's own in
 its authorization request, in `agent_id`
 ([#1696](https://github.com/qauth-labs/qauth/issues/1696),
-[how](/integrate/agent-authorization/#name-the-persons-own-agent)). Migration 0160 adds
+[how](/integrate/agent-authorization/#name-the-persons-own-agent)). Migration 0161 adds
 the nullable column `agent_id` to `authorization_codes` and to `refresh_tokens`. It
 reads no row, so it is done at once. The previous release keeps running on the new
 schema, and no role needs a new grant beside those of
@@ -4838,7 +4838,7 @@ the new paths exists and nothing changes.
   `agents.read`. The built-in role `security-admin` has both, and `viewer` and `editor` have
   `agents.read`. Add both to a custom role of yours whose admins are to stop an agent.
 
-Migration 0161 adds four functions that a role calls, one that none does, and an index on
+Migration 0162 adds four functions that a role calls, one that none does, and an index on
 `agent_token_ledger`. Building the index reads that table once, and the mints of a tree wait
 meanwhile. The previous release keeps running on the new schema. A deployment whose roles connect as
 one database user needs nothing, nor does one whose migration runner grants the roles' users
@@ -5032,6 +5032,31 @@ GRANT UPDATE ON TABLE "agent_tree_ends" TO <api_role>;
 
 Without it nobody is told, and the job fails with `permission denied` every second while there
 is an end to tell of.
+
+### What agents did, as others report it
+
+Migration 0160 adds the empty table `agent_actions`, for what resource servers and agents
+report of an agent's actions, and the nullable column `event_audiences` to `oauth_clients`,
+for the resources a client may report about
+([#1678](https://github.com/qauth-labs/qauth/issues/1678),
+[who may](/operate/clients/#who-may-report-what-an-agent-did)). Nothing writes the table
+yet, nothing decides by the column, which only a realm file's export and import read, and
+nothing reads the new setting `AGENT_EVENT_WINDOW`. The previous release keeps running on
+the new schema.
+
+The hourly `agent-ledger-purge` of the `api` role deletes from the table too, with
+`AUTHORITY_TREE_ENABLED` off as well, so the role needs its grant in every deployment. A
+deployment whose roles connect as one database user needs nothing, nor does one whose
+migration runner grants the roles' users (`DB_USER_*`). One that applies the grants by hand
+does so after the migration and before the new version starts, by running `db:grants` or
+with this statement:
+
+```sql
+GRANT SELECT, INSERT, DELETE ON TABLE "agent_actions" TO <api_role>;
+```
+
+Nothing checks the grant at boot. Without it `agent-ledger-purge` fails with
+`permission denied` every hour and deletes nothing of the ledger either.
 
 ### The `admin` role needs two new grants for admin credentials
 
