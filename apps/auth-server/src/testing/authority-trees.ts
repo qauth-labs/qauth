@@ -461,17 +461,27 @@ export async function allowApproval(
   };
 }
 
-/** The request that redeems a new approval of `client`, which asks for `details` when it does. */
+/** What an approval asks the person for, beside the scopes of its client. */
+interface Asks {
+  readonly details?: unknown;
+  /** The resources its tokens are for; without one, the `audience` of its client. */
+  readonly resources?: readonly string[];
+}
+
+/** The request that redeems a new approval of `client` for what it asks for. */
 export async function codeForm(
   app: FastifyInstance,
   world: TreeWorld,
   client: TreeClient,
-  { details, ...answer }: ApprovalAnswer & { readonly details?: unknown } = {}
+  { details, resources = [], ...answer }: ApprovalAnswer & Asks = {}
 ): Promise<Form> {
   return allowApproval(
     app,
     client,
-    await askApproval(app, world, client, detailsForm(details)),
+    await askApproval(app, world, client, {
+      ...detailsForm(details),
+      resource: resources,
+    }),
     answer
   );
 }
@@ -482,20 +492,16 @@ export async function approve(
   world: TreeWorld,
   client: TreeClient,
   {
-    remember,
-    from,
-    details,
     beforeRedeeming,
     key,
-  }: {
-    readonly remember?: boolean;
-    readonly from?: ApprovalBrowser;
-    readonly details?: unknown;
-    readonly beforeRedeeming?: () => void;
-    readonly key?: DpopTestKey;
-  } = {}
+    ...asks
+  }: ApprovalAnswer &
+    Asks & {
+      readonly beforeRedeeming?: () => void;
+      readonly key?: DpopTestKey;
+    } = {}
 ): Promise<Tokens> {
-  const form = await codeForm(app, world, client, { remember, from, details });
+  const form = await codeForm(app, world, client, asks);
   beforeRedeeming?.();
   return tokensOf(app, client, form, { key });
 }
@@ -568,6 +574,8 @@ export interface TreeStep {
    * starts in the assertion of that one.
    */
   readonly details?: readonly object[];
+  /** The resources a person is asked for; an exchange names its own in `form`. */
+  readonly resources?: readonly string[];
   /** What the request asks beside that, such as a narrower `scope`. */
   readonly form?: Form;
 }
@@ -615,7 +623,7 @@ export async function buildTree<Name extends string>(
 ): Promise<Record<Name, BuiltToken>> {
   const built: Record<string, BuiltToken> = {};
   for (const [name, step] of Object.entries<TreeStep>(shape)) {
-    const { from, by = 'exchange', key, details } = step;
+    const { from, by = 'exchange', key, details, resources } = step;
     const above = from === undefined ? undefined : defined(built[from]);
     const client = step.client ?? above?.client ?? AGENT;
     const spawns =
@@ -625,7 +633,7 @@ export async function buildTree<Name extends string>(
       by === 'exchange';
     const tokens =
       above === undefined
-        ? await approve(app, world, client, { key, details })
+        ? await approve(app, world, client, { key, details, resources })
         : await tokensOf(
             app,
             client,

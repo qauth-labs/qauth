@@ -10,17 +10,8 @@ import type { AppOptions } from '../app/app';
  * is loaded by its path, as a package from another repository would be by its name.
  */
 
-const EXAMPLE = resolve(
-  __dirname,
-  '../../../../libs/sdk/plugin-sdk/examples/minimal-credential-adapter/src'
-);
-const SDK = resolve(
-  __dirname,
-  '../../../../libs/sdk/plugin-sdk/src/credential-adapter/index.ts'
-);
-
-/** The program that serves the host over https: `node <this>`. */
-export const EXAMPLE_HOST_PROGRAM = join(EXAMPLE, 'mock-host/main.ts');
+const SDK = resolve(__dirname, '../../../../libs/sdk/plugin-sdk');
+const EXAMPLE = join(SDK, 'examples/minimal-credential-adapter/src');
 
 /** The npm name the example adapter is listed under in a suite. */
 export const EXAMPLE_ADAPTER_PACKAGE = '@example/qauth-adapter-example-host';
@@ -56,6 +47,24 @@ export interface ExampleHost {
   addApp(name: string, publicKey: string): { readonly id: string };
   install(appId: string, accountId: string): { readonly id: string };
   findToken(value: string): object | undefined;
+}
+
+/** The host as a program of its own, reached over https. */
+export interface ExampleHostProgram {
+  /** `https://127.0.0.1:<port>`. */
+  readonly origin: string;
+  /** The certificate to trust, as PEM. */
+  readonly certificate: string;
+  ask(request: EgressRequest): Promise<{
+    readonly status: number;
+    readonly body: Uint8Array;
+  }>;
+  /** Call an action of the control path, such as `add-account`. Ids are text. */
+  control(
+    action: string,
+    body: Readonly<Record<string, unknown>>
+  ): Promise<Record<string, string>>;
+  stop(): Promise<number | null>;
 }
 
 export interface ExampleCodeHost {
@@ -95,7 +104,7 @@ export async function loadExampleCodeHost(): Promise<ExampleCodeHost> {
     load(join(EXAMPLE, 'index.ts')),
     load(join(EXAMPLE, 'mock-host/host.ts')),
     load(join(EXAMPLE, 'scenario.ts')),
-    load(SDK),
+    load(join(SDK, 'src/credential-adapter/index.ts')),
   ]);
   const Host = host['ExampleHost'] as new () => ExampleHost;
   const manifestOf = sdk['credentialAdapterManifest'] as (
@@ -114,4 +123,10 @@ export async function loadExampleCodeHost(): Promise<ExampleCodeHost> {
       'signAssertion'
     ] as ExampleCodeHost['signAssertion'],
   };
+}
+
+/** Start the host as a program, with nothing on it. */
+export async function startExampleHostProgram(): Promise<ExampleHostProgram> {
+  const fixture = await load(join(SDK, 'testing/example-host.fixture.ts'));
+  return (fixture['startHostProgram'] as () => Promise<ExampleHostProgram>)();
 }

@@ -1,5 +1,8 @@
 import type { JWTPayload } from '@qauth-labs/fastify-plugin-jwt';
-import { JWTInvalidError } from '@qauth-labs/shared-errors';
+import {
+  JWTInvalidError,
+  TemporarilyUnavailableError,
+} from '@qauth-labs/shared-errors';
 import {
   type AgentRights,
   agentRightsSchema,
@@ -15,6 +18,7 @@ import {
 } from './account-validity';
 import { grantedAgentTask } from './agent-task';
 import { isTreeAgentType } from './agent-type';
+import { REPLAY_STORE_RETRY_AFTER_SECONDS } from './client-assertion';
 import { tokenClientRefusal } from './client-validity';
 import { verifyNodeToken } from './node-authentication';
 import type { RealmRow } from './request-realm';
@@ -73,7 +77,11 @@ export async function readShownToken(
   return { claims, jti, clientId, treeId, jkt: cnf.jkt };
 }
 
-/** What the live node that showed `token` may get, or why it gets nothing. */
+/**
+ * What the live node that showed `token` may get, or why it gets nothing.
+ *
+ * @throws {TemporarilyUnavailableError} while the denylist does not answer
+ */
 export async function findCredentialHolder(
   fastify: FastifyInstance,
   realm: RealmRow,
@@ -101,7 +109,7 @@ export async function findCredentialHolder(
     refused: reason,
     agentId,
   });
-  if (row.revokedAt !== null || (await isJtiRevoked(fastify, jti)))
+  if (row.revokedAt !== null || (await isOnDenylist(fastify, jti)))
     return refused('token_revoked');
   if (row.instanceJkt !== jkt) return refused('token_of_another_key');
 
@@ -127,4 +135,22 @@ export async function findCredentialHolder(
     ceiling: grantedAgentTask(row) ?? [],
     registeredRights: agentRightsSchema.parse(client.registeredRights ?? {}),
   };
+}
+
+/** Whether the denylist has `jti`; it may have a token before the ledger says so. */
+async function isOnDenylist(
+  fastify: FastifyInstance,
+  jti: string
+): Promise<boolean> {
+  try {
+    return await isJtiRevoked(fastify, jti);
+  } catch (error) {
+    fastify.log.error(
+      { err: error },
+      'the denylist cannot be asked whether a token was revoked'
+    );
+    throw new TemporarilyUnavailableError(REPLAY_STORE_RETRY_AFTER_SECONDS, {
+      reason: 'token_denylist_unavailable',
+    });
+  }
 }

@@ -16,8 +16,8 @@ Each numbered line says one thing that must hold, and names what holds it:
 - **Residual risk**: what the record accepts, as the last line of each section.
 
 Parts of the tree are not built, and their lines name an issue alone: the broker,
-which will hold the keys of agents on a developer's machine, the credential
-service, action events, and remote approval. A change that builds one names its
+which will hold the keys of agents on a developer's machine, the identities that
+the credential service gets credentials from, action events, and remote approval. A change that builds one names its
 tests here, and the security review of each part adds the lines it finds missing.
 
 `apps/docs-checks` fails when a threat or a decision has no section, when a line
@@ -73,7 +73,8 @@ its line, nor whether an issue is still open. A review does all of that.
 - **T2.6** The key of an upstream app identity and the rules for handing out
   credentials are never on the machine of an agent.
   - Issue: #1667, where the signer alone holds the key.
-  - Issue: #1716, the credential service, which applies the rules at QAuth.
+  - Test: `apps/auth-server/src/app/credentials.integration.test.ts`, "refuses %s with %i %s, with one row that says why, and the host hears nothing"
+  - Test: `libs/server/credential-service/src/lib/adapter-context.test.ts`, "has the four members of the contract, and a config nobody changes"
 - **T2.7** No login of the person lies where an agent could use it in place of its
   own credential.
   - Issue: #1757, the check before a session starts.
@@ -92,6 +93,7 @@ its line, nor whether an issue is still open. A review does all of that.
   - Test: `apps/auth-server/src/app/routes/oauth/agent-type.flow.test.ts`, "refuses a used proof as it refuses any other client one"
   - Test: `apps/auth-server/src/app/authority-tree-node-revocation.integration.test.ts`, "refuses a proof that is sent again, with 401"
   - Test: `libs/sdk/resource-guard/src/lib/dpop.test.ts`, "refuses a replayed proof"
+  - Test: `apps/auth-server/src/app/credentials.integration.test.ts`, "refuses a proof that is sent again with 401, and records the first request alone"
 - **T3.2** The statement that starts an agent is good once, and for a minute at
   most.
   - Test: `apps/auth-server/src/app/spawn-assertion.integration.test.ts`, "takes an assertion once, also of four requests at once"
@@ -126,8 +128,11 @@ its line, nor whether an issue is still open. A review does all of that.
   another one.
   - Test: `libs/sdk/resource-guard/src/lib/core.test.ts`, "rejects a wrong-audience token (no passthrough)"
 - **T4.3** QAuth derives each credential it hands out from the token of the agent
-  that asks, so that nobody is talked into a wider one.
-  - Issue: #1716, the credential service.
+  that asks, so that nobody is talked into a wider one. The token is for the credential
+  service alone, and its holder proves its key.
+  - Test: `apps/auth-server/src/app/credentials.integration.test.ts`, "refuses %s with %i %s, with one row that says why, and the host hears nothing"
+  - Test: `apps/auth-server/src/app/credentials.integration.test.ts`, "refuses %s with 401 %s, and records nothing"
+  - Test: `apps/auth-server/src/app/routes/credentials/credentials.test.ts`, "is one %s, with the reason on record alone"
 - **T4.4** Residual risk: none that the record names. It will not hold on the
   pass-through leg of [ADR-016](#adr-016-decision-4-the-pass-through-leg), which
   hands out the person's own token.
@@ -146,11 +151,15 @@ its line, nor whether an issue is still open. A review does all of that.
   - Test: `apps/auth-server/src/app/authority-tree-node-revocation.integration.test.ts`, "answers 503 with Retry-After while Redis takes no entry of the denylist, and the job fills it once Redis is back"
   - Test: `apps/auth-server/src/app/account-agent-sessions.integration.test.ts`, "answers 503 while the denylist cannot be written, with every token inactive all the same, and 0 once it can"
   - Test: `apps/auth-server/src/app/account-agent-sessions-revoke-all.integration.test.ts`, "answers 503 while the denylist cannot be written, with every token inactive all the same, and 200 once it can"
-- **T5.3** The broker stops signing for a node once its process has ended, whether
+- **T5.3** While a store does not answer, nobody gets a credential of a platform. A
+  credential whose grant cannot be recorded is deleted and not handed out.
+  - Test: `apps/auth-server/src/app/credentials.integration.test.ts`, "answers 503 with Retry-After while the store that %s does not answer, and takes the same token once it does"
+  - Test: `apps/auth-server/src/app/credentials.integration.test.ts`, "answers no credential when its row cannot be written, and deletes it at the host"
+- **T5.4** The broker stops signing for a node once its process has ended, whether
   or not it reaches QAuth, and hands out nothing new while it does not.
   - Issue: #1706, the end of a node with its process.
   - Issue: #1698, where an outage ends no node and starts none.
-- **T5.4** Residual risk: a resource server that verifies tokens by itself takes an
+- **T5.5** Residual risk: a resource server that verifies tokens by itself takes an
   ended one until it expires. An end that cannot reach QAuth waits for as long as
   the outage lasts. Whatever else ends a tree, such as the suspension of a client, leaves
   the denylist to the repair job and does not say when that cannot write it: until it
@@ -181,8 +190,10 @@ its line, nor whether an issue is still open. A review does all of that.
   lacks the scope of the operation.
   - Test: `libs/sdk/resource-guard/src/lib/fastify-plugin.test.ts`, "returns 403 insufficient_scope with a step-up challenge for a missing scope"
 - **T6.6** A platform credential has no permission beyond the rights of the token
-  that asked for it.
-  - Issue: #1716, the credential service.
+  that asked for it, and a wider one that the platform gives is deleted and not handed
+  out.
+  - Test: `apps/auth-server/src/app/credentials.integration.test.ts`, "refuses %s with %i %s, with one row that says why, and the host hears nothing"
+  - Test: `apps/auth-server/src/app/routes/credentials/credentials.test.ts`, "deletes a credential that %s, and hands out none"
 - **T6.7** Residual risk: what an agent does within its ceiling. `purpose`, `task`
   and `session_ref` are its own words, and nothing is decided by them. A token that
   names no rights still has its scopes, and a resource server that goes by the rights
@@ -364,7 +375,12 @@ its line, nor whether an issue is still open. A review does all of that.
   how often to ask.
   - Issue: #1709, the endpoint and its limits.
   - Issue: #1722, the answer to one that asks too soon.
-- **015-6.6** Residual risk: every broker behind one address shares the limit of
+- **015-6.6** The credential service has a limit for an address and one for the agents
+  of one type in a tree, and answers `503` while nobody can count.
+  - Test: `apps/auth-server/src/app/credentials.integration.test.ts`, "takes 120 requests from an address in a minute, whoever makes them, and then 429"
+  - Test: `apps/auth-server/src/app/credentials.integration.test.ts`, "takes 60 requests from the nodes of a client in a tree in a minute, from whatever address, and then 429"
+  - Test: `apps/auth-server/src/app/credentials.integration.test.ts`, "answers 503 with Retry-After while the store that %s does not answer, and takes the same token once it does"
+- **015-6.7** Residual risk: every broker behind one address shares the limit of
   the token endpoint. A program at the same address, or another agent of the type
   in the tree, can use up the counts of a node's routes and so hold an end off.
 
@@ -466,7 +482,8 @@ Nothing of this record is built.
 
 - **016-3.1** Each request to a platform names its resources and its permissions,
   and one that would name none is refused.
-  - Issue: #1716, the credential service.
+  - Test: `apps/auth-server/src/app/credentials.integration.test.ts`, "refuses %s with %i %s, with one row that says why, and the host hears nothing"
+  - Test: `apps/auth-server/src/app/routes/credentials/credentials.test.ts`, "nothing that is beyond it (%s), which the platform never hears of: %s"
   - Issue: #1745, the first platform adapter.
 - **016-3.2** A resource that the owner closed stays closed, whatever a tree holds
   and however its name is spelled.

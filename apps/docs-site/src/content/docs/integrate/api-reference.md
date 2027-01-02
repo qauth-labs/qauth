@@ -1930,6 +1930,38 @@ refresh is then `invalid_grant`.
 
 ---
 
+## Credential service (v1-rc.0)
+
+An agent of an [Authority Tree](/integrate/agent-authorization/#get-a-credential-of-another-platform)
+gets a credential of an outside platform here. **Experimental**: served only while the operator has
+`AUTHORITY_TREE_ENABLED` on (it is off by default), and a path that does not exist otherwise. It
+answers for the [credential adapters](/operate/images/#credential-adapters) the operator loaded.
+
+### `POST /credentials/v1-rc.0/{adapter}`
+
+Exchange an access token for a short-lived credential. The token is a DPoP-bound one whose only
+audience is `urn:qauth:aud:credentials:v1-rc.0`, sent as `Authorization: DPoP` with a `DPoP` proof
+for this URL and its `ath` (RFC 9449 §7.1). No client authentication beside it.
+
+**Body** (JSON): `resources` and `permissions`, each a list of 1 to 32 strings, as one object of the
+token's `authorization_details` has them in `locations` and `actions`.
+
+**`200 OK`**, with `Cache-Control: no-store`: `credential`, `expiresAt`, `credentialId` (the record's id
+of it, which confers nothing), `upstreamGrantId` (the platform's id of the grant it came from), and
+`usage` with `gitUsername` and `deletion`, each of which may be `null`.
+
+**`401`** is `unauthorized`, `invalid_access_token` or `access_token_expired` for the token, and
+`invalid_dpop_proof` for the proof. **`403`** is `resource_outside_ceiling`,
+`permission_outside_ceiling`, `outside_registered_rights` or `no_identity`, and, once an agent's own
+identity and its owner's rules are built, `binding_not_assigned`, `account_not_listed` or
+`approval_only`. **`404`**: no adapter of this name is loaded. **`422`**: an empty list, or resources of
+more than one installation. **`429`** comes past 120 requests a minute from one address, or 60 from the
+agents of one type in one tree. **`502`** is `upstream_unavailable`: the platform gave no credential.
+**`503`** has `Retry-After` and says nothing of the token. Errors: `400`, `401`, `403`, `404`, `422`,
+`429`, `502`, `503`.
+
+---
+
 ## Client management (`/api/clients/`)
 
 :::caution[Deprecated]

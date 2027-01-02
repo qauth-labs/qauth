@@ -169,6 +169,8 @@ more:
   roles' grants by hand, and a look at the agents that call one of QAuth's own APIs,
   where `AUTHORITY_TREE_ENABLED` is on
   ([The tables of a realm's agents](#the-tables-of-a-realms-agents));
+- to 0.4.5, one grant of the `api` role, where you apply the roles' grants by hand
+  ([An agent exchanges a token for a credential of another platform](#an-agent-exchanges-a-token-for-a-credential-of-another-platform));
 - to 0.4.2 too, the signer nodes before the others, where the `signer` role runs
   on nodes of its own
   ([New recovery codes wait encrypted](#new-recovery-codes-wait-encrypted));
@@ -4927,6 +4929,35 @@ changes. Every other caller is answered as before.
   agent needs nothing.
 - A node of an earlier release ignores the two headers and answers without the keys and the
   scopes.
+
+### An agent exchanges a token for a credential of another platform
+
+With `AUTHORITY_TREE_ENABLED` on, the `api` role serves `/credentials/v1-rc.0/{adapter}`
+([#1716](https://github.com/qauth-labs/qauth/issues/1716),
+[how](/integrate/agent-authorization/#get-a-credential-of-another-platform)). It answers
+`404` for every adapter until you list one in the new setting
+[`AGENT_CREDENTIAL_ADAPTERS`](/operate/images/#credential-adapters), and with the switch
+off, its default.
+
+Migration 0159 adds the table `credential_vends`. It reads no row, and the previous release
+keeps running on the new schema. The hourly `agent-ledger-purge` now deletes old rows of it
+as well, with the switch off too. A deployment whose roles connect as one database user needs
+nothing, nor does one whose migration runner grants the roles' users (`DB_USER_*`). One that
+applies the grants by hand does so after the migration and before the new version starts, by
+running `db:grants` or with this statement:
+
+```sql
+GRANT SELECT, INSERT, DELETE ON TABLE "credential_vends" TO <api_role>;
+```
+
+Without it `agent-ledger-purge` fails with `permission denied` each hour once it comes to
+that table, and, with an adapter loaded, no agent gets a credential.
+
+- **A reverse proxy that sends paths to each role by a list needs `/credentials/`** for the
+  `api` role. One that sends every other path there, as the reference proxy does, needs
+  nothing.
+- The problem documents of the API have eight new codes, of which the
+  [list](/reference/problem-types/) says the meaning. Only this path answers them.
 
 ### The `admin` role needs two new grants for admin credentials
 

@@ -61,6 +61,12 @@
 >   shown inside its realm. The handle's form and the anchor are the same.
 > - Phasing: the WebAuthn provider has shipped, so nothing here waits for it.
 > - Rules: where a vendor kind lives is new. No other rule changed.
+>
+> **Amended 2027-01-02 (#1716):** the credential service (ADR-014 §9) is built, and with it
+> the explicit lists of §3 and the refusal of every request that a read at the platform
+> fails for. The codes of its refusals name the parts of this record that it will apply:
+> `account_not_listed` (§2) and `approval_only` (§3). Nothing else of this record is
+> implemented yet.
 
 ## Context
 
@@ -217,7 +223,9 @@ host a resource is a repository.
   without a resource list. Without one, GitHub grants every repository of the
   installation (GitHub docs, checked 2026-09-30), closed ones included. The
   same holds for permissions: the STS always sends a permission map, and an
-  empty `actions` set refuses the vend (§9).
+  empty `actions` set refuses the vend (§9). _Amended 2027-01-02 (#1716):_ built for every
+  adapter: an adapter is never called with an empty list, and a credential that can do more
+  than was asked for is deleted and not handed out.
 - **Approval-only is an owner setting per agent × resource.** The owner
   sets and clears it through an owner route (ADR-015). No node can. It is
   keyed by the platform's immutable resource id (GitHub: the repository's

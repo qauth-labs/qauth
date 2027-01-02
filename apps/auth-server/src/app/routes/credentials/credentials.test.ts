@@ -1107,6 +1107,24 @@ describe(`${id}: a store that does not answer`, () => {
     nothingHappened();
   });
 
+  it('asks to try again while the denylist cannot be asked', async () => {
+    await walk(
+      {
+        events: ['ASK', 'DONE', 'DONE', 'DONE', 'FAIL.unavailable'],
+        ends: 'temporarily_unavailable.token_denylist',
+      },
+      async () => {
+        const by = await leaf();
+        failOnce(
+          redis as unknown as { exists(key: string): Promise<number> },
+          'exists'
+        );
+        return ask(by);
+      }
+    );
+    nothingHappened();
+  });
+
   it('fails when the ledger cannot be read, or a refusal not be recorded', async () => {
     await walk(
       {

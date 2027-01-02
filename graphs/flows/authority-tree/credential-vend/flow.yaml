@@ -187,7 +187,12 @@ failures:
     { from: requestCounts, unavailable: [temporarily_unavailable] }
   spendingProof: { from: usedProofs, unavailable: [temporarily_unavailable] }
   countingTree: { from: requestCounts, unavailable: [temporarily_unavailable] }
-  readingHolder: { from: agentTokenLedger, server: [server_error] }
+  readingHolder:
+    {
+      from: agentTokenLedger,
+      unavailable: [temporarily_unavailable],
+      server: [server_error],
+    }
   resolvingResources:
     { from: outsidePlatform, unavailable: [upstream_unavailable] }
   makingCredential:
@@ -337,8 +342,8 @@ states:
     title: Find whose token it is
     description: >-
       The audience is this service and nothing else. The ledger has a row of the token that is not revoked and
-      names the key, and the person and the client still stand behind it.
-    source: apps/auth-server/src/app/helpers/credential-caller.ts:94
+      names the key, the denylist does not have it, and the person and the client still stand behind it.
+    source: apps/auth-server/src/app/helpers/credential-caller.ts:102
     invoke: { external: agentTokenLedger }
     on:
       DONE:
@@ -350,6 +355,10 @@ states:
         - target: comparing
           say: 'it is one of a live node'
           source: apps/auth-server/src/app/routes/credentials/index.ts:237
+      FAIL.unavailable:
+        target: temporarily_unavailable.token_denylist
+        say: 'the denylist cannot be asked now'
+        source: apps/auth-server/src/app/helpers/credential-caller.ts:152
       FAIL.server:
         target: server_error.holder
         say: 'the ledger cannot be read'
@@ -940,6 +949,24 @@ states:
     description: >-
       It is no refusal of the token. Nothing is recorded, and the next request needs a new proof.
     source: apps/auth-server/src/app/helpers/dpop-resource.ts:69
+    response:
+      status: 503
+      headers:
+        Content-Type: application/problem+json; charset=utf-8
+        Cache-Control: no-store
+        Retry-After: '5'
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#service-unavailable
+        status: 503
+        code: service_unavailable
+        trace_id: the request id
+
+  temporarily_unavailable.token_denylist:
+    type: final
+    title: Ask to try again while the denylist cannot be asked
+    description: >-
+      Nothing is recorded.
+    source: apps/auth-server/src/app/helpers/credential-caller.ts:152
     response:
       status: 503
       headers:
