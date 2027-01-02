@@ -526,6 +526,69 @@ describe('the plan of a fixture state and file (#518)', () => {
     });
   });
 
+  describe('the resources a client may report about (ADR-014 §7, #1678)', () => {
+    const entryOf = (event_audiences?: string[]) => ({
+      client_id: 'notes-api',
+      name: 'Notes API',
+      grant_types: ['client_credentials'],
+      token_endpoint_auth_method: 'private_key_jwt',
+      jwks_uri: 'https://notes.example.com/jwks.json',
+      event_audiences,
+    });
+    const changesOf = (before?: string[], after?: string[]) =>
+      planImport(
+        stateOf({ clients: [client(entryOf(before))] }),
+        fileOf({ clients: [entryOf(after)] })
+      ).changes;
+    const [ONE, OTHER] = ['https://a.example', 'https://b.example'];
+
+    it('loosen with one added, and tighten with one taken off', () => {
+      expect(changesOf(undefined, [ONE])).toMatchObject([
+        {
+          key: 'notes-api',
+          path: 'event_audiences',
+          before: null,
+          after: [ONE],
+          direction: 'loosening',
+          class: 'security',
+        },
+      ]);
+      expect(changesOf([ONE, OTHER], [OTHER])).toMatchObject([
+        { direction: 'tightening', class: 'security' },
+      ]);
+      expect(changesOf([ONE], undefined)).toMatchObject([
+        { before: [ONE], after: null, direction: 'tightening' },
+      ]);
+    });
+
+    it('are a set, and an empty one is none: neither is a change', () => {
+      expect(changesOf([ONE, OTHER], [OTHER, ONE])).toEqual([]);
+      expect(changesOf([], undefined)).toEqual([]);
+    });
+
+    it('are refused on a public client, and an empty list is not', () => {
+      const plan = (audiences: string[]) =>
+        planImport(
+          stateOf(),
+          fileOf({
+            clients: [
+              {
+                client_id: 'notes-web',
+                name: 'Notes',
+                grant_types: ['authorization_code'],
+                redirect_uris: ['https://notes.example.com/callback'],
+                token_endpoint_auth_method: 'none',
+                event_audiences: audiences,
+              },
+            ],
+          })
+        );
+      expect(() => plan([ONE])).toThrow(ImportPlanError);
+      expect(() => plan([ONE])).toThrow('/clients/0/event_audiences');
+      expect(plan([]).changes).toHaveLength(1);
+    });
+  });
+
   it('plans a change of a client the realm already manages, whatever its id', () => {
     const state = stateOf({
       clients: [
@@ -890,6 +953,8 @@ describe('the class of a plan (#518)', () => {
       { ...SIGNED, is_agent: true, max_agent_mode: 'exec' },
       { github: { actions: ['contents:read'] } },
     ],
+    // The resources a client may report about (ADR-014 §7, #1678).
+    ['event_audiences', SIGNED, ['https://api.example.com/notes']],
   ])(
     'classifies %s, which no admin operation writes, as a security change, both ways',
     (field, client, value) => {

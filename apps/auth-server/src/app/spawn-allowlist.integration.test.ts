@@ -286,7 +286,7 @@ async function operatorGave(
   id: string
 ): Promise<unknown> {
   const { rows } = await app.dbPool.query(
-    'SELECT spawn_allowlist, registered_rights FROM oauth_clients WHERE client_id = $1',
+    'SELECT spawn_allowlist, registered_rights, event_audiences FROM oauth_clients WHERE client_id = $1',
     [id]
   );
   return defined(rows[0]);
@@ -584,16 +584,37 @@ describe('with AUTHORITY_TREE_ENABLED=true (#1687, real containers)', () => {
     );
   });
 
-  it('takes no list, and no registered rights (#1701), from a dynamic registration, a metadata document or the developer API', async () => {
-    await seeded([agentType('reviewer')]);
+  it('takes no list, no registered rights (#1701) and no resource to report about (#1678) from a dynamic registration, a metadata document or the developer API', async () => {
+    const NOTES = 'https://notes.example.com/api';
+    await seeded([
+      agentType('reviewer'),
+      {
+        client_id: 'notes-api',
+        name: 'Notes API',
+        token_endpoint_auth_method: 'private_key_jwt',
+        jwks: clientJwks(key),
+        grant_types: ['client_credentials'],
+        event_audiences: [NOTES],
+      },
+    ]);
+    // The seed manifest writes it.
+    expect(await operatorGave(app, 'notes-api')).toMatchObject({
+      event_audiences: [NOTES],
+    });
     const rights = { git: { actions: ['contents:write'] } };
     const claimed = {
       spawn_allowlist: ['reviewer'],
       spawnAllowlist: ['reviewer'],
       registered_rights: rights,
       registeredRights: rights,
+      event_audiences: [NOTES],
+      eventAudiences: [NOTES],
     };
-    const NOTHING = { spawn_allowlist: [], registered_rights: {} };
+    const NOTHING = {
+      spawn_allowlist: [],
+      registered_rights: {},
+      event_audiences: null,
+    };
 
     const registered = await app.inject({
       method: 'POST',
@@ -608,6 +629,7 @@ describe('with AUTHORITY_TREE_ENABLED=true (#1687, real containers)', () => {
     expect(registered.statusCode, registered.body).toBe(201);
     expect(registered.body).not.toContain('reviewer');
     expect(registered.body).not.toContain('contents:write');
+    expect(registered.body).not.toContain(NOTES);
     expect(
       await operatorGave(
         app,

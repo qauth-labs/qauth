@@ -169,6 +169,50 @@ describe('tokenExchangeBodySchema — jwt-bearer grant (ID-JAG consume)', () => 
   });
 });
 
+describe('tokenExchangeBodySchema — token exchange (RFC 8693 §2.1)', () => {
+  const body = {
+    grant_type: 'urn:ietf:params:oauth:grant-type:token-exchange',
+    subject_token: 'a.b.c',
+    subject_token_type: 'urn:ietf:params:oauth:token-type:access_token',
+  };
+  const taken = (parameters: Record<string, unknown>) =>
+    tokenExchangeBodySchema.safeParse({ ...body, ...parameters }).success;
+
+  it.each(['subject_token', 'subject_token_type'])(
+    'refuses a request without %s, or with an empty one',
+    (parameter) => {
+      expect(taken({})).toBe(true);
+      expect(taken({ [parameter]: undefined })).toBe(false);
+      expect(taken({ [parameter]: '' })).toBe(false);
+    }
+  );
+
+  it('takes a resource that is an absolute URI, with a query too, and refuses one that is not or has a fragment', () => {
+    for (const resource of [
+      'https://api.example.com/v1',
+      'https://api.example.com/v1?tenant=a',
+    ])
+      expect(taken({ resource }), resource).toBe(true);
+    for (const resource of [
+      '/v1',
+      'api.example.com/v1',
+      'https://api.example.com/v1#part',
+      'https://api.example.com/v1#',
+    ])
+      expect(taken({ resource }), resource).toBe(false);
+  });
+
+  it.each(['resource', 'audience'])(
+    'takes ten values of %s, and no more',
+    (parameter) => {
+      const values = (count: number) =>
+        Array.from({ length: count }, (_, i) => `https://api${i}.example.com`);
+      expect(taken({ [parameter]: values(10) })).toBe(true);
+      expect(taken({ [parameter]: values(11) })).toBe(false);
+    }
+  );
+});
+
 describe('client_assertion parameters on every grant (RFC 7523 §2.2, #384)', () => {
   const bodies: Array<[string, Record<string, unknown>]> = [
     [

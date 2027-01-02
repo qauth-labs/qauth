@@ -282,6 +282,55 @@ entities:
       agents_root_ceiling_shape: "jsonb_typeof(root_ceiling) = 'object' AND jsonb_typeof(root_ceiling -> 'scopes') IS NOT DISTINCT FROM 'array' AND jsonb_typeof(root_ceiling -> 'rights') IS NOT DISTINCT FROM 'object'"
       agents_version_positive: "version > 0"
     source: libs/infra/db/src/lib/schema/agents.ts
+  AgentAction:
+    table: agent_actions
+    required:
+      - id
+      - realmId
+      - transmitterClientId
+      - setJti
+      - source
+      - subjectJti
+      - treeId
+      - userId
+      - action
+      - resource
+      - decision
+      - occurredAt
+      - receivedAt
+    fields:
+      id: { type: string, format: uuid, column: { name: id, type: uuid, default: uuidv7() } }
+      realmId: { type: string, format: uuid, references: Realm, column: { name: realm_id, type: uuid } }
+      transmitterClientId: { type: string, column: { name: transmitter_client_id, type: text } }
+      signerJkt: { type: [string, "null"], column: { name: signer_jkt, type: text } }
+      setJti: { type: string, column: { name: set_jti, type: text } }
+      source: { type: string, enum: [resource, broker, agent], column: { name: source, type: agent_action_source } }
+      subjectJti: { type: string, format: uuid, column: { name: subject_jti, type: uuid } }
+      treeId: { type: string, format: uuid, column: { name: tree_id, type: uuid } }
+      agentId: { type: [string, "null"], format: uuid, column: { name: agent_id, type: uuid } }
+      userId: { type: string, format: uuid, column: { name: user_id, type: uuid } }
+      action: { type: string, column: { name: action, type: text } }
+      resource: { type: string, column: { name: resource, type: text } }
+      decision: { type: string, column: { name: decision, type: text } }
+      tool: { type: [string, "null"], column: { name: tool, type: text } }
+      argumentsDigest: { type: [string, "null"], column: { name: arguments_digest, type: text } }
+      outcome: { type: [string, "null"], column: { name: outcome, type: text } }
+      commits: { column: { name: commits, type: jsonb } }
+      model: { type: [string, "null"], column: { name: model, type: text } }
+      reason: { type: [string, "null"], column: { name: reason, type: text } }
+      txn: { type: [string, "null"], column: { name: txn, type: text } }
+      occurredAt: { type: integer, column: { name: occurred_at, type: bigint } }
+      receivedAt: { type: integer, column: { name: received_at, type: bigint } }
+    refs:
+      realm: { fields: [realmId], target: Realm, cardinality: many-to-one, onDelete: cascade }
+    indexes:
+      agent_actions_event_unique: { fields: [realmId, transmitterClientId, signerJkt, setJti], unique: true, nullsNotDistinct: true }
+    checks:
+      agent_actions_commits_is_list: "commits IS NULL OR (jsonb_typeof(commits) = 'array' AND NOT jsonb_path_exists(commits, 'strict $[*] ? (@.type() != \"string\")'))"
+      agent_actions_set_jti_length: char_length(set_jti) BETWEEN 1 AND 255
+      agent_actions_signer_jkt_format: "signer_jkt IS NULL OR signer_jkt ~ '^[A-Za-z0-9_-]{43}$'"
+      agent_actions_signer_of_source: "(source <> 'resource' OR signer_jkt IS NULL) AND (source <> 'broker' OR signer_jkt IS NOT NULL)"
+    source: libs/infra/db/src/lib/schema/agent-actions.ts
   AgentAvatar:
     table: agent_avatars
     key: [agentId]
@@ -600,6 +649,7 @@ entities:
       maxAgentMode: { type: [string, "null"], enum: [readonly, admin, exec, null], column: { name: max_agent_mode, type: agent_mode } }
       spawnAllowlist: { column: { name: spawn_allowlist, type: jsonb, default: "'[]'::jsonb" } }
       registeredRights: { column: { name: registered_rights, type: jsonb, default: "'{}'::jsonb" } }
+      eventAudiences: { column: { name: event_audiences, type: jsonb } }
       environment:
         type: string
         enum: [development, staging, production]
@@ -645,6 +695,7 @@ entities:
       oauth_clients_audience_is_array: "audience IS NULL OR jsonb_typeof(audience) = 'array'"
       oauth_clients_backchannel_logout_source: "(backchannel_logout_uri IS NULL AND backchannel_logout_uri_source IS NULL) OR (backchannel_logout_uri IS NOT NULL AND backchannel_logout_uri_source IN ('client', 'admin'))"
       oauth_clients_client_credentials_scopes_is_array: "client_credentials_scopes IS NULL OR jsonb_typeof(client_credentials_scopes) = 'array'"
+      oauth_clients_event_audiences_is_list: "event_audiences IS NULL OR (jsonb_typeof(event_audiences) = 'array' AND NOT jsonb_path_exists(event_audiences, 'strict $[*] ? (@.type() != \"string\")'))"
       oauth_clients_first_party_native_authorization_code: "first_party_profile IS DISTINCT FROM 'native_backend' OR grant_types ? 'authorization_code'"
       oauth_clients_first_party_operator_only: "first_party_profile IS NULL OR (dynamic_registered_at IS NULL AND developer_id IS NULL AND is_agent = false AND coalesce(metadata->>'registrationType', '') NOT IN ('dynamic', 'cimd'))"
       oauth_clients_first_party_policy_native: "(first_party_profile IS NOT DISTINCT FROM 'native_backend') = (first_party_policy IS NOT NULL)"

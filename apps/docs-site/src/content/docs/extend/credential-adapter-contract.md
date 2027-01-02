@@ -277,9 +277,12 @@ The kit refuses the network to the adapter alone. Your platform may use it, so i
 server on your machine. Where it checks the signature of an assertion, give the scenario a
 `signAppAssertion` of your own.
 
-`libs/sdk/plugin-sdk/testing/sample-credential-adapter.fixture.ts` is a sample adapter that passes,
-with its fake platform. `libs/sdk/plugin-sdk/src/testing/credential-adapter/kit.test.ts` shows the
-broken ones, each with what the kit says.
+`libs/sdk/plugin-sdk/examples/minimal-credential-adapter` is a whole adapter that passes, built on
+the published entry points alone, for a code host that does not exist. Read it first. Its
+`src/mock-host` is that host: it runs in the test's own process, or as a program with an API over
+https, `git` and a control path that makes it fail. Neither is in the npm package.
+`libs/sdk/plugin-sdk/src/testing/credential-adapter/kit.test.ts` shows broken adapters, each with
+what the kit says.
 
 ## Publish it
 

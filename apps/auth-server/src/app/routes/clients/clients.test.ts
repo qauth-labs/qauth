@@ -605,6 +605,8 @@ describe('POST /api/clients (create) — #86', () => {
         spawn_allowlist: ['reviewer'],
         registeredRights: { github: { actions: ['contents:write'] } },
         registered_rights: { github: { actions: ['contents:write'] } },
+        eventAudiences: ['https://notes.example.com/api'],
+        event_audiences: ['https://notes.example.com/api'],
       },
     });
     await route(ctx, 'POST /').handler(request, createReply().reply);
@@ -618,6 +620,8 @@ describe('POST /api/clients (create) — #86', () => {
     expect(created.spawnAllowlist).toEqual([]);
     // Nor the most it may ever hold (ADR-014 §5, #1701).
     expect(created.registeredRights).toEqual({});
+    // Nor the resources a client may report about (ADR-014 §7, #1678).
+    expect(created.eventAudiences).toBeNull();
   });
 
   it("never stores a developer's dpop_bound_access_tokens (RFC 9449 §5.2, #480 — seed manifest only)", async () => {
@@ -1303,6 +1307,7 @@ describe('PATCH /api/clients/:id (update) — #88', () => {
         idJagTargets: ['https://as.partner.example'],
         spawnAllowlist: ['reviewer'],
         registeredRights: { github: { actions: ['contents:write'] } },
+        eventAudiences: ['https://notes.example.com/api'],
       },
     });
     await route(ctx, 'PATCH /:id').handler(request, createReply().reply);

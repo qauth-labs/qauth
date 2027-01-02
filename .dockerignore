@@ -59,6 +59,9 @@ proxy
 *.md
 !apps/**/README.md
 !libs/**/README.md
+# The SDKs' examples, with the mock hosts they run on: no image is made of them.
+# Below the line above, which would bring their READMEs back.
+libs/sdk/*/examples
 local-docs
 
 # Logs

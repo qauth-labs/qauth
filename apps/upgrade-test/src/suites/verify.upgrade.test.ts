@@ -166,7 +166,7 @@ describe('after the upgrade, the data the baseline wrote still works', () => {
     ).toBe(true);
   });
 
-  it('lets no client the baseline stored start an agent type, and registers no right for one (ADR-014 §5, §11, #1687, #1701)', async () => {
+  it('lets no client the baseline stored start an agent type or report on agents, and registers no right for one (ADR-014 §5, §7, §11, #1687, #1701, #1678)', async () => {
     const clients = await storedAgentTypeSettings(databaseUrl);
     expect(clients.map(({ client_id }) => client_id)).toContain(
       state.appClient.clientId
@@ -175,6 +175,7 @@ describe('after the upgrade, the data the baseline wrote still works', () => {
       expect(settings, client_id).toEqual({
         spawn_allowlist: [],
         registered_rights: {},
+        event_audiences: null,
       });
   });
 
