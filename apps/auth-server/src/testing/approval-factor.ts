@@ -1,5 +1,6 @@
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 
+import { ADMIN_APPROVAL_PURPOSE } from '../app/admin/approvals/canonical-request';
 import {
   type ApprovalAssertion,
   type ApprovalChallenge,
@@ -8,7 +9,7 @@ import {
   ApprovalFactorError,
   type ApprovalForFactor,
   type Approver,
-} from '../app/admin/approvals/factor';
+} from '../app/approvals/factor';
 
 /**
  * TEST SUPPORT — the test-only approval factor (#512).
@@ -111,7 +112,7 @@ function responseOf(response: unknown): Partial<TestApprovalResponse> | null {
   };
 }
 
-/** Build a test factor with a key of its own. */
+/** Build a test factor of the admin API's approvals, with a key of its own. */
 export function createTestApprovalFactor(): TestApprovalFactor {
   const testRun =
     process.env['VITEST'] !== undefined || process.env['NODE_ENV'] === 'test';
@@ -144,9 +145,12 @@ export function createTestApprovalFactor(): TestApprovalFactor {
     name: 'test',
     async createChallenge(approval, approver) {
       const nonce = randomBytes(32);
-      const challenge = approvalChallengeOf(approval, approver, nonce).toString(
-        'base64url'
-      );
+      const challenge = approvalChallengeOf(
+        ADMIN_APPROVAL_PURPOSE,
+        approval,
+        approver,
+        nonce
+      ).toString('base64url');
       challenges.set(slot(approval, approver), {
         challenge,
         nonce,
@@ -165,6 +169,7 @@ export function createTestApprovalFactor(): TestApprovalFactor {
         // Derived again from the approval as it is now: a changed op_hash
         // makes another challenge.
         approvalChallengeOf(
+          ADMIN_APPROVAL_PURPOSE,
           assertion.approval,
           assertion.approver,
           stored.nonce

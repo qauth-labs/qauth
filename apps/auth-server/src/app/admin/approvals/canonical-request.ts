@@ -1,5 +1,6 @@
 import { canonicalizeJson } from '@qauth-labs/fastify-plugin-db';
 
+import type { ApprovalPurpose } from '../../approvals/factor';
 import {
   CanonicalRequestError,
   type CanonicalValue,
@@ -41,6 +42,9 @@ import {
  * the realm's stored id, so a retry that spells it in upper case still
  * matches.
  */
+
+/** The purpose an admin approval's challenge is made for: no other kind of approval has it. */
+export const ADMIN_APPROVAL_PURPOSE: ApprovalPurpose = 'qauth-approval';
 
 /**
  * The most path parameters, the most query members, and the most values of one

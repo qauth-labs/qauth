@@ -5,8 +5,8 @@ import { defined } from '@qauth-labs/shared-testing/defined';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
 import { expect } from 'vitest';
 
-import type { Approver } from '../app/admin/approvals/factor';
 import { API_FAMILY_AUDIENCES } from '../app/api-conventions/families';
+import type { Approver } from '../app/approvals/factor';
 import { ADMIN_SCOPE_LIST } from '../app/helpers/admin-scopes';
 import { adminCallHeaders, signBoundAccessToken } from './admin-dpop';
 import { provisionRealmKeys } from './e2e-harness';
