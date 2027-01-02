@@ -1,6 +1,9 @@
 /**
- * Migration 0160 (#1716) adds the record of the credential service. How the database
- * holds its rules is proved by `repositories/credential-vends.integration.test.ts`.
+ * Migration 0160 (#1678) adds the table of what agents did, as others report it, and
+ * to `oauth_clients` the resources a client may report about. Expand only: the
+ * previous release goes on writing clients without naming the column. How the
+ * database holds them is proved by `repositories/agent-actions.integration.test.ts`
+ * and `repositories/repositories.integration.test.ts`.
  */
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
@@ -8,54 +11,67 @@ import path from 'node:path';
 import { getTableConfig } from 'drizzle-orm/pg-core';
 import { describe, expect, it } from 'vitest';
 
-import { credentialVends } from './credential-vends';
+import { agentActions } from './agent-actions';
 
 const DRIZZLE_DIR = path.resolve(__dirname, '..', '..', '..', 'drizzle');
-const TAG = '0160_credential_vends';
+const MIGRATION_TAG = '0160_agent_actions';
+const MIGRATION_IDX = 160;
 
 const journal: { entries: { idx: number; tag: string }[] } = JSON.parse(
   readFileSync(path.join(DRIZZLE_DIR, 'meta/_journal.json'), 'utf8')
 );
-const statements = readFileSync(path.join(DRIZZLE_DIR, `${TAG}.sql`), 'utf8')
-  .split('\n')
-  .filter((line) => !line.startsWith('--'))
-  .join('\n')
-  .split('--> statement-breakpoint');
 
-describe('migration 0160 (the record of the credential service)', () => {
+/** The migration's statements, split where drizzle-kit splits them, without comments. */
+const statements = readFileSync(
+  path.join(DRIZZLE_DIR, `${MIGRATION_TAG}.sql`),
+  'utf8'
+)
+  .split('--> statement-breakpoint')
+  .map((chunk) =>
+    chunk
+      .split('\n')
+      .filter((line) => !line.trim().startsWith('--'))
+      .join('\n')
+      .replace(/\s+/g, ' ')
+      .trim()
+  )
+  .filter((statement) => statement !== '');
+
+describe('migration 0160 (what agents did, and who may report it)', () => {
   it('is in the journal at its number', () => {
-    expect(journal.entries[160]).toMatchObject({ idx: 160, tag: TAG });
+    expect(journal.entries[MIGRATION_IDX]).toMatchObject({
+      idx: MIGRATION_IDX,
+      tag: MIGRATION_TAG,
+    });
   });
 
-  it('changes no table that was there before it', () => {
-    for (const statement of statements)
-      expect(statement.trim()).toMatch(
-        /^(?:CREATE TABLE|ALTER TABLE|CREATE INDEX "\w+" ON) "credential_vends"/
+  it('changes no existing table but oauth_clients, which gains a nullable column and its CHECK, last', () => {
+    const onActions = statements.slice(0, -2);
+    expect(onActions[0]).toBe(
+      `CREATE TYPE "public"."agent_action_source" AS ENUM('resource', 'broker', 'agent');`
+    );
+    expect(onActions[1]).toMatch(/^CREATE TABLE "agent_actions" \(/);
+    for (const statement of onActions.slice(2)) {
+      expect(statement).toMatch(
+        /^(ALTER TABLE "agent_actions" ADD CONSTRAINT|CREATE INDEX "\w+" ON "agent_actions") /
       );
+    }
+    expect(statements.slice(-2)).toEqual([
+      'ALTER TABLE "oauth_clients" ADD COLUMN "event_audiences" jsonb;',
+      expect.stringMatching(
+        /^ALTER TABLE "oauth_clients" ADD CONSTRAINT "oauth_clients_event_audiences_is_list" CHECK \("oauth_clients"\."event_audiences" IS NULL OR /
+      ),
+    ]);
   });
 
-  // The one column that says "credential" holds an id of QAuth's own.
-  it('has the columns of the record, and none for a credential', () => {
-    const { columns, foreignKeys } = getTableConfig(credentialVends);
-    expect(columns.map(({ name }) => name)).toEqual([
-      'id',
-      'jti',
-      'tree_id',
-      'realm_id',
-      'client_id',
-      'jkt',
-      'agent_id',
-      'adapter',
-      'resources',
-      'permissions',
-      'decision',
-      'reason',
-      'credential_id',
-      'upstream_grant_id',
-      'issued_at',
-      'expires_at',
-      'deleted_at',
-    ]);
+  it('tells a resource’s event from its repeat, though neither has a signer', () => {
+    expect(statements[1]).toContain(
+      'CONSTRAINT "agent_actions_event_unique" UNIQUE NULLS NOT DISTINCT("realm_id","transmitter_client_id","signer_jkt","set_jti")'
+    );
+  });
+
+  it('ties a row to its realm alone, so it outlives the account, the client and the agent', () => {
+    const { foreignKeys } = getTableConfig(agentActions);
     expect(
       foreignKeys.map((key) => [
         key.reference().columns.map((column) => column.name),

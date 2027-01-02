@@ -4962,6 +4962,31 @@ GRANT UPDATE ON TABLE "agent_tree_ends" TO <api_role>;
 Without it nobody is told, and the job fails with `permission denied` every second while there
 is an end to tell of.
 
+### What agents did, as others report it
+
+Migration 0160 adds the empty table `agent_actions`, for what resource servers and agents
+report of an agent's actions, and the nullable column `event_audiences` to `oauth_clients`,
+for the resources a client may report about
+([#1678](https://github.com/qauth-labs/qauth/issues/1678),
+[who may](/operate/clients/#who-may-report-what-an-agent-did)). Nothing writes the table
+yet, nothing decides by the column, which only a realm file's export and import read, and
+nothing reads the new setting `AGENT_EVENT_WINDOW`. The previous release keeps running on
+the new schema.
+
+The hourly `agent-ledger-purge` of the `api` role deletes from the table too, with
+`AUTHORITY_TREE_ENABLED` off as well, so the role needs its grant in every deployment. A
+deployment whose roles connect as one database user needs nothing, nor does one whose
+migration runner grants the roles' users (`DB_USER_*`). One that applies the grants by hand
+does so after the migration and before the new version starts, by running `db:grants` or
+with this statement:
+
+```sql
+GRANT SELECT, INSERT, DELETE ON TABLE "agent_actions" TO <api_role>;
+```
+
+Nothing checks the grant at boot. Without it `agent-ledger-purge` fails with
+`permission denied` every hour and deletes nothing of the ledger either.
+
 ### An agent exchanges a token for a credential of another platform
 
 With `AUTHORITY_TREE_ENABLED` on, the `api` role serves `/credentials/v1-rc.0/{adapter}`
@@ -4971,7 +4996,7 @@ With `AUTHORITY_TREE_ENABLED` on, the `api` role serves `/credentials/v1-rc.0/{a
 [`AGENT_CREDENTIAL_ADAPTERS`](/operate/images/#credential-adapters), and with the switch
 off, its default.
 
-Migration 0160 adds the table `credential_vends`. It reads no row, and the previous release
+Migration 0161 adds the table `credential_vends`. It reads no row, and the previous release
 keeps running on the new schema. The hourly `agent-ledger-purge` now deletes old rows of it
 as well, with the switch off too. A deployment whose roles connect as one database user needs
 nothing, nor does one whose migration runner grants the roles' users (`DB_USER_*`). One that

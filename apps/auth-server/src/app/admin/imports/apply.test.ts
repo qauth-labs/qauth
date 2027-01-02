@@ -111,6 +111,7 @@ function row(overrides: Record<string, unknown> = {}): OAuthClientRecord {
     idJagTargets: [],
     spawnAllowlist: [],
     registeredRights: {},
+    eventAudiences: null,
     webauthnAllowedOrigins: [],
     verifiedDomain: null,
     firstPartyProfile: null,

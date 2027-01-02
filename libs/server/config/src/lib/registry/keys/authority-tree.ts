@@ -30,7 +30,7 @@ export const AUTHORITY_TREE_KEYS = defineKeys([
     owner: 'authority-tree',
     default: '90',
     since: '0.4.1',
-    docs: 'The days a row of the agent token ledger, the record of every token minted in an Authority Tree, is kept after its token expired, before the hourly `agent-ledger-purge` job deletes it; a tree that goes on keeps its first row and the rows above each unexpired token for as long as it needs them, and the record of what was ended in a tree is kept as many days after the end, as is that of each request for a credential of another platform after the credential expired or the request was refused; from 1 to 3650.',
+    docs: 'The days a row of the agent token ledger, the record of every token minted in an Authority Tree, is kept after its token expired, before the hourly `agent-ledger-purge` job deletes it; a tree that goes on keeps its first row and the rows above each unexpired token for as long as it needs them, and the record of what was ended in a tree is kept as many days after the end, as is that of each request for a credential of another platform after the credential expired or the request was refused, and what was reported of an agent’s actions as many after the report came, unless the whole tree is deleted before; from 1 to 3650.',
   },
   {
     name: 'AGENT_BEARER_LEAF_RESOURCES',
@@ -61,5 +61,15 @@ export const AUTHORITY_TREE_KEYS = defineKeys([
     default: '',
     since: '0.4.1',
     docs: 'The resources, separated by spaces or commas, at which a revocation of an agent’s token must work sooner than it does elsewhere: while `AUTHORITY_TREE_ENABLED` is on, every access token of an Authority Tree whose `aud` names one of them lives at most the seconds written after it, as in `https://r.example|60`, from 10 to 900, or 300 where none are written, in every environment; with several in one `aud` the shortest counts, and a window never makes a token live longer; each resource is written exactly as the token’s `aud` has it, and boot refuses an entry that is no absolute URI, has a fragment, is a QAuth API audience (`urn:qauth:aud:`), names a resource a second time or has another number; empty, a token of a tree lives at most 300 seconds, 900 for a `development` client.',
+  },
+  {
+    name: 'AGENT_EVENT_WINDOW',
+    tier: 'advanced',
+    role: 'deployment',
+    digest: 'shared',
+    owner: 'authority-tree',
+    default: '300',
+    since: '0.4.1',
+    docs: 'How many seconds old the report of an agent’s action may be when it comes, by the `iat` of the event; an older one is to be refused; no endpoint of this release takes such a report, so nothing reads the key yet; from 60 to 3600.',
   },
 ]);

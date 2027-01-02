@@ -327,6 +327,7 @@ describe('what each role loads (the boot-time list)', () => {
       'emailVerificationTokens',
       'oid4vpRequestStates',
       'agentTokenLedger',
+      'agentActions',
     ] as const) {
       expect(api).toContain(name);
     }

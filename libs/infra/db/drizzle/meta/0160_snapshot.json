@@ -1,5 +1,5 @@
 {
-  "id": "7efd3add-fc74-4a58-8f91-2916c0e595eb",
+  "id": "0ff8c420-fd41-42f9-b454-23a99275e688",
   "prevId": "f5e23f7f-6129-42cc-874f-4c130ecc770b",
   "version": "7",
   "dialect": "postgresql",
@@ -1088,6 +1088,303 @@
         "admin_roles_permission_ids_strings": {
           "name": "admin_roles_permission_ids_strings",
           "value": "jsonb_typeof(\"admin_roles\".\"permission_ids\") = 'array' AND NOT jsonb_path_exists(\"admin_roles\".\"permission_ids\", '$[*] ? (@.type() != \"string\")')"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.agent_actions": {
+      "name": "agent_actions",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "uuidv7()"
+        },
+        "realm_id": {
+          "name": "realm_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "transmitter_client_id": {
+          "name": "transmitter_client_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "signer_jkt": {
+          "name": "signer_jkt",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "set_jti": {
+          "name": "set_jti",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "source": {
+          "name": "source",
+          "type": "agent_action_source",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "subject_jti": {
+          "name": "subject_jti",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "tree_id": {
+          "name": "tree_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "agent_id": {
+          "name": "agent_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "action": {
+          "name": "action",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "resource": {
+          "name": "resource",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "decision": {
+          "name": "decision",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "tool": {
+          "name": "tool",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "arguments_digest": {
+          "name": "arguments_digest",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "outcome": {
+          "name": "outcome",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "commits": {
+          "name": "commits",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "model": {
+          "name": "model",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "reason": {
+          "name": "reason",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "txn": {
+          "name": "txn",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "occurred_at": {
+          "name": "occurred_at",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "received_at": {
+          "name": "received_at",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {
+        "idx_agent_actions_subject_jti": {
+          "name": "idx_agent_actions_subject_jti",
+          "columns": [
+            {
+              "expression": "subject_jti",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "idx_agent_actions_tree": {
+          "name": "idx_agent_actions_tree",
+          "columns": [
+            {
+              "expression": "tree_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "received_at",
+              "isExpression": false,
+              "asc": false,
+              "nulls": "first"
+            },
+            {
+              "expression": "id",
+              "isExpression": false,
+              "asc": false,
+              "nulls": "first"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "idx_agent_actions_realm": {
+          "name": "idx_agent_actions_realm",
+          "columns": [
+            {
+              "expression": "realm_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "received_at",
+              "isExpression": false,
+              "asc": false,
+              "nulls": "first"
+            },
+            {
+              "expression": "id",
+              "isExpression": false,
+              "asc": false,
+              "nulls": "first"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "idx_agent_actions_user": {
+          "name": "idx_agent_actions_user",
+          "columns": [
+            {
+              "expression": "user_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "received_at",
+              "isExpression": false,
+              "asc": false,
+              "nulls": "first"
+            },
+            {
+              "expression": "id",
+              "isExpression": false,
+              "asc": false,
+              "nulls": "first"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "idx_agent_actions_received_at": {
+          "name": "idx_agent_actions_received_at",
+          "columns": [
+            {
+              "expression": "received_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "agent_actions_realm_id_realms_id_fk": {
+          "name": "agent_actions_realm_id_realms_id_fk",
+          "tableFrom": "agent_actions",
+          "tableTo": "realms",
+          "columnsFrom": ["realm_id"],
+          "columnsTo": ["id"],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "agent_actions_event_unique": {
+          "name": "agent_actions_event_unique",
+          "nullsNotDistinct": true,
+          "columns": [
+            "realm_id",
+            "transmitter_client_id",
+            "signer_jkt",
+            "set_jti"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "agent_actions_signer_of_source": {
+          "name": "agent_actions_signer_of_source",
+          "value": "(\"agent_actions\".\"source\" <> 'resource' OR \"agent_actions\".\"signer_jkt\" IS NULL) AND (\"agent_actions\".\"source\" <> 'broker' OR \"agent_actions\".\"signer_jkt\" IS NOT NULL)"
+        },
+        "agent_actions_signer_jkt_format": {
+          "name": "agent_actions_signer_jkt_format",
+          "value": "\"agent_actions\".\"signer_jkt\" IS NULL OR \"agent_actions\".\"signer_jkt\" ~ '^[A-Za-z0-9_-]{43}$'"
+        },
+        "agent_actions_set_jti_length": {
+          "name": "agent_actions_set_jti_length",
+          "value": "char_length(\"agent_actions\".\"set_jti\") BETWEEN 1 AND 255"
+        },
+        "agent_actions_commits_is_list": {
+          "name": "agent_actions_commits_is_list",
+          "value": "\"agent_actions\".\"commits\" IS NULL OR (jsonb_typeof(\"agent_actions\".\"commits\") = 'array' AND NOT jsonb_path_exists(\"agent_actions\".\"commits\", 'strict $[*] ? (@.type() != \"string\")'))"
         }
       },
       "isRLSEnabled": false
@@ -3202,6 +3499,12 @@
           "notNull": true,
           "default": "'{}'::jsonb"
         },
+        "event_audiences": {
+          "name": "event_audiences",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
         "environment": {
           "name": "environment",
           "type": "environment",
@@ -3547,6 +3850,10 @@
         "oauth_clients_registered_rights_is_object": {
           "name": "oauth_clients_registered_rights_is_object",
           "value": "jsonb_typeof(\"oauth_clients\".\"registered_rights\") = 'object'"
+        },
+        "oauth_clients_event_audiences_is_list": {
+          "name": "oauth_clients_event_audiences_is_list",
+          "value": "\"oauth_clients\".\"event_audiences\" IS NULL OR (jsonb_typeof(\"oauth_clients\".\"event_audiences\") = 'array' AND NOT jsonb_path_exists(\"oauth_clients\".\"event_audiences\", 'strict $[*] ? (@.type() != \"string\")'))"
         },
         "oauth_clients_client_credentials_scopes_is_array": {
           "name": "oauth_clients_client_credentials_scopes_is_array",
@@ -4274,180 +4581,6 @@
         "users_operator_verified_by_form": {
           "name": "users_operator_verified_by_form",
           "value": "\"users\".\"operator_verified_by\" ~ '^(operator:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|operator_cli(:[^[:cntrl:]]{1,255})?)$'"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.credential_vends": {
-      "name": "credential_vends",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "uuidv7()"
-        },
-        "jti": {
-          "name": "jti",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "tree_id": {
-          "name": "tree_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "realm_id": {
-          "name": "realm_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "client_id": {
-          "name": "client_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "jkt": {
-          "name": "jkt",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "agent_id": {
-          "name": "agent_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "adapter": {
-          "name": "adapter",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "resources": {
-          "name": "resources",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "permissions": {
-          "name": "permissions",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "decision": {
-          "name": "decision",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "reason": {
-          "name": "reason",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "credential_id": {
-          "name": "credential_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "upstream_grant_id": {
-          "name": "upstream_grant_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "issued_at": {
-          "name": "issued_at",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "expires_at": {
-          "name": "expires_at",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "deleted_at": {
-          "name": "deleted_at",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": false
-        }
-      },
-      "indexes": {
-        "idx_credential_vends_realm_id": {
-          "name": "idx_credential_vends_realm_id",
-          "columns": [
-            {
-              "expression": "realm_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "idx_credential_vends_ended_at": {
-          "name": "idx_credential_vends_ended_at",
-          "columns": [
-            {
-              "expression": "(coalesce(\"expires_at\", \"issued_at\"))",
-              "asc": true,
-              "isExpression": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "credential_vends_realm_id_realms_id_fk": {
-          "name": "credential_vends_realm_id_realms_id_fk",
-          "tableFrom": "credential_vends",
-          "tableTo": "realms",
-          "columnsFrom": ["realm_id"],
-          "columnsTo": ["id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "credential_vends_decision": {
-          "name": "credential_vends_decision",
-          "value": "(\"credential_vends\".\"decision\" = 'granted' AND \"credential_vends\".\"reason\" IS NULL AND \"credential_vends\".\"credential_id\" IS NOT NULL AND \"credential_vends\".\"expires_at\" IS NOT NULL AND \"credential_vends\".\"tree_id\" IS NOT NULL AND \"credential_vends\".\"deleted_at\" IS NULL) OR (\"credential_vends\".\"decision\" = 'refused' AND \"credential_vends\".\"reason\" IS NOT NULL)"
-        },
-        "credential_vends_credential": {
-          "name": "credential_vends_credential",
-          "value": "(\"credential_vends\".\"credential_id\" IS NULL) = (\"credential_vends\".\"upstream_grant_id\" IS NULL) AND (\"credential_vends\".\"expires_at\" IS NULL OR \"credential_vends\".\"credential_id\" IS NOT NULL) AND (\"credential_vends\".\"deleted_at\" IS NULL OR \"credential_vends\".\"credential_id\" IS NOT NULL)"
-        },
-        "credential_vends_jkt_format": {
-          "name": "credential_vends_jkt_format",
-          "value": "\"credential_vends\".\"jkt\" ~ '^[A-Za-z0-9_-]{43}$'"
-        },
-        "credential_vends_asked_are_lists": {
-          "name": "credential_vends_asked_are_lists",
-          "value": "(jsonb_typeof(\"credential_vends\".\"resources\") = 'array' AND NOT jsonb_path_exists(\"credential_vends\".\"resources\", 'strict $[*] ? (@.type() != \"string\")')) AND (jsonb_typeof(\"credential_vends\".\"permissions\") = 'array' AND NOT jsonb_path_exists(\"credential_vends\".\"permissions\", 'strict $[*] ? (@.type() != \"string\")'))"
         }
       },
       "isRLSEnabled": false
@@ -11458,6 +11591,11 @@
       "name": "admin_operation_class",
       "schema": "public",
       "values": ["read", "write", "security"]
+    },
+    "public.agent_action_source": {
+      "name": "agent_action_source",
+      "schema": "public",
+      "values": ["resource", "broker", "agent"]
     },
     "public.agent_mode": {
       "name": "agent_mode",

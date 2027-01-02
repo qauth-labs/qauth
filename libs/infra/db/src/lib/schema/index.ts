@@ -3,6 +3,7 @@ export * from './admin-approvals';
 export * from './admin-audit';
 export * from './admin-enrolments';
 export * from './admin-grants';
+export * from './agent-actions';
 export * from './agent-token-ledger';
 export * from './agent-tree-ends';
 export * from './agents';

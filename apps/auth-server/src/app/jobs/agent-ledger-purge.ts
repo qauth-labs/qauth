@@ -15,16 +15,16 @@ export const AGENT_LEDGER_PURGE_ROLE = 'api';
 /** `AGENT_LEDGER_RETENTION_DAYS`'s default. */
 export const DEFAULT_AGENT_LEDGER_RETENTION_DAYS = 90;
 
-/** The trees one batch of the first purge deletes at most. */
+/** The trees one batch of the purge of ended trees deletes at most. */
 export const AGENT_LEDGER_PURGE_TREES = 100;
 
-/** The rows one batch of each later purge deletes at most. */
+/** The rows one batch of every other purge deletes at most. */
 export const AGENT_LEDGER_PURGE_ROWS = 1000;
 
-/** The repository the job deletes from. */
+/** The repositories the job deletes from. */
 export type AgentLedgerPurgeRepositories = Pick<
   FastifyInstance['repositories'],
-  'agentTokenLedger' | 'credentialVends'
+  'agentTokenLedger' | 'agentActions' | 'credentialVends'
 >;
 
 /**
@@ -35,6 +35,10 @@ export type AgentLedgerPurgeRepositories = Pick<
  * retention, so without the second purge its old rows would never go. Last go the
  * records of what ended in a tree (`agent_tree_ends`, #1702) and those of the
  * credential service (`credential_vends`, #1716), each by its own age.
+ *
+ * Before all of it go the actions reported long ago (`agent_actions`, #1678), by
+ * when they were received. What was reported of a tree that ended goes with the tree,
+ * in one statement: nearly all of it is old by then, and is gone in batches before.
  *
  * It runs whatever `AUTHORITY_TREE_ENABLED` says, so the rows written while the
  * switch was on still go.
@@ -79,6 +83,12 @@ export function createAgentLedgerPurgeJob(
           deleted += batch;
         }
       };
+      const oldActions = await drain(({ expiredBefore }) =>
+        repositories.agentActions.deleteOld({
+          receivedBefore: expiredBefore,
+          limit: AGENT_LEDGER_PURGE_ROWS,
+        })
+      );
       const endedTrees = await drain((at) =>
         repositories.agentTokenLedger.deleteEndedTrees({
           ...at,
@@ -104,7 +114,7 @@ export function createAgentLedgerPurgeJob(
         })
       );
       log.info(
-        { deleted: { endedTrees, oldRows, oldEnds, oldVends } },
+        { deleted: { oldActions, endedTrees, oldRows, oldEnds, oldVends } },
         'agent ledger purged'
       );
     },

@@ -252,6 +252,18 @@ describe('exportRealmFile (#530)', () => {
     });
   });
 
+  it('writes the resources a client may report about also of one that was made public since (#1678)', () => {
+    const event_audiences = ['https://notes.example.com/api'];
+    const made = client({
+      ...APP,
+      token_endpoint_auth_method: 'none',
+      event_audiences,
+    });
+    expect(exportRealmFile(stateOf({ clients: [made] })).clients).toMatchObject(
+      [{ client_id: 'app', event_audiences }]
+    );
+  });
+
   it('refuses a state no realm file can hold, naming the client and never the value', () => {
     const leaked = 'https://reader:s3cret-pass@keys.example.com/jwks.json';
     const state = stateOf({

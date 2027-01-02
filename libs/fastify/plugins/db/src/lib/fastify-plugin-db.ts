@@ -5,6 +5,7 @@ import {
   type AdminEnrolmentsRepository,
   type AdminGrantsRepository,
   type AdminRolesRepository,
+  type AgentActionsRepository,
   type AgentAvatarsRepository,
   type AgentBindingsRepository,
   type AgentsRepository,
@@ -18,6 +19,7 @@ import {
   createAdminEnrolmentsRepository,
   createAdminGrantsRepository,
   createAdminRolesRepository,
+  createAgentActionsRepository,
   createAgentAvatarsRepository,
   createAgentBindingsRepository,
   createAgentsRepository,
@@ -268,6 +270,12 @@ declare module 'fastify' {
       agentTokenLedger: AgentTokenLedgerRepository;
       credentialVends: CredentialVendsRepository;
       /**
+       * What agents did, as resource servers and the agents' own side report it
+       * (ADR-014 §7, #1678): claims, which no decision rests on. The ledger's purge
+       * deletes them with their tree, or past `AGENT_LEDGER_RETENTION_DAYS`.
+       */
+      agentActions: AgentActionsRepository;
+      /**
        * The agents of each realm (ADR-014 §13, #1654): each a record a person
        * owns, which a tree can root in.
        */
@@ -431,6 +439,7 @@ const ALL_REPOSITORIES: Readonly<Record<RepositoryName, true>> = {
   adminApprovals: true,
   adminActSessions: true,
   agentTokenLedger: true,
+  agentActions: true,
   credentialVends: true,
   agents: true,
   agentAvatars: true,
@@ -581,6 +590,7 @@ export const databasePlugin = fp<DatabasePluginOptions>(
       adminApprovals: () => createAdminApprovalsRepository(database.db),
       adminActSessions: () => createAdminActSessionsRepository(database.db),
       agentTokenLedger: () => createAgentTokenLedgerRepository(database.db),
+      agentActions: () => createAgentActionsRepository(database.db),
       credentialVends: () => createCredentialVendsRepository(database.db),
       agents: () => createAgentsRepository(database.db),
       agentAvatars: () => createAgentAvatarsRepository(database.db),

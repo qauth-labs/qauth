@@ -408,6 +408,44 @@ A token request that was under way as you took something from the client is refu
 left. Only a statement by hand leaves a gap: it takes no lock that such a request waits for,
 so one under way may still get an access token, which expires within 300 seconds.
 
+#### Who may report what an agent did
+
+A resource server that an agent calls is to tell QAuth what the agent did there, in an
+[event it signs](/reference/agent-action-event/), and QAuth will keep that for the
+person the agent acts for. **No endpoint takes such an event yet**
+([#1708](https://github.com/qauth-labs/qauth/issues/1708)), so what you set here does
+nothing until then.
+
+`event_audiences` is where you say which resources a client may report about. It is a
+member of a client in the seed manifest, and the
+[seed command](/operate/docker/#first-party-clients-adr-017) alone writes it. The admin
+API and the admin console do not show or change it yet: an import's dry run names the
+change, and its apply refuses it.
+
+```json
+{
+  "client_id": "notes-api",
+  "name": "Notes API",
+  "grant_types": ["client_credentials"],
+  "token_endpoint_auth_method": "private_key_jwt",
+  "jwks_uri": "https://notes.example.com/.well-known/jwks.json",
+  "event_audiences": ["https://notes.example.com/api"]
+}
+```
+
+- **Write each resource exactly as the token's `aud` has it.** It is the name of the
+  resource, and no address that the client sends from.
+- **List only what this client serves.** A report is to be taken when the `aud` of the
+  agent's token holds one of the entries. So a client with a resource of another server on
+  its list could report on the tokens that were meant for that one.
+- **Without the member a client may report nothing**, and the seed command refuses it on a
+  public client, which proves nothing by its `client_id`. Take it off before you make a
+  client public in the admin console: the list stays there and is exported, and
+  [an import refuses it](/reference/realm-file/#clients).
+- **A report is its sender's word.** QAuth will check who signed it and which token it is
+  about, and nothing else in it, and will decide nothing by it. It is no event of the event
+  store, so no webhook, SSF stream or telemetry export sends it on.
+
 ## Change a client
 
 A change is a JSON Merge Patch (RFC 7396) with `Content-Type:
