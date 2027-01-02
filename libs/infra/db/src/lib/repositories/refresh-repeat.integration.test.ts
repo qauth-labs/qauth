@@ -143,6 +143,7 @@ describe('the repeat of a refresh (real Postgres, #1729)', () => {
         treeId,
         grantedAud: ['https://api.example.com'],
         authorizationDetails: null,
+        agentId: null,
         accessTokenJti,
         expiresAt: Date.now() + HOUR,
       },

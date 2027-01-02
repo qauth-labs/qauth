@@ -117,6 +117,7 @@ describe('the end of a root’s grant (real Postgres, #1711)', () => {
         treeId,
         grantedAud: treeId === null ? null : ['https://api.example.com'],
         authorizationDetails: null,
+        agentId: null,
         expiresAt,
       },
       tx

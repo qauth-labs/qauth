@@ -70,7 +70,7 @@ export interface AgentTokenAncestor {
 /** Where a token stands in its tree: what its row says, and the tokens it comes from. */
 export interface AgentTokenPath extends Pick<
   AgentTokenLedgerRow,
-  'nodeId' | 'parentJti' | 'depth' | 'revokedAt'
+  'nodeId' | 'parentJti' | 'depth' | 'revokedAt' | 'agentId'
 > {
   /** Root first, without the token itself: none for a root or a refresh, which have no parent. */
   readonly ancestors: readonly AgentTokenAncestor[];
@@ -385,20 +385,22 @@ export function createAgentTokenLedgerRepository(
         depth: number;
         issued_at: string;
         revoked_at: string | null;
+        agent_id: string | null;
       }>(sql`
         with recursive "path" as (
           select "jti", "node_id", "parent_jti", "kind", "client_id", "depth", "issued_at",
-                 "revoked_at", 0 as "above"
+                 "revoked_at", "agent_id", 0 as "above"
             from ${agentTokenLedger}
            where "realm_id" = ${realmId} and "jti" = ${jti}
           union all
           select "parent"."jti", "parent"."node_id", "parent"."parent_jti", "parent"."kind",
                  "parent"."client_id", "parent"."depth", "parent"."issued_at",
-                 "parent"."revoked_at", "path"."above" + 1
+                 "parent"."revoked_at", "parent"."agent_id", "path"."above" + 1
             from "path" join ${agentTokenLedger} as "parent" on "parent"."jti" = "path"."parent_jti"
            where "parent"."realm_id" = ${realmId}
         )
-        select "jti", "node_id", "parent_jti", "kind", "client_id", "depth", "issued_at", "revoked_at"
+        select "jti", "node_id", "parent_jti", "kind", "client_id", "depth", "issued_at", "revoked_at",
+               "agent_id"
           from "path" order by "above" desc
       `);
       const token = rows.at(-1);
@@ -411,6 +413,7 @@ export function createAgentTokenLedgerRepository(
         parentJti: token.parent_jti,
         depth: token.depth,
         revokedAt: token.revoked_at === null ? null : Number(token.revoked_at),
+        agentId: token.agent_id,
         ancestors: rows.slice(0, -1).map((row) => ({
           jti: row.jti,
           clientId: row.client_id,

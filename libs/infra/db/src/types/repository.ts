@@ -937,7 +937,8 @@ export type RefreshToken = InferSelectModel<typeof refreshTokens>;
  * when the family belongs to no Authority Tree), so a rotation cannot take a
  * family out of its tree or lift the bound on its audience (#1672). And
  * `authorizationDetails` (null when its grant has none), so a rotation cannot
- * drop what the person approved (#1695).
+ * drop what the person approved (#1695). And `agentId` (null when its grant names
+ * no agent), so a rotation cannot drop the agent its tree roots in (#1696).
  */
 export type NewRefreshToken = InferInsertModel<typeof refreshTokens> & {
   familySessionExpiresAt: number | null;
@@ -947,6 +948,7 @@ export type NewRefreshToken = InferInsertModel<typeof refreshTokens> & {
   treeId: string | null;
   grantedAud: string[] | null;
   authorizationDetails: AgentTaskDetail[] | null;
+  agentId: string | null;
 };
 
 /**

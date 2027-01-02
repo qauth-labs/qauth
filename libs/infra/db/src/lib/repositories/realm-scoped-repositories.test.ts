@@ -114,6 +114,8 @@ export function requiredRealmArgument(db: DbClient): void {
   void agents.findById(ID);
   // @ts-expect-error a handle is looked up in a realm (#1654)
   void agents.findByHandle('release-bot');
+  // @ts-expect-error another realm is another than one (#1696)
+  void agents.isOfAnotherRealm(ID);
   // @ts-expect-error an owner's agents are those of a realm (#1654)
   void agents.listByOwner(ID);
   // @ts-expect-error an agent is changed in a realm (#1654)

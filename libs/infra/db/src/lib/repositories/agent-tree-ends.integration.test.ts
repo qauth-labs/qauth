@@ -131,6 +131,7 @@ describe('the end of authority in an Authority Tree (real Postgres, #1702)', () 
       treeId,
       grantedAud: ['https://api.example.com'],
       authorizationDetails: null,
+      agentId: null,
       expiresAt: NOW + 100 * MINUTE,
     });
 
