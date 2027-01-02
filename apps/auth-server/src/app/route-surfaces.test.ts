@@ -95,7 +95,8 @@ function maximalEnvironment(): Record<string, string> {
     OID4VP_SUBJECT_BINDING_CLAIMS: 'family_name,given_name,birth_date',
     // The authorization challenge endpoint (#646).
     FIRST_PARTY_LOGIN_ENABLED: 'true',
-    // The agents a person keeps (#1664) and the API of a tree's nodes (#1712).
+    // The agents a person keeps (#1664), the API of a tree's nodes (#1712) and the
+    // public profile of an agent (#1666).
     DPOP_ENABLED: 'true',
     AUTHORITY_TREE_ENABLED: 'true',
     WEBAUTHN_RP_ID: '',
@@ -233,6 +234,8 @@ describe('route surface classes of the assembled app (#486)', () => {
       '/account/v1-rc.1/agents',
       '/agent/v1-rc.0/tokens/:jti/revoke',
       '/agent/v1-rc.0/sessions/:tree_id/revoke',
+      '/agents/:handle',
+      '/agents/:handle/avatar.png',
       '*',
     ]) {
       expect(urls, url).toContain(url);

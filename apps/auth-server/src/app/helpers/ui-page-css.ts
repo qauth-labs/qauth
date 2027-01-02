@@ -245,6 +245,16 @@ summary {
   cursor: pointer;
 }
 
+/* A picture of any shape, in one size. */
+.avatar {
+  display: block;
+  width: 6rem;
+  height: 6rem;
+  margin: 0 0 1rem;
+  border: 1px solid var(--border);
+  object-fit: cover;
+}
+
 .qr {
   width: 15rem;
   max-width: 100%;

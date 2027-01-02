@@ -20,10 +20,11 @@ import type { FastifyPluginAsync } from 'fastify';
  *   there.
  * - `api` registers the routes a client or a server calls with its own
  *   credentials, and the documents about the realm: token, introspection,
- *   revocation, userinfo, registration, discovery, JWKS, the stylesheet and
- *   fonts of the server-rendered pages (`/assets/ui/*`), the OID4VP endpoints
- *   a wallet calls, the account and developer APIs and the SSF transmitter
- *   (the `api` and `meta` surfaces).
+ *   revocation, userinfo, registration, discovery, JWKS, the public profile of
+ *   an agent (`/agents/*`), the stylesheet and fonts of the server-rendered
+ *   pages (`/assets/ui/*`), the OID4VP endpoints a wallet calls, the account
+ *   and developer APIs and the SSF transmitter (the `api` and `meta`
+ *   surfaces).
  * - Every role registers `/health` and `/ready` (#500): each process answers
  *   for itself, whatever else it serves. Its metrics are on the internal
  *   listener (`internal/route-manifest.ts`).
@@ -116,6 +117,23 @@ const EVERY_ROLE: readonly ServiceRole[] = SERVICE_ROLE_NAMES;
  * alphabetically. The order reaches the OpenAPI document's paths.
  */
 export const ROUTE_MANIFEST: readonly RouteModule[] = [
+  {
+    // The public profile of an agent and its picture (#1666): registers nothing
+    // while AUTHORITY_TREE_ENABLED is off. On `api`, which alone may read the
+    // agents' platform identities.
+    module: 'agent-profile',
+    roles: ['api'],
+    plugins: [],
+    repositories: [
+      'agentAvatars',
+      'agentBindings',
+      'agents',
+      // The name the owner's profile gives.
+      'userAttributes',
+      'users',
+    ],
+    load: () => import('./routes/agent-profile'),
+  },
   {
     module: 'app-association',
     roles: ['api'],

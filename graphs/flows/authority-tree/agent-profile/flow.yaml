@@ -1,0 +1,460 @@
+# The public profile of an agent, while the Authority Tree is on (AUTHORITY_TREE_ENABLED, off by default; ADR-014 §13,
+# ADR-016 §1 and §5, #1666): GET /agents/{handle}, a page or JSON, and GET /agents/{handle}/avatar.png. Anybody may open
+# them, and a platform identity of the agent links back to the first.
+#
+# - Whether the profile is public is the first thing read, and nothing else of the agent is read before it: a private
+#   agent costs what an unknown handle costs, and is answered the same.
+# - The page is the auth server's own, drawn in words in its `response` as the other pages of that server are
+#   (flows/core/logout).
+# - A named guard of delurio-graph/0 is a bare expression and cannot carry `source:`, so each guard's anchor is the
+#   `source:` of the transition it decides: the line of the check.
+schema: delurio-graph/0
+kind: flow
+id: authority-tree.agent-profile
+status: captured
+domain: qauth
+title: Show an agent's public profile
+summary: >-
+  Anybody opens the address of an agent and sees its name, what it does, who owns it and which identities on other
+  platforms are its own, as a page or as JSON, and its picture at an address beside it. A fixed statement says what that
+  attests. It shows nothing of what the agent does. A private agent is answered as a handle that no agent has.
+
+scope:
+  shows: one request for the profile or for the picture, from the address it comes from to the answer
+  world: open # what is not drawn is not ruled out; only `outOfView` and `assertions` are binding
+  outOfView:
+    - 'with AUTHORITY_TREE_ENABLED off, its default, both paths answer 404 as ones that do not exist'
+    - 'with RATE_LIMIT_ENABLED=false the limit is not applied'
+    - 'the realm of the host (421): a handle is looked up in that realm alone'
+    - 'a handle longer than the 100 characters the router takes for one: a 414, before anything else'
+    - 'an owner whose account went between the two reads: its agents went with it, and the answer is that of an unknown handle'
+    - 'how the owner sets the profile and its visibility: authority-tree.change-agent'
+
+claims:
+  api:
+    - GET /agents/{handle}
+    - GET /agents/{handle}/avatar.png
+
+context:
+  asks:
+    values: [page, json, picture]
+    initial: any
+    say:
+      page: 'the profile, by a browser or a caller that says nothing of JSON'
+      json: 'the profile, by a caller whose Accept wants application/json more than text/html'
+      picture: "the agent's picture"
+  address:
+    values: [within, over]
+    initial: any
+    say:
+      within: 'the address has requests of the route left in this minute'
+      over: 'it has made 300'
+  agent:
+    values: [public, private, unknown]
+    initial: any
+    say:
+      public: "the handle is an agent's of the realm, and its owner lets everybody see the profile"
+      private: "the handle is an agent's of the realm, and its owner keeps the profile private"
+      unknown: 'no agent of the realm has the handle, or it is none by its form; an agent of another realm may have it'
+  picture:
+    values: [stored, none]
+    initial: any
+    say:
+      stored: 'the agent has a picture'
+      none: 'it has none'
+  # what the request has read, for the assertions
+  readMore:
+    values: [true, false]
+    initial: false
+    say:
+      true: "more of the agent than its own row was read: its picture, its identities or its owner's name"
+      false: 'nothing was read but what says whether the profile is public'
+
+guards:
+  over: "address == 'over'"
+  isPublic: "agent == 'public'"
+  asksPicture: "asks == 'picture'"
+  asksJson: "asks == 'json'"
+  hasPicture: "picture == 'stored'"
+  privateForPage: "agent == 'private' and asks == 'page'"
+  privateForJson: "agent == 'private' and asks == 'json'"
+  privateForPicture: "agent == 'private' and asks == 'picture'"
+
+effects:
+  readMore: { set: { readMore: true } }
+
+failures:
+  findingAgent: { from: agents, server: [server_error] }
+  readingProfile: { from: agents, server: [server_error] }
+  readingPicture: { from: agents, server: [server_error] }
+
+# The main story: a person follows the link of a platform identity to the profile.
+main:
+  given: { asks: page, address: within, agent: public, picture: stored }
+  events: [OPEN, DONE, DONE]
+
+initial: idle
+states:
+  idle:
+    title: Wait for somebody to open the address
+    source: apps/auth-server/src/app/routes/agent-profile.ts:95
+    on:
+      OPEN:
+        target: countingAddress
+        say: 'a request for the profile or for the picture, with no sign-in'
+        source: apps/auth-server/src/app/routes/agent-profile.ts:95
+
+  countingAddress:
+    title: Count the address
+    description: >-
+      300 requests in a minute for each realm and address, each of the two routes apart.
+    source: apps/auth-server/src/app/routes/agent-profile.ts:56
+    always:
+      - guard: over
+        target: too_many_requests.address
+        say: 'the address is past its limit'
+        source: apps/auth-server/src/app/routes/agent-profile.ts:56
+      - target: findingAgent
+        say: 'the address has requests left'
+        source: apps/auth-server/src/app/routes/agent-profile.ts:122
+
+  findingAgent:
+    title: Find the agent, and read whether its profile is public
+    description: >-
+      One read of the realm's agents by the handle, and none for a value that is no handle by its form.
+    source: apps/auth-server/src/app/helpers/agent-profile.ts:106
+    invoke: { external: agents }
+    on:
+      DONE:
+        - guard: 'isPublic and asksPicture'
+          target: readingPicture
+          effect: [readMore]
+          say: 'everybody may see it, and the picture is asked for'
+          source: apps/auth-server/src/app/routes/agent-profile.ts:163
+        - guard: isPublic
+          target: readingProfile
+          effect: [readMore]
+          say: 'everybody may see it'
+          source: apps/auth-server/src/app/helpers/agent-profile.ts:107
+        - guard: privateForPage
+          target: not_found.private_page
+          say: 'its owner keeps it private'
+          source: apps/auth-server/src/app/helpers/agent-profile.ts:107
+        - guard: privateForJson
+          target: not_found.private_json
+          say: 'its owner keeps it private'
+          source: apps/auth-server/src/app/helpers/agent-profile.ts:107
+        - guard: privateForPicture
+          target: not_found.private_picture
+          say: 'its owner keeps it private'
+          source: apps/auth-server/src/app/helpers/agent-profile.ts:107
+        - guard: asksPicture
+          target: not_found.unknown_picture
+          say: 'no agent of the realm has the handle'
+          source: apps/auth-server/src/app/helpers/agent-profile.ts:107
+        - guard: asksJson
+          target: not_found.unknown_json
+          say: 'no agent of the realm has the handle'
+          source: apps/auth-server/src/app/helpers/agent-profile.ts:107
+        - target: not_found.unknown_page
+          say: 'no agent of the realm has the handle'
+          source: apps/auth-server/src/app/helpers/agent-profile.ts:107
+      FAIL.server:
+        target: server_error.agent
+        say: 'the database cannot be read'
+        source: apps/auth-server/src/app/helpers/agent-profile.ts:106
+
+  readingProfile:
+    title: Read the rest of the profile
+    description: >-
+      Whether it has a picture, its platform identities, and the name of its owner as an ID token gives it (the realm's
+      profile field, else the first and last name of the account). No address or username stands in for a name.
+    source: apps/auth-server/src/app/helpers/agent-profile.ts:120
+    invoke: { external: agents }
+    on:
+      DONE:
+        - guard: asksJson
+          target: shown.json
+          say: 'the caller asked for JSON'
+          source: apps/auth-server/src/app/routes/agent-profile.ts:119
+        - target: shown.page
+          say: 'the caller gets the page'
+          source: apps/auth-server/src/app/routes/agent-profile.ts:119
+      FAIL.server:
+        target: server_error.profile
+        say: 'the database cannot be read'
+        source: apps/auth-server/src/app/helpers/agent-profile.ts:120
+
+  readingPicture:
+    title: Read the picture
+    source: apps/auth-server/src/app/routes/agent-profile.ts:163
+    invoke: { external: agents }
+    on:
+      DONE:
+        - guard: hasPicture
+          target: shown.picture
+          say: 'the agent has one'
+          source: apps/auth-server/src/app/routes/agent-profile.ts:170
+        - target: not_found.no_picture
+          say: 'the agent has none'
+          source: apps/auth-server/src/app/routes/agent-profile.ts:164
+      FAIL.server:
+        target: server_error.picture
+        say: 'the database cannot be read'
+        source: apps/auth-server/src/app/routes/agent-profile.ts:163
+
+  # Exits: what was asked for
+
+  shown.page:
+    type: final
+    title: Show the page
+    description: >-
+      Everything a person or a platform named is text, markup too. No cache keeps the page for more than a minute, so a
+      profile that is made private is gone from each within that.
+    source: apps/auth-server/src/app/routes/agent-profile.ts:133
+    response:
+      status: 200
+      headers:
+        Content-Type: text/html; charset=utf-8
+        Cache-Control: public, max-age=60, must-revalidate
+        Vary: Accept
+      body: >-
+        The agent's picture when it has one, its display name, its name handle@issuer-host, its description, "Owner:" with
+        the owner's name or "a verified account of this issuer", "Active" or "Deactivated", each platform with the name of
+        the agent's identity there, and the statement.
+
+  shown.json:
+    type: final
+    title: Answer the profile as JSON
+    source: apps/auth-server/src/app/routes/agent-profile.ts:130
+    response:
+      status: 200
+      headers:
+        Content-Type: application/json; charset=utf-8
+        Cache-Control: public, max-age=60, must-revalidate
+        Vary: Accept
+      body:
+        format: qauth-agent-profile/1-rc.0
+        name: 'the handle, an @ and the host of the realm issuer'
+        displayName: 'the name people read'
+        active: 'whether it is in use'
+        owner: 'its displayName, or null when the account has no name'
+        bindings: 'each with its platform and its externalLogin'
+        statement: 'what the profile attests, the same for every agent'
+
+  shown.picture:
+    type: final
+    title: Answer the picture
+    description: >-
+      The PNG that QAuth encoded at the upload, with a policy that lets it run nothing when it is opened as a page.
+    source: apps/auth-server/src/app/routes/agent-profile.ts:170
+    response:
+      status: 200
+      headers:
+        Content-Type: image/png
+        Cache-Control: public, max-age=60, must-revalidate
+        Content-Security-Policy: "default-src 'none'; frame-ancestors 'none'; sandbox"
+        X-Content-Type-Options: nosniff
+      body: the bytes of the PNG
+
+  # Exits: no public agent. A private one is answered as an unknown handle, in each form.
+
+  not_found.private_page:
+    type: final
+    title: Say that there is no public agent, for a private one
+    description: >-
+      The same page as for a handle nobody has: it names nothing that was asked for.
+    source: apps/auth-server/src/app/routes/agent-profile.ts:126
+    response:
+      status: 404
+      headers:
+        Content-Type: text/html; charset=utf-8
+        Cache-Control: no-store
+        Vary: Accept
+      body: >-
+        "There is no public agent here": No agent has this name, or its owner keeps its profile private. Check the address
+        you opened.
+
+  not_found.unknown_page:
+    type: final
+    title: Say that there is no public agent, for a handle nobody has
+    description: >-
+      The page names nothing that was asked for.
+    source: apps/auth-server/src/app/routes/agent-profile.ts:126
+    response:
+      status: 404
+      headers:
+        Content-Type: text/html; charset=utf-8
+        Cache-Control: no-store
+        Vary: Accept
+      body: >-
+        "There is no public agent here": No agent has this name, or its owner keeps its profile private. Check the address
+        you opened.
+
+  not_found.private_json:
+    type: final
+    title: Refuse the JSON of a private agent
+    description: >-
+      The same answer as for a handle nobody has.
+    source: apps/auth-server/src/app/routes/agent-profile.ts:125
+    response:
+      status: 404
+      headers:
+        Content-Type: application/problem+json; charset=utf-8
+        Cache-Control: no-store
+        Vary: Accept
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#not-found
+        status: 404
+        code: not_found
+        trace_id: the request id
+
+  not_found.unknown_json:
+    type: final
+    title: Refuse the JSON of a handle nobody has
+    description: >-
+      The document names the path that was asked for, and no more.
+    source: apps/auth-server/src/app/routes/agent-profile.ts:125
+    response:
+      status: 404
+      headers:
+        Content-Type: application/problem+json; charset=utf-8
+        Cache-Control: no-store
+        Vary: Accept
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#not-found
+        status: 404
+        code: not_found
+        trace_id: the request id
+
+  not_found.private_picture:
+    type: final
+    title: Refuse the picture of a private agent
+    description: >-
+      The same answer as for a handle nobody has. Whether it has a picture was not read.
+    source: apps/auth-server/src/app/routes/agent-profile.ts:164
+    response:
+      status: 404
+      headers:
+        Content-Type: application/problem+json; charset=utf-8
+        Cache-Control: no-store
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#not-found
+        status: 404
+        code: not_found
+        trace_id: the request id
+
+  not_found.unknown_picture:
+    type: final
+    title: Refuse the picture of a handle nobody has
+    description: >-
+      The document names the path that was asked for, and no more.
+    source: apps/auth-server/src/app/routes/agent-profile.ts:164
+    response:
+      status: 404
+      headers:
+        Content-Type: application/problem+json; charset=utf-8
+        Cache-Control: no-store
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#not-found
+        status: 404
+        code: not_found
+        trace_id: the request id
+
+  not_found.no_picture:
+    type: final
+    title: Refuse the picture of a public agent without one
+    description: >-
+      Its profile says so too.
+    source: apps/auth-server/src/app/routes/agent-profile.ts:164
+    response:
+      status: 404
+      headers:
+        Content-Type: application/problem+json; charset=utf-8
+        Cache-Control: no-store
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#not-found
+        status: 404
+        code: not_found
+        trace_id: the request id
+
+  # Exits: the limit, and a database that fails
+
+  too_many_requests.address:
+    type: final
+    title: Refuse an address past its limit
+    description: >-
+      Nothing is read. The same request works once the minute is over.
+    source: apps/auth-server/src/app/routes/agent-profile.ts:56
+    response:
+      status: 429
+      headers:
+        Content-Type: application/problem+json; charset=utf-8
+        Cache-Control: no-store
+        Retry-After: 'the seconds until the window ends, such as 60'
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#too-many-requests
+        status: 429
+        code: too_many_requests
+        trace_id: the request id
+
+  server_error.agent:
+    type: final
+    title: Fail when the agent cannot be looked up
+    description: >-
+      The same for every handle that is one by its form.
+    source: apps/auth-server/src/app/helpers/agent-profile.ts:106
+    response:
+      status: 500
+      headers:
+        Content-Type: application/problem+json; charset=utf-8
+        Cache-Control: no-store
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#internal-error
+        status: 500
+        code: internal_error
+        trace_id: the request id
+
+  server_error.profile:
+    type: final
+    title: Fail when the rest of the profile cannot be read
+    description: >-
+      No part of it is shown.
+    source: apps/auth-server/src/app/helpers/agent-profile.ts:120
+    response:
+      status: 500
+      headers:
+        Content-Type: application/problem+json; charset=utf-8
+        Cache-Control: no-store
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#internal-error
+        status: 500
+        code: internal_error
+        trace_id: the request id
+
+  server_error.picture:
+    type: final
+    title: Fail when the picture cannot be read
+    description: >-
+      No part of it is sent.
+    source: apps/auth-server/src/app/routes/agent-profile.ts:163
+    response:
+      status: 500
+      headers:
+        Content-Type: application/problem+json; charset=utf-8
+        Cache-Control: no-store
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#internal-error
+        status: 500
+        code: internal_error
+        trace_id: the request id
+
+assertions:
+  - id: nothing-more-is-read-of-a-private-agent
+    never: "readMore and agent != 'public'"
+    say: 'Of an agent that is not public nothing is read but that, so it costs what an unknown handle costs'
+    source: apps/auth-server/src/app/helpers/agent-profile.ts:107
+  - id: only-a-public-agent-is-shown
+    never: "state in ['shown.page', 'shown.json', 'shown.picture'] and agent != 'public'"
+    say: 'A private agent is never shown, as a page, as JSON or by its picture'
+    source: apps/auth-server/src/app/helpers/agent-profile.ts:107

@@ -161,11 +161,12 @@ export const TABLE_GRANTS: TableGrants = Object.freeze({
   admin_roles: { web: S, api: S, admin: S },
   // The avatars of a realm's agents (#1654, ADR-014 §13): `web` shows one on
   // the consent step of a tree that roots in the agent; the account API, on
-  // `api`, stores and deletes its owner's.
+  // `api`, stores and deletes its owner's, and the agent's public profile
+  // (#1666), on `api` too, serves it.
   agent_avatars: { web: S, api: SIUD },
   // The platform identities of the agents (#1654): the account API, on `api`,
   // makes and removes them, and the credential service there reads them at
-  // every use. Nothing updates one.
+  // every use. So does the agent's public profile (#1666). Nothing updates one.
   agent_bindings: { api: SID },
   // The handles no agent gets again (#1654): read by the trigger
   // `agents_handle_not_retired`, as the table's owner. No role holds anything
