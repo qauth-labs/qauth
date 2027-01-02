@@ -220,14 +220,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Decision 1). Whatever revokes the refresh token of the agent a person approved now ends
   the whole Authority Tree with it, every token of every agent in it: the client's own
   revocation, a withdrawn consent, a replayed refresh token or code, a changed or reset
-  password, a removed sign-in method, "this wasn't me", a sign-out everywhere, a disabled
-  account, a suspended client, a retired key and an `UPDATE` by hand. The database does it as the
-  revocation commits, and where it cannot, nothing is revoked. `agent_tree_ends` says why.
-  A refresh ends nothing. **A node of 0.4.0 or earlier that refreshes such an agent ends
+  password, a removed linked account or new passkey, "this wasn't me", a sign-out
+  everywhere, a disabled account, a suspended client, a retired key and an `UPDATE` by
+  hand. The database does it as the revocation commits, and where it cannot, nothing is
+  revoked. `agent_tree_ends` says why. A refresh ends nothing. **A node of 0.4.0 or earlier that refreshes such an agent ends
   its tree**, since it knows none. `/oauth/revoke` and the withdrawal of a consent at the
   account API answer `503` with `Retry-After: 5` when all has ended and Redis takes no
   entry of the denylist. Migration 0154 adds a trigger on `refresh_tokens`, and no grant is
-  needed. A deployment that never turned `AUTHORITY_TREE_ENABLED` on has no tree, and
+  needed. Each database connection of the server now works in `READ COMMITTED`, whatever
+  default the database has. A deployment that never turned `AUTHORITY_TREE_ENABLED` on has no tree, and
   nothing changes
   ([upgrade note](https://docs.qauth.dev/operate/upgrades/#an-agents-tree-ends-with-its-approval)).
   [When the approval ends](https://docs.qauth.dev/integrate/agent-authorization/#when-the-approval-ends)

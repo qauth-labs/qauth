@@ -3,6 +3,7 @@ import type { FastifyInstance, FastifyRequest } from 'fastify';
 
 import { readPage } from '../api-conventions/cursor';
 import type { Page } from '../api-conventions/paging';
+import { isAdminActChain } from './admin-act-chain';
 import { denylistTree, TREE_END_TRANSACTION } from './agent-tree-end';
 import { emitUserEvent, type UserEventOptions } from './user-events';
 
@@ -97,9 +98,10 @@ export interface ConsentRevocationCaller {
  * transaction, and the `consent.revoked` event commits with them. So does the end
  * of each Authority Tree those tokens were the grant of (ADR-015 Decision 1, #1711).
  *
- * The ended tokens of a tree then go on the denylist. In the caller's transaction
- * that is left to the `agent-denylist-repair` job: an admin's call is answered by
- * what committed.
+ * The ended tokens of a tree then go on the denylist. Where an admin revokes, in the
+ * admin API's transaction or with an act-chain token, that is left to the
+ * `agent-denylist-repair` job: the call is answered by what committed, and so is the
+ * outcome its audit row has.
  *
  * Throws `NotFoundError` when the row does not exist, belongs to another
  * user OR to another realm (#489) — deliberately the same outcome, so the API
@@ -191,8 +193,9 @@ export async function revokeConsentForUser(
   };
   if (options.tx === undefined) {
     const treeIds = await fastify.db.transaction(revoke, TREE_END_TRANSACTION);
-    for (const treeId of treeIds)
-      await denylistTree(fastify, { realmId, treeId });
+    if (!isAdminActChain(options.act))
+      for (const treeId of treeIds)
+        await denylistTree(fastify, { realmId, treeId });
   } else {
     await revoke(options.tx);
   }

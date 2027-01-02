@@ -4779,11 +4779,16 @@ every agent in it are inactive at once. A deployment that never turned
   request again is `404`. The account console tells the person to reload and check.
 
 Migration 0154 adds one function and one trigger on `refresh_tokens`, which a role needs
-no grant for. It reads and rewrites no row, and `refresh_tokens` takes no write until the
-migration commits. The previous release keeps running on the new schema, and its
-revocations end trees as well. A transaction of your own that revokes the refresh tokens of
-a tree runs in `READ COMMITTED`, PostgreSQL's default: in a stricter level it fails when
-it commits, and nothing is revoked.
+no grant for, and builds one index of that table again. That reads the table once, and
+whatever reads or writes a refresh token waits until the migration commits. The previous
+release keeps running on the new schema, and its revocations end trees as well.
+
+Each connection of this release now sets `default_transaction_isolation` to
+`read committed`, PostgreSQL's own default, whatever the server, the database or the role
+says. A tree is not ended under a stricter level: a transaction of your own that revokes
+its refresh tokens in one fails when it commits, and nothing is revoked. A node of the
+previous release fails the same way where you set a stricter default, so remove that
+default first.
 
 ### The `admin` role needs two new grants for admin credentials
 

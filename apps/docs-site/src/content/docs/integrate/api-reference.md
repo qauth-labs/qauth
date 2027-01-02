@@ -1398,8 +1398,12 @@ An app without a `verifiedDomain` is shown as unverified. Errors: `400`, `401`, 
 
 Revoke one of the user's consents: the refresh tokens and the unredeemed authorization codes the
 user holds for that app are revoked with it, and access tokens already issued stay valid until they
-expire. A consent of another user is the same `404` as one that does not exist. **`204 No
-Content`**. Errors: `400`, `401`, `403`, `404`.
+expire. With the Authority Tree on, those of an agent do not: its
+[whole tree ends](/integrate/agent-authorization/#when-the-approval-ends). A consent of another user
+is the same `404` as one that does not exist. A `503` with `Retry-After` may come once the consent and
+the tree have ended, when Redis could not be told of the ended tokens: the server does that by itself
+then, and the same request again is `404`. **`204 No Content`**. Errors: `400`, `401`, `403`, `404`,
+`503`.
 
 ### `GET /account/v1-rc.1/linked-accounts`
 

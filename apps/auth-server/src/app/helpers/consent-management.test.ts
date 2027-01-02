@@ -247,16 +247,34 @@ describe('revokeConsentForUser', () => {
       expect(oauthConsents.revoke).toHaveBeenCalledOnce();
     });
 
-    it("leaves the denylist to the repair job in an admin's transaction, which has not committed yet", async () => {
-      const { withdrawn, agentTokenLedger, transaction } = withdraw({
-        tx: 'admin-tx' as unknown as ConsentRevocationCaller['tx'],
-      });
+    it.each<[string, ConsentRevocationCaller]>([
+      [
+        'in the admin API’s transaction, which has not committed yet',
+        { tx: 'admin-tx' as unknown as ConsentRevocationCaller['tx'] },
+      ],
+      [
+        'with an act-chain token, whose audit row reads the answer',
+        {
+          act: {
+            sub: 'admin-1',
+            iss: 'https://auth.example.com',
+            client_id: 'admin-console',
+          },
+        },
+      ],
+    ])(
+      'leaves the denylist to the repair job for an admin %s',
+      async (_, options) => {
+        const { withdrawn, agentTokenLedger } = withdraw(options);
+        agentTokenLedger.listRevoked.mockRejectedValue(
+          new Error('unreachable')
+        );
 
-      await withdrawn();
+        await expect(withdrawn()).resolves.toBe(CONSENT_ROW);
 
-      expect(transaction).not.toHaveBeenCalled();
-      expect(agentTokenLedger.listRevoked).not.toHaveBeenCalled();
-    });
+        expect(agentTokenLedger.listRevoked).not.toHaveBeenCalled();
+      }
+    );
   });
 
   it.each([

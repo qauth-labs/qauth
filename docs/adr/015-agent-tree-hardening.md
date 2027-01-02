@@ -9,7 +9,8 @@
 > shipped, and do not wait for `AUTHORITY_TREE_ENABLED`. _Amended 2027-01-01:_
 > behind that switch, the refresh rule of Decision 2 (#1679) has shipped, and
 > Decision 4 at the endpoints that exist (#1673). _Amended 2027-01-02:_ so has Decision 1
-> for a refresh family that ends (#1711), and not yet for a client that is deleted.
+> for a refresh family that is revoked (#1711), and not yet for a client or an account
+> that is deleted, whose refresh tokens a foreign key deletes.
 > Nothing else has shipped.
 > This record builds
 > on [ADR-014](./014-agent-authority-tree.md) as amended 2026-09-30 (PR #419)

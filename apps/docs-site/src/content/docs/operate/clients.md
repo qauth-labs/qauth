@@ -218,6 +218,9 @@ Turned on, it does this so far:
   `unknown` where it has none. Only the client's own revocation and a consent the person
   withdraws write the denylist themselves. For every other end the job does it, so a check
   that asks Redis alone may take a token for up to ten seconds more.
+- **Suspend a client before you delete it.** Deleting one deletes its refresh tokens and
+  revokes none, and so does a `DELETE` by hand, so the agents it started keep their access
+  tokens until those expire. Suspending it ends its trees first.
 - Grants from before the switch, and those of a client that says it is an agent
   only since the approval, stay as they are: no `tree_id`, and an audience that
   follows the client's. An agent approved in the five minutes before the switch,

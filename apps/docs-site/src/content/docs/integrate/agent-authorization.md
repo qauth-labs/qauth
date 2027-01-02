@@ -950,14 +950,17 @@ What an ended token still reaches:
 #### When the approval ends
 
 A tree grew from one approval of a person, and the refresh token is what that approval
-left. **Whatever ends the refresh token ends the whole tree with it**, at the same moment
+left. **Whatever revokes the refresh token ends the whole tree with it**, at the same moment
 and as above: every agent's tokens are inactive at introspection, and nothing is made from
 them again. Besides you, this ends it:
 
 - in the account console the person withdraws the consent, ends the session they approved
   you in or signs out everywhere, or says of that sign-in that it was not them;
-- the person changes or resets the password or the sign-in address, or removes a sign-in
-  method that the session came from;
+- the person changes or resets the password or the sign-in address, or removes the linked
+  account or wallet they had signed in with. Removing a passkey or an authenticator app
+  does it only in the first days after it was added, seven unless
+  [`NEW_FACTOR_WINDOW_DAYS`](/operate/configuration/) says otherwise. After that the person
+  withdraws the consent or signs out everywhere to end an agent;
 - an admin takes your access away, disables the account or signs it out, signs the whole
   realm out, retires a signing key in an emergency, or suspends the client;
 - a refresh token that was used already, or the authorization code, is sent a second time;
@@ -966,7 +969,8 @@ them again. Besides you, this ends it:
 A refresh ends nothing: you have the new refresh token by then. So store it before you
 use it, and never send the old one again. An approval that gave no refresh token has
 nothing that could end before its tokens do. Its tree is over when they expire, or when
-you revoke one.
+you revoke one. And when a client or an account is deleted its refresh tokens go with it,
+unrevoked: the agents it started work on until their access tokens expire.
 
 ### Security model (default-deny)
 
