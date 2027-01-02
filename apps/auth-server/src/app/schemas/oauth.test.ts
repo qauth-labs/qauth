@@ -358,7 +358,7 @@ describe('tokenEndpointResponseSchema', () => {
 describe('introspectResponseSchema — a token of an Authority Tree (ADR-014 §2, #1690)', () => {
   const above = { jti: 'above', client_id: 'agent', issued_at: 1_800_000_000 };
 
-  it("keeps a member added to qauth_delegation, and drops all but three of a token's above", () => {
+  it("keeps the agent and a member added to qauth_delegation, and drops all but three of a token's above", () => {
     const answer = (entry: object) => ({
       active: true,
       qauth_delegation: {
@@ -366,7 +366,8 @@ describe('introspectResponseSchema — a token of an Authority Tree (ADR-014 §2
         depth: 1,
         revoked: false,
         chain: [entry],
-        agent: 'an-agent',
+        agent: { id: '0199c2a4-1f7b-7c3d-9e5a-2b6d8f0a4c1e', handle: 'bot' },
+        added_later: 'a member',
       },
     });
 
