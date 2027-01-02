@@ -184,7 +184,7 @@ async function settle(
   try {
     for (const whose of settled) await denylistOf(fastify, whose);
   } finally {
-    for (const whose of settled) await announceOwnEnds(fastify, whose);
+    await announceOwnEnds(fastify, settled);
   }
 }
 

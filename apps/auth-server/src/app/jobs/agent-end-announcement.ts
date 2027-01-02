@@ -9,7 +9,11 @@ export const AGENT_END_ANNOUNCEMENT_JOB_NAME = 'agent-end-announcement';
 /** One second, so that an end is told of within two, but where a run is skipped or very many wait. */
 export const AGENT_END_ANNOUNCEMENT_INTERVAL_MS = 1000;
 
-/** How long a run goes on telling, in ms: it ends before its time limit, which is the interval. */
+/**
+ * How long a run begins with a next end, in ms, so that it is through before its time
+ * limit, which is the interval. One end is never cut: that of a node with thousands of
+ * live tokens may take longer, and the next run waits for it.
+ */
 export const AGENT_END_ANNOUNCEMENT_RUN_MS = 700;
 
 /** The role whose nodes run the job: `api`, which reads the ledger and writes events. */

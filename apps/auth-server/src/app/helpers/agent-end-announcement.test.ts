@@ -41,6 +41,7 @@ const treeEnd = (overrides: Partial<AnnouncedEnd> = {}): AnnouncedEnd => ({
 });
 
 afterEach(() => {
+  vi.useRealTimers();
   vi.restoreAllMocks();
 });
 
@@ -112,7 +113,7 @@ describe('announceEnds', () => {
   /** A ledger with `ends`, and an event store that keeps what a transaction commits. */
   function setup(
     ends: ReadonlyMap<string, AnnouncedEnd>,
-    emit: (id: string) => void = () => undefined
+    emit: (id: string) => void | Promise<void> = () => undefined
   ) {
     const marked = new Set<string>();
     const stored: { type: string; at: unknown }[] = [];
@@ -164,7 +165,7 @@ describe('announceEnds', () => {
             { type }: { type: string },
             { at }: { at: number }
           ) => {
-            emit(tx.mark);
+            await emit(tx.mark);
             tx.events.push({ type, at });
           },
         },
@@ -243,26 +244,57 @@ describe('announceEnds', () => {
 
   describe('for the request that ended something', () => {
     const tree = { realmId: REALM, treeId: TREE };
+    const own = [{ tree }];
 
     it('asks for its own ends alone, and leaves what is over a page to the job', async () => {
       const { fastify, stored, listUnannounced, warn } = setup(
         many(ANNOUNCEMENT_PAGE_SIZE + 20)
       );
 
-      await announceOwnEnds(fastify, { tree });
+      // Of two trees, and the first has more than a page.
+      await announceOwnEnds(fastify, [
+        ...own,
+        { tree: { ...tree, treeId: USER } },
+      ]);
 
-      expect(listUnannounced).toHaveBeenCalledWith(
-        expect.objectContaining({ tree })
-      );
+      // The second look finds that the first page was not all.
+      expect(listUnannounced.mock.calls.map(([page]) => page.tree)).toEqual([
+        tree,
+        tree,
+      ]);
       expect(stored).toHaveLength(ANNOUNCEMENT_PAGE_SIZE);
       expect(warn).not.toHaveBeenCalled();
     });
 
-    it('stops after a second', async () => {
-      const { fastify, stored } = setup(many(10), () => {
+    it('begins with no other end after a second, in any tree', async () => {
+      const { fastify, stored, listUnannounced } = setup(many(10), () => {
         vi.mocked(Date.now).mockReturnValue(NOW + 1000);
       });
-      await announceOwnEnds(fastify, { tree });
+      await announceOwnEnds(fastify, [...own, ...own]);
+      expect(stored).toHaveLength(1);
+      expect(listUnannounced).toHaveBeenCalledOnce();
+    });
+
+    it('is not waited for longer than a second, and finishes the end it is at', async () => {
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+      let store = (): void => undefined;
+      const slow = new Promise<void>((resolve) => {
+        store = resolve;
+      });
+      const { fastify, marked, stored } = setup(many(1), () => slow);
+      const answered = vi.fn();
+      void announceOwnEnds(fastify, own).then(answered);
+
+      await vi.advanceTimersByTimeAsync(999);
+      expect(answered).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(1);
+      expect(answered).toHaveBeenCalledOnce();
+      expect(marked.size).toBe(0);
+
+      store();
+      await vi.waitFor(() => {
+        expect(marked.size).toBe(1);
+      });
       expect(stored).toHaveLength(1);
     });
 
@@ -271,7 +303,7 @@ describe('announceEnds', () => {
       const err = new Error('unreachable');
       listUnannounced.mockRejectedValue(err);
 
-      await expect(announceOwnEnds(fastify, { tree })).resolves.toBeUndefined();
+      await expect(announceOwnEnds(fastify, own)).resolves.toBeUndefined();
 
       expect(warn).toHaveBeenCalledWith(
         { err },

@@ -41,7 +41,7 @@ type Whose = Pick<
 /** How many ends one look finds, and the most that a request tells of itself. */
 export const ANNOUNCEMENT_PAGE_SIZE = 100;
 
-/** How long a request tells of them at most, in ms. */
+/** How long a request waits while it tells of its ends, in ms. */
 const REQUEST_ANNOUNCES_MS = 1000;
 
 type EndData = EventDataOf<'urn:qauth:event:agent.tree_revoked:v1-rc.0'>;
@@ -172,23 +172,40 @@ export async function announceEnds(
   return announced;
 }
 
+/** Whose ends a request tells of: those in one tree, or in the trees of one person. */
+type Own = Required<Pick<Whose, 'tree'>> | Required<Pick<Whose, 'person'>>;
+
 /**
  * {@link announceEnds} for the request that ended something, after its commit. It
- * never throws, tells of {@link ANNOUNCEMENT_PAGE_SIZE} ends at most and for a second
- * at most: what it leaves, the `agent-end-announcement` job does.
+ * never throws, and the request waits for it a second at most, however many trees it
+ * ended: an end has an event for each live token of its node, and no agent may hold up
+ * the person who ends it. It begins with {@link ANNOUNCEMENT_PAGE_SIZE} ends at most.
+ * One that it is at when the second is over goes on behind the answer, and what it
+ * leaves, the `agent-end-announcement` job does.
  */
 export async function announceOwnEnds(
   fastify: Announcer,
-  whose: Required<Pick<Whose, 'tree'>> | Required<Pick<Whose, 'person'>>
+  own: readonly Own[]
 ): Promise<void> {
   const until = Date.now() + REQUEST_ANNOUNCES_MS;
   let left = ANNOUNCEMENT_PAGE_SIZE;
-  try {
-    await announceEnds(fastify, whose, () => left-- > 0 && Date.now() < until);
-  } catch (err) {
-    fastify.log.warn(
-      { err },
-      'Could not tell the receivers of an end in an Authority Tree; the agent-end-announcement job does it.'
-    );
-  }
+  const mayGoOn = () => left > 0 && Date.now() < until;
+  const telling = async () => {
+    for (const whose of own) {
+      if (!mayGoOn()) return;
+      try {
+        await announceEnds(fastify, whose, () => mayGoOn() && left-- > 0);
+      } catch (err) {
+        fastify.log.warn(
+          { err },
+          'Could not tell the receivers of an end in an Authority Tree; the agent-end-announcement job does it.'
+        );
+      }
+    }
+  };
+  let timer: NodeJS.Timeout | undefined;
+  const waited = new Promise<void>((resolve) => {
+    timer = setTimeout(resolve, REQUEST_ANNOUNCES_MS);
+  });
+  await Promise.race([telling(), waited]).finally(() => clearTimeout(timer));
 }
