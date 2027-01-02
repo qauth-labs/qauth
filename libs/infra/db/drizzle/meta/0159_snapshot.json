@@ -1,5 +1,5 @@
 {
-  "id": "5bbd0254-303c-4120-8ca9-9e4b6d999475",
+  "id": "f5e23f7f-6129-42cc-874f-4c130ecc770b",
   "prevId": "7558adf2-3d39-4167-a557-4690f0b7e320",
   "version": "7",
   "dialect": "postgresql",
@@ -1605,6 +1605,28 @@
             }
           ],
           "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "idx_agent_tree_ends_unannounced": {
+          "name": "idx_agent_tree_ends_unannounced",
+          "columns": [
+            {
+              "expression": "ended_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "\"agent_tree_ends\".\"announced_at\" IS NULL",
           "concurrently": false,
           "method": "btree",
           "with": {}
@@ -4252,180 +4274,6 @@
         "users_operator_verified_by_form": {
           "name": "users_operator_verified_by_form",
           "value": "\"users\".\"operator_verified_by\" ~ '^(operator:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|operator_cli(:[^[:cntrl:]]{1,255})?)$'"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.credential_vends": {
-      "name": "credential_vends",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "uuidv7()"
-        },
-        "jti": {
-          "name": "jti",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "tree_id": {
-          "name": "tree_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "realm_id": {
-          "name": "realm_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "client_id": {
-          "name": "client_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "jkt": {
-          "name": "jkt",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "agent_id": {
-          "name": "agent_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "adapter": {
-          "name": "adapter",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "resources": {
-          "name": "resources",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "permissions": {
-          "name": "permissions",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "decision": {
-          "name": "decision",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "reason": {
-          "name": "reason",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "credential_id": {
-          "name": "credential_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "upstream_grant_id": {
-          "name": "upstream_grant_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "issued_at": {
-          "name": "issued_at",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "expires_at": {
-          "name": "expires_at",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "deleted_at": {
-          "name": "deleted_at",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": false
-        }
-      },
-      "indexes": {
-        "idx_credential_vends_realm_id": {
-          "name": "idx_credential_vends_realm_id",
-          "columns": [
-            {
-              "expression": "realm_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "idx_credential_vends_ended_at": {
-          "name": "idx_credential_vends_ended_at",
-          "columns": [
-            {
-              "expression": "(coalesce(\"expires_at\", \"issued_at\"))",
-              "asc": true,
-              "isExpression": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "credential_vends_realm_id_realms_id_fk": {
-          "name": "credential_vends_realm_id_realms_id_fk",
-          "tableFrom": "credential_vends",
-          "tableTo": "realms",
-          "columnsFrom": ["realm_id"],
-          "columnsTo": ["id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "credential_vends_decision": {
-          "name": "credential_vends_decision",
-          "value": "(\"credential_vends\".\"decision\" = 'granted' AND \"credential_vends\".\"reason\" IS NULL AND \"credential_vends\".\"credential_id\" IS NOT NULL AND \"credential_vends\".\"expires_at\" IS NOT NULL AND \"credential_vends\".\"tree_id\" IS NOT NULL AND \"credential_vends\".\"deleted_at\" IS NULL) OR (\"credential_vends\".\"decision\" = 'refused' AND \"credential_vends\".\"reason\" IS NOT NULL)"
-        },
-        "credential_vends_credential": {
-          "name": "credential_vends_credential",
-          "value": "(\"credential_vends\".\"credential_id\" IS NULL) = (\"credential_vends\".\"upstream_grant_id\" IS NULL) AND (\"credential_vends\".\"expires_at\" IS NULL OR \"credential_vends\".\"credential_id\" IS NOT NULL) AND (\"credential_vends\".\"deleted_at\" IS NULL OR \"credential_vends\".\"credential_id\" IS NOT NULL)"
-        },
-        "credential_vends_jkt_format": {
-          "name": "credential_vends_jkt_format",
-          "value": "\"credential_vends\".\"jkt\" ~ '^[A-Za-z0-9_-]{43}$'"
-        },
-        "credential_vends_asked_are_lists": {
-          "name": "credential_vends_asked_are_lists",
-          "value": "(jsonb_typeof(\"credential_vends\".\"resources\") = 'array' AND NOT jsonb_path_exists(\"credential_vends\".\"resources\", 'strict $[*] ? (@.type() != \"string\")')) AND (jsonb_typeof(\"credential_vends\".\"permissions\") = 'array' AND NOT jsonb_path_exists(\"credential_vends\".\"permissions\", 'strict $[*] ? (@.type() != \"string\")'))"
         }
       },
       "isRLSEnabled": false

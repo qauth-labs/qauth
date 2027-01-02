@@ -732,10 +732,13 @@ export async function standing<Name extends string>(
   return { active, denied };
 }
 
-/** The records of what ended in any tree, oldest first. */
+/**
+ * The records of what ended in any tree, oldest first. Whether one was told of is not
+ * among them: a job does it while a test runs (#1736).
+ */
 export async function ends(app: FastifyInstance) {
   const { rows } = await app.dbPool.query<Record<string, unknown>>(
-    `SELECT tree_id, realm_id, user_id, node_id, jti, whole_tree, ended_by, reason, announced_at
+    `SELECT tree_id, realm_id, user_id, node_id, jti, whole_tree, ended_by, reason
        FROM agent_tree_ends ORDER BY id`
   );
   return rows;

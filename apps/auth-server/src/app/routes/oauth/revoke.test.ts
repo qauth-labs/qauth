@@ -1049,7 +1049,7 @@ describe('POST /oauth/revoke, a token of an Authority Tree (#1702)', () => {
     return { ...stub, reply, answer };
   }
 
-  it('ends the node of the token, in the lock order and with its event in one transaction, and then writes the denylist', async () => {
+  it('ends the node of the token, in the lock order and with its event in one transaction, and then writes the denylist (RFC 7009 §2)', async () => {
     const { fastify, committed, reply, answer } = await revokeTreeToken();
     await answer;
 

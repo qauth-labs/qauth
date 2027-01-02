@@ -11,6 +11,12 @@ import {
   createAgentDenylistRepairJob,
 } from './agent-denylist-repair';
 import {
+  AGENT_END_ANNOUNCEMENT_JOB_NAME,
+  AGENT_END_ANNOUNCEMENT_REPOSITORIES,
+  AGENT_END_ANNOUNCEMENT_ROLE,
+  createAgentEndAnnouncementJob,
+} from './agent-end-announcement';
+import {
   AGENT_LEDGER_PURGE_JOB_NAME,
   AGENT_LEDGER_PURGE_ROLE,
   createAgentLedgerPurgeJob,
@@ -90,6 +96,7 @@ import {
 
 export * from './advisory-lock';
 export * from './agent-denylist-repair';
+export * from './agent-end-announcement';
 export * from './agent-ledger-purge';
 export * from './approval-expiry';
 export * from './approval-purge';
@@ -215,6 +222,13 @@ export const SERVER_JOBS: readonly ServerJobPlacement[] = [
     role: AGENT_DENYLIST_REPAIR_ROLE,
     repositories: ['agentTokenLedger'],
     create: (fastify) => createAgentDenylistRepairJob(fastify),
+  },
+  {
+    // The security events of what ended in an Authority Tree (#1736).
+    name: AGENT_END_ANNOUNCEMENT_JOB_NAME,
+    role: AGENT_END_ANNOUNCEMENT_ROLE,
+    repositories: AGENT_END_ANNOUNCEMENT_REPOSITORIES,
+    create: (fastify) => createAgentEndAnnouncementJob(fastify),
   },
   {
     // The approvals for security operations that expired unused (#901):

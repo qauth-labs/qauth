@@ -171,8 +171,8 @@ its line, nor whether an issue is still open. A review does all of that.
   its own token does not have.
   - Test: `apps/wire-suite/src/suites/authority-tree/child-limits.wire.test.ts`, "refuses a scope %s, with invalid_scope (§2.1; RFC 6749 §5.2)"
   - Test: `apps/wire-suite/src/suites/authority-tree/child-limits.wire.test.ts`, "refuses an audience %s, with invalid_target (§2.2.2)"
-  - Test: `apps/wire-suite/src/suites/authority-tree/child-limits.wire.test.ts`, "refuses a right %s, with invalid_authorization_details (§6)"
-  - Test: `apps/wire-suite/src/suites/authority-tree/child-limits.wire.test.ts`, "refuses an agent that narrows its own token a right the token does not have, with invalid_authorization_details (§6)"
+  - Test: `apps/wire-suite/src/suites/authority-tree/child-limits.wire.test.ts`, "refuses a right %s, with invalid_authorization_details (§6, §8)"
+  - Test: `apps/wire-suite/src/suites/authority-tree/child-limits.wire.test.ts`, "refuses an agent that narrows its own token a right the token does not have, with invalid_authorization_details (§6, §8)"
 - **T6.2** Nor does it get what its type is not registered for, whatever its parent
   grants.
   - Test: `apps/auth-server/src/app/agent-task-part.integration.test.ts`, "refuses a child a right its type is not registered for, though its parent holds it"

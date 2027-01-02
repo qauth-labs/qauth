@@ -678,8 +678,8 @@ export function createEventsRepository(
     event: UncheckedEvent,
     options: EmitOptions = {}
   ): Promise<string> {
-    const built = buildEvent(event, now());
-    const { write } = options;
+    const { write, at = now() } = options;
+    const built = buildEvent(event, at);
     let id: string;
     if (built.row.category === 'admin')
       id = await appendToChain(tx, built, write);
