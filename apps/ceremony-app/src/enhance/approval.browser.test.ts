@@ -171,7 +171,7 @@ describe('the approval script (#622)', () => {
     run(
       {
         operation: {
-          id: 'agents.rootCeiling.raise',
+          id: 'account.agents.rootCeiling.raise',
           headline: 'Let your agent release-bot do more',
           fields: [
             { label: 'Scope added', value: 'repo:write' },

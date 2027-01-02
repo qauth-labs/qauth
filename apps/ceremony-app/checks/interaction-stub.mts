@@ -2194,7 +2194,7 @@ const KEY_ROTATION = {
  * with a scope, a location and an action added, and a limit it raises.
  */
 const AGENT_CEILING_RAISE = {
-  id: 'agents.rootCeiling.raise',
+  id: 'account.agents.rootCeiling.raise',
   headline: 'Let your agent release-bot do more',
   fields: [
     { label: 'Agent', value: 'release-bot' },
