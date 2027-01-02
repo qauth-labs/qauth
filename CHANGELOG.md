@@ -405,6 +405,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   yet.
   [The credential adapter contract](https://docs.qauth.dev/extend/credential-adapter-contract/)
   is the guide.
+- **An example credential adapter to start from** ([#1668], ADR-014 §9).
+  `libs/sdk/plugin-sdk/examples/minimal-credential-adapter` is a whole adapter for a
+  code host that does not exist, built on the published entry points alone, with a
+  mock of that host. The mock also runs as a program, with an API over https, `git`
+  and a control path that makes it fail. Neither is in the npm package or in an
+  image of the server.
 
 ### Changed
 
@@ -11663,6 +11669,7 @@ It adds migrations 0068 and 0069.
 [#1835]: https://github.com/qauth-labs/qauth/issues/1835
 [#1857]: https://github.com/qauth-labs/qauth/issues/1857
 [#1657]: https://github.com/qauth-labs/qauth/issues/1657
+[#1668]: https://github.com/qauth-labs/qauth/issues/1668
 [#1560]: https://github.com/qauth-labs/qauth/issues/1560
 [#1870]: https://github.com/qauth-labs/qauth/issues/1870
 [#1654]: https://github.com/qauth-labs/qauth/issues/1654
