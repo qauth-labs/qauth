@@ -117,6 +117,9 @@ beforeEach(async () => {
               enabled: true,
               createdAt: 0,
               provisionedByOperator: true,
+              tokenEndpointAuthMethod:
+                clientId === 'browser-agent' ? 'none' : 'private_key_jwt',
+              redirectUris: ['https://agent.example.com/callback'],
             },
     },
     events: {
@@ -371,6 +374,7 @@ describe('the list of sessions', () => {
     store.families.set(live.treeId, {
       createdAt: started,
       sessionExpiresAt: null,
+      tokenExpiresAt: Date.now() + DAY * 1000,
     });
 
     const { items, nextCursor } = await listed();
@@ -401,19 +405,27 @@ describe('the list of sessions', () => {
     ]);
   });
 
-  it('says that a refresh family has no end where the realm sets none', async () => {
-    const { treeId } = await family();
-    const family_ = { createdAt: Date.now(), sessionExpiresAt: Date.now() };
-    store.families.set(treeId, family_);
+  it('says that a refresh family has no end where nothing sets one, and the end of its token where that of a browser’s client is all it has', async () => {
+    const tokenExpiresAt = Date.now() + 7 * DAY * 1000;
     const limit = REALM.ssoMaxLifespan;
-    REALM.ssoMaxLifespan = null;
-    try {
-      expect((await listed()).items).toMatchObject([
-        { refreshFamily: { endsAt: null } },
-      ]);
-    } finally {
+    const endOf = async (clientId: string, ssoMaxLifespan: number | null) => {
+      const { treeId } = await family({ clientId });
+      store.families.set(treeId, {
+        createdAt: Date.now(),
+        sessionExpiresAt: null,
+        tokenExpiresAt,
+      });
+      REALM.ssoMaxLifespan = ssoMaxLifespan;
+      const { items } = await listed();
       REALM.ssoMaxLifespan = limit;
-    }
+      return items.find((item) => item['treeId'] === treeId)?.['refreshFamily'];
+    };
+
+    expect(await endOf('lead-agent', null)).toEqual({ endsAt: null });
+    for (const ssoMaxLifespan of [null, 90 * DAY])
+      expect(await endOf('browser-agent', ssoMaxLifespan)).toEqual({
+        endsAt: at(tokenExpiresAt),
+      });
   });
 
   it('goes on from the live ones to the others over pages, and holds nobody else’s', async () => {
@@ -661,6 +673,11 @@ describe('an end', () => {
 
     // Nothing of it works, but its refresh token does: the end is one all the same.
     const idle = await family({ expiresAt: Date.now() - 1000 });
+    store.families.set(idle.treeId, {
+      createdAt: Date.now(),
+      sessionExpiresAt: null,
+      tokenExpiresAt: Date.now() + DAY * 1000,
+    });
     expect(await endedSession(idle.treeId)).toEqual({
       endedNodes: 3,
       lastTokenExpiresAt: null,

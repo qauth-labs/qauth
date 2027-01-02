@@ -1241,7 +1241,9 @@ export const userAgentSessionEnded = defineEventType({
     endedNodes: z
       .int()
       .min(1)
-      .describe('How many nodes ended. Those that had ended are not counted.'),
+      .describe(
+        'How many nodes ended: every one that had not been ended before, also where its last token had expired.'
+      ),
   }),
 });
 

@@ -1753,8 +1753,9 @@ token was issued to, as `client_id` and as `client`, who that is by the rules of
 user's `agent` it is rooted in, or `null`; `sessionRef`, the id the program gave its own session, as
 the program wrote it; `state`, `live`, `expired` or `ended`; `liveNodes`, how many of its nodes hold a
 token that works; `startedAt` and `endedAt`; and `refreshFamily`, whose `endsAt` is when the session
-gets no new token any more, or `null` when the realm sets no such end. `refreshFamily` itself is
-`null` when no refresh token keeps the session going.
+gets no new token any more, or `null` when nothing sets such an end: the realm does with
+`sso_max_lifespan`, and a public client that runs in a browser keeps the end of its first refresh
+token. `refreshFamily` itself is `null` when no refresh token keeps the session going.
 
 All five refuse an act-chain token, an admin's included, with `403` `delegated_token_refused`, and a
 token that carries `tree_id` with `401`. They count with the other calls of the sign-in. Errors:
@@ -1784,7 +1785,7 @@ session, and a node the session does not have, is `404`. A token stays listed fo
 ### `POST /account/v1-rc.1/agent-sessions/{treeId}/revoke`
 
 End a session: every node of it, and its refresh token. Its tokens are inactive at introspection at
-once, and none of its agents gets a new one. Answers `endedNodes`, how many nodes ended, and
+once, and none of its agents gets a new one. Answers `endedNodes`, how many nodes ended, those whose last token had expired among them, and
 `lastTokenExpiresAt`, until when a resource server that
 [verifies tokens itself](/operate/token-checks/) may still take one; `null` when none of them was
 still valid. Records

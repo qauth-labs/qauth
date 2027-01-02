@@ -160,7 +160,7 @@
           "type": "integer",
           "minimum": 1,
           "maximum": 9007199254740991,
-          "description": "How many nodes ended. Those that had ended are not counted."
+          "description": "How many nodes ended: every one that had not been ended before, also where its last token had expired."
         }
       },
       "required": [

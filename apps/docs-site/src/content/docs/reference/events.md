@@ -936,11 +936,11 @@ the raw type, then says when QAuth emits it. The admin API lists every type with
 - Subject: `user`, when known
 - Schema: [user.agent_session_ended.v1-rc.0.json](/schemas/events/user.agent_session_ended.v1-rc.0.json)
 
-| Member         | Type    | Required | Meaning                                                                   |
-| -------------- | ------- | -------- | ------------------------------------------------------------------------- |
-| `treeId`       | UUID    | yes      | The session’s id: the `tree_id` of every token of its Authority Tree.     |
-| `wholeSession` | boolean | yes      | Whether the whole session ended, or one node of it with every node below. |
-| `endedNodes`   | integer | yes      | How many nodes ended. Those that had ended are not counted.               |
+| Member         | Type    | Required | Meaning                                                                                                |
+| -------------- | ------- | -------- | ------------------------------------------------------------------------------------------------------ |
+| `treeId`       | UUID    | yes      | The session’s id: the `tree_id` of every token of its Authority Tree.                                  |
+| `wholeSession` | boolean | yes      | Whether the whole session ended, or one node of it with every node below.                              |
+| `endedNodes`   | integer | yes      | How many nodes ended: every one that had not been ended before, also where its last token had expired. |
 
 ### user.verified v1-rc.0
 

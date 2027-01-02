@@ -1262,7 +1262,7 @@ export const agentSessionSchema = object(
       {
         endsAt: nullable(
           dateTime(
-            'When the session gets no new token any more, whatever it does; `null` when the realm sets no such end, so that it goes on until it is ended or lies unused too long.'
+            'When the session gets no new token any more, whatever it does; `null` when nothing sets such an end, so that it goes on until it is ended or lies unused too long.'
           )
         ),
       },
@@ -1459,7 +1459,7 @@ export const agentSessionDetailSchema = object(
 export const agentSessionEndSchema = object(
   {
     endedNodes: total(
-      'How many nodes ended. 0 when nothing was left to end, and for an id that names nothing of the person’s: the answer does not say which.'
+      'How many nodes ended: every one that had not been ended before. One whose last token had expired is among them, since it gets no token again now, and so is the node of an ID-JAG. 0 when nothing was left to end, and for an id that names nothing of the person’s: the answer does not say which.'
     ),
     lastTokenExpiresAt: nullable(
       dateTime(

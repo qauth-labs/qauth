@@ -62,14 +62,16 @@ export async function endTreeCounted(
   { userId, ...ending }: Omit<Ending, 'at'> & { readonly userId: string },
   tx: EventTransaction
 ): Promise<EndedNodes> {
-  const { agentTokenLedger: ledger, refreshTokens } = repositories;
-  await refreshTokens.lockForRevocation(userId, tx);
+  await repositories.refreshTokens.lockForRevocation(userId, tx);
   // Under the lock, so that no two ends of a tree have the same time, by which its nodes are counted.
   const at = Date.now();
-  const marked = await ledger.endTree({ ...ending, at }, tx);
+  const marked = await repositories.agentTokenLedger.endTree(
+    { ...ending, at },
+    tx
+  );
   return marked === 0
     ? { nodes: 0, lastExpiresAt: null }
-    : ledger.describeEnd({ ...ending, at }, tx);
+    : repositories.agentTokenLedger.describeEnd({ ...ending, at }, tx);
 }
 
 /**

@@ -104,12 +104,12 @@ initial: idle
 states:
   idle:
     title: Wait for a request to end something
-    source: apps/auth-server/src/app/routes/account/agent-sessions.ts:531
+    source: apps/auth-server/src/app/routes/account/agent-sessions.ts:571
     on:
       END:
         target: checkingTree
         say: 'POST /agent-sessions/:treeId/revoke or /agent-tokens/:jti/revoke, with a token of the account API'
-        source: apps/auth-server/src/app/routes/account/agent-sessions.ts:531
+        source: apps/auth-server/src/app/routes/account/agent-sessions.ts:571
 
   checkingTree:
     title: Refuse a token of an Authority Tree
@@ -146,14 +146,14 @@ states:
         - guard: notTheirs
           target: nothing_ended.not_theirs
           say: 'the ledger has no such row, or it is of another person'
-          source: apps/auth-server/src/app/helpers/account-agent-sessions.ts:197
+          source: apps/auth-server/src/app/helpers/account-agent-sessions.ts:199
         - target: ending
           say: 'it is theirs'
-          source: apps/auth-server/src/app/helpers/account-agent-sessions.ts:190
+          source: apps/auth-server/src/app/helpers/account-agent-sessions.ts:192
       FAIL.server:
         target: server_error.store
         say: 'the ledger cannot be read'
-        source: apps/auth-server/src/app/helpers/account-agent-sessions.ts:189
+        source: apps/auth-server/src/app/helpers/account-agent-sessions.ts:188
 
   ending:
     title: End the session, or the node and everything below it
@@ -210,14 +210,14 @@ states:
       FAIL.unavailable:
         target: service_unavailable.token_denylist
         say: 'the cache takes no write'
-        source: apps/auth-server/src/app/helpers/agent-tree-end.ts:94
+        source: apps/auth-server/src/app/helpers/agent-tree-end.ts:96
 
   # Exits
 
   ended.session:
     type: final
     title: Answer what the end of the session ended
-    source: apps/auth-server/src/app/routes/account/agent-sessions.ts:290
+    source: apps/auth-server/src/app/routes/account/agent-sessions.ts:331
     response:
       status: 200
       headers:
@@ -229,7 +229,7 @@ states:
   ended.node:
     type: final
     title: Answer what the end of the node ended
-    source: apps/auth-server/src/app/routes/account/agent-sessions.ts:290
+    source: apps/auth-server/src/app/routes/account/agent-sessions.ts:331
     response:
       status: 200
       headers:
@@ -241,7 +241,7 @@ states:
   nothing_ended.before:
     type: final
     title: Answer a second end with a count of 0
-    source: apps/auth-server/src/app/routes/account/agent-sessions.ts:290
+    source: apps/auth-server/src/app/routes/account/agent-sessions.ts:331
     response:
       status: 200
       headers:
@@ -254,7 +254,7 @@ states:
     type: final
     title: Answer the same for an id that is not theirs
     description: 'Nothing has changed, and the answer does not say so.'
-    source: apps/auth-server/src/app/routes/account/agent-sessions.ts:290
+    source: apps/auth-server/src/app/routes/account/agent-sessions.ts:331
     response:
       status: 200
       headers:
@@ -294,7 +294,7 @@ states:
     description: >-
       It has ended in the ledger: introspection has every token of it inactive. The job agent-denylist-repair writes the
       denylist within ten seconds of the cache coming back.
-    source: apps/auth-server/src/app/helpers/agent-tree-end.ts:94
+    source: apps/auth-server/src/app/helpers/agent-tree-end.ts:96
     response:
       status: 503
       headers:

@@ -35,7 +35,10 @@ import {
 import { ACCOUNT_ROUTE_CONFIG } from '../../helpers/account-request-counts';
 import type { EndedNodes } from '../../helpers/agent-tree-end';
 import { listedClient } from '../../helpers/family-consents';
-import { refreshFamilyEnd } from '../../helpers/refresh-family';
+import {
+  isBrowserBasedClient,
+  refreshFamilyEnd,
+} from '../../helpers/refresh-family';
 import { requestRealm } from '../../helpers/request-realm';
 import { consentClientSchema } from '../../schemas/family-consents';
 import { tokenUserIdOf } from './token-subject';
@@ -84,6 +87,14 @@ const agentTypeSchema = z.object({
 
 type AgentType = z.infer<typeof agentTypeSchema>;
 
+type Client = NonNullable<
+  Awaited<
+    ReturnType<
+      FastifyInstance['repositories']['oauthClients']['findByClientId']
+    >
+  >
+>;
+
 /** A session, as the contract's `AgentSession` states it. */
 const sessionSchema = z.object({
   treeId: z.uuid(),
@@ -116,7 +127,7 @@ const sessionSchema = z.object({
     .object({
       endsAt: z.iso.datetime().nullable().meta({
         description:
-          'When it gets no new token any more, whatever it does; `null` when the realm sets no end.',
+          'When it gets no new token any more, whatever it does; `null` when nothing sets such an end.',
       }),
     })
     .nullable()
@@ -219,7 +230,10 @@ const sessionDetailSchema = z.object({
 
 /** What an end ended, as the contract's `AgentSessionEnd` states it. */
 const endSchema = z.object({
-  endedNodes: z.int().nonnegative(),
+  endedNodes: z.int().nonnegative().meta({
+    description:
+      'How many nodes ended: every one that had not been ended, also where its last token had expired.',
+  }),
   lastTokenExpiresAt: z.iso.datetime().nullable().meta({
     description:
       'Until when a resource server that checks a token by its signature alone may take one that ended; `null` when none of them was still valid.',
@@ -245,24 +259,51 @@ function ownerOf(request: FastifyRequest): AgentOwner {
   };
 }
 
-/** Each of `clientIds` as an agent type. A client since deleted keeps its `client_id` alone. */
-async function agentTypesOf(
+/** The clients of `clientIds` that the realm still has, by `client_id`. */
+async function clientsOf(
   { repositories }: FastifyInstance,
   realmId: string,
   clientIds: readonly string[]
-): Promise<(clientId: string) => AgentType> {
-  const named = new Map<string, AgentType>();
+): Promise<ReadonlyMap<string, Client>> {
+  const clients = new Map<string, Client>();
   for (const clientId of new Set(clientIds)) {
     const client = await repositories.oauthClients.findByClientId(
       realmId,
       clientId
     );
-    named.set(clientId, {
-      client_id: clientId,
-      ...(client === undefined ? {} : { client: listedClient(client) }),
-    });
+    if (client !== undefined) clients.set(clientId, client);
   }
-  return (clientId) => named.get(clientId) ?? { client_id: clientId };
+  return clients;
+}
+
+/** A client as an agent type. One since deleted keeps its `client_id` alone. */
+const toAgentType = (
+  clientId: string,
+  client: Client | undefined
+): AgentType => ({
+  client_id: clientId,
+  ...(client === undefined ? {} : { client: listedClient(client) }),
+});
+
+/**
+ * When the refresh family of a session ends, as `/oauth/token` reckons it, or `null`
+ * when nothing sets an end. A browser-based client never gets a refresh token that
+ * outlives the one it replaces, so what its token has left is all the family has
+ * (RFC 10017 §6.3.2.3, `rotatedRefreshTokenExpiresAt`).
+ */
+function familyEndOf(
+  {
+    createdAt,
+    sessionExpiresAt,
+    tokenExpiresAt,
+  }: NonNullable<AgentSession['refreshFamily']>,
+  ssoMaxLifespan: number | null,
+  client: Client | undefined
+): number | null {
+  const end = refreshFamilyEnd(createdAt, ssoMaxLifespan, sessionExpiresAt);
+  return client !== undefined && isBrowserBasedClient(client)
+    ? Math.min(tokenExpiresAt, end ?? tokenExpiresAt)
+    : end;
 }
 
 const toToken = (token: NodeToken): z.infer<typeof tokenSchema> => ({
@@ -327,12 +368,11 @@ export function registerAccountAgentSessionRoutes(
   function toSession(
     request: FastifyRequest,
     tree: AgentSession,
-    agentType: AgentType
+    client: Client | undefined
   ): z.infer<typeof sessionSchema> {
-    const { ssoMaxLifespan } = requestRealm(request);
     return {
       treeId: tree.treeId,
-      agentType,
+      agentType: toAgentType(tree.clientId, client),
       agent: tree.agent,
       sessionRef: tree.sessionRef,
       state: tree.state,
@@ -341,10 +381,10 @@ export function registerAccountAgentSessionRoutes(
       endedAt: rfc3339OrNull(tree.endedAt),
       refreshFamily: tree.refreshFamily && {
         endsAt: rfc3339OrNull(
-          refreshFamilyEnd(
-            tree.refreshFamily.createdAt,
-            ssoMaxLifespan,
-            tree.refreshFamily.sessionExpiresAt
+          familyEndOf(
+            tree.refreshFamily,
+            requestRealm(request).ssoMaxLifespan,
+            client
           )
         ),
       },
@@ -391,14 +431,14 @@ export function registerAccountAgentSessionRoutes(
                 }),
           })
       );
-      const typeOf = await agentTypesOf(
+      const clients = await clientsOf(
         fastify,
         owner.realmId,
         items.map((tree) => tree.clientId)
       );
       return {
         items: items.map((tree) =>
-          toSession(request, tree, typeOf(tree.clientId))
+          toSession(request, tree, clients.get(tree.clientId))
         ),
         nextCursor,
       };
@@ -445,16 +485,16 @@ export function registerAccountAgentSessionRoutes(
         );
         const page = nodes.slice(0, limit);
         const last = page.at(-1);
-        const typeOf = await agentTypesOf(fastify, owner.realmId, [
+        const clients = await clientsOf(fastify, owner.realmId, [
           session.clientId,
           ...page.map((node) => node.clientId),
         ]);
         return {
-          session: toSession(request, session, typeOf(session.clientId)),
+          session: toSession(request, session, clients.get(session.clientId)),
           nodes: page.map((node) => ({
             nodeId: node.nodeId,
             parentNodeId: node.parentNodeId,
-            agentType: typeOf(node.clientId),
+            agentType: toAgentType(node.clientId, clients.get(node.clientId)),
             keyThumbprint: node.instanceJkt,
             depth: node.depth,
             state: node.state,

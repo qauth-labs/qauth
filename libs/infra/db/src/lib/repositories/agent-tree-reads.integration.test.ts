@@ -228,7 +228,11 @@ describe('what a person reads of their Authority Trees (real Postgres, #1713)', 
       const read = async (ssoMaxLifespan: number | null) =>
         defined(await ledger.findTree(of({ ssoMaxLifespan }), tree));
 
-      const family = { createdAt: NOW - DAY, sessionExpiresAt: NOW + MINUTE };
+      const family = {
+        createdAt: NOW - DAY,
+        sessionExpiresAt: NOW + MINUTE,
+        tokenExpiresAt: NOW + DAY,
+      };
       expect(await read(null)).toMatchObject({
         state: 'live',
         refreshFamily: family,
@@ -361,6 +365,23 @@ describe('what a person reads of their Authority Trees (real Postgres, #1713)', 
           endedBy: null,
           endReason: null,
         },
+      ]);
+    });
+
+    it('say what a narrowed token holds once the rows before it are purged, and no parent', async () => {
+      const [treeId, nodeId] = [randomUUID(), randomUUID()];
+      await mint(treeId, nodeId, 'narrow', {
+        depth: 1,
+        parentNodeId: nodeId,
+        scope: ['less'],
+      });
+      const { nodes } = await ledger.pageNodes(realmId, treeId, {
+        now: NOW,
+        limit: 10,
+        tokens: 1,
+      });
+      expect(nodes).toMatchObject([
+        { nodeId, parentNodeId: null, scope: ['less'], tokenCount: 1 },
       ]);
     });
 

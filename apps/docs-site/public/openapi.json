@@ -9905,7 +9905,7 @@
                                         "type": "null"
                                       }
                                     ],
-                                    "description": "When it gets no new token any more, whatever it does; `null` when the realm sets no end."
+                                    "description": "When it gets no new token any more, whatever it does; `null` when nothing sets such an end."
                                   }
                                 },
                                 "required": [
@@ -10226,7 +10226,7 @@
                                       "type": "null"
                                     }
                                   ],
-                                  "description": "When it gets no new token any more, whatever it does; `null` when the realm sets no end."
+                                  "description": "When it gets no new token any more, whatever it does; `null` when nothing sets such an end."
                                 }
                               },
                               "required": [
@@ -10892,7 +10892,8 @@
                     "endedNodes": {
                       "type": "integer",
                       "minimum": 0,
-                      "maximum": 9007199254740991
+                      "maximum": 9007199254740991,
+                      "description": "How many nodes ended: every one that had not been ended, also where its last token had expired."
                     },
                     "lastTokenExpiresAt": {
                       "anyOf": [
@@ -11033,7 +11034,8 @@
                     "endedNodes": {
                       "type": "integer",
                       "minimum": 0,
-                      "maximum": 9007199254740991
+                      "maximum": 9007199254740991,
+                      "description": "How many nodes ended: every one that had not been ended, also where its last token had expired."
                     },
                     "lastTokenExpiresAt": {
                       "anyOf": [

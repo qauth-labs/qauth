@@ -627,7 +627,7 @@ export interface AgentSession {
   endedAt: string | null;
   /** The refresh token that keeps the session going; `null` when it has none that works, so that it ends with its last token. */
   refreshFamily: {
-    /** When the session gets no new token any more, whatever it does; `null` when the realm sets no such end, so that it goes on until it is ended or lies unused too long. */
+    /** When the session gets no new token any more, whatever it does; `null` when nothing sets such an end, so that it goes on until it is ended or lies unused too long. */
     endsAt: string | null;
   } | null;
 }
@@ -729,7 +729,7 @@ export interface AgentTokenPage {
 
 /** What the call ended. */
 export interface AgentSessionEnd {
-  /** How many nodes ended. 0 when nothing was left to end, and for an id that names nothing of the person’s: the answer does not say which. */
+  /** How many nodes ended: every one that had not been ended before. One whose last token had expired is among them, since it gets no token again now, and so is the node of an ID-JAG. 0 when nothing was left to end, and for an id that names nothing of the person’s: the answer does not say which. */
   endedNodes: number;
   /** When the last of their tokens expires; `null` when none of them was still valid. QAuth refuses them from now on. Until then a resource server that checks a token by its signature alone may take one. */
   lastTokenExpiresAt: string | null;

@@ -70,6 +70,8 @@ export interface AgentTree extends Pick<
   readonly refreshFamily: {
     readonly createdAt: number;
     readonly sessionExpiresAt: number | null;
+    /** When the refresh token it has now expires. */
+    readonly tokenExpiresAt: number;
   } | null;
 }
 
@@ -212,6 +214,7 @@ export function createAgentTreeReads(defaultDb: DbClient): AgentTreeReads {
       last_expires_at: string | null;
       family_created_at: string | null;
       family_session_expires_at: string | null;
+      refresh_expires_at: string;
     }>(sql`
       with "working" as materialized (
         select "tree_id", "node_id", "kind"
@@ -221,7 +224,8 @@ export function createAgentTreeReads(defaultDb: DbClient): AgentTreeReads {
       ), "family" as materialized (
         -- A family past its end under the realm's limit of today is refused at its next use.
         select "tree_id", max("family_created_at") as "created_at",
-               max("family_session_expires_at") as "session_expires_at"
+               max("family_session_expires_at") as "session_expires_at",
+               max("expires_at") as "token_expires_at"
           from ${refreshTokens}
          where "user_id" = ${userId} and "tree_id" is not null
            and not "revoked" and "expires_at" > ${now} ${ofTree}
@@ -249,6 +253,7 @@ export function createAgentTreeReads(defaultDb: DbClient): AgentTreeReads {
       select "page".*, "agent"."handle", "agent"."display_name",
              "family"."created_at" as "family_created_at",
              "family"."session_expires_at" as "family_session_expires_at",
+             "family"."token_expires_at" as "refresh_expires_at",
              (select count(distinct "working"."node_id")::int from "working"
                where "working"."tree_id" = "page"."tree_id" and "working"."kind" <> 'id-jag') as "live_nodes",
              case when not "page"."live" and "page"."revoked_at" is null then
@@ -285,6 +290,7 @@ export function createAgentTreeReads(defaultDb: DbClient): AgentTreeReads {
           : {
               createdAt: Number(row.family_created_at),
               sessionExpiresAt: numberOrNull(row.family_session_expires_at),
+              tokenExpiresAt: Number(row.refresh_expires_at),
             },
     }));
   }
@@ -303,6 +309,14 @@ export function createAgentTreeReads(defaultDb: DbClient): AgentTreeReads {
       { now, limit, tokens, after },
       tx = defaultDb
     ) {
+      const ofNode = sql`"token"."tree_id" = ${treeId} and "token"."node_id" = "page"."node_id"`;
+      // What a node says of itself is in its newest row that is no narrow, as findNode has
+      // it: a narrow names its own node as the parent, and may hold less. Once that row is
+      // purged, the newest one stands in. An agent narrows as often as it likes, so each
+      // is found in the index, and no sort reads every row of the node.
+      const held = sql`"client_id", nullif("parent_node_id", "node_id") as "parent_node_id", "instance_jkt",
+                       "scope", "authorization_details", "revoked_at", "revoked_by", "revoke_reason"
+                  from ${agentTokenLedger} as "token"`;
       const { rows } = await tx.execute<{
         total: number;
         node_id: string | null;
@@ -343,13 +357,12 @@ export function createAgentTreeReads(defaultDb: DbClient): AgentTreeReads {
           from (values (1)) as "always" ("one")
           left join "page" on true
           left join lateral (
-            -- As findNode: a narrow's row names its own node as the parent, and may hold less.
-            select "client_id", nullif("parent_node_id", "node_id") as "parent_node_id", "instance_jkt",
-                   "scope", "authorization_details", "revoked_at", "revoked_by", "revoke_reason"
-              from ${agentTokenLedger} as "token"
-             where "token"."tree_id" = ${treeId} and "token"."node_id" = "page"."node_id"
-             order by "token"."kind" = 'narrow', "token"."issued_at" desc, "token"."jti" desc
-             limit 1
+            (select 0 as "rank", ${held} where ${ofNode} and "token"."kind" <> 'narrow'
+              order by "token"."issued_at" desc, "token"."jti" desc limit 1)
+            union all
+            (select 1 as "rank", ${held} where ${ofNode}
+              order by "token"."issued_at" desc, "token"."jti" desc limit 1)
+            order by "rank" limit 1
           ) as "named" on true
           left join lateral (
             select jsonb_agg(
@@ -359,7 +372,7 @@ export function createAgentTreeReads(defaultDb: DbClient): AgentTreeReads {
               from (
                 select "jti", "kind", "aud", "issued_at", "expires_at"
                   from ${agentTokenLedger} as "token"
-                 where "token"."tree_id" = ${treeId} and "token"."node_id" = "page"."node_id"
+                 where ${ofNode}
                  order by "token"."issued_at" desc, "token"."jti" desc
                  limit ${tokens}
               ) as "token"

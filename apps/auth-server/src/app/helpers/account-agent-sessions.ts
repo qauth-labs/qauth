@@ -185,8 +185,10 @@ export async function endNodeOfOwnToken(
   owner: AgentOwner,
   jti: string
 ): Promise<EndedNodes> {
-  const { agentTokenLedger } = request.server.repositories;
-  const row = await agentTokenLedger.findByJti(owner.realmId, jti);
+  const row = await request.server.repositories.agentTokenLedger.findByJti(
+    owner.realmId,
+    jti
+  );
   return row?.userId === owner.userId
     ? endOwn(request, owner, {
         treeId: row.treeId,
