@@ -6,11 +6,17 @@ import { expect } from 'vitest';
 import { authorityTreeConfig } from '../config';
 import { type AuthorizationResponse, Browser } from '../helpers/browser';
 import { clientAssertion } from '../helpers/client-assertion';
-import { sendWithProof } from '../helpers/dpop';
+import { dpopProof, sendWithProof } from '../helpers/dpop';
 import { expectOAuthError } from '../helpers/error-shape';
-import { call, type Operation, operationUrl } from '../helpers/operations';
+import {
+  call,
+  type Operation,
+  operationUrl,
+  parseOperation,
+} from '../helpers/operations';
 import { type SigningKey, signingKeyOf } from '../helpers/signing-key';
 import {
+  accessTokenHash,
   spawnAssertion,
   type SpawnAssertionParts,
 } from '../helpers/spawn-assertion';
@@ -148,18 +154,86 @@ export const expectRefused = (
   status = 400
 ): Promise<unknown> => expectOAuthError(response, { status, error });
 
+/**
+ * The headers that show `token` at `operation` as its holder does (RFC 9449 §7.1):
+ * under the `DPoP` scheme, with a proof for this one request under its key, or `key`.
+ */
+export async function shown(
+  { tokens: { access_token }, key: own }: TreeToken,
+  operation: Operation,
+  key = own
+): Promise<Form> {
+  const { baseUrl } = authorityTreeConfig();
+  const proof = await dpopProof(
+    key,
+    {
+      method: parseOperation(operation).method,
+      url: operationUrl(operation, undefined, baseUrl),
+    },
+    { ath: accessTokenHash(access_token) }
+  );
+  return { authorization: `DPoP ${access_token}`, dpop: proof };
+}
+
+/**
+ * Post `form` to `operation` as the agent that holds `token`: with a client assertion
+ * of its type and the token, {@link shown} under `key`.
+ */
+export const postAsHolder = async (
+  token: TreeToken,
+  operation: Operation,
+  form: Form = {},
+  key = token.key
+): Promise<Response> =>
+  call(operation, {
+    baseUrl: authorityTreeConfig().baseUrl,
+    headers: await shown(token, operation, key),
+    form: {
+      ...form,
+      ...(await clientAssertion({
+        clientId: token.client.id,
+        key: await keyOfClient(token.client),
+        issuer: authorityTreeConfig().baseUrl,
+      })),
+    },
+  });
+
+/**
+ * Which of `tokens` work, by name, as introspection answers the client that holds each.
+ * It reads the ledger, so an end shows at once, and no test waits for the denylist. Of
+ * a token that does not work it says that and nothing else.
+ */
+export async function active(
+  tokens: Readonly<Record<string, TreeToken>>
+): Promise<string[]> {
+  const names: string[] = [];
+  for (const [name, { client, tokens: held }] of Object.entries(tokens)) {
+    const response = await postAs('POST /oauth/introspect', client, {
+      token: held.access_token,
+    });
+    const text = await response.text();
+    expect(response.status, text).toBe(200);
+    const answer = JSON.parse(text) as Record<string, unknown>;
+    if (answer['active'] === true) names.push(name);
+    else expect(answer, name).toEqual({ active: false });
+  }
+  return names;
+}
+
 /** What a root asks the person for, beside its client's own `scope`. */
 export interface RootRequest {
   readonly scope?: string;
   /** The one resource it is for; without one, all of its client's `audience`. */
   readonly resource?: string;
   readonly details?: readonly Rights[];
+  /** `none`: no page may be shown (OIDC Core 1.0 §3.1.2.1). */
+  readonly prompt?: 'none';
 }
 
 /** The authorization request of an agent. */
 export function rootRequest(
   client: TreeClient,
-  { scope = client.scope, resource, details }: RootRequest = {}
+  { scope = client.scope, resource, details, prompt }: RootRequest = {}
 ): AuthorizationRequest {
   return authorizationRequest(
     {
@@ -169,6 +243,7 @@ export function rootRequest(
       ...(details === undefined
         ? {}
         : { authorization_details: JSON.stringify(details) }),
+      ...(prompt === undefined ? {} : { prompt }),
     },
     client,
     authorityTreeConfig().baseUrl
@@ -182,43 +257,69 @@ export const askPerson = (
 ): Promise<AuthorizationResponse> =>
   browser.authorize(request.url, request.redirectUri, { credentials });
 
-let person: SignedInBrowser | undefined;
+let ownBrowser: SignedInBrowser | undefined;
 
-/**
- * Sign in, allow `client` what it asks for, and get the form that redeems the
- * code. The tests of one file share a browser, so the person signs in once; an
- * agent is allowed anew each time.
- */
-export async function allowRoot(
-  client: TreeClient = LEAD,
-  asks?: RootRequest
-): Promise<Form> {
-  person ??= { browser: new Browser(), credentials: signInAccount() };
+/** The run's account in one browser for the tests of a file, so that it signs in once. */
+const personOfFile = (): SignedInBrowser =>
+  (ownBrowser ??= { browser: new Browser(), credentials: signInAccount() });
+
+/** What a person was asked for a code, and the form that redeems it. */
+export interface Approval extends Pick<
+  AuthorizationResponse,
+  'pages' | 'steps'
+> {
+  readonly form: Form;
+}
+
+/** Have `person` sign in, when asked, and allow `client` what it asks for. */
+export async function approve(
+  client: TreeClient,
+  asks?: RootRequest,
+  person = personOfFile()
+): Promise<Approval> {
   const request = rootRequest(client, asks);
-  const { params, pages, url } = await askPerson(person, request);
+  const { params, pages, steps, url } = await askPerson(person, request);
   const code = params.get('code');
   if (code === null)
     throw new Error(`the authorization returned no code: ${url.href}`);
+  return {
+    pages,
+    steps,
+    form: {
+      grant_type: 'authorization_code',
+      code,
+      redirect_uri: request.redirectUri,
+      code_verifier: request.pkce.verifier,
+    },
+  };
+}
+
+/**
+ * {@link approve} for an agent, which is allowed anew each time: the form that redeems
+ * the code.
+ */
+export async function allowRoot(
+  client: TreeClient = LEAD,
+  asks?: RootRequest,
+  person?: SignedInBrowser
+): Promise<Form> {
+  const { form, pages } = await approve(client, asks, person);
   // No agent gets a root that no person allowed.
   expect(pages, 'what the person was asked').toContain('consent');
-  return {
-    grant_type: 'authorization_code',
-    code,
-    redirect_uri: request.redirectUri,
-    code_verifier: request.pkce.verifier,
-  };
+  return form;
 }
 
 /** A root: sign in, allow `client` what it asks for, and redeem the code under `key`. */
 export async function newRoot(
   key: SigningKey,
   client: TreeClient = LEAD,
-  asks?: RootRequest
+  asks?: RootRequest,
+  person?: SignedInBrowser
 ): Promise<TreeToken> {
   return grantedToken(
     client,
     key,
-    await requestToken(client, await allowRoot(client, asks), { key })
+    await requestToken(client, await allowRoot(client, asks, person), { key })
   );
 }
 
@@ -231,7 +332,7 @@ export function refreshForm({ tokens }: TreeToken): Form {
 }
 
 /** The form that exchanges a token (RFC 8693 §2.1). */
-export const exchangeForm = ({ tokens }: TreeToken): Form => ({
+export const exchangeForm = ({ tokens }: Pick<TreeToken, 'tokens'>): Form => ({
   grant_type: TOKEN_EXCHANGE,
   subject_token: tokens.access_token,
   subject_token_type: ACCESS_TOKEN,

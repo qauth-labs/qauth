@@ -35,6 +35,20 @@ export interface AccountState {
   readonly notValidBefore: number | null;
 }
 
+/**
+ * Whether a credential issued at `issuedAtMs` (epoch ms) was issued before `time`, or
+ * within {@link NOT_VALID_BEFORE_MARGIN_MS} after it. One with no issue time counts as
+ * issued before.
+ */
+function issuedBefore(
+  time: number | null | undefined,
+  issuedAtMs: number | undefined
+): boolean {
+  if (time === null || time === undefined) return false;
+  if (issuedAtMs === undefined || !Number.isFinite(issuedAtMs)) return true;
+  return issuedAtMs <= time + NOT_VALID_BEFORE_MARGIN_MS;
+}
+
 /** Why an account no longer accepts a credential it was issued. */
 export type AccountCredentialRefusal =
   | 'user_disabled'
@@ -49,10 +63,19 @@ export function issuedBeforeDisablement(
   user: Pick<AccountState, 'notValidBefore'>,
   issuedAtMs: number | undefined
 ): boolean {
-  const notValidBefore = user.notValidBefore;
-  if (notValidBefore === null || notValidBefore === undefined) return false;
-  if (issuedAtMs === undefined || !Number.isFinite(issuedAtMs)) return true;
-  return issuedAtMs <= notValidBefore + NOT_VALID_BEFORE_MARGIN_MS;
+  return issuedBefore(user.notValidBefore, issuedAtMs);
+}
+
+/**
+ * Whether what an agent was given at `issuedAtMs` (epoch ms) is from before its person
+ * last ended every agent session of theirs (ADR-014 §1 and §6, #1727), with the same
+ * margin: the person waits two seconds, at most, before a new approval counts.
+ */
+export function issuedBeforeAgentSessionsEnded(
+  user: { readonly agentSessionsRevokedAt: number | null },
+  issuedAtMs: number | undefined
+): boolean {
+  return issuedBefore(user.agentSessionsRevokedAt, issuedAtMs);
 }
 
 /**

@@ -154,6 +154,24 @@ describe('DiffBeforeSave', () => {
       .toMatchTextContent('A second admin must approve it too.');
   });
 
+  it.each([
+    [3, 'It stops 3 running agents at once.'],
+    [1, 'It stops 1 running agent at once.'],
+    [0, 'It stops no running agent.'],
+  ])(
+    'says that the save stops %i running agents, where the preview counts them',
+    async (endingAgentNodes, text) => {
+      await renderDiff({ ...LOOSENING, endingAgentNodes });
+      await expect.element(page.getByRole('status')).toMatchTextContent(text);
+    }
+  );
+
+  it('says nothing of running agents where the preview does not count them', async () => {
+    await renderDiff(LOOSENING);
+    await expect.element(table).toBeVisible();
+    expect(document.body.textContent).not.toContain('running agent');
+  });
+
   it('shows a field with no label by its path', async () => {
     await renderDiff({
       ...TIGHTENING,

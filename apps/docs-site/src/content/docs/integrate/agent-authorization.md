@@ -950,7 +950,8 @@ node by itself, and ends alone with what was made from it.
 
 **The person ends it too**, whenever they want and with no word to the agent: through
 the [account API](/integrate/api-reference/#get-accountv1-rc1agent-sessions) they see every
-session that acts for them and end one, or a part of it. Expect an `invalid_grant` at a
+session that acts for them and end one, or a part of it, or all of them at once, after which a code
+or a device code you got before is refused too. Expect an `invalid_grant` at a
 refresh, or an `invalid_request` at an exchange, at any time, and do not start over
 without the person.
 
@@ -993,24 +994,41 @@ left. **Whatever revokes the refresh token ends the whole tree with it**, at the
 and as above: every agent's tokens are inactive at introspection, and nothing is made from
 them again. Besides you, this ends it:
 
-- in the account console the person withdraws the consent, ends the session they approved
-  you in or signs out everywhere, or says of that sign-in that it was not them;
+- in the account console the person withdraws the consent, or says of the sign-in they
+  approved you in that it was not them;
 - the person changes or resets the password or the sign-in address, or removes the linked
   account or wallet they had signed in with. Removing a passkey or an authenticator app
   does it only in the first days after it was added, seven unless
   [`NEW_FACTOR_WINDOW_DAYS`](/operate/configuration/) says otherwise. After that the person
-  withdraws the consent or signs out everywhere to end an agent;
+  withdraws the consent to end an agent;
 - an admin takes your access away, disables the account or signs it out, signs the whole
   realm out, retires a signing key in an emergency, or suspends the client;
 - a refresh token that was used already, or the authorization code, is sent a second time,
   but for the [repeat of a refresh whose answer was lost](#when-the-answer-of-a-refresh-is-lost);
 - you refresh after the sign-in has reached the realm's longest lifetime.
 
+**The person's own sign-out does not end it.** You go on when they end the session they
+approved you in, or sign out everywhere. They end you by withdrawing the consent, or by
+[ending your session](/integrate/api-reference/#post-accountv1-rc1agent-sessionstreeidrevoke)
+or [every agent's](/integrate/api-reference/#post-accountv1-rc1agent-sessionsrevoke-all).
+Two things still end when they sign out: a refresh token that belongs to no tree, and the
+tree of a client whose metadata document no longer says `is_agent`, as QAuth last read it.
+Your authorization code ends too, when you have not redeemed it yet.
+
 A refresh ends nothing: you have the new refresh token by then. So store it before you
 use it, and send the old one again only when no answer came. An approval that gave no refresh token has
 nothing that could end before its tokens do. Its tree is over when they expire, or when
-you revoke one. And when a client or an account is deleted its refresh tokens go with it,
-unrevoked: the agents it started work on until their access tokens expire.
+you revoke one.
+
+#### When an operator takes something from your client
+
+An agent also ends, with everything it started, for what happens to its own client, in
+whoever's tree it is: when the client is deleted or suspended, and when its agent mode is
+lowered below an `agent:` scope the agent holds. The whole tree ends where that agent is the
+one the person approved, and when the person's account is deleted. Nothing tells you but the
+next answer: a refused exchange or refresh, or `{ "active": false }`.
+[What ends the nodes of a client](/operate/clients/#what-ends-the-nodes-of-a-client) has the
+operator's side.
 
 ### End an agent by its name
 
@@ -1064,6 +1082,43 @@ the tree. One of them that misbehaves can use them up, and then yours is answere
 too. If you cannot wait, revoke your own token at
 [`/oauth/revoke`](#end-an-agent-and-everything-it-started), which has limits of its own: it
 ends you with everything below you.
+
+### See the key and the scopes of each token above yours
+
+With the Authority Tree on, [introspection](/operate/token-checks/#what-the-answer-says-of-an-agents-token)
+names the tokens that a token of a tree comes from, in `qauth_delegation.chain`. An agent
+of the same tree that proves itself is told two more things of each: `jkt`, the thumbprint
+of the DPoP key it was asked for with, and `scope`. A resource server never is, and nor is
+your client by its assertion alone: a `client_id` names a type that many machines share.
+
+Prove yourself as [when you end an agent by its name](#end-an-agent-by-its-name), in the
+request you introspect with:
+
+```http
+POST /oauth/introspect HTTP/1.1
+Host: auth.example.com
+Authorization: DPoP <an access token of the agent that asks>
+DPoP: <a proof for this method and URL, with the hash of that token in ath>
+Content-Type: application/x-www-form-urlencoded
+
+token=<the access token you ask about, which may be the same one>
+&client_assertion_type=urn%3Aietf%3Aparams%3Aoauth%3Aclient-assertion-type%3Ajwt-bearer
+&client_assertion=<a new client assertion of the type of the agent that asks>
+```
+
+- **You may ask about the same tokens as before**: one that was issued to your type, or
+  whose `aud` is all your client's. Any other is `{ "active": false }`.
+- About a token of another tree, you are answered as your type is: without `jkt` and
+  `scope`. That holds for a tree of the same person too.
+- **Once an agent sends `Authorization: DPoP` or a `DPoP` header, both have to hold.** If
+  one is missing or wrong, if your token has expired or your own agent has ended, the
+  answer is `401` and says nothing of the token you asked about. Without both headers you
+  are answered as your type. An agent without a mode is refused with `invalid_client`.
+- A `503` says nothing of your token. Ask again after `Retry-After`, with a new assertion
+  and a new proof.
+
+`jkt` is absent for a token that was asked for with no key, and `scope` for one that has
+none. Both are for audit and display, as the rest of the chain is.
 
 ### Security model (default-deny)
 
@@ -1402,6 +1457,8 @@ since then; the upgrade copied its rows into the event store.
 - [API Reference](/integrate/api-reference/) — endpoint contracts, including the
   `is_agent` DCR field and the token-exchange grant.
 - [MCP Quickstart](/integrate/mcp-quickstart/) — end-to-end QAuth → MCP handshake.
+- [Agent action event](/reference/agent-action-event/) — the event by which a resource is to report
+  what an agent did with a token.
 - [ADR-007: MCP-First Positioning](/reference/records/adr/007-mcp-first-positioning/) — why the
   agent-native layer is QAuth's differentiation.
 - [`@qauth-labs/resource-guard`](https://github.com/qauth-labs/qauth/blob/main/libs/sdk/resource-guard/README.md) — the

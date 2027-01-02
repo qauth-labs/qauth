@@ -706,6 +706,9 @@ export interface AgentNode {
     | 'issued_before_disablement'
     | 'client_suspended'
     | 'issued_before_client_suspension'
+    | 'client_deleted'
+    | 'agent_mode_lowered'
+    | 'account_deleted'
     | 'cimd_client_id_mismatch'
     | 'first_party_profile_removed'
     | 'administrative_consent_lapsed'
@@ -765,6 +768,16 @@ export interface AgentSessionEnd {
   /** How many nodes ended: every one that had not been ended before. One whose last token had expired is among them, since it gets no token again now, and so is the node of an ID-JAG. 0 when nothing was left to end, and for an id that names nothing of the person’s: the answer does not say which. */
   endedNodes: number;
   /** When the last of their tokens expires; `null` when none of them was still valid. QAuth refuses them from now on. Until then a resource server that checks a token by its signature alone may take one. */
+  lastTokenExpiresAt: string | null;
+}
+
+/** What the end of everything ended. */
+export interface AgentSessionsEnd {
+  /** How many sessions ended: every one that was live. 0 when none was. An agent that held a refresh token in no session lost that too, and is not counted. */
+  endedSessions: number;
+  /** How many nodes of those sessions ended, counted as for one session. */
+  endedNodes: number;
+  /** When the last token of those sessions expires; `null` when none of them was still valid. QAuth refuses them from now on. Until then a resource server that checks a token by its signature alone may take one. */
   lastTokenExpiresAt: string | null;
 }
 
@@ -1465,6 +1478,21 @@ export interface Operations {
       503: Problem;
     };
   };
+  'account.agentSessions.revokeAll': {
+    method: 'POST';
+    path: '/account/v1-rc.1/agent-sessions/revoke-all';
+    request: Record<string, never>;
+    responses: {
+      200: AgentSessionsEnd;
+      400: Problem;
+      401: Problem;
+      403: Problem;
+      421: Problem;
+      429: Problem;
+      500: Problem;
+      503: Problem;
+    };
+  };
   'account.agentTokens.revoke': {
     method: 'POST';
     path: '/account/v1-rc.1/agent-tokens/{jti}/revoke';
@@ -2033,6 +2061,18 @@ export const OPERATIONS = {
     statuses: [200, 400, 401, 403, 421, 429, 500, 503],
     emptyStatuses: [],
   },
+  'account.agentSessions.revokeAll': {
+    method: 'POST',
+    path: '/account/v1-rc.1/agent-sessions/revoke-all',
+    pathPatterns: {},
+    query: [],
+    headers: [],
+    bodyMediaType: undefined,
+    freshAuthentication: 'none',
+    actChain: 'refused',
+    statuses: [200, 400, 401, 403, 421, 429, 500, 503],
+    emptyStatuses: [],
+  },
   'account.agentTokens.revoke': {
     method: 'POST',
     path: '/account/v1-rc.1/agent-tokens/{jti}/revoke',
@@ -2511,6 +2551,17 @@ export function createAccountClient(options: AccountClientOptions) {
       callOperation<Operations['account.agentSessions.revoke']>(
         options,
         OPERATIONS['account.agentSessions.revoke'],
+        request,
+        init
+      ),
+    /** End every agent session: `account.agentSessions.revokeAll`. */
+    agentSessionsRevokeAll: (
+      request: Operations['account.agentSessions.revokeAll']['request'] = {},
+      init?: CallInit
+    ) =>
+      callOperation<Operations['account.agentSessions.revokeAll']>(
+        options,
+        OPERATIONS['account.agentSessions.revokeAll'],
         request,
         init
       ),

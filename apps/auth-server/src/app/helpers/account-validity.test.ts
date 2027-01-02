@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   accessTokenIssuedAt,
   accountCredentialRefusal,
+  issuedBeforeAgentSessionsEnded,
   issuedBeforeDisablement,
   NOT_VALID_BEFORE_MARGIN_MS,
 } from './account-validity';
@@ -67,6 +68,22 @@ describe('account validity', () => {
         iat: Math.floor((disabledAt - 1) / 1000),
       });
       expect(issuedBeforeDisablement(user, issuedAt)).toBe(true);
+    });
+  });
+
+  describe('issuedBeforeAgentSessionsEnded', () => {
+    it('holds what an agent was given to the time its person ended everything, with the same margin (#1727)', () => {
+      const user = { agentSessionsRevokedAt: DISABLED_AT };
+      expect(
+        issuedBeforeAgentSessionsEnded({ agentSessionsRevokedAt: null }, 0)
+      ).toBe(false);
+      for (const [issuedAt, before] of [
+        [DISABLED_AT - 1, true],
+        [DISABLED_AT + NOT_VALID_BEFORE_MARGIN_MS, true],
+        [DISABLED_AT + NOT_VALID_BEFORE_MARGIN_MS + 1, false],
+        [undefined, true],
+      ] as const)
+        expect(issuedBeforeAgentSessionsEnded(user, issuedAt)).toBe(before);
     });
   });
 

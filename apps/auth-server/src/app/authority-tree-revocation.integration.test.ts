@@ -1,9 +1,5 @@
 import { setTimeout as sleep } from 'node:timers/promises';
 
-import {
-  ACCOUNT_API_AUDIENCE,
-  ACCOUNT_API_PREFIX,
-} from '@qauth-labs/shared-account-contract';
 import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
 import { defined } from '@qauth-labs/shared-testing/defined';
 import type { FastifyInstance } from 'fastify';
@@ -17,7 +13,6 @@ import {
   onTestFinished,
 } from 'vitest';
 
-import { signTestAccessToken } from '../testing/access-tokens';
 import { type DpopTestKey, dpopTestKey } from '../testing/admin-dpop';
 import {
   AGENT,
@@ -31,6 +26,7 @@ import {
   ends,
   exchangeForm,
   expectRefusal,
+  ownerCall,
   post,
   recordedReason,
   refreshForm,
@@ -53,7 +49,6 @@ import {
   generateJwtPem,
   type PemKeyPair,
   resetE2eState,
-  signedInSession,
   startE2eInfrastructure,
 } from '../testing/e2e-harness';
 import { isJtiRevoked, revokedTokenOwner } from './helpers/token-revocation';
@@ -469,41 +464,12 @@ describe('with AUTHORITY_TREE_ENABLED=true (#1702, real containers)', () => {
       return answers;
     };
 
-    /** A call to the account API by the person, from a sign-in of its own a moment ago. */
-    async function asOwner(
+    /** {@link ownerCall}, to this suite's server. */
+    const asOwner = (
       method: 'GET' | 'POST' | 'DELETE',
       path: string,
       payload?: Record<string, unknown>
-    ) {
-      const { realm, userId } = world;
-      const signIn = {
-        authTime: Math.floor(Date.now() / 1000) * 1000 - 5000,
-        amr: ['pwd'],
-      };
-      // The code exchange's claims of the sign-in, its session among them.
-      const claims = {
-        ...signIn,
-        sid: await signedInSession(app, realm.id, userId, signIn),
-      };
-      const token = await signTestAccessToken(
-        app,
-        { id: realm.id },
-        {
-          sub: userId,
-          clientId: 'account-console',
-          aud: ACCOUNT_API_AUDIENCE,
-          scope: 'qauth:account:read qauth:account:write',
-          ...claims,
-        }
-      );
-      return () =>
-        app.inject({
-          method,
-          url: `${ACCOUNT_API_PREFIX}${path}`,
-          headers: { authorization: `Bearer ${token}` },
-          ...(payload === undefined ? {} : { payload }),
-        });
-    }
+    ) => ownerCall(app, world, method, path, { payload });
 
     /** The person's withdrawal of their consent to the agent, ready to be sent. */
     async function withdrawal() {
@@ -534,7 +500,12 @@ describe('with AUTHORITY_TREE_ENABLED=true (#1702, real containers)', () => {
       app.db.transaction(async (tx) => {
         const { authorizationCodes, refreshTokens } = app.repositories;
         await authorizationCodes.invalidateForUser(world.userId, tx);
-        await refreshTokens.revokeAllForUser(world.userId, reason, tx);
+        await refreshTokens.revokeAllForUser(
+          world.userId,
+          reason,
+          { trees: 'end' },
+          tx
+        );
       });
 
     const endForRealm = (reason: string) =>
@@ -668,7 +639,8 @@ describe('with AUTHORITY_TREE_ENABLED=true (#1702, real containers)', () => {
           await app.repositories.refreshTokens.revokeFamiliesOfSignIns(
             world.userId,
             rows.map(({ auth_time: at }) => Number(at)),
-            'new_credential_removed'
+            'new_credential_removed',
+            { trees: 'end' }
           );
         },
       ],

@@ -54,6 +54,13 @@ function createRecordingDb(): { db: DbClient; queries: CapturedQuery[] } {
 
 const REALM_ID = '0190f5a8-7c3e-7d10-8a4b-3c2d1e0f9a8b';
 
+/** What calls a function of an account, but for the locks before its deletion (`client-end-locks.test.ts`). */
+const afterTokenLocks = (queries: readonly CapturedQuery[]) =>
+  queries.filter(
+    ({ text }) =>
+      text.includes('"users_') && !text.includes('"users_lock_for_change"')
+  );
+
 const MALFORMED_IDS = [
   'reporting-service',
   'https://app.example.com/client.json',
@@ -130,11 +137,12 @@ describe('createUsersRepository — malformed ids', () => {
     await expect(users.lockForDeletion(REALM_ID, id, db)).resolves.toBe(false);
     await expect(users.deleteAccount(REALM_ID, id, db)).resolves.toBe(false);
 
-    expect(queries.map((query) => query.text)).toEqual([
+    const calls = afterTokenLocks(queries);
+    expect(calls.map((query) => query.text)).toEqual([
       'select "id" from "users_lock_for_deletion"($1::uuid, $2::uuid)',
       'select "id" from "users_delete_account"($1::uuid, $2::uuid)',
     ]);
-    for (const query of queries) expect(query.values).toEqual([REALM_ID, id]);
+    for (const query of calls) expect(query.values).toEqual([REALM_ID, id]);
   });
 
   it('asks and deletes a person’s own account through the definer functions of migration 0120, by the realm (#692)', async () => {
@@ -180,11 +188,12 @@ describe('createUsersRepository — malformed ids', () => {
       users.endUnclaimed(REALM_ID, 'not-an-id', 'ada@example.com', db)
     ).resolves.toBeNull();
 
-    expect(queries.map((query) => query.text)).toEqual([
+    const calls = afterTokenLocks(queries);
+    expect(calls.map((query) => query.text)).toEqual([
       'select "id" from "users_lock_unclaimed"($1::uuid, $2::uuid, $3::varchar)',
       'select "id", "successor" from "users_end_unclaimed"($1::uuid, $2::uuid, $3::varchar)',
     ]);
-    for (const query of queries)
+    for (const query of calls)
       expect(query.values).toEqual([REALM_ID, id, 'ada@example.com']);
   });
 

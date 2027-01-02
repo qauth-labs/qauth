@@ -19,6 +19,8 @@ interface DenylistRun {
   readonly now: number;
   /** One tree; every tree without it. */
   readonly tree?: { readonly realmId: string; readonly treeId: string };
+  /** The trees of one person; everyone's without it. */
+  readonly person?: { readonly realmId: string; readonly userId: string };
   /** Stops it between two pages. */
   readonly signal?: AbortSignal;
 }
@@ -32,7 +34,7 @@ interface DenylistRun {
  */
 export async function denylistRevoked(
   fastify: Pick<FastifyInstance, 'redis' | 'repositories'>,
-  { now, tree, signal }: DenylistRun
+  { now, tree, person, signal }: DenylistRun
 ): Promise<number> {
   const ledger = fastify.repositories.agentTokenLedger;
   let written = 0;
@@ -42,6 +44,7 @@ export async function denylistRevoked(
     const tokens = await ledger.listRevoked({
       now,
       tree,
+      person,
       after,
       limit: DENYLIST_PAGE_SIZE,
     });

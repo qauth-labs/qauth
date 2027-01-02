@@ -450,8 +450,8 @@ describe('what a person reads of their Authority Trees (real Postgres, #1713)', 
         const second = { ...owner, at: NOW + 2 };
         await ledger.endTree({ ...second, reason: 'owner_revocation' }, tx);
         return [
-          await ledger.describeEnd(first, tx),
-          await ledger.describeEnd(second, tx),
+          await ledger.describeEnd({ ...first, treeIds: [treeId] }, tx),
+          await ledger.describeEnd({ ...second, treeIds: [treeId] }, tx),
         ];
       });
 

@@ -267,6 +267,43 @@ describe(`${id}, with the Authority Tree on`, () => {
     delegated(await exchange(AGENT, subject));
   });
 
+  it('refuses a token in no tree from before its user ended every agent session, also when they end them meanwhile', async () => {
+    const subject = await subjectToken('read:notes', AGENT.id);
+    const endEverything = () =>
+      app.dbPool.query(
+        'UPDATE users SET agent_sessions_revoked_at = $1 WHERE id = $2',
+        [Date.now(), userId]
+      );
+    const ends = 'invalid_request.subject_before_agent_sessions_ended';
+    // What an end between the two looks leaves for the second.
+    const locked = vi
+      .spyOn(app.repositories.refreshTokens, 'lockForIssue')
+      .mockImplementationOnce(async () => void (await endEverything()));
+
+    await walk(
+      {
+        events: ['EXCHANGE_TOKEN', 'DONE', 'DONE', 'DONE', 'FAIL.agentsEnded'],
+        ends,
+      },
+      async () => httpAnswer(await exchange(AGENT, subject))
+    );
+    expect(locked).toHaveBeenCalledOnce();
+    locked.mockRestore();
+
+    await walk(
+      {
+        given: { subject: 'beforeAgentsEnded' },
+        events: ['EXCHANGE_TOKEN', 'DONE', 'DONE'],
+        ends,
+      },
+      async () => httpAnswer(await exchange(AGENT, subject))
+    );
+    expect(await recordedReasons()).toEqual([
+      'issued_before_agent_sessions_ended',
+      'issued_before_agent_sessions_ended',
+    ]);
+  });
+
   it("delegates a registered resource's scope only while the resource is open to the agent", async () => {
     const resource = defined(
       await app.repositories.protectedResources.create(realmId, RESOURCE, {

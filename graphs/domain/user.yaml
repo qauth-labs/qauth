@@ -2,6 +2,9 @@
 # (ADR-002). The entity and its fields are generated from the Drizzle schema (#563); an overlay only adds to them
 # (#564). This one adds the examples and the internal actions on the row: the read of an account and the record of its
 # last sign-in. No flow draws either as an action yet.
+#
+# Whoever deletes an account ends its live Authority Trees with it (#1725; the trigger users_end_agent_trees,
+# libs/infra/db/drizzle/0158_agent_client_end.sql): one AgentTreeEnd for each, for the reason account_deleted.
 schema: delurio-graph/0
 kind: domain
 id: qauth
@@ -44,7 +47,7 @@ actions:
   User.findById:
     # internal: read by the auth server's admin and account routes, which no flow draws as this action, with no route
     # and no actor policy
-    source: libs/infra/db/src/lib/repositories/users.repository.ts:287
+    source: libs/infra/db/src/lib/repositories/users.repository.ts:325
     body:
       type: object
       required: [realmId, id]
@@ -59,7 +62,7 @@ actions:
   User.updateLastLogin:
     # internal: called by the record of a completed sign-in (helpers/sign-in-record.ts), which no flow draws as an
     # action, with no route and no actor policy
-    source: libs/infra/db/src/lib/repositories/users.repository.ts:387
+    source: libs/infra/db/src/lib/repositories/users.repository.ts:425
     body:
       type: object
       required: [realmId, id]
@@ -72,6 +75,6 @@ actions:
         note: >-
           the id is not a UUID, or names no row in the realm, as for a user deleted while signing in; NotFoundError
           declares a 404
-        source: libs/infra/db/src/lib/repositories/users.repository.ts:404
+        source: libs/infra/db/src/lib/repositories/users.repository.ts:468
     sideEffects:
       - 'the User gets lastLoginAt = now and updatedAt = now'

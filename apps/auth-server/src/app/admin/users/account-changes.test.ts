@@ -208,10 +208,11 @@ function requestWith(fakes: Fakes = {}) {
           revokeAllForUser: async (
             userId: string,
             reason: string,
+            { trees }: { trees: string },
             tx: unknown
           ) => {
             steps.push(
-              `revoke refresh ${userId} ${reason} ${tx === TX ? 'tx' : 'no-tx'}`
+              `revoke refresh ${userId} ${reason} trees:${trees} ${tx === TX ? 'tx' : 'no-tx'}`
             );
           },
         },
@@ -283,7 +284,7 @@ describe("an admin's disablement of an account, step by step (#1322)", () => {
       'lock realm tx',
       'switch realm tx',
       `spend codes ${USER} tx`,
-      `revoke refresh ${USER} ${DISABLED_ACCOUNT_REVOKE_REASON} tx`,
+      `revoke refresh ${USER} ${DISABLED_ACCOUNT_REVOKE_REASON} trees:end tx`,
       `end sessions realm ${USER} account_disabled {} tx`,
       `event user.disabled:v1-rc.0 {} ${USER} user:${ADMIN} tx`,
       `event user.session_revoked:v1-rc.0 {"sid":"${SID_A}","reason":"account_disabled"} ${USER} user:${ADMIN} tx`,

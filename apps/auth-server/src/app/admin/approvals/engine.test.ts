@@ -4,13 +4,16 @@ import type { FastifyInstance } from 'fastify';
 import { describe, expect, it, type Mock, vi } from 'vitest';
 
 import {
+  type ApprovalFactor,
+  ApprovalFactorError,
+} from '../../approvals/factor';
+import {
   APPROVAL_PAGE_PATH_PREFIX,
   approvalTheApproverMayRead,
   completeApproval,
   denyApproval,
   startApproval,
 } from './engine';
-import { type ApprovalFactor, ApprovalFactorError } from './factor';
 
 /**
  * A SERVICE ACCOUNT CANNOT APPROVE (#522, ADR-019 Decision 7), at the

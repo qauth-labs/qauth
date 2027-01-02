@@ -1,7 +1,13 @@
 import type { FastifyInstance } from 'fastify';
 import { describe, expect, it, vi } from 'vitest';
 
-import { denylistTree, endTree, endTreeCounted } from './agent-tree-end';
+import {
+  denylistPerson,
+  denylistTree,
+  endEveryTree,
+  endTree,
+  endTreeCounted,
+} from './agent-tree-end';
 import type { EventTransaction } from './user-events';
 
 /**
@@ -85,13 +91,20 @@ describe('endTreeCounted', () => {
   }
 
   it('counts what the walk marked, by the time it marked it with, all under the lock of the person', async () => {
-    const at = { ...ENDING, at: NOW };
     expect(await counted(3)).toEqual({
       ended: { nodes: 2, lastExpiresAt: NOW },
       calls: [
         ['lock', 'user-1'],
-        ['end', at],
-        ['describe', at],
+        ['end', { ...ENDING, at: NOW }],
+        [
+          'describe',
+          {
+            realmId: TREE.realmId,
+            treeIds: [TREE.treeId],
+            endedBy: ENDING.endedBy,
+            at: NOW,
+          },
+        ],
       ],
     });
   });
@@ -100,6 +113,85 @@ describe('endTreeCounted', () => {
     const { calls, ended } = await counted(0);
     expect(ended).toEqual({ nodes: 0, lastExpiresAt: null });
     expect(calls.map(([what]) => what)).toEqual(['lock', 'end']);
+  });
+});
+
+describe('endEveryTree', () => {
+  it('takes its locks in the order every other writer does, and keeps a time it read under the lock of the person', async () => {
+    const tx = {} as EventTransaction;
+    const calls: unknown[][] = [];
+    let now = NOW;
+    const noted =
+      <T>(what: string, answer: T) =>
+      async (...args: unknown[]) => {
+        expect(args.pop()).toBe(tx);
+        calls.push([what, ...args]);
+        // Every step takes a second, such as a wait for the lock.
+        now += 1000;
+        return answer;
+      };
+    const fastify = {
+      repositories: {
+        users: {
+          lockForAgentSessionsRevoked: noted('lock account', undefined),
+          recordAgentSessionsRevoked: noted('record', undefined),
+        },
+        refreshTokens: {
+          lockForRevocation: noted('lock person', undefined),
+          lockClientsForRevocation: noted('lock clients', undefined),
+          revokeAgentFamiliesOutsideTrees: noted('families', 1),
+        },
+        agentTokenLedger: {
+          endTreesOf: noted('trees', {
+            trees: 3,
+            nodes: 7,
+            lastExpiresAt: NOW + 9,
+          }),
+        },
+      },
+    } as unknown as FastifyInstance;
+    vi.spyOn(Date, 'now').mockImplementation(() => now);
+    const person = { realmId: 'realm-1', userId: 'user-1' };
+    const ending = {
+      ...person,
+      endedBy: 'user:user-1',
+      reason: 'owner_revocation',
+    } as const;
+
+    const ended = await endEveryTree(fastify, ending, tx);
+    vi.restoreAllMocks();
+
+    const at = NOW + 2000;
+    expect(calls).toEqual([
+      ['lock account', 'realm-1', 'user-1'],
+      ['lock person', 'user-1'],
+      ['record', 'realm-1', 'user-1', at],
+      ['lock clients', 'user-1'],
+      ['families', 'user-1', 'owner_revocation'],
+      ['trees', { ...ending, at }],
+    ]);
+    expect(ended).toEqual({
+      trees: 3,
+      nodes: 7,
+      lastExpiresAt: NOW + 9,
+      families: 1,
+    });
+  });
+});
+
+describe('denylistPerson', () => {
+  it('lists the ended tokens of every tree of the person, and of nobody else', async () => {
+    const listRevoked = vi.fn(async () => []);
+    const person = { realmId: 'realm-1', userId: 'user-1' };
+    await denylistPerson(
+      {
+        repositories: { agentTokenLedger: { listRevoked } },
+      } as unknown as FastifyInstance,
+      person
+    );
+    expect(listRevoked).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ person, tree: undefined })
+    );
   });
 });
 

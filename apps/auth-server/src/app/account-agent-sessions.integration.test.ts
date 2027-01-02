@@ -45,19 +45,21 @@ import {
  * Decisions 3 and 6), against a real Postgres and Redis, over trees made as agents
  * make them. One case per acceptance criterion:
  *
- * - a root, a node and a leaf token of the person's own tree are 401 on all five routes;
+ * - a root, a node and a leaf token of the person's own tree are 401 on each route;
  * - another person's tree is 404 to a read, and to an end a foreign, an unknown and an
  *   ended id are the same 200 with a count of 0;
  * - a tree of three levels reads back with its parents, and the renewals and the narrower
  *   tokens of a node are tokens of that node; of 25 tokens the newest 20 are shown, and
  *   all of them are listed over two pages;
  * - the end of a child takes its grandchild and leaves its sibling;
- * - all five work with a sign-in that is hours old, and refuse an act chain;
+ * - each works with a sign-in that is hours old, and refuses an act chain;
  * - while the denylist cannot be written an end is 503, every token is inactive all the
  *   same, and the same call later is 200 with a count of 0;
  * - with the switch off, each route answers like a path that does not exist.
  *
- * What an admin's own act-chain token is answered is in
+ * What the end of every session at once (#1727) ends, and what it refuses afterwards, is
+ * in `account-agent-sessions-revoke-all.integration.test.ts`. What an admin's own
+ * act-chain token is answered is in
  * `admin-act-chain-tokens.integration.test.ts`, the queries are in the database library's
  * `agent-tree-reads.integration.test.ts`, and every answer of the two ends in
  * `routes/account/agent-sessions.test.ts`.
@@ -72,7 +74,7 @@ const SOME_ID = '0b9f7d4e-5c1a-4f7e-9d2b-3a6c8e1f0a42';
 const NOTHING = { endedNodes: 0, lastTokenExpiresAt: null };
 const HOUR_MS = 3_600_000;
 
-/** The five routes, each on the tree, the node and the token it names. */
+/** The six routes, each on the tree, the node and the token it names. */
 const routesOf = (treeId: string, nodeId: string, jti: string) =>
   [
     ['GET', SESSIONS],
@@ -80,6 +82,7 @@ const routesOf = (treeId: string, nodeId: string, jti: string) =>
     ['GET', `${SESSIONS}/${treeId}/nodes/${nodeId}/tokens`],
     ['POST', `${SESSIONS}/${treeId}/revoke`],
     ['POST', `${TOKENS}/${jti}/revoke`],
+    ['POST', `${SESSIONS}/revoke-all`],
   ] as const;
 
 interface SessionNode {
@@ -246,7 +249,7 @@ describe('with AUTHORITY_TREE_ENABLED=true (#1713, real containers)', () => {
     return rows.map(({ data }) => data);
   }
 
-  it('refuses a root, a node and a leaf token of the person’s own tree on all five routes', async () => {
+  it('refuses a root, a node and a leaf token of the person’s own tree on each route', async () => {
     const tree = await buildTree(app, world, {
       root: {},
       node: { from: 'root', key },
@@ -468,7 +471,7 @@ describe('with AUTHORITY_TREE_ENABLED=true (#1713, real containers)', () => {
     ]);
   });
 
-  it('asks for no fresh sign-in on any of the five, and refuses an act chain on each', async () => {
+  it('asks for no fresh sign-in on any route, and refuses an act chain on each', async () => {
     const tree = await family();
     const routes = routesOf(
       treeOf(tree.root),
@@ -528,7 +531,7 @@ describe('with AUTHORITY_TREE_ENABLED=false (#1713, real containers)', () => {
     await server?.close();
   });
 
-  it('answers each of the five like a path that does not exist', async () => {
+  it('answers each route like a path that does not exist', async () => {
     const { app } = defined(server);
     await resetE2eState(app);
     const world = await createTreeWorld(app);

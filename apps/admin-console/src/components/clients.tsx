@@ -1947,6 +1947,7 @@ export function clientPreviewOf(
     approvalRequired: preview.approvalRequired,
     twoAdmin: preview.twoAdmin,
     eligibleApprovers: preview.eligibleApprovers,
+    endingAgentNodes: preview.endingAgentNodes,
     changes: preview.changes.map((change) => {
       switch (change.path) {
         case 'signInPolicy':

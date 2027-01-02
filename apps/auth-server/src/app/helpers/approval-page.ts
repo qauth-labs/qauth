@@ -16,11 +16,8 @@ import {
   denyApproval,
   startApproval,
 } from '../admin/approvals/engine';
-import type {
-  ApprovalChallenge,
-  ApprovalFactor,
-} from '../admin/approvals/factor';
 import { shownStatus } from '../admin/approvals/standing';
+import type { ApprovalChallenge, ApprovalFactor } from '../approvals/factor';
 import { ApprovalStateError } from './approval-required';
 import { resolveBrowserSession } from './browser-session';
 import {

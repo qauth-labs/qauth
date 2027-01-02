@@ -448,6 +448,7 @@ async function revokeWhatOpened(
     userId,
     sessions.map(({ authTime }) => authTime),
     'new_credential_removed',
+    { trees: 'end' },
     tx
   );
 }

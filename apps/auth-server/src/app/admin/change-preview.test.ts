@@ -111,6 +111,21 @@ describe('the change preview (#589)', () => {
     expect(JSON.stringify(preview)).not.toMatch(/hunter2|"key"/);
   });
 
+  it('names the live agent nodes a save ends only where it is told of them (#1725)', () => {
+    const save = {
+      etag: '"4"',
+      classification: SECURITY,
+      changes: [],
+      approval: { twoAdmin: 'recommended', eligibleApprovers: 2 },
+    } as const;
+    expect(
+      changePreview({ ...save, endingAgentNodes: 0 }, PERMISSION_REGISTRY)
+    ).toMatchObject({ endingAgentNodes: 0 });
+    expect(changePreview(save, PERMISSION_REGISTRY)).not.toHaveProperty(
+      'endingAgentNodes'
+    );
+  });
+
   it('refuses an approval for a write, none for a security save, and a read', () => {
     const build =
       (

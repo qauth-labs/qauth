@@ -50,6 +50,7 @@ async function endCodesAndFamilies(
   await server.repositories.refreshTokens.revokeAllForUser(
     userId,
     REMOVAL_REVOKE_REASON,
+    { trees: 'end' },
     tx
   );
 }

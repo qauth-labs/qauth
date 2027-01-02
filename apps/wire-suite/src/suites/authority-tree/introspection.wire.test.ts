@@ -6,6 +6,7 @@ import {
   newChild,
   newRoot,
   postAs,
+  postAsHolder,
   type TreeToken,
 } from '../../fixtures/authority-tree';
 import {
@@ -14,12 +15,14 @@ import {
   REVIEWER,
   TASKS,
 } from '../../fixtures/authority-tree-clients';
-import { newSigningKey } from '../../helpers/signing-key';
+import { expectOAuthError } from '../../helpers/error-shape';
+import { newSigningKey, type SigningKey } from '../../helpers/signing-key';
 
 /**
  * What the resource of a leaf learns when it introspects the token it was given
  * (ADR-014 §2): the tree, the token's place in it and the tokens it comes from,
- * and no key but the one the token itself is bound to.
+ * and no key but the one the token itself is bound to. An agent of the tree that
+ * proves which one it is also learns the key and the scope of each token above.
  */
 
 /** The answer `notes-api`, the resource server of {@link NOTES}, gets about a token. */
@@ -34,6 +37,15 @@ async function introspected({ tokens }: TreeToken): Promise<{
   expect(response.status, text).toBe(200);
   return { text, answer: JSON.parse(text) as Record<string, unknown> };
 }
+
+/** What `agent` is answered about its own token when it shows it under `key` (RFC 9449 §7.1). */
+const askedByAgent = (agent: TreeToken, key?: SigningKey): Promise<Response> =>
+  postAsHolder(
+    agent,
+    'POST /oauth/introspect',
+    { token: agent.tokens.access_token },
+    key
+  );
 
 /** The entry of the chain for a token above another. */
 const inChain = ({ claims }: TreeToken) => ({
@@ -101,5 +113,33 @@ describe('[POST /oauth/introspect] RFC 7662 §2.2 — a leaf of an Authority Tre
     const { answer } = await introspected(await narrowedTo(child, TASKS));
 
     expect(answer).toEqual({ active: false });
+  });
+});
+
+describe('[POST /oauth/introspect] RFC 7662 §2.2 — an agent of an Authority Tree that proves which one it is', () => {
+  it('has the key and the scope of each token above its own (§2.2; RFC 9449 §7.1)', async () => {
+    const response = await askedByAgent(leaf);
+
+    const text = await response.text();
+    expect(response.status, text).toBe(200);
+    expect(JSON.parse(text)).toMatchObject({
+      active: true,
+      qauth_delegation: {
+        chain: [root, child].map((above) => ({
+          ...inChain(above),
+          jkt: above.key.thumbprint,
+          scope: above.claims['scope'],
+        })),
+      },
+    });
+  });
+
+  it('is refused under a key that is not the one of its token, with a DPoP challenge (RFC 9449 §7.1)', async () => {
+    const response = await askedByAgent(leaf, sibling.key);
+
+    await expectOAuthError(response, { status: 401, error: 'invalid_token' });
+    expect(response.headers.get('www-authenticate')).toMatch(
+      /^DPoP error="invalid_token"/
+    );
   });
 });

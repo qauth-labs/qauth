@@ -1,0 +1,12 @@
+-- #1727 (ADR-014 §1 and §6, ADR-015 Decision 1 and question 12): when a person last
+-- ended every agent session of theirs at once, in epoch milliseconds.
+--
+-- NULL for everyone until they do. An agent's code and a token in no Authority Tree
+-- that were issued before that time start no tree any more. The column holds a time
+-- of no one else, so `users` gets no other write here.
+--
+-- A nullable column without a default: nothing is rewritten, and the lock on `users`
+-- lasts as long as the change of the catalog. No earlier release names it: a node of
+-- one goes on beside this schema, and takes such a code and such a token. The grants
+-- on `users` cover the new column. Forward-only.
+ALTER TABLE "users" ADD COLUMN "agent_sessions_revoked_at" bigint;

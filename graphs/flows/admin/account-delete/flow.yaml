@@ -48,7 +48,7 @@ scope:
       answered 409 approval_unavailable in place of approval_required (admin/pipeline.ts, approvalGate)'
     - 'sending the back-channel logout tokens the deletion queues, and the Shared Signals delivery of its events:
       the delivery role sends both after the commit, from rows the transaction wrote'
-    - 'a deadlock with a request of the same account in flight, which aborts one of the two; the call then fails and
+    - 'a deadlock with a code exchange of the same account in flight, which aborts one of the two; the call then fails and
       changes nothing, and its retry deletes the account'
 
 claims:
@@ -272,20 +272,20 @@ states:
       foreign key's check waits for, so nothing is added to the account until the commit. An id the realm does not
       hold locks nothing, and the call ends: nothing changes, no event is written, and the audit row records the
       call alone. A call that named the account's ETag is refused instead: the account it names is gone.
-    source: apps/auth-server/src/app/admin/users/deletion.ts:161
+    source: apps/auth-server/src/app/admin/users/deletion.ts:162
     always:
       - guard: namedAccountGone
         target: precondition_failed.state_moved
         say: 'the call named the ETag of an account a concurrent deletion removed since the classification'
-        source: apps/auth-server/src/app/admin/users/deletion.ts:155
+        source: apps/auth-server/src/app/admin/users/deletion.ts:156
       - guard: notHeld
         target: deleted.not_held
         say: 'the realm holds no account with that id'
-        source: apps/auth-server/src/app/admin/users/deletion.ts:162
+        source: apps/auth-server/src/app/admin/users/deletion.ts:163
       - guard: goneUnderLock
         target: deleted.not_held
         say: 'a concurrent deletion removed it since the classification'
-        source: apps/auth-server/src/app/admin/users/deletion.ts:162
+        source: apps/auth-server/src/app/admin/users/deletion.ts:163
       - target: rereadingAccount
         say: 'the account is locked'
 
@@ -296,7 +296,7 @@ states:
       or got an agent;
       when its state has another version, the approval does not bind it. A call that named the account's ETag is held
       to that version too, so a change the approval does not bind, such as an edit of the name, refuses it.
-    source: apps/auth-server/src/app/admin/users/deletion.ts:166
+    source: apps/auth-server/src/app/admin/users/deletion.ts:167
     always:
       - guard: adminUnderLock
         target: conflict.administrator
@@ -309,11 +309,11 @@ states:
       - guard: movedUnderLock
         target: precondition_failed.state_moved
         say: 'its state moved since the approval was filed'
-        source: apps/auth-server/src/app/admin/users/deletion.ts:170
+        source: apps/auth-server/src/app/admin/users/deletion.ts:171
       - guard: namedAccountEdited
         target: precondition_failed.state_moved
         say: 'the call named the ETag, and the account changed since, though not in what the approval binds'
-        source: apps/auth-server/src/app/admin/users/deletion.ts:175
+        source: apps/auth-server/src/app/admin/users/deletion.ts:176
       - target: endingSessions
         say: 'the account is as it was approved, and as the call named it'
 
@@ -323,7 +323,7 @@ states:
       Step 3: every session ends, browser and logout-only alike, through the path every revocation takes: the rows
       are revoked in id order, their unredeemed codes spent, their registry rows deleted, and one logout notice is
       queued per session and client with a back-channel logout URI, which commits with the deletion or not at all.
-    source: apps/auth-server/src/app/admin/users/deletion.ts:182
+    source: apps/auth-server/src/app/admin/users/deletion.ts:183
     always:
       - target: deletingAccount
         effect: [endSessions]
@@ -337,12 +337,12 @@ states:
       longer introspect. Step 5: one user.session_revoked per session ended, reason account_deleted, then
       user.deleted, sent as RISC account-purged. The audit row keeps the account's id, creation time and the id and
       type of each credential, never an identifier.
-    source: apps/auth-server/src/app/admin/users/deletion.ts:193
+    source: apps/auth-server/src/app/admin/users/deletion.ts:194
     always:
       - target: deleted
         effect: [removeAccount]
         say: 'the account is gone, and the transaction commits'
-        source: apps/auth-server/src/app/admin/users/deletion.ts:214
+        source: apps/auth-server/src/app/admin/users/deletion.ts:215
 
   # The answers.
 
@@ -489,21 +489,21 @@ assertions:
   - id: sessions-end-before-the-account-goes
     never: 'deleted and not sessionsEnded'
     say: 'Every session of the account ends, with its logout notices queued, before the account is deleted'
-    source: apps/auth-server/src/app/admin/users/deletion.ts:182
+    source: apps/auth-server/src/app/admin/users/deletion.ts:183
   - id: an-id-not-held-changes-nothing
     never: "state == 'deleted.not_held' and (deleted or sessionsEnded)"
     say: 'An id the realm does not hold ends no session and deletes nothing'
-    source: apps/auth-server/src/app/admin/users/deletion.ts:162
+    source: apps/auth-server/src/app/admin/users/deletion.ts:163
   - id: an-approval-binds-the-state-it-was-filed-against
     never: 'deleted and (staleIfMatch or movedUnderLock)'
     say: 'An account is deleted only as it stood when its approval was filed'
-    source: apps/auth-server/src/app/admin/users/deletion.ts:170
+    source: apps/auth-server/src/app/admin/users/deletion.ts:171
   - id: a-named-etag-binds-the-whole-account
     never: "ifMatch == 'current' and ((deleted and underLock != 'same') or state == 'deleted.not_held')"
     say: >-
       A call that names the account's ETag deletes the account only as it was read, and never answers a deletion for
       an account that is gone
-    source: apps/auth-server/src/app/admin/users/deletion.ts:175
+    source: apps/auth-server/src/app/admin/users/deletion.ts:176
   - id: an-etag-is-taken-from-a-reader-alone
     never: "ifMatch == 'current' and closerCaller and (deleted or state == 'approval_required.no_approval')"
     say: 'A caller that may not read the account is never told, by an answer or a deletion, that an ETag is the right one'
