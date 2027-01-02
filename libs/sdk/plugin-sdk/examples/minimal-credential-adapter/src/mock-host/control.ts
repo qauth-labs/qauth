@@ -33,28 +33,31 @@ export interface ReceivedRequest {
 
 const withId = ({ id }: { readonly id: string }) => ({ id: numeric(id) });
 
-const ACTIONS: Readonly<
-  Record<string, (host: ExampleHost, body: Body) => unknown>
-> = {
-  'add-account': (host, body) => withId(host.addAccount(text(body, 'login'))),
-  'rename-account': (host, body) =>
-    host.renameAccount(text(body, 'id'), text(body, 'login')),
-  'add-repository': (host, body) =>
-    withId(host.addRepository(text(body, 'account_id'), text(body, 'name'))),
-  'rename-repository': (host, body) =>
-    host.renameRepository(text(body, 'id'), text(body, 'name')),
-  'add-app': (host, body) =>
-    withId(host.addApp(text(body, 'name'), text(body, 'public_key'))),
-  install: (host, body) =>
-    withId(host.install(text(body, 'app_id'), text(body, 'account_id'))),
-  'set-token-lifetime': (host, body) => {
-    host.tokenLifetimeSeconds = Number(text(body, 'seconds'));
-  },
-  'set-fault': (host, body) => {
-    host.fault = faultOf(body);
-  },
-  notify,
-};
+type Action = (host: ExampleHost, body: Body) => unknown;
+
+/** A map: in an object, a name such as `toString` would find what it inherits. */
+const ACTIONS: ReadonlyMap<string, Action> = new Map(
+  Object.entries<Action>({
+    'add-account': (host, body) => withId(host.addAccount(text(body, 'login'))),
+    'rename-account': (host, body) =>
+      host.renameAccount(text(body, 'id'), text(body, 'login')),
+    'add-repository': (host, body) =>
+      withId(host.addRepository(text(body, 'account_id'), text(body, 'name'))),
+    'rename-repository': (host, body) =>
+      host.renameRepository(text(body, 'id'), text(body, 'name')),
+    'add-app': (host, body) =>
+      withId(host.addApp(text(body, 'name'), text(body, 'public_key'))),
+    install: (host, body) =>
+      withId(host.install(text(body, 'app_id'), text(body, 'account_id'))),
+    'set-token-lifetime': (host, body) => {
+      host.tokenLifetimeSeconds = Number(text(body, 'seconds'));
+    },
+    'set-fault': (host, body) => {
+      host.fault = faultOf(body);
+    },
+    notify,
+  })
+);
 
 /** What the control path answers, for a host that has received `requests`. */
 export async function answerControl(
@@ -64,8 +67,10 @@ export async function answerControl(
 ): Promise<HostAnswer> {
   const action = path.slice('/control/'.length);
   if (method === 'GET' && action === 'requests') return json(200, { requests });
-  const run = method === 'POST' ? ACTIONS[action] : undefined;
-  if (run === undefined) return json(404, { message: `no action ${action}` });
+  const run = method === 'POST' ? ACTIONS.get(action) : undefined;
+  // `typeof`, since CodeQL takes no other check for a call by a name from outside.
+  if (typeof run !== 'function')
+    return json(404, { message: `no action ${action}` });
   const answer = await run(host, readObject(body.toString('utf8')));
   return json(200, answer ?? {});
 }
