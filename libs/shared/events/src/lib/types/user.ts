@@ -1069,11 +1069,13 @@ export const userIdJagSubjectUnlinked = defineEventType({
 /**
  * What QAuth refused an account because it is not a verified owner (ADR-015
  * Decision 8, #846): the registration of an agent client, or the creation of an
- * agent (#1664). The other routes of the Authority Tree (#721) add theirs.
+ * agent (#1664), or the passkey approval of an operation on one (#1665). The
+ * other routes of the Authority Tree (#721) add theirs.
  */
 export const AGENT_OWNERSHIP_ACTIONS = [
   'client_registration',
   'agent_creation',
+  'operation_approval',
 ] as const;
 
 /**
@@ -1106,14 +1108,14 @@ export const userAgentOwnershipRefused = defineEventType({
   rc: 0,
   title: 'Agent ownership refused',
   description:
-    'QAuth refused to make an account the owner of an agent, because the account is not verified: its primary identity, the credential that created it, is not proved (ADR-015 Decision 8). A password account proves it with the code mailed to its address, a passkey account with a registration that checked user verification, a wallet account with the presentation QAuth verified, and an upstream account with the sign-in that created it while the provider’s verified switch is on. A credential added later never counts, and the setting that makes password sign-in ask for a confirmed address does not change the rule.',
+    'QAuth refused to make an account the owner of an agent, or to take its passkey approval of an operation, because the account is not verified: its primary identity, the credential that created it, is not proved (ADR-015 Decision 8). A password account proves it with the code mailed to its address, a passkey account with a registration that checked user verification, a wallet account with the presentation QAuth verified, and an upstream account with the sign-in that created it while the provider’s verified switch is on. A credential added later never counts, and the setting that makes password sign-in ask for a confirmed address does not change the rule.',
   category: 'user',
   severity: 'warning',
   since: 'v0.2.1',
   subject: 'user',
   data: z.strictObject({
     action: extensibleEnum(AGENT_OWNERSHIP_ACTIONS).describe(
-      '`client_registration`: an RFC 7591 dynamic registration of an agent client (`is_agent: true`) with the account’s developer access token, which would have made the account the client’s owner. `agent_creation`: the creation of an agent through the account API (`account.agents.create`), which the account would have owned. The set may grow in a minor release.'
+      '`client_registration`: an RFC 7591 dynamic registration of an agent client (`is_agent: true`) with the account’s developer access token, which would have made the account the client’s owner. `agent_creation`: the creation of an agent through the account API (`account.agents.create`), which the account would have owned. `operation_approval`: a passkey approval of an operation on the account (`account.approvals.create`, or the approval page), which serves the account’s agents. The set may grow in a minor release.'
     ),
     reason: extensibleEnum(AGENT_OWNERSHIP_REFUSAL_REASONS).describe(
       '`no_primary_identity`: the account has no primary credential (it was removed). `account_not_verified`: its primary identity is not proved by its kind’s rule (a password whose mailbox code was never entered, a passkey registered without user verification, an upstream identity whose provider’s verified switch is off or that the realm no longer offers, or a type with no proof); `primaryIdentity` says which kind. The set may grow in a minor release.'
@@ -1277,6 +1279,73 @@ export const userAgentSessionsEnded = defineEventType({
       ),
   }),
 });
+
+/** The release the events about an account approval first ship in. */
+const ACCOUNT_APPROVALS_RELEASE = 'v0.4.5' as const;
+
+/** What every event about an account approval names: the approval, and the operation it is for. */
+const accountApprovalMembers = () => ({
+  approvalId: recordId(
+    'The approval’s id, which the account API answered when it was filed.'
+  ),
+  operation: z
+    .string()
+    .min(1)
+    .max(128)
+    .regex(/^account(?:\.[a-z][A-Za-z]*)+$/)
+    .describe(
+      'The operation the approval is for: its `operationId` in the account API contract. Never its parameters or its body.'
+    ),
+});
+
+/** An event about an account approval (#1665): they differ in what happened alone. */
+const accountApprovalEvent = <const Name extends string>(
+  name: Name,
+  title: string,
+  happened: string
+) =>
+  defineEventType({
+    name,
+    version: 1,
+    rc: 0,
+    title,
+    description: `${happened} The approval is for one operation on the person’s own account, and it counts for five minutes (ADR-019 Decision 7). The subject is the person. Emitted only while \`AUTHORITY_TREE_ENABLED\` is on.`,
+    category: 'user',
+    severity: 'info',
+    since: ACCOUNT_APPROVALS_RELEASE,
+    subject: 'user',
+    data: z.strictObject(accountApprovalMembers()),
+  });
+
+export const userApprovalFiled = accountApprovalEvent(
+  'user.approval_filed',
+  'Approval filed',
+  'A person asked to approve an operation on their account, through the account API (`account.approvals.create`). Nothing has run.'
+);
+
+export const userApprovalApproved = accountApprovalEvent(
+  'user.approval_approved',
+  'Approval given',
+  'A person approved an operation on their account with a passkey, on QAuth’s approval page. The operation has not run yet.'
+);
+
+export const userApprovalDeclined = accountApprovalEvent(
+  'user.approval_declined',
+  'Approval declined',
+  'A person declined an operation on their account on QAuth’s approval page. It never runs with that approval.'
+);
+
+export const userApprovalWithdrawn = accountApprovalEvent(
+  'user.approval_withdrawn',
+  'Approval withdrawn',
+  'A person took an approval back before it was used, through the account API (`account.approvals.withdraw`). The operation never runs with it.'
+);
+
+export const userApprovalUsed = accountApprovalEvent(
+  'user.approval_used',
+  'Approval used',
+  'An operation ran on a person’s approval, which it used up. The event commits with the operation’s change.'
+);
 
 /**
  * The ways an operator verifies an account (#1052): the admin security
@@ -1469,6 +1538,11 @@ export const USER_EVENT_TYPES = [
   userAgentReactivated,
   userAgentSessionEnded,
   userAgentSessionsEnded,
+  userApprovalFiled,
+  userApprovalApproved,
+  userApprovalDeclined,
+  userApprovalWithdrawn,
+  userApprovalUsed,
   userVerified,
   userImported,
   userPasswordRehashed,

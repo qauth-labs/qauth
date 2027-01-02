@@ -795,6 +795,51 @@
       "stability": "stable"
     },
     {
+      "name": "event-user-approval-approved-v1",
+      "description": "The urn:qauth:event:user.approval_approved:v1-rc.0 event: the envelope with that type's data (ADR-018 §5, #1665).",
+      "format": "json-schema",
+      "role": "both",
+      "generator": "pnpm exec nx run shared-events:schema-export --skip-nx-cache",
+      "path": "apps/docs-site/public/schemas/events/user.approval_approved.v1-rc.0.json",
+      "stability": "stable"
+    },
+    {
+      "name": "event-user-approval-declined-v1",
+      "description": "The urn:qauth:event:user.approval_declined:v1-rc.0 event: the envelope with that type's data (ADR-018 §5, #1665).",
+      "format": "json-schema",
+      "role": "both",
+      "generator": "pnpm exec nx run shared-events:schema-export --skip-nx-cache",
+      "path": "apps/docs-site/public/schemas/events/user.approval_declined.v1-rc.0.json",
+      "stability": "stable"
+    },
+    {
+      "name": "event-user-approval-filed-v1",
+      "description": "The urn:qauth:event:user.approval_filed:v1-rc.0 event: the envelope with that type's data (ADR-018 §5, #1665).",
+      "format": "json-schema",
+      "role": "both",
+      "generator": "pnpm exec nx run shared-events:schema-export --skip-nx-cache",
+      "path": "apps/docs-site/public/schemas/events/user.approval_filed.v1-rc.0.json",
+      "stability": "stable"
+    },
+    {
+      "name": "event-user-approval-used-v1",
+      "description": "The urn:qauth:event:user.approval_used:v1-rc.0 event: the envelope with that type's data (ADR-018 §5, #1665).",
+      "format": "json-schema",
+      "role": "both",
+      "generator": "pnpm exec nx run shared-events:schema-export --skip-nx-cache",
+      "path": "apps/docs-site/public/schemas/events/user.approval_used.v1-rc.0.json",
+      "stability": "stable"
+    },
+    {
+      "name": "event-user-approval-withdrawn-v1",
+      "description": "The urn:qauth:event:user.approval_withdrawn:v1-rc.0 event: the envelope with that type's data (ADR-018 §5, #1665).",
+      "format": "json-schema",
+      "role": "both",
+      "generator": "pnpm exec nx run shared-events:schema-export --skip-nx-cache",
+      "path": "apps/docs-site/public/schemas/events/user.approval_withdrawn.v1-rc.0.json",
+      "stability": "stable"
+    },
+    {
       "name": "event-user-verified-v1",
       "description": "The urn:qauth:event:user.verified:v1-rc.0 event: the envelope with that type's data (ADR-018 §5, #1052).",
       "format": "json-schema",

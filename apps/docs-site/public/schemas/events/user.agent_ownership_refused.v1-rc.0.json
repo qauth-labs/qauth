@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://docs.qauth.dev/schemas/events/user.agent_ownership_refused.v1-rc.0.json",
   "title": "urn:qauth:event:user.agent_ownership_refused:v1-rc.0",
-  "description": "The user.agent_ownership_refused event, v1-rc.0. QAuth refused to make an account the owner of an agent, because the account is not verified: its primary identity, the credential that created it, is not proved (ADR-015 Decision 8). A password account proves it with the code mailed to its address, a passkey account with a registration that checked user verification, a wallet account with the presentation QAuth verified, and an upstream account with the sign-in that created it while the provider’s verified switch is on. A credential added later never counts, and the setting that makes password sign-in ask for a confirmed address does not change the rule.",
+  "description": "The user.agent_ownership_refused event, v1-rc.0. QAuth refused to make an account the owner of an agent, or to take its passkey approval of an operation, because the account is not verified: its primary identity, the credential that created it, is not proved (ADR-015 Decision 8). A password account proves it with the code mailed to its address, a passkey account with a registration that checked user verification, a wallet account with the presentation QAuth verified, and an upstream account with the sign-in that created it while the provider’s verified switch is on. A credential added later never counts, and the setting that makes password sign-in ask for a confirmed address does not change the rule.",
   "type": "object",
   "properties": {
     "id": {
@@ -148,10 +148,11 @@
       "properties": {
         "action": {
           "type": "string",
-          "description": "`client_registration`: an RFC 7591 dynamic registration of an agent client (`is_agent: true`) with the account’s developer access token, which would have made the account the client’s owner. `agent_creation`: the creation of an agent through the account API (`account.agents.create`), which the account would have owned. The set may grow in a minor release.",
+          "description": "`client_registration`: an RFC 7591 dynamic registration of an agent client (`is_agent: true`) with the account’s developer access token, which would have made the account the client’s owner. `agent_creation`: the creation of an agent through the account API (`account.agents.create`), which the account would have owned. `operation_approval`: a passkey approval of an operation on the account (`account.approvals.create`, or the approval page), which serves the account’s agents. The set may grow in a minor release.",
           "x-extensible-enum": [
             "client_registration",
-            "agent_creation"
+            "agent_creation",
+            "operation_approval"
           ]
         },
         "reason": {
