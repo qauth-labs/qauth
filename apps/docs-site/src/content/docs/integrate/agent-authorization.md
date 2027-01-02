@@ -698,7 +698,7 @@ these values on the consent screen. An exchange adds none. When the agent
 the values that `resource` and `audience` name.
 
 **An agent that is started gets fewer.** Its token names the resources, itself and,
-of the other agents, only those on its own list. A `reviewer` whose list is empty gets
+of the other agents, only those on both its own list and yours. A `reviewer` whose list is empty gets
 `["https://api.example.com/notes", "reviewer"]` from the token above. So an agent that
 is to be started further down has to be on the list of every agent on the way to it.
 
@@ -827,7 +827,7 @@ token. What it may have is in both your token and your assertion:
   with `invalid_target`. When neither it nor the request names one, the token is for
   what yours is for, without the agents that the new one may not start.
 - An agent that the request or the assertion names in `audience` must be on the new
-  agent's own list, or be its own type. Otherwise it is `invalid_target`.
+  agent's own list and on yours, or be its own type. Otherwise it is `invalid_target`.
 - Its `authorization_details` are those of the assertion, and it has none when the
   assertion names none ([the rules](#name-what-each-new-token-may-do)).
 

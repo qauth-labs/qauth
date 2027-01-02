@@ -287,9 +287,12 @@ the change, and its apply refuses it.
 - **An agent that is started gets only the types on its own list** in its token, of
   those its starter's token names. So a type that is to run two levels down goes on
   the list of each type above it: with `lead` to start `reviewer` and `reviewer` to
-  start `tester`, `tester` is on both lists.
+  start `tester`, `tester` is on both lists. That `tester` is in the `audience` of
+  `lead` is not enough.
 - **One you take off is not started any more**, nor is one that runs renewed: both are
-  refused with `actor_unauthorized`. It leaves the `aud` at the agent's next refresh.
+  refused with `actor_unauthorized`. It leaves the `aud` at the agent's next refresh. An
+  agent further down that has it on its own list may start it until its own token
+  expires: take it off that list too to stop it at once.
 - **An entry that is no agent type any more gives nothing.** It stays in the list
   and is left out of each token, until it is an agent type again. A file that
   still names it is refused. So is one that names a client of the file which the

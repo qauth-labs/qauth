@@ -16,6 +16,8 @@ import {
   AGENT,
   AIDE,
   API,
+  APP,
+  approve,
   buildTree,
   type BuiltToken,
   createTreeWorld,
@@ -39,13 +41,15 @@ import {
   resetE2eState,
   startE2eInfrastructure,
 } from '../testing/e2e-harness';
+import { otherCredentials } from '../testing/owner-credentials';
 
 /**
  * A PERSON'S AGENT SESSIONS ON THE ACCOUNT API (#1713; ADR-014 §2 and §6, ADR-015
  * Decisions 3 and 6), against a real Postgres and Redis, over trees made as agents
  * make them. One case per acceptance criterion:
  *
- * - a root, a node and a leaf token of the person's own tree are 401 on each route;
+ * - a root, a node and a leaf token of the person's own tree are 401 on each route, and
+ *   so is every other credential of theirs that is no token of the account API (#1787);
  * - another person's tree is 404 to a read, and to an end a foreign, an unknown and an
  *   ended id are the same 200 with a count of 0;
  * - a tree of three levels reads back with its parents, and the renewals and the narrower
@@ -277,6 +281,42 @@ describe('with AUTHORITY_TREE_ENABLED=true (#1713, real containers)', () => {
       }
     }
     expect(await active(tree)).toEqual(['root', 'node', 'leaf']);
+  });
+
+  it('refuses every other credential of the person on each route, and ends nothing', async () => {
+    const tree = await family();
+    const tokens = await approve(app, world, APP);
+    const real = (what: string, bearer: string | undefined) => ({
+      what,
+      bearer: defined(bearer),
+      status: 401,
+      code: 'invalid_access_token',
+      on: undefined,
+    });
+    // `world` has the client that the signed ones name once the person's own is signed.
+    const credentials = [
+      real('the access token of an app', tokens.access_token),
+      real('the ID token of an app', tokens.id_token),
+      real('the refresh token of an app', tokens.refresh_token),
+      ...(await otherCredentials(app.jwtUtils, world.realm, {
+        userId: world.userId,
+        clientId: 'account-console',
+      })),
+    ];
+    for (const [method, url] of routesOf(
+      treeOf(tree.root),
+      nodeOf(tree.root),
+      jtiOf(tree.first)
+    )) {
+      for (const { what, bearer: sent, status, code, on } of credentials) {
+        if (on !== undefined && on !== method) continue;
+        const response = await call(app, sent, method, url);
+        expect(response.statusCode, `${method} ${url}: ${what}`).toBe(status);
+        expect(response.json(), what).toMatchObject({ code });
+      }
+    }
+    expect(await active(tree)).toEqual(Object.keys(tree));
+    expect(await endEvents()).toEqual([]);
   });
 
   it('is 404 to a read of another person, whose end of it counts 0 like one of an unknown and of an ended id', async () => {

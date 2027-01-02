@@ -204,7 +204,7 @@ import {
   mayStart,
   SpawnAssertionRefusedError,
   spendSpawnAssertion,
-  typesOutsideItsList,
+  typesOutsideTheLists,
 } from '../../helpers/spawn-assertion';
 import { ensureMinimumResponseTime } from '../../helpers/timing';
 import {
@@ -4698,8 +4698,8 @@ async function refuseTooDeepDelegation(
  * ({@link checkSpawnAssertion}); the operator lets the one agent type start the
  * other ({@link mayStart}, `actor_unauthorized` otherwise); and the tree of the
  * subject token goes on and takes the node, with an assertion or without
- * ({@link assertTreeTakes}). The `aud` of what an agent type gets for another's
- * token names no type that its own list leaves out ({@link typesOutsideItsList}).
+ * ({@link assertTreeTakes}). The `aud` of what an agent type gets for another's token
+ * names no type that one of their two lists leaves out ({@link typesOutsideTheLists}).
  *
  * GATE 4c — agent scope-mode cap (ADR-007 §2, #184, wired now that #182/#183/
  * #184 are merged): on top of the generic preserve/narrow logic, any reserved
@@ -5326,15 +5326,15 @@ async function handleTokenExchange(
     // contain this agent above — so there is no agent-default fallback here.
     effectiveAudience = subjectAudience;
   }
-  // Of the agent types in it, the token of a child names those its own type may
-  // start and no other (ADR-014 §4, #1700). One that the request or its assertion
-  // names is refused, and one that came with the subject token's is left out. The
-  // audience is never empty then: it was the subject token's, which names the child.
+  // Of the agent types in it, a child's token names those that its parent and it may both
+  // start (ADR-014 §4, #1700, #1787). Another is refused when it was named, and left out when
+  // it came with the subject token's `aud`. That names the child, so never all are left out.
   const unlisted = narrowsOwnToken(ctx, subjectPayload)
     ? []
-    : await typesOutsideItsList(
+    : await typesOutsideTheLists(
         fastify,
         ctx.realmId,
+        subjectPayload.clientId,
         client,
         effectiveAudience
       );

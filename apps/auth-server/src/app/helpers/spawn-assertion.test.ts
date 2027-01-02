@@ -22,7 +22,7 @@ import {
   SpawnAssertionRefusedError,
   type SpawnExchange,
   spendSpawnAssertion,
-  typesOutsideItsList,
+  typesOutsideTheLists,
 } from './spawn-assertion';
 
 /**
@@ -204,13 +204,17 @@ describe('mayStart', () => {
   });
 });
 
-describe('typesOutsideItsList (#1700)', () => {
+describe('typesOutsideTheLists (#1700, #1787)', () => {
   const AUDIENCE = ['https://api.example.com', 'lead', 'reviewer', 'tester'];
+  const TYPES = ['lead', 'reviewer', 'tester'];
 
-  /** Ask it of `child`, in a realm whose agent types are `types`. */
+  /** Ask it of `child`, started by `parent`, in a realm whose agent types are `types`. */
   const ask = (
     child: OAuthClientLike,
-    types = ['lead', 'reviewer', 'tester']
+    {
+      parent = agentType('lead', TYPES),
+      types = TYPES,
+    }: { parent?: OAuthClientLike; types?: readonly string[] } = {}
   ) => {
     const agentTypesAmong = vi.fn(
       async (_realmId: string, clientIds: readonly string[]) =>
@@ -218,10 +222,19 @@ describe('typesOutsideItsList (#1700)', () => {
           .filter((type) => clientIds.includes(type))
           .map((clientId) => ({ clientId, name: clientId }))
     );
+    const findByClientId = vi.fn(async (_realmId: string, clientId: string) =>
+      clientId === parent.clientId ? parent : undefined
+    );
     const fastify = {
-      repositories: { oauthClients: { agentTypesAmong } },
+      repositories: { oauthClients: { agentTypesAmong, findByClientId } },
     } as unknown as FastifyInstance;
-    return typesOutsideItsList(fastify, REALM, child, AUDIENCE);
+    return typesOutsideTheLists(
+      fastify,
+      REALM,
+      parent.clientId,
+      child,
+      AUDIENCE
+    );
   };
 
   it('names the agent types of the audience that the list leaves out, and never the type itself', async () => {
@@ -230,10 +243,33 @@ describe('typesOutsideItsList (#1700)', () => {
     expect(await ask(agentType('reviewer'))).toEqual(['lead', 'tester']);
   });
 
+  it('names one that the list of the parent leaves out, and never the type itself', async () => {
+    const child = agentType('reviewer', ['lead', 'tester']);
+    expect(await ask(child)).toEqual([]);
+    for (const [list, outside] of [
+      [['reviewer', 'lead'], ['tester']],
+      [['reviewer'], ['lead', 'tester']],
+      [[], ['lead', 'tester']],
+    ] as const)
+      expect(
+        await ask(child, { parent: agentType('lead', [...list]) })
+      ).toEqual(outside);
+  });
+
+  it('asks the list of the child alone when its parent is no agent type, or is of its own', async () => {
+    const child = agentType('reviewer', ['tester']);
+    for (const parent of [
+      agentType('app', [], { isAgent: false, maxAgentMode: null }),
+      agentType('aide', [], { maxAgentMode: null }),
+      child,
+    ])
+      expect(await ask(child, { parent })).toEqual(['lead']);
+  });
+
   it('takes a value that is no agent type now for a resource', async () => {
-    expect(await ask(agentType('reviewer'), ['reviewer', 'tester'])).toEqual([
-      'tester',
-    ]);
+    expect(
+      await ask(agentType('reviewer'), { types: ['reviewer', 'tester'] })
+    ).toEqual(['tester']);
   });
 
   it('names none for a client that is no agent type, and while the tree is off', async () => {

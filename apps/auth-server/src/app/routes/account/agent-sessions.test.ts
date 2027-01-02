@@ -33,6 +33,7 @@ vi.mock('../../../config/env', () => ({
 import { failOnce } from '../../../testing/flow-faults';
 import { httpAnswer } from '../../../testing/http-answer';
 import { type LedgerRow, memoryLedger } from '../../../testing/memory-ledger';
+import { otherCredentials } from '../../../testing/owner-credentials';
 import { supplyRequestRealm, testRealm } from '../../../testing/request-realm';
 import { API_FAMILY_AUDIENCES } from '../../api-conventions/families';
 import {
@@ -696,6 +697,25 @@ describe('who reaches a session', () => {
       }
     }
     expect(ended()).toEqual([]);
+  });
+
+  it('is nobody with another credential of the person, on every route (#1787)', async () => {
+    const tree = await family();
+    const credentials = await otherCredentials(
+      app.jwtUtils,
+      tokenRealm(REALM),
+      { userId: ADA, clientId: 'account-console' }
+    );
+    for (const [method, path] of ROUTES(tree)) {
+      for (const { what, bearer, status, code, on = method } of credentials) {
+        if (on !== method) continue;
+        const response = await call(method, path, bearer);
+        expect(response.statusCode, `${method} ${path}: ${what}`).toBe(status);
+        expect(response.json(), what).toMatchObject({ code });
+      }
+    }
+    expect(ended()).toEqual([]);
+    expect(events).toEqual([]);
   });
 });
 

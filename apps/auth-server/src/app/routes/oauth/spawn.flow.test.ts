@@ -861,6 +861,7 @@ describe(`${id}: what the operator and the assertion allow`, () => {
   });
 
   it('gives a child the types of both lists, by name or without one', async () => {
+    defined(clients.get('lead'))['spawnAllowlist'] = ['reviewer', 'tester'];
     defined(clients.get('reviewer'))['spawnAllowlist'] = ['tester', 'writer'];
     const lead = await root();
     await start(lead);
@@ -871,6 +872,25 @@ describe(`${id}: what the operator and the assertion allow`, () => {
       ['reviewer', 'tester', NOTES, TASKS],
       ['tester', 'reviewer'],
     ]);
+  });
+
+  // #1787: the `audience` of the lead may name a tester all the same.
+  it('starts no type two levels down that the list of the first agent leaves out', async () => {
+    defined(clients.get('reviewer'))['spawnAllowlist'] = ['tester'];
+    const lead = await root();
+    const reviewer = await started(lead);
+    expect(decodeJwt(reviewer.token).aud).toEqual(['reviewer', NOTES, TASKS]);
+
+    const named = await start(lead, { form: { audience: 'tester' } });
+    expect(named.body).toMatchObject({ error: 'invalid_target' });
+    const below = await start(reviewer, { child: 'tester', under: otherKey });
+    expect(below.body).toMatchObject({ error: 'invalid_request' });
+
+    expect(reasons()).toEqual([
+      'audience_outside_spawn_allowlist',
+      'subject_token_audience_mismatch',
+    ]);
+    expect(kinds()).toEqual(['root', 'spawn']);
   });
 
   it('tells a chain of four actors before the policy of the two types', async () => {

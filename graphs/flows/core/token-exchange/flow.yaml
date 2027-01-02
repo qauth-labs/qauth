@@ -219,7 +219,8 @@ context:
       otherTarget: "a resource or an audience the request names is not in the subject token's aud"
       unlistedType: >-
         the Authority Tree is on, and the request names the audience of an agent type that the subject token has and the
-        agent, an agent type too, does not list among those it may start (spawn_allowlist)
+        agent, an agent type too, does not list among those it may start (spawn_allowlist), or the agent type it got the
+        subject token from does not
       tooDeep: 'the subject token names four actors already, and the agent would be the fifth'
   issuance:
     values:
@@ -717,8 +718,9 @@ states:
       all. While the Authority Tree is on, an agent that is the outermost already is not added again, and the claim is
       copied as it is: so a token the agent narrows, or one for a child of its own type, names no more actors than the
       one it comes from (withActor, ADR-014 §4). Each actor then says its issuer and that it is an AI agent. An agent
-      type gets, of the agent types in the audience, its own and those it may start alone: where the request names no
-      audience, the others are left out of the token (typesOutsideItsList). A token that it narrows keeps them.
+      type gets, of the agent types in the audience, its own and those it may start alone, if the agent type it got the
+      subject token from may start them too: where the request names no audience, the others are left out of the token
+      (typesOutsideTheLists). A token that it narrows keeps them.
     source: apps/auth-server/src/app/routes/oauth/token.ts:5292
     always:
       - guard: otherTarget
@@ -727,7 +729,7 @@ states:
         source: apps/auth-server/src/app/routes/oauth/token.ts:5297
       - guard: unlistedType
         target: invalid_target.type_not_startable
-        say: 'the request names an agent type that the agent may not start'
+        say: 'the request names an agent type that the agent, or the one before it, may not start'
         source: apps/auth-server/src/app/routes/oauth/token.ts:5341
       - guard: tooDeep
         target: invalid_request.delegation_too_deep
@@ -1492,7 +1494,7 @@ states:
 
   invalid_target.type_not_startable:
     type: final
-    title: Refuse the audience of an agent type that the agent may not start
+    title: Refuse the audience of an agent type that the agent, or the one before it, may not start
     description: The event says audience_outside_spawn_allowlist.
     code: invalid_target
     source: apps/auth-server/src/app/routes/oauth/token.ts:5349

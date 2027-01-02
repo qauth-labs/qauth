@@ -148,28 +148,45 @@ export async function mayStart(
 }
 
 /**
- * The agent types in `audience` that a token of `child` may not name, when the
- * token is one it got to start with and not one it narrowed (ADR-014 §4, #1700): a
- * type that its own `spawn_allowlist` leaves out. So an agent never holds a token
- * that says it may start what {@link mayStart} would refuse it.
+ * The agent types in `audience` that a token of `child`, made from one of
+ * `parentClientId`, may not name when it is one the child got to start with and not one
+ * it narrowed (ADR-014 §4, #1700): a type that its own `spawn_allowlist` leaves out. So
+ * an agent never holds a token that says it may start what {@link mayStart} would refuse
+ * it. And a type that the parent's list leaves out (#1787), whose `aud` may name one all
+ * the same, from the `audience` an operator gave it: what an agent may not start, no
+ * agent below it starts.
  *
  * Its own type is none of them: with it in the `aud`, the child narrows its token.
  * Nor is a value that names no agent type of the realm, which is a resource. None
- * for a client that is no agent type, which has no list.
+ * for a client that is no agent type, which has no list, and a parent that is none
+ * leaves it to the list of the child.
  */
-export async function typesOutsideItsList(
+export async function typesOutsideTheLists(
   fastify: FastifyInstance,
   realmId: string,
+  parentClientId: string | undefined,
   child: OAuthClientLike,
   audience: readonly string[]
 ): Promise<readonly string[]> {
   if (!isTreeAgentType(child)) return [];
-  const listed = [child.clientId, ...(child.spawnAllowlist ?? [])];
   const types = await fastify.repositories.oauthClients.agentTypesAmong(
     realmId,
-    audience.filter((value) => !listed.includes(value))
+    audience.filter((value) => value !== child.clientId)
   );
-  return types.map(({ clientId }) => clientId);
+  if (types.length === 0) return [];
+  const parent =
+    parentClientId === undefined || parentClientId === child.clientId
+      ? undefined
+      : await fastify.repositories.oauthClients.findByClientId(
+          realmId,
+          parentClientId
+        );
+  const lists = [child, parent]
+    .filter((client) => isTreeAgentType(client))
+    .map((client) => client?.spawnAllowlist ?? []);
+  return types
+    .map(({ clientId }) => clientId)
+    .filter((type) => !lists.every((list) => list.includes(type)));
 }
 
 /**

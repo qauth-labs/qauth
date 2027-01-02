@@ -4700,8 +4700,8 @@ and with the switch off, its default, every token is as it was.
 - **Three more requests are refused that were not**, all with a reason in the event
   `token.request_failed`: the ninth narrow in a row (`narrowed_too_often`), an
   `actor_token` with an `act` of its own (`actor_token_delegated`), and the audience of an
-  agent type that is not on the list of the agent that asks
-  (`audience_outside_spawn_allowlist`).
+  agent type that is not on the list of the agent that asks, or on that of the agent whose
+  token it exchanges (`audience_outside_spawn_allowlist`).
 - **A started agent's `aud` no longer names every type its starter's did.** When an agent
   two levels down is refused with `invalid_request` and the reason
   `subject_token_audience_mismatch`, put its type on the
