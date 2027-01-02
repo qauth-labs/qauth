@@ -9,13 +9,13 @@ import type { FastifyRequest } from 'fastify';
 import { describe, expect, it, vi } from 'vitest';
 
 import { OTHER_FORMATS, rgbaPng } from '../../../testing/png-fixtures';
+import { DISPLAY_LIMITS } from '../../approvals/display-text';
 import { OPERATION_REGISTRY } from '../../helpers/admin-operations';
 import { RESERVED_OPERATIONS } from '../../helpers/admin-operations-reserved';
 import {
   BUILT_IN_ROLES,
   effectivePermissions,
 } from '../../helpers/admin-roles';
-import { DISPLAY_LIMITS } from '../approvals/display';
 import type { AdminRateLimitCheck } from '../pipeline';
 import { PROVIDER_ICON_MAX_DIMENSION, reencodedIcon } from './provider-icon';
 import {
