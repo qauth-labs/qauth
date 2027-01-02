@@ -371,6 +371,7 @@ entities:
     refs:
       realm: { fields: [realmId], target: Realm, cardinality: many-to-one, onDelete: cascade }
     indexes:
+      idx_agent_token_ledger_owner_roots: { fields: [realmId, userId], where: "kind = 'root'" }
       idx_agent_token_ledger_revoked_expires_at: { fields: [expiresAt], where: revoked_at IS NOT NULL }
       idx_agent_token_ledger_root_unique: { fields: [treeId], unique: true, where: "kind = 'root'" }
     checks:

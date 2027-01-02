@@ -648,6 +648,15 @@ export const STREAM_OPERATION_IDS: ReadonlySet<string> = new Set([
   'events.list',
 ]);
 
+/**
+ * The lists whose page has another default size than `PAGE_LIMIT_DEFAULT`, and
+ * why: each token of a node (#1713) is one of up to hundreds, and its session's
+ * read shows the newest 20 already.
+ */
+export const LIST_DEFAULT_LIMITS: Readonly<Record<string, number>> = {
+  'account.agentSessions.nodeTokens.list': 20,
+};
+
 /** The paging rule for a `GET` whose 200 answer is a list. */
 function checkPaging(context: OperationContext): void {
   const { method, operation, parameters, resolve, report } = context;
@@ -703,17 +712,19 @@ function checkPaging(context: OperationContext): void {
   );
   const limit = query.get('limit');
   const limitSchema = isObject(limit) ? resolve(limit['schema']) : undefined;
+  const defaultLimit =
+    LIST_DEFAULT_LIMITS[String(operation['operationId'])] ?? PAGE_LIMIT_DEFAULT;
   if (
     !isObject(limitSchema) ||
     limitSchema['type'] !== 'integer' ||
-    limitSchema['default'] !== PAGE_LIMIT_DEFAULT ||
+    limitSchema['default'] !== defaultLimit ||
     limitSchema['maximum'] !== PAGE_LIMIT_MAX ||
     typeof limitSchema['minimum'] !== 'number' ||
     limitSchema['minimum'] < 1
   ) {
     report(
       'paging',
-      `a list takes limit: an integer from 1, default ${PAGE_LIMIT_DEFAULT}, maximum ${PAGE_LIMIT_MAX}`
+      `a list takes limit: an integer from 1, default ${defaultLimit}, maximum ${PAGE_LIMIT_MAX}`
     );
   }
   const cursor = query.get('cursor');

@@ -5,6 +5,7 @@ import {
   DISPLAY_SOURCES,
   DISPLAY_TEXT_PATTERN,
   type JsonSchema,
+  VERBATIM_TEXT_PATTERN,
 } from './schema-kit';
 
 /**
@@ -28,11 +29,25 @@ const paths = document['paths'] as Record<
   Record<string, Record<string, unknown>>
 >;
 
-/** Strings no schema may admit: markup, a bidirectional override, controls, invisible format characters. */
-const FORBIDDEN_SAMPLES = [
+/** Markup, which only a value an agent wrote may hold, shown letter for letter. */
+const MARKUP_SAMPLES = [
   '<b>bold</b>',
   'x<script>alert(1)</script>',
   'https://app.example.com/<img src=x>',
+];
+
+/** What an agent wrote of itself and of its rights, shown letter for letter (ADR-014 §5). */
+const VERBATIM = [
+  'AgentSession.sessionRef',
+  'AgentTaskDetail.actions.items',
+  'AgentTaskDetail.locations.items',
+  'AgentTaskDetail.purpose',
+  'AgentTaskDetail.task',
+];
+
+/** Strings no schema may admit: markup, a bidirectional override, controls, invisible format characters. */
+const FORBIDDEN_SAMPLES = [
+  ...MARKUP_SAMPLES,
   `left${String.fromCodePoint(0x202e)}right`,
   `a${String.fromCodePoint(0x2066)}b`,
   `a${String.fromCodePoint(0x200b)}b`,
@@ -182,6 +197,7 @@ function assertBoundedAndPatterned({ at, schema }: StringNode): void {
   expect(schema['pattern'], `${at} has a pattern`).toEqual(expect.any(String));
   const pattern = new RegExp(String(schema['pattern']), 'u');
   for (const sample of FORBIDDEN_SAMPLES) {
+    if (VERBATIM.includes(at) && MARKUP_SAMPLES.includes(sample)) continue;
     expect(
       pattern.test(sample),
       `${at} refuses ${JSON.stringify(sample)}`
@@ -279,6 +295,10 @@ describe('the display rule (ADR-019 Decision 6)', () => {
       .map(({ at }) => at);
     expect(declared.sort()).toEqual(
       [
+        ...VERBATIM,
+        'AgentNode.endedBy.client_id',
+        'AgentToken.audience.items',
+        'AgentType.client_id',
         'ClientReference.client_id',
         'ClientReference.client_name',
         'ConnectedApp.declaredName',
@@ -287,6 +307,14 @@ describe('the display rule (ADR-019 Decision 6)', () => {
         'Device.label',
       ].sort()
     );
+  });
+
+  it('shows letter for letter only what an agent wrote, which is never blank', () => {
+    const purpose = new RegExp(VERBATIM_TEXT_PATTERN, 'u');
+    for (const sample of ['<b>Release</b> & more', ' Release ', '發布 🚀'])
+      expect(purpose.test(sample), sample).toBe(true);
+    for (const sample of [' ', String.fromCodePoint(0x3164)])
+      expect(purpose.test(sample), JSON.stringify(sample)).toBe(false);
   });
 
   it('gives every schema a type, and closes every object but the problem document', () => {

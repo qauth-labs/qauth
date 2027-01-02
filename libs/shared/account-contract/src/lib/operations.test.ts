@@ -29,7 +29,12 @@ interface Operation {
   operationId: string;
   description: string;
   security: unknown;
-  parameters?: Array<{ name: string; in: string; required: boolean }>;
+  parameters?: Array<{
+    name: string;
+    in: string;
+    required: boolean;
+    schema?: { default?: unknown };
+  }>;
   requestBody?: { content: Record<string, unknown> };
   responses: Record<
     string,
@@ -111,6 +116,13 @@ const EXPECTED: Record<string, readonly [string, string]> = {
   'account.agents.update': ['none', 'refused'],
   'account.agents.deactivate': ['none', 'refused'],
   'account.agents.reactivate': ['none', 'refused'],
+  // Nor the sessions in which agents act for them. Ending one takes access away,
+  // and must not wait for a sign-in.
+  'account.agentSessions.list': ['none', 'refused'],
+  'account.agentSessions.get': ['none', 'refused'],
+  'account.agentSessions.nodeTokens.list': ['none', 'refused'],
+  'account.agentSessions.revoke': ['none', 'refused'],
+  'account.agentTokens.revoke': ['none', 'refused'],
   'account.deletion.get': ['none', 'accepted'],
   'account.deletion.create': ['strongest-factor', 'refused'],
   'account.notificationPreferences.get': ['none', 'accepted'],
@@ -127,6 +139,7 @@ describe('the operations', () => {
       [
         'Account',
         'Addresses',
+        'Agent sessions',
         'Agents',
         'Connected apps',
         'Linked accounts',
@@ -183,7 +196,9 @@ describe('the operations', () => {
       (operation) => operationStability(operation) === 'experimental'
     ).map((operation) => operation.id);
     expect(experimental).toEqual(
-      Object.keys(EXPECTED).filter((id) => id.startsWith('account.agents.'))
+      Object.keys(EXPECTED).filter((id) =>
+        /^account\.agent(?:s|Sessions|Tokens)\./.test(id)
+      )
     );
     for (const operation of published) {
       expect(operation['x-qauth-stability'], operation.operationId).toBe(
@@ -192,7 +207,7 @@ describe('the operations', () => {
     }
   });
 
-  it('asks nothing of a read beyond the token, but for the person’s agents, which no act-chain token reads', () => {
+  it('asks nothing of a read beyond the token, but for the person’s agents and their sessions, which no act-chain token reads', () => {
     for (const operation of ACCOUNT_OPERATIONS.filter(
       (entry) => entry.method === 'get'
     )) {
@@ -202,7 +217,9 @@ describe('the operations', () => {
       ).toEqual([
         'read',
         'none',
-        operation.tag === 'Agents' ? 'refused' : 'accepted',
+        ['Agents', 'Agent sessions'].includes(operation.tag)
+          ? 'refused'
+          : 'accepted',
       ]);
     }
   });
@@ -256,6 +273,43 @@ describe('the operations', () => {
         );
       }
     }
+  });
+
+  it('says the size of a page where a list has another than 50', () => {
+    const sizes = Object.fromEntries(
+      ACCOUNT_OPERATIONS.flatMap(({ id }) =>
+        (publishedNamed(id).parameters ?? [])
+          .filter(({ name }) => name === 'limit')
+          .map(({ schema }) => [id, schema?.default] as const)
+      ).filter(([, size]) => size !== 50)
+    );
+    expect(sizes).toEqual({
+      'account.agentSessions.get': 200,
+      'account.agentSessions.nodeTokens.list': 20,
+    });
+  });
+
+  it('marks what only the person may read of a node as not for logs (ADR-015 Decision 3)', () => {
+    const { schemas } = (
+      ACCOUNT_OPENAPI as {
+        components: {
+          schemas: Record<
+            string,
+            { properties?: Record<string, Record<string, unknown>> }
+          >;
+        };
+      }
+    ).components;
+    const marked = Object.entries(schemas).flatMap(([name, schema]) =>
+      Object.entries(schema.properties ?? {})
+        .filter(([, member]) => member['x-qauth-not-for-logs'] === true)
+        .map(([member]) => `${name}.${member}`)
+    );
+    expect(marked).toEqual([
+      'AgentNode.keyThumbprint',
+      'AgentNode.scopes',
+      'AgentNode.authorizationDetails',
+    ]);
   });
 
   it('keeps the served consent operations where they are', () => {

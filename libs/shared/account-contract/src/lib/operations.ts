@@ -1,7 +1,11 @@
 import type { ActChainRule, FreshAuthenticationRule } from './identifiers';
 import { NOTICE_NAMES, NOTICES } from './notices';
 import { ACCOUNT_PROBLEM_CODES, type AccountProblemCodeName } from './problems';
-import { AGENT_LIMITS, DELETION_CONFIRMATION } from './schemas';
+import {
+  AGENT_LIMITS,
+  AGENT_NODE_NEWEST_TOKENS,
+  DELETION_CONFIRMATION,
+} from './schemas';
 
 /**
  * Every operation of the account API v1 contract (#588), with what ADR-019
@@ -25,6 +29,8 @@ export const ACCOUNT_TAGS = {
   Wallets: 'The wallets the person can sign in with, and their removal.',
   'Connected apps': 'The apps the person consented to, and their revocation.',
   Agents: 'The agents the person owns.',
+  'Agent sessions':
+    'What agents do for the person: every session, its nodes and their tokens, and ending one.',
   Account: 'Deleting the account.',
   Notifications: 'The security notices the account receives.',
   Texts: 'The realm’s own texts for the account console.',
@@ -84,8 +90,11 @@ export interface AccountOperation {
   readonly actChain: ActChainRule;
   /** Path parameters, each an id: `{ name: description }`. */
   readonly pathParameters?: Readonly<Record<string, string>>;
-  /** A list: cursor paging, and the list's own filters. */
-  readonly list?: { readonly filters?: readonly 'kind'[] };
+  /** A list: cursor paging, the list's own filters, and how many items a page holds by itself when not 50. */
+  readonly list?: {
+    readonly filters?: readonly 'kind'[];
+    readonly defaultLimit?: number;
+  };
   /** An update: `If-Match` required, `ETag` back. */
   readonly conditional?: boolean;
   readonly body?: OperationBody;
@@ -108,6 +117,11 @@ const CONSENT_ID = '019a1e5d-2c3b-7a49-b8c7-d6e5f4a3b2c1';
 const LINKED_ACCOUNT_ID = '019a4c2d-3e4f-7a5b-8c6d-7e8f9a0b1c2d';
 const WALLET_ID = '019a6e1f-5a6b-7c7d-9e8f-0a1b2c3d4e5f';
 const AGENT_ID = '019b2d4e-6f7a-7b8c-9d0e-1f2a3b4c5d6e';
+const TREE_ID = '3b1f0c52-8d1e-4a7c-9f24-6c5d7e8f9a01';
+const ROOT_NODE_ID = '7c9e6679-7425-40de-944b-e07fc1f90ae7';
+const CHILD_NODE_ID = '1e2d3c4b-5a69-4788-9706-f5e4d3c2b1a0';
+const AGENT_TOKEN_ID = '2b3c4d5e-6f70-4819-a2b3-c4d5e6f70819';
+const CHILD_TOKEN_ID = '9f8e7d6c-5b4a-4938-8271-605f4e3d2c1b';
 const GROUP_ID = '0193d6a2-8f41-7b2c-9d3e-4f5a6b7c8d9e';
 const ETAG = '"5d41402abc4b2a76"';
 const NEXT_ETAG = '"7d793037a0760186"';
@@ -196,6 +210,95 @@ const AGENT = {
   createdAt: '2027-01-04T10:12:00Z',
   updatedAt: '2027-01-04T10:12:00Z',
 };
+
+const AGENT_SESSION = {
+  treeId: TREE_ID,
+  agentType: {
+    client_id: 'release-lead',
+    client: {
+      kind: 'unverified',
+      declaredName: 'Release lead',
+      newClient: false,
+    },
+  },
+  agent: {
+    id: AGENT_ID,
+    handle: AGENT.handle,
+    displayName: AGENT.displayName,
+  },
+  sessionRef: 'release 1.4',
+  state: 'live',
+  liveNodes: 2,
+  startedAt: '2027-01-05T08:00:00Z',
+  endedAt: null,
+  refreshFamily: { endsAt: '2027-02-04T08:00:00Z' },
+};
+
+const AGENT_TOKEN = {
+  jti: AGENT_TOKEN_ID,
+  kind: 'root',
+  audience: ['release-lead', 'https://api.example.com/widgets'],
+  issuedAt: '2027-01-05T08:00:00Z',
+  expiresAt: '2027-01-05T08:05:00Z',
+};
+
+const AGENT_NODES = [
+  {
+    nodeId: ROOT_NODE_ID,
+    parentNodeId: null,
+    agentType: AGENT_SESSION.agentType,
+    keyThumbprint: '0ZcOCORZNYy-DWpqq30jZyJGHTN0d2HglBV3uiguA4I',
+    depth: 0,
+    state: 'live',
+    scopes: ['openid', 'widgets:read'],
+    authorizationDetails: [
+      {
+        type: 'https://schemas.qauth.dev/agent-task/v1-rc.0',
+        purpose: 'Open the release PR',
+        task: 'pr-open',
+        locations: ['https://git.example.com/acme/widgets'],
+        actions: ['contents:read', 'pull_requests:write'],
+      },
+    ],
+    startedAt: '2027-01-05T08:00:00Z',
+    endedAt: null,
+    endedBy: null,
+    endReason: null,
+    tokens: [AGENT_TOKEN],
+    tokenCount: 1,
+  },
+  {
+    nodeId: CHILD_NODE_ID,
+    parentNodeId: ROOT_NODE_ID,
+    agentType: { client_id: 'release-reviewer' },
+    keyThumbprint: 'NzbLsXh8uDCcd-6MNwXF4W_7noWXFZAfHkxZsRGC9Xs',
+    depth: 1,
+    state: 'live',
+    scopes: ['widgets:read'],
+    authorizationDetails: [
+      {
+        type: 'https://schemas.qauth.dev/agent-task/v1-rc.0',
+        caused_by: AGENT_TOKEN_ID,
+        locations: ['https://git.example.com/acme/widgets'],
+        actions: ['contents:read'],
+      },
+    ],
+    startedAt: '2027-01-05T08:01:00Z',
+    endedAt: null,
+    endedBy: null,
+    endReason: null,
+    tokens: [
+      {
+        jti: CHILD_TOKEN_ID,
+        kind: 'spawn',
+        audience: ['https://api.example.com/widgets'],
+        issuedAt: '2027-01-05T08:01:00Z',
+        expiresAt: '2027-01-05T08:05:00Z',
+      },
+    ],
+    tokenCount: 1,
+  },
+];
 
 // ---------------------------------------------------------------------------
 // The operations
@@ -1212,6 +1315,143 @@ export const ACCOUNT_OPERATIONS: readonly AccountOperation[] = [
       pathParams: { agentId: AGENT_ID },
       response: { ...AGENT, updatedAt: '2027-01-05T08:30:00Z' },
       etag: NEXT_ETAG,
+    },
+  },
+
+  // Agent sessions ---------------------------------------------------------------
+  {
+    id: 'account.agentSessions.list',
+    method: 'get',
+    path: '/agent-sessions',
+    tag: 'Agent sessions',
+    summary: 'List the agent sessions',
+    description:
+      'The sessions of agents that act for the person, or did: the live ones first, then the newest first. A session starts when the person approves an agent, and holds every agent that one starts. One that ended or ran out stays for 90 days after its last token expired, unless the operator set another time. Served while `AUTHORITY_TREE_ENABLED` is on.',
+    stability: 'experimental',
+    class: 'read',
+    permission: 'agentSessions.read',
+    freshAuthentication: 'none',
+    actChain: 'refused',
+    list: {},
+    success: {
+      status: 200,
+      schema: 'AgentSessionPage',
+      description: 'A page of agent sessions.',
+    },
+    example: {
+      summary: 'The first page',
+      query: { limit: 20 },
+      response: { items: [AGENT_SESSION], nextCursor: null },
+    },
+  },
+  {
+    id: 'account.agentSessions.get',
+    method: 'get',
+    path: '/agent-sessions/{treeId}',
+    tag: 'Agent sessions',
+    summary: 'Look into an agent session',
+    description: `One session of the person with its nodes, by depth and then by start, a page at a time: 200 nodes unless \`limit\` says less. Each node has its ${AGENT_NODE_NEWEST_TOKENS} newest tokens and how many there are. Another person’s session is \`not_found\`, as one that does not exist. Served while \`AUTHORITY_TREE_ENABLED\` is on.`,
+    stability: 'experimental',
+    class: 'read',
+    permission: 'agentSessions.read',
+    freshAuthentication: 'none',
+    actChain: 'refused',
+    pathParameters: { treeId: 'The session’s id.' },
+    list: { defaultLimit: 200 },
+    success: {
+      status: 200,
+      schema: 'AgentSessionDetail',
+      description: 'The session, with a page of its nodes.',
+    },
+    codes: ['not_found'],
+    example: {
+      summary: 'An agent that started another',
+      pathParams: { treeId: TREE_ID },
+      response: {
+        session: AGENT_SESSION,
+        nodes: AGENT_NODES,
+        nodeCount: 2,
+        nextCursor: null,
+      },
+    },
+  },
+  {
+    id: 'account.agentSessions.nodeTokens.list',
+    method: 'get',
+    path: '/agent-sessions/{treeId}/nodes/{nodeId}/tokens',
+    tag: 'Agent sessions',
+    summary: 'List the tokens of a node',
+    description: `Every token of one node of a session, newest first, ${AGENT_NODE_NEWEST_TOKENS} a page unless \`limit\` says otherwise. Another person’s session, and a node the session does not have, is \`not_found\`. Served while \`AUTHORITY_TREE_ENABLED\` is on.`,
+    stability: 'experimental',
+    class: 'read',
+    permission: 'agentSessions.read',
+    freshAuthentication: 'none',
+    actChain: 'refused',
+    pathParameters: {
+      treeId: 'The session’s id.',
+      nodeId: 'The node’s id.',
+    },
+    list: { defaultLimit: AGENT_NODE_NEWEST_TOKENS },
+    success: {
+      status: 200,
+      schema: 'AgentTokenPage',
+      description: 'A page of tokens.',
+    },
+    codes: ['not_found'],
+    example: {
+      summary: 'The tokens of the root',
+      pathParams: { treeId: TREE_ID, nodeId: ROOT_NODE_ID },
+      response: { items: [AGENT_TOKEN], nextCursor: null },
+    },
+  },
+  {
+    id: 'account.agentSessions.revoke',
+    method: 'post',
+    path: '/agent-sessions/{treeId}/revoke',
+    tag: 'Agent sessions',
+    summary: 'End an agent session',
+    description:
+      'End a whole session: every node of it, and its refresh token. From then on introspection has each of its tokens inactive, and none gets a new one. Another person’s session, one that does not exist and one that has ended are answered alike: `endedNodes` is 0. `service_unavailable`, with `Retry-After`, when the session has ended but the list of revoked tokens could not be written: QAuth writes it by itself as soon as it can, and the same call sent again answers 0. Served while `AUTHORITY_TREE_ENABLED` is on.',
+    stability: 'experimental',
+    class: 'write',
+    permission: 'agentSessions.write',
+    freshAuthentication: 'none',
+    actChain: 'refused',
+    pathParameters: { treeId: 'The session’s id.' },
+    success: {
+      status: 200,
+      schema: 'AgentSessionEnd',
+      description: 'What ended.',
+    },
+    example: {
+      summary: 'End a session of two nodes',
+      pathParams: { treeId: TREE_ID },
+      response: { endedNodes: 2, lastTokenExpiresAt: '2027-01-05T08:05:00Z' },
+    },
+  },
+  {
+    id: 'account.agentTokens.revoke',
+    method: 'post',
+    path: '/agent-tokens/{jti}/revoke',
+    tag: 'Agent sessions',
+    summary: 'End a node by one of its tokens',
+    description:
+      'End the node that holds the token `jti`, whichever of its tokens that is, with every node below it. A token of the root ends the whole session. The rest of the session goes on. Another person’s token, one that does not exist and one whose node has ended are answered alike: `endedNodes` is 0. `service_unavailable` as for a whole session. Served while `AUTHORITY_TREE_ENABLED` is on.',
+    stability: 'experimental',
+    class: 'write',
+    permission: 'agentSessions.write',
+    freshAuthentication: 'none',
+    actChain: 'refused',
+    pathParameters: { jti: 'The token’s id, its `jti`.' },
+    success: {
+      status: 200,
+      schema: 'AgentSessionEnd',
+      description: 'What ended.',
+    },
+    example: {
+      summary: 'End one agent, and leave the one that started it',
+      pathParams: { jti: CHILD_TOKEN_ID },
+      response: { endedNodes: 1, lastTokenExpiresAt: '2027-01-05T08:05:00Z' },
     },
   },
 

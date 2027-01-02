@@ -96,20 +96,33 @@ export const agentTokenLedger = pgTable(
     revokeReason: text('revoke_reason').$type<AgentTreeEndReason>(),
   },
   (t) => [
-    index('idx_agent_token_ledger_tree_id').on(t.treeId),
+    // A tree's rows, and when the last of its tokens expires.
+    index('idx_agent_token_ledger_tree_expires_at').on(t.treeId, t.expiresAt),
+    // The tokens of one node, newest first.
+    index('idx_agent_token_ledger_node').on(
+      t.treeId,
+      t.nodeId,
+      t.issuedAt.desc().nullsFirst(),
+      t.jti.desc().nullsFirst()
+    ),
     // One root per tree: the row each mint of the tree locks.
     uniqueIndex('idx_agent_token_ledger_root_unique')
       .on(t.treeId)
       .where(sql`${t.kind} = 'root'`),
     // From a token to those made from it: the purge follows it.
     index('idx_agent_token_ledger_parent_jti').on(t.parentJti),
-    // The owner's list, newest first; also serves the realm's cascade. NULLS
+    // The owner's tokens, newest first; also serves the realm's cascade. NULLS
     // FIRST is what `order by … desc` asks for: drizzle's own default is not.
     index('idx_agent_token_ledger_owner').on(
       t.realmId,
       t.userId,
       t.issuedAt.desc().nullsFirst()
     ),
+    // The owner's trees. An agent decides how many tokens it gets, so the list
+    // of them reads no other row (#1713).
+    index('idx_agent_token_ledger_owner_roots')
+      .on(t.realmId, t.userId)
+      .where(sql`${t.kind} = 'root'`),
     // The node a key has in a tree.
     index('idx_agent_token_ledger_tree_instance').on(t.treeId, t.instanceJkt),
     // The purge reads the rows past the retention alone.

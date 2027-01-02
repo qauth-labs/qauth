@@ -7,6 +7,7 @@ import { registerAccountRequestCounts } from '../../helpers/account-request-coun
 import { registerAdminActChainAudit } from '../../helpers/admin-access';
 import { createEngineMailer } from '../../helpers/engine-mail';
 import { registerAccountAddressRoutes } from './addresses';
+import { registerAccountAgentSessionRoutes } from './agent-sessions';
 import { registerAccountAgentRoutes } from './agents';
 import { registerAccountConsentRoutes } from './consents';
 import { registerAccountDeletionRoutes } from './deletion';
@@ -39,7 +40,8 @@ import { registerAccountWalletRoutes } from './wallets';
  * preferences, which security notices the account receives (#693); then the
  * profile and its change (#698); then the realm's texts for the account
  * console (#1599); then, while `AUTHORITY_TREE_ENABLED` is on, the agents the
- * person owns (#1664).
+ * person owns (#1664), and the sessions of agents that act for the person, with
+ * their end (#1713).
  *
  * Every route is guarded by `requireFamilyToken('account')` (#509): a token
  * whose only audience is `urn:qauth:aud:account:v1-rc.1`, as the account
@@ -52,7 +54,8 @@ import { registerAccountWalletRoutes } from './wallets';
  * family accepts a delegated token (RFC 8693 `act`); a route that changes a
  * credential, an identifier, the contact address or a linked account, or
  * deletes the account, refuses one itself, and so does every route of the
- * person's agents. Revoking a consent and ending a session are none of these.
+ * person's agents and of their sessions. Revoking a consent and ending a browser
+ * session are none of these.
  * While the Authority Tree is on, no route takes a token of a tree (`tree_id`).
  * The routes follow the API conventions
  * (`reference/api-conventions.md`).
@@ -107,5 +110,8 @@ export default async function (fastify: FastifyInstance) {
   registerAccountNotificationPreferenceRoutes(fastify);
   registerAccountTextOverrideRoutes(fastify);
   // Off, the paths answer as ones that do not exist.
-  if (env.AUTHORITY_TREE_ENABLED) registerAccountAgentRoutes(fastify);
+  if (env.AUTHORITY_TREE_ENABLED) {
+    registerAccountAgentRoutes(fastify);
+    registerAccountAgentSessionRoutes(fastify);
+  }
 }

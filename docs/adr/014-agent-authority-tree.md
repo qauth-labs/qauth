@@ -16,8 +16,9 @@
 > (§4, #1694), the actors of `act` and what an exchange adds to them (§3, §4, #1700), the
 > `authorization_details` of a child and of a narrow with GATE 4d's rights half
 > (§4(d), §5, #1710), its scope half on the delegation branch (§4(d), #753), the
-> cascade of RFC 7009 revocation (§6, #1702), and the end of a tree with its root's
-> grant (§6, #1711). Parts it builds on have shipped: DPoP, client
+> cascade of RFC 7009 revocation (§6, #1702), the end of a tree with its root's grant
+> (§6, #1711), and the routes by which the person reads their trees and ends one (§6,
+> §7, #1713). Parts it builds on have shipped: DPoP, client
 > assertions at introspection and revocation, passkeys, security-event streams
 > and `resource-guard`. Every fork takes the fail-closed option, every new
 > surface is inert until an operator provisions
@@ -516,6 +517,22 @@
 >
 > Still open: the identifier API and the kill switch, and the `session-revoked` events of
 > a tree and a subtree (#1736).
+>
+> **Amended 2027-01-02 (#1713):** the owner's routes are built, behind the switch: the two
+> reads of §7 and the owner's leg of the two revocations of §6. They are on the account API,
+> so §6's and §7's `/api/agent-sessions…` and `/api/agent-tokens…` are
+> `/account/v1-rc.1/agent-sessions…` and `/account/v1-rc.1/agent-tokens…`. What the record
+> left open:
+>
+> - A tree is live while a token of it works or its refresh token gets a new one. It has
+>   ended once its root was revoked, and has expired otherwise.
+> - A node says what the newest token it was started, renewed or refreshed with holds, not
+>   what it narrowed for itself.
+> - An end counts the nodes that had not ended before, those whose tokens had expired among
+>   them: they get no token again either. An ID-JAG has a node of its own and is counted.
+> - The ledger's reason of such an end is `owner_revocation`.
+>
+> Still open of the identifier API: the node's leg (#1712) and the kill switch (#1727).
 >
 > **Amended 2027-01-02 (#1711):** a tree ends with its root's refresh family, as ADR-015
 > Decision 1 has it. That record says how. Here it settles that the revocation of a tree's

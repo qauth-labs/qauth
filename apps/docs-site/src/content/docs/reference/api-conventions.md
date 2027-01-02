@@ -569,7 +569,9 @@ is published ahead of their handlers on [Account API](/reference/account-api/).
   name: `redirect_uris`, `token_endpoint_auth_method`, `client_id`. The allowed names are listed,
   by IANA registry, in `apps/auth-server/src/app/api-conventions/registered-names.ts`. A name is
   added there only when a representation carries that registered value.
-- `trace_id` in a problem document is the one other exception. ADR-019 Decision 7 fixed its name.
+- `trace_id` in a problem document is another exception. ADR-019 Decision 7 fixed its name. So are
+  the members of `authorization_details`, such as `caused_by`, which an API answers as the token has
+  them (ADR-014 §5).
 - Query and path parameters are `camelCase` too: `limit`, `cursor`, `realmId`.
 
 ## Ids and times
@@ -595,6 +597,9 @@ Every list pages by cursor.
 | --------------- | -------------------------------------------------------------------------------------- |
 | `limit`         | Items per page: an integer from 1 to 200, default 50. A larger value is refused (400). |
 | `cursor`        | The `nextCursor` of the previous page. Opaque: a client never builds or changes one.   |
+
+One list has another default, which its operation names: `account.agentSessions.nodeTokens.list`
+gives 20 items a page.
 
 The response is an object with exactly two members:
 

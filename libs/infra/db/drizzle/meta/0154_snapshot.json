@@ -1,5 +1,5 @@
 {
-  "id": "f24412e4-1253-4958-98f7-1d08a9d03bf3",
+  "id": "ff9a6497-880b-44a5-b31b-c59c2602a577",
   "prevId": "cc2be8bb-5f18-41f6-9a08-d0708ee54278",
   "version": "7",
   "dialect": "postgresql",
@@ -1249,14 +1249,53 @@
         }
       },
       "indexes": {
-        "idx_agent_token_ledger_tree_id": {
-          "name": "idx_agent_token_ledger_tree_id",
+        "idx_agent_token_ledger_tree_expires_at": {
+          "name": "idx_agent_token_ledger_tree_expires_at",
           "columns": [
             {
               "expression": "tree_id",
               "isExpression": false,
               "asc": true,
               "nulls": "last"
+            },
+            {
+              "expression": "expires_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "idx_agent_token_ledger_node": {
+          "name": "idx_agent_token_ledger_node",
+          "columns": [
+            {
+              "expression": "tree_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "node_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "issued_at",
+              "isExpression": false,
+              "asc": false,
+              "nulls": "first"
+            },
+            {
+              "expression": "jti",
+              "isExpression": false,
+              "asc": false,
+              "nulls": "first"
             }
           ],
           "isUnique": false,
@@ -1318,6 +1357,28 @@
             }
           ],
           "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "idx_agent_token_ledger_owner_roots": {
+          "name": "idx_agent_token_ledger_owner_roots",
+          "columns": [
+            {
+              "expression": "realm_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "user_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "\"agent_token_ledger\".\"kind\" = 'root'",
           "concurrently": false,
           "method": "btree",
           "with": {}
@@ -9720,7 +9781,7 @@
             }
           ],
           "isUnique": false,
-          "where": "\"refresh_tokens\".\"tree_id\" IS NOT NULL AND NOT \"refresh_tokens\".\"revoked\"",
+          "where": "\"refresh_tokens\".\"tree_id\" IS NOT NULL",
           "concurrently": false,
           "method": "btree",
           "with": {}

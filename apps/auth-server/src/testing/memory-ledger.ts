@@ -9,9 +9,14 @@ import type { FastifyInstance } from 'fastify';
 export type Ledger = FastifyInstance['repositories']['agentTokenLedger'];
 export type LedgerRow = NonNullable<Awaited<ReturnType<Ledger['findByJti']>>>;
 
+type Tree = Awaited<ReturnType<Ledger['pageTrees']>>[number];
+type Node = Awaited<ReturnType<Ledger['pageNodes']>>['nodes'][number];
+
 export interface MemoryLedger {
   /** Every row, in the order they were written. */
   readonly rows: LedgerRow[];
+  /** What a live refresh token of a tree says of its family, by tree. An end of the tree takes it away. */
+  readonly families: Map<string, NonNullable<Tree['refreshFamily']>>;
   readonly ledger: Pick<
     Ledger,
     | 'insert'
@@ -23,7 +28,12 @@ export interface MemoryLedger {
     | 'lockByJti'
     | 'lockRoot'
     | 'endTree'
+    | 'describeEnd'
     | 'listRevoked'
+    | 'pageTrees'
+    | 'findTree'
+    | 'pageNodes'
+    | 'pageNodeTokens'
   >;
 }
 
@@ -32,6 +42,7 @@ export function memoryLedger(
   onCall: (what: string, tx: unknown) => void = () => undefined
 ): MemoryLedger {
   const rows: LedgerRow[] = [];
+  const families: MemoryLedger['families'] = new Map();
   const byJti = (realmId: string, jti: string) =>
     rows.find((row) => row.realmId === realmId && row.jti === jti);
   const ofTree = (realmId: string, treeId: string) =>
@@ -42,9 +53,149 @@ export function memoryLedger(
     onCall(what, tx);
     return Promise.resolve(value);
   };
+  /** Newest first; of two with one time the greater id, as the database has it. */
+  const newestFirst = (a: LedgerRow, b: LedgerRow) =>
+    b.issuedAt - a.issuedAt || (a.jti < b.jti ? 1 : -1);
+  const isLive = (now: number) => (row: LedgerRow) =>
+    row.revokedAt === null && row.expiresAt > now;
+  const lastExpiry = (of: readonly LedgerRow[]) =>
+    Math.max(...of.map((row) => row.expiresAt));
+
+  const treesOf = ({
+    realmId,
+    userId,
+    now,
+  }: Parameters<Ledger['findTree']>[0]): Tree[] =>
+    rows
+      .filter(
+        (row) =>
+          row.kind === 'root' &&
+          row.realmId === realmId &&
+          row.userId === userId
+      )
+      .map((root): Tree => {
+        const tokens = ofTree(realmId, root.treeId);
+        const live = tokens.filter(isLive(now));
+        const refreshFamily = families.get(root.treeId) ?? null;
+        const goesOn = live.length > 0 || refreshFamily !== null;
+        return {
+          treeId: root.treeId,
+          clientId: root.clientId,
+          sessionRef: root.sessionRef ?? null,
+          agent:
+            typeof root.agentId === 'string'
+              ? {
+                  id: root.agentId,
+                  handle: 'release-bot',
+                  displayName: 'Release bot',
+                }
+              : null,
+          state:
+            root.revokedAt !== null ? 'ended' : goesOn ? 'live' : 'expired',
+          liveNodes: new Set(
+            live.filter((row) => row.kind !== 'id-jag').map((row) => row.nodeId)
+          ).size,
+          startedAt: root.issuedAt,
+          endedAt: root.revokedAt ?? (goesOn ? null : lastExpiry(tokens)),
+          refreshFamily,
+        };
+      });
+
+  const nodesOf = (
+    realmId: string,
+    treeId: string,
+    now: number,
+    newest: number
+  ): Node[] => {
+    const inTree = ofTree(realmId, treeId);
+    return [...new Set(inTree.map((row) => row.nodeId))].map((nodeId): Node => {
+      const tokens = inTree.filter((row) => row.nodeId === nodeId);
+      const sorted = [...tokens].sort(newestFirst);
+      const named = sorted.find((row) => row.kind !== 'narrow') ?? sorted[0];
+      if (named === undefined) throw new Error('a node has a token');
+      const live = tokens.some(isLive(now));
+      return {
+        nodeId,
+        parentNodeId: named.parentNodeId === nodeId ? null : named.parentNodeId,
+        clientId: named.clientId,
+        instanceJkt: named.instanceJkt ?? null,
+        depth: named.depth,
+        scope: named.scope,
+        authorizationDetails: named.authorizationDetails ?? null,
+        state: named.revokedAt !== null ? 'ended' : live ? 'live' : 'expired',
+        startedAt: Math.min(...tokens.map((row) => row.issuedAt)),
+        endedAt: named.revokedAt ?? (live ? null : lastExpiry(tokens)),
+        endedBy: named.revokedBy ?? null,
+        endReason: named.revokeReason ?? null,
+        tokens: sorted.slice(0, newest),
+        tokenCount: tokens.length,
+      };
+    });
+  };
+
+  /** The rows of `sorted` after the one `is` finds, or all of them when there is no such. */
+  const following = <T>(sorted: readonly T[], is?: (row: T) => boolean): T[] =>
+    sorted.slice(is === undefined ? 0 : sorted.findIndex(is) + 1);
+
   return {
     rows,
+    families,
     ledger: {
+      findTree: (of, treeId, tx) =>
+        answer(
+          'find tree',
+          tx,
+          treesOf(of).find((tree) => tree.treeId === treeId)
+        ),
+      pageTrees: (of, { limit, after }, tx) =>
+        answer(
+          'page trees',
+          tx,
+          following(
+            treesOf(of).sort(
+              (a, b) =>
+                Number(b.state === 'live') - Number(a.state === 'live') ||
+                b.startedAt - a.startedAt ||
+                (a.treeId < b.treeId ? 1 : -1)
+            ),
+            after && ((tree) => tree.treeId === after.treeId)
+          ).slice(0, limit)
+        ),
+      pageNodes: (realmId, treeId, { now, limit, tokens, after }, tx) => {
+        const nodes = nodesOf(realmId, treeId, now, tokens).sort(
+          (a, b) =>
+            a.depth - b.depth ||
+            a.startedAt - b.startedAt ||
+            (a.nodeId < b.nodeId ? -1 : 1)
+        );
+        return answer('page nodes', tx, {
+          nodes: following(
+            nodes,
+            after && ((node) => node.nodeId === after.nodeId)
+          ).slice(0, limit),
+          total: nodes.length,
+        });
+      },
+      pageNodeTokens: (realmId, { treeId, nodeId }, { limit, after }, tx) =>
+        answer(
+          'page tokens',
+          tx,
+          following(
+            ofTree(realmId, treeId)
+              .filter((row) => row.nodeId === nodeId)
+              .sort(newestFirst),
+            after && ((row) => row.jti === after.jti)
+          ).slice(0, limit)
+        ),
+      describeEnd: ({ realmId, treeId, endedBy, at }, tx) => {
+        const ended = ofTree(realmId, treeId).filter(
+          (row) => row.revokedAt === at && row.revokedBy === endedBy
+        );
+        return answer('describe end', tx, {
+          nodes: new Set(ended.map((row) => row.nodeId)).size,
+          lastExpiresAt: ended.length === 0 ? null : lastExpiry(ended),
+        });
+      },
       insert: (row, tx) => {
         const stored = {
           agentId: null,
@@ -127,6 +278,7 @@ export function memoryLedger(
         ),
       endTree: (ending, tx) => {
         const { realmId, treeId, nodeId, endedBy, reason } = ending;
+        const { at = Date.now() } = ending;
         const rows = ofTree(realmId, treeId);
         const root = rootOf(realmId, treeId);
         const ended = new Set([nodeId]);
@@ -144,10 +296,11 @@ export function memoryLedger(
         );
         for (const row of marked)
           Object.assign(row, {
-            revokedAt: Date.now(),
+            revokedAt: at,
             revokedBy: endedBy,
             revokeReason: reason,
           });
+        if (whole && root !== undefined) families.delete(treeId);
         return answer('end tree', tx, marked.length);
       },
       listRevoked: ({ now, tree, after, limit }, tx) => {

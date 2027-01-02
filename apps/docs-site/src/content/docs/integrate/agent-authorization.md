@@ -915,7 +915,13 @@ the agent the person approved that is the whole tree. Let such a token expire: i
 never outlives the one it was made from. A token that was exchanged with no key is a
 node by itself, and ends alone with what was made from it.
 
-Only the client a token was issued to revokes it. An agent cannot end one it started
+**The person ends it too**, whenever they want and with no word to the agent: through
+the [account API](/integrate/api-reference/#get-accountv1-rc1agent-sessions) they see every
+session that acts for them and end one, or a part of it. Expect an `invalid_grant` at a
+refresh, or an `invalid_request` at an exchange, at any time, and do not start over
+without the person.
+
+Here, only the client a token was issued to revokes it. An agent cannot end one it started
 by that one's token, which it never holds: it ends with the agent that started it. A
 public client proves nothing by its `client_id`, so whoever holds one of its access
 tokens, such as a server it calls, can end its tree. An agent that an operator gave a

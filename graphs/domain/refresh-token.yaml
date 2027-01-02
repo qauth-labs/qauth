@@ -6,7 +6,7 @@
 #
 # One effect is every revocation's, and is said here once: a transaction that revokes a token with a treeId, and leaves
 # the Authority Tree no token that is neither revoked nor expired, ends the whole tree as it commits, for the same reason
-# (ADR-015 Decision 1, #1711; the trigger refresh_tokens_end_tree_at_commit, libs/infra/db/drizzle/0154_agent_tree_grant_end.sql).
+# (ADR-015 Decision 1, #1711; the trigger refresh_tokens_end_tree_at_commit, libs/infra/db/drizzle/0155_agent_tree_grant_end.sql).
 # Each AgentTokenLedger row of the tree is then revoked by system, one AgentTreeEnd says so, and a token of the family that
 # an earlier release rotated without its treeId is revoked too. Where that fails, the revocation does as well.
 # flows/authority-tree/revocation draws it for the client's own revocation.

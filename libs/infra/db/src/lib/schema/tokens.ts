@@ -604,7 +604,7 @@ export const refreshTokens = pgTable(
      *
      * NULL for a family that belongs to no tree. The tree ends once a
      * transaction leaves it no live refresh token: the trigger
-     * `refresh_tokens_end_tree_at_commit` (migration 0154) sees to it at the
+     * `refresh_tokens_end_tree_at_commit` (migration 0155) sees to it at the
      * commit, whoever revoked the last one. A token that an earlier release
      * rotated does not copy the column, so that rotation ends the tree, and the
      * trigger revokes the new token too. The repository's insert type requires

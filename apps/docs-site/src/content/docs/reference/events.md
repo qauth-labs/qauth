@@ -296,6 +296,7 @@ the raw type, then says when QAuth emits it. The admin API lists every type with
 | [`urn:qauth:event:user.agent_changed:v1-rc.0`](#useragent_changed-v1-rc0)                                           | user     | info     | v0.4.1  |
 | [`urn:qauth:event:user.agent_deactivated:v1-rc.0`](#useragent_deactivated-v1-rc0)                                   | user     | info     | v0.4.1  |
 | [`urn:qauth:event:user.agent_reactivated:v1-rc.0`](#useragent_reactivated-v1-rc0)                                   | user     | info     | v0.4.1  |
+| [`urn:qauth:event:user.agent_session_ended:v1-rc.0`](#useragent_session_ended-v1-rc0)                               | user     | info     | v0.4.1  |
 | [`urn:qauth:event:user.verified:v1-rc.0`](#userverified-v1-rc0)                                                     | admin    | warning  | v0.2.3  |
 | [`urn:qauth:event:user.imported:v1-rc.0`](#userimported-v1-rc0)                                                     | admin    | info     | v0.4.0  |
 | [`urn:qauth:event:user.password_rehashed:v1-rc.0`](#userpassword_rehashed-v1-rc0)                                   | user     | info     | v0.4.0  |
@@ -925,6 +926,21 @@ the raw type, then says when QAuth emits it. The admin API lists every type with
 | --------- | ------ | -------- | -------------------------------------------------------------------- |
 | `agentId` | UUID   | yes      | The agent’s id.                                                      |
 | `handle`  | string | yes      | The agent’s handle, its name in the realm, once the change was made. |
+
+### user.agent_session_ended v1-rc.0
+
+**Agent session ended.** A person ended a session of an agent that acted for them, or a part of it, through the account API (`account.agentSessions.revoke`, `account.agentTokens.revoke`): none of its tokens works any more, and no new one is issued (ADR-014 §6). One event for each call that ended something. The subject is the person. Emitted only while `AUTHORITY_TREE_ENABLED` is on.
+
+- Identifier: `urn:qauth:event:user.agent_session_ended:v1-rc.0`
+- Category: `user` · Severity: `info` · Since: v0.4.1
+- Subject: `user`, when known
+- Schema: [user.agent_session_ended.v1-rc.0.json](/schemas/events/user.agent_session_ended.v1-rc.0.json)
+
+| Member         | Type    | Required | Meaning                                                                                                |
+| -------------- | ------- | -------- | ------------------------------------------------------------------------------------------------------ |
+| `treeId`       | UUID    | yes      | The session’s id: the `tree_id` of every token of its Authority Tree.                                  |
+| `wholeSession` | boolean | yes      | Whether the whole session ended, or one node of it with every node below.                              |
+| `endedNodes`   | integer | yes      | How many nodes ended: every one that had not been ended before, also where its last token had expired. |
 
 ### user.verified v1-rc.0
 

@@ -546,7 +546,7 @@ states:
   invalid_cursor.not_this_history:
     type: final
     title: Refuse a cursor this history did not issue
-    source: apps/auth-server/src/app/api-conventions/cursor.ts:58
+    source: apps/auth-server/src/app/api-conventions/cursor.ts:69
     response:
       status: 400
       body:

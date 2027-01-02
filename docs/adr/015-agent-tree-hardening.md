@@ -8,10 +8,10 @@
 > 11, the verified-owner check of Decision 8 and Decision 5's key rule have
 > shipped, and do not wait for `AUTHORITY_TREE_ENABLED`. _Amended 2027-01-01:_
 > behind that switch, the refresh rule of Decision 2 (#1679) has shipped, and
-> Decision 4 at the endpoints that exist (#1673). _Amended 2027-01-02:_ so has Decision 1
+> Decision 4 at the endpoints that exist (#1673). _Amended 2027-01-02:_ so have Decision 1
 > for a refresh family that is revoked (#1711), and not yet for a client or an account
-> that is deleted, whose refresh tokens a foreign key deletes.
-> Nothing else has shipped.
+> that is deleted, whose refresh tokens a foreign key deletes, and the owner's session
+> routes of Decision 3 (#1713). Nothing else has shipped.
 > This record builds
 > on [ADR-014](./014-agent-authority-tree.md) as amended 2026-09-30 (PR #419)
 > and changes none of its rules. Every other rule sits behind `AUTHORITY_TREE_ENABLED`;
@@ -169,7 +169,7 @@ deleted, the tree ends with it.**
 - The walk runs inside that write's transaction, under ADR-014 §6's lock.
   Denylist writes follow the commit, under §6's 503-and-repair rule.
 - _Amended 2027-01-02 (#1711):_ The write is a trigger's, so that no path can miss
-  it: `refresh_tokens_end_tree_at_commit` (migration 0154), a constraint trigger
+  it: `refresh_tokens_end_tree_at_commit` (migration 0155), a constraint trigger
   deferred to the commit, when a rotation has stored its successor. It ends the tree
   as `system`, for the reason the family was revoked for. "Live" is a token that is
   neither revoked nor expired. A token without a `tree_id` in a tree's family, which

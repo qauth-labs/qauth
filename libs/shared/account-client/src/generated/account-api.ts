@@ -594,6 +594,147 @@ export interface AgentPatch {
   };
 }
 
+/** What kind of agent it is: the client its tokens are issued to. `client` says who that is, and is absent once the client is deleted. */
+export interface AgentType {
+  /** The client’s OAuth `client_id`. A console makes it a link only when it is an `https` URL. */
+  client_id: string;
+  client?: ConnectedApp;
+}
+
+/** A session of an agent that acts for the person, or did: an Authority Tree (ADR-014), which starts when the person approves the agent and holds every agent that one started. */
+export interface AgentSession {
+  /** The session’s id: the `tree_id` of each of its tokens. It is public and grants nothing. */
+  treeId: string;
+  agentType: AgentType;
+  /** The agent of the person the session is rooted in; `null` when its approval named none. */
+  agent: {
+    /** The agent’s id. */
+    id: string;
+    /** The agent’s name in the realm. */
+    handle: string;
+    /** The name people read. */
+    displayName: string;
+  } | null;
+  /** The id the agent gave its own session, so that the person can tell which one it is; `null` when it gave none. The agent wrote it, and no rule reads it. */
+  sessionRef: string | null;
+  /** `live`: a token of it works, or its refresh token gets a new one. `ended`: the whole session was ended. `expired`: it ran out. */
+  state: 'live' | 'expired' | 'ended';
+  /** How many of its nodes hold a token that works. An ID-JAG, a token for another authorization server, has a node of its own and is not counted. */
+  liveNodes: number;
+  /** When it started: when its first token was issued. */
+  startedAt: string;
+  /** When it was ended, or when the last of its tokens expired; `null` while it is live. */
+  endedAt: string | null;
+  /** The refresh token that keeps the session going; `null` when it has none that works, so that it ends with its last token. */
+  refreshFamily: {
+    /** When the session gets no new token any more, whatever it does; `null` when nothing sets such an end, so that it goes on until it is ended or lies unused too long. */
+    endsAt: string | null;
+  } | null;
+}
+
+/** A page of the person’s agent sessions, the live ones first, then the newest first. */
+export interface AgentSessionPage {
+  /** This page’s items, at most `limit`. */
+  items: AgentSession[];
+  /** The cursor of the next page; `null` on the last page. */
+  nextCursor: string | null;
+}
+
+/** One session, with a page of its nodes. */
+export interface AgentSessionDetail {
+  session: AgentSession;
+  /** This page’s nodes, by depth and then by start, at most `limit`. */
+  nodes: AgentNode[];
+  /** How many nodes the session has, those of the other pages among them. */
+  nodeCount: number;
+  /** The cursor of the next page of nodes; `null` on the last page. */
+  nextCursor: string | null;
+}
+
+/** A node of a session: one agent, or one process of it, which holds its tokens under a key of its own. An ID-JAG, a token for another authorization server, has a node to itself. `keyThumbprint`, `scopes` and `authorizationDetails` are for the person alone: `x-qauth-not-for-logs` says that no caller writes them to a log. */
+export interface AgentNode {
+  /** The node’s id. */
+  nodeId: string;
+  /** The node that started it; `null` for the root. Old tokens are deleted, so it may be a node the session does not list any more. */
+  parentNodeId: string | null;
+  agentType: AgentType;
+  /** The RFC 7638 thumbprint of the DPoP key that holds its tokens; `null` when none does. */
+  keyThumbprint: string | null;
+  /** How many nodes are above it: 0 for the root. */
+  depth: number;
+  /** `live`: a token of it works. `ended`: it was ended, by itself or with a node above it. `expired`: the last of its tokens expired. The root gets a new one with the session’s refresh token. */
+  state: 'live' | 'expired' | 'ended';
+  /** The scopes of the newest token it was started, renewed or refreshed with. A narrower one of its own may hold less. */
+  scopes: string[];
+  /** What that token may do and where; empty when it names nothing. */
+  authorizationDetails: AgentTaskDetail[];
+  /** When it started: when its oldest token that is still kept was issued. */
+  startedAt: string;
+  /** When it was ended, or when the last of its tokens expired; `null` while it is live. */
+  endedAt: string | null;
+  /** Who or what ended it; `null` when nothing but time did. */
+  endedBy: {
+    /** The person themself, a client that revoked a token of its own, another node of the session, an admin, or QAuth. */
+    type: 'user' | 'client' | 'node' | 'admin' | 'system';
+    /** For `client`: its OAuth `client_id`. A console makes it a link only when it is an `https` URL. */
+    client_id?: string;
+    /** For `node`: its id. */
+    nodeId?: string;
+  } | null;
+  /** Why it was ended; `null` when nothing but time ended it. `client_revocation`: a client revoked a token of its own (RFC 7009). `owner_revocation`: the person ended it through this API. */
+  endReason: 'client_revocation' | 'owner_revocation' | (string & {});
+  /** Its 20 newest tokens, newest first. `account.agentSessions.nodeTokens.list` lists every one. */
+  tokens: AgentToken[];
+  /** How many tokens it has. A token is kept for 90 days after it expired, unless the operator set another time. */
+  tokenCount: number;
+}
+
+/** What an agent may do and where, as its token has it in `authorization_details` (RFC 9396, ADR-014 §5). The strings are those of the system that gives access, such as a git host. */
+export interface AgentTaskDetail {
+  /** The one type of `authorization_details` QAuth knows. */
+  type: 'https://schemas.qauth.dev/agent-task/v1-rc.0';
+  /** What the agent says it wants to do. The agent wrote it: a console shows it apart from the rights and never in their place. */
+  purpose?: string;
+  /** The agent’s own label for its task. No rule reads it. */
+  task?: string;
+  /** The `jti` of the token that started the agent. QAuth wrote it. */
+  caused_by?: string;
+  /** Where the agent may act. */
+  locations?: string[];
+  /** What it may do at each of them. */
+  actions?: string[];
+}
+
+/** A token of a node, never the token itself. */
+export interface AgentToken {
+  /** The token’s id, its `jti`. It is public and grants nothing; `account.agentTokens.revoke` takes it. */
+  jti: string;
+  /** How the token came to be: the first one of the session, a refresh, the start or the renewal of an agent by another, a narrower one of its own, an ID-JAG for another authorization server, or one with a right the person approved on its own. */
+  kind: 'root' | 'refresh' | 'spawn' | 'narrow' | 'id-jag' | 'elevation';
+  /** What the token is for: its `aud`. */
+  audience: string[];
+  /** When it was issued. */
+  issuedAt: string;
+  /** When it expires, if nothing ended it before. */
+  expiresAt: string;
+}
+
+/** A page of the tokens of one node, newest first. */
+export interface AgentTokenPage {
+  /** This page’s items, at most `limit`. */
+  items: AgentToken[];
+  /** The cursor of the next page; `null` on the last page. */
+  nextCursor: string | null;
+}
+
+/** What the call ended. */
+export interface AgentSessionEnd {
+  /** How many nodes ended: every one that had not been ended before. One whose last token had expired is among them, since it gets no token again now, and so is the node of an ID-JAG. 0 when nothing was left to end, and for an id that names nothing of the person’s: the answer does not say which. */
+  endedNodes: number;
+  /** When the last of their tokens expires; `null` when none of them was still valid. QAuth refuses them from now on. Until then a resource server that checks a token by its signature alone may take one. */
+  lastTokenExpiresAt: string | null;
+}
+
 /** What deleting the account removes. Audit and event records stay, apart from the account (ADR-018 §3). */
 export interface DeletionPreview {
   /** Whether the person can delete the account themselves. `false` when the realm turned self-deletion off, and for an account only an admin deletes whatever the realm says: one that holds an admin role, owns the client of a service account, or signs in only through a linked account or wallet, which proves no factor. `false` too for an account that owns an agent, which nobody deletes. */
@@ -1223,6 +1364,89 @@ export interface Operations {
       503: Problem;
     };
   };
+  'account.agentSessions.list': {
+    method: 'GET';
+    path: '/account/v1-rc.1/agent-sessions';
+    request: { query?: { limit?: number; cursor?: string } };
+    responses: {
+      200: AgentSessionPage;
+      400: Problem;
+      401: Problem;
+      403: Problem;
+      421: Problem;
+      429: Problem;
+      500: Problem;
+      503: Problem;
+    };
+  };
+  'account.agentSessions.get': {
+    method: 'GET';
+    path: '/account/v1-rc.1/agent-sessions/{treeId}';
+    request: {
+      path: { treeId: string };
+      query?: { limit?: number; cursor?: string };
+    };
+    responses: {
+      200: AgentSessionDetail;
+      400: Problem;
+      401: Problem;
+      403: Problem;
+      404: Problem;
+      421: Problem;
+      429: Problem;
+      500: Problem;
+      503: Problem;
+    };
+  };
+  'account.agentSessions.nodeTokens.list': {
+    method: 'GET';
+    path: '/account/v1-rc.1/agent-sessions/{treeId}/nodes/{nodeId}/tokens';
+    request: {
+      path: { treeId: string; nodeId: string };
+      query?: { limit?: number; cursor?: string };
+    };
+    responses: {
+      200: AgentTokenPage;
+      400: Problem;
+      401: Problem;
+      403: Problem;
+      404: Problem;
+      421: Problem;
+      429: Problem;
+      500: Problem;
+      503: Problem;
+    };
+  };
+  'account.agentSessions.revoke': {
+    method: 'POST';
+    path: '/account/v1-rc.1/agent-sessions/{treeId}/revoke';
+    request: { path: { treeId: string } };
+    responses: {
+      200: AgentSessionEnd;
+      400: Problem;
+      401: Problem;
+      403: Problem;
+      421: Problem;
+      429: Problem;
+      500: Problem;
+      503: Problem;
+    };
+  };
+  'account.agentTokens.revoke': {
+    method: 'POST';
+    path: '/account/v1-rc.1/agent-tokens/{jti}/revoke';
+    request: { path: { jti: string } };
+    responses: {
+      200: AgentSessionEnd;
+      400: Problem;
+      401: Problem;
+      403: Problem;
+      421: Problem;
+      429: Problem;
+      500: Problem;
+      503: Problem;
+    };
+  };
   'account.deletion.get': {
     method: 'GET';
     path: '/account/v1-rc.1/deletion';
@@ -1721,6 +1945,75 @@ export const OPERATIONS = {
     statuses: [200, 400, 401, 403, 404, 421, 429, 500, 503],
     emptyStatuses: [],
   },
+  'account.agentSessions.list': {
+    method: 'GET',
+    path: '/account/v1-rc.1/agent-sessions',
+    pathPatterns: {},
+    query: ['limit', 'cursor'],
+    headers: [],
+    bodyMediaType: undefined,
+    freshAuthentication: 'none',
+    actChain: 'refused',
+    statuses: [200, 400, 401, 403, 421, 429, 500, 503],
+    emptyStatuses: [],
+  },
+  'account.agentSessions.get': {
+    method: 'GET',
+    path: '/account/v1-rc.1/agent-sessions/{treeId}',
+    pathPatterns: {
+      treeId: '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$',
+    },
+    query: ['limit', 'cursor'],
+    headers: [],
+    bodyMediaType: undefined,
+    freshAuthentication: 'none',
+    actChain: 'refused',
+    statuses: [200, 400, 401, 403, 404, 421, 429, 500, 503],
+    emptyStatuses: [],
+  },
+  'account.agentSessions.nodeTokens.list': {
+    method: 'GET',
+    path: '/account/v1-rc.1/agent-sessions/{treeId}/nodes/{nodeId}/tokens',
+    pathPatterns: {
+      treeId: '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$',
+      nodeId: '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$',
+    },
+    query: ['limit', 'cursor'],
+    headers: [],
+    bodyMediaType: undefined,
+    freshAuthentication: 'none',
+    actChain: 'refused',
+    statuses: [200, 400, 401, 403, 404, 421, 429, 500, 503],
+    emptyStatuses: [],
+  },
+  'account.agentSessions.revoke': {
+    method: 'POST',
+    path: '/account/v1-rc.1/agent-sessions/{treeId}/revoke',
+    pathPatterns: {
+      treeId: '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$',
+    },
+    query: [],
+    headers: [],
+    bodyMediaType: undefined,
+    freshAuthentication: 'none',
+    actChain: 'refused',
+    statuses: [200, 400, 401, 403, 421, 429, 500, 503],
+    emptyStatuses: [],
+  },
+  'account.agentTokens.revoke': {
+    method: 'POST',
+    path: '/account/v1-rc.1/agent-tokens/{jti}/revoke',
+    pathPatterns: {
+      jti: '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$',
+    },
+    query: [],
+    headers: [],
+    bodyMediaType: undefined,
+    freshAuthentication: 'none',
+    actChain: 'refused',
+    statuses: [200, 400, 401, 403, 421, 429, 500, 503],
+    emptyStatuses: [],
+  },
   'account.deletion.get': {
     method: 'GET',
     path: '/account/v1-rc.1/deletion',
@@ -2141,6 +2434,61 @@ export function createAccountClient(options: AccountClientOptions) {
       callOperation<Operations['account.agents.reactivate']>(
         options,
         OPERATIONS['account.agents.reactivate'],
+        request,
+        init
+      ),
+    /** List the agent sessions: `account.agentSessions.list`. */
+    agentSessionsList: (
+      request: Operations['account.agentSessions.list']['request'] = {},
+      init?: CallInit
+    ) =>
+      callOperation<Operations['account.agentSessions.list']>(
+        options,
+        OPERATIONS['account.agentSessions.list'],
+        request,
+        init
+      ),
+    /** Look into an agent session: `account.agentSessions.get`. */
+    agentSessionsGet: (
+      request: Operations['account.agentSessions.get']['request'],
+      init?: CallInit
+    ) =>
+      callOperation<Operations['account.agentSessions.get']>(
+        options,
+        OPERATIONS['account.agentSessions.get'],
+        request,
+        init
+      ),
+    /** List the tokens of a node: `account.agentSessions.nodeTokens.list`. */
+    agentSessionsNodeTokensList: (
+      request: Operations['account.agentSessions.nodeTokens.list']['request'],
+      init?: CallInit
+    ) =>
+      callOperation<Operations['account.agentSessions.nodeTokens.list']>(
+        options,
+        OPERATIONS['account.agentSessions.nodeTokens.list'],
+        request,
+        init
+      ),
+    /** End an agent session: `account.agentSessions.revoke`. */
+    agentSessionsRevoke: (
+      request: Operations['account.agentSessions.revoke']['request'],
+      init?: CallInit
+    ) =>
+      callOperation<Operations['account.agentSessions.revoke']>(
+        options,
+        OPERATIONS['account.agentSessions.revoke'],
+        request,
+        init
+      ),
+    /** End a node by one of its tokens: `account.agentTokens.revoke`. */
+    agentTokensRevoke: (
+      request: Operations['account.agentTokens.revoke']['request'],
+      init?: CallInit
+    ) =>
+      callOperation<Operations['account.agentTokens.revoke']>(
+        options,
+        OPERATIONS['account.agentTokens.revoke'],
         request,
         init
       ),

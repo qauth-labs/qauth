@@ -16,6 +16,7 @@ import type { JsonSchema } from '../lib/schema-kit';
 const ANNOTATIONS = [
   'x-qauth-display',
   'x-qauth-declared',
+  'x-qauth-not-for-logs',
   'x-extensible-enum',
 ];
 

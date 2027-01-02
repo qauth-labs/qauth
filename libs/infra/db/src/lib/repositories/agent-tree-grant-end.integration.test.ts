@@ -1,5 +1,5 @@
 /**
- * Real-Postgres integration tests for the trigger of migration 0154 (ADR-015
+ * Real-Postgres integration tests for the trigger of migration 0155 (ADR-015
  * Decision 1, #1711): an Authority Tree ends when a transaction leaves it no live
  * refresh token.
  *

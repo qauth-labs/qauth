@@ -55,6 +55,31 @@ export async function endTree(
   return repositories.agentTokenLedger.endTree(ending, tx);
 }
 
+/** What one call ended. */
+export interface EndedNodes {
+  readonly nodes: number;
+  /** When the last of their tokens expires, in epoch ms; `null` when nothing ended. */
+  readonly lastExpiresAt: number | null;
+}
+
+/** {@link endTree}, for a caller that tells how many nodes ended, and until when their tokens last. */
+export async function endTreeCounted(
+  { repositories }: Pick<FastifyInstance, 'repositories'>,
+  { userId, ...ending }: Omit<Ending, 'at'> & { readonly userId: string },
+  tx: EventTransaction
+): Promise<EndedNodes> {
+  await repositories.refreshTokens.lockForRevocation(userId, tx);
+  // Under the lock, so that no two ends of a tree have the same time, by which its nodes are counted.
+  const at = Date.now();
+  const marked = await repositories.agentTokenLedger.endTree(
+    { ...ending, at },
+    tx
+  );
+  return marked === 0
+    ? { nodes: 0, lastExpiresAt: null }
+    : repositories.agentTokenLedger.describeEnd({ ...ending, at }, tx);
+}
+
 /**
  * {@link denylistRevoked} for one tree, for the request that ended something in it.
  * Call it after the commit, and on a retry that found everything ended too: the

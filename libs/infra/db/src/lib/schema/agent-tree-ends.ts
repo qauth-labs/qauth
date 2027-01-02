@@ -24,6 +24,8 @@ import { realms } from './core';
 export const AGENT_TREE_END_REASONS = [
   // The client of a token revoked it (RFC 7009).
   'client_revocation',
+  // The person whose tree it is ended it in the account API (#1713).
+  'owner_revocation',
   // A code or a refresh token was used a second time.
   'code_replay',
   'device_code_replay',

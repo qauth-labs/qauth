@@ -135,6 +135,9 @@ const REGISTERED_NAME_GROUPS: Readonly<Record<string, readonly string[]>> = {
     'expires_in',
     'issued_token_type',
   ],
+  // ADR-014 §5 fixed the members of QAuth's one type of `authorization_details`
+  // (RFC 9396), which an API answers as the token has them.
+  'ADR-014 §5': ['caused_by'],
   // ADR-019 Decision 7 fixed the name of the problem document's trace member.
   'ADR-019 Decision 7': ['trace_id'],
   // ADR-022 §2 fixed the names of a hybrid token's detached post-quantum
