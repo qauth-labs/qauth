@@ -24,8 +24,6 @@
  * - `holds_grants`: the account still holds an admin grant: each is removed
  *   first with `adminGrants.delete`, under the two-admin rule, which
  *   deleting the account would bypass.
- * - `agent_owner`: the account owns an agent, as `users.delete` refuses it
- *   (#1664).
  * - `grant_exists`: the account holds this role on this realm already.
  * - `role_in_use`: a grant names the custom role, a revoked one included,
  *   which the two-admin rule reads: the role is disabled instead.
@@ -43,7 +41,6 @@ export type AdministrationRefusal =
   | 'service_account'
   | 'not_an_admin'
   | 'holds_grants'
-  | 'agent_owner'
   | 'grant_exists'
   | 'role_in_use'
   | 'role_disabled'
@@ -62,7 +59,6 @@ const MESSAGES: Readonly<Record<AdministrationRefusal, string>> = Object.freeze(
       'The account holds no admin grant: it is managed through the account operations, not as an admin.',
     holds_grants:
       'The account still holds an admin grant: remove each one first with adminGrants.delete, under the two-admin rule.',
-    agent_owner: 'The account owns an agent, so it is not deleted.',
     grant_exists: 'The account holds this role on this realm already.',
     role_in_use:
       'A grant names this role, a revoked one included, and the two-admin rule reads it: disable the role instead.',

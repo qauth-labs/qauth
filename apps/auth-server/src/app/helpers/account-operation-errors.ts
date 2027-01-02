@@ -193,18 +193,20 @@ export class SelfDeletionConflictError extends Error {
 }
 
 /**
- * A person's deletion of an account that owns an agent (#1664): `409`, the
- * `conflict` problem document. Nobody deletes it until the deletion says what
- * becomes of its agents (#1715); an admin gets the same answer
- * (`AccountDeletionConflictError`).
+ * A person's deletion of an account that owns an active agent (#1715): `409`, the
+ * `active_agents` problem document. An agent never outlives its owner silently (ADR-014
+ * §13), so its owner deactivates it first, which ends whatever it may do. An admin's
+ * deletion takes it with the account.
  */
-export class AgentOwnerDeletionError extends Error {
+export class ActiveAgentDeletionError extends Error {
   readonly statusCode = 409;
-  readonly code = 'CONFLICT';
+  readonly code = 'ACTIVE_AGENTS';
 
   constructor() {
-    super('The account owns an agent, so it is not deleted.');
-    this.name = 'AgentOwnerDeletionError';
+    super(
+      'The account owns an active agent: deactivate each of its agents first, then delete the account.'
+    );
+    this.name = 'ActiveAgentDeletionError';
   }
 }
 

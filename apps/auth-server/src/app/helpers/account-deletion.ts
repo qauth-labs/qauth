@@ -6,6 +6,7 @@ import { accountPoliciesOf } from './account-policies';
 import {
   type AccountRemovalRead,
   endAccountForRemoval,
+  recordRemovedAgents,
   recordRemovedClients,
   tidyRemovedAccount,
 } from './account-removal';
@@ -25,10 +26,13 @@ import { emitUserEvent } from './user-events';
  * administration's own operation, under the two-admin rule (ADR-019 Decision
  * 7, #521), and a deletion here would go past it. Nor is one that owns a
  * client a service account is bound to, which would go with it. The rule is
- * the database's (`users_self_deletion_allowed`, migration 0120). An account
- * that owns an agent is not deleted either, by its person or by an admin
- * (#1664): the database keeps the owner while the agent is there, and what a
- * deletion does with the agents is #1715's.
+ * the database's (`users_self_deletion_allowed`, migration 0120).
+ *
+ * **Its agents go with it, once they are inactive** (#1715; ADR-014 §13): an
+ * agent never outlives its owner silently. While one is active the person is
+ * told to deactivate it, which ends whatever it may do, and nothing is deleted.
+ * An admin's deletion takes active ones too. `AUTHORITY_TREE_ENABLED` is not
+ * asked: the agents are there whatever it says.
  *
  * **From a session that is still live.** An access token outlives the browser
  * session it came through, so a person who signs out everywhere, or changes
@@ -42,17 +46,21 @@ import { emitUserEvent } from './user-events';
  *
  * 1. The account is locked `FOR UPDATE`, as an admin's deletion locks it: from
  *    here to the commit nothing adds a session, a token, a credential or an
- *    admin grant of it. Then the session behind the token and the rule are
- *    read, and the address its last mail goes to.
+ *    admin grant of it, and nothing creates or changes an agent it owns. Then
+ *    the session behind the token, the rule and its agents are read, and the
+ *    address its last mail goes to.
  * 2. Every session ends, each queuing its back-channel logouts.
  * 3. The account is deleted (`users_delete_own_account`), with the clients and
- *    API keys it owns as a developer and everything keyed to it: credentials,
- *    recovery codes, consents, attributes, refresh tokens, codes, devices.
- *    The resource servers it registered stay, with no owner, for the operator
- *    (`protected_resources.owner_user_id`). The function reads the rule again.
+ *    API keys it owns as a developer, its agents with their avatars and
+ *    bindings, and everything keyed to it: credentials, recovery codes,
+ *    consents, attributes, refresh tokens, codes, devices. Each agent's handle
+ *    stays taken in the realm. The resource servers it registered stay, with no
+ *    owner, for the operator (`protected_resources.owner_user_id`). The
+ *    function reads the rule, and whether an agent is active, again.
  * 4. The events, their actor the person: `user.signed_out`, when a session
- *    ended, one `client.deleted` per client, and `user.deleted`. Audit rows
- *    and events keep the account's id (ADR-018 §3).
+ *    ended, one `client.deleted` per client, one `user.agent_deleted` per
+ *    agent, and `user.deleted`. Audit rows, events and the agent token ledger
+ *    keep the account's id and the agents' (ADR-018 §3).
  *
  * After the commit, what the account held in Redis goes, and the "your
  * account was deleted" mail goes to its address, if it had one.
@@ -65,6 +73,8 @@ export const DELETION_PREVIEW_MAXIMA = Object.freeze({
   credentials: 1_000,
   clients: 10_000,
   apiKeys: 10_000,
+  agents: 1_000,
+  activeAgents: 1_000,
 });
 
 /** What a deletion removes, by member of the contract's `DeletionPreview`. */
@@ -81,8 +91,9 @@ export interface AccountDeletionPreview extends AccountDeletionCounts {
  * Whether the person may delete the account, and how much would go: its live
  * sessions, its active consents, the ways it signs in (the password, each
  * passkey, the authenticator app, the recovery codes as one, each linked
- * account or wallet), and the clients and working API keys it owns as a
- * developer.
+ * account or wallet), the clients and working API keys it owns as a
+ * developer, and its agents, with how many of them are active and so hold the
+ * deletion off.
  *
  * An account that signs in only through an upstream provider or a wallet has
  * no factor a fresh sign-in can prove: such a sign-in adds no `amr` value
@@ -98,15 +109,15 @@ export async function previewAccountDeletion(
   const { repositories } = fastify;
   const [
     mayBeDeleted,
-    ownsAgent,
     sessions,
     consents,
     methods,
     clients,
     apiKeys,
+    agents,
+    activeAgents,
   ] = await Promise.all([
     repositories.users.selfDeletionAllowed(realm.id, userId),
-    repositories.agents.ownsAny(realm.id, userId),
     repositories.sessions.countLiveForUser(realm.id, userId, {
       now,
       defaultMaxLifespanMs: env.SESSION_COOKIE_TTL * 1000,
@@ -115,6 +126,8 @@ export async function previewAccountDeletion(
     readSignInMethods(fastify, realm.id, userId, now),
     repositories.oauthClients.countByDeveloper(realm.id, userId),
     repositories.apiKeys.countActiveByDeveloper(realm.id, userId),
+    repositories.agents.countByOwner(realm.id, userId),
+    repositories.agents.countActiveByOwner(realm.id, userId),
   ]);
   // `pwd` is also what the guard asks of an account that holds no factor.
   const canProveFactor =
@@ -130,7 +143,7 @@ export async function previewAccountDeletion(
   return {
     allowed:
       mayBeDeleted &&
-      !ownsAgent &&
+      activeAgents === 0 &&
       canProveFactor &&
       accountPoliciesOf(fastify, realm).allowSelfDeletion,
     sessions: upTo('sessions', sessions),
@@ -138,6 +151,8 @@ export async function previewAccountDeletion(
     credentials: upTo('credentials', credentials),
     clients: upTo('clients', clients),
     apiKeys: upTo('apiKeys', apiKeys),
+    agents: upTo('agents', agents),
+    activeAgents: upTo('activeAgents', activeAgents),
   };
 }
 
@@ -168,8 +183,8 @@ export type AccountDeletionResult =
   | { readonly kind: 'blocked' }
   /** An admin's account, or one a service account rests on: only an admin deletes it. */
   | { readonly kind: 'conflict' }
-  /** The account owns an agent: nobody deletes it (#1664). */
-  | { readonly kind: 'owns_agent' }
+  /** The account owns an active agent, which its person deactivates first (#1715). */
+  | { readonly kind: 'active_agents' }
   /** The session behind the token has ended, or the token names none: a fresh sign-in is needed. */
   | { readonly kind: 'signed_out' }
   /** Another call deleted the account first: the token names none any more. */
@@ -227,7 +242,7 @@ export async function deleteOwnAccount(
     ): Promise<
       | Deleted
       | {
-          readonly kind: 'absent' | 'signed_out' | 'conflict' | 'owns_agent';
+          readonly kind: 'absent' | 'signed_out' | 'conflict' | 'active_agents';
         }
     > => {
       if (!(await repositories.users.lockForDeletion(realm.id, userId, tx))) {
@@ -240,9 +255,13 @@ export async function deleteOwnAccount(
       ) {
         return { kind: 'conflict' };
       }
-      // Under the lock, which an agent's creation waits for.
-      if (await repositories.agents.ownsAny(realm.id, userId, tx))
-        return { kind: 'owns_agent' };
+      // Under the lock, which the creation and every change of an agent wait for.
+      const agents = await repositories.agents.listByOwner(
+        realm.id,
+        userId,
+        tx
+      );
+      if (agents.some(({ active }) => active)) return { kind: 'active_agents' };
       const contactAddress = await repositories.users.ownContactAddress(
         realm.id,
         userId,
@@ -282,6 +301,7 @@ export async function deleteOwnAccount(
         { type: 'user', id: userId },
         tx
       );
+      await recordRemovedAgents(request, agents, events);
       await emitUserEvent(
         request,
         'urn:qauth:event:user.deleted:v1-rc.0',

@@ -176,10 +176,10 @@ What agents do for the person: every session, its nodes and their tokens, and en
 
 Deleting the account.
 
-| Operation                                      | Request          | Fresh authentication | Act-chain token | Success | Its own codes                   |
-| ---------------------------------------------- | ---------------- | -------------------- | --------------- | ------- | ------------------------------- |
-| Preview the deletion (`account.deletion.get`)  | `GET /deletion`  | —                    | Accepted        | 200     | —                               |
-| Delete the account (`account.deletion.create`) | `POST /deletion` | Strongest factor     | Refused         | 204     | `disabled_by_realm`, `conflict` |
+| Operation                                      | Request          | Fresh authentication | Act-chain token | Success | Its own codes                                    |
+| ---------------------------------------------- | ---------------- | -------------------- | --------------- | ------- | ------------------------------------------------ |
+| Preview the deletion (`account.deletion.get`)  | `GET /deletion`  | —                    | Accepted        | 200     | —                                                |
+| Delete the account (`account.deletion.create`) | `POST /deletion` | Strongest factor     | Refused         | 204     | `disabled_by_realm`, `conflict`, `active_agents` |
 
 ### Notifications
 
@@ -270,6 +270,7 @@ An error is an RFC 9457 problem details document (`application/problem+json`) wi
 | `conflict`                         | 409    | The request conflicts with the current state of the account.                                                                                                                                                                                                                         |
 | `last_credential`                  | 409    | The change would leave the account with no way to sign in, such as deleting the only passkey of a passkey-only account.                                                                                                                                                              |
 | `second_factor_required`           | 409    | The change would remove the last second factor while the realm’s policy requires one for this account.                                                                                                                                                                               |
+| `active_agents`                    | 409    | The account owns an active agent, so its person cannot delete it. They deactivate each agent first.                                                                                                                                                                                  |
 | `precondition_failed`              | 412    | The `If-Match` value does not match the current `ETag` of the resource.                                                                                                                                                                                                              |
 | `content_too_large`                | 413    | The request body is larger than the server accepts.                                                                                                                                                                                                                                  |
 | `unsupported_media_type`           | 415    | The media type of the request body is not one the operation accepts.                                                                                                                                                                                                                 |
@@ -281,7 +282,7 @@ An error is an RFC 9457 problem details document (`application/problem+json`) wi
 | `internal_error`                   | 500    | The server failed. `trace_id` finds the failure in the server log.                                                                                                                                                                                                                   |
 | `service_unavailable`              | 503    | The server cannot answer now, for example while a store it needs is down. It fails closed.                                                                                                                                                                                           |
 
-The account API adds `invalid_current_password`, `invalid_code`, `insufficient_user_authentication`, `delegated_token_refused`, `disabled_by_realm`, `last_credential`, `second_factor_required` to the problem registry.
+The account API adds `invalid_current_password`, `invalid_code`, `insufficient_user_authentication`, `delegated_token_refused`, `disabled_by_realm`, `last_credential`, `second_factor_required`, `active_agents` to the problem registry.
 
 ## Versioning
 

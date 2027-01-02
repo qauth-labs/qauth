@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://docs.qauth.dev/schemas/events/user.agent_authority_ended.v1-rc.0.json",
   "title": "urn:qauth:event:user.agent_authority_ended:v1-rc.0",
-  "description": "The user.agent_authority_ended event, v1-rc.0. Every live session of one agent ended at once, with their refresh tokens, and every authorization code for the agent that nobody had redeemed was spent (ADR-014 §13). Its owner asked for it through the account API (`account.agents.revoke`) or deactivated the agent (`account.agents.deactivate`), or an admin of the realm did it (`agents.revoke`). One event for each call that ended something. The subject is the owner, and the actor whoever ended them. Emitted only while `AUTHORITY_TREE_ENABLED` is on.",
+  "description": "The user.agent_authority_ended event, v1-rc.0. Every live session of one agent ended at once, with their refresh tokens, and every authorization code for the agent that nobody had redeemed was spent (ADR-014 §13). Its owner asked for it through the account API (`account.agents.revoke`) or deactivated the agent (`account.agents.deactivate`), or an admin of the realm did it (`agents.revoke`) or deleted the account of its owner (`users.delete`, `admins.delete`), where a `user.agent_deleted` follows for the agent. One event for each call and agent that ended something. The subject is the owner, and the actor whoever ended them. Emitted only while `AUTHORITY_TREE_ENABLED` is on, but for the deletion of an account, which ends what there is whatever the switch says.",
   "type": "object",
   "properties": {
     "id": {
@@ -171,11 +171,12 @@
         },
         "reason": {
           "type": "string",
-          "description": "`owner_revocation`: the owner ended them, and the agent stays as it is. `admin_revocation`: an admin of the realm did. `agent_deactivated`: the owner deactivated the agent. The set may grow in a minor release.",
+          "description": "`owner_revocation`: the owner ended them, and the agent stays as it is. `admin_revocation`: an admin of the realm did. `agent_deactivated`: the owner deactivated the agent. `account_deleted`: an admin deleted the account of the owner. The set may grow in a minor release.",
           "x-extensible-enum": [
             "owner_revocation",
             "admin_revocation",
-            "agent_deactivated"
+            "agent_deactivated",
+            "account_deleted"
           ]
         }
       },

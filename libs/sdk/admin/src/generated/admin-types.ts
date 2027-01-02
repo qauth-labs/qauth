@@ -1202,6 +1202,7 @@ export interface Problem {
     | 'verification_token_used'
     | 'last_credential'
     | 'second_factor_required'
+    | 'active_agents'
     | 'verification_token_expired'
     | 'cursor_expired'
     | 'interaction_expired'
@@ -1248,6 +1249,129 @@ export interface Problem {
   /** For `insufficient_user_authentication`: the `max_age` of the challenge (RFC 9470 §3), in seconds. Send the person to the authorization endpoint with it, then repeat the call. */
   max_age?: number;
   [key: string]: unknown;
+}
+
+export interface AdminUserCredential {
+  id: string;
+  /** Its provider type: password, webauthn (a passkey), totp, an upstream or wallet type, or `oidc_<issuer>` for an enterprise ID-JAG subject linked to the account. The set may grow. */
+  type: string;
+  /** Whether it is the primary identity: the credential that created the account. */
+  primary: boolean;
+  disabled: boolean;
+  /** A password credential's address, or an enterprise ID-JAG subject's `sub`; null for any other type. */
+  identifier: string | null;
+  /** The format of a password hash an import took over and no sign-in has replaced yet: `pbkdf2-sha1`, `pbkdf2-sha256` or `pbkdf2-sha512`. null for any other credential. The first sign-in replaces the hash with Argon2id; `db:import-users --retire-imported-hashes` retires the ones that are left, and those people reset their password. The set may grow. */
+  importedHashFormat: string | null;
+  createdAt: string;
+}
+
+export interface AdminUserInvitation {
+  /** The contact address of an account with no password: the only address its set-up link goes to. null for an account whose contact address is its password's, or that has none. No account is matched or merged by it. */
+  address: string | null;
+  /** How the live link went out: mailed to the contact address (users.create, users.links.send, users.identifiers.update), or returned once to the admin who asked (users.links.copy). */
+  delivery: 'mail' | 'copy';
+  createdAt: string;
+  /** From then on, the link is refused. */
+  expiresAt: string;
+  /** When the link was used; null while it is not. */
+  usedAt: string | null;
+}
+
+export interface AdminUserRecoveryCodes {
+  issuedAt: string;
+  /** How many of its codes are unused. */
+  unused: number;
+}
+
+export interface AdminUser {
+  id: string;
+  /** Whether the account may sign in. A disabled account obtains nothing, and what it was issued before it was disabled stays refused after it is enabled again. */
+  enabled: boolean;
+  firstName: string | null;
+  lastName: string | null;
+  /** Whether it is a service account's account (#522): no admin edits or switches it. */
+  serviceAccount: boolean;
+  /** When an operator verified the account (users.verify); null when none has. */
+  operatorVerifiedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+  lastSignInAt: string | null;
+  /** By id. */
+  credentials: AdminUserCredential[];
+  /** The account's one live set-up or reset link: the invitation of an account an admin created with a contact address (users.create), or a link an admin sent or copied since (users.links.send, users.links.copy); null for an account that has none. */
+  invitation: AdminUserInvitation | null;
+}
+
+export interface AdminUserAttribute {
+  key: string;
+  value: string;
+  /** What wrote it: an upstream provider, a wallet presentation, the account itself. */
+  source: string;
+  verified: boolean;
+  expiresAt: string | null;
+}
+
+export interface AdminUserProfileField {
+  name: string;
+  label: string;
+  help: string | null;
+  type: 'text' | 'date' | 'choice';
+  required: boolean;
+  editor: 'user' | 'admin';
+  validators: Array<
+    | {
+        kind: 'length';
+        min: number;
+        max: number;
+      }
+    | {
+        kind: 'email';
+      }
+    | {
+        kind: 'url';
+      }
+    | {
+        kind: 'dateRange';
+        min: string | null;
+        max: string | null;
+      }
+    | {
+        kind: 'options';
+        options: Array<{
+          value: string;
+          label: string;
+        }>;
+      }
+  >;
+  /** The account’s value; null for none. */
+  value: string | null;
+  /** Who last edited the value: self_reported for the person, admin_reported for an admin, imported for a value db:import-users brought from another provider that nobody has edited since; null with no value. */
+  source: 'self_reported' | 'admin_reported' | 'imported' | null;
+}
+
+export interface AdminUserDetail {
+  id: string;
+  /** Whether the account may sign in. A disabled account obtains nothing, and what it was issued before it was disabled stays refused after it is enabled again. */
+  enabled: boolean;
+  firstName: string | null;
+  lastName: string | null;
+  /** Whether it is a service account's account (#522): no admin edits or switches it. */
+  serviceAccount: boolean;
+  /** When an operator verified the account (users.verify); null when none has. */
+  operatorVerifiedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+  lastSignInAt: string | null;
+  /** By id. */
+  credentials: AdminUserCredential[];
+  /** The account's one live set-up or reset link: the invitation of an account an admin created with a contact address (users.create), or a link an admin sent or copied since (users.links.send, users.links.copy); null for an account that has none. */
+  invitation: AdminUserInvitation | null;
+  /** The set of recovery codes the account holds; null for none. */
+  recoveryCodes: AdminUserRecoveryCodes | null;
+  /** By key, then source. */
+  attributes: AdminUserAttribute[];
+  /** The realm's user profile schema (the userProfile policy group), in its order, each field with the account's value. An admin edits the fields whose editor is admin, through users.update; the person edits the others. */
+  profile: AdminUserProfileField[];
 }
 
 export interface AdminClientFirstPartyPolicy {
@@ -1913,129 +2037,6 @@ export interface AdminScope {
   version: number;
   createdAt: string;
   updatedAt: string;
-}
-
-export interface AdminUserCredential {
-  id: string;
-  /** Its provider type: password, webauthn (a passkey), totp, an upstream or wallet type, or `oidc_<issuer>` for an enterprise ID-JAG subject linked to the account. The set may grow. */
-  type: string;
-  /** Whether it is the primary identity: the credential that created the account. */
-  primary: boolean;
-  disabled: boolean;
-  /** A password credential's address, or an enterprise ID-JAG subject's `sub`; null for any other type. */
-  identifier: string | null;
-  /** The format of a password hash an import took over and no sign-in has replaced yet: `pbkdf2-sha1`, `pbkdf2-sha256` or `pbkdf2-sha512`. null for any other credential. The first sign-in replaces the hash with Argon2id; `db:import-users --retire-imported-hashes` retires the ones that are left, and those people reset their password. The set may grow. */
-  importedHashFormat: string | null;
-  createdAt: string;
-}
-
-export interface AdminUserInvitation {
-  /** The contact address of an account with no password: the only address its set-up link goes to. null for an account whose contact address is its password's, or that has none. No account is matched or merged by it. */
-  address: string | null;
-  /** How the live link went out: mailed to the contact address (users.create, users.links.send, users.identifiers.update), or returned once to the admin who asked (users.links.copy). */
-  delivery: 'mail' | 'copy';
-  createdAt: string;
-  /** From then on, the link is refused. */
-  expiresAt: string;
-  /** When the link was used; null while it is not. */
-  usedAt: string | null;
-}
-
-export interface AdminUserRecoveryCodes {
-  issuedAt: string;
-  /** How many of its codes are unused. */
-  unused: number;
-}
-
-export interface AdminUser {
-  id: string;
-  /** Whether the account may sign in. A disabled account obtains nothing, and what it was issued before it was disabled stays refused after it is enabled again. */
-  enabled: boolean;
-  firstName: string | null;
-  lastName: string | null;
-  /** Whether it is a service account's account (#522): no admin edits or switches it. */
-  serviceAccount: boolean;
-  /** When an operator verified the account (users.verify); null when none has. */
-  operatorVerifiedAt: string | null;
-  createdAt: string;
-  updatedAt: string;
-  lastSignInAt: string | null;
-  /** By id. */
-  credentials: AdminUserCredential[];
-  /** The account's one live set-up or reset link: the invitation of an account an admin created with a contact address (users.create), or a link an admin sent or copied since (users.links.send, users.links.copy); null for an account that has none. */
-  invitation: AdminUserInvitation | null;
-}
-
-export interface AdminUserAttribute {
-  key: string;
-  value: string;
-  /** What wrote it: an upstream provider, a wallet presentation, the account itself. */
-  source: string;
-  verified: boolean;
-  expiresAt: string | null;
-}
-
-export interface AdminUserProfileField {
-  name: string;
-  label: string;
-  help: string | null;
-  type: 'text' | 'date' | 'choice';
-  required: boolean;
-  editor: 'user' | 'admin';
-  validators: Array<
-    | {
-        kind: 'length';
-        min: number;
-        max: number;
-      }
-    | {
-        kind: 'email';
-      }
-    | {
-        kind: 'url';
-      }
-    | {
-        kind: 'dateRange';
-        min: string | null;
-        max: string | null;
-      }
-    | {
-        kind: 'options';
-        options: Array<{
-          value: string;
-          label: string;
-        }>;
-      }
-  >;
-  /** The account’s value; null for none. */
-  value: string | null;
-  /** Who last edited the value: self_reported for the person, admin_reported for an admin, imported for a value db:import-users brought from another provider that nobody has edited since; null with no value. */
-  source: 'self_reported' | 'admin_reported' | 'imported' | null;
-}
-
-export interface AdminUserDetail {
-  id: string;
-  /** Whether the account may sign in. A disabled account obtains nothing, and what it was issued before it was disabled stays refused after it is enabled again. */
-  enabled: boolean;
-  firstName: string | null;
-  lastName: string | null;
-  /** Whether it is a service account's account (#522): no admin edits or switches it. */
-  serviceAccount: boolean;
-  /** When an operator verified the account (users.verify); null when none has. */
-  operatorVerifiedAt: string | null;
-  createdAt: string;
-  updatedAt: string;
-  lastSignInAt: string | null;
-  /** By id. */
-  credentials: AdminUserCredential[];
-  /** The account's one live set-up or reset link: the invitation of an account an admin created with a contact address (users.create), or a link an admin sent or copied since (users.links.send, users.links.copy); null for an account that has none. */
-  invitation: AdminUserInvitation | null;
-  /** The set of recovery codes the account holds; null for none. */
-  recoveryCodes: AdminUserRecoveryCodes | null;
-  /** By key, then source. */
-  attributes: AdminUserAttribute[];
-  /** The realm's user profile schema (the userProfile policy group), in its order, each field with the account's value. An admin edits the fields whose editor is admin, through users.update; the person edits the others. */
-  profile: AdminUserProfileField[];
 }
 
 export interface AdminWebhookSubscription {

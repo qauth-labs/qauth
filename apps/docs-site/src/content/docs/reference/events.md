@@ -296,6 +296,7 @@ the raw type, then says when QAuth emits it. The admin API lists every type with
 | [`urn:qauth:event:user.agent_changed:v1-rc.0`](#useragent_changed-v1-rc0)                                           | user     | info     | v0.4.1  |
 | [`urn:qauth:event:user.agent_deactivated:v1-rc.0`](#useragent_deactivated-v1-rc0)                                   | user     | info     | v0.4.1  |
 | [`urn:qauth:event:user.agent_reactivated:v1-rc.0`](#useragent_reactivated-v1-rc0)                                   | user     | info     | v0.4.1  |
+| [`urn:qauth:event:user.agent_deleted:v1-rc.0`](#useragent_deleted-v1-rc0)                                           | user     | info     | v0.4.1  |
 | [`urn:qauth:event:user.agent_session_ended:v1-rc.0`](#useragent_session_ended-v1-rc0)                               | user     | info     | v0.4.1  |
 | [`urn:qauth:event:user.agent_authority_ended:v1-rc.0`](#useragent_authority_ended-v1-rc0)                           | user     | info     | v0.4.1  |
 | [`urn:qauth:event:user.agent_sessions_ended:v1-rc.0`](#useragent_sessions_ended-v1-rc0)                             | user     | info     | v0.4.1  |
@@ -932,6 +933,20 @@ the raw type, then says when QAuth emits it. The admin API lists every type with
 | `agentId` | UUID   | yes      | The agent’s id.                                                      |
 | `handle`  | string | yes      | The agent’s handle, its name in the realm, once the change was made. |
 
+### user.agent_deleted v1-rc.0
+
+**Agent deleted with its owner’s account.** An agent was deleted with the account that owned it (ADR-014 §13), by its owner through the account API (`account.deletion.create`), which takes inactive agents alone, or by an admin of the realm (`users.delete`, `admins.delete`), which takes active ones too. One event for each agent, recorded with the `user.deleted` of the account. Its live sessions ended in the same transaction. Its handle stays taken in the realm: no later agent gets it. The subject is the account that owned it, and the actor whoever deleted that. Emitted whether `AUTHORITY_TREE_ENABLED` is on or off.
+
+- Identifier: `urn:qauth:event:user.agent_deleted:v1-rc.0`
+- Category: `user` · Severity: `info` · Since: v0.4.1
+- Subject: `user`, when known
+- Schema: [user.agent_deleted.v1-rc.0.json](/schemas/events/user.agent_deleted.v1-rc.0.json)
+
+| Member    | Type   | Required | Meaning                                                              |
+| --------- | ------ | -------- | -------------------------------------------------------------------- |
+| `agentId` | UUID   | yes      | The agent’s id.                                                      |
+| `handle`  | string | yes      | The agent’s handle, its name in the realm, once the change was made. |
+
 ### user.agent_session_ended v1-rc.0
 
 **Agent session ended.** A person ended a session of an agent that acted for them, or a part of it, through the account API (`account.agentSessions.revoke`, `account.agentTokens.revoke`): none of its tokens works any more, and no new one is issued (ADR-014 §6). One event for each call that ended something. The subject is the person. Emitted only while `AUTHORITY_TREE_ENABLED` is on.
@@ -949,20 +964,20 @@ the raw type, then says when QAuth emits it. The admin API lists every type with
 
 ### user.agent_authority_ended v1-rc.0
 
-**Every session of an agent ended.** Every live session of one agent ended at once, with their refresh tokens, and every authorization code for the agent that nobody had redeemed was spent (ADR-014 §13). Its owner asked for it through the account API (`account.agents.revoke`) or deactivated the agent (`account.agents.deactivate`), or an admin of the realm did it (`agents.revoke`). One event for each call that ended something. The subject is the owner, and the actor whoever ended them. Emitted only while `AUTHORITY_TREE_ENABLED` is on.
+**Every session of an agent ended.** Every live session of one agent ended at once, with their refresh tokens, and every authorization code for the agent that nobody had redeemed was spent (ADR-014 §13). Its owner asked for it through the account API (`account.agents.revoke`) or deactivated the agent (`account.agents.deactivate`), or an admin of the realm did it (`agents.revoke`) or deleted the account of its owner (`users.delete`, `admins.delete`), where a `user.agent_deleted` follows for the agent. One event for each call and agent that ended something. The subject is the owner, and the actor whoever ended them. Emitted only while `AUTHORITY_TREE_ENABLED` is on, but for the deletion of an account, which ends what there is whatever the switch says.
 
 - Identifier: `urn:qauth:event:user.agent_authority_ended:v1-rc.0`
 - Category: `user` · Severity: `info` · Since: v0.4.1
 - Subject: `user`, when known
 - Schema: [user.agent_authority_ended.v1-rc.0.json](/schemas/events/user.agent_authority_ended.v1-rc.0.json)
 
-| Member          | Type                                                                                 | Required | Meaning                                                                                                                                                                                                           |
-| --------------- | ------------------------------------------------------------------------------------ | -------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `agentId`       | UUID                                                                                 | yes      | The agent’s id.                                                                                                                                                                                                   |
-| `handle`        | string                                                                               | yes      | The agent’s handle, its name in the realm, once the change was made.                                                                                                                                              |
-| `endedSessions` | integer                                                                              | yes      | How many sessions ended: every one that rooted in the agent and was live. 0 when only a code was spent.                                                                                                           |
-| `endedNodes`    | integer                                                                              | yes      | How many nodes of those sessions ended, counted as in `user.agent_session_ended`.                                                                                                                                 |
-| `reason`        | one of `owner_revocation`, `admin_revocation`, `agent_deactivated`, or a later value | yes      | `owner_revocation`: the owner ended them, and the agent stays as it is. `admin_revocation`: an admin of the realm did. `agent_deactivated`: the owner deactivated the agent. The set may grow in a minor release. |
+| Member          | Type                                                                                                    | Required | Meaning                                                                                                                                                                                                                                                                         |
+| --------------- | ------------------------------------------------------------------------------------------------------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `agentId`       | UUID                                                                                                    | yes      | The agent’s id.                                                                                                                                                                                                                                                                 |
+| `handle`        | string                                                                                                  | yes      | The agent’s handle, its name in the realm, once the change was made.                                                                                                                                                                                                            |
+| `endedSessions` | integer                                                                                                 | yes      | How many sessions ended: every one that rooted in the agent and was live. 0 when only a code was spent.                                                                                                                                                                         |
+| `endedNodes`    | integer                                                                                                 | yes      | How many nodes of those sessions ended, counted as in `user.agent_session_ended`.                                                                                                                                                                                               |
+| `reason`        | one of `owner_revocation`, `admin_revocation`, `agent_deactivated`, `account_deleted`, or a later value | yes      | `owner_revocation`: the owner ended them, and the agent stays as it is. `admin_revocation`: an admin of the realm did. `agent_deactivated`: the owner deactivated the agent. `account_deleted`: an admin deleted the account of the owner. The set may grow in a minor release. |
 
 ### user.agent_sessions_ended v1-rc.0
 
@@ -1038,7 +1053,7 @@ the raw type, then says when QAuth emits it. The admin API lists every type with
 
 ### user.deleted v1-rc.0
 
-**Account deleted.** An admin deleted an account, or a person deleted their own through the account API, whose event names the account as its actor too. The deletion is at once: the account and everything that hangs off it are gone, its credentials, recovery codes, consents, attributes, upstream identities and refresh tokens included, and, when the person deleted it, the clients and API keys it owned as a developer, each client with a `client.deleted`. Every session it held ended first, in the same transaction, each with a `user.session_revoked` when an admin deleted it and all with one `user.signed_out` when the person did, and each client a session had signed in to with a registered `backchannel_logout_uri` was queued a logout token. Its access tokens no longer introspect. A deletion of an id the realm does not hold changes nothing and records no event.
+**Account deleted.** An admin deleted an account, or a person deleted their own through the account API, whose event names the account as its actor too. The deletion is at once: the account and everything that hangs off it are gone, its credentials, recovery codes, consents, attributes, upstream identities and refresh tokens included, the agents it owned, each with a `user.agent_deleted`, and, when the person deleted it, the clients and API keys it owned as a developer, each client with a `client.deleted`. Every session it held ended first, in the same transaction, each with a `user.session_revoked` when an admin deleted it and all with one `user.signed_out` when the person did, and each client a session had signed in to with a registered `backchannel_logout_uri` was queued a logout token. Its access tokens no longer introspect. A deletion of an id the realm does not hold changes nothing and records no event.
 
 - Identifier: `urn:qauth:event:user.deleted:v1-rc.0`
 - Category: `admin` · Severity: `warning` · Since: v0.2.8

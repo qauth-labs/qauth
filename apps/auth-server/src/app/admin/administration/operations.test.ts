@@ -83,7 +83,8 @@ interface Fakes {
     disabledAt: number | null;
   };
   roleGrants?: { live: number; revoked: number };
-  ownsAgent?: boolean;
+  /** How many agents the account owns. */
+  agents?: number;
   realms?: string[];
   credentials?: Array<{ id: string; providerType: string }>;
   recoveryCodes?: { issuedAt: number; unused: number };
@@ -110,7 +111,7 @@ function serverWith(
         listByUser: async () => fakes.grants ?? [],
         countByRole: async () => fakes.roleGrants ?? { live: 0, revoked: 0 },
       },
-      agents: { ownsAny: async () => fakes.ownsAgent ?? false },
+      agents: { countByOwner: async () => fakes.agents ?? 0 },
       adminRoles: {
         findById: async (_realmId: string, id: string) =>
           fakes.role?.id === id ? fakes.role : undefined,
@@ -522,27 +523,44 @@ describe('what admins.delete meets (#1320)', () => {
         )
       )
     ).toEqual({ conflict: 'service_account' });
-    // Nobody deletes the owner of an agent yet (#1664).
-    expect(
-      await refusalOf(
-        readAdminDeletionState(
-          serverWith({
-            ownsAgent: true,
-            grants: [liveGrant({ revokedAt: CREATED + 1 })],
-          }),
-          TENANT.id,
-          ACCOUNT
-        )
-      )
-    ).toEqual({ conflict: 'agent_owner' });
     const state = await readAdminDeletionState(
-      serverWith({ grants: [liveGrant({ revokedAt: CREATED + 1 })] }),
+      serverWith({
+        agents: 2,
+        grants: [liveGrant({ revokedAt: CREATED + 1 })],
+      }),
       TENANT.id,
       ACCOUNT
     );
     expect(state).toMatchObject({
       userId: ACCOUNT,
-      account: { grants: [{ id: GRANT, revokedAt: CREATED + 1 }] },
+      // The agents go with it, as with any account (#1715).
+      account: { agents: 2, grants: [{ id: GRANT, revokedAt: CREATED + 1 }] },
+    });
+  });
+
+  it('shows its approver how many agents go with the account (#1715)', async () => {
+    const state = await readAdminDeletionState(
+      serverWith({
+        agents: 2,
+        grants: [liveGrant({ revokedAt: CREATED + 1 })],
+      }),
+      TENANT.id,
+      ACCOUNT
+    );
+    const operation = ADMINISTRATION_OPERATION_DEFINITIONS.find(
+      ({ id }) => id === ADMINISTRATION_OPERATION_IDS.deleteAdmin
+    );
+    const fields = operation?.render?.({
+      operationId: ADMINISTRATION_OPERATION_IDS.deleteAdmin,
+      method: 'DELETE',
+      params: { realmId: TENANT.id, accountId: ACCOUNT },
+      query: {},
+      body: undefined,
+      state,
+    }).fields;
+    expect(fields).toContainEqual({
+      label: 'agents',
+      value: expect.stringMatching(/^2, deleted with the account/),
     });
   });
 

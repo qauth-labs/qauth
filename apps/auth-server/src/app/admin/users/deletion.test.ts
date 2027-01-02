@@ -37,6 +37,24 @@ vi.mock('../../helpers/user-events', () => ({
   ),
 }));
 
+// The one end of what an agent may do, which `agent-authority-end.test.ts` tests.
+vi.mock('../../helpers/agent-authority-end', () => ({
+  endAgentAuthority: vi.fn(
+    async (
+      _request: unknown,
+      agent: { handle: string },
+      reason: string,
+      who: { endedBy: string; actor: { type: string; id: string } },
+      tx: unknown
+    ) => {
+      steps.push(
+        `end agent ${agent.handle} ${reason} ${who.endedBy} ${who.actor.type}:${who.actor.id} ${tx === TX ? 'tx' : 'no-tx'}`
+      );
+      return { trees: 1, nodes: 1, codes: 0, lastExpiresAt: null };
+    }
+  ),
+}));
+
 // The whole account: its ETag's version, and its contact address by the one
 // rule `accounts.test.ts` tests.
 vi.mock('./accounts', async (importOriginal) => ({
@@ -75,7 +93,8 @@ interface Fakes {
     isServiceAccount?: boolean;
   };
   grants?: { revokedAt: number | null }[];
-  ownsAgent?: boolean;
+  /** The agents the account owns under the lock. */
+  agents?: readonly { id: string; handle: string; active: boolean }[];
   deleted?: boolean;
   ended?: string[];
 }
@@ -109,7 +128,10 @@ function requestWith(fakes: Fakes = {}): FastifyRequest {
         adminGrants: {
           listByUser: log('read admin grants', fakes.grants ?? []),
         },
-        agents: { ownsAny: log('read agents', fakes.ownsAgent ?? false) },
+        agents: {
+          countByOwner: log('count agents', (fakes.agents ?? []).length),
+          listByOwner: log('read agents', fakes.agents ?? []),
+        },
         userCredentials: { findProofsByUserId: log('read credentials', []) },
         sessions: {
           revokeForUser: async (
@@ -133,13 +155,20 @@ function requestWith(fakes: Fakes = {}): FastifyRequest {
   } as unknown as FastifyRequest;
 }
 
-function versionOf(account: { enabled: boolean } | null): string {
+function versionOf(
+  account: { enabled: boolean; agents?: number } | null
+): string {
   return accountDeletionStateVersion({
     userId: USER,
     account:
       account === null
         ? null
-        : { createdAt: CREATED, enabled: account.enabled, credentials: [] },
+        : {
+            createdAt: CREATED,
+            enabled: account.enabled,
+            credentials: [],
+            agents: account.agents ?? 0,
+          },
   });
 }
 
@@ -155,6 +184,7 @@ async function run(
     entityVersion,
     tx: TX as never,
     actor: { type: 'user', id: ADMIN },
+    endedBy: `admin:${ADMIN}`,
   });
 }
 
@@ -168,7 +198,12 @@ describe("an admin's deletion of an account, step by step (#681)", () => {
     expect(outcome).toEqual({
       kind: 'deleted',
       userId: USER,
-      account: { createdAt: CREATED, enabled: true, credentials: [] },
+      account: {
+        createdAt: CREATED,
+        enabled: true,
+        credentials: [],
+        agents: 0,
+      },
       endedSessions: [SID_A, SID_B],
       contactAddress: 'gone@example.com',
     });
@@ -177,9 +212,10 @@ describe("an admin's deletion of an account, step by step (#681)", () => {
       'read account tx',
       'read service account tx',
       'read admin grants tx',
-      'read agents tx',
       'read credentials tx',
+      'count agents tx',
       'read whole account tx',
+      'read agents tx',
       `end sessions realm ${USER} admin {} tx`,
       'delete account tx',
       `event user.session_revoked:v1-rc.0 {"sid":"${SID_A}","reason":"account_deleted"} ${USER} user:${ADMIN} tx`,
@@ -261,11 +297,33 @@ describe("an admin's deletion of an account, step by step (#681)", () => {
     expect(steps.some((step) => step.startsWith('end sessions'))).toBe(false);
   });
 
-  it('refuses again under the lock an account that owns an agent, before anything ends (#1664)', async () => {
+  it('ends what each active agent may do before the sessions, and records every agent once the account is gone (#1715)', async () => {
+    const agents = [
+      { id: SID_A, handle: 'busy-bot', active: true },
+      { id: SID_B, handle: 'idle-bot', active: false },
+    ];
     await expect(
-      run(requestWith({ ownsAgent: true }), versionOf({ enabled: true }))
-    ).rejects.toMatchObject({ statusCode: 409, refusal: 'agent_owner' });
-    expect(steps.some((step) => step.startsWith('end sessions'))).toBe(false);
+      run(
+        requestWith({ agents, ended: [] }),
+        versionOf({ enabled: true, agents: 2 })
+      )
+    ).resolves.toMatchObject({ kind: 'deleted', account: { agents: 2 } });
+    expect(steps.slice(steps.indexOf('read agents tx') + 1)).toEqual([
+      `end agent busy-bot account_deleted admin:${ADMIN} user:${ADMIN} tx`,
+      `end sessions realm ${USER} admin {} tx`,
+      'delete account tx',
+      `event user.agent_deleted:v1-rc.0 {"agentId":"${SID_A}","handle":"busy-bot"} ${USER} user:${ADMIN} tx`,
+      `event user.agent_deleted:v1-rc.0 {"agentId":"${SID_B}","handle":"idle-bot"} ${USER} user:${ADMIN} tx`,
+      `event user.deleted:v1-rc.0 {} ${USER} user:${ADMIN} tx`,
+    ]);
+  });
+
+  it('answers 412 when the person created an agent since the approval, before anything ends (#1715)', async () => {
+    const agents = [{ id: SID_A, handle: 'new-bot', active: true }];
+    await expect(
+      run(requestWith({ agents }), versionOf({ enabled: true }))
+    ).rejects.toBeInstanceOf(PreconditionFailedError);
+    expect(steps.some((step) => step.startsWith('end '))).toBe(false);
   });
 
   it("fails, so nothing commits, when the deletion's own guard refuses", async () => {
