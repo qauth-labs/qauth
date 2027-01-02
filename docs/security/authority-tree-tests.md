@@ -375,7 +375,7 @@ its line, nor whether an issue is still open. A review does all of that.
   - Test: `apps/auth-server/src/app/account-agents.integration.test.ts`, "is no account whose address was never confirmed, which is recorded once"
 - **015-8.3** Nor does it root a tree in an agent, bind one to a platform, or
   approve a request.
-  - Issue: #1696, a tree that is rooted in a named agent.
+  - Test: `apps/auth-server/src/app/authority-tree-root-agent.flow.integration.test.ts`, "is their own too, while their account is not verified"
   - Issue: #1746, the binding of an agent.
   - Issue: #1763, the channels that an owner registers.
   - Issue: #1764, the passkey that approves a request.

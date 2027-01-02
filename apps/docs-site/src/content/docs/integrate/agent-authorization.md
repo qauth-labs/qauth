@@ -145,7 +145,8 @@ as the `user.agent_ownership_refused` event on the account, with the reason. A
 registration with no token has no owner and is not checked.
 
 The same rule decides who creates an agent of their own through the account API
-([`POST /account/v1-rc.1/agents`](/integrate/api-reference/#post-accountv1-rc1agents)).
+([`POST /account/v1-rc.1/agents`](/integrate/api-reference/#post-accountv1-rc1agents)),
+and who gives a program access [as that agent](#name-the-persons-own-agent).
 
 ### `is_agent` is self-asserted and untrusted
 
@@ -472,11 +473,60 @@ Discovery lists the type in `authorization_details_types_supported` while the
 server takes it. A server with the switch off ignores the parameter: look for
 the member before you rely on it.
 
+### Name the person's own agent
+
+A person keeps agents of their own in their account, each with a handle, a name and a
+root ceiling ([account API](/integrate/api-reference/#get-accountv1-rc1agents)). Your
+agent type is a program; such an agent is who the program works as. While the Authority
+Tree is on, your agent type may name one in its authorization request, in `agent_id`, by
+its handle or by its `id`:
+
+```http
+GET /oauth/authorize?response_type=code&client_id=lead&scope=read:notes&agent_id=release-bot&…
+```
+
+The consent screen then says "Release bot, owned by you", with the agent's handle and
+its picture. Once the person allows it, every token of the grant is that agent's: the
+first one, each refresh, and those of every agent yours starts. Introspection names it:
+
+```json
+"qauth_delegation": {
+  "agent": { "id": "0199…", "handle": "release-bot" },
+  "node_id": "c2b0…",
+  "depth": 0,
+  "revoked": false,
+  "chain": []
+}
+```
+
+- **The token itself does not name it.** Its `act` still names your `client_id`. A
+  resource server that wants to know the agent asks introspection.
+- **Only its owner can give it access**, with a
+  [verified account](#an-agents-owner-is-a-verified-account), and only while it is active.
+- **Ask only for scopes of its root ceiling.** One scope more refuses the whole request.
+  An agent without a scope in its root ceiling can be given no access at all.
+- **Do not send `authorization_details` with it yet.** A later release takes the two
+  together ([#1705](https://github.com/qauth-labs/qauth/issues/1705)).
+- **The person is asked each time**, whatever they remembered for your client before.
+- Leave `agent_id` out and nothing changes: introspection then has no `agent`.
+
+| What happened                                                                                                                             | What you get                                                                                                     |
+| ----------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| `agent_id` is neither a handle nor an id, is sent twice, or comes from a client that is no agent type.                                    | `invalid_request` at your `redirect_uri`, before the person signs in.                                            |
+| `authorization_details` comes with it.                                                                                                    | `invalid_authorization_details`, before the person signs in.                                                     |
+| The realm has no such agent, it is not this person's, it is not active, or the person's account is not verified.                          | `invalid_request` after the sign-in. You are not told which of them it is; the operator finds it in the event.   |
+| A requested scope is not in the agent's root ceiling.                                                                                     | `invalid_scope` after the sign-in.                                                                               |
+| While the person was reading, they deactivated the agent or took a requested scope out of its root ceiling.                               | The same error as above, and no code.                                                                            |
+| While the person was reading, the agent got another name or picture, or its handle became another agent's.                                | Nothing at once: the person is asked again on a new screen, and a code comes once they allow that one.           |
+| After the person allowed it and before you redeemed the code, they deactivated the agent or took a granted scope out of its root ceiling. | `invalid_grant`, or `invalid_scope` for the root ceiling, from the token endpoint. The code is spent: ask again. |
+
 ### What the person sees of your agent
 
 The person allows a tree of agents and not one token. So while the Authority Tree
 is on, the consent screen of an agent shows all that the tree may ever do:
 
+- [the agent of their own](#name-the-persons-own-agent) that it is for, when your
+  request names one;
 - how long it may keep working, with the date where the realm sets
   `sso_max_lifespan`. Without "Remember this decision" it gets no refresh token, and
   its work ends with the first access token;
