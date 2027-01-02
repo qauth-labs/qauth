@@ -228,6 +228,24 @@
       "stability": "stable"
     },
     {
+      "name": "event-agent-tree-revoked-v1",
+      "description": "The urn:qauth:event:agent.tree_revoked:v1-rc.0 event: the envelope with that type's data (ADR-018 §5, #1736).",
+      "format": "json-schema",
+      "role": "both",
+      "generator": "pnpm exec nx run shared-events:schema-export --skip-nx-cache",
+      "path": "apps/docs-site/public/schemas/events/agent.tree_revoked.v1-rc.0.json",
+      "stability": "stable"
+    },
+    {
+      "name": "event-agent-node-revoked-v1",
+      "description": "The urn:qauth:event:agent.node_revoked:v1-rc.0 event: the envelope with that type's data (ADR-018 §5, #1736).",
+      "format": "json-schema",
+      "role": "both",
+      "generator": "pnpm exec nx run shared-events:schema-export --skip-nx-cache",
+      "path": "apps/docs-site/public/schemas/events/agent.node_revoked.v1-rc.0.json",
+      "stability": "stable"
+    },
+    {
       "name": "event-client-created-v1",
       "description": "The urn:qauth:event:client.created:v1-rc.0 event: the envelope with that type's data (ADR-018 §5, #456).",
       "format": "json-schema",
@@ -792,6 +810,15 @@
       "role": "both",
       "generator": "pnpm exec nx run shared-events:schema-export --skip-nx-cache",
       "path": "apps/docs-site/public/schemas/events/user.agent_authority_ended.v1-rc.0.json",
+      "stability": "stable"
+    },
+    {
+      "name": "event-user-agent-sessions-ended-v1",
+      "description": "The urn:qauth:event:user.agent_sessions_ended:v1-rc.0 event: the envelope with that type's data (ADR-018 §5, #1727).",
+      "format": "json-schema",
+      "role": "both",
+      "generator": "pnpm exec nx run shared-events:schema-export --skip-nx-cache",
+      "path": "apps/docs-site/public/schemas/events/user.agent_sessions_ended.v1-rc.0.json",
       "stability": "stable"
     },
     {

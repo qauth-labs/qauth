@@ -5406,7 +5406,7 @@
       "delete": {
         "operationId": "account.sessions.delete",
         "summary": "End a session",
-        "description": "End one session: its cookie stops working, its refresh-token families end, and every app it signed in to gets a back-channel logout. It needs no fresh authentication: ending a session only takes access away.\n\nToken: audience `urn:qauth:aud:account:v1-rc.1`; no fresh authentication; an act-chain token is accepted.",
+        "description": "End one session: its cookie stops working, its refresh-token families end, and every app it signed in to gets a back-channel logout. It needs no fresh authentication: ending a session only takes access away. While `AUTHORITY_TREE_ENABLED` is on, the sessions of agents the person allowed in it go on, and `account.agentSessions.revoke` ends one. One whose client no longer declares that it is an agent ends with it, and every one of them does when an admin acting for the person makes the call.\n\nToken: audience `urn:qauth:aud:account:v1-rc.1`; no fresh authentication; an act-chain token is accepted.",
         "tags": [
           "Sessions"
         ],
@@ -5666,7 +5666,7 @@
       "post": {
         "operationId": "account.sessions.endAll",
         "summary": "Sign out everywhere",
-        "description": "End every session of the account, revoke every refresh-token family, and send a back-channel logout to every app with a session (ADR-017 Decision 8). The session this request’s token came through stays only when `keepCurrent` asks for it.\n\nToken: audience `urn:qauth:aud:account:v1-rc.1`; no fresh authentication; an act-chain token is accepted.",
+        "description": "End every session of the account, revoke every refresh-token family, and send a back-channel logout to every app with a session (ADR-017 Decision 8). The session this request’s token came through stays only when `keepCurrent` asks for it. While `AUTHORITY_TREE_ENABLED` is on, the sessions of agents the person allowed go on, and `account.agentSessions.revoke` ends one. One whose client no longer declares that it is an agent ends too, and every one of them does when an admin acting for the person makes the call.\n\nToken: audience `urn:qauth:aud:account:v1-rc.1`; no fresh authentication; an act-chain token is accepted.",
         "tags": [
           "Sessions"
         ],
@@ -6246,7 +6246,7 @@
       "post": {
         "operationId": "account.securityLog.report",
         "summary": "Report \"this wasn’t me\"",
-        "description": "Report a sign-in the person does not recognise: the session it started ends with its refresh-token families, and the account’s next sign-in asks for a new password (the `update_password` required action). An entry that is not `reportable` gets `conflict`. It refuses an act-chain token: only the person may say a sign-in was not theirs, and the report changes what the next sign-in asks for.\n\nToken: audience `urn:qauth:aud:account:v1-rc.1`; no fresh authentication; an act-chain token is refused.",
+        "description": "Report a sign-in the person does not recognise: the session it started ends with its refresh-token families, those of agents the person allowed in it too, and the account’s next sign-in asks for a new password (the `update_password` required action). An entry that is not `reportable` gets `conflict`. It refuses an act-chain token: only the person may say a sign-in was not theirs, and the report changes what the next sign-in asks for.\n\nToken: audience `urn:qauth:aud:account:v1-rc.1`; no fresh authentication; an act-chain token is refused.",
         "tags": [
           "Security log"
         ],
@@ -11589,6 +11589,238 @@
         }
       }
     },
+    "/account/v1-rc.1/agent-sessions/revoke-all": {
+      "post": {
+        "operationId": "account.agentSessions.revokeAll",
+        "summary": "End every agent session",
+        "description": "End every live session of the person at once, for somebody who no longer trusts their agents: every node of each and its refresh token, and every refresh token of an agent that is in no session. What an agent was given before then starts no session afterwards, neither a code nor an access token: the person approves it anew. An access token of an agent in no session works until it expires. The person’s browser sessions and their other apps go on. It must not wait, so it asks for no fresh sign-in, and no rate limit counts or refuses a person’s call. `too_many_requests` is for calls without a token it takes. `service_unavailable` with `Retry-After` does not say that everything has ended: send the same call again until it answers 200. It answers counts of 0 when all had ended and only the cache could not be told. Calls of one person that come together share one end and its answer. Served while `AUTHORITY_TREE_ENABLED` is on.\n\nToken: audience `urn:qauth:aud:account:v1-rc.1`; no fresh authentication; an act-chain token is refused.",
+        "tags": [
+          "Agent sessions"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "dpopAuth": []
+          }
+        ],
+        "x-qauth-stability": "experimental",
+        "x-qauth-class": "write",
+        "x-qauth-permission": "agentSessions.write",
+        "x-qauth-audience": "urn:qauth:aud:account:v1-rc.1",
+        "x-qauth-fresh-authentication": "none",
+        "x-qauth-act-chain": "refused",
+        "responses": {
+          "200": {
+            "description": "What ended.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentSessionsEnd"
+                },
+                "example": {
+                  "endedSessions": 3,
+                  "endedNodes": 5,
+                  "lastTokenExpiresAt": "2027-01-05T08:05:00Z"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request: `bad_request`.",
+            "x-qauth-problem-codes": [
+              "bad_request"
+            ],
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "examples": {
+                  "bad_request": {
+                    "$ref": "#/components/examples/bad_request"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized: `unauthorized` or `access_token_expired` or `invalid_access_token` or `invalid_dpop_proof`.",
+            "x-qauth-problem-codes": [
+              "unauthorized",
+              "access_token_expired",
+              "invalid_access_token",
+              "invalid_dpop_proof"
+            ],
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              },
+              "WWW-Authenticate": {
+                "$ref": "#/components/headers/Challenge"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "examples": {
+                  "unauthorized": {
+                    "$ref": "#/components/examples/unauthorized"
+                  },
+                  "access_token_expired": {
+                    "$ref": "#/components/examples/access_token_expired"
+                  },
+                  "invalid_access_token": {
+                    "$ref": "#/components/examples/invalid_access_token"
+                  },
+                  "invalid_dpop_proof": {
+                    "$ref": "#/components/examples/invalid_dpop_proof"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden: `forbidden` or `delegated_token_refused`.",
+            "x-qauth-problem-codes": [
+              "forbidden",
+              "delegated_token_refused"
+            ],
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              },
+              "WWW-Authenticate": {
+                "$ref": "#/components/headers/ScopeChallenge"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "examples": {
+                  "forbidden": {
+                    "$ref": "#/components/examples/forbidden"
+                  },
+                  "delegated_token_refused": {
+                    "$ref": "#/components/examples/delegated_token_refused"
+                  }
+                }
+              }
+            }
+          },
+          "421": {
+            "description": "Misdirected Request: `misdirected_request`.",
+            "x-qauth-problem-codes": [
+              "misdirected_request"
+            ],
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "examples": {
+                  "misdirected_request": {
+                    "$ref": "#/components/examples/misdirected_request"
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests: `too_many_requests`.",
+            "x-qauth-problem-codes": [
+              "too_many_requests"
+            ],
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              },
+              "Retry-After": {
+                "$ref": "#/components/headers/RetryAfter"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "examples": {
+                  "too_many_requests": {
+                    "$ref": "#/components/examples/too_many_requests"
+                  }
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error: `internal_error`.",
+            "x-qauth-problem-codes": [
+              "internal_error"
+            ],
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "examples": {
+                  "internal_error": {
+                    "$ref": "#/components/examples/internal_error"
+                  }
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable: `service_unavailable`.",
+            "x-qauth-problem-codes": [
+              "service_unavailable"
+            ],
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "examples": {
+                  "service_unavailable": {
+                    "$ref": "#/components/examples/service_unavailable"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/account/v1-rc.1/agent-tokens/{jti}/revoke": {
       "post": {
         "operationId": "account.agentTokens.revoke",
@@ -15460,6 +15692,9 @@
               "issued_before_disablement",
               "client_suspended",
               "issued_before_client_suspension",
+              "client_deleted",
+              "agent_mode_lowered",
+              "account_deleted",
               "cimd_client_id_mismatch",
               "first_party_profile_removed",
               "administrative_consent_lapsed",
@@ -15469,7 +15704,7 @@
               "rotated",
               "unknown"
             ],
-            "description": "Why it was ended; `null` when nothing but time ended it. `client_revocation`: a client revoked a token of its own (RFC 7009). `node_revocation`: a node of the session ended it, itself or one above it. `owner_revocation`: the person ended it through this API. `admin_revocation`: an admin ended every session of the agent it is rooted in. `agent_deactivated`: the person deactivated that agent. Any other value says what the refresh token of the session was revoked for, which ends the whole session: `consent_revoked`, for one, when access of the app was withdrawn. `endedBy` is then `system`, whoever did that."
+            "description": "Why it was ended; `null` when nothing but time ended it. `client_revocation`: a client revoked a token of its own (RFC 7009). `node_revocation`: a node of the session ended it, itself or one above it. `owner_revocation`: the person ended it through this API. `admin_revocation`: an admin ended every session of the agent it is rooted in. `agent_deactivated`: the person deactivated that agent. Any other value says what the refresh token of the session was revoked for, which ends the whole session: `consent_revoked`, for one, when access of the app was withdrawn. `endedBy` is then `system`, whoever did that, but where somebody else withdrew that access for the person it names them: `admin`, or `client` for an agent of theirs."
           },
           "tokens": {
             "type": "array",
@@ -15705,6 +15940,40 @@
             "minimum": 0,
             "maximum": 2147483647,
             "description": "How many nodes of those sessions ended, counted as in `AgentSessionEnd`."
+          },
+          "lastTokenExpiresAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "maxLength": 30,
+            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?Z$",
+            "description": "When the last token of those sessions expires; `null` when none of them was still valid. QAuth refuses them from now on. Until then a resource server that checks a token by its signature alone may take one."
+          }
+        },
+        "required": [
+          "endedSessions",
+          "endedNodes",
+          "lastTokenExpiresAt"
+        ],
+        "additionalProperties": false
+      },
+      "AgentSessionsEnd": {
+        "type": "object",
+        "description": "What the end of everything ended.",
+        "properties": {
+          "endedSessions": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 2147483647,
+            "description": "How many sessions ended: every one that was live. 0 when none was. An agent that held a refresh token in no session lost that too, and is not counted."
+          },
+          "endedNodes": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 2147483647,
+            "description": "How many nodes of those sessions ended, counted as for one session."
           },
           "lastTokenExpiresAt": {
             "type": [

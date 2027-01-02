@@ -113,13 +113,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   when the person answers and when the code is redeemed. **A client is not told why an
   agent is none the person can give access to**: an unknown, a foreign and an inactive
   one are the same `invalid_request`, and the event `authorization.failed` has the
-  reason. A scope beyond the ceiling is `invalid_scope`, and `authorization_details`
-  beside `agent_id` are refused until [#1705]. The picture is served at the new
+  reason. A scope beyond the ceiling is `invalid_scope`. The picture is served at the new
   `GET /interaction/v1-rc.0/agent/{agentId}/avatar/{digest}`. In the Interaction API the
   consent step has the new member `agent.tree.principal`, which a ceremony app of your
-  own shows. Migration 0157 adds a nullable `agent_id` to `authorization_codes` and
+  own shows. Migration 0160 adds a nullable `agent_id` to `authorization_codes` and
   `refresh_tokens` ([upgrade note](https://docs.qauth.dev/operate/upgrades/#the-agent-a-grant-is-for)).
   With the switch off, its default, the parameter is ignored and nothing changes.
+  [Name the person's own agent](https://docs.qauth.dev/integrate/agent-authorization/#name-the-persons-own-agent)
+  has the details.
+- **An agent's root ceiling bounds the rights asked for it** ([#1705], ADR-014 §5, §11,
+  §13). A request that names an agent in `agent_id` may say in `authorization_details` what
+  the agent is to do, and asks only for the actions and places of that agent's root
+  ceiling. What an operator registered the agent type for holds as well, and neither adds
+  to the other: one credential adapter must hold all of an object in both, and the consent
+  screen names those that do. More is `invalid_authorization_details` after the sign-in and
+  before the consent screen, also when the owner takes a right away while the screen is
+  open or before the code is redeemed. The client is not told which right was too much: the
+  events `authorization.failed`, `consent.denied` and `token.request_failed` say it in
+  `outsideRights`, with the reason `outside_root_ceiling`. **An agent whose root ceiling has
+  no rights can be given none.** A grant that is already there keeps its rights, whether the
+  ceiling is lowered or raised, and a request that names no agent works as before.
   [Name the person's own agent](https://docs.qauth.dev/integrate/agent-authorization/#name-the-persons-own-agent)
   has the details.
 - **Every token of an Authority Tree is in the ledger, or it is not handed out**
@@ -248,6 +261,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   switch is off, its default, they answer as a path that does not exist. Migration 0154 adds
   three indexes to the ledger and drops one
   ([upgrade note](https://docs.qauth.dev/operate/upgrades/#a-persons-agent-sessions-in-the-account-api)).
+- **A person ends all of their agents with one call** ([#1727], ADR-014 §6, ADR-015
+  Decisions 1 and 6). With `AUTHORITY_TREE_ENABLED` on,
+  `POST /account/v1-rc.1/agent-sessions/revoke-all` ends every live agent session of the
+  person, and every refresh token that an agent holds in none. It asks for no fresh
+  sign-in, and no rate limit counts or refuses it. **What an agent was given before starts
+  nothing afterwards**: its authorization code or device code is `invalid_grant`, and the
+  exchange of a token from before that is in no session is `invalid_request`, until the
+  person approves the agent anew or the app gets a newer token. The answer has how many
+  sessions and nodes ended and when the last of their tokens expires, and the new event
+  `user.agent_sessions_ended` has the counts. `503` with `Retry-After` means that Redis
+  could not be read, or took no entry of the denylist: only a `200` says that all has
+  ended. An access token of an agent in no session works until it expires. The operation is `experimental`, and while
+  the switch is off, its default, it answers as a path that does not exist. Migration 0157
+  adds one nullable column to `users`
+  ([upgrade note](https://docs.qauth.dev/operate/upgrades/#ending-every-agent-of-a-person-at-once)).
 - **The owner of an agent, or an admin, ends every session of it at once** ([#1704],
   ADR-014 §6, §13, ADR-015 Decision 3). With `AUTHORITY_TREE_ENABLED` on,
   `POST /account/v1-rc.1/agents/{agentId}/revoke` ends every live Authority Tree that roots
@@ -260,15 +288,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   reactivation brings none back. An agent in the account API has the new member
   `liveSessions`. Each call that ended something records the new event
   `user.agent_authority_ended`. All of it is `experimental`, and while the switch is off, its
-  default, the new paths do not exist. Migration 0158 adds an index to the ledger and the
+  default, the new paths do not exist. Migration 0161 adds an index to the ledger and the
   functions that do it; where you apply the roles' grants by hand, apply
   [the new ones](https://docs.qauth.dev/operate/upgrades/#every-session-of-an-agent-ends-at-once).
 - **An agent's tree ends with the approval it grew from** ([#1711], ADR-014 §6, ADR-015
   Decision 1). Whatever revokes the refresh token of the agent a person approved now ends
   the whole Authority Tree with it, every token of every agent in it: the client's own
   revocation, a withdrawn consent, a replayed refresh token or code, a changed or reset
-  password, a removed linked account or new passkey, "this wasn't me", a sign-out
-  everywhere, a disabled account, a suspended client, a retired key and an `UPDATE` by
+  password, a removed linked account or new passkey, "this wasn't me", an admin's
+  sign-out, a disabled account, a suspended client, a retired key and an `UPDATE` by
   hand. The database does it as the revocation commits, and where it cannot, nothing is
   revoked. `agent_tree_ends` says why. A refresh ends nothing. **A node of 0.4.0 or earlier that refreshes such an agent ends
   its tree**, since it knows none. `/oauth/revoke` and the withdrawal of a consent at the
@@ -280,6 +308,53 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   ([upgrade note](https://docs.qauth.dev/operate/upgrades/#an-agents-tree-ends-with-its-approval)).
   [When the approval ends](https://docs.qauth.dev/integrate/agent-authorization/#when-the-approval-ends)
   lists what does it.
+- **A client that is deleted, suspended or given a lower agent mode loses its agents at
+  once** ([#1725], ADR-014 §6, ADR-015 Decisions 1 and 2). Deleting or suspending a client
+  ends every live node it has in an Authority Tree, in the trees of other clients too, each
+  with everything it started, and the whole tree where the client is its root. Lowering
+  `max_agent_mode`, or clearing `is_agent`, ends the nodes that hold an `agent:` scope above
+  the mode that is left; a node within it goes on, and a higher mode ends nothing. Deleting
+  an account ends every tree of that person. The database does it in the transaction of the
+  write, whoever makes it: the admin API, a realm-file import, the seed, the developer API,
+  `db:suspend-oauth-client` or a statement by hand. Where it cannot, nothing is written. A
+  suspension that is lifted brings none back. `agent_tree_ends` has the new reasons
+  `client_deleted`, `agent_mode_lowered` and `account_deleted`, which the account API
+  gives as `endReason`. The preview of a client's change has the new member
+  `endingAgentNodes`, the plan of an import says the number in a warning, and the admin
+  console shows both. A refresh at the same moment no longer makes the deletion or the
+  suspension of a client, or the deletion of an account, fail with a deadlock, and a code or
+  an exchange at that moment gives the client no new node. Migration 0158 adds the triggers,
+  an index and one function the `admin` role needs a grant for, and the `web` and `api` roles
+  need one for `users_lock_for_change`
+  ([upgrade note](https://docs.qauth.dev/operate/upgrades/#a-client-that-is-deleted-suspended-or-lowered-loses-its-agents)).
+  A Client ID Metadata Document that stops declaring `is_agent` ends nothing until the
+  person signs out. A deployment that never turned `AUTHORITY_TREE_ENABLED` on has no tree,
+  and nothing else changes.
+- **A person who signs out keeps their agents** ([#1726], ADR-014 decision 1, ADR-015
+  Question 1). With `AUTHORITY_TREE_ENABLED` on, ending one session, signing out
+  everywhere and the end-session endpoint leave an agent's Authority Tree alone, and its
+  next refresh works. An ordinary app's refresh token ends as before, and so do an agent's
+  that belongs to no tree and the tree of a client whose metadata document no longer says
+  `is_agent`. The account console says so beside both sign-outs, and where to remove an
+  agent's access. An admin's sign-out, one of the whole realm and "this wasn't me" still
+  end the person's agents, and so does a sign-out an admin makes while acting for them.
+  With the switch off, its default, a sign-out ends every refresh token as before
+  ([upgrade note](https://docs.qauth.dev/operate/upgrades/#a-person-who-signs-out-keeps-their-agents)).
+- **A receiver of shared signals hears that an agent's session ended** ([#1736], ADR-014
+  §6). Each end in an Authority Tree, whatever caused it, is a new event once, within about two
+  seconds: `agent.tree_revoked` for a whole tree, and `agent.node_revoked` for each live token
+  of an agent that ended with everything it started. The SSF transmitter sends both as CAEP
+  `session-revoked`, with who ended it and why. The subject of a tree is the person with the
+  `tree_id` as the session, and that of an agent in it is `jwt_id` with the `jti` of its token.
+  They reach each stream that asked for `session-revoked` and added the person. **A receiver
+  that takes the `session` of a subject for a `sid` meets a `tree_id` there now**
+  ([what to do with it](https://docs.qauth.dev/operate/token-checks/#signals-shorten-the-window)).
+  The new job `agent-end-announcement` looks every second for ends nobody was told of.
+  Migration 0159 adds an index; where you apply the roles' grants by hand, the `api` role
+  needs [a new one](https://docs.qauth.dev/operate/upgrades/#receivers-hear-that-an-agents-session-ended).
+  Where an admin, or an agent with the person's delegated token, withdraws the consent an
+  agent's tree grew from, `agent_tree_ends` and the account API now name them, and no longer
+  say `system`.
 - **An agent repeats a refresh whose answer was lost** ([#1729], ADR-015 Decision 2). With
   `AUTHORITY_TREE_ENABLED` on, the agent a person approved sends the same refresh token again
   within 60 seconds, under the same DPoP key, and gets a new pair. Before, that ended the
@@ -307,6 +382,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   from the agents of one type in one tree. Both are experimental, and `404` with the switch
   off, its default.
   [End an agent by its name](https://docs.qauth.dev/integrate/agent-authorization/#end-an-agent-by-its-name)
+  has the request.
+- **An agent sees the key and the scopes of each token above its own** ([#1724], ADR-014
+  §2, ADR-015 Decision 3). With `AUTHORITY_TREE_ENABLED` on, each entry of
+  `qauth_delegation.chain` at `/oauth/introspect` also has `jkt` and `scope` for an agent of
+  the same tree that proves itself, with its client assertion, one of its own access tokens
+  under `DPoP` and a proof of that token's key. Everybody else is answered without them: a
+  resource server, an agent of another tree, and a client of the same type that shows no
+  token of its own. Which tokens a caller may ask about does not change. **An agent client
+  that sends `Authorization: DPoP` or a `DPoP` header is held to both**, and is answered
+  `401` when they do not prove one of its agents; before, they were ignored. From a client
+  that is no agent they still are. With the switch off, its default, nothing changes
+  ([upgrade note](https://docs.qauth.dev/operate/upgrades/#an-agent-that-proves-itself-sees-the-keys-above-its-token)).
+  [See the key and the scopes of each token above yours](https://docs.qauth.dev/integrate/agent-authorization/#see-the-key-and-the-scopes-of-each-token-above-yours)
   has the request.
 - **Introspection says where an agent's token comes from** ([#1690], ADR-014 §2,
   §6). With `AUTHORITY_TREE_ENABLED` on, the answer about an active token that
@@ -337,6 +425,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   ([upgrade note](https://docs.qauth.dev/operate/upgrades/#what-an-agent-asks-to-do)).
   [Say what the agent is going to do](https://docs.qauth.dev/integrate/agent-authorization/#say-what-the-agent-is-going-to-do)
   has every member and its limits.
+- **The event that reports what an agent did has a type and test vectors** ([#1658],
+  ADR-014 §7, §9). `https://schemas.qauth.dev/secevent/agent-action/v1-rc.0` is what a
+  resource, or a node of an Authority Tree, is to send QAuth in a Security Event Token: the
+  action, what it was done to, whether it was allowed and how it ended, and a digest of its
+  arguments in place of the arguments. `test-vectors/agent/action-event.json` has a case for
+  each rule, for whoever builds a sender. **No endpoint takes the event yet**, and QAuth sends none.
+  [Agent action event](https://docs.qauth.dev/reference/agent-action-event/)
+  lists the members and says which are only the sender's claim.
 - **An operator says the most an agent type may ever hold** ([#1701], ADR-014 §4(d),
   §5). An agent writes the request the person reads, so the person's approval alone
   is no bound. A realm file's client takes `registered_rights`: for each credential
@@ -427,6 +523,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   unreadable, the log said nothing until the certificate in use had expired. It now
   says so once, after three failed reads in a row, and names the setting. It says
   once more when the files are back.
+- **A published contract for credential adapters** ([#1657], ADR-014 §9, ADR-018
+  §3 and §4). A credential adapter teaches QAuth one outside platform, such as a
+  code host, so that an agent gets a short-lived credential there that can do only
+  what the agent may. It lives in a repository of its own.
+  `@qauth-labs/plugin-sdk` has two new entry points for it: `/credential-adapter`,
+  the contract `qauth-credential-adapter/1-rc.0`, and
+  `/testing/credential-adapter`, a kit that runs an adapter on a platform you bring
+  and names each rule it breaks. The entry points for sign-in plugins are as they
+  were. It is experimental, as the plugin API is, and no server loads an adapter
+  yet.
+  [The credential adapter contract](https://docs.qauth.dev/extend/credential-adapter-contract/)
+  is the guide.
 
 ### Changed
 
@@ -11684,9 +11792,11 @@ It adds migrations 0068 and 0069.
 [#1559]: https://github.com/qauth-labs/qauth/issues/1559
 [#1835]: https://github.com/qauth-labs/qauth/issues/1835
 [#1857]: https://github.com/qauth-labs/qauth/issues/1857
+[#1657]: https://github.com/qauth-labs/qauth/issues/1657
 [#1560]: https://github.com/qauth-labs/qauth/issues/1560
 [#1870]: https://github.com/qauth-labs/qauth/issues/1870
 [#1654]: https://github.com/qauth-labs/qauth/issues/1654
+[#1658]: https://github.com/qauth-labs/qauth/issues/1658
 [#1659]: https://github.com/qauth-labs/qauth/issues/1659
 [#1660]: https://github.com/qauth-labs/qauth/issues/1660
 [#753]: https://github.com/qauth-labs/qauth/issues/753
@@ -11712,7 +11822,12 @@ It adds migrations 0068 and 0069.
 [#1704]: https://github.com/qauth-labs/qauth/issues/1704
 [#1705]: https://github.com/qauth-labs/qauth/issues/1705
 [#1713]: https://github.com/qauth-labs/qauth/issues/1713
+[#1736]: https://github.com/qauth-labs/qauth/issues/1736
+[#1727]: https://github.com/qauth-labs/qauth/issues/1727
+[#1726]: https://github.com/qauth-labs/qauth/issues/1726
 [#1714]: https://github.com/qauth-labs/qauth/issues/1714
+[#1725]: https://github.com/qauth-labs/qauth/issues/1725
+[#1724]: https://github.com/qauth-labs/qauth/issues/1724
 [#1729]: https://github.com/qauth-labs/qauth/issues/1729
 [#1811]: https://github.com/qauth-labs/qauth/issues/1811
 [#1837]: https://github.com/qauth-labs/qauth/issues/1837

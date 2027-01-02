@@ -399,7 +399,7 @@ describe('the roles’ database users (real Postgres, #498)', () => {
     expect(await ledger.deleteEndedTrees(purge)).toBe(1);
   });
 
-  it('lets web, api and admin end a tree through the function alone, and api purge the record (#1702)', async () => {
+  it('lets web, api and admin end a tree through the function alone, and api mark and purge the record (#1702, #1736)', async () => {
     const realmId = await seedRealm();
     const tree = '0199f9a0-11aa-7b22-8c33-4d44e55f6601';
     const end = (role: DatabaseRole) =>
@@ -418,21 +418,31 @@ describe('the roles’ database users (real Postgres, #498)', () => {
 
     for (const role of DATABASE_ROLES) {
       for (const statement of [
-        'UPDATE agent_tree_ends SET announced_at = 3',
         `INSERT INTO agent_tree_ends (tree_id, realm_id, user_id, whole_tree, ended_by, reason, ended_at)
            VALUES (uuidv7(), '${realmId}', uuidv7(), true, 'system', 'client_revocation', 3)`,
         ...(role === 'api'
           ? []
-          : ['SELECT * FROM agent_tree_ends', 'DELETE FROM agent_tree_ends']),
+          : [
+              'SELECT * FROM agent_tree_ends',
+              'UPDATE agent_tree_ends SET announced_at = 3',
+              'DELETE FROM agent_tree_ends',
+            ]),
       ])
         expect(
           await sqlState(roleUser(role).query(statement)),
           `${role}: ${statement}`
         ).toBe(DENIED);
     }
-    const ledger = createAgentTokenLedgerRepository(
-      drizzle(roleUser('api')) as unknown as Database
-    );
+    const ledgerDb = drizzle(roleUser('api')) as unknown as Database;
+    const ledger = createAgentTokenLedgerRepository(ledgerDb);
+    const untold = await ledger.listUnannounced({ limit: 10 });
+    expect(untold).toHaveLength(3);
+    for (const { id } of untold)
+      expect(await ledger.markAnnounced(id, 4, ledgerDb)).toMatchObject({
+        treeId: tree,
+        wholeTree: true,
+      });
+    expect(await ledger.listUnannounced({ limit: 10 })).toEqual([]);
     expect(
       await ledger.deleteOldEnds({ expiredBefore: PUBLISH_AT, limit: 10 })
     ).toBe(3);
@@ -477,6 +487,100 @@ describe('the roles’ database users (real Postgres, #498)', () => {
         [treeId]
       );
       expect(rows, role).toEqual([{ ended_by: 'system', reason: 'logout' }]);
+    }
+  });
+
+  it('tells admin how many nodes a change of a client would end, and nothing more of the ledger (#1725)', async () => {
+    const realmId = await seedRealm();
+    await owner().query(
+      `INSERT INTO agent_token_ledger
+         (jti, tree_id, node_id, realm_id, user_id, kind, client_id, scope, aud, depth, issued_at, expires_at)
+       VALUES (uuidv7(), uuidv7(), uuidv7(), $1, uuidv7(), 'root', 'tree-agent', '["agent:exec"]', '[]', 0, 1, $2)`,
+      [realmId, Date.now() + 60_000]
+    );
+    const count = (role: DatabaseRole) =>
+      createAgentTokenLedgerRepository(
+        drizzle(roleUser(role)) as unknown as Database
+      ).countNodesEnding(realmId, [
+        { clientId: 'tree-agent', keeps: 'readonly' },
+      ]);
+
+    expect(await count('admin')).toBe(1);
+    expect(
+      await sqlState(
+        roleUser('admin').query('SELECT * FROM agent_token_ledger')
+      )
+    ).toBe(DENIED);
+    // Nor through what the count is made of.
+    for (const statement of [
+      `SELECT * FROM agent_nodes_above('${realmId}', '{tree-agent}', '{NULL}', 0)`,
+      `SELECT agent_mode_rank('exec')`,
+    ])
+      expect(
+        await sqlState(roleUser('admin').query(statement)),
+        statement
+      ).toBe(DENIED);
+    for (const role of ['web', 'api', 'signer', 'delivery'] as const)
+      expect(
+        await sqlState(
+          roleUser(role).query(
+            `SELECT agent_nodes_ending('${realmId}', '{tree-agent}', '{NULL}')`
+          )
+        ),
+        role
+      ).toBe(DENIED);
+  });
+
+  it('ends the nodes of a client and the trees of an account for the roles that delete them (#1725)', async () => {
+    const realmId = await seedRealm();
+    const deletions = [
+      ['api', 'DELETE FROM oauth_clients WHERE id = $1', 'client_deleted'],
+      ['admin', 'DELETE FROM oauth_clients WHERE id = $1', 'client_deleted'],
+      [
+        'web',
+        'UPDATE oauth_clients SET suspended = true WHERE id = $1',
+        'client_suspended',
+      ],
+      [
+        'admin',
+        `SELECT users_delete_account('${realmId}', $1)`,
+        'account_deleted',
+      ],
+      [
+        'api',
+        `SELECT users_delete_own_account('${realmId}', $1)`,
+        'account_deleted',
+      ],
+    ] as const;
+    for (const [role, statement, reason] of deletions) {
+      const { rows } = await owner().query<{
+        user_id: string;
+        client_id: string;
+        tree_id: string;
+      }>(
+        `WITH u AS (INSERT INTO users (realm_id) VALUES ($1) RETURNING id),
+              c AS (INSERT INTO oauth_clients (realm_id, client_id, client_secret_hash, name, redirect_uris)
+                    VALUES ($1, uuidv7()::text, 'hash', 'Agent', '["https://agent.example.com/cb"]')
+                    RETURNING id, client_id)
+         INSERT INTO agent_token_ledger
+           (jti, tree_id, node_id, realm_id, user_id, kind, client_id, scope, aud, depth, issued_at, expires_at)
+         SELECT uuidv7(), uuidv7(), c.id, $1, u.id, 'root', c.client_id, '[]', '[]', 0, 1, $2::bigint FROM u, c
+         RETURNING user_id, node_id AS client_id, tree_id`,
+        [realmId, Date.now() + 60_000]
+      );
+      const { user_id, client_id, tree_id } = defined(rows[0]);
+
+      await roleUser(role).query(statement, [
+        reason === 'account_deleted' ? user_id : client_id,
+      ]);
+
+      const { rows: ends } = await owner().query(
+        'SELECT ended_by, reason, whole_tree FROM agent_tree_ends WHERE tree_id = $1',
+        [tree_id]
+      );
+      expect(ends, `${role}: ${statement}`).toEqual([
+        { ended_by: 'system', reason, whole_tree: true },
+      ]);
     }
   });
 

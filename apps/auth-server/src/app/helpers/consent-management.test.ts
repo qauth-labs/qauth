@@ -68,7 +68,11 @@ function makeFastify() {
       .fn()
       .mockResolvedValue({ revokedCount: 2, treeIds: [] }),
   };
-  const agentTokenLedger = { listRevoked: vi.fn().mockResolvedValue([]) };
+  const agentTokenLedger = {
+    listRevoked: vi.fn().mockResolvedValue([]),
+    listUnannounced: vi.fn().mockResolvedValue([]),
+    endTree: vi.fn().mockResolvedValue(3),
+  };
   const transaction = vi.fn(async (run: (tx: unknown) => Promise<unknown>) =>
     run('tx')
   );
@@ -234,6 +238,70 @@ describe('revokeConsentForUser', () => {
         { realmId: REALM_ID, treeId: 'tree-2' },
       ]);
     });
+
+    it('leaves the end of a tree to the database where the person withdraws, and tells of each once all are on the denylist', async () => {
+      const { withdrawn, agentTokenLedger } = withdraw();
+      await withdrawn();
+      expect(agentTokenLedger.endTree).not.toHaveBeenCalled();
+      const { listRevoked, listUnannounced } = agentTokenLedger;
+      expect(listUnannounced).toHaveBeenCalledTimes(2);
+      expect(Math.max(...listRevoked.mock.invocationCallOrder)).toBeLessThan(
+        Math.min(...listUnannounced.mock.invocationCallOrder)
+      );
+    });
+
+    it.each<[string, string, string, ConsentRevocationCaller]>([
+      [
+        'an agent with a token the person delegated',
+        'client:an-agent',
+        'tx',
+        { act: { sub: 'an-agent' } },
+      ],
+      [
+        'an admin',
+        'admin:admin-1',
+        'admin-tx',
+        {
+          tx: 'admin-tx' as unknown as ConsentRevocationCaller['tx'],
+          actor: { type: 'user', id: 'admin-1' },
+        },
+      ],
+      [
+        'an admin with an act-chain token',
+        'admin:admin-1',
+        'tx',
+        {
+          act: {
+            sub: 'admin-1',
+            iss: 'https://auth.example.com',
+            client_id: 'admin-console',
+          },
+        },
+      ],
+    ])(
+      'ends each tree in the name of %s, in the transaction that withdraws the consent (#1736)',
+      async (_, endedBy, tx, options) => {
+        const { withdrawn, agentTokenLedger, refreshTokens } =
+          withdraw(options);
+
+        await withdrawn();
+
+        expect(agentTokenLedger.endTree.mock.calls).toEqual(
+          ['tree-1', 'tree-2'].map((treeId) => [
+            {
+              realmId: REALM_ID,
+              treeId,
+              endedBy,
+              reason: 'consent_revoked',
+            },
+            tx,
+          ])
+        );
+        expect(refreshTokens.revokeAllForUserAndClient).toHaveBeenCalledBefore(
+          agentTokenLedger.endTree
+        );
+      }
+    );
 
     it('asks to try again when the denylist cannot be written', async () => {
       const { withdrawn, agentTokenLedger, oauthConsents } = withdraw();

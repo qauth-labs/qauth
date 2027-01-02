@@ -683,7 +683,7 @@ export interface AgentNode {
     /** For `node`: its id. */
     nodeId?: string;
   } | null;
-  /** Why it was ended; `null` when nothing but time ended it. `client_revocation`: a client revoked a token of its own (RFC 7009). `node_revocation`: a node of the session ended it, itself or one above it. `owner_revocation`: the person ended it through this API. `admin_revocation`: an admin ended every session of the agent it is rooted in. `agent_deactivated`: the person deactivated that agent. Any other value says what the refresh token of the session was revoked for, which ends the whole session: `consent_revoked`, for one, when access of the app was withdrawn. `endedBy` is then `system`, whoever did that. */
+  /** Why it was ended; `null` when nothing but time ended it. `client_revocation`: a client revoked a token of its own (RFC 7009). `node_revocation`: a node of the session ended it, itself or one above it. `owner_revocation`: the person ended it through this API. `admin_revocation`: an admin ended every session of the agent it is rooted in. `agent_deactivated`: the person deactivated that agent. Any other value says what the refresh token of the session was revoked for, which ends the whole session: `consent_revoked`, for one, when access of the app was withdrawn. `endedBy` is then `system`, whoever did that, but where somebody else withdrew that access for the person it names them: `admin`, or `client` for an agent of theirs. */
   endReason:
     | 'client_revocation'
     | 'node_revocation'
@@ -710,6 +710,9 @@ export interface AgentNode {
     | 'issued_before_disablement'
     | 'client_suspended'
     | 'issued_before_client_suspension'
+    | 'client_deleted'
+    | 'agent_mode_lowered'
+    | 'account_deleted'
     | 'cimd_client_id_mismatch'
     | 'first_party_profile_removed'
     | 'administrative_consent_lapsed'
@@ -777,6 +780,16 @@ export interface AgentRevocation {
   /** How many sessions ended: every one that rooted in the agent and was live. 0 when none was. It may have one more than `liveSessions` said: a session whose refresh token has only just expired, or is past the longest lifetime the realm gives a sign-in, is ended too. */
   endedSessions: number;
   /** How many nodes of those sessions ended, counted as in `AgentSessionEnd`. */
+  endedNodes: number;
+  /** When the last token of those sessions expires; `null` when none of them was still valid. QAuth refuses them from now on. Until then a resource server that checks a token by its signature alone may take one. */
+  lastTokenExpiresAt: string | null;
+}
+
+/** What the end of everything ended. */
+export interface AgentSessionsEnd {
+  /** How many sessions ended: every one that was live. 0 when none was. An agent that held a refresh token in no session lost that too, and is not counted. */
+  endedSessions: number;
+  /** How many nodes of those sessions ended, counted as for one session. */
   endedNodes: number;
   /** When the last token of those sessions expires; `null` when none of them was still valid. QAuth refuses them from now on. Until then a resource server that checks a token by its signature alone may take one. */
   lastTokenExpiresAt: string | null;
@@ -1495,6 +1508,21 @@ export interface Operations {
       503: Problem;
     };
   };
+  'account.agentSessions.revokeAll': {
+    method: 'POST';
+    path: '/account/v1-rc.1/agent-sessions/revoke-all';
+    request: Record<string, never>;
+    responses: {
+      200: AgentSessionsEnd;
+      400: Problem;
+      401: Problem;
+      403: Problem;
+      421: Problem;
+      429: Problem;
+      500: Problem;
+      503: Problem;
+    };
+  };
   'account.agentTokens.revoke': {
     method: 'POST';
     path: '/account/v1-rc.1/agent-tokens/{jti}/revoke';
@@ -2077,6 +2105,18 @@ export const OPERATIONS = {
     statuses: [200, 400, 401, 403, 421, 429, 500, 503],
     emptyStatuses: [],
   },
+  'account.agentSessions.revokeAll': {
+    method: 'POST',
+    path: '/account/v1-rc.1/agent-sessions/revoke-all',
+    pathPatterns: {},
+    query: [],
+    headers: [],
+    bodyMediaType: undefined,
+    freshAuthentication: 'none',
+    actChain: 'refused',
+    statuses: [200, 400, 401, 403, 421, 429, 500, 503],
+    emptyStatuses: [],
+  },
   'account.agentTokens.revoke': {
     method: 'POST',
     path: '/account/v1-rc.1/agent-tokens/{jti}/revoke',
@@ -2566,6 +2606,17 @@ export function createAccountClient(options: AccountClientOptions) {
       callOperation<Operations['account.agentSessions.revoke']>(
         options,
         OPERATIONS['account.agentSessions.revoke'],
+        request,
+        init
+      ),
+    /** End every agent session: `account.agentSessions.revokeAll`. */
+    agentSessionsRevokeAll: (
+      request: Operations['account.agentSessions.revokeAll']['request'] = {},
+      init?: CallInit
+    ) =>
+      callOperation<Operations['account.agentSessions.revokeAll']>(
+        options,
+        OPERATIONS['account.agentSessions.revokeAll'],
         request,
         init
       ),

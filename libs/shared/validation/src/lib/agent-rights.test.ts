@@ -169,6 +169,52 @@ describe('fitsAgentRights', () => {
     expect(named()).toEqual([]);
   });
 
+  describe('held to two bounds at once (#1705)', () => {
+    const named = (
+      second: AgentRights,
+      actions = ['contents:read'],
+      locations = [WIDGETS]
+    ) => {
+      const adapters = adaptersHolding({ actions, locations }, RIGHTS, second);
+      expect(fitsAgentRights({ actions, locations }, RIGHTS, second)).toBe(
+        adapters.length > 0
+      );
+      return adapters;
+    };
+    const READ = { actions: ['contents:read'], locations: [WIDGETS] };
+
+    it('names the adapters that hold the whole object in both, in the order of the first', () => {
+      expect(named({ linear: READ, github: READ })).toEqual([
+        'github',
+        'linear',
+      ]);
+      expect(named({ linear: READ })).toEqual(['linear']);
+    });
+
+    it('lets neither bound widen the other', () => {
+      // The second holds more than the first, and then less.
+      const wide = { actions: ['contents:read', 'contents:delete'] };
+      expect(named({ github: wide }, ['contents:delete'])).toEqual([]);
+      expect(named({ github: READ }, ['contents:write'])).toEqual([]);
+      expect(named({ github: READ }, undefined, [GEARS])).toEqual([]);
+      expect(named({})).toEqual([]);
+      expect(named({ github: { actions: [], locations: [] } })).toEqual([]);
+    });
+
+    it('takes no object that each bound holds for another adapter', () => {
+      const elsewhere: AgentRights = { mirror: READ };
+      expect(fitsAgentRights(READ, RIGHTS)).toBe(true);
+      expect(fitsAgentRights(READ, elsewhere)).toBe(true);
+      expect(named(elsewhere)).toEqual([]);
+      // Nor one named as a member that every object inherits.
+      expect(adaptersHolding(READ, { constructor: READ }, {})).toEqual([]);
+    });
+
+    it('takes an object without actions whatever they hold', () => {
+      expect(fitsAgentRights({}, {}, {})).toBe(true);
+    });
+  });
+
   it('takes an object without actions whatever the rights, and nothing else without rights', () => {
     expect(fits(undefined, undefined)).toBe(true);
     expect(fits(undefined, undefined, {})).toBe(true);

@@ -64,9 +64,10 @@ export const agentRevocationOf = ({
 /**
  * End every live tree of `agent`, in a transaction of the caller's, who may write rows
  * of its own in it: a `TREE_END_TRANSACTION` (`agent-tree-end.ts`) that holds the
- * agent's row (`agents.lockOwned`, `agents.lock`) and no lock that comes after it. Put
- * the ended tokens on the denylist once it has committed, with `denylistAgent` or
- * `denylistRevoked`.
+ * agent's row (`agents.lockOwned`, `agents.lock`) and no lock that comes after it. Once
+ * it has committed, call `settleAgent`, which puts the ended tokens on the denylist and
+ * tells the receivers of the ends. The role `admin` may write the denylist alone
+ * (`denylistRevoked`), and the job `agent-end-announcement` tells of them.
  *
  * The locks go on from there in the order of `agent-token-ledger.ts`: the codes, the
  * owner's token lock, those of the clients, then the trees. The issue of a code

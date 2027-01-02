@@ -1212,6 +1212,37 @@ export interface OAuthClientsRepository extends RealmScopedRepository<
   createByAdmin(data: NewOAuthClient, tx?: DbClient): Promise<OAuthClient>;
 
   /**
+   * Take the locks that {@link delete}, and an update of `isAgent`,
+   * `maxAgentMode` or `suspended`, takes before it writes, for every client of
+   * the realm in `clientIds` at once (#1725). Such a write may end nodes of
+   * Authority Trees, and holds their trees until `tx` ends. So a transaction that
+   * writes several clients calls this first, before any row of a token is locked
+   * and any event is recorded.
+   */
+  lockForNodesEnd(
+    realmId: string,
+    clientIds: readonly string[],
+    tx: DbClient
+  ): Promise<void>;
+
+  /**
+   * What the client `clientId` of the realm may have, for a token that starts a node
+   * of an Authority Tree in `tx` (#1725). It is read once the client's token lock is
+   * held, shared and until `tx` ends. {@link lockForNodesEnd} takes that lock for
+   * itself alone. So a write that ends the client's nodes either came first, and is
+   * what this reads, or waits, and then finds the new one.
+   *
+   * @returns `undefined` when the realm has no such client any more
+   */
+  lockForTreeToken(
+    realmId: string,
+    clientId: string,
+    tx: DbClient
+  ): Promise<
+    Pick<OAuthClient, 'isAgent' | 'maxAgentMode' | 'suspended'> | undefined
+  >;
+
+  /**
    * Update a client as the admin API does (#632): the columns of
    * {@link AdminUpdateOAuthClient} only, every other key dropped.
    *
@@ -1433,6 +1464,25 @@ export interface RefreshFamilyRevocation {
   readonly revokedCount: number;
 }
 
+/**
+ * What a sweep of a person's refresh tokens does to their Authority Trees (ADR-014
+ * decision 1, #1726).
+ *
+ * A person who signs out keeps their agents, and every other sweep answers a danger
+ * or a grant that is gone. Both use the same methods, so each caller says which one
+ * it is, and there is no default.
+ */
+export interface TreeRule {
+  /**
+   * - `end`: the sweep revokes the families of trees as any other, and a tree ends
+   *   with its own.
+   * - `spare`: it leaves them alone while their client is an agent. The trees of a
+   *   client that is none any more end (ADR-015 Question 1), and so does a family
+   *   without a `tree_id`, whoever holds it.
+   */
+  readonly trees: 'spare' | 'end';
+}
+
 /** What ending a person's grant to one client revoked ({@link RefreshTokensRepository.revokeAllForUserAndClient}). */
 export interface ClientGrantRevocation {
   /** How many refresh tokens this call revoked. */
@@ -1617,12 +1667,25 @@ export interface RefreshTokensRepository {
    */
   lockForRevocation(userId: string, tx: DbClient): Promise<void>;
   /**
-   * Take the token lock, shared, of each client that has an unrevoked refresh token of
-   * a tree the user roots in the agent, and of its realm, until `tx` ends. For the end
-   * of several of those trees at once (#1704), after {@link lockForRevocation}: a
-   * revocation of every token of such a client or of the realm locks the same rows in an
-   * order of its own, and without this the two could deadlock. It waits for no other
-   * client: the end of an agent must not.
+   * Take the user's token lock shared until `tx` ends, as a rotation does: a
+   * revocation that holds it ({@link lockForRevocation}) has committed, and the next
+   * one waits, and then finds what `tx` wrote. For a grant that starts what such a
+   * revocation has to find, such as an Authority Tree (ADR-014 §6, #1727). Take it
+   * after the row of the grant's code, before every other lock, and read what the
+   * revocation wrote only after it.
+   */
+  lockForIssue(userId: string, tx: DbClient): Promise<void>;
+  /**
+   * Take the token lock, shared, of each client the user has an unrevoked refresh
+   * token of, and of its realm, until `tx` ends. For an end of several families at
+   * once (#1727), after {@link lockForRevocation}: a revocation of every token of such
+   * a client or of the realm locks the same rows in an order of its own, and without
+   * this the two could deadlock.
+   */
+  lockClientsForRevocation(userId: string, tx: DbClient): Promise<void>;
+  /**
+   * {@link lockClientsForRevocation} for the clients of the trees the user roots in one
+   * agent (#1704). It waits for no other client: the end of an agent must not.
    */
   lockClientsOfAgentForRevocation(
     userId: string,
@@ -1667,7 +1730,8 @@ export interface RefreshTokensRepository {
    */
   revokeAllForUser(
     userId: string,
-    reason?: string,
+    reason: string,
+    rule: TreeRule,
     tx?: DbClient
   ): Promise<number>;
   /**
@@ -1682,6 +1746,7 @@ export interface RefreshTokensRepository {
     userId: string,
     authTimes: readonly number[],
     reason: string,
+    rule: TreeRule,
     tx?: DbClient
   ): Promise<number>;
   /**
@@ -1698,6 +1763,7 @@ export interface RefreshTokensRepository {
     userId: string,
     sessionId: string,
     reason: string,
+    rule: TreeRule,
     tx?: DbClient
   ): Promise<number>;
   /**
@@ -1713,6 +1779,19 @@ export interface RefreshTokensRepository {
     reason: string,
     tx?: DbClient
   ): Promise<ClientGrantRevocation>;
+  /**
+   * Revoke every unrevoked refresh token, expired ones too, that a user's agents hold
+   * outside every Authority Tree (ADR-015 Decision 1, #1727): of a client that says
+   * it is an agent, with no `tree_id`. No end of a tree reaches such a family, and
+   * its tokens could start one.
+   *
+   * @returns How many families had a token that worked.
+   */
+  revokeAgentFamiliesOutsideTrees(
+    userId: string,
+    reason: string,
+    tx?: DbClient
+  ): Promise<number>;
   /**
    * Revoke every unrevoked refresh token of a user, expired ones too, whose
    * sign-in went through one upstream provider (`upstream`, its type, which
@@ -3747,6 +3826,11 @@ export interface EmitOptions {
    * checked against the chain as it is after the repository's own insert.
    */
   readonly write?: (tx: DbTransaction, row: EventRowToWrite) => Promise<void>;
+  /**
+   * When it happened, in epoch ms, for an event that is stored later than that;
+   * now unless it says otherwise. The envelope's `time` and its id have it.
+   */
+  readonly at?: number;
 }
 
 /** An event read back from the store, with its place in the realm's stream. */

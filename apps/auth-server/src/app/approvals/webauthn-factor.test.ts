@@ -7,10 +7,11 @@ import type {
 import type { FastifyInstance } from 'fastify';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { type SoftPasskey, softPasskey } from '../../../testing/soft-passkey';
+import { type SoftPasskey, softPasskey } from '../../testing/soft-passkey';
 import {
   ApprovalFactorError,
   type ApprovalForFactor,
+  type ApprovalPurpose,
   type Approver,
 } from './factor';
 import {
@@ -26,6 +27,8 @@ import {
  * `approval-passkey.integration.test.ts`.
  */
 
+const PURPOSE = 'qauth-test-approval';
+const OTHER_PURPOSE = 'qauth-other-approval';
 const RP_ID = 'auth.example.com';
 const REALM = 'realm-1';
 const OTHER_REALM = 'realm-2';
@@ -162,13 +165,15 @@ function setup(
   };
   const log = { warn: vi.fn(), info: vi.fn() };
   const challenges = memoryChallenges();
-  const factor = createWebAuthnApprovalFactor(
-    { repositories, log } as unknown as Pick<
-      FastifyInstance,
-      'repositories' | 'log'
-    >,
-    { challenges }
-  );
+  const factorFor = (purpose: ApprovalPurpose) =>
+    createWebAuthnApprovalFactor(
+      { repositories, log } as unknown as Pick<
+        FastifyInstance,
+        'repositories' | 'log'
+      >,
+      { challenges, purpose }
+    );
+  const factor = factorFor(PURPOSE);
   const passkeyOf = (account: Approver): SoftPasskey => {
     const passkey = passkeys.get(`${account.realmId}/${account.accountId}`);
     if (passkey === undefined) throw new Error('no passkey');
@@ -185,6 +190,7 @@ function setup(
     );
   return {
     factor,
+    factorFor,
     rows,
     repositories,
     log,
@@ -289,6 +295,33 @@ describe('the passkey factor of an approval (#623)', () => {
         })
       )
     ).toMatch(/challenge-unavailable/);
+  });
+
+  // #1655: the factors of two kinds of approval, over one challenge store, and
+  // an approval of each that agrees in its id, realm, op_hash and approver.
+  it('refuses an answer given for one purpose as an approval for another', async () => {
+    const { factor, factorFor, answer, passkeyOf } = setup();
+    const other = factorFor(OTHER_PURPOSE);
+    const a = approval();
+    const challenge = await factor.createChallenge(a, alice);
+    const given = {
+      approval: a,
+      approver: alice,
+      response: answer(challenge, passkeyOf(alice)),
+    };
+
+    // The challenge that waits is not one of the other purpose.
+    expect(await refusalOf(other.verify(given))).toMatch(
+      /challenge-unavailable/
+    );
+    // Nor does the answer fit the one the other purpose makes.
+    const otherChallenge = await other.createChallenge(a, alice);
+    expect(otherChallenge.challenge).not.toBe(challenge.challenge);
+    expect(await refusalOf(other.verify(given))).toMatch(/challenge-mismatch/);
+    // Neither refusal spent the challenge it was given for.
+    await expect(factor.verify(given)).resolves.toBe(
+      passkeyOf(alice).credentialId
+    );
   });
 
   it('refuses a reused assertion', async () => {
@@ -409,7 +442,9 @@ describe('the passkey factor of an approval (#623)', () => {
     const { factor, challenges } = setup();
     const a = approval();
     await factor.createChallenge(a, alice);
-    expect(challenges.pending()).toEqual([approvalTransactionOf(a, alice)]);
+    expect(challenges.pending()).toEqual([
+      approvalTransactionOf(PURPOSE, a, alice),
+    ]);
 
     for (const response of [
       undefined,
@@ -428,19 +463,22 @@ describe('the passkey factor of an approval (#623)', () => {
     expect(challenges.pending()).toEqual([]);
   });
 
-  it('keeps the ceremony of each approval and approver apart', () => {
+  it('keeps the ceremony of each approval, purpose and approver apart', () => {
     const a = approval();
-    expect(approvalTransactionOf(a, alice)).toMatch(
+    expect(approvalTransactionOf(PURPOSE, a, alice)).toMatch(
       new RegExp(`^${REALM}:approval:`)
     );
-    expect(approvalTransactionOf(a, alice)).not.toBe(
-      approvalTransactionOf(a, bob)
+    expect(approvalTransactionOf(PURPOSE, a, alice)).not.toBe(
+      approvalTransactionOf(PURPOSE, a, bob)
     );
-    expect(approvalTransactionOf(a, alice)).not.toBe(
-      approvalTransactionOf({ ...a, id: 'approval-b' }, alice)
+    expect(approvalTransactionOf(PURPOSE, a, alice)).not.toBe(
+      approvalTransactionOf(PURPOSE, { ...a, id: 'approval-b' }, alice)
     );
-    expect(approvalTransactionOf(a, alice)).not.toBe(
-      approvalTransactionOf({ ...a, opHash: randomBytes(32) }, alice)
+    expect(approvalTransactionOf(PURPOSE, a, alice)).not.toBe(
+      approvalTransactionOf(OTHER_PURPOSE, a, alice)
+    );
+    expect(approvalTransactionOf(PURPOSE, a, alice)).not.toBe(
+      approvalTransactionOf(PURPOSE, { ...a, opHash: randomBytes(32) }, alice)
     );
   });
 

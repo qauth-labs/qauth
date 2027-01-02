@@ -134,36 +134,36 @@ states:
       side, each marked as tightening, loosening or neither and as a security change or an ordinary one; a secret's
       values read set or not set. Above it, whether the save needs the step-up. With nothing changed, the page says so
       and Save is disabled.
-    source: libs/ui/src/interactive/diff-before-save.tsx:121
+    source: libs/ui/src/interactive/diff-before-save.tsx:124
     on:
       SAVE:
         target: choosingSave
         say: 'the admin presses Save changes'
-        source: libs/ui/src/interactive/diff-before-save.tsx:287
+        source: libs/ui/src/interactive/diff-before-save.tsx:301
       CANCEL:
         target: backToEditing
         say: 'the admin presses Back to editing'
-        source: libs/ui/src/interactive/diff-before-save.tsx:279
+        source: libs/ui/src/interactive/diff-before-save.tsx:293
 
   choosingSave:
     title: Decide whether the save needs the step-up
     description: >-
       By the preview alone (needsStepUp): it needs an approval, or it or any of its changes is of class security. The
       component never reads a change's direction to decide it.
-    source: libs/ui/src/interactive/diff-before-save.tsx:96
+    source: libs/ui/src/interactive/diff-before-save.tsx:98
     always:
       - guard: needsStepUp
         target: stepUpReady
         say: 'a security change: the page starts a fresh step-up (onOpen) and the dialog opens; nothing is saved yet'
-        source: libs/ui/src/interactive/diff-before-save.tsx:142
+        source: libs/ui/src/interactive/diff-before-save.tsx:145
       - target: saving
         say: 'an ordinary write: the page saves it at once'
-        source: libs/ui/src/interactive/diff-before-save.tsx:138
+        source: libs/ui/src/interactive/diff-before-save.tsx:141
 
   saving:
     title: Save the change through the admin API
     description: "The page's onSave sends the change; Save shows it is busy, and Back to editing is disabled."
-    source: libs/ui/src/interactive/diff-before-save.tsx:287
+    source: libs/ui/src/interactive/diff-before-save.tsx:301
     invoke: { external: adminApi }
     on:
       DONE:
@@ -179,16 +179,16 @@ states:
   saveFailed:
     title: Say the change was not saved
     description: "An error alert under the table, with the page's message and the trace id when it has one."
-    source: libs/ui/src/interactive/diff-before-save.tsx:268
+    source: libs/ui/src/interactive/diff-before-save.tsx:282
     on:
       SAVE:
         target: choosingSave
         say: 'the admin presses Save changes again'
-        source: libs/ui/src/interactive/diff-before-save.tsx:287
+        source: libs/ui/src/interactive/diff-before-save.tsx:301
       CANCEL:
         target: backToEditing
         say: 'the admin goes back to editing'
-        source: libs/ui/src/interactive/diff-before-save.tsx:279
+        source: libs/ui/src/interactive/diff-before-save.tsx:293
 
   stepUpReady:
     title: Ask for the step-up

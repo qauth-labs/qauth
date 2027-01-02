@@ -11,6 +11,7 @@ import {
 } from '@qauth-labs/shared-interaction-contract/src/testing/schema-validator';
 import {
   AGENT_TASK_TYPE,
+  type AgentRootCeiling,
   type AgentTaskRequest,
 } from '@qauth-labs/shared-validation';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
@@ -2904,6 +2905,8 @@ describe('finishConsent', () => {
             realmId: REALM.id,
             userId: 'user-1',
             scopes: ['openid', 'email'],
+            details: undefined,
+            client: expect.objectContaining(CLIENT_TYPE),
           },
         ],
       ]);
@@ -2920,6 +2923,8 @@ describe('finishConsent', () => {
             realmId: REALM.id,
             userId: 'user-1',
             scopes: ['openid', 'email'],
+            details: undefined,
+            client: expect.objectContaining(CLIENT_TYPE),
           },
           TX,
         ],
@@ -2955,6 +2960,80 @@ describe('finishConsent', () => {
           data: { error: 'invalid_request', reason: 'agent_inactive' },
           options: USER_EVENT,
         },
+      ]);
+      expectNothingGranted();
+    });
+
+    it('asks for what the agent is to do too, and records what its ceiling does not hold by now (#1705)', async () => {
+      const rights = {
+        locations: ['https://git.example.com/a'],
+        actions: ['read'],
+      };
+      const agentTask: AgentTaskRequest = {
+        details: [{ type: AGENT_TASK_TYPE, ...rights }],
+      };
+      const why = {
+        error: 'invalid_authorization_details',
+        reason: 'outside_root_ceiling',
+        outsideRights: [rights],
+      };
+      findRootAgent.mockResolvedValue({
+        refused: { ...why, problem: 'too much' },
+      });
+
+      const { location } = await decide(allowed(), { ...named, agentTask });
+
+      expect(findRootAgent.mock.calls[0]?.[2]).toMatchObject(agentTask);
+      expectClientError(location, 'invalid_authorization_details');
+      expect(location.searchParams.get('error_description')).toBe('too much');
+      expect(emitted('urn:qauth:event:consent.denied:v1-rc.0')).toEqual([
+        { data: why, options: USER_EVENT },
+      ]);
+      expectNothingGranted();
+    });
+
+    it('asks for that again under the lock, and grants nothing for a right its ceiling lost while the code was being issued', async () => {
+      const rights = {
+        locations: ['https://git.example.com/a'],
+        actions: ['read'],
+      };
+      const agentTask: AgentTaskRequest = {
+        details: [{ type: AGENT_TASK_TYPE, ...rights }],
+      };
+      const why = {
+        error: 'invalid_authorization_details',
+        reason: 'outside_root_ceiling',
+        outsideRights: [rights],
+      };
+      const client = { ...CLIENT_TYPE, registeredRights: { mirror: rights } };
+      const agent = {
+        ...BOT,
+        rootCeiling: {
+          scopes: ['openid', 'email'],
+          rights: { mirror: rights },
+        },
+      };
+      findRootAgent.mockResolvedValue({ agent });
+      lockRootAgent.mockResolvedValue({ ...why, problem: 'too much' });
+      const step = treeStepFor(['openid', 'email'], {
+        client,
+        agentTask,
+        principal: PRINCIPAL,
+        rootCeiling: agent.rootCeiling,
+      });
+
+      const { location } = await decide(
+        { ...allowed(), step },
+        { ...named, client, agentTask }
+      );
+
+      expect(lockRootAgent.mock.calls[0]?.[2]).toMatchObject({
+        ...agentTask,
+        client,
+      });
+      expectClientError(location, 'invalid_authorization_details');
+      expect(emitted('urn:qauth:event:consent.denied:v1-rc.0')).toEqual([
+        { data: why, options: USER_EVENT },
       ]);
       expectNothingGranted();
     });
@@ -3004,6 +3083,58 @@ describe('finishConsent', () => {
 
       expect(expectAskedAgain(raw)['agent']).toMatchObject({
         tree: { principal: PRINCIPAL },
+      });
+    });
+
+    it('grants nothing and asks again when its root ceiling holds a right for other adapters by now (#1705)', async () => {
+      const rights = {
+        locations: ['https://git.example.com/a'],
+        actions: ['read'],
+      };
+      const agentTask: AgentTaskRequest = {
+        details: [{ type: AGENT_TASK_TYPE, ...rights }],
+      };
+      const client = {
+        ...CLIENT_TYPE,
+        registeredRights: { github: rights, mirror: rights },
+      };
+      const agentWith = (held: AgentRootCeiling['rights']) => ({
+        ...BOT,
+        rootCeiling: { scopes: ['openid', 'email'], rights: held },
+      });
+      /** The step of an agent whose ceiling holds the right for `held`. */
+      const finished = (held: AgentRootCeiling['rights']) => ({
+        ...allowed(),
+        step: treeStepFor(['openid', 'email'], {
+          client,
+          agentTask,
+          principal: PRINCIPAL,
+          rootCeiling: agentWith(held).rootCeiling,
+        }),
+      });
+      const agent = agentWith({ mirror: rights });
+      findRootAgent.mockResolvedValue({ agent });
+      decideAuthorization.mockResolvedValue({
+        kind: 'consent',
+        scopes: ['openid', 'email'],
+        resources: [],
+        agent,
+      });
+      const asked = { ...named, client, agentTask };
+
+      // The step that showed what the ceiling holds now gives the code.
+      const same = await decide(finished({ mirror: rights }), asked);
+      expect(same.location.searchParams.get('code')).toBe('c0de');
+      mintAuthorizationCode.mockClear();
+      upsertGrant.mockClear();
+      emitUserEvent.mockClear();
+
+      const { raw } = await decide(
+        finished({ github: rights, mirror: rights }),
+        asked
+      );
+      expect(expectAskedAgain(raw)['agent']).toMatchObject({
+        tree: { rights: [{ adapters: ['mirror'], ...rights }] },
       });
     });
   });

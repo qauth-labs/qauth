@@ -6,6 +6,13 @@ import type {
 import { ForbiddenError, NotFoundError } from '@qauth-labs/shared-errors';
 import type { FastifyInstance } from 'fastify';
 
+import {
+  type ApprovalChallenge,
+  type ApprovalFactor,
+  ApprovalFactorError,
+  type ApprovalForFactor,
+  type Approver,
+} from '../../approvals/factor';
 import { resolveAdminAuthority } from '../../helpers/admin-authority';
 import { ADMIN_SCOPE_LIST } from '../../helpers/admin-scopes';
 import { ApprovalStateError } from '../../helpers/approval-required';
@@ -20,13 +27,6 @@ import {
   approverRefusalOf,
   credentialJudgement,
 } from './eligibility';
-import {
-  type ApprovalChallenge,
-  type ApprovalFactor,
-  ApprovalFactorError,
-  type ApprovalForFactor,
-  type Approver,
-} from './factor';
 import {
   type ApprovalAccount,
   approvalStanding,

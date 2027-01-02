@@ -145,8 +145,8 @@ Turned on, it does this so far:
   after the switch is off again.
 - An agent type may name such an agent in its authorization request. The consent screen
   names it then, the ledger has it on every row of the tree, and introspection returns
-  it. Only the agent's owner can allow it, and only for scopes of the agent's root
-  ceiling ([how](/integrate/agent-authorization/#name-the-persons-own-agent)). The
+  it. Only the agent's owner can allow it, and only for scopes and rights of the agent's
+  root ceiling ([how](/integrate/agent-authorization/#name-the-persons-own-agent)). The
   client is not told why an agent was refused: the event `authorization.failed` has the
   reason.
 - The consent screen of an agent shows all that its tree may do: the agents it may
@@ -208,6 +208,8 @@ Turned on, it does this so far:
   has no row, is answered `{ "active": false }`. The answer about an active one
   says which tree and node it belongs to and which tokens it comes from
   ([what a resource server sees](/operate/token-checks/#what-the-answer-says-of-an-agents-token)).
+  The keys and the scopes of those tokens are only for an agent of the same tree
+  [that proves itself](/integrate/agent-authorization/#see-the-key-and-the-scopes-of-each-token-above-yours).
 - A client that revokes an access token of a tree ends its node with every node below
   it, and with the root's node the whole tree and its refresh token
   ([what ends](/integrate/agent-authorization/#end-an-agent-and-everything-it-started)).
@@ -224,12 +226,18 @@ Turned on, it does this so far:
   ([what does](/integrate/agent-authorization/#when-the-approval-ends)). The database does
   it as the revocation commits, or the revocation fails. Its record in `agent_tree_ends`
   has `ended_by` `system`, and as `reason` the `revoked_reason` of the refresh token, or
-  `unknown` where it has none. Only the client's own revocation and a consent the person
-  withdraws write the denylist themselves. For every other end the job does it, so a check
-  that asks Redis alone may take a token for up to ten seconds more.
-- **Suspend a client before you delete it.** Deleting one deletes its refresh tokens and
-  revokes none, and so does a `DELETE` by hand, so the agents it started keep their access
-  tokens until those expire. Suspending it ends its trees first.
+  `unknown` where it has none. Who withdraws a consent for the person is named there: an
+  admin (`admin:<id>`), or an agent (`client:<client_id>`). Only the client's own revocation
+  and a consent the person withdraws write the denylist themselves. For every other end the
+  job does it, so a check that asks Redis alone may take a token for up to ten seconds more.
+- Deleting or suspending a client ends its nodes, and a lower agent mode those above it
+  ([what ends](#what-ends-the-nodes-of-a-client)).
+- Each end is told of once, whatever caused it: as the event
+  [`agent.tree_revoked`](/reference/events/#agenttree_revoked-v1-rc0) for a tree and
+  [`agent.node_revoked`](/reference/events/#agentnode_revoked-v1-rc0) for a node, within about
+  two seconds. A resource server that
+  [receives shared signals](/operate/token-checks/#signals-shorten-the-window) then stops
+  taking the tokens before they expire. `announced_at` in `agent_tree_ends` says when.
 - Grants from before the switch, and those of a client that says it is an agent
   only since the approval, stay as they are: no `tree_id`, and an audience that
   follows the client's. An agent approved in the five minutes before the switch,
@@ -335,8 +343,12 @@ console do not show or change it yet.
   there are. The person reads it on the consent screen, above the rights it gives. It takes a misspelled name, and that entry lets a request through like
   any other.
 - **A right you take away is gone from the next approval**, also when the person is
-  reading the consent screen right then. A code or a token that has it already keeps
-  it, and so does each refresh. To end that, [suspend the
+  reading the consent screen right then. A token that has it already keeps it, and so
+  does each refresh. So does a code, unless it is for
+  [an agent of the person's own](/integrate/agent-authorization/#name-the-persons-own-agent):
+  that one is checked again when it is redeemed, and
+  [`token.request_failed`](/reference/events/#tokenrequest_failed-v1-rc0) then has the
+  reason `outside_registered_rights`. To end what is left, [suspend the
   client](#suspend-enable-and-delete).
 - **Every token exchange is held to it too**, by the type of the agent that gets the
   token. An agent that is started gets no right its own type may not hold, though the one
@@ -347,6 +359,9 @@ console do not show or change it yet.
   **The type that passes a right on is not asked.** An agent whose token has the right can
   still start one of another type with it, as long as that type is registered for it. To
   stop that, take the right from both types, or suspend the client.
+- **A root that names an agent of the person's own is held to that agent's root ceiling
+  too**, which its owner sets. Neither widens the other: one adapter must hold all of an
+  object in both. Such a request is refused with the reason `outside_root_ceiling`.
 - **To see what was refused**, read the event
   [`authorization.failed`](/reference/events/#authorizationfailed-v1-rc0) with the
   reason `outside_registered_rights`. It names the rights that were asked for beyond
@@ -355,6 +370,46 @@ console do not show or change it yet.
   the same reason and without the rights.
 - **Write nothing secret in a location.** Whoever knows the client's `client_id` and
   redirect URI can send requests and learn from the answers which guess was right.
+
+#### What ends the nodes of a client
+
+What you take from a client, you take from its agents that run now, in the trees of other
+clients too. A node ends with everything it started, and a node that is the root of a tree
+ends the whole tree:
+
+- **Deleting the client** ends every live node it has (`client_deleted`).
+- **Suspending it** does the same (`client_suspended`). Enabling it again brings none back.
+- **Lowering `max_agent_mode`, or clearing `is_agent`,** ends the nodes that hold an `agent:`
+  scope above the mode that is left (`agent_mode_lowered`): with `exec` lowered to
+  `readonly`, one that holds `agent:exec` ends and one that holds `agent:readonly` goes on.
+  The root ends for what its refresh token gives too, also when its access token holds less.
+  A higher mode ends nothing.
+- **Deleting an account** ends every tree of that person (`account_deleted`).
+
+The database does it in the transaction of the write, or the write fails and nothing
+changes. So it holds for the admin API, a realm-file import, the seed, the developer API,
+`db:suspend-oauth-client` and a statement by hand alike. The word in brackets is the
+`reason` in `agent_tree_ends`, where `ended_by` is `system`. As for every end you start, the
+[`agent-denylist-repair` job](/operate/observability/#background-jobs) writes the denylist,
+so a check that asks Redis alone may take a token for up to ten seconds more.
+
+Before you lower a mode, `clients.preview` says how many live nodes end, as
+`endingAgentNodes`, and the plan of an import says it in a warning. The number is of the
+moment you ask.
+
+These end no node:
+
+- a smaller `spawn_allowlist`, `registered_rights` or list of scopes. A node keeps its token,
+  and its next renewal is refused, within 300 seconds;
+- `enabled: false`, a developer's own switch;
+- a CIMD client's document that stops declaring `is_agent`. The trees the client is the root
+  of end when [their person signs out](/integrate/agent-authorization/#when-the-approval-ends).
+  Its `max_agent_mode`, which you set, counts as any other's.
+
+A token request that was under way as you took something from the client is refused
+(`invalid_grant`, or `invalid_request` for an exchange) unless its token is within what is
+left. Only a statement by hand leaves a gap: it takes no lock that such a request waits for,
+so one under way may still get an access token, which expires within 300 seconds.
 
 ## Change a client
 
@@ -668,8 +723,9 @@ cannot lift the suspension. Every refresh token, authorization code and access
 token the client was issued before the suspension is refused from then on,
 also once the suspension is lifted. The suspension also revokes the client's
 refresh tokens and spends its authorization codes not yet redeemed, in the
-same transaction, so lifting it brings none of them back: the client's users
-sign in through it again ([Clients and realms](/operate/accounts/#clients-and-realms)).
+same transaction, and ends [its nodes in Authority
+Trees](#what-ends-the-nodes-of-a-client), so lifting it brings none of them back: the
+client's users sign in through it again ([Clients and realms](/operate/accounts/#clients-and-realms)).
 `clients.enable` ends, as it lifts the suspension, whatever of the client a
 suspension by hand left.
 It only takes tokens away, so it needs no

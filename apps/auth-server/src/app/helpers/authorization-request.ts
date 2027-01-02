@@ -96,8 +96,8 @@ import { emitUserEvent, type UserEventOptions } from './user-events';
  * 1. {@link checkAuthorizationRequest}: the client, its redirect URI, the
  *    environment policy, the grant and response type, then `dpop_jkt`, then
  *    `qauth_binding_code` (#1714), then `agent_id` (#1696), then
- *    `authorization_details` (#1695), then whether the `resource` values take one
- *    access-token algorithm (#1177). These need no user. A failure of the first
+ *    `authorization_details` (#1695, #1701), then whether the `resource` values take
+ *    one access-token algorithm (#1177). These need no user. A failure of the first
  *    four is a `400` that never redirects (a `503` for a CIMD document that could
  *    not be fetched now, #1178); each of the last five is an error for the
  *    client's `redirect_uri`.
@@ -114,14 +114,6 @@ import { emitUserEvent, type UserEventOptions } from './user-events';
  * (`authorization-interaction.ts`); the Interaction API starts the next one.
  * Every event the endpoint has written is written here, unchanged.
  */
-
-/** Why a request that names an agent may not say what the agent is going to do yet (#1705). */
-const TASK_OF_NAMED_AGENT = {
-  refused: {
-    reason: 'authorization_details_with_agent_id',
-    problem: 'authorization_details is not taken beside agent_id yet',
-  },
-} as const;
 
 /** A `snake_case` code, the form an event's `reason` takes. */
 const REASON_CODE = /^[a-z][a-z0-9_]{0,63}$/;
@@ -438,14 +430,9 @@ export async function checkAuthorizationRequest(
   // or that is beyond what an operator registered the agent type for (#1701), is
   // refused before anyone signs in, never dropped (rfc9396@rfc9396 §5): the
   // person would approve less than the agent asked for, or more. The client is
-  // not told which right was beyond it; the event is.
-  const readTask = readAgentTask(query, client);
-  // An agent's root ceiling bounds its rights too (ADR-014 §13), and nothing holds
-  // a request to that yet (#1705): it may not name an agent until then.
-  const agentTask =
-    agentName.name !== null && 'task' in readTask && readTask.task !== null
-      ? TASK_OF_NAMED_AGENT
-      : readTask;
+  // not told which right was beyond it; the event is. The root ceiling of an agent
+  // the request names bounds it too (#1705), once the person signed in.
+  const agentTask = readAgentTask(query, client);
   if ('refused' in agentTask) {
     const { problem, ...why } = agentTask.refused;
     await emitUserEvent(
@@ -931,7 +918,8 @@ export async function decideAuthorization(
   }
 
   // ADR-014 §13 (#1696): whether the person may root a tree in the agent the
-  // request names, for what it asks for. Before the consent, which would name it,
+  // request names, for the scopes and the rights it asks for (#1705). Before the
+  // consent, which would name it,
   // and only once nothing above is left to ask: a request that asks for a new
   // sign-in is about who signs in then, and one that may show no page is told the
   // same of every agent, so that no client asks unseen whose an agent is.
@@ -939,19 +927,21 @@ export async function decideAuthorization(
     realmId: realm.id,
     userId,
     scopes: scopesOfParameter(query.scope),
+    details: target.agentTask?.details,
+    client,
   });
   if (named.refused !== undefined) {
-    const { error, reason, problem } = named.refused;
+    const { problem, ...why } = named.refused;
     await emitUserEvent(
       request,
       'urn:qauth:event:authorization.failed:v1-rc.0',
-      { error, reason },
+      why,
       userEvent
     );
     return {
       kind: 'error',
       params: {
-        error,
+        error: why.error,
         error_description: problem,
         state: state ?? undefined,
         iss,

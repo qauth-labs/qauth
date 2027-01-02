@@ -18,6 +18,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 
 import { API_FAMILY_AUDIENCES } from '../api-conventions/families';
+import { opHashOf } from '../approvals/op-hash';
 import {
   type AdminOperation,
   createAdminOperationRegistry,
@@ -35,7 +36,7 @@ import {
   ADMIN_TOKEN_REFUSAL_RATE_LIMIT,
   DEFAULT_ADMIN_RATE_LIMIT,
 } from '../plugins/admin-operations';
-import { canonicalRequest, opHashOf } from './approvals/canonical-request';
+import { canonicalRequest } from './approvals/canonical-request';
 import { adminHandlerRepositories } from './handler-scope';
 import {
   ADMIN_DPOP_IAT_WINDOW_SECONDS,

@@ -104,6 +104,11 @@ const S: readonly TablePrivilege[] = Object.freeze(['SELECT']);
 const SI: readonly TablePrivilege[] = Object.freeze(['SELECT', 'INSERT']);
 const SD: readonly TablePrivilege[] = Object.freeze(['SELECT', 'DELETE']);
 const SU: readonly TablePrivilege[] = Object.freeze(['SELECT', 'UPDATE']);
+const SUD: readonly TablePrivilege[] = Object.freeze([
+  'SELECT',
+  'UPDATE',
+  'DELETE',
+]);
 const SIU: readonly TablePrivilege[] = Object.freeze([
   'SELECT',
   'INSERT',
@@ -176,8 +181,9 @@ export const TABLE_GRANTS: TableGrants = Object.freeze({
   // purge job, on `api` too, deletes the rows past the retention.
   agent_token_ledger: { api: SIUD },
   // What ended in the trees (#1702): only the function of migration 0153 writes
-  // a row, and the ledger's purge job, on `api`, deletes the old ones.
-  agent_tree_ends: { api: SD },
+  // a row. `api` marks each once it has stored its security events (#1736), and
+  // its purge job of the ledger deletes the old ones.
+  agent_tree_ends: { api: SUD },
   // The agents of a realm (#1654, ADR-014 §13): their owners create and change
   // them in the account API, on `api`, and the authorization endpoint, on
   // `web`, reads the one a request names. The deletion of an account reads
@@ -674,12 +680,13 @@ export const FUNCTION_GRANTS: FunctionGrants = Object.freeze({
   // created with its invitation, the account locked for a change, its names
   // changed, and the account disabled or enabled. The writes refuse a service
   // account's account; the switch refuses an admin's too. `admin` holds no
-  // INSERT or UPDATE on `users`.
+  // INSERT or UPDATE on `users`. The lock for a change is also the first of an
+  // account's deletion, a person's own and an unclaimed account's included (#1725).
   '"users_invite"(uuid, varchar, varchar, varchar, bytea, bigint, bigint)': [
     'admin',
   ],
   '"users_update_profile"(uuid, uuid, varchar, varchar, bigint)': ['admin'],
-  '"users_lock_for_change"(uuid, uuid)': ['admin'],
+  '"users_lock_for_change"(uuid, uuid)': ['web', 'api', 'admin'],
   '"users_set_enabled"(uuid, uuid, boolean)': ['admin'],
   // An account's profile values (migration 0113, #697): one field's value
   // written under the editor's profile source, unverified, and the other
@@ -866,7 +873,11 @@ export const FUNCTION_GRANTS: FunctionGrants = Object.freeze({
     'api',
     'admin',
   ],
-  // What ends and counts the live trees of one agent (migration 0158, #1704):
+  // How many live nodes a change of clients would end, as a number alone
+  // (migration 0158, #1725), for the previews of the admin API: `admin` holds
+  // nothing on the ledger.
+  '"agent_nodes_ending"(uuid, text[], text[])': ['admin'],
+  // What ends and counts the live trees of one agent (migration 0161, #1704):
   // the account API, on `api`, for the agent's owner, and the admin API, on
   // `admin`, which holds nothing on the ledger and reads the ids of the agent's
   // revoked tokens alone, which it puts on the denylist. Whoever ends them locks

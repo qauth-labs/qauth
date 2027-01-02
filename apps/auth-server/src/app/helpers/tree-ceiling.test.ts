@@ -1,6 +1,7 @@
 import { interactionStepView } from '@qauth-labs/fastify-plugin-sign-in-engine';
 import {
   AGENT_TASK_TYPE,
+  type AgentRootCeiling,
   type AgentTaskRequest,
   parseAgentTaskRequest,
 } from '@qauth-labs/shared-validation';
@@ -161,6 +162,27 @@ describe('treeCeiling', () => {
         { adapters: ['ci', 'mirror'], ...other },
       ],
     });
+  });
+
+  it('has a right under the adapters alone that the root ceiling of the agent holds it for too (#1705)', () => {
+    const approval = {
+      ...WHOLE,
+      principal: BOT,
+      client: { registeredRights: { github: RIGHTS, mirror: RIGHTS } },
+    };
+    const adaptersIn = (rights: AgentRootCeiling['rights']) =>
+      treeCeiling({ ...approval, rootCeiling: { scopes: [], rights } })[
+        'rights'
+      ];
+    expect(adaptersIn({ mirror: RIGHTS })).toEqual([
+      { adapters: ['mirror'], ...RIGHTS },
+    ]);
+    expect(adaptersIn({ mirror: RIGHTS, github: RIGHTS })).toEqual([
+      { adapters: ['github', 'mirror'], ...RIGHTS },
+    ]);
+    expect(treeCeiling(approval)['rights']).toEqual([
+      { adapters: ['github', 'mirror'], ...RIGHTS },
+    ]);
   });
 
   it('has no right for an object that asks for none', () => {
@@ -334,6 +356,27 @@ describe('showedCeiling', () => {
       false
     );
     expect(showed(WHOLE, step)).toBe(false);
+  });
+
+  it('does not when the agent may have a right of another adapter by now, and does when its ceiling changed elsewhere (#1705)', () => {
+    const registeredRights = { github: RIGHTS, mirror: RIGHTS };
+    const under = (
+      rights: AgentRootCeiling['rights'],
+      scopes = ['openid']
+    ) => ({
+      ...WHOLE,
+      client: { registeredRights },
+      principal: BOT,
+      rootCeiling: { scopes, rights },
+    });
+    const step = stepOf(under({ github: RIGHTS, mirror: RIGHTS }));
+    expect(showed(under({ github: RIGHTS }), step)).toBe(false);
+    expect(
+      showed(
+        under({ mirror: RIGHTS, github: RIGHTS, ci: RIGHTS }, ['email']),
+        step
+      )
+    ).toBe(true);
   });
 
   it('does not for a tree the step showed nothing of, or too little', () => {

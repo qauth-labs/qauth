@@ -884,7 +884,7 @@ states:
       removed, unless the new password is the one the account had, since only another password meets it; the account's
       unused reset or set-up link deleted; every authorization code not yet exchanged invalidated; every refresh family of the user revoked; the user's session epoch advanced; and the reset recorded. A
       second factor's counter and disabled mark are never touched. A store error writes nothing.
-    source: libs/fastify/plugins/sign-in-engine/src/lib/account-resets.ts:266
+    source: libs/fastify/plugins/sign-in-engine/src/lib/account-resets.ts:267
     invoke: { external: accountResets }
     on:
       DONE:
@@ -892,20 +892,20 @@ states:
           target: accountEnded
           effect: [audit, waitFloor]
           say: 'the account was disabled meanwhile: nothing is written, the transaction ends'
-          source: libs/fastify/plugins/sign-in-engine/src/lib/account-resets.ts:285
+          source: libs/fastify/plugins/sign-in-engine/src/lib/account-resets.ts:286
         - guard: samePassword
           target: endingSessions
           effect: [replacePassword]
           say: >-
             the new password is the one the account had: stored again, the link, the codes and the families ended and
             the epoch advanced, all committed together; an update_password action stays owed
-          source: libs/fastify/plugins/sign-in-engine/src/lib/account-resets.ts:321
+          source: libs/fastify/plugins/sign-in-engine/src/lib/account-resets.ts:322
         - target: endingSessions
           effect: [replacePassword, clearUpdateAction]
           say: >-
             the password is replaced, an update_password action removed, the link, the codes and the families ended and
             the epoch advanced, all committed together
-          source: libs/fastify/plugins/sign-in-engine/src/lib/account-resets.ts:349
+          source: libs/fastify/plugins/sign-in-engine/src/lib/account-resets.ts:351
       FAIL.store:
         target: unavailable
         effect: [waitFloor]

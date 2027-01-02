@@ -1,6 +1,8 @@
 import { WEBAUTHN_PROVIDER_TYPE } from '@qauth-labs/fastify-plugin-federation';
 import type { FastifyInstance } from 'fastify';
 
+import type { ApprovalFactorReadOptions } from '../../approvals/factor';
+import { WEBAUTHN_APPROVAL_FACTOR } from '../../approvals/webauthn-factor';
 import { accountCredentialRefusal } from '../../helpers/account-validity';
 import {
   grantCoversRealm,
@@ -19,9 +21,7 @@ import { REALM_SESSION_OPERATION_IDS } from '../sessions/operations';
 import { UPSTREAM_PROVIDER_OPERATION_IDS } from '../upstream-providers/provider-operations';
 import { ACCOUNT_DATA_OPERATION_IDS } from '../users/account-data-operations';
 import { ID_JAG_SUBJECT_OPERATION_IDS } from '../users/id-jag-subject-operations';
-import type { ApprovalFactorReadOptions } from './factor';
 import type { ApprovalAccount } from './standing';
-import { WEBAUTHN_APPROVAL_FACTOR } from './webauthn-factor';
 
 /**
  * THE TWO-ADMIN RULE (ADR-019 Decision 7, ADR-020 §4, issue #521).

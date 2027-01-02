@@ -510,23 +510,30 @@ off by default), the answer about an active token that carries
 }
 ```
 
-| Member                        | Type    | Meaning                                                                                                                                                                                                                                                                                      |
-| ----------------------------- | ------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `jti`, `tree_id`, `token_use` | string  | The token's own claims.                                                                                                                                                                                                                                                                      |
-| `act`                         | object  | The token's own `act` (RFC 8693 §4.1), the newest actor outermost ([its shape](/integrate/agent-authorization/#the-act-claim-shape)). Absent when the token has none, as the first token of a tree from before QAuth named its agent.                                                        |
-| `authorization_details`       | array   | What the agent may do and where ([its members](/integrate/agent-authorization/#say-what-the-agent-is-going-to-do)), with `caused_by`, the `jti` of the token that started it, where another agent did. Absent when the approval or the exchange that gave the token named nothing.           |
-| `qauth_delegation`            | object  | Where the token stands in its tree. Ignore a member you do not know: more will be added.                                                                                                                                                                                                     |
-| ↳ `node_id`                   | string  | The node the token belongs to: the holder of its key, or the token by itself when it was made under none. A token narrowed under the same key stays in its node, and so does a refresh of the tree's first token.                                                                            |
-| ↳ `parent_jti`                | string  | The `jti` of the token this one was made from, which is the last of `chain`. Absent for the first token of a tree and for a refresh of it.                                                                                                                                                   |
-| ↳ `depth`                     | number  | How many nodes are above the token's: 0 for the first node.                                                                                                                                                                                                                                  |
-| ↳ `revoked`                   | boolean | Always `false`: a revoked token is not active.                                                                                                                                                                                                                                               |
-| ↳ `agent`                     | object  | The agent of the person's own that the tree is for ([how a request names it](/integrate/agent-authorization/#name-the-persons-own-agent)), as `{ id, handle }`: the same for every token of the tree. Absent when the request named none. The owner can change the handle, so keep the `id`. |
-| ↳ `chain`                     | array   | The tokens this one comes from, root first and without the token itself, each as `{ jti, client_id, issued_at }`. `issued_at` is in seconds. Empty when there is no `parent_jti`.                                                                                                            |
+| Member                        | Type    | Meaning                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| ----------------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `jti`, `tree_id`, `token_use` | string  | The token's own claims.                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| `act`                         | object  | The token's own `act` (RFC 8693 §4.1), the newest actor outermost ([its shape](/integrate/agent-authorization/#the-act-claim-shape)). Absent when the token has none, as the first token of a tree from before QAuth named its agent.                                                                                                                                                                                                      |
+| `authorization_details`       | array   | What the agent may do and where ([its members](/integrate/agent-authorization/#say-what-the-agent-is-going-to-do)), with `caused_by`, the `jti` of the token that started it, where another agent did. Absent when the approval or the exchange that gave the token named nothing.                                                                                                                                                         |
+| `qauth_delegation`            | object  | Where the token stands in its tree. Ignore a member you do not know: more will be added.                                                                                                                                                                                                                                                                                                                                                   |
+| ↳ `node_id`                   | string  | The node the token belongs to: the holder of its key, or the token by itself when it was made under none. A token narrowed under the same key stays in its node, and so does a refresh of the tree's first token.                                                                                                                                                                                                                          |
+| ↳ `parent_jti`                | string  | The `jti` of the token this one was made from, which is the last of `chain`. Absent for the first token of a tree and for a refresh of it.                                                                                                                                                                                                                                                                                                 |
+| ↳ `depth`                     | number  | How many nodes are above the token's: 0 for the first node.                                                                                                                                                                                                                                                                                                                                                                                |
+| ↳ `revoked`                   | boolean | Always `false`: a revoked token is not active.                                                                                                                                                                                                                                                                                                                                                                                             |
+| ↳ `agent`                     | object  | The agent of the person's own that the tree is for ([how a request names it](/integrate/agent-authorization/#name-the-persons-own-agent)), as `{ id, handle }`: the same for every token of the tree. Absent when the request named none. The owner can change the handle, so keep the `id`.                                                                                                                                               |
+| ↳ `chain`                     | array   | The tokens this one comes from, root first and without the token itself, each as `{ jti, client_id, issued_at }`. `issued_at` is in seconds. An agent of the same tree that [proves itself](/integrate/agent-authorization/#see-the-key-and-the-scopes-of-each-token-above-yours) also gets `jkt`, the thumbprint of the key the token was asked for with, and `scope`, each where the token has one. Empty when there is no `parent_jti`. |
 
 `chain` and `act` are for audit and display, never for an access decision.
 [Token checks](/operate/token-checks/#what-the-answer-says-of-an-agents-token)
 says how to read them. Such a token is answered `{ "active": false }` also when
 QAuth's ledger has it revoked, or has no record of it.
+
+While the switch is on, an agent that sends `Authorization: DPoP` or a `DPoP` header asks
+as one agent of a tree, and no longer as its type. When it does not prove itself, the
+answer is `401` with a `DPoP` challenge: `invalid_token` for its access token, or
+`invalid_dpop_proof` for its proof. An agent without a mode is answered `401`
+`invalid_client`, with no challenge. From a client that is no agent the two headers are
+ignored.
 
 ### UserInfo response (`GET|POST /oauth/userinfo`, `200 OK`)
 
@@ -1571,7 +1578,11 @@ not listed. Takes an act-chain token. Errors: `400`, `401`, `403`.
 End one of the user's sessions: its cookie stops working, its
 unredeemed authorization codes and the refresh-token families its sign-in opened end, every app it
 signed in to with a back-channel logout URI gets a logout token, and `user.signed_out` is recorded
-with its `sid`. Access tokens already issued stay valid until they expire. Ending a session only
+with its `sid`. Access tokens already issued stay valid until they expire. While
+`AUTHORITY_TREE_ENABLED` is on, the sessions of agents the person allowed in it go on:
+[`POST /account/v1-rc.1/agent-sessions/{treeId}/revoke`](#post-accountv1-rc1agent-sessionstreeidrevoke)
+ends one. One whose client no longer declares that it is an agent ends with it, and every one of them
+does when an admin acting for the person makes the call. Ending a session only
 takes access away, so it needs no fresh sign-in and takes an act-chain token. A session of another
 user, or one that has ended, is the same `404` as one that does not exist. **`204 No Content`**.
 Errors: `400`, `401`, `403`, `404`.
@@ -1583,8 +1594,9 @@ back-channel logout URI gets a logout token, and every unredeemed authorization 
 refresh-token family of the user is revoked. The body is optional: `{"keepCurrent":true}` keeps the
 session the token names in `sid`, whose refresh tokens are revoked all the same; no body, or
 `keepCurrent` `false`, ends that session too, and so does a token that names none, such as a
-refreshed one. Needs no fresh sign-in and takes an act-chain token.
-**`204 No Content`**. Errors: `400`, `401`, `403`.
+refreshed one. While `AUTHORITY_TREE_ENABLED` is on, the sessions of agents the person allowed go
+on, with the two exceptions above. Needs no fresh sign-in and takes
+an act-chain token. **`204 No Content`**. Errors: `400`, `401`, `403`.
 
 ### `GET /account/v1-rc.1/security-log`
 
@@ -1601,8 +1613,8 @@ change, its `credentialType`. `kind` filters by one kind. Takes an act-chain tok
 ### `POST /account/v1-rc.1/security-log/{entryId}/report`
 
 "This wasn't me" on a sign-in the list marks `reportable`: the browser session it started ends with
-the refresh-token families its sign-in opened (found by the sign-in's time, even once QAuth no
-longer holds the session), the account's next sign-in on the sign-in engine's
+the refresh-token families its sign-in opened, those of agents the person allowed in it too (found
+by the sign-in's time, even once QAuth no longer holds the session), the account's next sign-in on the sign-in engine's
 pages asks for a new password (the `update_password` required action), and
 `user.sign_in_reported` is recorded. The sign-in of the session the token came through (its `sid`,
 or for a refreshed token its `auth_time`) and one reported already are `409` `conflict`; an entry
@@ -1776,7 +1788,7 @@ and the same call sent again answers 0. Errors: `400`, `401`, `403`, `404`, `429
 The sessions of agents that act for the user, or did (#1713): the live ones first, then the newest
 first, a page at a time (`limit`, `cursor`). A session is an
 [Authority Tree](/integrate/agent-authorization/#the-tree_id-claim): it starts when the user approves
-an agent, and holds every agent that one starts. **Experimental**: this operation and the four below
+an agent, and holds every agent that one starts. **Experimental**: this operation and the five below
 are served only while the operator has `AUTHORITY_TREE_ENABLED` on (it is off by default), and are a
 path that does not exist otherwise.
 
@@ -1789,9 +1801,10 @@ gets no new token any more, or `null` when nothing sets such an end: the realm d
 `sso_max_lifespan`, and a public client that runs in a browser keeps the end of its first refresh
 token. `refreshFamily` itself is `null` when no refresh token keeps the session going.
 
-All five refuse an act-chain token, an admin's included, with `403` `delegated_token_refused`, and a
-token that carries `tree_id` with `401`. They count with the other calls of the sign-in. Errors:
-`400`, `401`, `403`, `429`.
+All six refuse an act-chain token, an admin's included, with `403` `delegated_token_refused`, and a
+token that carries `tree_id` with `401`. They count with the other calls of the sign-in, but for the
+[end of every session](#post-accountv1-rc1agent-sessionsrevoke-all). Errors: `400`, `401`, `403`,
+`429`.
 
 ### `GET /account/v1-rc.1/agent-sessions/{treeId}`
 
@@ -1805,9 +1818,10 @@ ID-JAG has a node to itself, which `liveNodes` does not count.
 
 When [the approval ended](/integrate/agent-authorization/#when-the-approval-ends) and the session with
 it, `endedBy` is `system`, also where the user withdrew the consent, and `endReason` says what it was:
-`consent_revoked`, `password_changed`, `replay_detected` and so on. An admin who ended every session of
-the agent is `admin` with `admin_revocation`, and the user who deactivated the agent is `user` with
-`agent_deactivated`.
+`consent_revoked`, `password_changed`, `replay_detected` and so on. Where somebody else withdrew the
+consent for the user, `endedBy` names them: `admin`, or `client` for an agent of the user's. An admin
+who ended every session of the agent is `admin` with `admin_revocation`, and the user who deactivated
+the agent is `user` with `agent_deactivated`.
 
 This is the one answer that says the keys, the scopes and the rights of the agents above and below
 one another. They are for the user, so a caller writes them to no log: the schema marks them
@@ -1834,6 +1848,31 @@ Another user's session, one that does not exist and one that has ended are answe
 `endedNodes` 0. **A `503` with `Retry-After` means that it has ended** and that only QAuth's cache
 could not be told: QAuth repairs that by itself, and the same call sent again answers 0. Errors:
 `400`, `401`, `403`, `429`, `503`.
+
+### `POST /account/v1-rc.1/agent-sessions/revoke-all`
+
+The emergency stop, for a user who no longer trusts their agents (#1727): end every live session of
+the user at once, and every refresh token that an agent holds in no session, as one that was approved
+on a device does. It has no body. Answers `endedSessions`, how many sessions ended, and `endedNodes`
+and `lastTokenExpiresAt` for all of them, as the end of one session does. Records one
+[`user.agent_sessions_ended`](/reference/events/#useragent_sessions_ended-v1-rc0) when anything
+ended.
+
+**Nothing an agent was given before starts a session afterwards.** At the token endpoint its
+authorization code and its device code are `invalid_grant`, and the exchange of an access token from
+before that is in no session is `invalid_request`. The user approves the agent anew, and an ordinary
+app's next access token can be exchanged again. What is given within two seconds of the call may
+count as from before it. The app's own tokens and the user's browser sessions go on.
+
+An access token that an agent holds in no session has no record to end it by: it works until it
+expires, and is not counted.
+
+It must not wait, so it needs no fresh sign-in, and **no rate limit counts or refuses the user's
+call**. Only one without a token that it takes counts. Calls of one user that come together share one
+end and its answer. **Only `200` says that it is done.** After a `503` with `Retry-After`, send the
+same call again until it answers `200`: QAuth's cache could not be read, and nothing has ended, or it
+could not be told, and everything has, and then the next answer is 0. Errors: `401`, `403`, `429`,
+`503`.
 
 ### `POST /account/v1-rc.1/agent-tokens/{jti}/revoke`
 

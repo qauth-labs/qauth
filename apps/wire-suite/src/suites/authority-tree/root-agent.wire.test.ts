@@ -53,11 +53,17 @@ describe('[GET /oauth/authorize] ADR-014 §13 — the agent a root names', () =>
     });
   });
 
-  it('takes no authorization_details beside it, before anybody is asked to sign in', async () => {
+  it('takes authorization_details beside it: the agent is refused after the sign-in as it is without them, and a right the agent type may not ask for before that', async () => {
     expect(
       await refusalOf({
         agentId: 'nobody-bot',
         details: [rights([WIDGETS], ['read'])],
+      })
+    ).toEqual(await refusalOf({ agentId: 'nobody-bot' }));
+    expect(
+      await refusalOf({
+        agentId: 'nobody-bot',
+        details: [rights([WIDGETS], ['delete'])],
       })
     ).toMatchObject({ error: 'invalid_authorization_details', pages: [] });
   });

@@ -159,6 +159,41 @@
           "maxLength": 64,
           "pattern": "^[a-z][a-z0-9_]*$",
           "description": "Why, as a `snake_case` code such as `invalid_credentials`. The set may grow in a minor release."
+        },
+        "outsideRights": {
+          "description": "With the error `invalid_authorization_details` and the reason `outside_root_ceiling`: each object of `authorization_details` that no one credential adapter holds both in the root ceiling of the agent the request names and in the client’s `registered_rights` (ADR-014 §5 and §13), in the words of the request. A value shaped like a secret is `***`.",
+          "minItems": 1,
+          "maxItems": 8,
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "actions": {
+                "maxItems": 32,
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 128
+                },
+                "description": "The actions one object asks for."
+              },
+              "locations": {
+                "maxItems": 32,
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 512
+                },
+                "description": "Where it asks for them."
+              }
+            },
+            "required": [
+              "actions",
+              "locations"
+            ]
+          }
         }
       },
       "description": "The type's own payload. Its schema is the type's."

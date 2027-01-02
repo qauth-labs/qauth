@@ -228,7 +228,13 @@ can change the handle.
   refresh. Two tokens of one tree may so have chains that start at different
   tokens: compare `tree_id`, not the first entry.
 
-The answer names no key of a token above, and no scope of one.
+The answer to you names no key of a token above, and no scope of one. Only an agent of
+the same tree is told those, when it
+[proves which one it is](/integrate/agent-authorization/#see-the-key-and-the-scopes-of-each-token-above-yours).
+
+If your server's client is itself an agent, do not pass on the `Authorization: DPoP` and
+`DPoP` headers of the request you ask about. QAuth would take them for your own proof, and
+answer `401`. From a client that is no agent it ignores them.
 
 It also has `authorization_details` when the person approved the agent for
 certain actions at certain places
@@ -256,14 +262,24 @@ by default), a resource server that runs a receiver hears of an end before its
 window runs out:
 
 - CAEP `session-revoked`: a sign-out, a session an operator ended, a refresh
-  family the replay policy revoked;
+  family the replay policy revoked, and the end of an agent's tree or of a part of one;
 - RISC `account-disabled`: an account disabled.
 
-On either, the server drops its cached introspection answers for the subject
+**An agent's tree is named, so end that alone.** The event of one has the person and, as the
+`session` of its subject, the `tree_id` that every token of the tree carries: drop what you
+cached for the tokens with that `tree_id`, and refuse them. The event of a part of a tree has
+a `jwt_id` instead, which names one token of the agent that ended: refuse the token with that
+`jti`, and each token whose `qauth_delegation.chain` at introspection names it. The rest of
+the tree goes on. Keep the `jti`s of a chain beside the answer you cache, or you cannot tell
+which ones to drop. A server that only verifies tokens itself sees no chain: for the agents below
+the one that ended, it waits until their tokens expire.
+
+On any other, the server drops its cached introspection answers for the subject
 and, on reads, refuses the subject's tokens issued (`iat`) before the event's
-`event_timestamp`. An access token for a resource server carries no session
+`event_timestamp`. An access token of an ordinary app carries no session
 id, so the subject is the finest key the server has. A client whose own session is still live
-gets a new token by refreshing it.
+gets a new token by refreshing it, and so does an agent whose person signed out, which
+[goes on](/integrate/agent-authorization/#when-the-approval-ends).
 [SSF events](/reference/ssf-events/) lists each mapping and the streams it
 reaches.
 
@@ -278,7 +294,11 @@ QAuth records introspections as user events in its event store
 - `token.introspection_failed` is recorded every time QAuth refuses an
   introspection. Its `reason` says why: `authority_tree_token_revoked` and
   `authority_tree_token_unknown` are the two of
-  [an agent's token](#what-the-answer-says-of-an-agents-token).
+  [an agent's token](#what-the-answer-says-of-an-agents-token). They can also be of the
+  token by which an agent
+  [proves which one it is](/integrate/agent-authorization/#see-the-key-and-the-scopes-of-each-token-above-yours),
+  which was then answered `401`. `authority_tree_key_mismatch`, `token_of_another_client`
+  and every reason that starts with `dpop_` are of that proof alone.
 - `token.introspected` is recorded **once per token and introspecting
   client**, at that client's first introspection of the token. A repeat while
   the token lives records nothing. Another resource server introspecting the

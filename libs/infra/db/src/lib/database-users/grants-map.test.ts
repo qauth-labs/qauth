@@ -104,15 +104,21 @@ describe('the grants map (#498)', () => {
     });
   });
 
-  it('gives the record of what ended in a tree to the purge job of api, and the function that ends it to each role that ends grants (#1702)', () => {
+  it('gives the record of what ended in a tree to the jobs of api that tell of it and purge it (#1736), and the function that ends it to each role that ends grants (#1702)', () => {
     expect(TABLE_GRANTS['agent_tree_ends']).toEqual({
-      api: ['SELECT', 'DELETE'],
+      api: ['SELECT', 'UPDATE', 'DELETE'],
     });
     expect(
       FUNCTION_GRANTS[
         '"agent_tree_end"(uuid, uuid, uuid, uuid, text, text, bigint)'
       ]
     ).toEqual(['web', 'api', 'admin']);
+  });
+
+  it('lets admin alone ask how many nodes a change would end (#1725)', () => {
+    expect(
+      FUNCTION_GRANTS['"agent_nodes_ending"(uuid, text[], text[])']
+    ).toEqual(['admin']);
   });
 
   it('lets api and admin end and count the trees of an agent through functions, and admin lock an agent it may not change (#1704)', () => {
@@ -605,11 +611,16 @@ describe('the grants map (#498)', () => {
     for (const signature of [
       '"users_invite"(uuid, varchar, varchar, varchar, bytea, bigint, bigint)',
       '"users_update_profile"(uuid, uuid, varchar, varchar, bigint)',
-      '"users_lock_for_change"(uuid, uuid)',
       '"users_set_enabled"(uuid, uuid, boolean)',
     ]) {
       expect(FUNCTION_GRANTS[signature], signature).toEqual(['admin']);
     }
+    // Each role that ends an account locks it so first (#1725).
+    expect(FUNCTION_GRANTS['"users_lock_for_change"(uuid, uuid)']).toEqual([
+      'web',
+      'api',
+      'admin',
+    ]);
     expect(privilegesOf('admin', 'users')).toEqual(['SELECT']);
     for (const table of ['user_attributes', 'user_invitations']) {
       expect(privilegesOf('admin', table), table).toEqual(['SELECT']);

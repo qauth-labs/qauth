@@ -456,7 +456,8 @@ for no right at all before they did. A request for more is refused the same way,
 with one difference: `error_description` does not say which action or place was too
 much. Ask the operator, who can read it in the event of the refusal. They can take a
 right away while the person is reading the consent screen. Then the answer is this
-error and no code.
+error and no code. A request that [names an agent of the person's own](#name-the-persons-own-agent)
+asks within the root ceiling of that agent too.
 
 The token response has `authorization_details` with what the person approved,
 and so have the access token and the answer of introspection, each without
@@ -505,22 +506,27 @@ first one, each refresh, and those of every agent yours starts. Introspection na
   [verified account](#an-agents-owner-is-a-verified-account), and only while it is active.
 - **Ask only for scopes of its root ceiling.** One scope more refuses the whole request.
   An agent without a scope in its root ceiling can be given no access at all.
-- **Do not send `authorization_details` with it yet.** A later release takes the two
-  together ([#1705](https://github.com/qauth-labs/qauth/issues/1705)).
+- **Ask only for rights of its root ceiling too**, where you send
+  [`authorization_details`](#say-what-the-agent-is-going-to-do) with it. The ceiling has
+  `actions` and `locations` for each credential adapter, compared as they are. Your agent
+  type's own registration holds as well, and neither adds to the other: one adapter must
+  hold all of an object in both. An agent without rights in its root ceiling can still be
+  named by a request that asks for none.
 - **The person is asked each time**, whatever they remembered for your client before. So
   `prompt=none` never gives a code, and says nothing of the agent.
 - Leave `agent_id` out and nothing changes: introspection then has no `agent`.
 
-| What happened                                                                                                                             | What you get                                                                                                     |
-| ----------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
-| `agent_id` is neither a handle nor an id, is sent twice, or comes from a client that is no agent type.                                    | `invalid_request` at your `redirect_uri`, before the person signs in.                                            |
-| `authorization_details` comes with it.                                                                                                    | `invalid_authorization_details`, before the person signs in.                                                     |
-| The realm has no such agent, it is not this person's, it is not active, or the person's account is not verified.                          | `invalid_request` after the sign-in. You are not told which of them it is; the operator finds it in the event.   |
-| A requested scope is not in the agent's root ceiling.                                                                                     | `invalid_scope` after the sign-in.                                                                               |
-| While the person was reading, they deactivated the agent, took a requested scope out of its root ceiling, or changed the handle you sent. | The same error as above, and no code.                                                                            |
-| While the person was reading, the agent got another name or picture, or its handle became another agent's.                                | Nothing at once: the person is asked again on a new screen, and a code comes once they allow that one.           |
-| After the person allowed it and before you redeemed the code, they deactivated the agent or took a granted scope out of its root ceiling. | `invalid_grant`, or `invalid_scope` for the root ceiling, from the token endpoint. The code is spent: ask again. |
-| After the person allowed it and before you redeemed the code, they or an admin ended every session of the agent.                          | `invalid_grant` from the token endpoint: the code is spent with the sessions. Ask again.                         |
+| What happened                                                                                                                                                                                           | What you get                                                                                                                                        |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `agent_id` is neither a handle nor an id, is sent twice, or comes from a client that is no agent type.                                                                                                  | `invalid_request` at your `redirect_uri`, before the person signs in.                                                                               |
+| The realm has no such agent, it is not this person's, it is not active, or the person's account is not verified.                                                                                        | `invalid_request` after the sign-in. You are not told which of them it is; the operator finds it in the event.                                      |
+| A requested scope is not in the agent's root ceiling.                                                                                                                                                   | `invalid_scope` after the sign-in.                                                                                                                  |
+| A right in `authorization_details` is not in the agent's root ceiling for an adapter that your type is registered for it with.                                                                          | `invalid_authorization_details` after the sign-in. You are not told which right it was; the operator finds it in the event.                         |
+| While the person was reading, they deactivated the agent, took a requested scope or right out of its root ceiling, or changed the handle you sent.                                                      | The same error as above, and no code.                                                                                                               |
+| While the person was reading, the agent got another name or picture, its handle became another agent's, or its root ceiling now holds a right for other adapters.                                       | Nothing at once: the person is asked again on a new screen, and a code comes once they allow that one.                                              |
+| After the person allowed it and before you redeemed the code, they deactivated the agent or took a granted scope or right out of its root ceiling, or the operator took the right from your agent type. | `invalid_grant`, `invalid_scope` for a scope or `invalid_authorization_details` for a right, from the token endpoint. The code is spent: ask again. |
+| After the person allowed it and before you redeemed the code, they or an admin ended every session of the agent.                                                                                        | `invalid_grant` from the token endpoint: the code is spent with the sessions. Ask again.                                                            |
+| After you redeemed the code, they lowered or raised the root ceiling.                                                                                                                                   | Nothing changes for this grant: its tokens keep what the person allowed.                                                                            |
 
 ### What the person sees of your agent
 
@@ -536,7 +542,8 @@ is on, the consent screen of an agent shows all that the tree may ever do:
   below it, each with no more than it has;
 - [the agents it may start](#the-agents-an-agent-may-start), by `client_id` and name;
 - every action and every place it asks for, under the credential adapters that
-  the operator registered its type for them with;
+  the operator registered its type for them with and, for an agent of the person's own,
+  that its root ceiling has them for;
 - its own words, in a box of their own.
 
 **Show a code in your session, and send it along.** A person who has several agents
@@ -1002,7 +1009,8 @@ node by itself, and ends alone with what was made from it.
 
 **The person ends it too**, whenever they want and with no word to the agent: through
 the [account API](/integrate/api-reference/#get-accountv1-rc1agent-sessions) they see every
-session that acts for them and end one, or a part of it. They also end every session of
+session that acts for them and end one, or a part of it, or all of them at once, after which a code
+or a device code you got before is refused too. They also end every session of
 [an agent of their own](#name-the-persons-own-agent) at once, or
 [deactivate it](/integrate/api-reference/#post-accountv1-rc1agentsagentidrevoke), and an
 admin of the realm can do the first. Expect an `invalid_grant` at a refresh, or an
@@ -1047,24 +1055,41 @@ left. **Whatever revokes the refresh token ends the whole tree with it**, at the
 and as above: every agent's tokens are inactive at introspection, and nothing is made from
 them again. Besides you, this ends it:
 
-- in the account console the person withdraws the consent, ends the session they approved
-  you in or signs out everywhere, or says of that sign-in that it was not them;
+- in the account console the person withdraws the consent, or says of the sign-in they
+  approved you in that it was not them;
 - the person changes or resets the password or the sign-in address, or removes the linked
   account or wallet they had signed in with. Removing a passkey or an authenticator app
   does it only in the first days after it was added, seven unless
   [`NEW_FACTOR_WINDOW_DAYS`](/operate/configuration/) says otherwise. After that the person
-  withdraws the consent or signs out everywhere to end an agent;
+  withdraws the consent to end an agent;
 - an admin takes your access away, disables the account or signs it out, signs the whole
   realm out, retires a signing key in an emergency, or suspends the client;
 - a refresh token that was used already, or the authorization code, is sent a second time,
   but for the [repeat of a refresh whose answer was lost](#when-the-answer-of-a-refresh-is-lost);
 - you refresh after the sign-in has reached the realm's longest lifetime.
 
+**The person's own sign-out does not end it.** You go on when they end the session they
+approved you in, or sign out everywhere. They end you by withdrawing the consent, or by
+[ending your session](/integrate/api-reference/#post-accountv1-rc1agent-sessionstreeidrevoke)
+or [every agent's](/integrate/api-reference/#post-accountv1-rc1agent-sessionsrevoke-all).
+Two things still end when they sign out: a refresh token that belongs to no tree, and the
+tree of a client whose metadata document no longer says `is_agent`, as QAuth last read it.
+Your authorization code ends too, when you have not redeemed it yet.
+
 A refresh ends nothing: you have the new refresh token by then. So store it before you
 use it, and send the old one again only when no answer came. An approval that gave no refresh token has
 nothing that could end before its tokens do. Its tree is over when they expire, or when
-you revoke one. And when a client or an account is deleted its refresh tokens go with it,
-unrevoked: the agents it started work on until their access tokens expire.
+you revoke one.
+
+#### When an operator takes something from your client
+
+An agent also ends, with everything it started, for what happens to its own client, in
+whoever's tree it is: when the client is deleted or suspended, and when its agent mode is
+lowered below an `agent:` scope the agent holds. The whole tree ends where that agent is the
+one the person approved, and when the person's account is deleted. Nothing tells you but the
+next answer: a refused exchange or refresh, or `{ "active": false }`.
+[What ends the nodes of a client](/operate/clients/#what-ends-the-nodes-of-a-client) has the
+operator's side.
 
 ### End an agent by its name
 
@@ -1118,6 +1143,43 @@ the tree. One of them that misbehaves can use them up, and then yours is answere
 too. If you cannot wait, revoke your own token at
 [`/oauth/revoke`](#end-an-agent-and-everything-it-started), which has limits of its own: it
 ends you with everything below you.
+
+### See the key and the scopes of each token above yours
+
+With the Authority Tree on, [introspection](/operate/token-checks/#what-the-answer-says-of-an-agents-token)
+names the tokens that a token of a tree comes from, in `qauth_delegation.chain`. An agent
+of the same tree that proves itself is told two more things of each: `jkt`, the thumbprint
+of the DPoP key it was asked for with, and `scope`. A resource server never is, and nor is
+your client by its assertion alone: a `client_id` names a type that many machines share.
+
+Prove yourself as [when you end an agent by its name](#end-an-agent-by-its-name), in the
+request you introspect with:
+
+```http
+POST /oauth/introspect HTTP/1.1
+Host: auth.example.com
+Authorization: DPoP <an access token of the agent that asks>
+DPoP: <a proof for this method and URL, with the hash of that token in ath>
+Content-Type: application/x-www-form-urlencoded
+
+token=<the access token you ask about, which may be the same one>
+&client_assertion_type=urn%3Aietf%3Aparams%3Aoauth%3Aclient-assertion-type%3Ajwt-bearer
+&client_assertion=<a new client assertion of the type of the agent that asks>
+```
+
+- **You may ask about the same tokens as before**: one that was issued to your type, or
+  whose `aud` is all your client's. Any other is `{ "active": false }`.
+- About a token of another tree, you are answered as your type is: without `jkt` and
+  `scope`. That holds for a tree of the same person too.
+- **Once an agent sends `Authorization: DPoP` or a `DPoP` header, both have to hold.** If
+  one is missing or wrong, if your token has expired or your own agent has ended, the
+  answer is `401` and says nothing of the token you asked about. Without both headers you
+  are answered as your type. An agent without a mode is refused with `invalid_client`.
+- A `503` says nothing of your token. Ask again after `Retry-After`, with a new assertion
+  and a new proof.
+
+`jkt` is absent for a token that was asked for with no key, and `scope` for one that has
+none. Both are for audit and display, as the rest of the chain is.
 
 ### Security model (default-deny)
 
@@ -1456,6 +1518,8 @@ since then; the upgrade copied its rows into the event store.
 - [API Reference](/integrate/api-reference/) — endpoint contracts, including the
   `is_agent` DCR field and the token-exchange grant.
 - [MCP Quickstart](/integrate/mcp-quickstart/) — end-to-end QAuth → MCP handshake.
+- [Agent action event](/reference/agent-action-event/) — the event by which a resource is to report
+  what an agent did with a token.
 - [ADR-007: MCP-First Positioning](/reference/records/adr/007-mcp-first-positioning/) — why the
   agent-native layer is QAuth's differentiation.
 - [`@qauth-labs/resource-guard`](https://github.com/qauth-labs/qauth/blob/main/libs/sdk/resource-guard/README.md) — the

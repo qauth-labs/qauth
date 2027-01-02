@@ -245,6 +245,12 @@ export const NOT_IN_SECURITY_LOG: Readonly<Record<string, string>> = {
     'The person took an agent’s access away, which no sign-in or credential of the account depends on; the list of agent sessions shows what ended, and when.',
   'user.agent_authority_ended':
     'As for one session (`user.agent_session_ended`): the list of agent sessions shows each that ended, and whether an admin ended it.',
+  'user.agent_sessions_ended':
+    'As for one session (`user.agent_session_ended`): the list of agent sessions shows each that ended.',
+  'agent.tree_revoked':
+    'The end of an agent’s session, whatever caused it: what the person did is an entry of its own where it is a security change, such as a withdrawn consent (`consent_revoked`), and the list of agent sessions shows what ended, when and why.',
+  'agent.node_revoked':
+    'As for a whole session (`agent.tree_revoked`): the list of agent sessions shows each part that ended.',
   'authorization.completed':
     'An app’s authorization request; the sign-in behind it is the entry.',
   'authorization.failed':

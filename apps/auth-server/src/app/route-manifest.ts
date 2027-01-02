@@ -132,8 +132,9 @@ export const ROUTE_MANIFEST: readonly RouteModule[] = [
       'adminAuditLog',
       'adminGrants',
       'adminRoles',
-      // The state of an agent whose sessions an admin ends (#1704), which the
-      // approval keeps: nothing here reads the ledger for it.
+      // How many agents a change of a client or an import ends (#1725), and the live
+      // sessions of an agent whose sessions an admin ends (#1704), which the approval
+      // keeps. Nothing here reads the ledger for the second.
       'agentTokenLedger',
       // Whether an account to delete owns an agent (#1664).
       'agents',
@@ -262,7 +263,8 @@ export const ROUTE_MANIFEST: readonly RouteModule[] = [
       'adminRoles',
       // The picture of the agent a tree roots in (#1696).
       'agentAvatars',
-      // As on the approval page (#1704).
+      // How many agents a change of a client or an import it approves ends (#1725), and
+      // the live sessions of an agent, as on the approval page (#1704).
       'agentTokenLedger',
       // An approval of an account's deletion reads whether it owns an agent (#1664).
       'agents',
@@ -810,7 +812,7 @@ export const ROUTE_MANIFEST: readonly RouteModule[] = [
     module: 'oauth/introspect',
     prefix: '/oauth',
     roles: ['api'],
-    plugins: ['egress', 'jwt', 'password'],
+    plugins: ['dpop', 'egress', 'jwt', 'password'],
     repositories: [
       'adminGrants',
       // Where a token of an Authority Tree stands, and whether it is revoked (#1690).

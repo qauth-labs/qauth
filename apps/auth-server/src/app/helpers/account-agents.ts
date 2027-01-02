@@ -15,7 +15,7 @@ import {
   endAgentAuthority,
   type EndedAgentAuthority,
 } from './agent-authority-end';
-import { denylistAgent, TREE_END_TRANSACTION } from './agent-tree-end';
+import { settleAgent, TREE_END_TRANSACTION } from './agent-tree-end';
 import { UnprocessableContentError } from './api-request-errors';
 import { inactiveSubjectError } from './token-subject';
 import { emitUserEvent, type EventTransaction } from './user-events';
@@ -338,10 +338,11 @@ const endByOwner = (
   );
 
 /**
- * End every live tree of an agent of the person (#1704), and then put the ended tokens
- * on the denylist. The agent stays active or inactive as it was.
+ * End every live tree of an agent of the person (#1704), then put the ended tokens on
+ * the denylist and tell the receivers of the ends (`settleAgent`). The agent stays
+ * active or inactive as it was.
  *
- * It writes the denylist also where nothing was left to end: the call before may have
+ * It does the second step also where nothing was left to end: the call before may have
  * failed there, and was answered 503.
  *
  * @throws NotFoundError when the person owns no such agent
@@ -365,7 +366,7 @@ export async function endOwnAgentAuthority(
     if (agent === undefined) throw new NotFoundError('Agent', agentId);
     return endByOwner(request, owner, agent, 'owner_revocation', tx);
   }, TREE_END_TRANSACTION);
-  await denylistAgent(server, { realmId, agentId });
+  await settleAgent(server, { realmId, agentId, ownerUserId: userId });
   return ended;
 }
 
@@ -410,6 +411,11 @@ export async function setOwnAgentActive(
       await endByOwner(request, owner, agent, 'agent_deactivated', tx);
     return agent;
   }, TREE_END_TRANSACTION);
-  if (!active) await denylistAgent(server, { realmId: owner.realmId, agentId });
+  if (!active)
+    await settleAgent(server, {
+      realmId: owner.realmId,
+      agentId,
+      ownerUserId: owner.userId,
+    });
   return switched;
 }

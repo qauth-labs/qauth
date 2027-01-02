@@ -1,5 +1,5 @@
 {
-  "id": "44de10b3-7d2f-4b6e-af4b-de61b2f4234c",
+  "id": "04f711d4-37b4-49fe-8b44-a23a12d86a54",
   "prevId": "7b707887-b3fa-4a9f-8a6e-e0a82a8b97c4",
   "version": "7",
   "dialect": "postgresql",
@@ -4128,6 +4128,12 @@
           "primaryKey": false,
           "notNull": true,
           "default": false
+        },
+        "agent_sessions_revoked_at": {
+          "name": "agent_sessions_revoked_at",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": false
         }
       },
       "indexes": {
@@ -9147,12 +9153,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "agent_id": {
-          "name": "agent_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
         "spawn_audience": {
           "name": "spawn_audience",
           "type": "jsonb",
@@ -9344,10 +9344,6 @@
         "authorization_codes_agent_task_of_agent": {
           "name": "authorization_codes_agent_task_of_agent",
           "value": "\"authorization_codes\".\"agent_client\" OR (\"authorization_codes\".\"authorization_details\" IS NULL AND \"authorization_codes\".\"session_ref\" IS NULL)"
-        },
-        "authorization_codes_agent_id_of_agent": {
-          "name": "authorization_codes_agent_id_of_agent",
-          "value": "\"authorization_codes\".\"agent_client\" OR \"authorization_codes\".\"agent_id\" IS NULL"
         },
         "authorization_codes_authorization_details_is_list": {
           "name": "authorization_codes_authorization_details_is_list",
@@ -9639,12 +9635,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "agent_id": {
-          "name": "agent_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
         "access_token_jti": {
           "name": "access_token_jti",
           "type": "uuid",
@@ -9871,10 +9861,6 @@
         "refresh_tokens_authorization_details_of_tree": {
           "name": "refresh_tokens_authorization_details_of_tree",
           "value": "\"refresh_tokens\".\"authorization_details\" IS NULL OR (\"refresh_tokens\".\"tree_id\" IS NOT NULL AND (jsonb_typeof(\"refresh_tokens\".\"authorization_details\") = 'array' AND \"refresh_tokens\".\"authorization_details\" <> '[]'::jsonb))"
-        },
-        "refresh_tokens_agent_id_of_tree": {
-          "name": "refresh_tokens_agent_id_of_tree",
-          "value": "\"refresh_tokens\".\"agent_id\" IS NULL OR \"refresh_tokens\".\"tree_id\" IS NOT NULL"
         }
       },
       "isRLSEnabled": false

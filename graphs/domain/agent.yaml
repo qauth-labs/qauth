@@ -110,7 +110,7 @@ actions:
       has the handle, or one that is gone had it last; the agent was bound to a platform once, and keeps its handle.
 
   Agent.endAuthority:
-    source: apps/auth-server/src/app/helpers/agent-authority-end.ts:80
+    source: apps/auth-server/src/app/helpers/agent-authority-end.ts:81
     body:
       type: object
       required: [realmId, id, reason]

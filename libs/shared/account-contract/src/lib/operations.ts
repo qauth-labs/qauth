@@ -858,7 +858,7 @@ export const ACCOUNT_OPERATIONS: readonly AccountOperation[] = [
     tag: 'Sessions',
     summary: 'End a session',
     description:
-      'End one session: its cookie stops working, its refresh-token families end, and every app it signed in to gets a back-channel logout. It needs no fresh authentication: ending a session only takes access away.',
+      'End one session: its cookie stops working, its refresh-token families end, and every app it signed in to gets a back-channel logout. It needs no fresh authentication: ending a session only takes access away. While `AUTHORITY_TREE_ENABLED` is on, the sessions of agents the person allowed in it go on, and `account.agentSessions.revoke` ends one. One whose client no longer declares that it is an agent ends with it, and every one of them does when an admin acting for the person makes the call.',
     class: 'write',
     permission: 'sessions.write',
     freshAuthentication: 'none',
@@ -878,7 +878,7 @@ export const ACCOUNT_OPERATIONS: readonly AccountOperation[] = [
     tag: 'Sessions',
     summary: 'Sign out everywhere',
     description:
-      'End every session of the account, revoke every refresh-token family, and send a back-channel logout to every app with a session (ADR-017 Decision 8). The session this request’s token came through stays only when `keepCurrent` asks for it.',
+      'End every session of the account, revoke every refresh-token family, and send a back-channel logout to every app with a session (ADR-017 Decision 8). The session this request’s token came through stays only when `keepCurrent` asks for it. While `AUTHORITY_TREE_ENABLED` is on, the sessions of agents the person allowed go on, and `account.agentSessions.revoke` ends one. One whose client no longer declares that it is an agent ends too, and every one of them does when an admin acting for the person makes the call.',
     class: 'write',
     permission: 'sessions.write',
     freshAuthentication: 'none',
@@ -951,7 +951,7 @@ export const ACCOUNT_OPERATIONS: readonly AccountOperation[] = [
     tag: 'Security log',
     summary: 'Report "this wasn’t me"',
     description:
-      'Report a sign-in the person does not recognise: the session it started ends with its refresh-token families, and the account’s next sign-in asks for a new password (the `update_password` required action). An entry that is not `reportable` gets `conflict`. It refuses an act-chain token: only the person may say a sign-in was not theirs, and the report changes what the next sign-in asks for.',
+      'Report a sign-in the person does not recognise: the session it started ends with its refresh-token families, those of agents the person allowed in it too, and the account’s next sign-in asks for a new password (the `update_password` required action). An entry that is not `reportable` gets `conflict`. It refuses an act-chain token: only the person may say a sign-in was not theirs, and the report changes what the next sign-in asks for.',
     class: 'write',
     permission: 'securityLog.report',
     freshAuthentication: 'none',
@@ -1463,6 +1463,33 @@ export const ACCOUNT_OPERATIONS: readonly AccountOperation[] = [
       summary: 'End a session of two nodes',
       pathParams: { treeId: TREE_ID },
       response: { endedNodes: 2, lastTokenExpiresAt: '2027-01-05T08:05:00Z' },
+    },
+  },
+  {
+    id: 'account.agentSessions.revokeAll',
+    method: 'post',
+    path: '/agent-sessions/revoke-all',
+    tag: 'Agent sessions',
+    summary: 'End every agent session',
+    description:
+      'End every live session of the person at once, for somebody who no longer trusts their agents: every node of each and its refresh token, and every refresh token of an agent that is in no session. What an agent was given before then starts no session afterwards, neither a code nor an access token: the person approves it anew. An access token of an agent in no session works until it expires. The person’s browser sessions and their other apps go on. It must not wait, so it asks for no fresh sign-in, and no rate limit counts or refuses a person’s call. `too_many_requests` is for calls without a token it takes. `service_unavailable` with `Retry-After` does not say that everything has ended: send the same call again until it answers 200. It answers counts of 0 when all had ended and only the cache could not be told. Calls of one person that come together share one end and its answer. Served while `AUTHORITY_TREE_ENABLED` is on.',
+    stability: 'experimental',
+    class: 'write',
+    permission: 'agentSessions.write',
+    freshAuthentication: 'none',
+    actChain: 'refused',
+    success: {
+      status: 200,
+      schema: 'AgentSessionsEnd',
+      description: 'What ended.',
+    },
+    example: {
+      summary: 'End three sessions of five nodes',
+      response: {
+        endedSessions: 3,
+        endedNodes: 5,
+        lastTokenExpiresAt: '2027-01-05T08:05:00Z',
+      },
     },
   },
   {

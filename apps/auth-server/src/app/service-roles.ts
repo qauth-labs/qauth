@@ -233,6 +233,9 @@ export const SERVICE_ROLE_DEFINITIONS: Readonly<
       // of a user, whose live trees an admin ends and counts through functions of
       // the database (#1704).
       'agents',
+      // How many agents a change of a client ends (#1725), the trees that end with a
+      // consent an admin withdraws (#1736), and those of an agent (#1704): functions of
+      // the database.
       'agentTokenLedger',
     ],
   },

@@ -3,9 +3,12 @@ import type { FastifyInstance, FastifyRequest } from 'fastify';
 
 import type { AgentOwner } from './account-agents';
 import {
-  denylistTree,
+  type EndedAgents,
   type EndedNodes,
+  endEveryTree,
   endTreeCounted,
+  settlePerson,
+  settleTree,
   TREE_END_TRANSACTION,
 } from './agent-tree-end';
 import { requestRealm } from './request-realm';
@@ -151,7 +154,7 @@ async function endOwn(
     }
     return end;
   }, TREE_END_TRANSACTION);
-  await denylistTree(server, { realmId, treeId });
+  await settleTree(server, { realmId, treeId });
   return ended;
 }
 
@@ -172,6 +175,51 @@ export async function endOwnSession(
   return root === undefined
     ? NOTHING_ENDED
     : endOwn(request, owner, { treeId: root.treeId });
+}
+
+/**
+ * End every live session of the person at once, and every refresh token of an agent
+ * that is in none (#1727). An agent's code and a token in no session from before are
+ * good for nothing afterwards. In one transaction with its event, which is recorded
+ * when anything ended.
+ *
+ * It writes the denylist for every ended session of the person, as {@link endOwn} does
+ * for one.
+ *
+ * @throws TemporarilyUnavailableError as {@link endOwnSession}
+ */
+export async function endEveryOwnSession(
+  request: FastifyRequest,
+  { realmId, userId, clientId }: AgentOwner
+): Promise<EndedAgents> {
+  const { server } = request;
+  const ended = await server.db.transaction(async (tx) => {
+    const end = await endEveryTree(
+      server,
+      {
+        realmId,
+        userId,
+        endedBy: `user:${userId}`,
+        reason: 'owner_revocation',
+      },
+      tx
+    );
+    if (end.trees > 0 || end.families > 0) {
+      await emitUserEvent(
+        request,
+        'urn:qauth:event:user.agent_sessions_ended:v1-rc.0',
+        {
+          endedSessions: end.trees,
+          endedNodes: end.nodes,
+          endedRefreshFamilies: end.families,
+        },
+        { tx, realmId, userId, clientId, actor: 'user' }
+      );
+    }
+    return end;
+  }, TREE_END_TRANSACTION);
+  await settlePerson(server, { realmId, userId });
+  return ended;
 }
 
 /**

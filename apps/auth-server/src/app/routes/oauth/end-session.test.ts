@@ -13,11 +13,20 @@ import {
   serializerCompiler,
   validatorCompiler,
 } from 'fastify-type-provider-zod';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  onTestFinished,
+  vi,
+} from 'vitest';
 
 vi.mock('../../../config/env', () => ({
   env: {
     NODE_ENV: 'test',
+    AUTHORITY_TREE_ENABLED: false,
     AUTHORIZE_RATE_LIMIT: 60,
     AUTHORIZE_RATE_LIMIT_LENIENT: 600,
     AUTHORIZE_RATE_WINDOW: 60,
@@ -1069,7 +1078,8 @@ describe('a logout-only session the hint names (#1144)', () => {
     expect(revokeFamiliesOfSession).toHaveBeenCalledWith(
       USER_ID,
       LOGOUT_ONLY_SID,
-      'session_ended'
+      'session_ended',
+      { trees: 'end' }
     );
     expect(order).toEqual(['families', 'session']);
 
@@ -1081,6 +1091,24 @@ describe('a logout-only session the hint names (#1144)', () => {
     const failed = await endSession({ id_token_hint: 'hint.alice.sign-up' });
     expect(failed.statusCode).toBe(500);
     expect(sessions.service.revoke).not.toHaveBeenCalled();
+  });
+
+  it('leaves the agents the person allowed in it alone while the Authority Tree is on (#1726)', async () => {
+    const { env } = await import('../../../config/env');
+    onTestFinished(() => {
+      env.AUTHORITY_TREE_ENABLED = false;
+    });
+    env.AUTHORITY_TREE_ENABLED = true;
+    signUpSession();
+
+    await endSession({ id_token_hint: 'hint.alice.sign-up' });
+
+    expect(revokeFamiliesOfSession).toHaveBeenCalledExactlyOnceWith(
+      USER_ID,
+      LOGOUT_ONLY_SID,
+      'session_ended',
+      { trees: 'spare' }
+    );
   });
 
   it('ends it, then asks before ending the browser’s own session', async () => {

@@ -41,6 +41,30 @@ const failure = () => ({
   reason: reason().optional(),
 });
 
+/** What was asked for beyond a bound on an agent's rights. `when` says which reasons come with it. */
+const outsideRights = (when: string) =>
+  z
+    .array(
+      z.strictObject({
+        actions: z
+          .array(z.string().min(1).max(128))
+          .max(32)
+          .describe('The actions one object asks for.'),
+        locations: z
+          .array(z.string().min(1).max(512))
+          .max(32)
+          .describe('Where it asks for them.'),
+      })
+    )
+    .min(1)
+    .max(8)
+    .optional()
+    .describe(`${when} A value shaped like a secret is \`***\`.`);
+
+/** When the rights are beyond the root ceiling of the agent the request names (#1705). */
+const OUTSIDE_ROOT_CEILING =
+  'With the error `invalid_authorization_details` and the reason `outside_root_ceiling`: each object of `authorization_details` that no one credential adapter holds both in the root ceiling of the agent the request names and in the client’s `registered_rights` (ADR-014 §5 and §13), in the words of the request.';
+
 export const authorizationCompleted = defineEventType({
   name: 'authorization.completed',
   version: 1,
@@ -68,25 +92,9 @@ export const authorizationFailed = defineEventType({
   subject: 'user',
   data: z.strictObject({
     ...failure(),
-    outsideRights: z
-      .array(
-        z.strictObject({
-          actions: z
-            .array(z.string().min(1).max(128))
-            .max(32)
-            .describe('The actions one object asks for.'),
-          locations: z
-            .array(z.string().min(1).max(512))
-            .max(32)
-            .describe('Where it asks for them.'),
-        })
-      )
-      .min(1)
-      .max(8)
-      .optional()
-      .describe(
-        'With the reason `outside_registered_rights`: each object of `authorization_details` that no one credential adapter of the client’s `registered_rights` holds (ADR-014 §5), in the words of the request. Nobody had to sign in to send it, so the words prove nothing and may hold anything, personal data too. A value shaped like a secret is `***`.'
-      ),
+    outsideRights: outsideRights(
+      `With the reason \`outside_registered_rights\`: each object of \`authorization_details\` that no one credential adapter of the client’s \`registered_rights\` holds (ADR-014 §5), in the words of the request. Nobody had to sign in to send it, so the words prove nothing and may hold anything, personal data too. ${OUTSIDE_ROOT_CEILING}`
+    ),
   }),
 });
 
@@ -235,6 +243,7 @@ export const consentDenied = defineEventType({
   data: z.strictObject({
     error: oauthError().optional(),
     reason: reason().optional(),
+    outsideRights: outsideRights(OUTSIDE_ROOT_CEILING),
   }),
 });
 
@@ -376,6 +385,9 @@ export const tokenRequestFailed = defineEventType({
     revokedRefreshCount: count(
       'How many refresh tokens of that family the refusal revoked; 0 when they were revoked already. Present for the reasons `code_replay`, `device_code_replay` and `refresh_replay`.'
     ).optional(),
+    outsideRights: outsideRights(
+      `When a code is refused that is for an agent of the person’s own. ${OUTSIDE_ROOT_CEILING} With the reason \`outside_registered_rights\`: each one that no one credential adapter of the client’s \`registered_rights\` holds any more. Absent when a token exchange is refused.`
+    ),
   }),
 });
 

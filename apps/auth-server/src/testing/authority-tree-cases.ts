@@ -130,7 +130,10 @@ const RIGHTS = {
 const AUTHORIZATION_DETAILS = JSON.stringify([
   { type: AGENT_TASK_TYPE, purpose: 'Open the release PR', ...RIGHTS },
 ]);
-/** The parameters the tree adds to a request (#1695, #1714, #1696, #1694), each in a form it takes or refuses while it is on. */
+/**
+ * What the tree adds to a request, each in a form it takes or refuses while it is on: the
+ * parameters (#1695, #1714, #1696, #1694), and the headers a node asks introspection with (#1724).
+ */
 const TREE_PARAMETERS = {
   authorize: {
     authorization_details: AUTHORIZATION_DETAILS,
@@ -141,6 +144,7 @@ const TREE_PARAMETERS = {
     authorization_details: AUTHORIZATION_DETAILS,
     spawn_assertion: 'a.b.c',
   },
+  introspect: { authorization: 'DPoP a.b.c', dpop: 'a.b.c' },
 } as const;
 
 /** The agent type {@link AGENT_CLIENT} may start, when the cases give it a list (#1687). */
@@ -246,6 +250,9 @@ export async function post(
       url,
       headers: {
         'content-type': 'application/x-www-form-urlencoded',
+        ...(client.sendsTreeParameters && url === '/oauth/introspect'
+          ? TREE_PARAMETERS.introspect
+          : {}),
         ...headers,
       },
       payload: new URLSearchParams({

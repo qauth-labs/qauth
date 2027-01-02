@@ -47,7 +47,8 @@ import { AGENT_OPERATION_IDS, agentRevocationVersion } from './operations';
  * call's audited transaction. Its answer says what committed. The denylist is written
  * right after, and a write that fails is left to the job `agent-denylist-repair`: the
  * approval is used by then, so the admin could not send the call again (ADR-015
- * Decision 1).
+ * Decision 1). The security event of each ended tree (#1736) is the job
+ * `agent-end-announcement`'s to write, since the role `admin` may not.
  */
 
 const REALM_PATH = '/admin/v1-rc.0/realms/:realmId';

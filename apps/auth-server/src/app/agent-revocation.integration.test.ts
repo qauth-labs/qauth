@@ -64,6 +64,7 @@ import {
  * - a node's token is refused, and an agent of another person is 404;
  * - an admin needs an approval, which the audit row and `agent_tree_ends` then name them for;
  *   one with `qauth:admin:read` alone lists the agents and ends nothing;
+ * - each ended tree is told of as `agent.tree_revoked` (#1736), whoever ended it;
  * - what is minted while an agent is stopped is found or refused, and nothing deadlocks;
  * - the number of live sessions is this agent's alone, and 0 afterwards;
  * - a denylist that cannot be written is a 503, and introspection has every token inactive;
@@ -242,6 +243,36 @@ describe('with AUTHORITY_TREE_ENABLED=true (#1704, real containers)', () => {
 
   const treeOf = (token: BuiltToken) => defined(token.row).treeId;
 
+  /** What the receivers of security events were told of each tree that ended (#1736), once they were told of all. */
+  async function told() {
+    await expect
+      .poll(
+        async () => {
+          const { rows } = await app.dbPool.query<{ untold: number }>(
+            'SELECT count(*)::int AS untold FROM agent_tree_ends WHERE announced_at IS NULL'
+          );
+          return rows[0]?.untold;
+        },
+        { timeout: 10_000, interval: 100 }
+      )
+      .toBe(0);
+    const { rows } = await app.dbPool.query<{ data: unknown }>(
+      `SELECT data FROM events
+        WHERE type = 'urn:qauth:event:agent.tree_revoked:v1-rc.0' ORDER BY data->>'treeId'`
+    );
+    return rows.map(({ data }) => data);
+  }
+  /** One for each of the trees of `tokens`, by `endedBy` and for `reason`. */
+  const toldOf = (
+    tokens: readonly BuiltToken[],
+    endedBy: string,
+    reason: string
+  ) =>
+    tokens
+      .map(treeOf)
+      .sort()
+      .map((treeId) => ({ treeId, endedBy, reason }));
+
   describe('by its owner', () => {
     it('ends both trees of the agent, and leaves those of another agent and of none', async () => {
       const tokens = await forest();
@@ -290,6 +321,9 @@ describe('with AUTHORITY_TREE_ENABLED=true (#1704, real containers)', () => {
       ]);
       expect(answered(await revoke())).toEqual(NOTHING);
       expect(await endEvents()).toHaveLength(1);
+      expect(await told()).toEqual(
+        toldOf([tokens.root, tokens.second], 'user', 'owner_revocation')
+      );
     });
 
     it('gives no refresh, no spawn and no narrower token in an ended tree, and nothing for a code from before', async () => {
@@ -396,6 +430,9 @@ describe('with AUTHORITY_TREE_ENABLED=true (#1704, real containers)', () => {
       expect(await endEvents()).toMatchObject([
         { data: { endedSessions: 2, reason: 'agent_deactivated' } },
       ]);
+      expect(await told()).toEqual(
+        toldOf([tokens.root, tokens.second], 'user', 'agent_deactivated')
+      );
 
       expect(
         answered(await call('POST', `/${botId}/reactivate`))
@@ -589,6 +626,9 @@ describe('with AUTHORITY_TREE_ENABLED=true (#1704, real containers)', () => {
         'liveSessions'
       );
       expect(await admins.approvalStatus(approved)).toBe('consumed');
+      expect(await told()).toEqual(
+        toldOf([tokens.root, tokens.second], 'admin', 'admin_revocation')
+      );
       // The owner learns that an admin did it, and not which.
       const session = await app.inject({
         url: `${contract.ACCOUNT_API_PREFIX}/agent-sessions/${treeOf(tokens.root)}`,

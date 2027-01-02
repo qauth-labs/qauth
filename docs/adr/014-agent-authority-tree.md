@@ -7,7 +7,8 @@
 > **Proposed 2026-09-21, accepted 2026-10-11.** Of what this record adds, these
 > exist: the switch and its readiness report for operators (#1660) and, behind
 > the switch, `tree_id` (§1, #1679), the ledger's rows (§2, #1686), what
-> introspection says of them (§2, §6, #1690), the `authorization_details` of a
+> introspection says of them (§2, §6, #1690) and what it tells a node of the tree alone
+> (§2, #1724), the `authorization_details` of a
 > root (§5, §11, #1695) within its type's `registered_rights` (§5, #1701), an
 > agent type's strict assertion and its grants (§1, §4(e), #1673), the DPoP key
 > its tokens are bound to, with the leaf that is not
@@ -17,9 +18,13 @@
 > `authorization_details` of a child and of a narrow with GATE 4d's rights half
 > (§4(d), §5, #1710), its scope half on the delegation branch (§4(d), #753), the
 > cascade of RFC 7009 revocation (§6, #1702), the end of a tree with its root's grant
-> (§6, #1711), a node's own revocation by `jti` and `tree_id` (§6, #1712), and the routes
-> by which the person reads their trees and ends one (§6, §7, #1713), and the end of every
-> tree of one agent, by its owner or an admin (§13, #1704). Parts it builds on
+> (§6, #1711), the end of the nodes of a client that is deleted, suspended or lowered
+> (§6, #1725), a node's own revocation by `jti` and `tree_id` (§6, #1712), the routes
+> by which the person reads their trees and ends one (§6, §7, #1713) or all of them at once
+> (§1, §6, #1727), a sign-out that leaves them alone (decision 1, #1726), the agent of
+> the person's own that a tree roots in (§1, §11, §13, #1696) with the rights of its root
+> ceiling (§5, §11, §13, #1705), and the end of every tree of one agent, by its owner or an
+> admin (§13, #1704). Parts it builds on
 > have shipped: DPoP, client
 > assertions at introspection and revocation, passkeys, security-event streams
 > and `resource-guard`. Every fork takes the fail-closed option, every new
@@ -296,7 +301,7 @@
 > `qauth_delegation` and what a node is told of its ancestors come with their own
 > parts. A token with a `tree_id` and no row is inactive, as one whose row carries
 > `revoked_at` is (§6), for every caller: §2 said so of the answer to a node
-> alone. No other rule changed.
+> alone. No other rule changed. (#1724: what a node is told of its ancestors is built.)
 >
 > **Amended 2027-01-01 (#1695):** the `authorization_details` of a root (§5), behind
 > the switch, from an agent type alone. The type's limits are complete here:
@@ -518,7 +523,8 @@
 > - A token that carries `tree_id` and has no row goes on the denylist by itself.
 >
 > Still open: the identifier API and the kill switch, and the `session-revoked` events of
-> a tree and a subtree (#1736). (#1712: the node leg of the identifier API is built.)
+> a tree and a subtree (#1736). (#1712: the node leg of the identifier API is built.
+> #1736: the events are.)
 >
 > **Amended 2027-01-02 (#1712):** the node leg of the identifier API (§6) is built, behind
 > the switch: `POST /agent/v1-rc.0/tokens/{jti}/revoke` and
@@ -564,18 +570,94 @@
 >   them: they get no token again either. An ID-JAG has a node of its own and is counted.
 > - The ledger's reason of such an end is `owner_revocation`.
 >
-> Still open of the identifier API: the kill switch (#1727).
+> **Amended 2027-01-02 (#1727):** the kill switch is built, behind the switch:
+> `POST /account/v1-rc.1/agent-sessions/revoke-all`. What the record left open:
+>
+> - Its time is `users.agent_sessions_revoked_at`, the later of the server's clock and the
+>   database's: the one dates a token, the other a code. Each grant reads it from the account's row,
+>   which it loads anyway, so §1's copy in Redis is not made. It is compared with the margin
+>   of a second that a disablement has, since `iat` has whole seconds.
+> - A grant that starts a tree reads it under the person's token lock, held shared. The call
+>   holds that lock alone, so it finds the tree of a grant that came first, and a grant that
+>   comes later finds its time.
+> - ADR-015 Decision 1 has a code from before refused. So is an agent's device code: its token
+>   is in no tree and newer than the call, so an exchange of it would start one.
+> - The exchange of a token from before is refused for an ID-JAG too.
+> - What it ends is counted as by one end. A refresh family of an agent in no tree is not a
+>   tree, and only the event counts it. Its access tokens have no row, so they work until they
+>   expire, and start no tree.
+> - A call that ended nothing keeps the time and records no event.
 >
 > **Amended 2027-01-02 (#1711):** a tree ends with its root's refresh family, as ADR-015
 > Decision 1 has it. That record says how. Here it settles that the revocation of a tree's
 > refresh token by its client ends the tree, as that of the root's access token does.
+>
+> **Amended 2027-01-02 (#1725):** what an operator takes from a client ends its nodes, as
+> ADR-015 Decisions 1 and 2 have it, and that record says how. The walk of §6 is theirs
+> unchanged: each node ends with everything below it.
+>
+> **Amended 2027-01-02 (#1724):** a live node of the introspected token's tree sees the
+> `jkt` and the `scope` of each entry of `chain` (§2), behind the switch. What the record
+> left open:
+>
+> - It proves itself as at the node leg of §6: its agent type's strict assertion, one of its
+>   access tokens and a proof under that token's key, here in the request to
+>   `POST /oauth/introspect`.
+> - An agent asks as a node once it sends an access token under the `DPoP` scheme or a
+>   `DPoP` proof. It is refused when the two do not hold, before anything is read of the
+>   token it asks about. An agent client without a mode is refused too. From a client that
+>   is no agent, which has no node, the two headers mean nothing: a resource server's proxy
+>   may pass on those of the request it asks about.
+> - Which tokens a caller may introspect stays a matter of its client: those issued to its
+>   type, and those whose whole `aud` is its client's. About any of them that is of its tree,
+>   a node sees the keys and the scopes, whether the token is its own or not.
+> - `jkt` is the row's `instance_jkt`, the key the request proved, also where the token
+>   carries no `cnf`. It is absent where there was none, and `scope` where the token has none.
+>
+> No other rule changed.
+>
+> **Amended 2027-01-02 (#1726):** sign-out spares a tree, as decision 1 has it, at the
+> account API's two sign-outs and at the end-session endpoint. What the decision left open:
+>
+> - Whether a client is an agent is what its row says at the sign-out. A CIMD client's row
+>   says what its document did when QAuth last read it, and a sign-out fetches none.
+> - A sign-out that an admin makes while acting for the person (ADR-019 Decision 7) is not
+>   the person's own, and ends the trees.
+>
+> **Amended 2027-01-02 (#1736):** the `session-revoked` events of a tree and a subtree (§6)
+> are built. What the record left open:
+>
+> - They are told from the rows of `agent_tree_ends`, since triggers and other roles end
+>   trees too: the events and the mark of the row are one transaction. The request that ended
+>   something does it after its commit, and a job of the `api` role finds the rest each
+>   second. An event has the time of the end, also when it is stored later.
+> - In the event store they are `agent.tree_revoked` and `agent.node_revoked`, which every
+>   route delivers, webhooks too.
+> - A node is named by a token it was started or renewed with, and has an event for each of
+>   them that had not expired: a child's `chain` may name either. A token it narrowed for
+>   itself has none. They are told however many they are, and an agent decides how often
+>   it is renewed: a limit would let one renew its first token, and every child it started
+>   with it, out of the signal. Each took a request at the token endpoint, which limits
+>   them, and an event of its own. The request that ends the node waits a second at most.
+> - `initiating_entity` is `user` for the person, `admin` for an admin and `system` for all
+>   else, a client and a node included. A tree that the database ended with its grant has
+>   `system` in its row, so there the reason decides: a withdrawn consent is the person's.
+>   Whoever else withdraws one for them, an admin or an agent, ends the tree by name,
+>   before the database does.
+> - A stream gets them by its rules of before: the event it asked for, and the person it
+>   added, whom a `jwt_id` is matched on. So it learns that an agent of the person ended,
+>   and why, also of one that never called it, and no client is named. The sweep of a
+>   stream's subjects waits until the ends of a person's trees are told of.
+>
+> No other rule changed.
 >
 > **Amended 2027-01-02 (#1696):** a tree roots in an agent that its owner gives access
 > (§1, §11, §13), behind the switch. What the record left open:
 >
 > - Only an agent type sends `agent_id`, once. Beside `authorization_details` it is refused
 >   with `invalid_authorization_details` until #1705 holds their rights to the
->   `root_ceiling`. Of the ceiling, the scopes alone are held to so far.
+>   `root_ceiling`. Of the ceiling, the scopes alone are held to so far. (#1705: both are
+>   taken together, and the rights are held to too.)
 > - Whose the agent is, is asked once the request wants no new sign-in, so that the person
 >   who signs in next is the one it is asked of. A request with `prompt=none` is answered
 >   before that, alike for every agent.
@@ -596,6 +678,31 @@
 > - The agent's id, handle and name are in the step's `params`, which whoever holds the
 >   interaction's id can read: a page without script names the agent too.
 > - An agent deactivated later starts no new tree, and its live ones go on until #1704.
+>
+> **Amended 2027-01-02 (#1705):** the rights of an agent's `root_ceiling` bound a root that
+> names it (§5, §11, §13), behind the switch. What the record left open:
+>
+> - One credential adapter holds the whole of an object in both bounds, the type's
+>   `registered_rights` and the agent's ceiling. Where each holds it for another adapter the
+>   request is refused, since neither adapter may give it. The consent step shows a right
+>   under the adapters that hold it in both.
+> - The ceiling's rights are asked wherever its scopes are (#1696): after the sign-in and
+>   before the step, when the person answers, and when the code is redeemed. So the code of a
+>   root that names an agent gives no token for a right that left either bound since the
+>   answer. The ceiling is read a last time under the lock of the agent's row, and the
+>   registered rights once, as the redemption begins. The code of a root that names no agent
+>   is not asked again, as #1701 has it.
+> - The client is told `invalid_authorization_details` and not which right it was. The events
+>   `authorization.failed`, `consent.denied` and `token.request_failed` say it, with the
+>   reason `outside_root_ceiling`, or `outside_registered_rights` where the type alone may not
+>   hold it any more.
+> - A ceiling that holds a right for other adapters than the step showed grants nothing, and
+>   the person is asked again, as #1714 has it for every change of the tree.
+> - A refresh and an exchange read no ceiling: a live tree keeps what was approved, whether
+>   the ceiling is lowered or raised.
+> - No token says for which adapter a right was approved. The vend (§9, #1716), which is not
+>   built, has to know it for a tree that roots in an agent: an adapter that the type is
+>   registered for and the ceiling does not name may not give the right.
 >
 > **Amended 2027-01-02 (#1704):** every live tree of one agent ends with one call (§13),
 > behind the switch. What the record left open:
@@ -618,13 +725,16 @@
 >   took it may be under way.
 > - The admin role has no grant on the ledger, and may not change an agent, as the role that
 >   issues the codes may not. So the lock, the end, the count and the page of ended tokens
->   are database functions (migration 0158).
+>   are database functions (migration 0161).
 > - `agent_tree_ends` has `user:<id>` or `admin:<id>`, with the reason `owner_revocation`,
 >   `admin_revocation` or `agent_deactivated`. Each call that ended something is one event,
 >   `user.agent_authority_ended`, with the counts.
 > - An admin's call has used its approval once it commits, so it answers `200` whether or not
 >   the denylist took the tokens, and the repair job writes what it did not. The owner gets
 >   the `503` of ADR-015 Decision 1.
+> - Each tree that ends is told of as #1736 has it, as `agent.tree_revoked`: by the owner's
+>   request itself, and after an admin's by the job, since the admin role may not write that
+>   someone was told.
 > - The approval binds the agent and its owner, and not what else about the agent changes
 >   while it waits. An admin sees how many live trees an agent has, and nothing of them.
 
@@ -1024,7 +1134,7 @@ One case is refused (decided 2026-10-09, ADR-015 question 12). A subject
 token with no `tree_id` whose `iat` is earlier than the user's last
 revoke-all (§6) is refused. Such a token has no ledger row, so revoke-all
 cannot reach it. That time is a per-user timestamp in Postgres, cached in
-Redis. The refusal is
+Redis (_Amended 2027-01-02, #1727:_ not cached). The refusal is
 `invalid_request`, as for any refused subject token (RFC 8693 §2.2.2).
 
 `tree_id` is a QAuth-defined claim. It is deliberately not `sid`, the

@@ -161,7 +161,7 @@ nodes:
     text: { key: ClientSettings.cimd }
     when: cimd
     in: [clientShown]
-    source: apps/admin-console/src/components/clients.tsx:1973
+    source: apps/admin-console/src/components/clients.tsx:1974
   cimdLink:
     type: action
     component: LinkButton
@@ -170,7 +170,7 @@ nodes:
     text: { key: ClientSettings.cimdLink }
     when: cimd
     in: [clientShown]
-    source: apps/admin-console/src/components/clients.tsx:1978
+    source: apps/admin-console/src/components/clients.tsx:1979
   # The page holds no version of the client: it changes nothing.
   staleNotice:
     type: alert
@@ -536,7 +536,7 @@ nodes:
     role: table
     name: { key: ClientSettings.changesCaption }
     in: [reviewing, saving, steppingUp, notMade]
-    source: libs/ui/src/interactive/diff-before-save.tsx:183
+    source: libs/ui/src/interactive/diff-before-save.tsx:197
   saveButton:
     type: action
     component: Button
@@ -547,7 +547,7 @@ nodes:
     emits: SAVE
     in: [reviewing, saving, steppingUp, notMade]
     disabledIn: [saving, steppingUp]
-    source: libs/ui/src/interactive/diff-before-save.tsx:287
+    source: libs/ui/src/interactive/diff-before-save.tsx:301
   backButton:
     type: action
     component: Button
@@ -559,7 +559,7 @@ nodes:
     whenGone: [movedNotice, reviewButton]
     in: [reviewing, saving, steppingUp, notMade]
     disabledIn: [saving, steppingUp]
-    source: libs/ui/src/interactive/diff-before-save.tsx:279
+    source: libs/ui/src/interactive/diff-before-save.tsx:293
   # Why the change did not run: the approval closed, the admin API refused it, a fresh sign-in, or the session ended.
   notMadeAlert:
     type: alert

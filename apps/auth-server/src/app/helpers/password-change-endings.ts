@@ -24,6 +24,7 @@ export async function endCodesAndFamiliesOf(
   await fastify.repositories.refreshTokens.revokeAllForUser(
     userId,
     'password_changed',
+    { trees: 'end' },
     tx
   );
 }

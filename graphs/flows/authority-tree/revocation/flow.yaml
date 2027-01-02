@@ -8,12 +8,19 @@
 # - Ending is one database function, agent_tree_end. Whatever ends authority in a tree calls it.
 # - A trigger of the database calls it for the grant (refresh_tokens_end_tree_at_commit, migration 0155): a transaction that
 #   revokes a refresh token of a tree and leaves the tree none that is live ends the whole tree as it commits, whoever
-#   revoked it. So a withdrawn consent, a replayed token or code, a changed password, a sign-out, a suspended client, a
+#   revoked it. So a withdrawn consent, a replayed token or code, a changed password, an admin's sign-out, a suspended client, a
 #   retired key and every other end of a family end their trees with no step of their own. Their flows say what they
-#   answer. A rotation has stored the next token when it commits, and ends nothing.
+#   answer. A rotation has stored the next token when it commits, and ends nothing. A person's own sign-out revokes no
+#   refresh token of a tree while its client is an agent, so the tree goes on (ADR-014 decision 1, #1726).
+# - Two more triggers call it for what is taken from a client or an account (migration 0158, #1725): a client that is
+#   deleted, suspended or lowered, and an account that is deleted. graphs/domain/client.yaml and user.yaml say what ends.
 # - The ledger decides: from its commit on, introspection has each ended token inactive and no mint goes on from one. The
 #   denylist in the cache follows, for what asks the cache alone. Where it cannot be written, the job agent-denylist-repair
 #   writes it within ten seconds of the cache coming back.
+# - Each row of agent_tree_ends becomes security events once (#1736): agent.tree_revoked for a tree, agent.node_revoked for
+#   each live token of a node, which a receiver of shared signals gets as session-revoked. The request writes them after
+#   its commit, and the job agent-end-announcement does it for every other end and where the request could not. It changes
+#   no answer, so no step draws it.
 # - A named guard of delurio-graph/0 is a bare expression and cannot carry `source:`, so each guard's anchor is the
 #   `source:` of the transition it decides: the line of the check.
 schema: delurio-graph/0
@@ -38,6 +45,7 @@ scope:
     - 'whatever else ends the family of a tree, and the tree with it, in a flow of its own'
     - 'a token QAuth does not know, an access token that has expired and a token of another realm, which are answered as one of another client'
     - 'a key store that cannot be read, which is answered 503 before anything is revoked'
+    - 'the security events of the end, which are written after the commit and change no answer'
 
 claims:
   api:
@@ -177,11 +185,11 @@ states:
           target: denylisting
           effect: [endTree]
           say: 'the whole tree has ended'
-          source: apps/auth-server/src/app/helpers/agent-tree-end.ts:49
+          source: apps/auth-server/src/app/helpers/agent-tree-end.ts:52
         - target: denylisting
           effect: [endNode]
           say: 'the node has ended with everything below it, and the rest of the tree goes on'
-          source: apps/auth-server/src/app/helpers/agent-tree-end.ts:49
+          source: apps/auth-server/src/app/helpers/agent-tree-end.ts:52
       FAIL.server:
         target: server_error.ledger
         say: 'the walk or the event failed, and nothing has ended'
@@ -216,7 +224,7 @@ states:
     description: >-
       After the commit, every revoked token of the tree that has not expired, in one pipeline, each for the rest of its
       life. A request that ended nothing does it too: the one before may have failed here.
-    source: apps/auth-server/src/app/helpers/agent-tree-end.ts:91
+    source: apps/auth-server/src/app/helpers/agent-tree-end.ts:162
     invoke: { external: tokenDenylist }
     on:
       DONE:
@@ -237,7 +245,7 @@ states:
       FAIL.unavailable:
         target: temporarily_unavailable.token_denylist
         say: 'the cache takes no write'
-        source: apps/auth-server/src/app/helpers/agent-tree-end.ts:108
+        source: apps/auth-server/src/app/helpers/agent-tree-end.ts:224
 
   denylistingToken:
     title: Put the one token on the denylist
@@ -316,7 +324,7 @@ states:
     description: >-
       The tokens have ended in the ledger. The client has to take them for live until it is answered 200 (RFC 7009 §2.2.1).
     code: temporarily_unavailable
-    source: apps/auth-server/src/app/helpers/agent-tree-end.ts:113
+    source: apps/auth-server/src/app/helpers/agent-tree-end.ts:229
     response:
       status: 503
       headers:

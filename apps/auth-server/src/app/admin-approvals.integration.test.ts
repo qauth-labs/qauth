@@ -439,8 +439,9 @@ describe('approvals for security operations (#512, real containers)', () => {
     requester: { userId: string },
     nonce: Buffer
   ): Promise<Buffer> {
-    const { canonicalRequest, opHashOf } =
+    const { canonicalRequest } =
       await import('./admin/approvals/canonical-request');
+    const { opHashOf } = await import('./approvals/op-hash');
     const operator = await operatorRealm();
     return opHashOf(
       canonicalRequest({

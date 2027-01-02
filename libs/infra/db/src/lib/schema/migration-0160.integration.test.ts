@@ -1,5 +1,5 @@
 /**
- * Seed-then-migrate test for migration 0157: the agent a tree roots in, on
+ * Seed-then-migrate test for migration 0160: the agent a tree roots in, on
  * authorization codes and refresh tokens (#1696).
  *
  * A row from before it names none, and so does one the previous release writes
@@ -22,10 +22,10 @@ import { defined } from '@qauth-labs/shared-testing/defined';
 import { Pool } from 'pg';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
-const MIGRATION_IDX = 157;
+const MIGRATION_IDX = 160;
 const NOW = 1_800_000_000_000;
 
-describe('migration 0157 — the agent a tree roots in (seed-then-migrate)', () => {
+describe('migration 0160 — the agent a tree roots in (seed-then-migrate)', () => {
   let container: StartedPostgres | undefined;
   let pool: Pool;
   let seq = 0;

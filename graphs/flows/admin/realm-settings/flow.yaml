@@ -424,7 +424,7 @@ states:
       SAVE:
         target: choosingSave
         say: 'the admin presses Save changes'
-        source: libs/ui/src/interactive/diff-before-save.tsx:287
+        source: libs/ui/src/interactive/diff-before-save.tsx:301
       CANCEL:
         target: editing
         say: 'the admin presses Back to editing: nothing is sent, and the drafts stay'
@@ -435,15 +435,15 @@ states:
     description: >-
       By the preview alone: a security change opens the step-up dialog, a write saves at once. Every change of the
       email screen is a security change, and every change of the brand and the localization screens a write.
-    source: libs/ui/src/interactive/diff-before-save.tsx:96
+    source: libs/ui/src/interactive/diff-before-save.tsx:98
     always:
       - guard: stepsUp
         target: steppingUp
         say: 'a security change: the step-up dialog opens, and its Continue files the approval'
-        source: libs/ui/src/interactive/diff-before-save.tsx:142
+        source: libs/ui/src/interactive/diff-before-save.tsx:145
       - target: saving
         say: 'a write: the page saves it at once, with no passkey'
-        source: libs/ui/src/interactive/diff-before-save.tsx:138
+        source: libs/ui/src/interactive/diff-before-save.tsx:141
 
   saving:
     title: Save the write through the step-up function
@@ -500,7 +500,7 @@ states:
       SAVE:
         target: choosingSave
         say: 'the admin presses Save changes again'
-        source: libs/ui/src/interactive/diff-before-save.tsx:287
+        source: libs/ui/src/interactive/diff-before-save.tsx:301
       CANCEL:
         target: editing
         say: 'the admin goes back to editing'

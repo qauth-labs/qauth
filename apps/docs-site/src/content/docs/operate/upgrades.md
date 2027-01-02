@@ -4610,7 +4610,7 @@ of them: it is answered `401` from this release on.
 With `AUTHORITY_TREE_ENABLED` on, an agent type may name an agent of the person's own in
 its authorization request, in `agent_id`
 ([#1696](https://github.com/qauth-labs/qauth/issues/1696),
-[how](/integrate/agent-authorization/#name-the-persons-own-agent)). Migration 0157 adds
+[how](/integrate/agent-authorization/#name-the-persons-own-agent)). Migration 0160 adds
 the nullable column `agent_id` to `authorization_codes` and to `refresh_tokens`. It
 reads no row, so it is done at once. The previous release keeps running on the new
 schema, and no role needs a new grant beside those of
@@ -4623,6 +4623,10 @@ is ignored and nothing changes.
   person is not shown which agent it is for. A token endpoint of an earlier release that
   redeems such a code does not check the agent and leaves it out of the ledger, and a
   refresh there loses it for good.
+- **The agent's root ceiling bounds the rights such a request asks for** in
+  `authorization_details`, beside the `registered_rights` of its agent type
+  ([#1705](https://github.com/qauth-labs/qauth/issues/1705)). An agent whose ceiling has no
+  rights can be given none.
 - **A consent page of your own** shows the new member `agent.tree.principal`: the agent's
   name, its handle and its picture ([Interaction API](/reference/interaction-api/)). Say
   that the person owns it.
@@ -4798,6 +4802,22 @@ the new schema.
 
 A new event, `user.agent_session_ended`, says that a person ended a session.
 
+### Ending every agent of a person at once
+
+With `AUTHORITY_TREE_ENABLED` on, a person ends everything their agents hold with one call
+to the account API
+([#1727](https://github.com/qauth-labs/qauth/issues/1727),
+[the operation](/integrate/api-reference/#post-accountv1-rc1agent-sessionsrevoke-all)). With
+the switch off, its default, the path does not exist. No role needs a new grant.
+
+Migration 0157 adds the column `users.agent_sessions_revoked_at`, the time of the last such
+call, empty for everyone. No row is rewritten, and the previous release keeps running on
+the new schema. **Run this release on every node before you rely on it**: a node of an
+earlier one does not know the time, so it still redeems an agent's code from before the
+call and still exchanges an older token.
+
+A new event, `user.agent_sessions_ended`, says that a person ended all of them.
+
 ### Every session of an agent ends at once
 
 With `AUTHORITY_TREE_ENABLED` on, the owner of an agent ends all of its live sessions with one
@@ -4818,7 +4838,7 @@ the new paths exists and nothing changes.
   `agents.read`. The built-in role `security-admin` has both, and `viewer` and `editor` have
   `agents.read`. Add both to a custom role of yours whose admins are to stop an agent.
 
-Migration 0158 adds four functions that a role calls, one that none does, and an index on
+Migration 0161 adds four functions that a role calls, one that none does, and an index on
 `agent_token_ledger`. Building the index reads that table once, and the mints of a tree wait
 meanwhile. The previous release keeps running on the new schema. A deployment whose roles connect as
 one database user needs nothing, nor does one whose migration runner grants the roles' users
@@ -4847,7 +4867,7 @@ were and why: its owner, an admin, or its deactivation.
 
 An [Authority Tree](/operate/clients/#agent-clients-and-the-authority-tree) ends when the
 refresh token of the agent the person approved does, whatever revoked it: a withdrawn
-consent, a changed password, a sign-out everywhere, a suspended client, a replay, or a
+consent, a changed password, an admin's sign-out, a suspended client, a replay, or a
 script of yours
 ([#1711](https://github.com/qauth-labs/qauth/issues/1711),
 [what does](/integrate/agent-authorization/#when-the-approval-ends)). The access tokens of
@@ -4873,6 +4893,66 @@ says. A tree is not ended under a stricter level: a transaction of your own that
 its refresh tokens in one fails when it commits, and nothing is revoked. A node of the
 previous release fails the same way where you set a stricter default, so remove that
 default first.
+
+### A client that is deleted, suspended or lowered loses its agents
+
+Deleting or suspending a client, lowering its `max_agent_mode` or clearing its `is_agent`
+now ends its nodes in every
+[Authority Tree](/operate/clients/#agent-clients-and-the-authority-tree) at once, each with
+everything it started, and deleting an account ends the trees of that person
+([#1725](https://github.com/qauth-labs/qauth/issues/1725),
+[what ends](/operate/clients/#what-ends-the-nodes-of-a-client)). It holds for a script of
+yours and a statement by hand as well. A deployment that never turned
+`AUTHORITY_TREE_ENABLED` on has no tree, and nothing ends.
+
+- **Look at the number before you lower a mode.** `clients.preview` answers it as
+  `endingAgentNodes`, the plan of an import and a dry run of the seed say it in a warning,
+  and the admin console shows it in the review.
+- **You need not suspend a client before you delete it** any more.
+- A transaction of your own that deletes or suspends a client, lowers its mode or deletes an
+  account runs in `READ COMMITTED`, or fails where a tree has to end.
+
+Migration 0158 adds five functions, three triggers, on `oauth_clients` and on `users`, and
+one index of `agent_token_ledger`. Building that reads the ledger once, and a token of a tree
+waits until the migration commits. The previous release keeps running on the new schema, and
+what it deletes or suspends ends the nodes too. On a node of that release such a write may
+meet a refresh at the same moment and fail with a deadlock, which changes nothing: send it
+again. And an exchange under way there may still give the client one token after the end.
+
+A deployment whose roles connect as one database user needs nothing, nor does one whose
+migration runner grants the roles' users (`DB_USER_*`). One that applies the grants by hand
+does so after the migration and before the new version starts, by running `db:grants` or with
+these statements:
+
+```sql
+GRANT EXECUTE ON FUNCTION "agent_nodes_ending"(uuid, text[], text[]) TO <admin_role>;
+GRANT EXECUTE ON FUNCTION "users_lock_for_change"(uuid, uuid) TO <web_role>, <api_role>;
+```
+
+Without the first, the preview of a lower mode, and the plan of an import that deletes a
+client or lowers one, fail with `permission denied`. Without the second, a person cannot
+delete their own account, and a sign-up cannot replace an account nobody claimed: each now
+locks the account's row before the tokens, as an admin's change of an account does.
+
+### A person who signs out keeps their agents
+
+With `AUTHORITY_TREE_ENABLED` on, a person's own sign-out no longer ends the agents they
+allowed, whether they end one session or sign out everywhere
+([#1726](https://github.com/qauth-labs/qauth/issues/1726),
+[what still ends one](/integrate/agent-authorization/#when-the-approval-ends)). With the
+switch off, its default, a sign-out revokes every refresh token as before. There is no
+migration.
+
+- **To end an agent, a person withdraws its consent** under Connected apps in the account
+  console, or an app ends its
+  [session](/integrate/api-reference/#post-accountv1-rc1agent-sessionstreeidrevoke), or
+  [all of them](/integrate/api-reference/#post-accountv1-rc1agent-sessionsrevoke-all), for
+  them. The console says so beside both sign-outs. If your own pages or help texts tell
+  people to sign out everywhere to stop an agent, change them.
+- **An admin's sign-out, a sign-out of the whole realm and "this wasn't me" still end the
+  agents**, and so does an admin who signs a person out while acting for them.
+- A node of an earlier release ends them at each sign-out. Run this release on every node
+  before you tell people that their agents go on.
 
 ### An agent may repeat a refresh whose answer was lost
 
@@ -4903,6 +4983,55 @@ no new grant, and with the switch off, its default, both answer `404`.
   role. One that sends every other path there, as the reference proxy does, needs nothing.
 - A node of an earlier release answers `404`. Run this release on every node before your
   agents count on it.
+
+### An agent that proves itself sees the keys above its token
+
+With `AUTHORITY_TREE_ENABLED` on, `/oauth/introspect` tells an agent of a tree the key and
+the scope of each token above one of that tree
+([#1724](https://github.com/qauth-labs/qauth/issues/1724),
+[how](/integrate/agent-authorization/#see-the-key-and-the-scopes-of-each-token-above-yours)).
+There is no migration and no new grant, and with the switch off, its default, nothing
+changes. Every other caller is answered as before.
+
+- **An agent client that introspects and sends an `Authorization: DPoP` or a `DPoP` header
+  is held to both now**, and answered `401` when they do not prove one of its own agents.
+  Before, the two were ignored. That concerns a server whose client is an agent and which
+  passes on the headers of the request it asks about: take the two out. A client that is no
+  agent needs nothing.
+- A node of an earlier release ignores the two headers and answers without the keys and the
+  scopes.
+
+### Receivers hear that an agent's session ended
+
+Each end of an
+[Authority Tree](/operate/clients/#agent-clients-and-the-authority-tree), or of a node of
+one, is now an event, `agent.tree_revoked` or `agent.node_revoked`, which the
+[SSF transmitter](/operate/ssf-transmitter/) sends as CAEP `session-revoked`
+([#1736](https://github.com/qauth-labs/qauth/issues/1736),
+[what a receiver does with it](/operate/token-checks/#signals-shorten-the-window)). A
+deployment that never turned `AUTHORITY_TREE_ENABLED` on has no tree, and nothing is sent.
+
+- **A receiver of `session-revoked` meets two new subjects.** In a `complex` one the
+  `session` may now be the `tree_id` of an agent's tokens, and not only a `sid`. And there is
+  `jwt_id`, which names one token. A receiver that reads the `user` of a `complex` subject
+  alone ends more than it has to. Look at yours before you turn the switch on.
+- **Trees that ended before this release are told of as well**, once, when the first node
+  runs it: only a deployment that ran a build of `main` has any.
+
+Migration 0159 adds one index to `agent_tree_ends`, and the previous release keeps running on
+the new schema. The new job `agent-end-announcement` looks for such ends every second on the
+`api` role, with the switch off too, and reads that index, which is empty most of the time. A
+deployment whose roles connect as one database user needs nothing, nor does one whose
+migration runner grants the roles' users (`DB_USER_*`). One that applies the grants by hand
+does so after the migration and before the new version starts, by running `db:grants` or with
+this statement:
+
+```sql
+GRANT UPDATE ON TABLE "agent_tree_ends" TO <api_role>;
+```
+
+Without it nobody is told, and the job fails with `permission denied` every second while there
+is an end to tell of.
 
 ### The `admin` role needs two new grants for admin credentials
 

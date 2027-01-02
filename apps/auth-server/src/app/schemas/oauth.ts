@@ -464,7 +464,7 @@ export const agentNameSchema = z.union([
 export const agentIdParamSchema = z.unknown().optional().meta({
   type: 'string',
   description:
-    'The agent of the person’s own that the grant is for, by its handle or its id. The consent screen names it, and introspection returns it for every token of the grant. Read only while the server has the Authority Tree on, and then only from an agent type: from any other client, given twice or in another form it is refused with `invalid_request` before anyone signs in. Once the person signed in, it is refused with `invalid_request` unless the agent is active and the person owns it with a verified account, and the request with `invalid_scope` when it asks for a scope the agent’s root ceiling does not hold. Until a later release it is not taken beside `authorization_details`: the request is refused with `invalid_authorization_details`.',
+    'The agent of the person’s own that the grant is for, by its handle or its id. The consent screen names it, and introspection returns it for every token of the grant. Read only while the server has the Authority Tree on, and then only from an agent type: from any other client, given twice or in another form it is refused with `invalid_request` before anyone signs in. Once the person signed in, it is refused with `invalid_request` unless the agent is active and the person owns it with a verified account, and the request with `invalid_scope` when it asks for a scope the agent’s root ceiling does not hold, or with `invalid_authorization_details` when its `authorization_details` ask for a right that one does not hold.',
 });
 
 /**
@@ -1024,9 +1024,9 @@ export type RevokeRequest = z.infer<typeof revokeRequestSchema>;
 /**
  * Where a token stands in its Authority Tree (ADR-014 §2, #1690): a member of
  * QAuth's own (RFC 7662 §2.2), which is not the registered JWT claim
- * `delegation`. Open: members are added to it. An entry of `chain` is closed,
- * so that no other member of a token above, such as its key or its scope, gets
- * into an answer by mistake.
+ * `delegation`. Open: members are added to it. An entry of `chain` is closed, so
+ * that no other member of a token above gets into an answer by mistake. Its `jkt`
+ * and `scope` are for a node of the same tree alone (#1724).
  */
 const qauthDelegationSchema = z.looseObject({
   node_id: z.string().meta({
@@ -1065,11 +1065,19 @@ const qauthDelegationSchema = z.looseObject({
         issued_at: z.number().meta({
           description: 'When the token was issued, in seconds, as `iat` is.',
         }),
+        jkt: z.string().optional().meta({
+          description:
+            'The thumbprint (RFC 7638) of the DPoP key the token was asked for with. Answered only to a node of the same tree, and absent when there was no key.',
+        }),
+        scope: z.string().optional().meta({
+          description:
+            'The scopes of the token, space-separated. Answered only to a node of the same tree, and absent when the token has none.',
+        }),
       })
     )
     .meta({
       description:
-        'The tokens this one comes from, root first and without the token itself. It has an entry for each token and `act` names actors, so the two do not match by position. For audit and display, never for an access decision.',
+        'The tokens this one comes from, root first and without the token itself. It has an entry for each token and `act` names actors, so the two do not match by position. An agent of the same tree that proves itself also gets the `jkt` and the `scope` of each. For audit and display, never for an access decision.',
     }),
 });
 

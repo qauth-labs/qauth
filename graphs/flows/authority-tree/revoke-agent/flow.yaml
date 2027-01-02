@@ -31,6 +31,7 @@ scope:
     - "the account API's token guard, which answers a missing, invalid or foreign token and a missing scope"
     - 'with RATE_LIMIT_ENABLED=false neither count is applied'
     - 'an id that is no UUID (400)'
+    - 'the security events of each ended tree, which are written after the commit and change no answer (authority-tree.revocation)'
 
 claims:
   api:
@@ -164,7 +165,7 @@ states:
       the codes for it are spent, the person's token lock is taken, so a refresh under way commits before, and every live
       tree of the agent is ended by the walk of ADR-014 §6, one after the other. user.agent_authority_ended commits with
       it, which names the agent, the reason and how much ended, and no token. An end that found nothing records nothing.
-    source: apps/auth-server/src/app/helpers/agent-authority-end.ts:80
+    source: apps/auth-server/src/app/helpers/agent-authority-end.ts:81
     invoke: { action: Agent.endAuthority }
     on:
       DONE:
@@ -176,28 +177,28 @@ states:
 
   decidingEnd:
     title: Go on as the transaction answered
-    source: apps/auth-server/src/app/helpers/account-agents.ts:351
+    source: apps/auth-server/src/app/helpers/account-agents.ts:352
     always:
       - guard: missingAgent
         target: not_found.agent
         say: "no agent of the person has that id: another person's reads the same"
-        source: apps/auth-server/src/app/helpers/account-agents.ts:365
+        source: apps/auth-server/src/app/helpers/account-agents.ts:366
       - guard: deactivates
         target: denylisting
         effect: [deactivate]
         say: 'the agent is inactive and no session of it is live, also where it was inactive before'
-        source: apps/auth-server/src/app/helpers/account-agents.ts:409
+        source: apps/auth-server/src/app/helpers/account-agents.ts:410
       - target: denylisting
         effect: [end]
         say: 'no session of the agent is live'
-        source: apps/auth-server/src/app/helpers/account-agents.ts:366
+        source: apps/auth-server/src/app/helpers/account-agents.ts:367
 
   denylisting:
     title: Put the ended tokens on the denylist
     description: >-
       After the commit, every revoked token of the agent that has not expired, each for the rest of its life. A request
       that ended nothing does it too: the one before may have failed here.
-    source: apps/auth-server/src/app/helpers/agent-tree-end.ts:97
+    source: apps/auth-server/src/app/helpers/agent-tree-end.ts:188
     invoke: { external: tokenDenylist }
     on:
       DONE:
@@ -215,7 +216,7 @@ states:
       FAIL.unavailable:
         target: service_unavailable.token_denylist
         say: 'the cache takes no write'
-        source: apps/auth-server/src/app/helpers/agent-tree-end.ts:113
+        source: apps/auth-server/src/app/helpers/agent-tree-end.ts:229
 
   # Exits
 
@@ -316,7 +317,7 @@ states:
     description: >-
       The sessions have ended in the ledger: introspection has every token of them inactive, and a deactivated agent is
       inactive. The job agent-denylist-repair writes the denylist within ten seconds of the cache coming back.
-    source: apps/auth-server/src/app/helpers/agent-tree-end.ts:113
+    source: apps/auth-server/src/app/helpers/agent-tree-end.ts:229
     response:
       status: 503
       headers:
@@ -343,12 +344,12 @@ assertions:
   - id: only-the-owners-agent
     never: "ended and agent != 'own'"
     say: 'A person stops only an agent of their own'
-    source: apps/auth-server/src/app/helpers/account-agents.ts:365
+    source: apps/auth-server/src/app/helpers/account-agents.ts:366
   - id: inactive-has-no-live-session
     never: 'inactive and not ended'
     say: 'No agent is made inactive while a session of it goes on'
-    source: apps/auth-server/src/app/helpers/account-agents.ts:409
+    source: apps/auth-server/src/app/helpers/account-agents.ts:410
   - id: a-revocation-leaves-the-switch
     never: "inactive and asks == 'revoke'"
     say: 'To end its sessions leaves the agent active'
-    source: apps/auth-server/src/app/helpers/account-agents.ts:366
+    source: apps/auth-server/src/app/helpers/account-agents.ts:367

@@ -1222,7 +1222,8 @@ export const AGENT_NODE_NEWEST_TOKENS = 20;
 /**
  * Why a node of a session ended, `AGENT_TREE_END_REASONS` of the auth server's database
  * but for the one that ends no node, which its tests hold this list to. But for the
- * revocations, each is what the refresh token of the session was revoked for (#1711).
+ * revocations, each is what the refresh token of the session was revoked for (#1711), or
+ * what an admin took from the client of the node (#1725).
  */
 export const AGENT_SESSION_END_REASONS = [
   'client_revocation',
@@ -1250,6 +1251,9 @@ export const AGENT_SESSION_END_REASONS = [
   'issued_before_disablement',
   'client_suspended',
   'issued_before_client_suspension',
+  'client_deleted',
+  'agent_mode_lowered',
+  'account_deleted',
   'cimd_client_id_mismatch',
   'first_party_profile_removed',
   'administrative_consent_lapsed',
@@ -1465,7 +1469,7 @@ export const agentNodeSchema = object(
         AGENT_SESSION_END_REASONS,
         '^[a-z][a-z_]*$',
         64,
-        'Why it was ended; `null` when nothing but time ended it. `client_revocation`: a client revoked a token of its own (RFC 7009). `node_revocation`: a node of the session ended it, itself or one above it. `owner_revocation`: the person ended it through this API. `admin_revocation`: an admin ended every session of the agent it is rooted in. `agent_deactivated`: the person deactivated that agent. Any other value says what the refresh token of the session was revoked for, which ends the whole session: `consent_revoked`, for one, when access of the app was withdrawn. `endedBy` is then `system`, whoever did that.'
+        'Why it was ended; `null` when nothing but time ended it. `client_revocation`: a client revoked a token of its own (RFC 7009). `node_revocation`: a node of the session ended it, itself or one above it. `owner_revocation`: the person ended it through this API. `admin_revocation`: an admin ended every session of the agent it is rooted in. `agent_deactivated`: the person deactivated that agent. Any other value says what the refresh token of the session was revoked for, which ends the whole session: `consent_revoked`, for one, when access of the app was withdrawn. `endedBy` is then `system`, whoever did that, but where somebody else withdrew that access for the person it names them: `admin`, or `client` for an agent of theirs.'
       )
     ),
     tokens: array(
@@ -1532,6 +1536,24 @@ export const agentSessionEndSchema = object(
   },
   ['endedNodes', 'lastTokenExpiresAt'],
   'What the call ended.'
+);
+
+export const agentSessionsEndSchema = object(
+  {
+    endedSessions: total(
+      'How many sessions ended: every one that was live. 0 when none was. An agent that held a refresh token in no session lost that too, and is not counted.'
+    ),
+    endedNodes: total(
+      'How many nodes of those sessions ended, counted as for one session.'
+    ),
+    lastTokenExpiresAt: nullable(
+      dateTime(
+        'When the last token of those sessions expires; `null` when none of them was still valid. QAuth refuses them from now on. Until then a resource server that checks a token by its signature alone may take one.'
+      )
+    ),
+  },
+  ['endedSessions', 'endedNodes', 'lastTokenExpiresAt'],
+  'What the end of everything ended.'
 );
 
 // ---------------------------------------------------------------------------

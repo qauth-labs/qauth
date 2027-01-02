@@ -57,6 +57,7 @@ import {
 import {
   accessTokenIssuedAt,
   accountCredentialRefusal,
+  issuedBeforeAgentSessionsEnded,
 } from '../../helpers/account-validity';
 import { resolveAcrClaims } from '../../helpers/acr-claims';
 import {
@@ -68,6 +69,7 @@ import { agentActor, withActor } from '../../helpers/agent-actor';
 import { actDepth, MAX_DELEGATION_DEPTH } from '../../helpers/agent-audit';
 import { grantedAgentTask, readAgentTaskPart } from '../../helpers/agent-task';
 import {
+  agentSessionsEndedSince,
   assertTreeTakes,
   isNarrow,
   recordTreeToken,
@@ -1243,12 +1245,23 @@ async function emitRequestFailed(
   error: string,
   reason: string,
   userId: string | null = null,
-  options: { tx?: EventTransaction; revocation?: ReplayRevocation } = {}
+  options: {
+    tx?: EventTransaction;
+    revocation?: ReplayRevocation;
+    outsideRights?: RootAgentRefusal['outsideRights'];
+  } = {}
 ): Promise<void> {
+  const { outsideRights } = options;
   await emitUserEvent(
     ctx.request,
     TOKEN_REQUEST_FAILED,
-    { grantType: ctx.body.grant_type, error, reason, ...options.revocation },
+    {
+      grantType: ctx.body.grant_type,
+      error,
+      reason,
+      ...options.revocation,
+      ...(outsideRights === undefined ? {} : { outsideRights }),
+    },
     {
       ...(options.tx === undefined ? {} : { tx: options.tx }),
       realmId: ctx.realmId,
@@ -2038,26 +2051,39 @@ async function handleAuthorizationCode(
       : [];
 
   // The agent the person roots the tree in (ADR-014 §13, #1696). They may have
-  // deactivated it, or lowered what it may ask for, since they allowed the code:
-  // it then starts no tree, and it is spent, like one for an account that was
-  // disabled. Asked again under the agent's lock once the tokens are signed.
+  // deactivated it, or lowered what it may ask for, its rights included (#1705),
+  // since they allowed the code: it then starts no tree, and it is spent, like one
+  // for an account that was disabled. Asked again under the agent's lock once the
+  // tokens are signed. A refresh asks none of it: a live tree keeps what it has.
   const agentId = startsTree ? (authCode.agentId ?? null) : null;
   const agentUse = {
     realmId: ctx.realmId,
     userId: user.id,
     scopes: authCode.scopes,
+    details: grantedAgentTask(authCode),
+    client,
   };
-  const refuseAgent = async ({ error, reason, problem }: RootAgentRefusal) => {
-    const outsideCeiling = error === 'invalid_scope';
+  const refuseAgent = async ({
+    error,
+    reason,
+    problem,
+    outsideRights,
+  }: RootAgentRefusal) => {
     await emitRequestFailed(
       ctx,
-      outsideCeiling ? error : 'invalid_grant',
+      error === 'invalid_request' ? 'invalid_grant' : error,
       reason,
-      user.id
+      user.id,
+      { outsideRights }
     );
-    return outsideCeiling
-      ? new InvalidScopeError(problem)
-      : new InvalidGrantError(UNUSABLE_CODE);
+    switch (error) {
+      case 'invalid_scope':
+        return new InvalidScopeError(problem);
+      case 'invalid_authorization_details':
+        return new InvalidAuthorizationDetailsError(problem);
+      case 'invalid_request':
+        return new InvalidGrantError(UNUSABLE_CODE);
+    }
   };
   if (agentId !== null) {
     const { refused } = await findRootAgent(request, agentId, agentUse);
@@ -2423,7 +2449,7 @@ async function handleAuthorizationCode(
   //
   // The agent the tree roots in is locked before the code (#1696), and a change of
   // it that committed meanwhile leaves the code spent and no tree.
-  const redeemed = await fastify.db.transaction(async (tx) => {
+  const redemption = fastify.db.transaction(async (tx) => {
     const agentRefusal =
       agentId === null
         ? undefined
@@ -2431,8 +2457,27 @@ async function handleAuthorizationCode(
     const spent = await spendGrant(() =>
       fastify.repositories.authorizationCodes.markUsed(authCode.id, tx)
     );
-    if (!spent) return undefined;
+    if (!spent) return 'replayed';
     if (agentRefusal !== undefined) return { agentRefusal };
+    // An agent's code from before its person ended every agent session gives nothing
+    // (ADR-015 Decision 1, #1727), and stays spent. Asked under the person's token
+    // lock, whether or not the grant starts a tree: an agent's access token in none
+    // could start one later.
+    if (
+      env.AUTHORITY_TREE_ENABLED &&
+      agentCode &&
+      (await agentSessionsEndedSince(
+        fastify,
+        {
+          realmId: ctx.realmId,
+          userId: user.id,
+          issuedAt: authCode.createdAt,
+        },
+        tx
+      ))
+    ) {
+      return 'agents_ended';
+    }
     if (refresh) {
       await fastify.repositories.refreshTokens.create(
         {
@@ -2524,11 +2569,31 @@ async function handleAuthorizationCode(
         actor: 'client',
       }
     );
-    return {};
+    return 'issued';
   });
-  if (redeemed === undefined) return rejectCodeReplay(ctx, authCode);
-  if (redeemed.agentRefusal !== undefined)
-    throw await refuseAgent(redeemed.agentRefusal);
+  const redeemed = await redemption.catch(async (error: unknown) => {
+    // The client was deleted, suspended or lowered since this request read it
+    // (#1725), so it starts no tree, and the code stays unspent.
+    if (!(error instanceof TreeEndedError)) throw error;
+    await emitRequestFailed(
+      ctx,
+      'invalid_grant',
+      'authority_tree_refused',
+      user.id
+    );
+    throw new InvalidGrantError(UNUSABLE_CODE);
+  });
+  if (redeemed === 'replayed') return rejectCodeReplay(ctx, authCode);
+  if (redeemed === 'agents_ended') {
+    await emitRequestFailed(
+      ctx,
+      'invalid_grant',
+      'issued_before_agent_sessions_ended',
+      user.id
+    );
+    throw new InvalidGrantError(UNUSABLE_CODE);
+  }
+  if (redeemed !== 'issued') throw await refuseAgent(redeemed.agentRefusal);
 
   // Token issuance metrics (#126).
   fastify.metrics.tokensIssued.inc({
@@ -3047,6 +3112,19 @@ async function issueDeviceCodeTokens(
     if (
       !(await spendGrant(() =>
         fastify.repositories.authorizationCodes.markUsed(approval.grantId, tx)
+      ))
+    ) {
+      throw new DeviceApprovalEndedError();
+    }
+    // As for a code: an agent approved before its person ended every agent session
+    // gets nothing (#1727).
+    if (
+      env.AUTHORITY_TREE_ENABLED &&
+      agentGrant &&
+      (await agentSessionsEndedSince(
+        fastify,
+        { realmId: ctx.realmId, userId: user.id, issuedAt: decidedAt },
+        tx
       ))
     ) {
       throw new DeviceApprovalEndedError();
@@ -4484,21 +4562,30 @@ async function refusedByTree<Result>(
  *
  * @param recordIssued - writes the event in the transaction it is given
  * @param emitFailure - records the refusal, with its OAuth `error` and its reason
- * @param spend - uses up what the exchange may use once, after both are written
+ * @param steps.admit - refuses the exchange in that transaction, before anything is
+ *   written
+ * @param steps.spend - uses up what the exchange may use once, after both are written
  */
 function recordTreeExchange(
   fastify: FastifyInstance,
   token: TreeToken,
   recordIssued: (tx: EventTransaction) => Promise<unknown>,
   emitFailure: (error: string, reason: string) => Promise<void>,
-  spend: () => Promise<void> = async () => undefined
+  {
+    admit,
+    spend,
+  }: {
+    readonly admit?: (tx: EventTransaction) => Promise<void>;
+    readonly spend?: () => Promise<void>;
+  } = {}
 ): Promise<void> {
   return refusedByTree(
     () =>
       fastify.db.transaction(async (tx) => {
+        await admit?.(tx);
         await recordTreeToken(fastify, token, tx);
         await recordIssued(tx);
-        await spend();
+        await spend?.();
       }),
     emitFailure
   );
@@ -4666,7 +4753,8 @@ async function refuseTooDeepDelegation(
  *    establishes provenance (the issuer is pinned by
  *    `verifyOwnAccessToken`). An unverifiable / expired token →
  *    `invalid_request` (the presented token is unacceptable, RFC 8693 §2.2.2).
- *    The subject user must still exist and be enabled (RFC 9700 §4.14).
+ *    The subject user must still exist and be enabled (RFC 9700 §4.14), and not have
+ *    ended every agent session since a token in no Authority Tree was issued (#1727).
  *  - GATE 4 — no privilege escalation: scope and audience are PRESERVED or
  *    NARROWED relative to the subject token, never widened (RFC 8707 §2.2 /
  *    RFC 8693). Up-scoping → `invalid_scope`; out-of-set audience →
@@ -5091,13 +5179,23 @@ async function handleTokenExchange(
     await emitRequestFailed(ctx, 'invalid_request', 'user_not_found');
     throw inactiveSubjectTokenError();
   }
-  const accountRefusal = accountCredentialRefusal(
-    user,
-    accessTokenIssuedAt(subjectPayload)
-  );
+  const subjectIssuedAt = accessTokenIssuedAt(subjectPayload);
+  const accountRefusal = accountCredentialRefusal(user, subjectIssuedAt);
   if (accountRefusal !== null) {
     await emitRequestFailed(ctx, 'invalid_request', accountRefusal, user.id);
     throw inactiveSubjectTokenError();
+  }
+  // Nor is one in no tree from before its user ended every agent session (ADR-014 §1,
+  // ADR-015 question 12, #1727): the ledger has no row of it that could say so. One in
+  // a tree ended with the tree.
+  if (
+    env.AUTHORITY_TREE_ENABLED &&
+    subjectPayload.treeId === undefined &&
+    issuedBeforeAgentSessionsEnded(user, subjectIssuedAt)
+  ) {
+    const refusal = new SpawnRefusedError('issued_before_agent_sessions_ended');
+    await emitRequestFailed(ctx, 'invalid_request', refusal.reason, user.id);
+    throw new InvalidRequestError(refusal.message);
   }
   // Nor is a subject token or an actor token issued to a client before that
   // client was last suspended (#1111), also once the suspension is lifted.
@@ -5568,10 +5666,34 @@ async function handleTokenExchange(
       },
       recordIssued,
       (error, reason) => emitRequestFailed(ctx, error, reason, user.id),
-      // Last, so that a request refused before has spent nothing.
-      spawn === undefined
-        ? undefined
-        : () => spendSpawnAssertion(fastify, spawn)
+      {
+        // Asked again where a new tree starts, under the person's token lock: an end
+        // of every agent session may have come since.
+        admit:
+          subjectPayload.treeId === undefined
+            ? async (tx) => {
+                if (
+                  await agentSessionsEndedSince(
+                    fastify,
+                    {
+                      realmId: ctx.realmId,
+                      userId: user.id,
+                      issuedAt: subjectIssuedAt,
+                    },
+                    tx
+                  )
+                )
+                  throw new SpawnRefusedError(
+                    'issued_before_agent_sessions_ended'
+                  );
+              }
+            : undefined,
+        // Last, so that a request refused before has spent nothing.
+        spend:
+          spawn === undefined
+            ? undefined
+            : () => spendSpawnAssertion(fastify, spawn),
+      }
     );
   }
 

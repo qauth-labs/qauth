@@ -11,6 +11,7 @@ import {
 } from '../ssf-mapping';
 import { operationApprovals } from './admin';
 import {
+  AGENTS_RELEASE,
   FIRST_RELEASE,
   identifierHmac,
   reason,
@@ -1126,9 +1127,6 @@ export const userAgentOwnershipRefused = defineEventType({
   }),
 });
 
-/** The release the events about an agent first ship in. */
-const AGENTS_RELEASE = 'v0.4.1' as const;
-
 /**
  * An agent's handle, as the realm's agents have them (`AGENT_HANDLE_PATTERN` of
  * shared-validation, which a test of the auth server holds to this).
@@ -1284,6 +1282,37 @@ export const userAgentAuthorityEnded = defineEventType({
     reason: extensibleEnum(AGENT_AUTHORITY_END_REASONS).describe(
       '`owner_revocation`: the owner ended them, and the agent stays as it is. `admin_revocation`: an admin of the realm did. `agent_deactivated`: the owner deactivated the agent. The set may grow in a minor release.'
     ),
+  }),
+});
+
+export const userAgentSessionsEnded = defineEventType({
+  name: 'user.agent_sessions_ended',
+  version: 1,
+  rc: 0,
+  title: 'All agent sessions ended',
+  description:
+    'A person ended every session of the agents that acted for them at once, through the account API (`account.agentSessions.revokeAll`), and every refresh token of an agent that was in no session (ADR-014 §6). One event for each call that ended something. No agent’s code or token from before starts a session afterwards, also when a call ended nothing. The subject is the person. Emitted only while `AUTHORITY_TREE_ENABLED` is on.',
+  category: 'user',
+  severity: 'info',
+  since: AGENTS_RELEASE,
+  subject: 'user',
+  data: z.strictObject({
+    endedSessions: z
+      .int()
+      .nonnegative()
+      .describe('How many sessions ended: every one that was live.'),
+    endedNodes: z
+      .int()
+      .nonnegative()
+      .describe(
+        'How many nodes of those sessions ended, counted as in `user.agent_session_ended`.'
+      ),
+    endedRefreshFamilies: z
+      .int()
+      .nonnegative()
+      .describe(
+        'How many agents lost a refresh token that was in no session: one for each approval behind them.'
+      ),
   }),
 });
 
@@ -1478,6 +1507,7 @@ export const USER_EVENT_TYPES = [
   userAgentReactivated,
   userAgentSessionEnded,
   userAgentAuthorityEnded,
+  userAgentSessionsEnded,
   userVerified,
   userImported,
   userPasswordRehashed,

@@ -136,6 +136,10 @@ export const changePreviewSchema = z
       description:
         'Every field the save changes, in the order of the schema; empty when none.',
     }),
+    endingAgentNodes: z.int().min(0).optional().meta({
+      description:
+        'For a save that lowers what an agent client may do (isAgent, maxAgentMode): how many live nodes of Authority Trees it ends at once, those that hold a mode above the one the client keeps, each with everything it started (ADR-015 Decision 2). Counted as the preview was made. Left out for every other save, which ends none.',
+    }),
   })
   .meta({ id: 'AdminChangePreview' });
 
@@ -216,6 +220,8 @@ export function changePreview(
     readonly classification: Classification;
     readonly changes: readonly PreviewedChange[];
     readonly approval: PreviewedApproval | null;
+    /** For a save that lowers an agent client: how many live nodes it ends (#1725). */
+    readonly endingAgentNodes?: number | undefined;
   },
   registry: Pick<PermissionRegistry, 'get'>
 ): ChangePreview {
@@ -250,5 +256,8 @@ export function changePreview(
         environmentBound: change.environmentBound,
       };
     }),
+    ...(input.endingAgentNodes === undefined
+      ? {}
+      : { endingAgentNodes: input.endingAgentNodes }),
   };
 }

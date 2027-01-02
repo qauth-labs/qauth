@@ -16,6 +16,8 @@
 # - A suspension is the operator's, and its owner cannot lift it; the owner's own switch is the developer's. So the tab
 #   offers Suspend for a client that is not suspended, and Enable for a suspended client, or for one switched off that
 #   no developer owns.
+# - A suspension and a deletion end the client's nodes in every Authority Tree, and an enabling brings none back
+#   (graphs/domain/client.yaml, #1725).
 # - A client registered from its Client ID Metadata Document can be suspended and enabled, as its suspension is not in
 #   its document, but it is not deleted here: the tab says so (ADR-012 Decision 3).
 # - Each names the client's version as the page read it (If-Match): a client that changed since is refused with 412,

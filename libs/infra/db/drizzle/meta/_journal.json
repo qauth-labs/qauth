@@ -1104,15 +1104,36 @@
     {
       "idx": 157,
       "version": "7",
-      "when": 1798877954362,
-      "tag": "0157_root_agent",
+      "when": 1798876313776,
+      "tag": "0157_agent_sessions_revoked_at",
       "breakpoints": true
     },
     {
       "idx": 158,
       "version": "7",
-      "when": 1798885702063,
-      "tag": "0158_agent_end",
+      "when": 1798877709154,
+      "tag": "0158_agent_client_end",
+      "breakpoints": true
+    },
+    {
+      "idx": 159,
+      "version": "7",
+      "when": 1798879007423,
+      "tag": "0159_agent_tree_ends_unannounced",
+      "breakpoints": true
+    },
+    {
+      "idx": 160,
+      "version": "7",
+      "when": 1798889031755,
+      "tag": "0160_root_agent",
+      "breakpoints": true
+    },
+    {
+      "idx": 161,
+      "version": "7",
+      "when": 1798890182458,
+      "tag": "0161_agent_end",
       "breakpoints": true
     }
   ]

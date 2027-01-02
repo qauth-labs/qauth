@@ -633,7 +633,20 @@ export interface AccountOperationOptions {
     request: FastifyRequest,
     reply: FastifyReply
   ) => Promise<void>;
+  /**
+   * Answer 503 with `Retry-After` while the token cannot be checked, as when the
+   * denylist cannot be read, and not as an error of the server: for a call that is
+   * sent again until it is answered (#1727).
+   */
+  readonly retryUnchecked?: boolean;
 }
+
+/**
+ * Whether `error` states the status it is answered with, as every refusal does, and is
+ * not the failure of a store.
+ */
+const statesItsAnswer = (error: unknown): boolean =>
+  typeof (error as { statusCode?: unknown } | null)?.statusCode === 'number';
 
 /**
  * The guard of one account operation, built once per route: its
@@ -693,7 +706,13 @@ export function accountOperation(
       request: FastifyRequest,
       reply: FastifyReply
     ) {
-      await access.guard(request, reply);
+      try {
+        await access.guard(request, reply);
+      } catch (cause) {
+        if (options.retryUnchecked !== true || statesItsAnswer(cause))
+          throw cause;
+        throw lookupFailed(request, 'token', cause);
+      }
       await options.onAccepted?.(request, reply);
       await checkAccountOperation(request, frozen, options.removing?.(request));
     },

@@ -6,7 +6,7 @@
  * is, a line break in it could forge a line of the plan, and an escape
  * sequence could drive the terminal. {@link printable} shows such a code
  * point escaped, as `\u{XXXX}`, by the rules of the approval display
- * (ADR-019 Decision 6, `apps/auth-server/src/app/admin/approvals/display.ts`
+ * (ADR-019 Decision 6, `apps/auth-server/src/app/approvals/display-text.ts`
  * `displayText`), so the operator reads the plan's lines exactly as an
  * approver is shown them, and nothing is cut.
  */

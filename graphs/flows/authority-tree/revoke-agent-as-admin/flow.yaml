@@ -28,6 +28,7 @@ scope:
   world: open # what is not drawn is not ruled out; only `outOfView` and `assertions` are binding
   outOfView:
     - 'with AUTHORITY_TREE_ENABLED off, its default, the path answers as one that does not exist'
+    - 'the security events of each ended tree, which the job agent-end-announcement writes after the commit: they change no answer (authority-tree.revocation)'
     - 'filing and giving the approval: approvals.create reads the agent as this call does, so none is filed for an agent the realm lacks, and it needs agents.read beside agents.security, since it shows the agent'
     - "the token guard, the DPoP check, the request ceilings, the realm lookup and the authority stage of the admin pipeline, which run before every state drawn here; a realm outside the caller's grants answers 404 there"
     - "a person's token whose sign-in is older than five minutes: it is answered 401 insufficient_user_authentication after If-Match is checked and before the approval is (admin/pipeline.ts, freshSignInGate)"
@@ -112,7 +113,7 @@ initial: idle
 states:
   idle:
     title: Wait for a call to stop an agent
-    source: apps/auth-server/src/app/admin/agents/routes.ts:133
+    source: apps/auth-server/src/app/admin/agents/routes.ts:135
     on:
       STOP:
         target: checkingIfMatch
@@ -189,12 +190,12 @@ states:
     description: >-
       Through the function agents_lock: the admin role may read an agent and not change it. Every mint of a code or of a
       root that names the agent locks the same row.
-    source: apps/auth-server/src/app/admin/agents/routes.ts:155
+    source: apps/auth-server/src/app/admin/agents/routes.ts:157
     always:
       - guard: movedUnderLock
         target: precondition_failed.agent_moved
         say: 'it is not the agent of that owner any more'
-        source: apps/auth-server/src/app/admin/agents/routes.ts:162
+        source: apps/auth-server/src/app/admin/agents/routes.ts:164
       - target: ending
         say: 'the agent is as the call was approved for'
 
@@ -204,18 +205,18 @@ states:
       As for its owner, in the transaction of the call: the codes, every live tree, and user.agent_authority_ended with the
       admin as its actor. The ledger and agent_tree_ends name admin:<account id> for each tree. The audit row and
       admin.change_applied commit with it. Nothing is recorded as changed when no session was live and no code was spent.
-    source: apps/auth-server/src/app/admin/agents/routes.ts:163
+    source: apps/auth-server/src/app/admin/agents/routes.ts:165
     invoke: { action: Agent.endAuthority }
     on:
       DONE:
         - guard: noSession
           target: nothing_ended
           say: 'no session was live and no code was spent: the audit row records the call alone'
-          source: apps/auth-server/src/app/admin/agents/routes.ts:181
+          source: apps/auth-server/src/app/admin/agents/routes.ts:183
         - target: ended.sessions
           effect: [end]
           say: 'no session of the agent is live. The denylist is written after the commit, and by a job when that fails'
-          source: apps/auth-server/src/app/admin/agents/routes.ts:170
+          source: apps/auth-server/src/app/admin/agents/routes.ts:172
       FAIL.server:
         target: server_error.store
         say: 'the walk or the event failed: nothing has ended, and the approval is not used'

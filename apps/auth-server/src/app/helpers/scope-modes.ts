@@ -63,9 +63,12 @@ export const AGENT_MODE_SCOPES: Readonly<Record<AgentMode, string>> = {
  * Cap ordering rank: higher rank ⇒ more privilege. A cap permits every
  * reserved-mode scope whose rank is ≤ the cap's rank (ReadOnly ⊂ Admin ⊂
  * Exec for cap purposes). Kept as an explicit map (not array index) so the
- * ordering is intentional and survives reordering of `AGENT_MODES`.
+ * ordering is intentional and survives reordering of `AGENT_MODES`. The database
+ * function `agent_mode_rank` has the same ranks (migration 0158, #1725), by which a
+ * lowered cap ends the nodes above it; `authority-tree-client-end.integration.test.ts`
+ * holds the two equal.
  */
-const AGENT_MODE_RANK: Readonly<Record<AgentMode, number>> = {
+export const AGENT_MODE_RANK: Readonly<Record<AgentMode, number>> = {
   readonly: 1,
   admin: 2,
   exec: 3,

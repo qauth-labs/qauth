@@ -17,8 +17,8 @@ import {
   OAUTH_FORM_BODY_LIMIT_BYTES,
 } from '../../constants';
 import {
-  denylistTree,
   endTree,
+  settleTree,
   TREE_END_TRANSACTION,
 } from '../../helpers/agent-tree-end';
 import {
@@ -281,7 +281,7 @@ async function end(
     );
     await record(marked > 0 ? userId : null, tx);
   }, TREE_END_TRANSACTION);
-  await denylistTree(fastify, { realmId: realm.id, treeId });
+  await settleTree(fastify, { realmId: realm.id, treeId });
 }
 
 /**

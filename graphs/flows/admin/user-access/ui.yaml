@@ -411,7 +411,7 @@ nodes:
     role: table
     name: { key: UserAccess.changesCaption }
     in: [reviewing, steppingUp, notMade]
-    source: libs/ui/src/interactive/diff-before-save.tsx:183
+    source: libs/ui/src/interactive/diff-before-save.tsx:197
   # A save refused for the old version it names closes the review: the message that says so takes the focus.
   saveButton:
     type: action
@@ -424,7 +424,7 @@ nodes:
     whenGone: movedNotice
     in: [reviewing, steppingUp, notMade]
     disabledIn: [steppingUp]
-    source: libs/ui/src/interactive/diff-before-save.tsx:287
+    source: libs/ui/src/interactive/diff-before-save.tsx:301
   # Several buttons open the review, and Back to editing gives the focus to the one that was pressed (graphs/README.md,
   # "UI rules").
   backButton:
@@ -437,7 +437,7 @@ nodes:
     emits: CANCEL
     in: [reviewing, steppingUp, notMade]
     disabledIn: [steppingUp]
-    source: libs/ui/src/interactive/diff-before-save.tsx:279
+    source: libs/ui/src/interactive/diff-before-save.tsx:293
   # Why the change did not run: the approval closed, the admin API refused it, a fresh sign-in, or the session ended.
   notMadeAlert:
     type: alert

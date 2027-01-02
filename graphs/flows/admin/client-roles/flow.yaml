@@ -301,10 +301,10 @@ states:
         - guard: creating
           target: savingRole
           say: 'the admin presses Save changes on a new client role: no step-up dialog opens'
-          source: libs/ui/src/interactive/diff-before-save.tsx:138
+          source: libs/ui/src/interactive/diff-before-save.tsx:141
         - target: steppingUp
           say: "the admin presses Save changes on the service account's roles: the step-up dialog opens, and its Continue files the approval"
-          source: libs/ui/src/interactive/diff-before-save.tsx:142
+          source: libs/ui/src/interactive/diff-before-save.tsx:145
       CANCEL:
         - guard: stillMissed
           target: createRefused

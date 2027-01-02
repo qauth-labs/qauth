@@ -30,7 +30,8 @@ The parts that matter:
   checks and the migration from another identity server.
 - `libs/sdk/` — the libraries other people run: `resource-guard` validates
   QAuth tokens for a resource server, `node` signs users in, `admin` calls the
-  admin API, and `plugin-sdk` is what an upstream sign-in plugin is written on.
+  admin API, and `plugin-sdk` is what a plugin is written on: an upstream sign-in
+  method, or a credential adapter for another platform.
 
 ## Deployment assumptions
 
@@ -240,6 +241,7 @@ answered as one that does not exist.
 | `GET /account/v1-rc.1/agent-sessions`, `GET /account/v1-rc.1/agent-sessions/{treeId}`                     | The person a tree acts for                                                                        |
 | `GET /account/v1-rc.1/agent-sessions/{treeId}/nodes/{nodeId}/tokens`                                      | The person the tree acts for                                                                      |
 | `POST /account/v1-rc.1/agent-sessions/{treeId}/revoke`, `POST /account/v1-rc.1/agent-tokens/{jti}/revoke` | The person the tree acts for, who ends all of it or a part                                        |
+| `POST /account/v1-rc.1/agent-sessions/revoke-all`                                                         | A person, for every tree that acts for them                                                       |
 | `POST /agent/v1-rc.0/sessions/{tree_id}/revoke`                                                           | The root of the tree                                                                              |
 | `POST /agent/v1-rc.0/tokens/{jti}/revoke`                                                                 | A node, for itself or one below it                                                                |
 | `GET /interaction/v1-rc.0/agent/{agentId}/avatar/{digest}`                                                | Anybody who knows the id of an agent and the SHA-256 of its picture, which the consent step gives |
@@ -261,7 +263,8 @@ on or not.
 - `/oauth/token` reads `spawn_assertion`, the statement by which an agent starts
   another, and the `authorization_details` of a token exchange.
 - `/oauth/introspect` and `/oauth/revoke` take a token of a tree. One answers with
-  its place in the tree, the other ends its node.
+  its place in the tree, the other ends its node. The first also reads the access
+  token and the DPoP proof by which an agent shows which node it is.
 - `/oauth/userinfo` takes the token of a root.
 - `GET /admin/v1-rc.0/realms/{realmId}/users/{userId}/agents` lists the agents of a user to
   an admin, and `POST /admin/v1-rc.0/realms/{realmId}/agents/{agentId}/revoke` ends every
@@ -288,9 +291,10 @@ With the switch on, a break of any of these is a finding too:
 - An agent that a person approves gets a tree only through the consent screen, each
   time, whatever consent is stored. The screen shows all that the tree may ever do.
 - A tree roots in an agent only when the agent's owner, a verified account, allows it
-  on that screen, while the agent is active and for scopes of its root ceiling alone.
-  All of it still holds when the code is redeemed. A client whose request is refused is
-  not told whether there is such an agent, or whose it is.
+  on that screen, while the agent is active and for scopes and rights of its root ceiling
+  alone. All of it still holds when the code is redeemed. The rights are also within what
+  the operator had registered the agent type for as the redemption began, for the same
+  credential adapter. A client whose request is refused is not told whether there is such an agent, or whose it is.
 - A node never gets more than the one that started it has: no scope, audience or right
   beyond it, and no longer life. Nor does it get, when it is started or narrows its
   token, what its type is not registered for at that moment. A refresh of the root adds
@@ -308,7 +312,13 @@ With the switch on, a break of any of these is a finding too:
   none of them gets another. A resource server that verifies tokens by itself takes
   one until it expires: 300 seconds at most, 900 in `development`.
 - Whatever revokes the refresh token of the root ends the tree.
-- A node is ended by the client its tokens were issued to, by itself, by a node above
+- One call of a person ends every tree that acts for them, and each refresh token that
+  an agent has in none. No rate limit refuses it. A code that an agent got before the call
+  gives it no token, and a token in no tree from before the call starts no tree.
+- What an operator takes from a client ends its nodes, in the transaction that takes it: a
+  client that is deleted or suspended ends all of them, and a lowered `max_agent_mode` or a
+  cleared `is_agent` each one that holds an `agent:` scope above what is left. A deleted account ends its trees.
+- A node is otherwise ended by the client its tokens were issued to, by itself, by a node above
   it or by the person it acts for. An admin of the realm ends it with every tree of its
   agent, when it roots in one. Anybody else who names it or sends its token ends
   nothing, and is not told whether there was something to end.
@@ -317,6 +327,9 @@ With the switch on, a break of any of these is a finding too:
   starts a tree afterwards.
 - QAuth writes the chain of agents in `act` and in the ledger, and takes no part of
   it from a request.
+- Introspection tells nobody the key or the scopes of the tokens above a token, but for a
+  live node of the same tree. It proves itself by a token of its own and the key of that
+  token.
 - A token of a tree manages nothing: the account, developer and admin APIs refuse
   it.
 - While the switch is off, the token and introspection endpoints answer as they did
@@ -324,19 +337,29 @@ With the switch on, a break of any of these is a finding too:
 
 These limits are known, and a report of one is not a finding:
 
+- A person's own sign-out, of one session or everywhere, leaves the trees of their agents
+  alone, and so one that somebody else started while signed in as them. The person ends
+  it at the agent's session, with the consent, or by saying of that sign-in that it was
+  not them. An admin who signs the account out ends them all.
 - An agent that holds a token of an ordinary app, with itself in the audience, starts a
   new tree with each exchange of it until that token expires. The person who ends one
   such tree does not stop the next, and `AGENT_TREE_MAX_LIVE_NODES` counts each tree
   alone. What ends the approval of the app, such as a withdrawn consent, ends no such
-  tree. The call that ends every session of a person (#1727) will refuse such a token.
+  tree. The call that ends every session of the person ends them all, and no such token
+  from before it starts another. The app gets a newer one at its next refresh.
+- That call ends no access token that an agent holds in no tree, which works until it
+  expires, and refuses no ID-JAG from before it that another authorization server
+  issued.
 - Whoever has both the key of an agent type's assertions and the refresh token of a
   root can go on as that root from any machine, under a key of their own, until the
   tree is ended.
 - A right that an operator takes away from an agent type stays on the tokens that have
-  it, and a root gets it again at each refresh until its grant ends. A lowered
-  `max_agent_mode` or a cleared `is_agent` ends no live node (#1725).
-- The deletion of a client or of an account ends its refresh tokens without the
-  walk of the tree, so its agents go on until their access tokens expire (#1725).
+  it, and a root gets it again at each refresh until its grant ends.
+- A client metadata document that stops declaring `is_agent` ends no live node. The next
+  sign-out of the person ends the trees that client is the root of.
+- A statement by hand in the database that deletes, suspends or lowers a client ends its
+  nodes but takes no lock. An exchange that is under way may still give the client one
+  access token, which works until it expires.
 - A token without `authorization_details` has no rights, and still has its scopes: an
   exchange that names none gives one. A resource server that goes by the rights must
   refuse it. `resource-guard` does not read them.
