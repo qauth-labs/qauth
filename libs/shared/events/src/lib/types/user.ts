@@ -1278,9 +1278,6 @@ export const userAgentSessionsEnded = defineEventType({
   }),
 });
 
-/** The release the events about an account approval first ship in. */
-const ACCOUNT_APPROVALS_RELEASE = 'v0.4.5' as const;
-
 /** What every event about an account approval names: the approval, and the operation it is for. */
 const accountApprovalMembers = () => ({
   approvalId: recordId(
@@ -1310,7 +1307,7 @@ const accountApprovalEvent = <const Name extends string>(
     description: `${happened} The approval is for one operation on the person’s own account, and it counts for five minutes (ADR-019 Decision 7). The subject is the person. Emitted only while \`AUTHORITY_TREE_ENABLED\` is on.`,
     category: 'user',
     severity: 'info',
-    since: ACCOUNT_APPROVALS_RELEASE,
+    since: AGENTS_RELEASE,
     subject: 'user',
     data: z.strictObject(accountApprovalMembers()),
   });

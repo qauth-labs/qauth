@@ -298,11 +298,11 @@ the raw type, then says when QAuth emits it. The admin API lists every type with
 | [`urn:qauth:event:user.agent_reactivated:v1-rc.0`](#useragent_reactivated-v1-rc0)                                   | user     | info     | v0.4.1  |
 | [`urn:qauth:event:user.agent_session_ended:v1-rc.0`](#useragent_session_ended-v1-rc0)                               | user     | info     | v0.4.1  |
 | [`urn:qauth:event:user.agent_sessions_ended:v1-rc.0`](#useragent_sessions_ended-v1-rc0)                             | user     | info     | v0.4.1  |
-| [`urn:qauth:event:user.approval_filed:v1-rc.0`](#userapproval_filed-v1-rc0)                                         | user     | info     | v0.4.5  |
-| [`urn:qauth:event:user.approval_approved:v1-rc.0`](#userapproval_approved-v1-rc0)                                   | user     | info     | v0.4.5  |
-| [`urn:qauth:event:user.approval_declined:v1-rc.0`](#userapproval_declined-v1-rc0)                                   | user     | info     | v0.4.5  |
-| [`urn:qauth:event:user.approval_withdrawn:v1-rc.0`](#userapproval_withdrawn-v1-rc0)                                 | user     | info     | v0.4.5  |
-| [`urn:qauth:event:user.approval_used:v1-rc.0`](#userapproval_used-v1-rc0)                                           | user     | info     | v0.4.5  |
+| [`urn:qauth:event:user.approval_filed:v1-rc.0`](#userapproval_filed-v1-rc0)                                         | user     | info     | v0.4.1  |
+| [`urn:qauth:event:user.approval_approved:v1-rc.0`](#userapproval_approved-v1-rc0)                                   | user     | info     | v0.4.1  |
+| [`urn:qauth:event:user.approval_declined:v1-rc.0`](#userapproval_declined-v1-rc0)                                   | user     | info     | v0.4.1  |
+| [`urn:qauth:event:user.approval_withdrawn:v1-rc.0`](#userapproval_withdrawn-v1-rc0)                                 | user     | info     | v0.4.1  |
+| [`urn:qauth:event:user.approval_used:v1-rc.0`](#userapproval_used-v1-rc0)                                           | user     | info     | v0.4.1  |
 | [`urn:qauth:event:user.verified:v1-rc.0`](#userverified-v1-rc0)                                                     | admin    | warning  | v0.2.3  |
 | [`urn:qauth:event:user.imported:v1-rc.0`](#userimported-v1-rc0)                                                     | admin    | info     | v0.4.0  |
 | [`urn:qauth:event:user.password_rehashed:v1-rc.0`](#userpassword_rehashed-v1-rc0)                                   | user     | info     | v0.4.0  |
@@ -971,7 +971,7 @@ the raw type, then says when QAuth emits it. The admin API lists every type with
 **Approval filed.** A person asked to approve an operation on their account, through the account API (`account.approvals.create`). Nothing has run. The approval is for one operation on the person’s own account, and it counts for five minutes (ADR-019 Decision 7). The subject is the person. Emitted only while `AUTHORITY_TREE_ENABLED` is on.
 
 - Identifier: `urn:qauth:event:user.approval_filed:v1-rc.0`
-- Category: `user` · Severity: `info` · Since: v0.4.5
+- Category: `user` · Severity: `info` · Since: v0.4.1
 - Subject: `user`, when known
 - Schema: [user.approval_filed.v1-rc.0.json](/schemas/events/user.approval_filed.v1-rc.0.json)
 
@@ -985,7 +985,7 @@ the raw type, then says when QAuth emits it. The admin API lists every type with
 **Approval given.** A person approved an operation on their account with a passkey, on QAuth’s approval page. The operation has not run yet. The approval is for one operation on the person’s own account, and it counts for five minutes (ADR-019 Decision 7). The subject is the person. Emitted only while `AUTHORITY_TREE_ENABLED` is on.
 
 - Identifier: `urn:qauth:event:user.approval_approved:v1-rc.0`
-- Category: `user` · Severity: `info` · Since: v0.4.5
+- Category: `user` · Severity: `info` · Since: v0.4.1
 - Subject: `user`, when known
 - Schema: [user.approval_approved.v1-rc.0.json](/schemas/events/user.approval_approved.v1-rc.0.json)
 
@@ -999,7 +999,7 @@ the raw type, then says when QAuth emits it. The admin API lists every type with
 **Approval declined.** A person declined an operation on their account on QAuth’s approval page. It never runs with that approval. The approval is for one operation on the person’s own account, and it counts for five minutes (ADR-019 Decision 7). The subject is the person. Emitted only while `AUTHORITY_TREE_ENABLED` is on.
 
 - Identifier: `urn:qauth:event:user.approval_declined:v1-rc.0`
-- Category: `user` · Severity: `info` · Since: v0.4.5
+- Category: `user` · Severity: `info` · Since: v0.4.1
 - Subject: `user`, when known
 - Schema: [user.approval_declined.v1-rc.0.json](/schemas/events/user.approval_declined.v1-rc.0.json)
 
@@ -1013,7 +1013,7 @@ the raw type, then says when QAuth emits it. The admin API lists every type with
 **Approval withdrawn.** A person took an approval back before it was used, through the account API (`account.approvals.withdraw`). The operation never runs with it. The approval is for one operation on the person’s own account, and it counts for five minutes (ADR-019 Decision 7). The subject is the person. Emitted only while `AUTHORITY_TREE_ENABLED` is on.
 
 - Identifier: `urn:qauth:event:user.approval_withdrawn:v1-rc.0`
-- Category: `user` · Severity: `info` · Since: v0.4.5
+- Category: `user` · Severity: `info` · Since: v0.4.1
 - Subject: `user`, when known
 - Schema: [user.approval_withdrawn.v1-rc.0.json](/schemas/events/user.approval_withdrawn.v1-rc.0.json)
 
@@ -1027,7 +1027,7 @@ the raw type, then says when QAuth emits it. The admin API lists every type with
 **Approval used.** An operation ran on a person’s approval, which it used up. The event commits with the operation’s change. The approval is for one operation on the person’s own account, and it counts for five minutes (ADR-019 Decision 7). The subject is the person. Emitted only while `AUTHORITY_TREE_ENABLED` is on.
 
 - Identifier: `urn:qauth:event:user.approval_used:v1-rc.0`
-- Category: `user` · Severity: `info` · Since: v0.4.5
+- Category: `user` · Severity: `info` · Since: v0.4.1
 - Subject: `user`, when known
 - Schema: [user.approval_used.v1-rc.0.json](/schemas/events/user.approval_used.v1-rc.0.json)
 
