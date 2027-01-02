@@ -296,13 +296,20 @@ export async function readAgentForAdmin(
   tx: DataTransaction
 ): Promise<AdminAgent> {
   const agent = await requireAgent(server, realm.id, agentId, tx);
-  const { agentAvatars, agentBindings } = server.repositories;
-  const avatar = await agentAvatars.find(realm.id, agent.id, tx);
+  const avatar = await server.repositories.agentAvatars.find(
+    realm.id,
+    agent.id,
+    tx
+  );
   const live = await liveTotalsOf(server, realm, agent.id, tx);
   return {
     ...userAgentOf(agent, avatar, live.trees),
     ownerUserId: agent.ownerUserId,
-    platformNames: await agentBindings.listPublicNames(realm.id, agent.id, tx),
+    platformNames: await server.repositories.agentBindings.listPublicNames(
+      realm.id,
+      agent.id,
+      tx
+    ),
     liveNodes: live.nodes,
     // The approval of an end shows the agent, which takes `agents.read`: the caller
     // has it, since this is read with it.
@@ -323,9 +330,8 @@ export async function pageAgentSessionsForAdmin(
   tx: DataTransaction
 ): Promise<Page<AdminAgentSession>> {
   const agent = await requireAgent(server, realm.id, agentId, tx);
-  const { agentTokenLedger, oauthClients } = server.repositories;
   type Tree = Awaited<
-    ReturnType<typeof agentTokenLedger.pageLiveTreesOfAgent>
+    ReturnType<Repositories['agentTokenLedger']['pageLiveTreesOfAgent']>
   >[number];
   const of = {
     realmId: realm.id,
@@ -340,18 +346,23 @@ export async function pageAgentSessionsForAdmin(
       position: (tree) => ({ at: tree.startedAt, id: tree.treeId }),
       item: (tree) => tree,
     },
-    (keyset) => agentTokenLedger.pageLiveTreesOfAgent(of, keyset, tx)
+    (keyset) =>
+      server.repositories.agentTokenLedger.pageLiveTreesOfAgent(of, keyset, tx)
   );
   // One read per agent type, not per session: a page's sessions share a few.
   const clients = new Map<
     string,
-    Awaited<ReturnType<typeof oauthClients.findByClientId>>
+    Awaited<ReturnType<Repositories['oauthClients']['findByClientId']>>
   >();
   for (const { clientId } of items)
     if (!clients.has(clientId))
       clients.set(
         clientId,
-        await oauthClients.findByClientId(realm.id, clientId, tx)
+        await server.repositories.oauthClients.findByClientId(
+          realm.id,
+          clientId,
+          tx
+        )
       );
   return {
     items: items.map((tree) => {
@@ -400,13 +411,21 @@ export async function pageAgentSessionsForAdmin(
  * @throws NotFoundError when the realm has no such agent, or the agent no picture
  */
 export async function readAgentAvatarForAdmin(
-  { repositories: { agentAvatars } }: DataServer,
+  server: DataServer,
   realmId: string,
   agentId: string,
   tx: DataTransaction
 ): Promise<AdminAgentAvatarImage> {
-  const avatar = await agentAvatars.find(realmId, agentId, tx);
-  const stored = await agentAvatars.findImage(realmId, agentId, tx);
+  const avatar = await server.repositories.agentAvatars.find(
+    realmId,
+    agentId,
+    tx
+  );
+  const stored = await server.repositories.agentAvatars.findImage(
+    realmId,
+    agentId,
+    tx
+  );
   // Replaced between the two reads: as one stored after this read.
   if (avatar === undefined || stored?.sha256 !== avatar.sha256)
     throw new NotFoundError('Agent avatar', agentId);
