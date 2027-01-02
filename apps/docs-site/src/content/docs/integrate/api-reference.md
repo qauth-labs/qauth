@@ -1788,6 +1788,38 @@ refreshed one, which names none, gets the step-up challenge with `max_age="0"`.
 
 ---
 
+## Authority Tree API (v1-rc.0)
+
+What an agent does to its own [Authority Tree](/integrate/agent-authorization/#end-an-agent-by-its-name).
+**Experimental**: both operations are served only while the operator has `AUTHORITY_TREE_ENABLED` on
+(it is off by default), and are paths that do not exist otherwise. Their caller is an agent of the
+tree. The person it belongs to has the account API, whose tokens are refused here.
+
+Each request carries an access token of the agent as `Authorization: DPoP`, a `DPoP` proof for this
+URL under the key of that token, with its `ath` (RFC 9449 §7.1), and in a form-urlencoded body a
+client assertion of the agent's type: `client_assertion_type` and `client_assertion`.
+
+**`200 OK`**, empty body, whether or not something ended: an id that is unknown, malformed or not
+below the caller ends nothing. **`401`** is `invalid_client` for the assertion, and a client secret;
+`unauthorized`, `invalid_access_token` or `access_token_expired` for the token, one sent as `Bearer`
+or of an agent that has ended included; and `invalid_dpop_proof` for the proof. **`429`** comes past
+60 calls of the operation a minute from one address, or 30 from the agents of one type in one tree,
+and ends nothing. **`503`** has `Retry-After`: nothing has ended, or all of it has and the denylist
+could not be written. Errors: `400`, `401`, `429`, `503`.
+
+### `POST /agent/v1-rc.0/tokens/{jti}/revoke`
+
+End the agent that has or had the access token `jti`, with every agent below it, when that is the
+caller or one below it. For the agent the person approved that is the whole tree. Name the newest
+token you know of: one that expired longer ago than `AGENT_LEDGER_RETENTION_DAYS` names nothing.
+
+### `POST /agent/v1-rc.0/sessions/{tree_id}/revoke`
+
+End the whole tree with its refresh token, when the caller is the agent the person approved. A
+refresh is then `invalid_grant`.
+
+---
+
 ## Client management (`/api/clients/`)
 
 :::caution[Deprecated]

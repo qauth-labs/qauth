@@ -6,6 +6,7 @@ import type { JWTPayload } from '@qauth-labs/fastify-plugin-jwt';
 import {
   InvalidDpopProofError,
   JWTInvalidError,
+  TemporarilyUnavailableError,
 } from '@qauth-labs/shared-errors';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 
@@ -37,12 +38,19 @@ export function dpopEventReason(reason: DpopRejectionReason): string {
  * under another key is `invalid_token` (the token is not bound to it, RFC 9449
  * Figure 16); any other refusal is `invalid_dpop_proof`. Both are 401 with a
  * `DPoP` challenge, and the reason goes only to the log and the event.
+ *
+ * While the store of used proofs does not answer, every proof is refused so. With
+ * `outageRetryAfterSeconds` it is a 503 that names them instead: for a caller that
+ * runs unattended and reads `invalid_dpop_proof` as final (#1691).
  */
 export async function verifyResourceRequestProof(
   fastify: FastifyInstance,
   request: FastifyRequest,
   token: string,
-  claims: JWTPayload
+  claims: JWTPayload,
+  {
+    outageRetryAfterSeconds,
+  }: { readonly outageRetryAfterSeconds?: number } = {}
 ): Promise<void> {
   if (!fastify.dpop || claims.cnf === undefined) {
     throw new JWTInvalidError('The access token is not bound to a DPoP key');
@@ -54,6 +62,13 @@ export async function verifyResourceRequestProof(
     });
   } catch (error) {
     if (!(error instanceof DpopProofError)) throw error;
+    if (
+      error.reason === 'replay-store-unavailable' &&
+      outageRetryAfterSeconds !== undefined
+    )
+      throw new TemporarilyUnavailableError(outageRetryAfterSeconds, {
+        reason: dpopEventReason(error.reason),
+      });
     // A replay store outage refuses every proof: the server's error, not the
     // caller's.
     request.log[error.reason === 'replay-store-unavailable' ? 'error' : 'warn'](

@@ -1,0 +1,752 @@
+# How a node of an Authority Tree ends itself, a node below it or, as the root, the whole tree, while the tree is on
+# (AUTHORITY_TREE_ENABLED, off by default; ADR-014 §6, ADR-015 Decisions 3, 4 and 6, #1712): POST
+# /agent/v1-rc.0/tokens/{jti}/revoke and POST /agent/v1-rc.0/sessions/{tree_id}/revoke. The program that started an agent
+# holds no token of it, so it names one by its jti, and RFC 7009's endpoint (authority-tree.revocation) cannot help it.
+#
+# - The two routes differ in what their path names and in nothing else, so they are one flow. `names` says which it was.
+# - A jti and a tree_id are public and confer nothing. Who asks is proved by three things in one request: the agent
+#   type's assertion, a token of the node, and a proof under the key of that token.
+# - What ends is authority-tree.revocation's: the same database function, and the same denylist after it.
+# - An assertion and a proof are used up when they pass, whatever the request is answered then. One that is sent again
+#   carries a new one of each.
+# - A named guard of delurio-graph/0 is a bare expression and cannot carry `source:`, so each guard's anchor is the
+#   `source:` of the transition it decides: the line of the check.
+schema: delurio-graph/0
+kind: flow
+id: authority-tree.node-revocation
+status: captured
+domain: qauth
+title: End a node of a tree by its own word or that of one above it
+summary: >-
+  A node of an Authority Tree ends itself, a node below it with everything under that one, or, when it is the root, the
+  whole tree. It proves that it is its agent type and which node it is. Every node that does so gets the same empty 200,
+  also for an id that is unknown, malformed or of a node it may not end: nothing ends then, and only the event says so. A
+  request without that proof is a 401, and one over a limit a 429, and neither ends anything.
+
+scope:
+  shows: 'one request to one of the two routes, from the address it comes from to the answer'
+  world: open # what is not drawn is not ruled out; only `outOfView` and `assertions` are binding
+  outOfView:
+    - 'with AUTHORITY_TREE_ENABLED off, its default, both paths answer 404 as ones that do not exist'
+    - 'with RATE_LIMIT_ENABLED=false neither limit is applied'
+    - 'the realm of the host (421), and a body the schema refuses (400)'
+    - 'which rule of an agent type an assertion breaks: authority-tree.agent-type-request draws each, with the same answer'
+    - 'which check of a proof fails, but for its key and its first use'
+    - 'a token that has expired: a 401 with the code access_token_expired'
+    - 'an id longer than the 100 characters the router takes for one: a 414, before anything else'
+    - >-
+      a store that cannot be read before the node is known, or a signing key of the token that cannot be checked now: a
+      500 or a 503, and nothing ends
+
+claims:
+  api:
+    - POST /agent/v1-rc.0/tokens/{jti}/revoke
+    - POST /agent/v1-rc.0/sessions/{tree_id}/revoke
+
+context:
+  address:
+    values: [within, over]
+    initial: any
+    say:
+      within: 'the address has calls of the route left in this minute'
+      over: 'it has made 60, whoever made them'
+  client:
+    values: [agentType, unproven]
+    initial: any
+    say:
+      agentType: 'a client assertion of an agent type, by the strict rule of one'
+      unproven: >-
+        a client secret, no credential, an assertion that breaks a rule or was used before, or a client that is no agent
+        type
+  token:
+    values: [ofLiveNode, missing, bearer, notOfLiveNode]
+    initial: any
+    say:
+      ofLiveNode: 'an access token of a live node of that client, under the scheme DPoP'
+      missing: 'none'
+      bearer: 'one under the scheme Bearer'
+      notOfLiveNode: >-
+        a valid one, but of another client, of a node that has ended, or one the ledger has no row of with that key, such
+        as the token of a person's own app
+  proof:
+    values: [good, refused, otherKey, used]
+    initial: any
+    say:
+      good: "a DPoP proof for this request and this token, under the token's key"
+      refused: 'none, or one for another request, without the hash of the token (ath), malformed or too old'
+      otherKey: 'one for this request and this token, under another key'
+      used: 'one that checks out and was used before'
+  tree:
+    values: [within, over]
+    initial: any
+    say:
+      within: 'the nodes of this client have calls of the route left in this tree in this minute'
+      over: 'they have made 30'
+  caller:
+    values: [belowRoot, root]
+    initial: any
+    say:
+      belowRoot: 'a node that another one started'
+      root: "the root's node, whatever key it proves"
+  names:
+    values: [nodeBelow, ownNode, ownTree, other]
+    initial: any
+    say:
+      nodeBelow: 'the jti of a token of a node that it started, or that one of those started'
+      ownNode: 'the jti of a token of its own node'
+      ownTree: 'the tree_id of its own tree'
+      other: >-
+        an id that is unknown or malformed, of another tree, or of a node above it or beside it
+  endedBefore:
+    values: [true, false]
+    initial: any
+    say:
+      true: 'everything it would end has ended already'
+      false: 'something it would end is live'
+  # what the request has done so far, for the assertions
+  proved:
+    values: [true, false]
+    initial: false
+    say:
+      true: 'the caller is a live node, and has shown which'
+      false: 'it has not'
+  ended:
+    values: [none, node, tree]
+    initial: none
+    say:
+      none: 'it has ended nothing'
+      node: 'the node and everything below it is revoked in the ledger'
+      tree: 'the whole tree is, and its refresh token with it'
+  denylisted:
+    values: [true, false]
+    initial: false
+    say:
+      true: 'every ended token that has not expired is on the denylist'
+      false: 'the denylist may lack one'
+
+guards:
+  addressOver: "address == 'over'"
+  unproven: "client == 'unproven'"
+  noToken: "token == 'missing'"
+  bearer: "token == 'bearer'"
+  notOfLiveNode: "token == 'notOfLiveNode'"
+  proofRefused: "proof == 'refused'"
+  proofOfOtherKey: "proof == 'otherKey'"
+  proofUsed: "proof == 'used'"
+  treeOver: "tree == 'over'"
+  mayNotEnd: "names == 'other' or (names == 'ownTree' and caller != 'root')"
+  endedBefore: 'endedBefore'
+  endsTree: "caller == 'root' and names in ['ownNode', 'ownTree']"
+
+effects:
+  prove: { set: { proved: true } }
+  endNode: { set: { ended: node } }
+  endTree: { set: { ended: tree } }
+  denylist: { set: { denylisted: true } }
+
+failures:
+  spendingAssertion:
+    { from: usedAssertions, unavailable: [temporarily_unavailable] }
+  spendingProof: { from: usedProofs, unavailable: [temporarily_unavailable] }
+  readingNode: { from: agentTokenLedger, server: [server_error] }
+  findingTarget: { from: agentTokenLedger, server: [server_error] }
+  recordingNothing: { from: eventStore, server: [server_error] }
+  ending: { from: agentTreeEnd, server: [server_error] }
+  denylisting: { from: tokenDenylist, unavailable: [temporarily_unavailable] }
+
+# The main story: the process of an agent is gone, and the program that runs the tree ends its node by the word of the
+# node that started it.
+main:
+  given:
+    address: within
+    client: agentType
+    token: ofLiveNode
+    proof: good
+    tree: within
+    caller: belowRoot
+    names: nodeBelow
+    endedBefore: false
+  events: [ASK, DONE, DONE, DONE, DONE, DONE, DONE]
+
+initial: idle
+states:
+  idle:
+    title: Wait for a node that ends something
+    source: apps/auth-server/src/app/routes/agent/index.ts:200
+    on:
+      ASK:
+        target: countingAddress
+        say: 'a request comes to one of the two routes'
+        source: apps/auth-server/src/app/routes/agent/index.ts:200
+
+  countingAddress:
+    title: Count the address
+    description: >-
+      Before anything of the request is read: 60 calls of the route in a minute, for each realm and address.
+    source: apps/auth-server/src/app/routes/agent/index.ts:89
+    always:
+      - guard: addressOver
+        target: too_many_requests.address
+        say: 'the address is past its limit'
+        source: apps/auth-server/src/app/routes/agent/index.ts:89
+      - target: checkingClient
+        say: 'the address has calls left'
+        source: apps/auth-server/src/app/routes/agent/index.ts:208
+
+  checkingClient:
+    title: Check that the caller is an agent type
+    description: >-
+      By a client assertion in the form body, and by nothing else: a client_id names a type that every machine shares, and
+      a secret is never a type's. The rule is the one of every endpoint that authenticates an agent type.
+    source: apps/auth-server/src/app/helpers/node-authentication.ts:77
+    always:
+      - guard: unproven
+        target: invalid_client.node
+        say: 'it does not prove that it is one'
+        source: apps/auth-server/src/app/helpers/node-authentication.ts:150
+      - target: spendingAssertion
+        say: 'the assertion is strict, and signed by a key of the type'
+        source: apps/auth-server/src/app/helpers/node-authentication.ts:151
+
+  spendingAssertion:
+    title: Use the assertion up
+    source: apps/auth-server/src/app/helpers/client-assertion.ts:597
+    invoke: { external: usedAssertions }
+    on:
+      DONE:
+        target: checkingToken
+        say: 'the caller is the agent type it says'
+        source: apps/auth-server/src/app/helpers/node-authentication.ts:120
+      FAIL.unavailable:
+        target: temporarily_unavailable.assertion_store
+        say: 'whether the assertion was used before cannot be told now'
+        source: apps/auth-server/src/app/helpers/client-assertion.ts:332
+
+  checkingToken:
+    title: Check the access token
+    description: >-
+      As for every access token: the signature, the issuer, the expiry and the denylist. Then the scheme, since a token
+      that anybody may send who has it names no node.
+    source: apps/auth-server/src/app/helpers/node-authentication.ts:120
+    always:
+      - guard: noToken
+        target: unauthorized.no_token
+        say: 'it sends none'
+        source: libs/fastify/plugins/jwt/src/lib/fastify-plugin-jwt.ts:1356
+      - guard: bearer
+        target: invalid_access_token.bearer
+        say: 'the token comes without the word of its holder'
+        source: libs/fastify/plugins/jwt/src/lib/fastify-plugin-jwt.ts:1406
+      - target: checkingProof
+        say: 'the token is valid and comes with the scheme DPoP'
+        source: libs/fastify/plugins/jwt/src/lib/fastify-plugin-jwt.ts:1416
+
+  checkingProof:
+    title: Check the DPoP proof
+    description: >-
+      RFC 9449 §7.1: for the method and the whole URL, so for this id alone, for this token, and under the key the token
+      is bound to. The reason of a refusal goes to the log and to the event.
+    source: apps/auth-server/src/app/helpers/node-authentication.ts:123
+    always:
+      - guard: proofRefused
+        target: invalid_dpop_proof.refused
+        say: 'there is none, or it is not for this request'
+        source: apps/auth-server/src/app/helpers/dpop-resource.ts:81
+      - guard: proofOfOtherKey
+        target: invalid_access_token.other_key
+        say: 'another key made it'
+        source: apps/auth-server/src/app/helpers/dpop-resource.ts:79
+      - target: spendingProof
+        say: 'it checks out'
+        source: libs/server/dpop/src/lib/verifier.ts:428
+
+  spendingProof:
+    title: Use the proof up
+    source: libs/server/dpop/src/lib/verifier.ts:428
+    invoke: { external: usedProofs }
+    on:
+      DONE:
+        - guard: proofUsed
+          target: invalid_dpop_proof.used
+          say: 'it was used before'
+          source: libs/server/dpop/src/lib/verifier.ts:433
+        - target: readingNode
+          say: 'the holder of the key asks'
+          source: apps/auth-server/src/app/helpers/node-authentication.ts:87
+      FAIL.unavailable:
+        target: temporarily_unavailable.proof_store
+        say: 'whether the proof was used before cannot be told now'
+        source: apps/auth-server/src/app/helpers/dpop-resource.ts:69
+
+  readingNode:
+    title: Find the node in the ledger
+    description: >-
+      The token has to be the client's, with a row that is not revoked and names the key. The person and the client have
+      to stand behind it still, as for any credential.
+    source: apps/auth-server/src/app/helpers/node-authentication.ts:87
+    invoke: { external: agentTokenLedger }
+    on:
+      DONE:
+        - guard: notOfLiveNode
+          target: invalid_access_token.no_live_node
+          say: 'the token is not one of a live node of this client'
+          source: apps/auth-server/src/app/helpers/node-authentication.ts:81
+        - target: countingTree
+          effect: [prove]
+          say: 'the node is known'
+          source: apps/auth-server/src/app/routes/agent/index.ts:225
+      FAIL.server:
+        target: server_error.node
+        say: 'the ledger cannot be read'
+        source: apps/auth-server/src/app/helpers/node-authentication.ts:87
+
+  countingTree:
+    title: Count the client in its tree
+    description: 30 calls of the route in a minute for the nodes of one client in one tree, from whatever address.
+    source: apps/auth-server/src/app/routes/agent/index.ts:225
+    always:
+      - guard: treeOver
+        target: too_many_requests.client_and_tree
+        say: 'the nodes of this client are past their limit in this tree'
+        source: apps/auth-server/src/app/routes/agent/index.ts:321
+      - target: findingTarget
+        say: 'they have calls left'
+        source: apps/auth-server/src/app/routes/agent/index.ts:227
+
+  findingTarget:
+    title: See whether the id names something the node may end
+    description: >-
+      The nodes on the path from the named token to the root tell whether the caller is that node or above it. A tree_id
+      is compared with the caller's own, and its root's node with the caller's.
+    source: apps/auth-server/src/app/routes/agent/index.ts:227
+    invoke: { external: agentTokenLedger }
+    on:
+      DONE:
+        - guard: mayNotEnd
+          target: recordingNothing
+          say: 'it names nothing this node may end'
+          source: apps/auth-server/src/app/routes/agent/index.ts:266
+        - target: ending
+          say: 'it names the node, one below it, or the tree of this root'
+          source: apps/auth-server/src/app/routes/agent/index.ts:269
+      FAIL.server:
+        target: server_error.target
+        say: 'the ledger cannot be read'
+        source: apps/auth-server/src/app/routes/agent/index.ts:227
+
+  recordingNothing:
+    title: Record that the request ended nothing
+    description: The event token.revoked names no person then, and no security event goes out for it.
+    source: apps/auth-server/src/app/routes/agent/index.ts:266
+    invoke: { external: eventStore }
+    on:
+      DONE:
+        target: nothing_ended.not_its_to_end
+        say: 'the event is written'
+        source: apps/auth-server/src/app/routes/agent/index.ts:230
+      FAIL.server:
+        target: server_error.event
+        say: 'the event cannot be written'
+        source: apps/auth-server/src/app/routes/agent/index.ts:266
+
+  ending:
+    title: End the node and everything below it
+    description: >-
+      One transaction, as authority-tree.revocation draws it: the token lock of the person, then agent_tree_end, which
+      marks what has not ended yet and writes one row of agent_tree_ends, with the node that asked. The event token.revoked
+      commits with it, and names the person when something ended.
+    source: libs/infra/db/drizzle/0153_agent_tree_ends.sql
+    invoke: { external: agentTreeEnd }
+    on:
+      DONE:
+        - guard: endedBefore
+          target: denylisting
+          say: 'there was nothing left to end'
+          source: apps/auth-server/src/app/routes/agent/index.ts:282
+        - guard: endsTree
+          target: denylisting
+          effect: [endTree]
+          say: 'the whole tree has ended'
+          source: apps/auth-server/src/app/helpers/agent-tree-end.ts:43
+        - target: denylisting
+          effect: [endNode]
+          say: 'the node has ended with everything below it, and the rest of the tree goes on'
+          source: apps/auth-server/src/app/helpers/agent-tree-end.ts:43
+      FAIL.server:
+        target: server_error.ending
+        say: 'the walk or the event failed, and nothing has ended'
+        source: apps/auth-server/src/app/routes/agent/index.ts:269
+
+  denylisting:
+    title: Put the ended tokens on the denylist
+    description: >-
+      After the commit. A request that ended nothing does it too: the one before may have failed here.
+    source: apps/auth-server/src/app/helpers/agent-tree-end.ts:60
+    invoke: { external: tokenDenylist }
+    on:
+      DONE:
+        - guard: endedBefore
+          target: ended.before
+          effect: [denylist]
+          say: 'nothing was left to end'
+          source: apps/auth-server/src/app/routes/agent/index.ts:230
+        - guard: endsTree
+          target: ended.tree
+          effect: [denylist]
+          say: 'no token of the tree works any more'
+          source: apps/auth-server/src/app/routes/agent/index.ts:230
+        - target: ended.node
+          effect: [denylist]
+          say: 'no token of the node or below it works any more'
+          source: apps/auth-server/src/app/routes/agent/index.ts:230
+      FAIL.unavailable:
+        target: temporarily_unavailable.token_denylist
+        say: 'the cache takes no write'
+        source: apps/auth-server/src/app/helpers/agent-tree-end.ts:66
+
+  # Exits: the caller is a node, and is told no more
+
+  ended.node:
+    type: final
+    title: Answer that the request is done, with the node ended
+    source: apps/auth-server/src/app/routes/agent/index.ts:230
+    response:
+      status: 200
+      headers:
+        Content-Length: '0'
+      body: ''
+
+  ended.tree:
+    type: final
+    title: Answer the same with the whole tree ended
+    description: Its refresh token is refused from now on, with invalid_grant.
+    source: apps/auth-server/src/app/routes/agent/index.ts:230
+    response:
+      status: 200
+      headers:
+        Content-Length: '0'
+      body: ''
+
+  ended.before:
+    type: final
+    title: Answer the same when everything had ended before
+    description: No second row of agent_tree_ends, and an event that names no person.
+    source: apps/auth-server/src/app/routes/agent/index.ts:230
+    response:
+      status: 200
+      headers:
+        Content-Length: '0'
+      body: ''
+
+  nothing_ended.not_its_to_end:
+    type: final
+    title: Answer the same for an id that is not its to end
+    description: Nothing has changed, and the answer does not say so.
+    source: apps/auth-server/src/app/routes/agent/index.ts:230
+    response:
+      status: 200
+      headers:
+        Content-Length: '0'
+      body: ''
+
+  # Exits: a limit
+
+  too_many_requests.address:
+    type: final
+    title: Refuse an address past its limit
+    description: >-
+      Nothing is read and nothing ends. The same request works once the minute is over, with a new assertion and a new
+      proof.
+    source: apps/auth-server/src/app/routes/agent/index.ts:89
+    response:
+      status: 429
+      headers:
+        Content-Type: application/problem+json; charset=utf-8
+        Cache-Control: no-store
+        Retry-After: 'the seconds until the window ends, such as 60'
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#too-many-requests
+        status: 429
+        code: too_many_requests
+        trace_id: the request id
+
+  too_many_requests.client_and_tree:
+    type: final
+    title: Refuse the nodes of a client past their limit in a tree
+    description: >-
+      The node is known, and nothing ends.
+    source: apps/auth-server/src/app/routes/agent/index.ts:321
+    response:
+      status: 429
+      headers:
+        Content-Type: application/problem+json; charset=utf-8
+        Cache-Control: no-store
+        Retry-After: 'the seconds until the window ends, such as 60'
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#too-many-requests
+        status: 429
+        code: too_many_requests
+        trace_id: the request id
+
+  # Exits: the caller has not shown which node it is
+
+  invalid_client.node:
+    type: final
+    title: Refuse a caller that is not proved to be an agent type
+    description: >-
+      One answer for every cause. The reason goes to the log alone.
+    source: apps/auth-server/src/app/helpers/node-authentication.ts:150
+    response:
+      status: 401
+      headers:
+        Content-Type: application/problem+json; charset=utf-8
+        Cache-Control: no-store
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#invalid-client
+        status: 401
+        code: invalid_client
+        trace_id: the request id
+
+  unauthorized.no_token:
+    type: final
+    title: Refuse a request without an access token
+    source: libs/fastify/plugins/jwt/src/lib/fastify-plugin-jwt.ts:1356
+    response:
+      status: 401
+      headers:
+        Content-Type: application/problem+json; charset=utf-8
+        Cache-Control: no-store
+        WWW-Authenticate: DPoP with the proof algorithms the server takes
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#unauthorized
+        status: 401
+        code: unauthorized
+        trace_id: the request id
+
+  invalid_access_token.bearer:
+    type: final
+    title: Refuse a token under the scheme Bearer
+    source: libs/fastify/plugins/jwt/src/lib/fastify-plugin-jwt.ts:1406
+    response:
+      status: 401
+      headers:
+        Content-Type: application/problem+json; charset=utf-8
+        Cache-Control: no-store
+        WWW-Authenticate: DPoP with the error invalid_token and the proof algorithms the server takes
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#invalid-access-token
+        status: 401
+        code: invalid_access_token
+        trace_id: the request id
+
+  invalid_access_token.other_key:
+    type: final
+    title: Refuse a proof that another key made
+    description: >-
+      The event says dpop_key_mismatch.
+    source: apps/auth-server/src/app/helpers/dpop-resource.ts:79
+    response:
+      status: 401
+      headers:
+        Content-Type: application/problem+json; charset=utf-8
+        Cache-Control: no-store
+        WWW-Authenticate: DPoP with the error invalid_token and the proof algorithms the server takes
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#invalid-access-token
+        status: 401
+        code: invalid_access_token
+        trace_id: the request id
+
+  invalid_access_token.no_live_node:
+    type: final
+    title: Refuse a token that is not one of a live node of the client
+    description: >-
+      One answer for every cause, and the event says which. So is a node answered that ended itself and was told to try
+      again: it has ended.
+    source: apps/auth-server/src/app/helpers/node-authentication.ts:81
+    response:
+      status: 401
+      headers:
+        Content-Type: application/problem+json; charset=utf-8
+        Cache-Control: no-store
+        WWW-Authenticate: DPoP with the error invalid_token and the proof algorithms the server takes
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#invalid-access-token
+        status: 401
+        code: invalid_access_token
+        trace_id: the request id
+
+  invalid_dpop_proof.refused:
+    type: final
+    title: Refuse a request without a proof for it
+    source: apps/auth-server/src/app/helpers/dpop-resource.ts:81
+    response:
+      status: 401
+      headers:
+        Content-Type: application/problem+json; charset=utf-8
+        Cache-Control: no-store
+        WWW-Authenticate: DPoP with the error invalid_dpop_proof and the proof algorithms the server takes
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#invalid-dpop-proof
+        status: 401
+        code: invalid_dpop_proof
+        trace_id: the request id
+
+  invalid_dpop_proof.used:
+    type: final
+    title: Refuse a proof that was used before
+    source: apps/auth-server/src/app/helpers/dpop-resource.ts:81
+    response:
+      status: 401
+      headers:
+        Content-Type: application/problem+json; charset=utf-8
+        Cache-Control: no-store
+        WWW-Authenticate: DPoP with the error invalid_dpop_proof and the proof algorithms the server takes
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#invalid-dpop-proof
+        status: 401
+        code: invalid_dpop_proof
+        trace_id: the request id
+
+  # Exits: a store fails
+
+  temporarily_unavailable.assertion_store:
+    type: final
+    title: Ask to try again while used assertions cannot be told from new ones
+    description: >-
+      Nothing has ended.
+    source: apps/auth-server/src/app/helpers/client-assertion.ts:332
+    response:
+      status: 503
+      headers:
+        Content-Type: application/problem+json; charset=utf-8
+        Cache-Control: no-store
+        Retry-After: '5'
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#service-unavailable
+        status: 503
+        code: service_unavailable
+        trace_id: the request id
+
+  temporarily_unavailable.proof_store:
+    type: final
+    title: Ask to try again while used proofs cannot be told from new ones
+    description: >-
+      Nothing has ended.
+    source: apps/auth-server/src/app/helpers/dpop-resource.ts:69
+    response:
+      status: 503
+      headers:
+        Content-Type: application/problem+json; charset=utf-8
+        Cache-Control: no-store
+        Retry-After: '5'
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#service-unavailable
+        status: 503
+        code: service_unavailable
+        trace_id: the request id
+
+  temporarily_unavailable.token_denylist:
+    type: final
+    title: Say that the denylist cannot be written
+    description: >-
+      The tokens have ended in the ledger, and the job agent-denylist-repair writes the denylist. A node that ended itself is
+      refused when it tries again, since it has ended.
+    source: apps/auth-server/src/app/helpers/agent-tree-end.ts:71
+    response:
+      status: 503
+      headers:
+        Content-Type: application/problem+json; charset=utf-8
+        Cache-Control: no-store
+        Retry-After: '5'
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#service-unavailable
+        status: 503
+        code: service_unavailable
+        trace_id: the request id
+
+  server_error.node:
+    type: final
+    title: Fail when the ledger cannot tell who asks
+    description: >-
+      Nothing has ended.
+    source: apps/auth-server/src/app/helpers/node-authentication.ts:87
+    response:
+      status: 500
+      headers:
+        Content-Type: application/problem+json; charset=utf-8
+        Cache-Control: no-store
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#internal-error
+        status: 500
+        code: internal_error
+        trace_id: the request id
+
+  server_error.target:
+    type: final
+    title: Fail when the ledger cannot tell what was named
+    description: >-
+      Nothing has ended.
+    source: apps/auth-server/src/app/routes/agent/index.ts:227
+    response:
+      status: 500
+      headers:
+        Content-Type: application/problem+json; charset=utf-8
+        Cache-Control: no-store
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#internal-error
+        status: 500
+        code: internal_error
+        trace_id: the request id
+
+  server_error.event:
+    type: final
+    title: Fail when nothing ended and that cannot be recorded
+    description: >-
+      Nothing has ended.
+    source: apps/auth-server/src/app/routes/agent/index.ts:266
+    response:
+      status: 500
+      headers:
+        Content-Type: application/problem+json; charset=utf-8
+        Cache-Control: no-store
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#internal-error
+        status: 500
+        code: internal_error
+        trace_id: the request id
+
+  server_error.ending:
+    type: final
+    title: Fail when the end or its event cannot be written
+    description: >-
+      Nothing has ended: the two commit together.
+    source: apps/auth-server/src/app/routes/agent/index.ts:269
+    response:
+      status: 500
+      headers:
+        Content-Type: application/problem+json; charset=utf-8
+        Cache-Control: no-store
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#internal-error
+        status: 500
+        code: internal_error
+        trace_id: the request id
+
+assertions:
+  - id: nobody-ends-anything-unproved
+    never: "ended != 'none' and not (proved and client == 'agentType' and token == 'ofLiveNode' and proof == 'good')"
+    say: 'Only a live node ends something, by an assertion, a token of its own and a proof of its key'
+    source: apps/auth-server/src/app/routes/agent/index.ts:208
+  - id: a-node-ends-nothing-above-or-beside-it
+    never: "ended != 'none' and (names == 'other' or (caller != 'root' and names == 'ownTree'))"
+    say: 'A node ends nothing above it, beside it or in another tree'
+    source: apps/auth-server/src/app/routes/agent/index.ts:266
+  - id: only-the-root-ends-the-tree
+    never: "ended == 'tree' and caller != 'root'"
+    say: 'The whole tree ends by the word of its root alone'
+    source: apps/auth-server/src/app/routes/agent/index.ts:182
+  - id: a-limit-ends-nothing
+    never: "ended != 'none' and (address == 'over' or tree == 'over')"
+    say: 'A 429 has ended nothing'
+    source: apps/auth-server/src/app/routes/agent/index.ts:225

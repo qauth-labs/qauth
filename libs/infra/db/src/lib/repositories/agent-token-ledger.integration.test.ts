@@ -373,6 +373,7 @@ describe('the agent token ledger (real Postgres, #1672)', () => {
       depth: 0,
       revokedAt: null,
       ancestors: [],
+      nodeIds: [nodeId],
       narrows: 0,
     });
     // `toEqual`: an ancestor is its id, its client and its time, and no key.
@@ -382,6 +383,7 @@ describe('the agent token ledger (real Postgres, #1672)', () => {
       depth: 1,
       revokedAt: NOW,
       ancestors: above.slice(0, 1),
+      nodeIds: [nodeId, child.nodeId],
       narrows: 0,
     });
     expect(await ledger.findPath(realmId, narrowed)).toEqual({
@@ -390,6 +392,8 @@ describe('the agent token ledger (real Postgres, #1672)', () => {
       depth: 1,
       revokedAt: null,
       ancestors: above,
+      // The narrow stays in its node, which is named once.
+      nodeIds: [nodeId, child.nodeId],
       narrows: 1,
     });
   });
