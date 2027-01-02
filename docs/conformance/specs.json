@@ -220,7 +220,7 @@
       "aliases": ["RFC 8693"],
       "increment": 12,
       "sealed": false,
-      "scopeNote": "Every BCP 14 requirement on an authorization server: the request (§2.1), the answers (§2.2.1, §2.2.2), the token type identifiers (§3) and the privacy of the tokens (§6), with §4.1's rule for the consumer of a delegated token. Known limits: an agent's `subject_token` and `actor_token` are access tokens of the same realm and nothing else; `resource` and `audience` may each be repeated up to ten times, and name only what the subject token is for; the actor is always the client that authenticated. Sections 2.2, 4.2 to 4.4 and 5 state no BCP 14 requirement, so a citation of one of them has no row and the spec stays unsealed."
+      "scopeNote": "Every BCP 14 requirement on an authorization server: the request (§2.1), the answers (§2.2.1, §2.2.2), the token type identifiers (§3) and the privacy of the tokens (§6), with §4.1's rule for the consumer of a delegated token. Known limits: an agent's `subject_token` and `actor_token` are access tokens of the same realm and nothing else; `resource` and `audience` may each be repeated up to ten times, and name only what the subject token is for; the actor is always the client that authenticated; while the Authority Tree is off, the scopes an agent is registered for do not bound what it gets. Sections 2.2, 4.2 to 4.4 and 5 state no BCP 14 requirement, so a citation of one of them has no row and the spec stays unsealed."
     },
     {
       "id": "rfc9396",
@@ -229,7 +229,7 @@
       "aliases": ["RFC 9396"],
       "increment": 12,
       "sealed": false,
-      "scopeNote": "Every BCP 14 requirement on an authorization server, while the Authority Tree is on: the array (§2), the authorization request and its consent (§3, §3.1), the refusals (§5, §8), the token response (§7, §7.1), the resource servers' view (§9, §9.1, §9.2), the client metadata (§10) and injection (§12). Known limits: one type is supported, `https://schemas.qauth.dev/agent-task/v1-rc.0`, and QAuth defines its comparison, which §6.1 leaves to the type; there is no pushed authorization request; the token endpoint reads `authorization_details` on a token exchange alone. §6 and §6.1 use no BCP 14 keyword, so the tests that cite them have no row and the spec stays unsealed."
+      "scopeNote": "Every BCP 14 requirement on an authorization server, while the Authority Tree is on: the array (§2), the authorization request and its consent (§3, §3.1), the refusals (§5, §8), the token response (§7, §7.1), what the resource servers see (§9, §9.1, §9.2), the client metadata (§10) and injection (§12). Known limits: one type is supported, `https://schemas.qauth.dev/agent-task/v1-rc.0`, and QAuth defines its comparison, which §6.1 leaves to the type; there is no pushed authorization request; the token endpoint reads `authorization_details` on a token exchange alone. §6 and §6.1 use no BCP 14 keyword, so the tests that cite them have no row and the spec stays unsealed."
     }
   ]
 }

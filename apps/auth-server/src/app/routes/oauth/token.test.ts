@@ -12550,7 +12550,7 @@ describe('POST /oauth/token route — token-exchange grant (RFC 8693, ADR-007 §
     expect(fastify.jwtUtils.signAccessToken).not.toHaveBeenCalled();
   });
 
-  it('rejects when the subject user is disabled (invalid_request)', async () => {
+  it('rejects when the subject user is disabled (invalid_request, RFC 8693 §2.1)', async () => {
     const { fastify, ctx } = setupExchangeStub({ userEnabled: false });
     await expect(invoke(fastify, ctx, exchangeRequest())).rejects.toThrow(
       InvalidRequestError
@@ -12603,7 +12603,7 @@ describe('POST /oauth/token route — token-exchange grant (RFC 8693, ADR-007 §
   // A subject token another client was issued before that client was last
   // suspended stays refused once the suspension lifts (#1111), as one of a
   // disabled user's is.
-  it('rejects a subject_token issued before its client was last suspended (invalid_request, #1111)', async () => {
+  it('rejects a subject_token issued before its client was last suspended (invalid_request, RFC 8693 §2.1, #1111)', async () => {
     const suspendedAt = Date.now() - 60_000;
     const exchange = async (iatMs: number) => {
       const { fastify, ctx, client, user, subjectPayload } =
@@ -12751,7 +12751,7 @@ describe('POST /oauth/token route — token-exchange grant (RFC 8693, ADR-007 §
     ).not.toContain('actor-service');
   });
 
-  it('rejects when the subject_token was not minted for this agent (binding, invalid_request)', async () => {
+  it('rejects when the subject_token was not minted for this agent (binding, invalid_request, RFC 8693 §2.1)', async () => {
     // Subject token aud does NOT contain the requesting agent's client_id.
     // Closes "any user's token + any agent client_id mints delegation".
     const { fastify, ctx } = setupExchangeStub({

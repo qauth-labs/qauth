@@ -7,11 +7,12 @@
       "section": "4.3",
       "level": "MUST",
       "quote": "To validate a DPoP proof, the receiving server MUST ensure the following:",
-      "applies": "`createDpopVerifier` (libs/server/dpop/src/lib/verifier.ts), the one verifier of the authorization challenge endpoint, the token endpoint and the protected resources: each numbered check of the section has its own tests. The two routes by which a node ends another (`/agent/v1-rc.0`) are protected resources that ask for a proof on every call, with the `ath` of the node's token.",
+      "applies": "`createDpopVerifier` (libs/server/dpop/src/lib/verifier.ts), the one verifier of the authorization challenge endpoint, the token endpoint and the protected resources: each numbered check of the section has its own tests. An agent type also proves which node of an Authority Tree it is, with the `ath` of the node's token: on every call of the two routes by which a node ends another (`/agent/v1-rc.0`), and at POST /oauth/introspect when it asks as a node.",
       "status": "covered",
       "evidenceMatch": [
         "steps?\\s\\d",
-        "node-revocation: who is no node refuses a proof"
+        "node-revocation: who is no node refuses a proof",
+        "is refused under a key that is not the one of its token"
       ]
     },
     {
@@ -63,12 +64,23 @@
       "section": "11.3",
       "level": "MUST NOT",
       "quote": "A server MUST NOT accept any DPoP proofs without the nonce claim when a DPoP nonce has been provided to the client.",
-      "applies": "A nonce is required of every proof of a `native_backend` client and, while `AUTHORITY_TREE_ENABLED` is on, of an agent type, and handed to no other client (`verifyTokenRequestProof`, apps/auth-server/src/app/helpers/dpop.ts). The protected resources, the routes of a tree's nodes among them, hand out no nonce and ask for none.",
+      "applies": "The authorization challenge endpoint and the token endpoint. A nonce is required there of every proof of a `native_backend` client and, while `AUTHORITY_TREE_ENABLED` is on, of an agent type, and handed to no other client (`verifyTokenRequestProof`, apps/auth-server/src/app/helpers/dpop.ts). Where such a client proves the key of an access token is the next row's.",
       "status": "covered",
       "evidenceMatch": [
         "asks no nonce of a check that requires none|when a required nonce is missing",
         "of an agent type whose proof has no nonce"
       ]
+    },
+    {
+      "id": "rfc9449-11_3-access-token-proofs",
+      "section": "11.3",
+      "level": "MUST NOT",
+      "quote": "A server MUST NOT accept any DPoP proofs without the nonce claim when a DPoP nonce has been provided to the client.",
+      "applies": "A proof sent with an access token: the protected resources, the two routes of an Authority Tree's nodes among them, and POST /oauth/introspect when an agent type asks as a node (`verifyResourceRequestProof`, apps/auth-server/src/app/helpers/dpop-resource.ts).",
+      "status": "waived",
+      "reason": "The client has a nonce from the token endpoint, and these take its proof without one. There QAuth acts as a resource server, whose nonces §9 keeps apart from an authorization server's, and it gives none. So a holder of the key can make a proof ahead of time, which a nonce would stop. What bounds such a proof is its `iat`, its `jti`, which is good once, and its `ath`: the access token has to exist already, and a token of a tree lives at most five minutes.",
+      "decision": "docs/adr/014-agent-authority-tree.md",
+      "revisit": "2027-03-31"
     }
   ]
 }

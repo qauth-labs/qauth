@@ -124,8 +124,8 @@ cite the test that really proves the sentence, or correct the pattern — is
 obvious from the annotation alone.
 
 A row may hold in several places: two endpoints, or two kinds of client. Give it
-a **list** of patterns then. Each pattern needs a passing test of its own, and the
-matrix names one test for each. With one pattern `a|b` either test is enough, so
+a **list** of patterns then. Each pattern needs a passing test that matches it, and
+the matrix names one test for each, or says which pattern has none. With one pattern `a|b` either test is enough, so
 the row would stay proven after the test of one of the places is gone. Write
 `a|b` inside a pattern only for two tests of the same place, such as a unit test
 and a wire test.
@@ -416,29 +416,35 @@ the gate reads.
 ## Scope of increment 12 — token exchange and authorization details (#1753)
 
 Registered, both unsealed: **RFC 8693** and **RFC 9396**. Each has a row for
-every BCP 14 requirement on an authorization server, and one more that QAuth
-meets as the taker of a token: RFC 8693 §4.1's rule for the consumer of an `act`
-claim. What only a client, a resource server or an API designer owes has a row
-where QAuth's behaviour is worth knowing, as `n/a` or `waived`.
+every BCP 14 requirement on an authorization server, and RFC 8693 one for a rule
+that QAuth meets as the taker of a token: §4.1's, for the consumer of an `act`
+claim. What a client owes is `n/a`, and has a row where QAuth's own behaviour is
+worth knowing.
 
 Some rules of the two use no BCP 14 keyword, and so have no row: RFC 8693's form
-of the `act` claim and its `may_act`, and all of RFC 9396 §6, §6.1 and the
-discovery member of §10. The tests that prove them still cite them, and show up
-under "Citations with no row". Nor is there a row for what is QAuth's own or a
-draft's: `spawn_assertion`, `qauth_delegation` and what the `agent-task` type asks
-of its fields.
+of the `act` claim (§4.1) and its `may_act` (§4.4), and RFC 9396's token request
+(§6), comparison (§6.1) and discovery member (§10). The tests that cite RFC 9396
+§6, and those that cite RFC 8693 §2 as a whole, show up under "Citations with no
+row". Nor is there a row for what is QAuth's own or a draft's: `spawn_assertion`,
+`qauth_delegation` and what the `agent-task` type asks of its fields.
 
 What the rows say QAuth does not do:
 
 - An `actor_token` is taken as an access token of the same realm and in no other
   form, and it never names the actor. The actor is the client that authenticated.
+  So its person, its audience and its key are not checked.
+- While the Authority Tree is off, the scopes an agent is registered for do not
+  bound what an exchange gives it. The subject token's scope does.
+- A pair of agent types that the operator does not allow is `actor_unauthorized`,
+  where RFC 8693 has `invalid_request` for every refusal of a token by policy.
 - `resource` and `audience` may each be repeated up to ten times.
 - An earlier actor of an `act` chain can refuse a token: an administrator
   anywhere in it, and a chain of more than four. It never admits one.
 - There is no pushed authorization request and no request object.
 - The token endpoint reads `authorization_details` on a token exchange alone. On
-  the code and the refresh token grant it refuses the parameter with
-  `invalid_request`; the endpoints and grants that serve no agent type ignore it.
+  the code and the refresh token grant, and on an exchange for an ID-JAG or with a
+  `spawn_assertion`, it refuses the parameter with `invalid_request`. The endpoints
+  and grants that serve no agent type ignore it.
 - `authorization_details` are not filtered to the audience of a token.
 
 RFC 9396's rows hold while `AUTHORITY_TREE_ENABLED` is on. They know one type,
@@ -450,7 +456,8 @@ Six older rows hold for the Authority Tree too, and each now asks for a passing
 test of the tree beside the ones it had: `rfc7009-2-refresh-token-revocation`,
 `rfc7662-2_2-inactive-when-not-allowed`, `rfc9449-4_3-checks`,
 `rfc9449-5-token-type`, `rfc9449-8-nonce-mismatch` and
-`rfc9449-11_3-no-downgrade`.
+`rfc9449-11_3-no-downgrade`. A new row beside the last one says where an agent
+type's proof needs no nonce: wherever it comes with an access token.
 
 The rows are proven by unit tests and by the wire suite's run against a server
 with the Authority Tree on. `scripts/spec-matrix.test.ts` holds the sections that

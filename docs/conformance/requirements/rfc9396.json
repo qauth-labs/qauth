@@ -1,6 +1,6 @@
 {
   "specId": "rfc9396",
-  "note": "Hand-authored. `quote` is verbatim from https://www.rfc-editor.org/rfc/rfc9396 with line wrapping removed and nothing else changed. The rows hold while `AUTHORITY_TREE_ENABLED` is on; with it off, its default, no endpoint reads `authorization_details` and discovery lists no type. One type is supported, `https://schemas.qauth.dev/agent-task/v1-rc.0`, and QAuth defines how two objects of it compare, since §6.1 leaves that to the type (ADR-014 §5): `locations` and `actions` are sets of exact strings, and one object of the subject token must hold all the locations and all the actions of each object asked for. What the type itself asks of its fields is QAuth's and has no row. Nor has a rule without a BCP 14 keyword, which is all of §6 and §6.1, the member `authorization_details_types_supported` (§10) and the string comparison of §12; the tests that prove those cite their sections, and the §8 rows say what a refused comparison answers. What §2.1 and §3.1 recommend to an API designer has none either.",
+  "note": "Hand-authored. `quote` is verbatim from https://www.rfc-editor.org/rfc/rfc9396 with line wrapping removed and nothing else changed. The rows hold while `AUTHORITY_TREE_ENABLED` is on; with it off, its default, no endpoint reads the parameter and discovery lists no type. An ID-JAG that carries the claim is refused either way (ADR-011). One type is supported, `https://schemas.qauth.dev/agent-task/v1-rc.0`, and QAuth defines how two objects of it compare, since §6.1 leaves that to the type (ADR-014 §5): `locations` and `actions` are sets of exact strings, and one object of the subject token must hold all the locations and all the actions of each object asked for. What the type itself asks of its fields is QAuth's and has no row. Nor has a rule without a BCP 14 keyword, which is all of §6 and §6.1, the member `authorization_details_types_supported` (§10) and the string comparison of §12; the tests that prove those cite their sections, and the §8 rows say what a refused comparison answers. What §2.1, §2.2 and §3.1 recommend to an API designer, or allow one, has none either.",
   "requirements": [
     {
       "id": "rfc9396-2-type",
@@ -61,7 +61,8 @@
       "status": "covered",
       "evidenceMatch": [
         "parseAgentTaskRequest refuses one good and one unknown object",
-        "sends a request with a caused_by, which the server alone writes back"
+        "sends a request with a caused_by, which the server alone writes back",
+        "refuses a child another type"
       ]
     },
     {
@@ -71,9 +72,9 @@
       "quote": "The AS MUST refuse to process any unknown authorization details type or authorization details not conforming to the respective type definition.",
       "applies": "The device authorization endpoint, the authorization challenge endpoint, and POST /oauth/token on the client credentials, JWT bearer and device code grants and on a CI job's token exchange.",
       "status": "waived",
-      "reason": "These do not know the parameter and ignore it, as RFC 6749 §3.2 has a server do with a parameter it does not recognize. None of them serves an agent type while the Authority Tree is on, and no other client may have `authorization_details`. The token has none and its answer shows none, so a client that sent some can see that they were not granted.",
-      "decision": "docs/adr/014-agent-authority-tree.md",
-      "revisit": "never"
+      "reason": "These do not know the parameter and ignore it, as RFC 6749 §3.2 has a server do with a parameter it does not recognize. None of them serves an agent type while the Authority Tree is on, and no other client may have `authorization_details`. The token has none and its answer shows none, so a client that sent some can see that they were not granted. What the JWT bearer grant does refuse is an assertion that carries them as a claim.",
+      "decision": "#1753",
+      "revisit": "2027-03-31"
     },
     {
       "id": "rfc9396-5-unknown-type",
@@ -128,7 +129,7 @@
       "section": "7",
       "level": "MUST",
       "quote": "In addition to the token response parameters as defined in [RFC6749], the AS MUST also return the authorization_details as granted by the resource owner and assigned to the respective access token.",
-      "applies": "The three grants of an agent type. A code and a refresh token give all that the person approved. An exchange gives what it names, and a token whose exchange named none has none. Nothing is left out of the answer, though the section allows it.",
+      "applies": "The three grants of an agent type. A code and a refresh token give all that the person approved. An exchange gives what it names, and a token whose exchange named none has none. The answer and the token say the same; what neither has is the next row's.",
       "status": "covered",
       "evidenceMatch": [
         "puts what the person approved the agent for on the token|carries the rights the person allowed",
@@ -137,11 +138,20 @@
       ]
     },
     {
+      "id": "rfc9396-7-omitted",
+      "section": "7",
+      "level": "MAY",
+      "quote": "The AS MAY omit values in the authorization_details to the client.",
+      "applies": "One member of a root's request, `session_ref`, the client's own name for its session. The person sees it and the ledger keeps it, and no token and no answer has it. An object that held nothing else is left out with it.",
+      "status": "covered",
+      "evidenceMatch": "the session in the ledger alone"
+    },
+    {
       "id": "rfc9396-7_1-enriched",
       "section": "7.1",
       "level": "MAY",
       "quote": "The authorization details attached to the access token MAY differ from what the client requests.",
-      "applies": "In one member: the server writes `caused_by`, the `jti` of the parent's token, into each object of a child's token. A client that sends it is refused. At the authorization endpoint nothing is added.",
+      "applies": "In one member: the server writes `caused_by`, the `jti` of the parent's token, into each object of a child's token. A client that sends it is refused. Nothing else is added anywhere.",
       "status": "covered",
       "evidenceMatch": "which token caused it|the token that caused it"
     },
@@ -150,7 +160,7 @@
       "section": "8",
       "level": "MUST",
       "quote": "The Token Error Response MUST conform to the rules given in Section 5.",
-      "applies": "A token exchange, the one grant that reads `authorization_details`: what does not conform to the type, and what is more than the subject token holds or the agent type is registered for, is `invalid_authorization_details`. QAuth defines the comparison: exact strings, with no normalization (§12), all of each object inside one object of the subject token.",
+      "applies": "A token exchange, the one grant that reads `authorization_details`, from the parameter or from the spawn assertion: what does not conform to the type, and what is more than the subject token holds or the agent type is registered for, is `invalid_authorization_details`. QAuth defines the comparison: exact strings, with no normalization (§12), all of each object inside one object of the subject token.",
       "status": "covered",
       "evidenceMatch": [
         "refuses a child a place in another case",
@@ -164,9 +174,9 @@
       "section": "8",
       "level": "MUST",
       "quote": "The Token Error Response MUST conform to the rules given in Section 5.",
-      "applies": "POST /oauth/token on the authorization code and refresh token grants, and on an exchange for an ID-JAG.",
+      "applies": "POST /oauth/token on the authorization code and refresh token grants, and on two exchanges: for an ID-JAG, and with a `spawn_assertion`, which has `authorization_details` of its own.",
       "status": "waived",
-      "reason": "`authorization_details` at the token endpoint are read on a token exchange for an access token alone. On these requests the parameter itself is refused, whatever it holds, with `invalid_request`: a code and a refresh token give back all that the person approved, and an ID-JAG carries none. It is refused and not ignored, so that no client takes its token for narrower than it is, and the code or the refresh token stays good. A narrower token comes from an exchange.",
+      "reason": "On these requests the parameter itself is refused, whatever it holds, with `invalid_request`: a code and a refresh token give back all that the person approved, an ID-JAG carries none, and what a child may do is its parent's to say, in the assertion. It is refused and not ignored, so that no client takes its token for narrower than it is, and the code or the refresh token stays good. A narrower token comes from an exchange.",
       "decision": "docs/adr/014-agent-authority-tree.md",
       "revisit": "2027-03-31"
     },
@@ -176,6 +186,18 @@
       "level": "MUST",
       "quote": "In order to enable the RS to enforce the authorization details as approved in the authorization process, the AS MUST make this data available to the RS.",
       "applies": "Both ways the section names: the claim of the access token and the introspection response.",
+      "status": "covered",
+      "evidenceMatch": [
+        "are carried as they are, in a top-level claim",
+        "answers what the person approved the agent for, as the token carries it"
+      ]
+    },
+    {
+      "id": "rfc9396-9-where",
+      "section": "9",
+      "level": "MAY",
+      "quote": "The AS MAY add the authorization_details field to access tokens in JSON Web Token (JWT) format or to token introspection responses.",
+      "applies": "QAuth does both.",
       "status": "covered",
       "evidenceMatch": [
         "are carried as they are, in a top-level claim",
@@ -234,10 +256,8 @@
       "level": "MUST",
       "quote": "If the integrity of the authorization_details is a concern, clients MUST protect authorization_details against tampering and swapping.",
       "applies": "An authorization request, which the browser carries.",
-      "status": "waived",
-      "reason": "The obligation is the client's, but the two ways the section gives it, a signed request object and a `request_uri`, are ways QAuth does not take yet, and discovery says so. Until then a changed request can ask for no more than the operator registered the agent type for, the person reads every right before they allow it, and the token response tells the client what was granted.",
-      "decision": "docs/adr/018-1-0-scope-and-stability.md",
-      "revisit": "2027-03-31"
+      "status": "n/a",
+      "reason": "An obligation on the client. QAuth does not yet take either of the two ways the section gives it, a signed request object and a `request_uri`, and discovery says so (the row on pushed authorization requests, §3). Until then a changed request can ask for no more than the operator registered the agent type for, the person reads every right before they allow it, and the token response tells the client what was granted."
     },
     {
       "id": "rfc9396-12-sanitize",

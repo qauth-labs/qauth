@@ -12,6 +12,15 @@
       "evidenceMatch": "mints a delegated token"
     },
     {
+      "id": "rfc8693-2_1-resource",
+      "section": "2.1",
+      "level": "OPTIONAL",
+      "quote": "resource OPTIONAL. A URI that indicates the target service or resource where the client intends to use the requested security token.",
+      "applies": "An entry of the `aud` of the subject token, which the new token is then for alone. A CI job's exchange names the admin API and nothing else.",
+      "status": "covered",
+      "evidenceMatch": "narrows aud to a requested resource"
+    },
+    {
       "id": "rfc8693-2_1-resource-absolute-uri",
       "section": "2.1",
       "level": "MUST",
@@ -40,7 +49,7 @@
       "section": "2.1",
       "level": "OPTIONAL",
       "quote": "scope OPTIONAL. A list of space-delimited, case-sensitive strings, as defined in Section 3.3 of [RFC6749], that allow the client to specify the desired scope of the requested security token in the context of the service or resource where the token will be used.",
-      "applies": "A part of the subject token's scope, never more: another scope is `invalid_scope`. Without the parameter the new token has all that the agent may have of it.",
+      "applies": "An agent asks for a part of the subject token's scope and never more: another scope is `invalid_scope`. Without the parameter it asks for all of it. While `AUTHORITY_TREE_ENABLED` is on, a scope the agent is not registered for refuses the exchange. While it is off, its default, such a scope is given: only QAuth's own scopes and those the realm's catalog closes to the agent are withheld. A CI job asks for the scopes of its service account's client.",
       "status": "covered",
       "evidenceMatch": [
         "narrows scope to a subset of the subject token scope",
@@ -63,7 +72,10 @@
       "quote": "subject_token REQUIRED. A security token that represents the identity of the party on behalf of whom the request is being made.",
       "applies": "An access token of the same realm that names a person and has the agent in its `aud`. A CI job's exchange takes the workload token of an issuer the realm lists instead (#526).",
       "status": "covered",
-      "evidenceMatch": "refuses a request without subject_token, or"
+      "evidenceMatch": [
+        "refuses a request without subject_token, or",
+        "the subject_token was not minted for this agent"
+      ]
     },
     {
       "id": "rfc8693-2_1-subject-token-type",
@@ -82,7 +94,7 @@
       "section": "2.1",
       "level": "OPTIONAL",
       "quote": "actor_token OPTIONAL. A security token that represents the identity of the acting party.",
-      "applies": "An access token of the same realm, verified as the subject token is. What it is not taken for is the next row's.",
+      "applies": "An access token of the same realm. It is checked for less than a subject token is (the row on validation), and it gives nothing: what it is not taken for is the next row's.",
       "status": "covered",
       "evidenceMatch": "accepts and verifies an actor_token"
     },
@@ -119,11 +131,15 @@
       "section": "2.1",
       "level": "MUST",
       "quote": "In processing the request, the authorization server MUST perform the appropriate validation procedures for the indicated token type and, if the actor token is present, also perform the appropriate validation procedures for its indicated token type.",
-      "applies": "For both tokens: signature, issuer, expiry and purpose (`verifyOwnAccessToken`), the denylist, and that the client it was issued to has not been suspended since. For the subject token also its person, its audience and, when it is bound to one, its key.",
+      "applies": "For both tokens: signature, issuer, expiry and `typ` (`verifyOwnAccessToken`), the denylist, and that the client it was issued to has not been suspended since. For the subject token also that its person is active, that it is for this agent and, when it is bound to a key, that the request proves that key or brings a spawn assertion. An actor token is not checked for its person, its audience or its key: it gives nothing, since `act` names the client that authenticated.",
       "status": "covered",
       "evidenceMatch": [
         "rejects an unverifiable subject_token",
         "rejects a subject_token whose jti is on the revocation denylist",
+        "the subject_token was not minted for this agent",
+        "the subject user is disabled",
+        "rejects a subject_token issued before its client was last suspended",
+        "moves no token to another key",
         "rejects an unverifiable actor_token",
         "rejects an actor_token whose jti is on the revocation denylist"
       ]
@@ -167,7 +183,7 @@
       "section": "2.2.1",
       "level": "RECOMMENDED",
       "quote": "expires_in RECOMMENDED. The validity lifetime, in seconds, of the token issued by the authorization server.",
-      "applies": "Always in the answer. The new token never outlives its subject token.",
+      "applies": "Always in the answer. An agent's new token and an ID-JAG never outlive the subject token. A CI job's token lives as long as the realm gives an admin token, whatever is left of the workload token.",
       "status": "covered",
       "evidenceMatch": "answers it as expires_in"
     },
@@ -194,13 +210,24 @@
       "section": "2.2.2",
       "level": "MUST",
       "quote": "If the request itself is not valid or if either the \"subject_token\" or \"actor_token\" are invalid for any reason, or are unacceptable based on policy, the authorization server MUST construct an error response, as specified in Section 5.2 of [RFC6749]. The value of the \"error\" parameter MUST be the \"invalid_request\" error code.",
-      "applies": "Every refusal of the two tokens themselves. The section leaves other codes to other faults: `invalid_dpop_proof` and `use_dpop_nonce` for the request's proof, `invalid_scope`, `invalid_authorization_details`, and `actor_unauthorized` where the operator does not let the one agent type start the other (ADR-014 §4).",
+      "applies": "The refusals of the two tokens themselves. Other faults have the codes the section leaves room for: `invalid_dpop_proof` and `use_dpop_nonce` for the request's proof, `invalid_scope`, and `invalid_authorization_details`. The one refusal by policy that has another code is the next row's.",
       "status": "covered",
       "evidenceMatch": [
         "emits the bare `invalid_request` error code",
         "rejects a subject_token whose jti is on the revocation denylist",
         "rejects an unverifiable actor_token"
       ]
+    },
+    {
+      "id": "rfc8693-2_2_2-actor-unauthorized",
+      "section": "2.2.2",
+      "level": "MUST",
+      "quote": "The value of the \"error\" parameter MUST be the \"invalid_request\" error code.",
+      "applies": "An exchange with a spawn assertion, while `AUTHORITY_TREE_ENABLED` is on.",
+      "status": "waived",
+      "reason": "Where the operator does not let the agent type of the subject token start the client that asks, the answer is `actor_unauthorized`. It is the code that the OAuth actor profile, a draft, gives to a pair that policy forbids. It tells an agent that no other token of the same parent would do, which `invalid_request` does not.",
+      "decision": "docs/adr/014-agent-authority-tree.md",
+      "revisit": "2027-03-31"
     },
     {
       "id": "rfc8693-2_2_2-invalid-target",
@@ -248,9 +275,9 @@
       "quote": "For the purpose of applying access control policy, the consumer of a token MUST only consider the token's top-level claims and the party identified as the current actor by the \"act\" claim.",
       "applies": "`isAdminActChain` (apps/auth-server/src/app/helpers/admin-act-chain.ts) and `MAX_DELEGATION_DEPTH` at POST /oauth/token.",
       "status": "waived",
-      "reason": "QAuth reads the earlier actors in two places, each time to refuse and never to admit. The account API searches the whole chain for an administrator, and then takes the token only when the administrator is its one actor and the session they act in is live. So a token an agent made from an administrator's is refused, where by the current actor alone it would pass for an agent's. The token endpoint refuses an exchange whose chain would have more than four actors.",
-      "decision": "docs/adr/019-deployment-topology-and-trust-boundaries.md",
-      "revisit": "never"
+      "reason": "QAuth reads the earlier actors in two places, each time to refuse and never to admit. The account API searches the whole chain for an administrator, and then takes the token only when the administrator is its one actor and the session they act in is live. So a token an agent made from an administrator's is refused, where by the current actor alone it would pass for an agent's. The token endpoint refuses an exchange whose chain would have more than four actors (ADR-014 §4).",
+      "decision": "apps/auth-server/src/app/helpers/admin-act-chain.ts",
+      "revisit": "2027-03-31"
     },
     {
       "id": "rfc8693-6-encrypted-channels",
