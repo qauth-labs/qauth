@@ -9,8 +9,10 @@ flow: admin.user-agents
 extends: ../../../bindings/admin-console.binding.yaml
 root: ../../../..
 
+# The agent's name is a heading among others, so each walk says whose page it reads.
 samples:
   person: Grace Hopper
+  name: Release bot
 
 scenarios:
   # Grace Hopper owns an agent with two live sessions, newest last, and a private one with none.
@@ -41,6 +43,8 @@ scenarios:
       }
     signIn: false
     open: '{adminConsole}/__checks/person?with=approves&to=/agents/a9000000-0000-4000-8000-000000000002'
+    samples:
+      name: Night watch
   reader:
     given:
       { opened: agent, tree: 'on', agent: held, role: mayRead, sessions: live }

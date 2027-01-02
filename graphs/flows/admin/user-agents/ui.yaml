@@ -42,10 +42,10 @@ samples:
   reason: denied
   errorCode: not_found
 
-# Cancel, Escape and Back to editing give the focus back to the button that opened the dialog; a confirm gives it to the
-# review.
+# Cancel, Escape and Back to editing give the focus back to the button that opened the dialog (`returnsFocus` and the back
+# button's `whenGone`); a confirm gives it to the review. The agent's page, opened by a link, leaves it where a page load
+# does.
 focus:
-  agentShown: revokeButton
   reviewing: reviewHeading
   sessionsRevoked: doneNotice
   nothingLive: doneNotice
@@ -397,16 +397,20 @@ nodes:
     text: { key: UserAgents.revoke }
     emits: REVOKE
     when: mayEnd
-    in:
-      [
-        agentShown,
-        confirming,
-        reviewing,
-        steppingUp,
-        notMade,
-        sessionsRevoked,
-        nothingLive,
-      ]
+    in: [agentShown, confirming, sessionsRevoked, nothingLive]
+    source: apps/admin-console/src/routes/_signed-in/agents.$agentId.tsx:258
+  # The same button under an open review, where it takes no focus back.
+  revokeButtonOff:
+    type: action
+    component: Button
+    role: button
+    intent: destructive
+    tone: danger
+    name: { key: UserAgents.revoke }
+    text: { key: UserAgents.revoke }
+    emits: REVOKE
+    when: mayEnd
+    in: [reviewing, steppingUp, notMade]
     disabledIn: [reviewing, steppingUp, notMade]
     source: apps/admin-console/src/routes/_signed-in/agents.$agentId.tsx:258
   notAllowed:
@@ -500,6 +504,7 @@ nodes:
     name: { key: UserAgents.backToEditing }
     text: { key: UserAgents.backToEditing }
     emits: CANCEL
+    whenGone: revokeButton
     in: [reviewing, steppingUp, notMade]
     disabledIn: [steppingUp]
     source: libs/ui/src/interactive/diff-before-save.tsx:293
@@ -524,6 +529,8 @@ nodes:
 
 edges:
   - { labelledBy: [confirmDialog, confirmTitle] }
+  # By Cancel and Escape. A confirm opens the review, which takes the focus, and turns the opener off.
+  - { returnsFocus: [confirmDialog, revokeButton] }
 
 rules:
   - id: confirmed-before-reviewed
