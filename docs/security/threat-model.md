@@ -311,6 +311,10 @@ With the switch on, a break of any of these is a finding too:
 
 These limits are known, and a report of one is not a finding:
 
+- A person's own sign-out, of one session or everywhere, leaves the trees of their agents
+  alone, and so one that somebody else started while signed in as them. The person ends
+  it at the agent's session, with the consent, or by saying of that sign-in that it was
+  not them. An admin who signs the account out ends them all.
 - An agent that holds a token of an ordinary app, with itself in the audience, starts a
   new tree with each exchange of it until that token expires. The person who ends one
   such tree does not stop the next, and `AGENT_TREE_MAX_LIVE_NODES` counts each tree

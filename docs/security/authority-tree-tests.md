@@ -235,7 +235,9 @@ its line, nor whether an issue is still open. A review does all of that.
   - Issue: #1725, with the trees of a deleted client and of a deleted account.
 - **015-1.4** A person who signs out of a browser keeps their trees, and not a
   family that is in no tree or whose client is no agent any more.
-  - Issue: #1726, which tells them apart.
+  - Test: `apps/auth-server/src/app/authority-tree-sign-out.integration.test.ts`, "leaves the tree of an agent alone and ends an app of the same sign-in: %s"
+  - Test: `apps/auth-server/src/app/authority-tree-sign-out.integration.test.ts`, "ends an agent’s refresh token in no tree, and the tree of a client that is no agent any more: %s"
+  - Test: `apps/auth-server/src/app/authority-tree-sign-out.integration.test.ts`, "leaves the tree alone when the app of a session that no browser holds signs out of it"
 - **015-1.5** The call that ends every session of a person also ends what could
   still start a tree: a family in none, and a code that was issued before.
   - Issue: #1727, the one call that ends them all.
