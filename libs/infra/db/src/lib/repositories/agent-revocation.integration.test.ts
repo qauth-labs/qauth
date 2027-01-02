@@ -21,6 +21,7 @@ import {
   testPrimaryCredential,
 } from '@qauth-labs/shared-testing';
 import { defined } from '@qauth-labs/shared-testing/defined';
+import { sql } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import type { DbClient, RefreshTokensRepository } from '../../types';
@@ -184,7 +185,7 @@ describe('the end of every live tree of an agent (real Postgres, #1704)', () => 
     db().transaction(async (tx) => {
       const agent = defined(await agents.lock(realmId, of, tx));
       await tokens.lockForRevocation(agent.ownerUserId, tx);
-      await tokens.lockClientsForRevocation(agent.ownerUserId, tx);
+      await tokens.lockClientsOfAgentForRevocation(agent.ownerUserId, of, tx);
       await before?.();
       return ledger.endTreesOfAgent(
         {
@@ -361,7 +362,7 @@ describe('the end of every live tree of an agent (real Postgres, #1704)', () => 
     let late = '';
     await db().transaction(async (mint) => {
       // As the redemption of a code does (`lockRootAgent`).
-      defined(await agents.lockOwned(realmId, userId, agentId, mint));
+      defined(await agents.lock(realmId, agentId, mint));
       ended = end();
       await sleep(300);
       late = await plant({}, mint);
@@ -391,25 +392,86 @@ describe('the end of every live tree of an agent (real Postgres, #1704)', () => 
     expect(await endsOf(trees)).toHaveLength(3);
   });
 
+  it('waits for no client but those of the agent’s own trees', async () => {
+    await plant();
+    const other = defined(
+      await createOAuthClientsRepository(db()).create({
+        realmId,
+        clientId: `other-${randomUUID()}`,
+        clientSecretHash: 'x',
+        name: 'another app of the person',
+        redirectUris: ['https://app.example.com/cb'],
+      })
+    );
+    await tokens.create({
+      userId,
+      oauthClientId: other.id,
+      tokenHash: randomBytes(32).toString('hex'),
+      familyId: randomUUID(),
+      familyCreatedAt: Date.now(),
+      scopes: [],
+      consentBasis: 'user',
+      familySessionExpiresAt: null,
+      authTime: null,
+      amr: null,
+      upstream: null,
+      treeId: null,
+      grantedAud: null,
+      authorizationDetails: null,
+      agentId: null,
+      expiresAt: Date.now() + HOUR,
+    });
+
+    await db().transaction(async (tx) => {
+      // Which holds the token lock of that app until it commits.
+      await tokens.revokeAllForClient(other.id, 'client_suspended', tx);
+      expect(await end()).toMatchObject({ trees: 1 });
+    });
+  });
+
+  /** Insert an unredeemed code for each agent, which expires at `expiresAt`. */
+  const insertCodes = async (
+    on: DbClient,
+    agentIds: readonly (string | null)[],
+    expiresAt = Date.now() + 60_000
+  ) => {
+    for (const id of agentIds)
+      await on.execute(sql`
+        INSERT INTO authorization_codes
+          (code, oauth_client_id, user_id, redirect_uri, code_challenge, expires_at, agent_client, agent_id)
+        VALUES (${randomUUID()}, ${clientRowId}, ${userId}, 'https://agent.example.com/cb', 'c', ${expiresAt}, true, ${id})`);
+  };
+
   it('spends the codes a person holds for the agent, and no other', async () => {
     const codes = createAuthorizationCodesRepository(db());
-    const { rows } = await pool().query<{ id: string; agent_id: string }>(
-      `INSERT INTO authorization_codes
-         (code, oauth_client_id, user_id, redirect_uri, code_challenge, expires_at, agent_client, agent_id)
-       SELECT md5(random()::text), $1, $2, 'https://agent.example.com/cb', 'c', $3, true, a
-         FROM unnest($4::uuid[]) AS a
-       RETURNING id, agent_id`,
-      [clientRowId, userId, Date.now() + 60_000, [agentId, otherAgentId, null]]
-    );
+    await insertCodes(db(), [agentId, otherAgentId, null]);
+    // One that has expired could start nothing, and is not counted.
+    await insertCodes(db(), [agentId], Date.now() - 1000);
 
     expect(await codes.invalidateForUserAndAgent(userId, agentId)).toBe(1);
     expect(await codes.invalidateForUserAndAgent(userId, agentId)).toBe(0);
 
-    const { rows: spent } = await pool().query<{ id: string }>(
-      'SELECT id FROM authorization_codes WHERE used'
+    const { rows } = await pool().query<{ agent_id: string | null }>(
+      'SELECT agent_id FROM authorization_codes WHERE NOT used'
     );
-    expect(spent).toEqual([
-      { id: rows.find(({ agent_id }) => agent_id === agentId)?.id },
-    ]);
+    expect(new Set(rows.map(({ agent_id }) => agent_id))).toEqual(
+      new Set([otherAgentId, null])
+    );
+  });
+
+  it('waits for a code for the agent that is on its way, and spends it too', async () => {
+    const codes = createAuthorizationCodesRepository(db());
+    let spent: Promise<number> | undefined;
+    await db().transaction(async (mint) => {
+      // As the issue of a code does (`lockRootAgent`).
+      defined(await agents.lock(realmId, agentId, mint));
+      spent = db().transaction(async (tx) => {
+        defined(await agents.lock(realmId, agentId, tx));
+        return codes.invalidateForUserAndAgent(userId, agentId, tx);
+      });
+      await sleep(300);
+      await insertCodes(mint, [agentId]);
+    });
+    expect(await spent).toBe(1);
   });
 });

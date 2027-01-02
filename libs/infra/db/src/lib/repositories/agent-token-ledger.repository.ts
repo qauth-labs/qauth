@@ -261,7 +261,7 @@ export interface AgentTokenLedgerRepository extends AgentTreeReads {
    * Hold the agent's row first (`agents.lockOwned`, `agents.lock`), so that no root of
    * it starts meanwhile; then the token lock of its owner, exclusively
    * (`refreshTokens.lockForRevocation`), and those of the clients
-   * (`refreshTokens.lockClientsForRevocation`). A READ COMMITTED transaction, as there.
+   * (`refreshTokens.lockClientsOfAgentForRevocation`). A READ COMMITTED transaction, as there.
    */
   endTreesOfAgent(
     ending: AgentTreesEnding,

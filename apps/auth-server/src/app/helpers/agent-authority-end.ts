@@ -43,6 +43,8 @@ export interface AgentAuthorityActor {
 /** What one call ended. */
 export interface EndedAgentAuthority extends EndedNodes {
   readonly trees: number;
+  /** How many codes were spent that had not expired, each of which would have started a tree. */
+  readonly codes: number;
 }
 
 /** {@link EndedAgentAuthority} as the account API and the admin API answer it. */
@@ -67,9 +69,10 @@ export const agentRevocationOf = ({
  * `denylistRevoked`.
  *
  * The locks go on from there in the order of `agent-token-ledger.ts`: the codes, the
- * owner's token lock, those of the clients, then the trees. A redemption that would
- * root a tree in the agent holds the agent's row too. So it has committed, and its tree
- * is found here, or it waits and finds its code spent.
+ * owner's token lock, those of the clients, then the trees. The issue of a code
+ * for the agent and its redemption hold the agent's row too (`lockRootAgent`). So each has
+ * committed, and its code or its tree is found here, or it waits: a redemption finds its
+ * code spent, and a code issued afterwards is an approval from after this.
  *
  * `user.agent_authority_ended` commits with it, once for the call, when it ended
  * anything.
@@ -89,7 +92,11 @@ export async function endAgentAuthority(
     tx
   );
   await repositories.refreshTokens.lockForRevocation(ownerUserId, tx);
-  await repositories.refreshTokens.lockClientsForRevocation(ownerUserId, tx);
+  await repositories.refreshTokens.lockClientsOfAgentForRevocation(
+    ownerUserId,
+    agentId,
+    tx
+  );
   const ended = await repositories.agentTokenLedger.endTreesOfAgent(
     // The time is read under the locks, so that no token is newer than it.
     { realmId, agentId, endedBy, reason, at: Date.now() },
@@ -109,5 +116,5 @@ export async function endAgentAuthority(
       { tx, realmId, userId: ownerUserId, clientId, actor }
     );
   }
-  return ended;
+  return { ...ended, codes };
 }

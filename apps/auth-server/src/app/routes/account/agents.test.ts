@@ -218,7 +218,7 @@ beforeEach(async () => {
     agentTokenLedger: store.ledger,
     refreshTokens: {
       lockForRevocation: async () => undefined,
-      lockClientsForRevocation: async () => undefined,
+      lockClientsOfAgentForRevocation: async () => undefined,
     },
     authorizationCodes: {
       invalidateForUserAndAgent: async (_userId: string, id: string) => {

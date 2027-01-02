@@ -138,7 +138,7 @@ export async function agentRoutes(fastify: FastifyInstance): Promise<void> {
         ...common,
         summary: 'End every session of an agent',
         description:
-          "Ends every live Authority Tree that roots in the agent (#1704), as its owner can: every token of each is revoked, its refresh token with it, and an unredeemed authorization code for the agent is spent, in one transaction. From then on introspection has each of the tokens inactive, and no refresh and no exchange goes on from one. The agent and its owner stay as they are, and the owner may approve it again. The owner's list of agent sessions says that an admin ended them, and not which. Recorded as user.agent_authority_ended with the reason admin_revocation. An agent with no live session answers counts of 0, and nothing is recorded as changed. A security operation with the effect authority-tree-power (ADR-019 Decision 7): it needs agents.security and an approval, filed with approvals.create for this realm and this agent; where the realm's mandatory set lists the operation, two admins approve. If-Match is * (428 without it; 412 when the agent changed hands since). The list of revoked tokens is written after the answer's commit; while it cannot be, a job writes it once it can. Served while AUTHORITY_TREE_ENABLED is on. 404 for an agent the realm does not have. It takes no body, or an empty object.",
+          "Ends every live Authority Tree that roots in the agent (#1704), as its owner can: every token of each is revoked, its refresh token with it, and an unredeemed authorization code for the agent is spent, in one transaction. From then on introspection has each of the tokens inactive, and no refresh and no exchange goes on from one. The agent and its owner stay as they are, and the owner may approve it again. The owner's list of agent sessions says that an admin ended them, and not which. Recorded as user.agent_authority_ended with the reason admin_revocation. An agent with no live session answers counts of 0, and where no code was spent either, nothing is recorded as changed. A security operation with the effect authority-tree-power (ADR-019 Decision 7): it needs agents.security and an approval, filed with approvals.create for this realm and this agent; where the realm's mandatory set lists the operation, two admins approve. If-Match is * (428 without it; 412 when the agent changes hands during the call). An approval filed before it changed hands is good for nothing: 403 approval_required. The list of revoked tokens is written after the answer's commit; while it cannot be, a job writes it once it can. Served while AUTHORITY_TREE_ENABLED is on. 404 for an agent the realm does not have. It takes no body, or an empty object.",
         'x-qauth-errors': [400, 401, 403, 404, 412, 428],
         params: realmParams.extend({ agentId: pathIdSchema }),
         headers: revocationHeaders,
@@ -177,14 +177,19 @@ export async function agentRoutes(fastify: FastifyInstance): Promise<void> {
           'Could not put the ended tokens of an agent on the denylist; the agent-denylist-repair job does it.'
         );
       });
-      if (ended.trees === 0) {
+      if (ended.trees === 0 && ended.codes === 0) {
         recordUnchanged(request);
       } else {
         const { handle, ownerUserId } = agent;
         recordAdminChange(request, agentId, {
           change: {
-            before: { handle, ownerUserId, liveSessions: ended.trees },
-            after: { handle, ownerUserId, liveSessions: 0 },
+            before: {
+              handle,
+              ownerUserId,
+              liveSessions: ended.trees,
+              unredeemedCodes: ended.codes,
+            },
+            after: { handle, ownerUserId, liveSessions: 0, unredeemedCodes: 0 },
           },
           annotations: {},
         });

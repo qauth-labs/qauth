@@ -463,12 +463,7 @@ describe('with AUTHORITY_TREE_ENABLED=true (#1704, real containers)', () => {
       const treeId = randomUUID();
       await app.db.transaction(async (mint) => {
         // As the redemption of a code does (`lockRootAgent`).
-        await app.repositories.agents.lockOwned(
-          world.realm.id,
-          world.userId,
-          botId,
-          mint
-        );
+        await app.repositories.agents.lock(world.realm.id, botId, mint);
         stop = revoke().finally(() => {
           settled = true;
         });

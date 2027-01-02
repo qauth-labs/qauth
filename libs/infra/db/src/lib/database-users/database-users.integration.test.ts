@@ -510,10 +510,10 @@ describe('the roles’ database users (real Postgres, #498)', () => {
         role
       ).toEqual(new Map([[agent.id, 1]]));
       await on(role).transaction(async (tx) => {
-        if (role === 'admin')
-          expect(
-            await createAgentsRepository(on(role)).lock(realmId, agent.id, tx)
-          ).toMatchObject({ id: agent.id, ownerUserId: userId });
+        expect(
+          await createAgentsRepository(on(role)).lock(realmId, agent.id, tx),
+          role
+        ).toMatchObject({ id: agent.id, ownerUserId: userId });
         const tokens = createRefreshTokensRepository(on(role));
         expect(
           await createAuthorizationCodesRepository(
@@ -521,7 +521,7 @@ describe('the roles’ database users (real Postgres, #498)', () => {
           ).invalidateForUserAndAgent(userId, agent.id, tx)
         ).toBe(0);
         await tokens.lockForRevocation(userId, tx);
-        await tokens.lockClientsForRevocation(userId, tx);
+        await tokens.lockClientsOfAgentForRevocation(userId, agent.id, tx);
         expect(
           await ledger.endTreesOfAgent(
             {
@@ -548,6 +548,13 @@ describe('the roles’ database users (real Postgres, #498)', () => {
       ).toBeGreaterThan(0);
     }
 
+    // The issue of a code for the agent, on `web`, locks it too.
+    await on('web').transaction(async (tx) => {
+      expect(
+        await createAgentsRepository(on('web')).lock(realmId, agent.id, tx)
+      ).toMatchObject({ id: agent.id });
+    });
+
     const calls = {
       agents_lock: `SELECT agents_lock('${realmId}', '${agent.id}')`,
       agent_trees_end: `SELECT * FROM agent_trees_end('${realmId}', '${agent.id}', 'system', 'admin_revocation', 1)`,
@@ -559,7 +566,9 @@ describe('the roles’ database users (real Postgres, #498)', () => {
       for (const [name, statement] of Object.entries(calls)) {
         const may =
           name !== 'agent_trees_live' &&
-          (role === 'admin' || (role === 'api' && name !== 'agents_lock'));
+          (role === 'admin' ||
+            role === 'api' ||
+            (role === 'web' && name === 'agents_lock'));
         if (may) continue;
         expect(
           await sqlState(roleUser(role).query(statement)),

@@ -1617,13 +1617,18 @@ export interface RefreshTokensRepository {
    */
   lockForRevocation(userId: string, tx: DbClient): Promise<void>;
   /**
-   * Take the token lock, shared, of each client the user has an unrevoked refresh
-   * token of, and of its realm, until `tx` ends. For an end of several families at
-   * once (#1704), after {@link lockForRevocation}: a revocation of every token of such
-   * a client or of the realm locks the same rows in an order of its own, and without
-   * this the two could deadlock.
+   * Take the token lock, shared, of each client that has an unrevoked refresh token of
+   * a tree the user roots in the agent, and of its realm, until `tx` ends. For the end
+   * of several of those trees at once (#1704), after {@link lockForRevocation}: a
+   * revocation of every token of such a client or of the realm locks the same rows in an
+   * order of its own, and without this the two could deadlock. It waits for no other
+   * client: the end of an agent must not.
    */
-  lockClientsForRevocation(userId: string, tx: DbClient): Promise<void>;
+  lockClientsOfAgentForRevocation(
+    userId: string,
+    agentId: string,
+    tx: DbClient
+  ): Promise<void>;
   /**
    * Revoke all tokens in a refresh-token family.
    *

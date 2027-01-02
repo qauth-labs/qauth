@@ -491,8 +491,9 @@ export function createRefreshTokensRepository(
       await lockUserTokens(tx, 'revoke', userId);
     },
 
-    async lockClientsForRevocation(
+    async lockClientsOfAgentForRevocation(
       userId: string,
+      agentId: string,
       tx: DbClient
     ): Promise<void> {
       const clients = await tx
@@ -501,6 +502,7 @@ export function createRefreshTokensRepository(
         .where(
           and(
             eq(refreshTokens.userId, userId),
+            eq(refreshTokens.agentId, agentId),
             eq(refreshTokens.revoked, false)
           )
         )

@@ -49,7 +49,7 @@ async function calls(codes: number, trees: number) {
         },
         refreshTokens: {
           lockForRevocation: called('lock person', undefined),
-          lockClientsForRevocation: called('lock clients', undefined),
+          lockClientsOfAgentForRevocation: called('lock clients', undefined),
         },
         agentTokenLedger: { endTreesOfAgent: called('end', ended) },
         events: {
@@ -70,7 +70,7 @@ async function calls(codes: number, trees: number) {
     tx
   );
   vi.restoreAllMocks();
-  expect(answer).toEqual(ended);
+  expect(answer).toEqual({ ...ended, codes });
   for (const call of made) expect(call.at(-1), String(call[0])).toBe(tx);
   return made.map((call) => call.slice(0, -1));
 }
@@ -81,7 +81,7 @@ describe('endAgentAuthority', () => {
     expect([codes, person, clients, end]).toEqual([
       ['codes', AGENT.ownerUserId, AGENT.id],
       ['lock person', AGENT.ownerUserId],
-      ['lock clients', AGENT.ownerUserId],
+      ['lock clients', AGENT.ownerUserId, AGENT.id],
       [
         'end',
         {
@@ -132,7 +132,7 @@ describe('agentRevocationOf', () => {
     vi.spyOn(Date, 'now').mockReturnValue(NOW);
     const answers = [NOW + 1000, NOW, null].map(
       (lastExpiresAt) =>
-        agentRevocationOf({ trees: 1, nodes: 2, lastExpiresAt })
+        agentRevocationOf({ trees: 1, nodes: 2, codes: 0, lastExpiresAt })
           .lastTokenExpiresAt
     );
     vi.restoreAllMocks();

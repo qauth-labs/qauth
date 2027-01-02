@@ -75,6 +75,8 @@ async function setup() {
     /** The agent when the handler locks it. */
     agent: AGENT as typeof AGENT | undefined,
     cacheIsUp: true,
+    /** How many unredeemed codes for the agent there are. */
+    codes: 0,
   };
   const tx = { the: 'transaction' };
   app = Fastify({ logger: false });
@@ -90,10 +92,10 @@ async function setup() {
         return world.agent;
       },
     },
-    authorizationCodes: { invalidateForUserAndAgent: async () => 0 },
+    authorizationCodes: { invalidateForUserAndAgent: async () => world.codes },
     refreshTokens: {
       lockForRevocation: async () => undefined,
-      lockClientsForRevocation: async () => undefined,
+      lockClientsOfAgentForRevocation: async () => undefined,
     },
     events: {
       emit: async (of: unknown, event: Record<string, unknown>) => {
@@ -186,8 +188,8 @@ describe('POST …/agents/{agentId}/revoke', () => {
         targetId: AGENT.id,
         change: {
           change: {
-            before: { ...kept, liveSessions: 1 },
-            after: { ...kept, liveSessions: 0 },
+            before: { ...kept, liveSessions: 1, unredeemedCodes: 0 },
+            after: { ...kept, liveSessions: 0, unredeemedCodes: 0 },
           },
         },
       },
@@ -197,7 +199,28 @@ describe('POST …/agents/{agentId}/revoke', () => {
     expect(denylist).toEqual([row.jti]);
   });
 
-  it('records no change when no session was live', async () => {
+  it('records the end of a code that could still start a session as a change', async () => {
+    const { world, store, events, states, revoke } = await setup();
+    store.rows.length = 0;
+    world.codes = 2;
+
+    expect((await revoke()).json()).toMatchObject({ endedSessions: 0 });
+
+    expect(states[0]).toMatchObject({
+      change: {
+        change: {
+          change: {
+            before: { liveSessions: 0, unredeemedCodes: 2 },
+            after: { liveSessions: 0, unredeemedCodes: 0 },
+          },
+        },
+      },
+    });
+    expect(states[0]).not.toHaveProperty('unchanged');
+    expect(events).toHaveLength(1);
+  });
+
+  it('records no change when no session was live and no code was spent', async () => {
     const { store, events, states, revoke } = await setup();
     store.rows.length = 0;
 
