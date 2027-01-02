@@ -47,6 +47,7 @@ export async function endLinkedCodesAndFamilies(
     await fastify.repositories.refreshTokens.revokeAllForUser(
       userId,
       REVOKE_REASON,
+      { trees: 'end' },
       tx
     );
     return;

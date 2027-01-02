@@ -7,3 +7,4 @@ export * from './lib/migration-check';
 export * from './lib/seed';
 export * from './lib/upstream-providers';
 export type * from './types';
+export type { TreeRule } from '@qauth-labs/infra-db';

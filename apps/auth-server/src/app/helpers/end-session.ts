@@ -49,6 +49,7 @@ import { buildRealmUrl, tokenRealm } from './realm-url';
 import { type RealmRow, requestRealm } from './request-realm';
 import { readCookie, SESSION_COOKIE_NAME } from './session-cookie';
 import { readSessionSideRecord } from './session-side-record';
+import { treesAtOwnSignOut } from './sign-out-trees';
 import { emitUserEvent } from './user-events';
 
 /**
@@ -92,7 +93,8 @@ import { emitUserEvent } from './user-events';
  *   clients it served, for back-channel logout (#624). No refresh token of
  *   a browser session is revoked: an app revokes its own at `/oauth/revoke`
  *   before it sends the browser here. A logout-only session (#1144) that the
- *   hint names takes its linked refresh families with it. The session
+ *   hint names takes its linked refresh families with it, but for those of the
+ *   person's agents (`sign-out-trees.ts`, #1726). The session
  *   cookie drops the session it ended and keeps the browser's other
  *   accounts; it is cleared when none is left.
  * - **Audit.** `user.signed_out` with the ended session's `sid`, or
@@ -468,10 +470,12 @@ async function endHintedLogoutOnlySession(
   // again, while one after the end would never be retried (the revoked row
   // returns above). The sweep is idempotent. A browser session's families
   // are not revoked on this path; the app revokes its own at /oauth/revoke.
+  // The person's agents go on, as at their other sign-outs (#1726).
   await fastify.repositories.refreshTokens.revokeFamiliesOfSession(
     row.userId,
     row.id,
-    'session_ended'
+    'session_ended',
+    treesAtOwnSignOut()
   );
   // Only an end this request made counts: a concurrent one that won between
   // the read and the revoke recorded its own sign-out.

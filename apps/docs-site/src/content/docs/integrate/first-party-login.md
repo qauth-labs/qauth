@@ -369,7 +369,8 @@ every other client recorded on the session is told by back-channel logout.
 An app that holds no refresh token sends the person's ID token to
 [RP-initiated logout](/integrate/oauth-flow/#rp-initiated-logout) as
 `id_token_hint`, with its `client_id`. No browser holds that session, so the
-hint alone ends it at once, with its refresh family. Two cases leave the session
+hint alone ends it at once, with its refresh family. An
+[agent's tree](/integrate/agent-authorization/#when-the-approval-ends) goes on. Two cases leave the session
 of such an app standing until its end, or until the person ends it in the
 account console or signs out everywhere:
 

@@ -4794,7 +4794,7 @@ A new event, `user.agent_sessions_ended`, says that a person ended all of them.
 
 An [Authority Tree](/operate/clients/#agent-clients-and-the-authority-tree) ends when the
 refresh token of the agent the person approved does, whatever revoked it: a withdrawn
-consent, a changed password, a sign-out everywhere, a suspended client, a replay, or a
+consent, a changed password, an admin's sign-out, a suspended client, a replay, or a
 script of yours
 ([#1711](https://github.com/qauth-labs/qauth/issues/1711),
 [what does](/integrate/agent-authorization/#when-the-approval-ends)). The access tokens of
@@ -4821,6 +4821,26 @@ its refresh tokens in one fails when it commits, and nothing is revoked. A node 
 previous release fails the same way where you set a stricter default, so remove that
 default first.
 
+### A person who signs out keeps their agents
+
+With `AUTHORITY_TREE_ENABLED` on, a person's own sign-out no longer ends the agents they
+allowed, whether they end one session or sign out everywhere
+([#1726](https://github.com/qauth-labs/qauth/issues/1726),
+[what still ends one](/integrate/agent-authorization/#when-the-approval-ends)). With the
+switch off, its default, a sign-out revokes every refresh token as before. There is no
+migration.
+
+- **To end an agent, a person withdraws its consent** under Connected apps in the account
+  console, or an app ends its
+  [session](/integrate/api-reference/#post-accountv1-rc1agent-sessionstreeidrevoke), or
+  [all of them](/integrate/api-reference/#post-accountv1-rc1agent-sessionsrevoke-all), for
+  them. The console says so beside both sign-outs. If your own pages or help texts tell
+  people to sign out everywhere to stop an agent, change them.
+- **An admin's sign-out, a sign-out of the whole realm and "this wasn't me" still end the
+  agents**, and so does an admin who signs a person out while acting for them.
+- A node of an earlier release ends them at each sign-out. Run this release on every node
+  before you tell people that their agents go on.
+
 ### An agent ends another by its name
 
 With `AUTHORITY_TREE_ENABLED` on, the `api` role serves two new paths,
@@ -4833,6 +4853,23 @@ no new grant, and with the switch off, its default, both answer `404`.
   role. One that sends every other path there, as the reference proxy does, needs nothing.
 - A node of an earlier release answers `404`. Run this release on every node before your
   agents count on it.
+
+### An agent that proves itself sees the keys above its token
+
+With `AUTHORITY_TREE_ENABLED` on, `/oauth/introspect` tells an agent of a tree the key and
+the scope of each token above one of that tree
+([#1724](https://github.com/qauth-labs/qauth/issues/1724),
+[how](/integrate/agent-authorization/#see-the-key-and-the-scopes-of-each-token-above-yours)).
+There is no migration and no new grant, and with the switch off, its default, nothing
+changes. Every other caller is answered as before.
+
+- **An agent client that introspects and sends an `Authorization: DPoP` or a `DPoP` header
+  is held to both now**, and answered `401` when they do not prove one of its own agents.
+  Before, the two were ignored. That concerns a server whose client is an agent and which
+  passes on the headers of the request it asks about: take the two out. A client that is no
+  agent needs nothing.
+- A node of an earlier release ignores the two headers and answers without the keys and the
+  scopes.
 
 ### The `admin` role needs two new grants for admin credentials
 

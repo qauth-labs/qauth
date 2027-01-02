@@ -9,6 +9,8 @@
 #   session and account.sessions.endAll for every one, each with the session's token. What an end does (the session's
 #   row and its cache, the back-channel logout of each app it signed in to, every refresh-token family of the account
 #   for an end-all) and its refusal of another person's session (404, as one that does not exist) are the API's (#1110).
+#   So is what it leaves: while the server keeps agents in trees (AUTHORITY_TREE_ENABLED), the trees of the agents the
+#   person allowed go on after either (ADR-014 decision 1, #1726), which the page and the dialog say.
 #   Ending a session asks for no recent sign-in: it only takes access away.
 # - This browser's session is the one the API marks `current`, from the token's `sid`. A refreshed access token names
 #   no session, so the page then marks the session its own ID token named; and "everywhere else", which the API keeps
@@ -33,7 +35,8 @@ summary: >-
   browser signed in; it keeps the focus while it is open and gives it back to its button when it closes. Everywhere
   else ends every other session and renews the console's sign-in here; everywhere, this browser too, ends every
   session and signs the console out. Apps are told, and none can renew its access; an access an app already holds
-  runs out on its own.
+  runs out on its own. An AI agent the person allowed may go on after either: the page and the dialog say so, and
+  that removing its access under Connected apps stops it.
 
 scope:
   shows: 'one opening of the sessions page, one session ended on it, or one sign-out everywhere'
@@ -42,7 +45,8 @@ scope:
     - "the console's gate before the page's own loader runs, and its sign-out (flows/account/console-sign-in)"
     - "the action route's checks and its renewal of the console's sign-in (flows/account/console-fresh-authentication)"
     - "the account API's own checks and what an end does: the session's row and cache, each app's back-channel logout,
-      every refresh-token family of the account for an end-all, another person's session refused as not found (#1110)"
+      every refresh-token family of the account for an end-all but those of an agent's tree (#1726), another person's
+      session refused as not found (#1110)"
     - "the checks' build's previews of each state (?state=), which no production build has"
 
 claims:
@@ -111,12 +115,12 @@ states:
         say: >-
           the person presses End session under another browser's or device's session: the page posts the
           sessions.end action with that session's id
-        source: apps/account-console/src/components/sessions.tsx:151
+        source: apps/account-console/src/components/sessions.tsx:160
       OPEN_DIALOG:
         target: confirming
         effect: [keepNone]
         say: 'the person presses Sign out everywhere…: a dialog opens, with this browser not kept'
-        source: apps/account-console/src/components/sessions.tsx:294
+        source: apps/account-console/src/components/sessions.tsx:303
 
   readingSessions:
     title: Read the person's sessions through the account API
@@ -153,75 +157,77 @@ states:
       DONE:
         target: sessionEnded
         say: 'the account API ended the session'
-        source: apps/account-console/src/components/sessions.tsx:214
+        source: apps/account-console/src/components/sessions.tsx:223
       FAIL.alreadyEnded:
         target: sessionAlreadyEnded
         say: 'the account API knows no live session of the person with that id: it ended already'
-        source: apps/account-console/src/components/sessions.tsx:214
+        source: apps/account-console/src/components/sessions.tsx:223
       FAIL.signedOut:
         target: endSignedOut
         say: 'the session ended, or the account API refused its token'
-        source: apps/account-console/src/components/sessions.tsx:183
+        source: apps/account-console/src/components/sessions.tsx:192
       FAIL.refused:
         target: endRefused
         say: 'any other refusal the account API or the route gave, with its code'
-        source: apps/account-console/src/components/sessions.tsx:183
+        source: apps/account-console/src/components/sessions.tsx:192
       FAIL.unanswered:
         target: endUndecided
         say: 'nothing answered after the end may have reached the account: the session may have ended or not'
-        source: apps/account-console/src/components/sessions.tsx:183
+        source: apps/account-console/src/components/sessions.tsx:192
 
   confirming:
     title: Ask the person to confirm signing out everywhere
     description: >-
       An alert dialog, Sign out everywhere?, which says every browser and device is signed out and that apps sign in
-      again once the access they hold runs out; the choice to stay signed in on this browser, with what it still
+      again once the access they hold runs out, and that an AI agent the person allowed may go on working until its
+      access is removed under Connected apps; the choice to stay signed in on this browser, with what it still
       ends; Cancel, and the confirm button, which says Sign out everywhere else while this browser is kept. It keeps the
       focus inside while it is open, and gives it back to Sign out everywhere… when it closes.
-    source: apps/account-console/src/components/sessions.tsx:358
+    source: apps/account-console/src/components/sessions.tsx:367
     on:
       KEEP:
         target: confirming
         effect: [keepThisBrowser]
         say: 'the person turns on Stay signed in on this browser'
-        source: apps/account-console/src/components/sessions.tsx:387
+        source: apps/account-console/src/components/sessions.tsx:396
       CONFIRM:
         - guard: keepsThisBrowser
           target: endingOthers
           say: 'the person presses Sign out everywhere else: the page posts the sessions.endOthers action'
-          source: apps/account-console/src/components/sessions.tsx:344
+          source: apps/account-console/src/components/sessions.tsx:353
         - target: endingEverywhere
           say: 'the person presses Sign out everywhere: the page posts the sessions.endAll action'
-          source: apps/account-console/src/components/sessions.tsx:344
+          source: apps/account-console/src/components/sessions.tsx:353
       CANCEL:
         target: dialogClosed
         say: 'Cancel or Escape close the dialog: nothing is sent'
-        source: apps/account-console/src/components/sessions.tsx:365
+        source: apps/account-console/src/components/sessions.tsx:374
 
   endingEverywhere:
     title: End every session of the person, this browser's too
     description: >-
       account.sessions.endAll with keepCurrent false, through the action route: every session ends, each app is told,
-      and every refresh-token family of the account ends, the console's own too. No recent sign-in is asked.
+      and every refresh-token family of the account ends, the console's own too, but those of an agent's tree (#1726).
+      No recent sign-in is asked.
     source: apps/account-console/src/server/sessions.ts:141
     invoke: { external: actionRoute }
     on:
       DONE:
         target: signedOutEverywhere
         say: "every session ended: the page posts the console's sign-out form"
-        source: apps/account-console/src/components/sessions.tsx:351
+        source: apps/account-console/src/components/sessions.tsx:360
       FAIL.signedOut:
         target: everywhereSignedOut
         say: 'the session ended, or the account API refused its token'
-        source: apps/account-console/src/components/sessions.tsx:409
+        source: apps/account-console/src/components/sessions.tsx:418
       FAIL.refused:
         target: everywhereRefused
         say: 'any other refusal the account API or the route gave, with its code'
-        source: apps/account-console/src/components/sessions.tsx:409
+        source: apps/account-console/src/components/sessions.tsx:418
       FAIL.unanswered:
         target: everywhereUndecided
         say: 'nothing answered after the end may have reached the account'
-        source: apps/account-console/src/components/sessions.tsx:409
+        source: apps/account-console/src/components/sessions.tsx:418
 
   endingOthers:
     title: End every session but this browser's
@@ -230,8 +236,8 @@ states:
       the token names one: if not, nothing ends yet, the route keeps the action and renews the console's sign-in through
       the realm's session, asking nothing, and runs it again when the browser is back; a renewal that still gives no
       such token is refused, never sent round again. Then account.sessions.endAll with keepCurrent true: every other
-      session ends, each app is told, and every refresh-token family of the account ends, the console's own too, so
-      the route renews the console's sign-in once more. No recent sign-in is asked.
+      session ends, each app is told, and every refresh-token family of the account ends, the console's own too but those
+      of an agent's tree (#1726), so the route renews the console's sign-in once more. No recent sign-in is asked.
     source: apps/account-console/src/server/sessions.ts:126
     invoke: { external: actionRoute }
     on:
@@ -248,15 +254,15 @@ states:
       FAIL.signedOut:
         target: everywhereSignedOut
         say: 'the session ended, or the account API refused its token'
-        source: apps/account-console/src/components/sessions.tsx:409
+        source: apps/account-console/src/components/sessions.tsx:418
       FAIL.refused:
         target: everywhereRefused
         say: 'any other refusal the account API or the route gave, with its code'
-        source: apps/account-console/src/components/sessions.tsx:409
+        source: apps/account-console/src/components/sessions.tsx:418
       FAIL.unanswered:
         target: everywhereUndecided
         say: 'nothing answered after the end may have reached the account'
-        source: apps/account-console/src/components/sessions.tsx:409
+        source: apps/account-console/src/components/sessions.tsx:418
 
   # The outcome of one end.
 
@@ -264,7 +270,7 @@ states:
     type: final
     title: Say the session is signed out, and take it off the list
     description: 'The focus moves to what the page says, as the button that was pressed is gone with its session.'
-    source: apps/account-console/src/components/sessions.tsx:172
+    source: apps/account-console/src/components/sessions.tsx:181
     response:
       body:
         outcome: 'ended: the session is off the list, and the page says its device is signed out'
@@ -272,7 +278,7 @@ states:
   sessionAlreadyEnded:
     type: final
     title: Say the session had ended already, and take it off the list
-    source: apps/account-console/src/components/sessions.tsx:177
+    source: apps/account-console/src/components/sessions.tsx:186
     response:
       body:
         outcome: 'alreadyEnded: the session is off the list, and the page says its device was already signed out'
@@ -280,7 +286,7 @@ states:
   endSignedOut:
     type: final
     title: Say the person was signed out
-    source: apps/account-console/src/components/sessions.tsx:183
+    source: apps/account-console/src/components/sessions.tsx:192
     response:
       body:
         outcome: 'endSignedOut: above the list, that the person was signed out and signs in again to go on'
@@ -288,7 +294,7 @@ states:
   endRefused:
     type: final
     title: Say the session was not ended, with the refusal's code
-    source: apps/account-console/src/components/sessions.tsx:183
+    source: apps/account-console/src/components/sessions.tsx:192
     response:
       body:
         outcome: 'endRefused: above the list, that the change was not made, with its code; the session stays listed'
@@ -296,7 +302,7 @@ states:
   endUndecided:
     type: final
     title: Say the session may have ended, and to check the page
-    source: apps/account-console/src/components/sessions.tsx:183
+    source: apps/account-console/src/components/sessions.tsx:192
     response:
       body:
         outcome: 'endUndecided: above the list, that the change may have been made, with its code, and to reload and check'
@@ -306,7 +312,7 @@ states:
   dialogClosed:
     type: final
     title: Close the dialog with nothing ended, the focus back on its button
-    source: apps/account-console/src/components/sessions.tsx:365
+    source: apps/account-console/src/components/sessions.tsx:374
     response:
       body:
         outcome: 'closed: nothing ended, and the focus is back on Sign out everywhere…'
@@ -317,7 +323,7 @@ states:
     description: >-
       The dialog says every session ended and that this browser is being signed out; the page posts the console's
       sign-out, which drops its own session and goes through the realm's end-session endpoint to the signed-out page.
-    source: apps/account-console/src/components/sessions.tsx:397
+    source: apps/account-console/src/components/sessions.tsx:406
     response:
       body:
         outcome: >-
@@ -337,7 +343,7 @@ states:
   everywhereSignedOut:
     type: final
     title: Say, in the dialog, that the person was signed out
-    source: apps/account-console/src/components/sessions.tsx:409
+    source: apps/account-console/src/components/sessions.tsx:418
     response:
       body:
         outcome: 'everywhereSignedOut: in the dialog, that the person was signed out and signs in again to go on'
@@ -345,7 +351,7 @@ states:
   everywhereRefused:
     type: final
     title: Say, in the dialog, that nothing was ended, with the refusal's code
-    source: apps/account-console/src/components/sessions.tsx:409
+    source: apps/account-console/src/components/sessions.tsx:418
     response:
       body:
         outcome: 'everywhereRefused: in the dialog, that the change was not made, with its code'
@@ -353,7 +359,7 @@ states:
   everywhereUndecided:
     type: final
     title: Say, in the dialog, that the sessions may have ended, and to check the page
-    source: apps/account-console/src/components/sessions.tsx:409
+    source: apps/account-console/src/components/sessions.tsx:418
     response:
       body:
         outcome: 'everywhereUndecided: in the dialog, that the change may have been made, with its code, and to reload and check'
@@ -363,7 +369,7 @@ states:
   sessions_section.shown:
     type: final
     title: List where the person is signed in, this browser's session marked
-    source: apps/account-console/src/components/sessions.tsx:420
+    source: apps/account-console/src/components/sessions.tsx:429
     response:
       status: 200
       headers:
@@ -399,8 +405,8 @@ assertions:
   - id: everywhere-else-only-when-kept
     never: "state == 'endingOthers' and not keep"
     say: 'Every session but this one is ended only when the person chose to stay signed in on this browser'
-    source: apps/account-console/src/components/sessions.tsx:344
+    source: apps/account-console/src/components/sessions.tsx:353
   - id: everywhere-only-when-not-kept
     never: "state == 'endingEverywhere' and keep"
     say: "This browser's session is ended with the others only when the person did not choose to keep it"
-    source: apps/account-console/src/components/sessions.tsx:344
+    source: apps/account-console/src/components/sessions.tsx:353

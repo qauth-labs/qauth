@@ -55,10 +55,11 @@ export interface AgentNode extends Pick<
   readonly expiresAt: number;
 }
 
-/** A token that another one comes from, by what any resource server may know of it. */
-export interface AgentTokenAncestor {
-  readonly jti: string;
-  readonly clientId: string;
+/** A token that another one comes from. */
+export interface AgentTokenAncestor extends Pick<
+  AgentTokenLedgerRow,
+  'jti' | 'clientId' | 'instanceJkt' | 'scope'
+> {
   /** In epoch ms. */
   readonly issuedAt: number;
 }
@@ -175,6 +176,9 @@ export interface AgentTokenLedgerRepository extends AgentTreeReads {
    *
    * It follows `parent_jti` up to the token with no parent and cuts nothing:
    * how long the path may get is for the mints to say.
+   *
+   * The keys and the scopes of the tokens above are for a node of the tree alone
+   * (ADR-014 §2, #1724): whoever answers somebody else leaves them out.
    */
   findPath(
     realmId: string,
@@ -368,30 +372,33 @@ export function createAgentTokenLedgerRepository(
     },
 
     async findPath(realmId, jti, tx = defaultDb) {
-      // The ancestors' keys and scopes are not read: no caller may see them.
       const { rows } = await tx.execute<{
         jti: string;
         node_id: string;
         parent_jti: string | null;
         kind: AgentTokenLedgerRow['kind'];
         client_id: string;
+        instance_jkt: string | null;
+        scope: string[];
         depth: number;
         issued_at: string;
         revoked_at: string | null;
       }>(sql`
         with recursive "path" as (
-          select "jti", "node_id", "parent_jti", "kind", "client_id", "depth", "issued_at",
-                 "revoked_at", 0 as "above"
+          select "jti", "node_id", "parent_jti", "kind", "client_id", "instance_jkt", "scope",
+                 "depth", "issued_at", "revoked_at", 0 as "above"
             from ${agentTokenLedger}
            where "realm_id" = ${realmId} and "jti" = ${jti}
           union all
           select "parent"."jti", "parent"."node_id", "parent"."parent_jti", "parent"."kind",
-                 "parent"."client_id", "parent"."depth", "parent"."issued_at",
-                 "parent"."revoked_at", "path"."above" + 1
+                 "parent"."client_id", "parent"."instance_jkt", "parent"."scope",
+                 "parent"."depth", "parent"."issued_at", "parent"."revoked_at",
+                 "path"."above" + 1
             from "path" join ${agentTokenLedger} as "parent" on "parent"."jti" = "path"."parent_jti"
            where "parent"."realm_id" = ${realmId}
         )
-        select "jti", "node_id", "parent_jti", "kind", "client_id", "depth", "issued_at", "revoked_at"
+        select "jti", "node_id", "parent_jti", "kind", "client_id", "instance_jkt", "scope",
+               "depth", "issued_at", "revoked_at"
           from "path" order by "above" desc
       `);
       const token = rows.at(-1);
@@ -407,6 +414,8 @@ export function createAgentTokenLedgerRepository(
         ancestors: rows.slice(0, -1).map((row) => ({
           jti: row.jti,
           clientId: row.client_id,
+          instanceJkt: row.instance_jkt,
+          scope: row.scope,
           issuedAt: Number(row.issued_at),
         })),
         nodeIds: [...new Set(rows.map((row) => row.node_id))],

@@ -395,7 +395,12 @@ describe('the end of everything a person’s agents hold (real Postgres, #1727)'
           .update(users)
           .set({ enabled: false })
           .where(eq(users.id, userId));
-        await tokens.revokeAllForUser(userId, 'account_disabled', tx);
+        await tokens.revokeAllForUser(
+          userId,
+          'account_disabled',
+          { trees: 'end' },
+          tx
+        );
       });
     const suspend = () =>
       tokens.revokeAllForClient(agentRowId, 'client_suspended');

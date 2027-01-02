@@ -73,7 +73,8 @@ export interface AccountResetRepositories<Tx> {
   readonly refreshTokens: {
     revokeAllForUser(
       userId: string,
-      reason?: string,
+      reason: string,
+      rule: { readonly trees: 'end' },
       tx?: Tx
     ): Promise<unknown>;
   };
@@ -331,6 +332,7 @@ export function createRepositoryAccountResets<Tx>(
         await stores.refreshTokens.revokeAllForUser(
           userId,
           RESET_REFRESH_REVOCATION_REASON,
+          { trees: 'end' },
           tx
         );
         const { epoch, advancedAt } = await stores.userSessionEpochs.advance(

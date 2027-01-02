@@ -110,6 +110,7 @@ beforeAll(async () => {
 
 afterAll(async () => {
   await infra?.teardown();
+  delete process.env['AUTHORITY_TREE_ENABLED'];
 });
 
 interface EventRow {
@@ -126,7 +127,12 @@ describe('an account’s sessions, consents, linked accounts and export (#699, r
   beforeAll(async () => {
     if (!dockerUp || !infra || !jwt) return;
     booted = await bootAuthServer(
-      { ...baseEnvironment(infra, jwt), ...ADMIN_LISTENER_ENVIRONMENT },
+      {
+        ...baseEnvironment(infra, jwt),
+        ...ADMIN_LISTENER_ENVIRONMENT,
+        // On, a person's own sign-out spares their agents, and an admin's must not (#1726).
+        AUTHORITY_TREE_ENABLED: 'true',
+      },
       // The server's own operation registry and admin routes.
       { adminListener: async () => ({}) }
     );
@@ -275,9 +281,10 @@ describe('an account’s sessions, consents, linked accounts and export (#699, r
   }
 
   /** A public authorization-code client of the realm, with a back-channel logout URI. */
-  async function client(realmId: string, name = 'Reports') {
+  async function client(realmId: string, name = 'Reports', isAgent = false) {
     return app().repositories.oauthClients.create({
       realmId,
+      isAgent,
       clientId: `app-${randomUUID()}`,
       // A public client: the column is required, and nothing reads it.
       clientSecretHash: 'unused-public-client',
@@ -325,11 +332,15 @@ describe('an account’s sessions, consents, linked accounts and export (#699, r
     return row;
   }
 
-  /** A live refresh token of `userId` for `oauthClientId`, in a family of its own. */
+  /**
+   * A live refresh token of `userId` for `oauthClientId`, in a family of its own:
+   * of an Authority Tree when `treeId` names one.
+   */
   async function family(
     userId: string,
     oauthClientId: string,
-    authTime: number | null = null
+    authTime: number | null = null,
+    treeId: string | null = null
   ) {
     const value = randomBytes(32).toString('hex');
     const row = await app().repositories.refreshTokens.create({
@@ -343,6 +354,8 @@ describe('an account’s sessions, consents, linked accounts and export (#699, r
       authTime,
       amr: null,
       upstream: null,
+      treeId,
+      grantedAud: treeId === null ? null : ['https://api.example.com'],
       expiresAt: Date.now() + 3_600_000,
     } as Parameters<
       FastifyInstance['repositories']['refreshTokens']['create']
@@ -503,6 +516,14 @@ describe('an account’s sessions, consents, linked accounts and export (#699, r
     const kept = await session(realm.id, userId, [mail.id]);
     const ofEnded = await family(userId, reports.id, ended.authTime);
     const ofKept = await family(userId, mail.id, kept.authTime + 1);
+    // The person's own end would leave their agent's tree alone; an admin's does not (#1726).
+    const agent = await client(realm.id, 'Agent', true);
+    const ofAgent = await family(
+      userId,
+      agent.id,
+      ended.authTime,
+      randomUUID()
+    );
     const editor = await adminWith('editor', WRITE_SCOPES);
     const base = accountPath(realm.id, userId);
 
@@ -538,9 +559,11 @@ describe('an account’s sessions, consents, linked accounts and export (#699, r
     });
     expect((await sessionRow(ended.id))?.revoked_at).not.toBeNull();
     expect(await sessionRow(kept.id)).toMatchObject({ revoked_at: null });
-    expect(await familyState(ofEnded)).toEqual([
-      { revoked: true, revoked_reason: 'session_ended' },
-    ]);
+    for (const gone of [ofEnded, ofAgent]) {
+      expect(await familyState(gone)).toEqual([
+        { revoked: true, revoked_reason: 'session_ended' },
+      ]);
+    }
     expect(await familyState(ofKept)).toEqual([
       { revoked: false, revoked_reason: null },
     ]);
@@ -655,6 +678,8 @@ describe('an account’s sessions, consents, linked accounts and export (#699, r
     const first = await session(realm.id, userId, [reports.id]);
     const second = await session(realm.id, userId, []);
     const held = await family(userId, reports.id);
+    const agent = await client(realm.id, 'Agent', true);
+    const ofAgent = await family(userId, agent.id, null, randomUUID());
     const securityAdmin = await adminWith('security-admin', SECURITY_SCOPES);
     const base = accountPath(realm.id, userId);
     const path = `${base}/sessions/revoke-all`;
@@ -699,9 +724,11 @@ describe('an account’s sessions, consents, linked accounts and export (#699, r
       expect(await sessionRow(sid)).toMatchObject({ revoked_reason: 'admin' });
       expect(await tombstoned(realm.id, sid)).toBe(true);
     }
-    expect(await familyState(held)).toEqual([
-      { revoked: true, revoked_reason: 'admin_signed_out' },
-    ]);
+    for (const gone of [held, ofAgent]) {
+      expect(await familyState(gone)).toEqual([
+        { revoked: true, revoked_reason: 'admin_signed_out' },
+      ]);
+    }
     expect(await eventsOf(realm.id, userId, [CLIENT_SESSION_ENDED])).toEqual([
       expect.objectContaining({
         client_id: reports.clientId,
