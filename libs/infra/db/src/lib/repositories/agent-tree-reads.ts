@@ -2,6 +2,7 @@ import type { AgentTaskDetail } from '@qauth-labs/shared-validation';
 import { and, desc, eq, type InferSelectModel, sql } from 'drizzle-orm';
 
 import type { DbClient } from '../../types';
+import type { KeysetPage } from '../../types/repository';
 import { agentTokenLedger } from '../schema/agent-token-ledger';
 import {
   type AgentNodeEndReason,
@@ -75,6 +76,22 @@ export interface AgentTree extends Pick<
     readonly tokenExpiresAt: number;
   } | null;
 }
+
+/** The live trees that root in one agent, and when to judge what has expired. */
+export interface AgentLiveTreesOf extends Omit<AgentTreesOf, 'userId'> {
+  readonly agentId: string;
+}
+
+/**
+ * One live tree of an agent, as an admin of the realm sees it: what
+ * {@link AgentTree} says of it, without the id the agent gave its own session, which is
+ * the owner's alone to read, as the keys, scopes and purposes of its nodes are
+ * (ADR-014 §2, #1730).
+ */
+export type AgentLiveTree = Pick<
+  AgentTree,
+  'treeId' | 'clientId' | 'startedAt' | 'liveNodes' | 'refreshFamily'
+>;
 
 /** A token of a node, as the person whose tree it is sees it. */
 export type AgentNodeToken = Pick<
@@ -161,6 +178,26 @@ export interface AgentTreeReads {
     tx?: DbClient
   ): Promise<ReadonlyMap<string, number>>;
 
+  /**
+   * A page of the live trees that root in the agent, newest first (#1730), each live as
+   * {@link pageTrees} has it. Through the database function `agent_live_sessions`, which
+   * the admin API alone may call.
+   */
+  pageLiveTreesOfAgent(
+    of: AgentLiveTreesOf,
+    page: KeysetPage,
+    tx?: DbClient
+  ): Promise<AgentLiveTree[]>;
+
+  /**
+   * How many live trees root in the agent, and how many live nodes they have together
+   * (#1730). Through `agent_live_totals`, which the admin API alone may call.
+   */
+  countLiveOfAgent(
+    of: AgentLiveTreesOf,
+    tx?: DbClient
+  ): Promise<{ readonly trees: number; readonly nodes: number }>;
+
   /** A page of the nodes of a tree of the realm, ID-JAGs among them, and how many it has in all. */
   pageNodes(
     realmId: string,
@@ -193,10 +230,28 @@ export interface AgentTreeReads {
 const numberOrNull = (value: string | null): number | null =>
   value === null ? null : Number(value);
 
+/** The realm's `sso_max_lifespan` as the functions of the database take it, in ms. */
+const familyLimitOf = (ssoMaxLifespan: number | null): number | null =>
+  ssoMaxLifespan === null ? null : ssoMaxLifespan * 1000;
+
 const stateOf = (live: boolean, revokedAt: string | null): AgentTreeState => {
   if (revokedAt !== null) return 'ended';
   return live ? 'live' : 'expired';
 };
+
+/** The refresh family a row of a tree tells of; `null` when no refresh token of the tree works. */
+const refreshFamilyOf = (row: {
+  readonly family_created_at: string | null;
+  readonly family_session_expires_at: string | null;
+  readonly refresh_expires_at: string;
+}): AgentTree['refreshFamily'] =>
+  row.family_created_at === null
+    ? null
+    : {
+        createdAt: Number(row.family_created_at),
+        sessionExpiresAt: numberOrNull(row.family_session_expires_at),
+        tokenExpiresAt: Number(row.refresh_expires_at),
+      };
 
 /** The reads of `AgentTokenLedgerRepository` that are its owner's. */
 export function createAgentTreeReads(defaultDb: DbClient): AgentTreeReads {
@@ -210,7 +265,7 @@ export function createAgentTreeReads(defaultDb: DbClient): AgentTreeReads {
     { limit, after, only }: AgentTreePage & { readonly only?: string },
     tx: DbClient
   ): Promise<AgentTree[]> {
-    const familyLimit = ssoMaxLifespan === null ? null : ssoMaxLifespan * 1000;
+    const familyLimit = familyLimitOf(ssoMaxLifespan);
     const ofTree = only === undefined ? sql`` : sql`and "tree_id" = ${only}`;
     const { rows } = await tx.execute<{
       tree_id: string;
@@ -296,14 +351,7 @@ export function createAgentTreeReads(defaultDb: DbClient): AgentTreeReads {
       liveNodes: row.live_nodes,
       startedAt: Number(row.issued_at),
       endedAt: numberOrNull(row.revoked_at ?? row.last_expires_at),
-      refreshFamily:
-        row.family_created_at === null
-          ? null
-          : {
-              createdAt: Number(row.family_created_at),
-              sessionExpiresAt: numberOrNull(row.family_session_expires_at),
-              tokenExpiresAt: Number(row.refresh_expires_at),
-            },
+      refreshFamily: refreshFamilyOf(row),
     }));
   }
 
@@ -327,12 +375,54 @@ export function createAgentTreeReads(defaultDb: DbClient): AgentTreeReads {
           select "agent_id", "trees"
             from "agent_trees_count"(
               ${realmId}::uuid, ${sql.param([...agentIds])}::uuid[], ${now}::bigint,
-              ${ssoMaxLifespan === null ? null : ssoMaxLifespan * 1000}::bigint
+              ${familyLimitOf(ssoMaxLifespan)}::bigint
             )
         `
       );
       for (const { agent_id, trees } of rows) counts.set(agent_id, trees);
       return counts;
+    },
+
+    async pageLiveTreesOfAgent(
+      { realmId, agentId, now, ssoMaxLifespan },
+      { limit, after },
+      tx = defaultDb
+    ) {
+      const { rows } = await tx.execute<{
+        tree_id: string;
+        client_id: string;
+        started_at: string;
+        live_nodes: number;
+        family_created_at: string | null;
+        family_session_expires_at: string | null;
+        refresh_expires_at: string;
+      }>(sql`
+        select * from "agent_live_sessions"(
+          ${realmId}::uuid, ${agentId}::uuid, ${now}::bigint,
+          ${familyLimitOf(ssoMaxLifespan)}::bigint,
+          ${after?.at ?? null}::bigint, ${after?.id ?? null}::uuid, ${limit}::integer
+        )
+      `);
+      return rows.map((row) => ({
+        treeId: row.tree_id,
+        clientId: row.client_id,
+        startedAt: Number(row.started_at),
+        liveNodes: row.live_nodes,
+        refreshFamily: refreshFamilyOf(row),
+      }));
+    },
+
+    async countLiveOfAgent(
+      { realmId, agentId, now, ssoMaxLifespan },
+      tx = defaultDb
+    ) {
+      const { rows } = await tx.execute<{ trees: number; nodes: number }>(sql`
+        select "trees", "nodes" from "agent_live_totals"(
+          ${realmId}::uuid, ${agentId}::uuid, ${now}::bigint,
+          ${familyLimitOf(ssoMaxLifespan)}::bigint
+        )
+      `);
+      return { trees: rows[0]?.trees ?? 0, nodes: rows[0]?.nodes ?? 0 };
     },
 
     async pageNodes(

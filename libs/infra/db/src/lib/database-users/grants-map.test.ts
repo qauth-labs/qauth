@@ -142,6 +142,18 @@ describe('the grants map (#498)', () => {
     expect(TABLE_GRANTS['agents']).toMatchObject({ admin: ['SELECT'] });
   });
 
+  it('lets admin see the live sessions of an agent and its public names through what shows no key, scope or upstream identity (#1730)', () => {
+    for (const signature of [
+      '"agent_live_sessions"(uuid, uuid, bigint, bigint, bigint, uuid, integer)',
+      '"agent_live_totals"(uuid, uuid, bigint, bigint)',
+    ])
+      expect(FUNCTION_GRANTS[signature], signature).toEqual(['admin']);
+    expect(TABLE_GRANTS['agent_token_ledger']).not.toHaveProperty('admin');
+    expect(COLUMN_GRANTS['agent_bindings']).toEqual({
+      admin: ['agent_id', 'realm_id', 'platform', 'external_login'],
+    });
+  });
+
   it('lets api keep the agents, web show one and admin see who owns one, deletes none, and keeps the retired handles from every role (#1654, #1664)', () => {
     expect(TABLE_GRANTS['agents']).toEqual({
       web: ['SELECT'],
@@ -151,6 +163,7 @@ describe('the grants map (#498)', () => {
     expect(TABLE_GRANTS['agent_avatars']).toEqual({
       web: ['SELECT'],
       api: ['SELECT', 'INSERT', 'UPDATE', 'DELETE'],
+      admin: ['SELECT'],
     });
     expect(TABLE_GRANTS['agent_bindings']).toEqual({
       api: ['SELECT', 'INSERT', 'DELETE'],

@@ -1142,6 +1142,13 @@
       "when": 1798897480550,
       "tag": "0162_agent_end",
       "breakpoints": true
+    },
+    {
+      "idx": 163,
+      "version": "7",
+      "when": 1798899527341,
+      "tag": "0163_agent_live_sessions",
+      "breakpoints": true
     }
   ]
 }

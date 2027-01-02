@@ -170,11 +170,13 @@ export const TABLE_GRANTS: TableGrants = Object.freeze({
   agent_actions: { api: SID },
   // The avatars of a realm's agents (#1654, ADR-014 §13): `web` shows one on
   // the consent step of a tree that roots in the agent; the account API, on
-  // `api`, stores and deletes its owner's.
-  agent_avatars: { web: S, api: SIUD },
+  // `api`, stores and deletes its owner's. `admin` shows it on the agent's page in
+  // the admin console, also where the profile is private (#1730).
+  agent_avatars: { web: S, api: SIUD, admin: S },
   // The platform identities of the agents (#1654): the account API, on `api`,
   // makes and removes them, and the credential service there reads them at
-  // every use. Nothing updates one.
+  // every use. Nothing updates one. `admin` reads the agent's public name on each
+  // platform and nothing else of it (COLUMN_GRANTS below, #1730).
   agent_bindings: { api: SID },
   // The handles no agent gets again (#1654): read by the trigger
   // `agents_handle_not_retired`, as the table's owner. No role holds anything
@@ -479,6 +481,12 @@ export const COLUMN_GRANTS: ColumnGrants = Object.freeze({
   // Whether the approval an act-chain token ran on is still consumed (#523):
   // the account API reads its status, never its request, display or digest.
   admin_approvals: { api: ['id', 'realm_id', 'status'] },
+  // What an agent is publicly called on each platform, for its page in the admin
+  // console (#1730): never which upstream identity and key a binding mints from
+  // (`adapter_ref`), its address, nor what the platform answered (`proof`).
+  agent_bindings: {
+    admin: ['agent_id', 'realm_id', 'platform', 'external_login'],
+  },
   oauth_clients: {
     delivery: [
       'id',
@@ -895,6 +903,13 @@ export const FUNCTION_GRANTS: FunctionGrants = Object.freeze({
     'api',
     'admin',
   ],
+  // The live trees of one agent and how many nodes they have (migration 0163,
+  // #1730), for the agent's page in the admin console and for the approver of their
+  // end. Neither answers a key, a scope, a purpose or an agent's own session id.
+  '"agent_live_sessions"(uuid, uuid, bigint, bigint, bigint, uuid, integer)': [
+    'admin',
+  ],
+  '"agent_live_totals"(uuid, uuid, bigint, bigint)': ['admin'],
   // The admin audit log's prune and the admin chain's trigger function stay
   // with the owner: no role runs them.
 });

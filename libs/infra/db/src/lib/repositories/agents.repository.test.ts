@@ -249,6 +249,21 @@ describe('agentAvatars (#1654)', () => {
     expect(text.replace('octet_length("image")', '')).not.toContain('"image"');
   });
 
+  it('reads what the avatars of several agents are in one query, without their bytes (#1730)', async () => {
+    const { db, queries } = createRecordingDb();
+    const avatars = createAgentAvatarsRepository(db);
+
+    await avatars.findForAgents(REALM_ID, [AGENT_ID, OWNER_ID, 'release-bot']);
+
+    expect(queries).toHaveLength(1);
+    expect(queries[0]?.values).toEqual([REALM_ID, AGENT_ID, OWNER_ID]);
+    expect(queries[0]?.text.replace('octet_length("image")', '')).not.toContain(
+      '"image"'
+    );
+    expect(await avatars.findForAgents(REALM_ID, [])).toEqual(new Map());
+    expect(queries).toHaveLength(1);
+  });
+
   it('stores only into an empty place when it expects none', async () => {
     const { db, queries } = createRecordingDb();
 
@@ -280,6 +295,28 @@ describe('agentAvatars (#1654)', () => {
   });
 });
 
+describe('agentBindings (#1730)', () => {
+  it('reads an agent’s public names without what a binding mints from', async () => {
+    const { db, queries } = createRecordingDb();
+
+    await createAgentBindingsRepository(db).listPublicNames(REALM_ID, AGENT_ID);
+
+    // The columns the role `admin` may read, and no other.
+    const columns = [...(queries[0]?.text.matchAll(/"(\w+)"/g) ?? [])].map(
+      ([, name]) => name
+    );
+    expect(new Set(columns)).toEqual(
+      new Set([
+        'platform',
+        'external_login',
+        'agent_bindings',
+        'realm_id',
+        'agent_id',
+      ])
+    );
+  });
+});
+
 describe('what is no id (#1654)', () => {
   it.each([
     ['a realm id', 'default', AGENT_ID],
@@ -304,10 +341,12 @@ describe('what is no id (#1654)', () => {
     expect(await agents.countByOwner(realmId, agentId)).toBe(0);
     expect(await agents.update(realmId, agentId, {}, 1)).toBeUndefined();
     expect(await avatars.find(realmId, agentId)).toBeUndefined();
+    expect(await avatars.findForAgents(realmId, [agentId])).toEqual(new Map());
     expect(await avatars.findImage(realmId, agentId)).toBeUndefined();
     expect(await avatars.put(realmId, agentId, AVATAR, null)).toBeUndefined();
     expect(await avatars.delete(realmId, agentId)).toBeUndefined();
     expect(await bindings.listByAgent(realmId, agentId)).toEqual([]);
+    expect(await bindings.listPublicNames(realmId, agentId)).toEqual([]);
     expect(await bindings.find(realmId, agentId, 'github')).toBeUndefined();
     expect(await bindings.delete(realmId, agentId, OWNER_ID)).toBe(false);
 

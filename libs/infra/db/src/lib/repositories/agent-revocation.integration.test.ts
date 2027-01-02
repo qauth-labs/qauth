@@ -1,7 +1,8 @@
 /**
  * Real-Postgres integration tests for the end of every live Authority Tree of one agent
  * (ADR-014 §13, #1704): the functions of migration 0162, and the locks their caller
- * takes before them.
+ * takes before them. And for what an admin sees of those trees before (#1730): the
+ * functions of migration 0163.
  *
  * What only a database can prove: which trees are the agent's and live, that what is
  * counted is what the owner's list shows as live, that a root on its way is waited for
@@ -45,7 +46,7 @@ import { type IntegrationDb, setupIntegrationDb } from './integration-setup';
 const HOUR = 3_600_000;
 const AUD = ['https://api.example.com'];
 
-describe('the end of every live tree of an agent (real Postgres, #1704)', () => {
+describe('the end of every live tree of an agent (real Postgres, #1704, #1730)', () => {
   let ctx: IntegrationDb | undefined;
   let ledger: AgentTokenLedgerRepository;
   let tokens: RefreshTokensRepository;
@@ -327,6 +328,118 @@ describe('the end of every live tree of an agent (real Postgres, #1704)', () => 
     await end();
     expect(await count()).toEqual([0, 1]);
     expect(await listedLive()).toEqual([]);
+  });
+
+  describe('what an admin sees of its live trees (#1730)', () => {
+    const of = (ssoMaxLifespan: number | null = null, realm = realmId) => ({
+      realmId: realm,
+      agentId,
+      now: Date.now(),
+      ssoMaxLifespan,
+    });
+
+    it('is the trees the owner’s list has live, each with its nodes and its refresh family, and nothing of a node', async () => {
+      const spare = { agent: agentId, expiresAt: Date.now() + HOUR };
+      await plant(spare);
+      await plant({ ...spare, refreshUntil: null });
+      const old = await plant({
+        // No token of it works, and only its refresh token keeps it.
+        expiresAt: Date.now() - 1,
+        familyCreatedAt: Date.now() - 2 * HOUR,
+      });
+      await plant({ expiresAt: Date.now() - HOUR, refreshUntil: null });
+      await plant({ agent: otherAgentId });
+      await plant({ agent: null });
+      const ownerSees = async (ssoMaxLifespan: number | null = null) =>
+        (
+          await ledger.pageTrees(
+            { realmId, userId, now: Date.now(), ssoMaxLifespan },
+            { limit: 100 }
+          )
+        )
+          .filter((tree) => tree.state === 'live' && tree.agent?.id === agentId)
+          .map(({ treeId, clientId, startedAt, liveNodes, refreshFamily }) => ({
+            treeId,
+            clientId,
+            startedAt,
+            liveNodes,
+            refreshFamily,
+          }));
+
+      const shown = await ledger.pageLiveTreesOfAgent(of(), { limit: 100 });
+
+      expect(shown).toHaveLength(3);
+      expect(shown).toEqual(await ownerSees());
+      expect(shown.map(({ liveNodes }) => liveNodes).sort()).toEqual([0, 2, 2]);
+      expect(await ledger.countLiveOfAgent(of())).toEqual({
+        trees: 3,
+        nodes: 4,
+      });
+      // Under a limit of one hour the old family has ended.
+      const limited = await ledger.pageLiveTreesOfAgent(of(3_600), {
+        limit: 100,
+      });
+      expect(limited).toEqual(await ownerSees(3_600));
+      expect(limited.map(({ treeId }) => treeId)).not.toContain(old);
+      expect(await ledger.countLiveOfAgent(of(3_600))).toEqual({
+        trees: 2,
+        nodes: 4,
+      });
+    });
+
+    it('comes a page at a time, and no tree twice, also where two started at once', async () => {
+      const expiresAt = Date.now() + HOUR;
+      const planted = [
+        await plant({ expiresAt }),
+        await plant({ expiresAt }),
+        await plant({ expiresAt: expiresAt + 1_000 }),
+      ];
+      const seen: string[] = [];
+      let after: { at: number; id: string } | undefined;
+      for (;;) {
+        const [tree] = await ledger.pageLiveTreesOfAgent(of(), {
+          limit: 1,
+          ...(after === undefined ? {} : { after }),
+        });
+        if (tree === undefined) break;
+        seen.push(tree.treeId);
+        after = { at: tree.startedAt, id: tree.treeId };
+      }
+
+      expect(seen[0]).toBe(planted[2]);
+      expect([...seen].sort()).toEqual([...planted].sort());
+    });
+
+    it('counts an ID-JAG as no node, and is nothing in another realm or after the end', async () => {
+      const treeId = await plant();
+      await pool().query(
+        `INSERT INTO agent_token_ledger
+           (jti, tree_id, node_id, realm_id, user_id, agent_id, kind, client_id, scope, aud, depth, issued_at, expires_at)
+         VALUES (uuidv7(), $1, uuidv7(), $2, $3, $4, 'id-jag', 'agent', '[]', '[]', 1, 1, $5)`,
+        [treeId, realmId, userId, agentId, Date.now() + HOUR]
+      );
+      expect(await ledger.countLiveOfAgent(of())).toEqual({
+        trees: 1,
+        nodes: 2,
+      });
+      const { id: elsewhere } = await createRealmsRepository(db()).create({
+        name: 'elsewhere',
+      });
+      const nothing = async (realm?: string) => {
+        expect(
+          await ledger.pageLiveTreesOfAgent(of(null, realm), { limit: 10 })
+        ).toEqual([]);
+        expect(await ledger.countLiveOfAgent(of(null, realm))).toEqual({
+          trees: 0,
+          nodes: 0,
+        });
+      };
+      await nothing(elsewhere);
+
+      await end();
+
+      await nothing();
+    });
   });
 
   it('lists the agent’s revoked tokens that have not expired, a page at a time', async () => {
