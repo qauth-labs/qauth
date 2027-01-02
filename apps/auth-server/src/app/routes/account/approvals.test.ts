@@ -69,7 +69,7 @@ const SESSION = '33333333-3333-4333-8333-333333333333';
 const SOME_ID = '66666666-6666-4666-8666-666666666666';
 const PREFIX = contract.ACCOUNT_API_PREFIX;
 /** The secret a body carries: no part of it may be stored or logged. */
-const KEY = 'sk-live-9f31c0e2b7a84d55';
+const KEY = 'nobody-else-may-read-this-key';
 
 interface Agent {
   id: string;

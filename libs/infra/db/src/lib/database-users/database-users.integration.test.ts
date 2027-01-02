@@ -1260,7 +1260,7 @@ describe('the roles’ database users (real Postgres, #498)', () => {
       { realmId },
       testPrimaryCredential()
     );
-    const credentialId = 'YWNjb3VudC1wYXNza2V5';
+    const credentialId = 'account-passkey';
     await createUserCredentialsRepository(ownerDb).create({
       userId,
       realmId,

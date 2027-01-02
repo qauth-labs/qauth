@@ -66,7 +66,7 @@ const FORM = { 'content-type': 'application/x-www-form-urlencoded' };
 const SAME_ORIGIN = { origin: ORIGIN, 'sec-fetch-site': 'same-origin' };
 const RENAMED = { displayName: 'Deploy bot' };
 /** The secret a body carries: an uploaded key. */
-const KEY = `sk-live-${randomUUID()}`;
+const KEY = `uploaded-key-${randomUUID()}`;
 /** Where the page ends, with how it ended. */
 const endedAs = (result: string, reason?: string) =>
   `${ORIGIN}/approvals/status?result=${result}&operation_of=account${reason === undefined ? '' : `&reason=${reason}`}`;

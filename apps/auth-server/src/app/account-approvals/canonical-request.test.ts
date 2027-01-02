@@ -54,7 +54,7 @@ describe('what an approval of an account operation is bound to (#1665)', () => {
   });
 
   it('refuses what has no canonical form, and quotes none of it', () => {
-    const secret = 'sk-live-9f31c0e2';
+    const secret = 'the-key-of-the-request';
     for (const change of [
       { body: { key: Buffer.from(secret) } },
       { body: { at: new Date(0), secret } },

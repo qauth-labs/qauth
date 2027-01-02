@@ -199,7 +199,7 @@ states:
         target: findingKept
         effect: [moveOn]
         say: 'a few seconds have passed, and the page asks again'
-        source: apps/account-console/src/components/approval-round.tsx:79
+        source: apps/account-console/src/components/approval-round.tsx:67
       CANCEL:
         target: findingToCancel
         effect: [moveOn]

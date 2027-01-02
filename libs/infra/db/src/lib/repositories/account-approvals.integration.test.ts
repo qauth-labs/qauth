@@ -41,7 +41,7 @@ import {
  */
 const NOW = 4_102_444_800_000;
 const LIFETIME = 5 * 60_000;
-const PASSKEY = 'cGFzc2tleS0x';
+const PASSKEY = 'the-passkey';
 const OP_HASH = createHash('sha256').update('the call').digest();
 const OTHER_HASH = createHash('sha256').update('another call').digest();
 
@@ -179,18 +179,18 @@ describe('the approvals of account operations (real Postgres, #1665)', () => {
   it('is approved once, with a live passkey of the person that is not new', async () => {
     const { key } = await filed();
     const other = await person(key.realmId);
-    await register({ ...key, userId: other }, 'Ym9iLXBhc3NrZXk');
-    await register(key, 'bmV3LXBhc3NrZXk', NOW + 60_000);
-    const disabled = await register(key, 'b2xkLXBhc3NrZXk');
+    await register({ ...key, userId: other }, 'passkey-of-another');
+    await register(key, 'new-passkey', NOW + 60_000);
+    const disabled = await register(key, 'disabled-passkey');
     await db().database.pool.query(
       'UPDATE user_credentials SET disabled_at = now() WHERE id = $1',
       [disabled.id]
     );
     for (const credentialId of [
-      'dW5rbm93bg',
-      'Ym9iLXBhc3NrZXk',
-      'bmV3LXBhc3NrZXk',
-      'b2xkLXBhc3NrZXk',
+      'unknown-passkey',
+      'passkey-of-another',
+      'new-passkey',
+      'disabled-passkey',
     ])
       expect(
         await approvals.approve(key, { credentialId, now: NOW + 1_000 }),
@@ -209,10 +209,10 @@ describe('the approvals of account operations (real Postgres, #1665)', () => {
 
   it('takes a passkey once its waiting time is over', async () => {
     const { key } = await filed();
-    await register(key, 'bmV3LXBhc3NrZXk', NOW + 1_000);
+    await register(key, 'new-passkey', NOW + 1_000);
     expect(
       await approvals.approve(key, {
-        credentialId: 'bmV3LXBhc3NrZXk',
+        credentialId: 'new-passkey',
         now: NOW + 1_000,
       })
     ).toMatchObject({ status: 'approved' });

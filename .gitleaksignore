@@ -186,6 +186,14 @@ libs/server/keys/src/lib/environment-keys.test.ts:generic-api-key:645
 libs/server/keys/src/lib/environment-keys.test.ts:generic-api-key:672
 libs/shared/test-vectors/src/lib/keys.test.ts:generic-api-key:110
 
+# Made-up fixtures of the approval tests (#1665), in earlier commits of that change: a
+# body's key that must stay out of the log, and the ids of passkeys nobody has.
+apps/auth-server/src/app/account-approvals/canonical-request.test.ts:generic-api-key:57
+apps/auth-server/src/app/routes/account/approvals.test.ts:generic-api-key:68
+libs/infra/db/src/lib/repositories/account-approvals.integration.test.ts:generic-api-key:186
+libs/infra/db/src/lib/repositories/account-approvals.integration.test.ts:generic-api-key:187
+libs/infra/db/src/lib/repositories/account-approvals.integration.test.ts:generic-api-key:215
+
 # The made-up authenticator key of the account console's tests (#1838):
 # "TestSecret", twice, in base32. No server ever issued it.
 apps/account-console/src/components/authenticator-app.browser.test.tsx:generic-api-key:402
