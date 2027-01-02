@@ -741,7 +741,7 @@ describe('with AUTHORITY_TREE_ENABLED=true (#1704, real containers)', () => {
       // The admin API's own process reads the public name alone of a binding.
       await app.dbPool.query(
         `INSERT INTO agent_bindings (agent_id, realm_id, platform, external_id, external_login, external_email, adapter_ref, proof)
-         VALUES ($1, $2, 'github', '4711', 'release-bot[bot]', 'bot@example.com', 'the-key-of-main', '{"app": "proof"}')`,
+         VALUES ($1, $2, 'github', 'the-external-id', 'release-bot[bot]', 'bot@example.com', 'the-key-of-main', '{"app": "proof"}')`,
         [botId, realm.id]
       );
 
@@ -790,7 +790,7 @@ describe('with AUTHORITY_TREE_ENABLED=true (#1704, real containers)', () => {
       const secrets = [
         'the-key-of-main',
         'bot@example.com',
-        '4711',
+        'the-external-id',
         ...Object.values(tokens).flatMap(({ row }) => [
           defined(row).nodeId,
           defined(row).jti,
