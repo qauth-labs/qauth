@@ -138,16 +138,23 @@ its line, nor whether an issue is still open. A review does all of that.
   is issued and nothing is spent.
   - Test: `apps/auth-server/src/app/authority-tree-ledger.integration.test.ts`, "hands out no token while its row cannot be written, and spends nothing"
   - Test: `apps/auth-server/src/app/agent-type-dpop.integration.test.ts`, "answers a correct request 503 with Retry-After while the store of used proofs fails, and spends nothing"
-- **T5.2** An end that the denylist could not take is an end all the same. The
-  caller is told to try again, and the denylist is repaired.
+- **T5.2** An end that the denylist could not take is an end all the same. A client
+  or a node that revokes, and a person who ends an agent or withdraws a consent, is
+  told so with a 503, and the denylist is repaired.
   - Test: `apps/auth-server/src/app/authority-tree-revocation.integration.test.ts`, "answers 503 with Retry-After while Redis takes no entry of the denylist, has every token inactive all the same, and the job fills the denylist once Redis is back"
+  - Test: `apps/auth-server/src/app/authority-tree-revocation.integration.test.ts`, "answers 503 with Retry-After while Redis takes no entry of the denylist, with the grant and the tree ended"
+  - Test: `apps/auth-server/src/app/authority-tree-node-revocation.integration.test.ts`, "answers 503 with Retry-After while Redis takes no entry of the denylist, and the job fills it once Redis is back"
+  - Test: `apps/auth-server/src/app/account-agent-sessions.integration.test.ts`, "answers 503 while the denylist cannot be written, with every token inactive all the same, and 0 once it can"
+  - Test: `apps/auth-server/src/app/account-agent-sessions-revoke-all.integration.test.ts`, "answers 503 while the denylist cannot be written, with every token inactive all the same, and 200 once it can"
 - **T5.3** The broker stops signing for a node once its process has ended, whether
   or not it reaches QAuth, and hands out nothing new while it does not.
   - Issue: #1706, the end of a node with its process.
   - Issue: #1698, where an outage ends no node and starts none.
 - **T5.4** Residual risk: a resource server that verifies tokens by itself takes an
   ended one until it expires. An end that cannot reach QAuth waits for as long as
-  the outage lasts.
+  the outage lasts. Whatever else ends a tree, such as the suspension of a client, leaves
+  the denylist to the repair job and does not say when that cannot write it: until it
+  has, userinfo takes a token of that tree.
 
 ### T6: Prompt injection
 

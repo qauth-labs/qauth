@@ -14,6 +14,7 @@ import {
   type Setting,
   threatIds,
   threatModelProblems,
+  TREE_OWNER,
   TREE_SWITCH,
 } from './authority-tree-coverage';
 import { REPO_ROOT } from './workspace';
@@ -304,6 +305,7 @@ describe('the Authority Tree in the threat model', () => {
   });
 
   it('has every route and every setting that is on only with it', () => {
+    expect(CONFIG_KEY_REGISTRY.map(({ owner }) => owner)).toContain(TREE_OWNER);
     expect(problemsWith()).toEqual([]);
   });
 
@@ -370,7 +372,7 @@ describe('the Authority Tree in the threat model', () => {
       'REMOTE_APPROVAL_ENABLED is off by default, and is in no row',
       'REMOTE_APPROVAL_ENABLED is not on in the maximal API document',
     ]);
-    expect(added({ owner: 'authority-tree', default: '3', docs: '' })).toEqual([
+    expect(added({ owner: TREE_OWNER, default: '3', docs: '' })).toEqual([
       'REMOTE_APPROVAL_ENABLED is a setting of the tree, and is not named',
     ]);
     expect(added({ docs: 'Of another part.' })).toEqual([]);
