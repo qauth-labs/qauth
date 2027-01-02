@@ -349,6 +349,29 @@ describe('redirects (local test servers)', () => {
     expect(serverB.connections).toBe(0);
   });
 
+  // For a caller whose own rules say whether its credential may follow (#1716).
+  it('answers a redirect as it is, and sends nothing to where it leads, when the call says manual', async () => {
+    for (const location of [
+      'https://other.egress.test/next',
+      `https://${PRIVATE}/next`,
+      'not a url:',
+    ]) {
+      serverA.handler = redirect(location, 301);
+      net.dialled.length = 0;
+      const res = await get('https://api.egress.test/start', {
+        redirect: 'manual',
+        headers: { authorization: 'Bearer secret' },
+      });
+      expect(res).toMatchObject({
+        status: 301,
+        headers: { location },
+        redirects: 0,
+        url: 'https://api.egress.test/start',
+      });
+      expect(net.dialled).toEqual([[PUBLIC_A]]);
+    }
+  });
+
   it('follows three redirects and refuses the fourth', async () => {
     let hops = 0;
     serverA.handler = (_req, _body, res) => {

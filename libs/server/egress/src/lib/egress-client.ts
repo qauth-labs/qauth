@@ -85,6 +85,14 @@ export interface EgressRequest {
    * the other calls always have room. Deliveries do not set it.
    */
   clientNamed?: boolean;
+  /**
+   * What a redirect does: `follow`, unless it says otherwise, goes where it leads,
+   * with the checks of the first URL and at most `maxRedirects` times; `manual`
+   * answers with the redirect itself, `Location` among its headers, and sends
+   * nothing to where it leads. For a caller that decides on its own whether its
+   * credential may go there.
+   */
+  redirect?: 'follow' | 'manual';
   /** Caps for this call, over the client's. */
   limits?: Partial<EgressLimits>;
 }
@@ -609,7 +617,7 @@ function buildEgressClient(
             target.hostname,
             result.keyExchange
           );
-          if (result.location === undefined) {
+          if (result.location === undefined || call.redirect === 'manual') {
             const { body: bytes } = result;
             return {
               status: result.status,

@@ -286,6 +286,13 @@ export interface AccessTokenCheckPolicy {
     token: string,
     claims: JWTPayload
   ) => Promise<void>;
+  /**
+   * The route finds out itself whether the token was revoked, once this has passed:
+   * the plugin does not ask {@link JwtPluginOptions.isTokenRevoked}. For a route that
+   * records whom it refuses, and so needs to know first that the token's holder asks
+   * (#1716). A route that sets it and asks nobody takes revoked tokens.
+   */
+  routeChecksRevocation?: boolean;
 }
 
 /**

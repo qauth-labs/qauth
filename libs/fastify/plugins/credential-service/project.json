@@ -1,0 +1,8 @@
+{
+  "name": "fastify-plugin-credential-service",
+  "$schema": "../../../../node_modules/nx/schemas/project-schema.json",
+  "sourceRoot": "libs/fastify/plugins/credential-service/src",
+  "projectType": "library",
+  "tags": ["scope:fastify", "type:credential-service"],
+  "// targets": "to see all targets run: nx show project fastify-plugin-credential-service --web"
+}

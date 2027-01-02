@@ -14,7 +14,9 @@
  * - the registry's snapshot and route checks;
  * - what the server does with a plugin's manifest in place of its code
  *   (#950): its checks, the config checked against its JSON Schema, and the
- *   secret members of a config.
+ *   secret members of a config;
+ * - what the answers of a credential adapter are held to (#1716), as the
+ *   contract test kit holds them.
  *
  * EXPERIMENTAL, like the contract. A plugin does not import this entry point:
  * it needs only the main one and `@qauth-labs/plugin-sdk/testing`.
@@ -22,6 +24,7 @@
  * @packageDocumentation
  */
 
+export { readAnswer as readCredentialAdapterAnswer } from './credential-adapter/answers.js';
 export {
   configJsonSchemaIssues,
   configJsonSchemaProblems,
