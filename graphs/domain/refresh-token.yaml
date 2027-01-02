@@ -200,7 +200,7 @@ actions:
           The family belongs to an Authority Tree, and the first row of the tree in the agent token ledger is revoked,
           or the ledger has none (ADR-014 §6). Nothing is written, so the presented token stays active. core.token
           answers it as a token it cannot use (invalid_grant).
-        source: apps/auth-server/src/app/helpers/agent-token-ledger.ts:163
+        source: apps/auth-server/src/app/helpers/agent-token-ledger.ts:168
     sideEffects:
       - >-
         the presented RefreshToken gets revoked = true, revokedAt = now and revokedReason = rotated, by a

@@ -48,7 +48,7 @@ scope:
       answered 409 approval_unavailable in place of approval_required (admin/pipeline.ts, approvalGate)'
     - 'sending the back-channel logout tokens the deletion queues, and the Shared Signals delivery of its events:
       the delivery role sends both after the commit, from rows the transaction wrote'
-    - 'a deadlock with a request of the same account in flight, which aborts one of the two; the call then fails and
+    - 'a deadlock with a code exchange of the same account in flight, which aborts one of the two; the call then fails and
       changes nothing, and its retry deletes the account'
 
 claims:

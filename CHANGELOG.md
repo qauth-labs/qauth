@@ -246,6 +246,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   ([upgrade note](https://docs.qauth.dev/operate/upgrades/#an-agents-tree-ends-with-its-approval)).
   [When the approval ends](https://docs.qauth.dev/integrate/agent-authorization/#when-the-approval-ends)
   lists what does it.
+- **A client that is deleted, suspended or given a lower agent mode loses its agents at
+  once** ([#1725], ADR-014 §6, ADR-015 Decisions 1 and 2). Deleting or suspending a client
+  ends every live node it has in an Authority Tree, in the trees of other clients too, each
+  with everything it started, and the whole tree where the client is its root. Lowering
+  `max_agent_mode`, or clearing `is_agent`, ends the nodes that hold an `agent:` scope above
+  the mode that is left; a node within it goes on, and a higher mode ends nothing. Deleting
+  an account ends every tree of that person. The database does it in the transaction of the
+  write, whoever makes it: the admin API, a realm-file import, the seed, the developer API,
+  `db:suspend-oauth-client` or a statement by hand. Where it cannot, nothing is written. A
+  suspension that is lifted brings none back. `agent_tree_ends` has the new reasons
+  `client_deleted`, `agent_mode_lowered` and `account_deleted`, which the account API
+  gives as `endReason`. The preview of a client's change has the new member
+  `endingAgentNodes`, the plan of an import says the number in a warning, and the admin
+  console shows both. A refresh at the same moment no longer makes the deletion or the
+  suspension of a client, or the deletion of an account, fail with a deadlock. Migration
+  0156 adds the triggers and one function the `admin` role needs a grant for
+  ([upgrade note](https://docs.qauth.dev/operate/upgrades/#a-client-that-is-deleted-suspended-or-lowered-loses-its-agents)).
+  A Client ID Metadata Document that stops declaring `is_agent` ends nothing. A deployment
+  that never turned `AUTHORITY_TREE_ENABLED` on has no tree, and nothing else changes.
 - **An agent ends itself, or one it started, by its name** ([#1712], ADR-014 §6, ADR-015
   Decisions 3, 4 and 6). With `AUTHORITY_TREE_ENABLED` on,
   `POST /agent/v1-rc.0/tokens/{jti}/revoke` ends the agent that has the access token `jti`
@@ -11663,6 +11682,7 @@ It adds migrations 0068 and 0069.
 [#1703]: https://github.com/qauth-labs/qauth/issues/1703
 [#1713]: https://github.com/qauth-labs/qauth/issues/1713
 [#1714]: https://github.com/qauth-labs/qauth/issues/1714
+[#1725]: https://github.com/qauth-labs/qauth/issues/1725
 [#1811]: https://github.com/qauth-labs/qauth/issues/1811
 [#1837]: https://github.com/qauth-labs/qauth/issues/1837
 [#1848]: https://github.com/qauth-labs/qauth/issues/1848

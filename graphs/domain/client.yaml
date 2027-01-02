@@ -2,6 +2,13 @@
 # schema (#563); an overlay only adds to them (#564). This one marks clientSecretHash secret, and adds the examples, the
 # internal actions the two registrations invoke (core.registration-dcr and core.registration-cimd, #611), and the policy
 # of a developer whose token a dynamic registration carries.
+#
+# One effect is every writer's, and is said here once: a client that is deleted or suspended, or whose maxAgentMode or
+# isAgent is lowered, loses its nodes in every Authority Tree as the row is written, each with everything below it: all of
+# them, or for a lower mode those that hold an agent: scope above it (ADR-015 Decisions 1 and 2, #1725; the trigger
+# function oauth_clients_end_agent_nodes, libs/infra/db/drizzle/0156_agent_client_end.sql). Each AgentTokenLedger row of them
+# is then revoked by system, and one AgentTreeEnd for each says why. Where that fails, the write does as well. Lifting a
+# suspension and raising a mode end nothing, and neither does a metadata document that stops declaring is_agent.
 schema: delurio-graph/0
 kind: domain
 id: qauth
@@ -150,7 +157,7 @@ actions:
   Client.registerDynamic:
     # internal: the write core.registration-dcr ends with. POST /oauth/register, drawn there, is open to anyone the realm
     # lets register; the policy above says what a developer's token adds
-    source: libs/infra/db/src/lib/repositories/oauth-clients.repository.ts:340
+    source: libs/infra/db/src/lib/repositories/oauth-clients.repository.ts:366
     body:
       type: object
       required:
@@ -203,7 +210,7 @@ actions:
 
   Client.upsertFromMetadataDocument:
     # internal: invoked by core.registration-cimd, with no route and no actor policy
-    source: libs/infra/db/src/lib/repositories/oauth-clients.repository.ts:833
+    source: libs/infra/db/src/lib/repositories/oauth-clients.repository.ts:873
     body:
       type: object
       required:

@@ -4805,6 +4805,41 @@ its refresh tokens in one fails when it commits, and nothing is revoked. A node 
 previous release fails the same way where you set a stricter default, so remove that
 default first.
 
+### A client that is deleted, suspended or lowered loses its agents
+
+Deleting or suspending a client, lowering its `max_agent_mode` or clearing its `is_agent`
+now ends its nodes in every
+[Authority Tree](/operate/clients/#agent-clients-and-the-authority-tree) at once, each with
+everything it started, and deleting an account ends the trees of that person
+([#1725](https://github.com/qauth-labs/qauth/issues/1725),
+[what ends](/operate/clients/#what-ends-the-nodes-of-a-client)). It holds for a script of
+yours and a statement by hand as well. A deployment that never turned
+`AUTHORITY_TREE_ENABLED` on has no tree, and nothing ends.
+
+- **Look at the number before you lower a mode.** `clients.preview` answers it as
+  `endingAgentNodes`, the plan of an import and a dry run of the seed say it in a warning,
+  and the admin console shows it in the review.
+- **You need not suspend a client before you delete it** any more.
+- A transaction of your own that deletes or suspends a client, lowers its mode or deletes an
+  account runs in `READ COMMITTED`, or fails where a tree has to end.
+
+Migration 0156 adds five functions and three triggers, on `oauth_clients` and on `users`. It
+reads and rewrites nothing. The previous release keeps running on the new schema, and what
+it deletes or suspends ends the nodes too. On a node of that release such a write may meet a
+refresh at the same moment and fail with a deadlock, which changes nothing: send it again.
+
+A deployment whose roles connect as one database user needs nothing, nor does one whose
+migration runner grants the roles' users (`DB_USER_*`). One that applies the grants by hand
+does so after the migration and before the new version starts, by running `db:grants` or with
+this statement:
+
+```sql
+GRANT EXECUTE ON FUNCTION "agent_nodes_ending"(uuid, text[], text[]) TO <admin_role>;
+```
+
+Without it the preview of a lower mode, and the plan of an import that deletes a client or
+lowers one, fail with `permission denied`.
+
 ### An agent ends another by its name
 
 With `AUTHORITY_TREE_ENABLED` on, the `api` role serves two new paths,
