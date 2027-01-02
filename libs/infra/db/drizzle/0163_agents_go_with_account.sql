@@ -27,8 +27,9 @@
 -- None of them asks AUTHORITY_TREE_ENABLED: the rows are there whatever it says.
 --
 -- A new function and two replaced ones, which keep their owner, their search_path and
--- their grants. The previous release refuses an account that owns an agent before it
--- calls either. No row is read or rewritten. Forward-only.
+-- their grants. During a rolling upgrade a release that knows agents refuses an account
+-- that owns one before it calls either, and one that knows none gets what they answer.
+-- No row is read or rewritten. Forward-only.
 CREATE FUNCTION "agents_delete_of_owner"(p_realm_id uuid, p_user_id uuid)
 RETURNS void
 LANGUAGE sql

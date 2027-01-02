@@ -564,11 +564,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   paths, and the admin API refuse it with `401`, whatever scopes it holds. Until now
   an agent that had the scope and the audience could call an account operation that
   takes a delegated token. With the switch off, the claim is not read.
-- **An account that owns an agent is not deleted** ([#1664], ADR-015 Decision 8).
-  `POST /account/v1-rc.1/deletion` and the admin API's `users.delete` answer
-  `409` `conflict` for it and remove nothing, and so does removing an admin with their
-  account. An agent outlives the switch, so the rule holds with it off too. How such
-  an account is deleted comes with [#1715].
+- **An account is deleted with the agents it owns** ([#1715], [#1664], ADR-014 §13). A
+  person deactivates their agents first: while one is active,
+  `POST /account/v1-rc.1/deletion` answers `409` with the new code `active_agents` and
+  removes nothing. `GET /account/v1-rc.1/deletion` has the new members `agents` and
+  `activeAgents`, and the account console says what to do. An admin's deletion,
+  `users.delete` or `admins.delete`, takes active agents too: its approval says how many
+  go and holds for that many alone, and their live sessions end in the same
+  transaction. Each agent is an event, `user.agent_deleted`. The handle of an agent that
+  is gone stays taken in its realm, with nothing kept of the person. All of it holds
+  whatever `AUTHORITY_TREE_ENABLED` says. Migration 0163 replaces the two functions that
+  delete an account; where you apply the roles' grants by hand, `api` and `admin` need
+  that of `agents_lock` for every deletion
+  ([upgrade note](https://docs.qauth.dev/operate/upgrades/#an-account-is-deleted-with-its-agents)).
 - **An SSF stream created or replaced without `delivery` is a poll stream**
   ([#1659]), as SSF 1.0 says. Such a request was refused before. A `PUT` that
   leaves `delivery` out turns a push stream into a poll stream: read the
@@ -11849,6 +11857,7 @@ It adds migrations 0068 and 0069.
 [#1727]: https://github.com/qauth-labs/qauth/issues/1727
 [#1726]: https://github.com/qauth-labs/qauth/issues/1726
 [#1714]: https://github.com/qauth-labs/qauth/issues/1714
+[#1715]: https://github.com/qauth-labs/qauth/issues/1715
 [#1725]: https://github.com/qauth-labs/qauth/issues/1725
 [#1724]: https://github.com/qauth-labs/qauth/issues/1724
 [#1729]: https://github.com/qauth-labs/qauth/issues/1729
