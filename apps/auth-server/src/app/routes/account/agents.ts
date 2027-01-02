@@ -37,6 +37,7 @@ import {
   type AgentRecord,
   changeOwnAgent,
   createOwnAgent,
+  endOwnAgentAuthority,
   MAX_AGENTS_PER_PERSON,
   setOwnAgentActive,
 } from '../../helpers/account-agents';
@@ -44,6 +45,8 @@ import {
   accountOperation,
   type AccountOperationRules,
 } from '../../helpers/account-operation-guard';
+import { agentRevocationOf } from '../../helpers/agent-authority-end';
+import { liveSessionsOf } from '../../helpers/agent-live-sessions';
 import { requestRealm } from '../../helpers/request-realm';
 import { tokenUserIdOf } from './token-subject';
 
@@ -55,8 +58,9 @@ import { tokenUserIdOf } from './token-subject';
  *   POST  /agents                       — create one
  *   GET   /agents/{agentId}             — read one, with its ETag
  *   PATCH /agents/{agentId}             — change one (JSON Merge Patch, If-Match)
- *   POST  /agents/{agentId}/deactivate  — it roots no new tree
+ *   POST  /agents/{agentId}/deactivate  — it roots no new tree, and its live ones end
  *   POST  /agents/{agentId}/reactivate  — it may again
+ *   POST  /agents/{agentId}/revoke      — its live trees end, and it stays as it is
  *
  * Registered only while `AUTHORITY_TREE_ENABLED` is on, so each operation is
  * `experimental`, and with the switch off each path answers as one that does
@@ -65,6 +69,9 @@ import { tokenUserIdOf } from './token-subject';
  * API. A token of a tree never gets here (`requireFamilyToken`).
  *
  * An agent of another person is 404, as one that does not exist.
+ *
+ * Ending its trees asks for no fresh sign-in, with either call: an emergency stop only
+ * takes access away, and must not wait (#1704).
  */
 
 /** The contract's display text, compiled once. */
@@ -118,11 +125,31 @@ const agentSchema = z.object({
     description: 'Whether a new Authority Tree may root in it.',
   }),
   rootCeiling: agentRootCeilingSchema,
+  liveSessions: z.int().nonnegative().meta({
+    description:
+      'How many live agent sessions root in it. The `ETag` leaves it out: it is no part of what a change names.',
+  }),
   createdAt: z.iso.datetime(),
   updatedAt: z.iso.datetime(),
 });
 
 type AgentRepresentation = z.infer<typeof agentSchema>;
+
+/** What the end of an agent's sessions ended, as the contract's `AgentRevocation` states it. */
+const agentRevocationSchema = z.object({
+  endedSessions: z.int().nonnegative().meta({
+    description:
+      'How many sessions ended: every one that rooted in the agent and was live.',
+  }),
+  endedNodes: z.int().nonnegative().meta({
+    description:
+      'How many nodes of those sessions ended, counted as for the end of one session.',
+  }),
+  lastTokenExpiresAt: z.iso.datetime().nullable().meta({
+    description:
+      'Until when a resource server that checks a token by its signature alone may take one that ended; `null` when none of them was still valid.',
+  }),
+});
 
 /** A new agent, as the contract's `AgentCreateRequest` states it. */
 const agentCreationSchema = z.strictObject({
@@ -171,8 +198,10 @@ const agentParamsSchema = z.object({ agentId: z.uuid() });
 
 type AgentParams = z.infer<typeof agentParamsSchema>;
 
-/** One agent in the API's representation. Its members have a fixed order: the `ETag` is their JSON's. */
-function toRepresentation(agent: AgentRecord): AgentRepresentation {
+/** What the record of an agent says of it. Its members have a fixed order: the `ETag` is their JSON's. */
+function recordOf(
+  agent: AgentRecord
+): Omit<AgentRepresentation, 'liveSessions'> {
   return {
     id: agent.id,
     handle: agent.handle,
@@ -188,11 +217,12 @@ function toRepresentation(agent: AgentRecord): AgentRepresentation {
 }
 
 /**
- * An agent's `ETag`: the strong tag of its representation. The version is in
- * it, since two changes within a second may leave the same members behind.
+ * An agent's `ETag`: the tag of what its owner may change. The version is in it, since
+ * two changes within a second may leave the same members behind. How many sessions it
+ * has is not: a change would then be refused because the agent had just started one.
  */
 export function agentEntityTag(agent: AgentRecord): string {
-  return entityTagOf([agent.version, toRepresentation(agent)]);
+  return entityTagOf([agent.version, recordOf(agent)]);
 }
 
 /** The person the token names, and the client it came through. */
@@ -205,6 +235,25 @@ function ownerOf(request: FastifyRequest): AgentOwner {
 }
 
 export function registerAccountAgentRoutes(fastify: FastifyInstance): void {
+  /** Answer one agent, with its `ETag`. */
+  const answer = (
+    reply: FastifyReply,
+    agent: AgentRecord,
+    liveSessions: number
+  ) =>
+    reply
+      .header('ETag', agentEntityTag(agent))
+      .send({ ...recordOf(agent), liveSessions });
+  /** {@link answer}, with how many live sessions the agent has now. */
+  const answerCounted = async (
+    request: FastifyRequest,
+    reply: FastifyReply,
+    agent: AgentRecord
+  ) => {
+    const live = await liveSessionsOf(fastify, requestRealm(request), [agent]);
+    return answer(reply, agent, live.get(agent.id) ?? 0);
+  };
+
   /** The guard of one operation, which counts the person's calls of it. */
   const operation = (
     operationId: AgentOperationId,
@@ -245,7 +294,7 @@ export function registerAccountAgentRoutes(fastify: FastifyInstance): void {
     preValidation: list.guard,
     schema: {
       description:
-        "List the agents the token's user owns, active or not, newest first. An act-chain token is refused.",
+        "List the agents the token's user owns, active or not, newest first, each with the number of its live sessions. An act-chain token is refused.",
       ...common,
       ...list.schema,
       'x-qauth-errors': [400, 401, 403],
@@ -255,16 +304,24 @@ export function registerAccountAgentRoutes(fastify: FastifyInstance): void {
     config: AGENT_ROUTE_CONFIG,
     handler: async (request) => {
       const { realmId, userId } = ownerOf(request);
-      return readPage<AgentRecord, AgentRepresentation>(
+      const { items, nextCursor } = await readPage<AgentRecord, AgentRecord>(
         {
           list: 'account.agents',
           limit: request.query.limit,
           cursor: request.query.cursor,
           position: (agent) => ({ at: agent.createdAt, id: agent.id }),
-          item: toRepresentation,
+          item: (agent) => agent,
         },
         (page) => fastify.repositories.agents.pageByOwner(realmId, userId, page)
       );
+      const live = await liveSessionsOf(fastify, requestRealm(request), items);
+      return {
+        items: items.map((agent) => ({
+          ...recordOf(agent),
+          liveSessions: live.get(agent.id) ?? 0,
+        })),
+        nextCursor,
+      };
     },
   });
 
@@ -285,10 +342,7 @@ export function registerAccountAgentRoutes(fastify: FastifyInstance): void {
         ownerOf(request),
         request.body
       );
-      return reply
-        .code(201)
-        .header('ETag', agentEntityTag(agent))
-        .send(toRepresentation(agent));
+      return answer(reply.code(201), agent, 0);
     },
   });
 
@@ -296,7 +350,7 @@ export function registerAccountAgentRoutes(fastify: FastifyInstance): void {
     preValidation: read.guard,
     schema: {
       description:
-        "Read one of the token's user's agents, with the `ETag` a change names. An act-chain token is refused. An agent of another user is 404, as one that does not exist.",
+        "Read one of the token's user's agents, with the number of its live sessions and the `ETag` a change names. An act-chain token is refused. An agent of another user is 404, as one that does not exist.",
       ...common,
       ...read.schema,
       'x-qauth-errors': [400, 401, 403, 404],
@@ -313,9 +367,7 @@ export function registerAccountAgentRoutes(fastify: FastifyInstance): void {
         agentId
       );
       if (agent === undefined) throw new NotFoundError('Agent', agentId);
-      return reply
-        .header('ETag', agentEntityTag(agent))
-        .send(toRepresentation(agent));
+      return answerCounted(request, reply, agent);
     },
   });
 
@@ -350,9 +402,7 @@ export function registerAccountAgentRoutes(fastify: FastifyInstance): void {
               entityTagValue(agentEntityTag(held))
             )
         );
-        return reply
-          .header('ETag', agentEntityTag(agent))
-          .send(toRepresentation(agent));
+        return answerCounted(request, reply, agent);
       },
     }
   );
@@ -361,7 +411,6 @@ export function registerAccountAgentRoutes(fastify: FastifyInstance): void {
   const switched = {
     params: agentParamsSchema,
     response: { 200: agentSchema },
-    'x-qauth-errors': [400, 401, 403, 404],
   } as const;
   const deactivate = operation('account.agents.deactivate', {
     operationClass: 'write',
@@ -371,33 +420,35 @@ export function registerAccountAgentRoutes(fastify: FastifyInstance): void {
     operationClass: 'write',
     freshAuthentication: 'none',
   });
-  const answerSwitched = async (
+  const revoke = operation('account.agents.revoke', {
+    operationClass: 'write',
+    freshAuthentication: 'none',
+  });
+  const switchAgent = (
     request: FastifyRequest<{ Params: AgentParams }>,
-    reply: FastifyReply,
     active: boolean
-  ) => {
-    const agent = await setOwnAgentActive(
+  ) =>
+    setOwnAgentActive(
       request,
       ownerOf(request),
       request.params.agentId,
       active
     );
-    return reply
-      .header('ETag', agentEntityTag(agent))
-      .send(toRepresentation(agent));
-  };
 
   fastify.post<{ Params: AgentParams }>('/agents/:agentId/deactivate', {
     preValidation: deactivate.guard,
     schema: {
       description:
-        "Deactivate one of the token's user's agents: no new Authority Tree roots in it. Its handle stays taken, and it can be active again. An agent that is inactive already stays as it is. An act-chain token is refused. An agent of another user is 404.",
+        "Deactivate one of the token's user's agents: no new Authority Tree roots in it, and each of its live sessions ends, as `revoke` ends them. Its handle stays taken, and it can be active again, which brings no session back. An agent that is inactive already stays as it is. 503 with `Retry-After` when it is inactive and its sessions have ended, and the list of revoked tokens could not be written: the same call later is 200. An act-chain token is refused. An agent of another user is 404.",
       ...common,
       ...deactivate.schema,
       ...switched,
+      'x-qauth-errors': [400, 401, 403, 404, 503],
     },
     config: AGENT_ROUTE_CONFIG,
-    handler: (request, reply) => answerSwitched(request, reply, false),
+    // None roots in an inactive agent, and the live ones have just ended.
+    handler: async (request, reply) =>
+      answer(reply, await switchAgent(request, false), 0),
   });
 
   fastify.post<{ Params: AgentParams }>('/agents/:agentId/reactivate', {
@@ -408,8 +459,32 @@ export function registerAccountAgentRoutes(fastify: FastifyInstance): void {
       ...common,
       ...reactivate.schema,
       ...switched,
+      'x-qauth-errors': [400, 401, 403, 404],
     },
     config: AGENT_ROUTE_CONFIG,
-    handler: (request, reply) => answerSwitched(request, reply, true),
+    handler: async (request, reply) =>
+      answerCounted(request, reply, await switchAgent(request, true)),
+  });
+
+  fastify.post<{ Params: AgentParams }>('/agents/:agentId/revoke', {
+    preValidation: revoke.guard,
+    schema: {
+      description:
+        "End every live session of one of the token's user's agents: every node of each, and its refresh token. An authorization code for the agent that nobody redeemed yet is spent. The agent stays as it is, and a new session starts once the user approves one. It asks for no fresh sign-in, since a stop must not wait. 200 with counts of 0 when none was live. 503 with `Retry-After` when the sessions have ended and the list of revoked tokens could not be written: introspection has every token inactive, and the same call later answers 0. An act-chain token is refused. An agent of another user is 404.",
+      ...common,
+      ...revoke.schema,
+      'x-qauth-errors': [400, 401, 403, 404, 503],
+      params: agentParamsSchema,
+      response: { 200: agentRevocationSchema },
+    },
+    config: AGENT_ROUTE_CONFIG,
+    handler: async (request) =>
+      agentRevocationOf(
+        await endOwnAgentAuthority(
+          request,
+          ownerOf(request),
+          request.params.agentId
+        )
+      ),
   });
 }

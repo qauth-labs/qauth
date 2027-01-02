@@ -238,11 +238,13 @@ export const NOT_IN_SECURITY_LOG: Readonly<Record<string, string>> = {
   'user.agent_changed':
     'A change of an agent is no change of a way into the account; the agent itself shows it.',
   'user.agent_deactivated':
-    'An agent that roots no new tree takes nothing from the account; the agent itself shows it.',
+    'An agent that roots no new tree takes nothing from the account; the agent itself shows it, and the list of agent sessions what ended with it.',
   'user.agent_reactivated':
     'An agent that may root a tree again has no access yet: a tree starts with a consent, which is the entry (`consent_granted`).',
   'user.agent_session_ended':
     'The person took an agent’s access away, which no sign-in or credential of the account depends on; the list of agent sessions shows what ended, and when.',
+  'user.agent_authority_ended':
+    'As for one session (`user.agent_session_ended`): the list of agent sessions shows each that ended, and whether an admin ended it.',
   'authorization.completed':
     'An app’s authorization request; the sign-in behind it is the entry.',
   'authorization.failed':

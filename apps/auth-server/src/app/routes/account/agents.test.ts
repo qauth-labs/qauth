@@ -7,6 +7,10 @@ import {
   type TestSigner,
 } from '@qauth-labs/fastify-plugin-signer/src/testing/memory-signer';
 import * as contract from '@qauth-labs/shared-account-contract';
+import {
+  componentValidator,
+  describeErrors,
+} from '@qauth-labs/shared-account-contract/src/testing/schema-validator';
 import { AGENT_FIELDS, AGENT_HANDLE } from '@qauth-labs/shared-events';
 import { flowWalks } from '@qauth-labs/shared-testing/flow-walk';
 import {
@@ -28,6 +32,7 @@ vi.mock('../../../config/env', () => ({
 
 import { failOnce } from '../../../testing/flow-faults';
 import { httpAnswer } from '../../../testing/http-answer';
+import { type LedgerRow, memoryLedger } from '../../../testing/memory-ledger';
 import { supplyRequestRealm, testRealm } from '../../../testing/request-realm';
 import { MERGE_PATCH_MEDIA_TYPE } from '../../api-conventions/conditional-requests';
 import { API_FAMILY_AUDIENCES } from '../../api-conventions/families';
@@ -75,6 +80,7 @@ const NEW_AGENT = { handle: 'release-bot', displayName: 'Release bot' };
 interface StoredEvent {
   readonly type: string;
   readonly data: Record<string, unknown>;
+  readonly actor?: { readonly id: string };
   readonly subject?: { readonly id: string };
   readonly client?: { readonly id: string };
 }
@@ -91,6 +97,13 @@ let sessionEndedAt: number | null;
 let accountThere: boolean;
 /** How many agents each account owns beside those in `agents`. */
 let ownedElsewhere: number;
+/** The Authority Trees of the agents. */
+let store: ReturnType<typeof memoryLedger>;
+/** The agent of each code that nobody has redeemed. */
+let codes: string[];
+/** The id of each token on the denylist, and whether the cache takes writes. */
+let denylist: Set<string>;
+let cacheIsUp: boolean;
 const routes: RouteOptions[] = [];
 
 const taken = (handle: string, id?: string) =>
@@ -171,6 +184,10 @@ beforeEach(async () => {
   ownedElsewhere = 0;
   sessionEndedAt = null;
   accountThere = true;
+  store = memoryLedger();
+  codes = [];
+  denylist = new Set();
+  cacheIsUp = true;
   routes.length = 0;
   signer = createTestSigner();
   await signer.addRealm({
@@ -183,7 +200,7 @@ beforeEach(async () => {
   app = Fastify({ logger: false });
   app.setValidatorCompiler(validatorCompiler);
   app.setSerializerCompiler(serializerCompiler);
-  const store = async (event: StoredEvent) => {
+  const recordEvent = async (event: StoredEvent) => {
     events.push(event);
     return 'event-id';
   };
@@ -198,6 +215,18 @@ beforeEach(async () => {
   });
   app.decorate('repositories', {
     agents: agentsRepository(),
+    agentTokenLedger: store.ledger,
+    refreshTokens: {
+      lockForRevocation: async () => undefined,
+      lockClientsForRevocation: async () => undefined,
+    },
+    authorizationCodes: {
+      invalidateForUserAndAgent: async (_userId: string, id: string) => {
+        const before = codes.length;
+        codes = codes.filter((agentId) => agentId !== id);
+        return before - codes.length;
+      },
+    },
     users: {
       findById: async (_realmId: string, id: string) => ({
         id,
@@ -229,12 +258,38 @@ beforeEach(async () => {
     },
     userSessionEpochs: { find: async () => undefined },
     events: {
-      emit: (_tx: unknown, event: StoredEvent) => store(event),
-      emitInOwnTransaction: store,
+      emit: (_tx: unknown, event: StoredEvent) => recordEvent(event),
+      emitInOwnTransaction: recordEvent,
     },
   } as never);
   app.decorate('db', {
-    transaction: (work: (tx: unknown) => Promise<unknown>) => work({}),
+    // What a transaction that fails wrote is gone.
+    transaction: async (work: (tx: unknown) => Promise<unknown>) => {
+      const rows = store.rows.map((row) => ({ ...row }));
+      const stored = new Map(agents);
+      const recorded = events.length;
+      try {
+        return await work({});
+      } catch (error) {
+        store.rows.splice(0, store.rows.length, ...rows);
+        agents = stored;
+        events.length = recorded;
+        throw error;
+      }
+    },
+  } as never);
+  app.decorate('redis', {
+    pipeline: () => {
+      const keys: string[] = [];
+      return {
+        setex: (key: string) => keys.push(key),
+        exec: async () => {
+          if (!cacheIsUp) throw new Error('Connection is closed.');
+          for (const key of keys) denylist.add(key.split(':').at(-1) ?? '');
+          return keys.map(() => [null, 'OK']);
+        },
+      };
+    },
   } as never);
   supplyRequestRealm(app, REALM);
   await app.register(jwtPlugin, {
@@ -353,7 +408,61 @@ const ROUTES = (path: string) =>
     ['PATCH', path, { displayName: 'Changed' }],
     ['POST', `${path}/deactivate`],
     ['POST', `${path}/reactivate`],
+    ['POST', `${path}/revoke`],
   ] as const;
+
+const components = componentValidator(contract.ACCOUNT_OPENAPI);
+
+/** The body of a 200, held to the contract's schema `name`. */
+function answered<Body = Record<string, unknown>>(
+  response: Awaited<ReturnType<typeof call>>,
+  name: string
+): Body {
+  expect(response.statusCode, response.body).toBe(200);
+  const validate = components.schema(name);
+  const body = response.json<Body>();
+  expect(validate(body), describeErrors(validate)).toBe(true);
+  return body;
+}
+
+/** A live tree of a root and a child that roots in the agent `agentId`, or in none. */
+async function plant(
+  agentId: string | null,
+  { userId = ADA, expiresAt = Date.now() + 60_000 } = {}
+): Promise<readonly LedgerRow[]> {
+  const row = {
+    treeId: randomUUID(),
+    realmId: REALM.id,
+    userId,
+    agentId,
+    clientId: 'release-lead',
+    scope: ['openid'],
+    aud: ['https://api.example.com'],
+    issuedAt: Date.now() - 1000,
+    expiresAt,
+  };
+  const root = await store.ledger.insert({
+    ...row,
+    jti: randomUUID(),
+    nodeId: randomUUID(),
+    kind: 'root',
+    depth: 0,
+  });
+  const child = await store.ledger.insert({
+    ...row,
+    jti: randomUUID(),
+    nodeId: randomUUID(),
+    parentJti: root.jti,
+    parentNodeId: root.nodeId,
+    kind: 'spawn',
+    depth: 1,
+  });
+  return [root, child];
+}
+
+/** The rows of `trees` that are not revoked. */
+const liveOf = (...trees: (readonly LedgerRow[])[]) =>
+  trees.flat().filter(({ revokedAt }) => revokedAt === null);
 
 const typesOf = (recorded: readonly StoredEvent[]) =>
   recorded.map(({ type }) =>
@@ -824,6 +933,172 @@ describe('an agent switched off and on', () => {
   });
 });
 
+describe('the live sessions of an agent', () => {
+  it('are counted on each answer of it, those of this agent alone, and leave its ETag as it is', async () => {
+    const { agent, path, etag } = await created();
+    expect(agent).toMatchObject({ liveSessions: 0 });
+    const other = await created({ handle: 'other-bot' });
+    await plant(agent.id);
+    await plant(agent.id);
+    await plant(agent.id, { expiresAt: Date.now() - 1 });
+    await plant(other.agent.id);
+    await plant(null);
+
+    const read = await call('GET', path);
+    expect(answered(read, 'Agent')).toMatchObject({ liveSessions: 2 });
+    expect(read.headers.etag).toBe(etag);
+    const { items } = answered<{ items: Record<string, unknown>[] }>(
+      await call('GET', '/agents'),
+      'AgentPage'
+    );
+    expect(
+      Object.fromEntries(
+        items.map((each) => [each['id'], each['liveSessions']])
+      )
+    ).toEqual({ [agent.id]: 2, [other.agent.id]: 1 });
+    // A session that started since the read does not stand in the way of a change.
+    const changed = await call('PATCH', path, {
+      body: { displayName: 'Changed' },
+      ifMatch: etag,
+    });
+    expect(answered(changed, 'Agent')).toMatchObject({ liveSessions: 2 });
+  });
+
+  it('end at once by the owner’s hand, however old the sign-in, and the agent stays active', async () => {
+    const { agent, path, etag } = await created();
+    const other = await created({ handle: 'other-bot' });
+    const mine = [await plant(agent.id), await plant(agent.id)];
+    const rest = [await plant(other.agent.id), await plant(null)];
+    events = [];
+
+    const ended = answered(
+      await call('POST', `${path}/revoke`, {
+        bearer: await token(ADA, { age: 8 * 3600 }),
+      }),
+      'AgentRevocation'
+    );
+
+    expect(ended).toMatchObject({ endedSessions: 2, endedNodes: 4 });
+    expect(Date.parse(String(ended['lastTokenExpiresAt']))).toBeGreaterThan(
+      Date.now()
+    );
+    expect(liveOf(...mine)).toEqual([]);
+    expect(liveOf(...rest)).toHaveLength(4);
+    for (const row of mine.flat()) {
+      expect(row).toMatchObject({
+        revokedBy: `user:${ADA}`,
+        revokeReason: 'owner_revocation',
+      });
+      expect(denylist).toContain(row.jti);
+    }
+    expect(denylist.size).toBe(4);
+    expect(events).toEqual([
+      expect.objectContaining({
+        type: 'urn:qauth:event:user.agent_authority_ended:v1-rc.0',
+        actor: { type: 'user', id: ADA },
+        subject: { type: 'user', id: ADA },
+        client: { id: 'account-console' },
+        data: {
+          agentId: agent.id,
+          handle: 'release-bot',
+          endedSessions: 2,
+          endedNodes: 4,
+          reason: 'owner_revocation',
+        },
+      }),
+    ]);
+    const read = await call('GET', path);
+    expect(answered(read, 'Agent')).toMatchObject({
+      active: true,
+      liveSessions: 0,
+    });
+    expect(read.headers.etag).toBe(etag);
+  });
+
+  it('end with the codes that could start one, which alone are recorded too, and a second stop records nothing', async () => {
+    const { agent, path } = await created();
+    const other = await created({ handle: 'other-bot' });
+    codes = [agent.id, other.agent.id, agent.id];
+    events = [];
+
+    for (let n = 0; n < 2; n += 1)
+      expect(
+        answered(await call('POST', `${path}/revoke`), 'AgentRevocation')
+      ).toEqual({ endedSessions: 0, endedNodes: 0, lastTokenExpiresAt: null });
+
+    expect(codes).toEqual([other.agent.id]);
+    expect(events).toMatchObject([{ data: { endedSessions: 0 } }]);
+  });
+
+  it('end as the agent is deactivated, and none comes back when it is active again', async () => {
+    const { agent, path } = await created();
+    const mine = await plant(agent.id);
+    codes = [agent.id];
+    events = [];
+
+    expect(
+      answered(await call('POST', `${path}/deactivate`), 'Agent')
+    ).toMatchObject({ active: false, liveSessions: 0 });
+
+    expect(liveOf(mine)).toEqual([]);
+    expect(codes).toEqual([]);
+    expect(typesOf(events)).toEqual([
+      'user.agent_deactivated',
+      'user.agent_authority_ended',
+    ]);
+    expect(events[1]?.data).toMatchObject({
+      endedSessions: 1,
+      reason: 'agent_deactivated',
+    });
+    expect(
+      answered(await call('POST', `${path}/reactivate`), 'Agent')
+    ).toMatchObject({ active: true, liveSessions: 0 });
+    expect(liveOf(mine)).toEqual([]);
+  });
+
+  it('of an agent that was inactive already end with a second deactivation, as those from an earlier release', async () => {
+    const { agent, path } = await created();
+    await call('POST', `${path}/deactivate`);
+    const left = await plant(agent.id);
+    events = [];
+
+    expect((await call('POST', `${path}/deactivate`)).statusCode).toBe(200);
+
+    expect(liveOf(left)).toEqual([]);
+    expect(typesOf(events)).toEqual(['user.agent_authority_ended']);
+  });
+
+  it('are nobody else’s to end: another person’s agent is 404', async () => {
+    const { agent, path } = await created();
+    const mine = await plant(agent.id);
+    events = [];
+    for (const verb of ['revoke', 'deactivate']) {
+      const response = await call('POST', `${path}/${verb}`, {
+        bearer: await token(BOB),
+      });
+      expect(response.statusCode, verb).toBe(404);
+    }
+    expect(liveOf(mine)).toHaveLength(2);
+    expect(agents.get(agent.id)).toMatchObject({ active: true });
+    expect(events).toEqual([]);
+  });
+
+  it('stay, and the agent active, when the event cannot be recorded', async () => {
+    const { agent, path } = await created();
+    const mine = await plant(agent.id);
+    for (const verb of ['revoke', 'deactivate']) {
+      const fault = failOnce(app.repositories.events, 'emit');
+      expect((await call('POST', `${path}/${verb}`)).statusCode).toBe(500);
+      expect(fault.failed(), verb).toBe(true);
+    }
+    expect(store.rows.filter((row) => row.revokedAt === null)).toHaveLength(
+      mine.length
+    );
+    expect(agents.get(agent.id)).toMatchObject({ active: true });
+    expect(denylist.size).toBe(0);
+  });
+});
+
 describe('the limits of a route', () => {
   it('count a person’s calls apart from another’s, those its rules refuse too', async () => {
     const { max } = AGENT_PERSON_LIMITS['account.agents.create'];
@@ -874,6 +1149,7 @@ describe('the limits of a route', () => {
 describe('the walks of the flows', () => {
   const creation = flowWalks('authority-tree/create-agent');
   const change = flowWalks('authority-tree/change-agent');
+  const stop = flowWalks('authority-tree/revoke-agent');
   type Response = Awaited<ReturnType<typeof call>>;
   type Given = Readonly<Record<string, string>>;
 
@@ -1108,6 +1384,107 @@ describe('the walks of the flows', () => {
         'FAIL.server',
       ]);
       expect(fault.failed()).toBe(true);
+    });
+  });
+
+  describe(stop.id, () => {
+    let path: string;
+    let id: string;
+
+    beforeEach(async () => {
+      const made = await created();
+      path = made.path;
+      id = made.agent.id;
+      await plant(id);
+    });
+
+    const walked = (
+      given: Given,
+      ends: string,
+      run: () => Promise<Response>,
+      walkEvents: readonly string[] = ['STOP']
+    ) =>
+      stop.walk({ given, events: walkEvents, ends }, async () =>
+        httpAnswer(await run())
+      );
+    const send = async (
+      asks: 'revoke' | 'deactivate',
+      claims: Parameters<typeof token>[1] = {},
+      url = path
+    ) => call('POST', `${url}/${asks}`, { bearer: await token(ADA, claims) });
+
+    it('ends the sessions, and nothing a second time', async () => {
+      await walked({}, 'ended.sessions', () => send('revoke'));
+      await walked({ sessions: 'none' }, 'nothing_ended', () => send('revoke'));
+    });
+
+    it('deactivates the agent with its sessions, and one that is inactive', async () => {
+      await walked({ asks: 'deactivate' }, 'deactivated', () =>
+        send('deactivate')
+      );
+      await walked(
+        { asks: 'deactivate', sessions: 'none' },
+        'deactivated',
+        () => send('deactivate')
+      );
+    });
+
+    it.each(['revoke', 'deactivate'] as const)(
+      'refuses an agent’s token, an admin’s, and an agent that is not theirs, on %s',
+      async (asks) => {
+        await walked(
+          { token: 'ofTree', asks },
+          'invalid_access_token.of_tree',
+          () => send(asks, { treeId: randomUUID() })
+        );
+        await walked(
+          { token: 'delegated', asks },
+          'delegated_token_refused.act_chain',
+          () => send(asks, { act: { sub: 'admin' } })
+        );
+        await walked({ agent: 'missing', asks }, 'not_found.agent', () =>
+          send(asks, {}, `/agents/${randomUUID()}`)
+        );
+        const operation = `account.agents.${asks}` as const;
+        for (let n = 0; n < AGENT_PERSON_LIMITS[operation].max; n += 1)
+          await send(asks, {}, `/agents/${randomUUID()}`);
+        await walked({ calls: 'over', asks }, 'too_many_requests.person', () =>
+          send(asks)
+        );
+        expect(liveOf(store.rows)).toHaveLength(2);
+      }
+    );
+
+    it.each(['revoke', 'deactivate'] as const)(
+      'asks to try %s again once the sessions have ended and the cache takes no write',
+      async (asks) => {
+        cacheIsUp = false;
+        await walked(
+          { asks },
+          'service_unavailable.token_denylist',
+          () => send(asks),
+          ['STOP', 'DONE', 'FAIL.unavailable']
+        );
+        expect(liveOf(store.rows)).toEqual([]);
+        expect(denylist.size).toBe(0);
+        cacheIsUp = true;
+        await walked(
+          { asks, sessions: 'none' },
+          asks === 'revoke' ? 'nothing_ended' : 'deactivated',
+          () => send(asks)
+        );
+        expect(denylist.size).toBe(2);
+      }
+    );
+
+    it('ends nothing while the store fails', async () => {
+      const fault = failOnce(store.ledger, 'endTreesOfAgent');
+      await walked({}, 'server_error.store', () => send('revoke'), [
+        'STOP',
+        'FAIL.server',
+      ]);
+      expect(fault.failed()).toBe(true);
+      expect(liveOf(store.rows)).toHaveLength(2);
     });
   });
 });

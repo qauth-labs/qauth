@@ -267,6 +267,8 @@ const ROUTES_ADDED_SINCE: readonly string[] = [
   'PATCH /account/v1-rc.1/agents/:agentId',
   'POST /account/v1-rc.1/agents/:agentId/deactivate',
   'POST /account/v1-rc.1/agents/:agentId/reactivate',
+  // And the end of every session of one (#1704).
+  'POST /account/v1-rc.1/agents/:agentId/revoke',
   // The sessions of agents that act for a person, and their end (#1713), likewise.
   'GET /account/v1-rc.1/agent-sessions',
   'GET /account/v1-rc.1/agent-sessions/:treeId',

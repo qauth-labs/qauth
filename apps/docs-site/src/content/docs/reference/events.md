@@ -297,6 +297,7 @@ the raw type, then says when QAuth emits it. The admin API lists every type with
 | [`urn:qauth:event:user.agent_deactivated:v1-rc.0`](#useragent_deactivated-v1-rc0)                                   | user     | info     | v0.4.1  |
 | [`urn:qauth:event:user.agent_reactivated:v1-rc.0`](#useragent_reactivated-v1-rc0)                                   | user     | info     | v0.4.1  |
 | [`urn:qauth:event:user.agent_session_ended:v1-rc.0`](#useragent_session_ended-v1-rc0)                               | user     | info     | v0.4.1  |
+| [`urn:qauth:event:user.agent_authority_ended:v1-rc.0`](#useragent_authority_ended-v1-rc0)                           | user     | info     | v0.4.1  |
 | [`urn:qauth:event:user.verified:v1-rc.0`](#userverified-v1-rc0)                                                     | admin    | warning  | v0.2.3  |
 | [`urn:qauth:event:user.imported:v1-rc.0`](#userimported-v1-rc0)                                                     | admin    | info     | v0.4.0  |
 | [`urn:qauth:event:user.password_rehashed:v1-rc.0`](#userpassword_rehashed-v1-rc0)                                   | user     | info     | v0.4.0  |
@@ -902,7 +903,7 @@ the raw type, then says when QAuth emits it. The admin API lists every type with
 
 ### user.agent_deactivated v1-rc.0
 
-**Agent deactivated.** The owner of an agent deactivated it through the account API (`account.agents.deactivate`): it roots no new Authority Tree. Its handle stays taken. The subject is the owner. Emitted only while `AUTHORITY_TREE_ENABLED` is on.
+**Agent deactivated.** The owner of an agent deactivated it through the account API (`account.agents.deactivate`): it roots no new Authority Tree. Its handle stays taken. Where it had a live session, a `user.agent_authority_ended` says what ended with it. The subject is the owner. Emitted only while `AUTHORITY_TREE_ENABLED` is on.
 
 - Identifier: `urn:qauth:event:user.agent_deactivated:v1-rc.0`
 - Category: `user` · Severity: `info` · Since: v0.4.1
@@ -942,6 +943,23 @@ the raw type, then says when QAuth emits it. The admin API lists every type with
 | `treeId`       | UUID    | yes      | The session’s id: the `tree_id` of every token of its Authority Tree.                                  |
 | `wholeSession` | boolean | yes      | Whether the whole session ended, or one node of it with every node below.                              |
 | `endedNodes`   | integer | yes      | How many nodes ended: every one that had not been ended before, also where its last token had expired. |
+
+### user.agent_authority_ended v1-rc.0
+
+**Every session of an agent ended.** Every live session of one agent ended at once, with their refresh tokens, and every authorization code for the agent that nobody had redeemed was spent (ADR-014 §13). Its owner asked for it through the account API (`account.agents.revoke`) or deactivated the agent (`account.agents.deactivate`), or an admin of the realm did it (`agents.revoke`). One event for each call that ended something. The subject is the owner, and the actor whoever ended them. Emitted only while `AUTHORITY_TREE_ENABLED` is on.
+
+- Identifier: `urn:qauth:event:user.agent_authority_ended:v1-rc.0`
+- Category: `user` · Severity: `info` · Since: v0.4.1
+- Subject: `user`, when known
+- Schema: [user.agent_authority_ended.v1-rc.0.json](/schemas/events/user.agent_authority_ended.v1-rc.0.json)
+
+| Member          | Type                                                                                 | Required | Meaning                                                                                                                                                                                                           |
+| --------------- | ------------------------------------------------------------------------------------ | -------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `agentId`       | UUID                                                                                 | yes      | The agent’s id.                                                                                                                                                                                                   |
+| `handle`        | string                                                                               | yes      | The agent’s handle, its name in the realm, once the change was made.                                                                                                                                              |
+| `endedSessions` | integer                                                                              | yes      | How many sessions ended: every one that rooted in the agent and was live. 0 when only a code was spent.                                                                                                           |
+| `endedNodes`    | integer                                                                              | yes      | How many nodes of those sessions ended, counted as in `user.agent_session_ended`.                                                                                                                                 |
+| `reason`        | one of `owner_revocation`, `admin_revocation`, `agent_deactivated`, or a later value | yes      | `owner_revocation`: the owner ended them, and the agent stays as it is. `admin_revocation`: an admin of the realm did. `agent_deactivated`: the owner deactivated the agent. The set may grow in a minor release. |
 
 ### user.verified v1-rc.0
 

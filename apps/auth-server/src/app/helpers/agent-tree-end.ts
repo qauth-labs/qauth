@@ -88,15 +88,26 @@ export async function endTreeCounted(
  * @throws {TemporarilyUnavailableError} when the denylist could not be written
  *   (RFC 7009 §2.2.1)
  */
-export async function denylistTree(
+export const denylistTree = (
   fastify: FastifyInstance,
   tree: { readonly realmId: string; readonly treeId: string }
+): Promise<void> => denylistOf(fastify, { tree });
+
+/** {@link denylistTree} for every tree of one agent, after `endAgentAuthority` (#1704). */
+export const denylistAgent = (
+  fastify: FastifyInstance,
+  agent: { readonly realmId: string; readonly agentId: string }
+): Promise<void> => denylistOf(fastify, { agent });
+
+async function denylistOf(
+  fastify: FastifyInstance,
+  whose: Pick<Parameters<typeof denylistRevoked>[1], 'tree' | 'agent'>
 ): Promise<void> {
   try {
-    await denylistRevoked(fastify, { now: Date.now(), tree });
+    await denylistRevoked(fastify, { now: Date.now(), ...whose });
   } catch (err) {
     fastify.log.error(
-      { err, ...tree },
+      { err, ...whose.tree, ...whose.agent },
       'Could not put the ended tokens of an Authority Tree on the denylist; the agent-denylist-repair job does it.'
     );
     throw new TemporarilyUnavailableError(DENYLIST_RETRY_AFTER_SECONDS, {

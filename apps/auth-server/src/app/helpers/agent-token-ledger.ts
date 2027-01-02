@@ -29,10 +29,12 @@ import type { EventTransaction } from './user-events';
  * 5. the tree's root row, then the parent's row, then any other row of the tree;
  * 6. the admin audit chain.
  *
- * Several trees go by `tree_id`. A row that is being deleted is locked after 2
- * and 3: an insert that holds one of those locks still needs that row for its
- * foreign key. No trigger and no database function takes 2 or 3, because it runs
- * when rows are locked already.
+ * Several trees go by `tree_id`, after 3 for each client: whoever ends all tokens of
+ * a client or a realm takes that lock alone, and locks the rows in any order.
+ *
+ * A row that is being deleted is locked after 2 and 3: an insert that holds one of
+ * those locks still needs that row for its foreign key. No trigger and no database
+ * function takes 2 or 3, because it runs when rows are locked already.
  *
  * The trigger that ends a tree with its refresh tokens (#1711) takes 5 at the commit,
  * so after 6 in an admin's change, and for several trees in the order they were

@@ -19,6 +19,8 @@ interface DenylistRun {
   readonly now: number;
   /** One tree; every tree without it. */
   readonly tree?: { readonly realmId: string; readonly treeId: string };
+  /** The trees of one agent, in place of `tree`. The admin role may read these alone (#1704). */
+  readonly agent?: { readonly realmId: string; readonly agentId: string };
   /** Stops it between two pages. */
   readonly signal?: AbortSignal;
 }
@@ -32,19 +34,18 @@ interface DenylistRun {
  */
 export async function denylistRevoked(
   fastify: Pick<FastifyInstance, 'redis' | 'repositories'>,
-  { now, tree, signal }: DenylistRun
+  { now, tree, agent, signal }: DenylistRun
 ): Promise<number> {
   const ledger = fastify.repositories.agentTokenLedger;
   let written = 0;
   let after: Awaited<ReturnType<Ledger['listRevoked']>>[number] | undefined;
   for (;;) {
     signal?.throwIfAborted();
-    const tokens = await ledger.listRevoked({
-      now,
-      tree,
-      after,
-      limit: DENYLIST_PAGE_SIZE,
-    });
+    const page = { now, after, limit: DENYLIST_PAGE_SIZE };
+    const tokens =
+      agent === undefined
+        ? await ledger.listRevoked({ ...page, tree })
+        : await ledger.listRevokedOfAgent({ ...page, agent });
     await revokeJtis(
       fastify,
       tokens.map(({ jti, expiresAt, realmId, clientId }) => ({

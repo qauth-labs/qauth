@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://docs.qauth.dev/schemas/events/user.agent_deactivated.v1-rc.0.json",
   "title": "urn:qauth:event:user.agent_deactivated:v1-rc.0",
-  "description": "The user.agent_deactivated event, v1-rc.0. The owner of an agent deactivated it through the account API (`account.agents.deactivate`): it roots no new Authority Tree. Its handle stays taken. The subject is the owner. Emitted only while `AUTHORITY_TREE_ENABLED` is on.",
+  "description": "The user.agent_deactivated event, v1-rc.0. The owner of an agent deactivated it through the account API (`account.agents.deactivate`): it roots no new Authority Tree. Its handle stays taken. Where it had a live session, a `user.agent_authority_ended` says what ended with it. The subject is the owner. Emitted only while `AUTHORITY_TREE_ENABLED` is on.",
   "type": "object",
   "properties": {
     "id": {

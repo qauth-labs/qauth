@@ -1,7 +1,12 @@
 import type { FastifyInstance } from 'fastify';
 import { describe, expect, it, vi } from 'vitest';
 
-import { denylistTree, endTree, endTreeCounted } from './agent-tree-end';
+import {
+  denylistAgent,
+  denylistTree,
+  endTree,
+  endTreeCounted,
+} from './agent-tree-end';
 import type { EventTransaction } from './user-events';
 
 /**
@@ -147,4 +152,43 @@ describe('denylistTree', () => {
       vi.restoreAllMocks();
     }
   );
+});
+
+describe('denylistAgent (#1704)', () => {
+  it('asks for the revoked tokens of the agent alone, and logs which agent when the cache fails', async () => {
+    const agent = { realmId: TREE.realmId, agentId: 'agent-1' };
+    const listRevokedOfAgent = vi.fn(async () => []);
+    const error = vi.fn();
+    const fastify = {
+      redis: {
+        pipeline: () => {
+          throw new Error('Connection is closed.');
+        },
+      },
+      log: { error },
+      repositories: { agentTokenLedger: { listRevokedOfAgent } },
+    } as unknown as FastifyInstance;
+
+    await denylistAgent(fastify, agent);
+    expect(listRevokedOfAgent).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ agent })
+    );
+
+    listRevokedOfAgent.mockResolvedValueOnce([
+      {
+        jti: 'jti-1',
+        realmId: TREE.realmId,
+        clientId: 'agent',
+        expiresAt: Date.now() + 1500,
+      },
+    ] as never);
+    await expect(denylistAgent(fastify, agent)).rejects.toMatchObject({
+      statusCode: 503,
+      retryAfterSeconds: 5,
+    });
+    expect(error).toHaveBeenCalledWith(
+      expect.objectContaining(agent),
+      expect.stringContaining('agent-denylist-repair')
+    );
+  });
 });

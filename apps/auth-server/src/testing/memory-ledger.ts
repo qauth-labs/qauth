@@ -33,6 +33,9 @@ export interface MemoryLedger {
     | 'lockByJti'
     | 'lockRoot'
     | 'endTree'
+    | 'endTreesOfAgent'
+    | 'countLiveTreesOfAgents'
+    | 'listRevokedOfAgent'
     | 'findUnusedRefresh'
     | 'revokeUnusedRefresh'
     | 'describeEnd'
@@ -151,6 +154,73 @@ export function memoryLedger(
       };
     });
   };
+
+  /** The roots of the agent's live trees, by tree. */
+  const liveRootsOf = (realmId: string, agentId: string, now: number) =>
+    rows
+      .filter(
+        (row) =>
+          row.kind === 'root' &&
+          row.realmId === realmId &&
+          row.agentId === agentId &&
+          row.revokedAt === null &&
+          (ofTree(realmId, row.treeId).some(isLive(now)) ||
+            families.has(row.treeId))
+      )
+      .sort((a, b) => (a.treeId < b.treeId ? -1 : 1));
+
+  const endTree: Ledger['endTree'] = (ending, tx) => {
+    const { realmId, treeId, nodeId, endedBy, reason } = ending;
+    const { at = Date.now() } = ending;
+    const rows = ofTree(realmId, treeId);
+    const root = rootOf(realmId, treeId);
+    const ended = new Set([nodeId]);
+    for (let size = 0; size !== ended.size;) {
+      size = ended.size;
+      for (const row of rows)
+        if (ended.has(row.parentNodeId ?? undefined)) ended.add(row.nodeId);
+    }
+    const whole = nodeId === undefined || nodeId === root?.nodeId;
+    const marked = rows.filter(
+      (row) =>
+        root !== undefined &&
+        row.revokedAt === null &&
+        (whole || ended.has(row.nodeId))
+    );
+    for (const row of marked)
+      Object.assign(row, {
+        revokedAt: at,
+        revokedBy: endedBy,
+        revokeReason: reason,
+      });
+    if (whole && root !== undefined) families.delete(treeId);
+    return answer('end tree', tx, marked.length);
+  };
+
+  /** A page of the revoked tokens that have not expired, of those `is` takes. */
+  const revokedPage = (
+    {
+      now,
+      after,
+      limit,
+    }: Pick<Parameters<Ledger['listRevoked']>[0], 'now' | 'after' | 'limit'>,
+    is: (row: LedgerRow) => boolean
+  ) =>
+    following(
+      rows
+        .filter(
+          (row) => row.revokedAt !== null && row.expiresAt > now && is(row)
+        )
+        .sort((a, b) => a.expiresAt - b.expiresAt || (a.jti < b.jti ? -1 : 1)),
+      after && ((row) => row.jti === after.jti)
+    )
+      .slice(0, limit)
+      .map(({ jti, realmId, clientId, expiresAt }) => ({
+        jti,
+        realmId,
+        clientId,
+        expiresAt,
+      }));
 
   /** The rows of `sorted` after the one `is` finds, or all of them when there is no such. */
   const following = <T>(sorted: readonly T[], is?: (row: T) => boolean): T[] =>
@@ -299,33 +369,32 @@ export function memoryLedger(
               .map((row) => row.nodeId)
           ).size
         ),
-      endTree: (ending, tx) => {
-        const { realmId, treeId, nodeId, endedBy, reason } = ending;
-        const { at = Date.now() } = ending;
-        const rows = ofTree(realmId, treeId);
-        const root = rootOf(realmId, treeId);
-        const ended = new Set([nodeId]);
-        for (let size = 0; size !== ended.size;) {
-          size = ended.size;
-          for (const row of rows)
-            if (ended.has(row.parentNodeId ?? undefined)) ended.add(row.nodeId);
+      endTree,
+      endTreesOfAgent: async (ending, tx) => {
+        const { realmId, agentId, endedBy, reason, at } = ending;
+        const trees = liveRootsOf(realmId, agentId, at);
+        const ended: LedgerRow[] = [];
+        for (const { treeId } of trees) {
+          const open = ofTree(realmId, treeId).filter(
+            (row) => row.revokedAt === null
+          );
+          await endTree({ realmId, treeId, endedBy, reason, at }, tx);
+          ended.push(...open);
         }
-        const whole = nodeId === undefined || nodeId === root?.nodeId;
-        const marked = rows.filter(
-          (row) =>
-            root !== undefined &&
-            row.revokedAt === null &&
-            (whole || ended.has(row.nodeId))
-        );
-        for (const row of marked)
-          Object.assign(row, {
-            revokedAt: at,
-            revokedBy: endedBy,
-            revokeReason: reason,
-          });
-        if (whole && root !== undefined) families.delete(treeId);
-        return answer('end tree', tx, marked.length);
+        return answer('end trees of agent', tx, {
+          trees: trees.length,
+          nodes: new Set(ended.map((row) => row.nodeId)).size,
+          lastExpiresAt: ended.length === 0 ? null : lastExpiry(ended),
+        });
       },
+      countLiveTreesOfAgents: ({ realmId, now }, agentIds, tx) =>
+        answer(
+          'count trees of agents',
+          tx,
+          new Map(
+            agentIds.map((id) => [id, liveRootsOf(realmId, id, now).length])
+          )
+        ),
       findUnusedRefresh: (realmId, jti, tx) =>
         answer('find unused refresh', tx, unusedRefresh(realmId, jti)),
       revokeUnusedRefresh: (realmId, jti, tx) => {
@@ -338,35 +407,27 @@ export function memoryLedger(
           });
         return answer('revoke unused refresh', tx, row !== undefined);
       },
-      listRevoked: ({ now, tree, after, limit }, tx) => {
-        const revoked = rows
-          .filter(
-            (row) =>
-              row.revokedAt !== null &&
-              row.expiresAt > now &&
-              (tree === undefined ||
-                (row.realmId === tree.realmId && row.treeId === tree.treeId))
-          )
-          .sort(
-            (a, b) => a.expiresAt - b.expiresAt || (a.jti < b.jti ? -1 : 1)
-          );
-        const from =
-          after === undefined
-            ? 0
-            : revoked.findIndex((row) => row.jti === after.jti) + 1;
-        return answer(
+      listRevoked: ({ tree, ...page }, tx) =>
+        answer(
           'list revoked',
           tx,
-          revoked
-            .slice(from, from + limit)
-            .map(({ jti, realmId, clientId, expiresAt }) => ({
-              jti,
-              realmId,
-              clientId,
-              expiresAt,
-            }))
-        );
-      },
+          revokedPage(
+            page,
+            (row) =>
+              tree === undefined ||
+              (row.realmId === tree.realmId && row.treeId === tree.treeId)
+          )
+        ),
+      listRevokedOfAgent: ({ agent, ...page }, tx) =>
+        answer(
+          'list revoked of agent',
+          tx,
+          revokedPage(
+            page,
+            (row) =>
+              row.realmId === agent.realmId && row.agentId === agent.agentId
+          )
+        ),
     },
   };
 }
