@@ -14,6 +14,10 @@ import { EXPERIMENTAL_OPERATIONS } from './fixtures/experimental';
  * is experimental, and `suites/experimental/` checks that a default
  * deployment answers it as a route that does not exist.
  *
+ * And every operation of the Authority Tree's own routes has a test on the server
+ * that serves them (#1739): a title in `suites/authority-tree/` that tags it. Those
+ * operations are experimental, which `scripts/wire-coverage.mjs` exempts.
+ *
  * Reads the document as a file and the suites as text; it sends no request,
  * so it runs with the unit suite and fails a pull request that adds such an
  * operation without a wire test.
@@ -42,6 +46,23 @@ const HTTP_METHODS = [
 /** `call('POST /oauth/token'` or `operationUrl('GET /oauth/authorize'`, with either quote. */
 const OPERATION_LITERAL =
   /\b(?:call|operationUrl)\(\s*(['"`])((?:GET|POST|PUT|PATCH|DELETE) \/[^'"`]*)\1/g;
+
+/**
+ * The paths of an Authority Tree's own routes: of its nodes, and of the person it acts
+ * for. Not `/agents`, the agents a person keeps (#1664), which no tree names.
+ */
+const AUTHORITY_TREE_PATH = /^\/agent\/|\/agent-(?:sessions|tokens)(?:\/|$)/;
+
+/**
+ * The operation tags a title starts with, `'[POST /oauth/token] [GET /a/{id}] …'`, as
+ * the suite's README has it. `scripts/operation-tag.mjs` has the grammar of one tag.
+ */
+const TITLE_TAGS =
+  /(?<=['"`])(?:\[(?:GET|POST|PUT|PATCH|DELETE) \/[^\s[\]]*\] ?)+/g;
+
+/** A `describe` or `it` that does not run, or not always: its tag would stand for nothing. */
+const TURNED_OFF =
+  /\b(?:describe|it|test)(?:\.\w+)*\.(?:skip|skipIf|runIf|todo)\b/g;
 
 /** Every operation of the published document, as `METHOD /path`. */
 function publishedOperations(): string[] {
@@ -77,8 +98,25 @@ function calledOperations(): Map<string, string[]> {
   return called;
 }
 
+/** Everything in the tests of `suites/authority-tree/` that `pattern` finds. */
+const inAuthorityTree = (pattern: RegExp): string[] =>
+  wireTestFiles(join(SUITES_ROOT, 'authority-tree')).flatMap(
+    (file) => readFileSync(file, 'utf8').match(pattern) ?? []
+  );
+
+/** The operations the titles of `suites/authority-tree/` tag. */
+const taggedByAuthorityTree = (): Set<string> =>
+  new Set(
+    inAuthorityTree(TITLE_TAGS).flatMap((tags) =>
+      tags.trim().slice(1, -1).split('] [')
+    )
+  );
+
+const pathOf = (operation: string): string =>
+  operation.slice(operation.indexOf(' ') + 1);
+
 function isCovered(operation: string): boolean {
-  const path = operation.slice(operation.indexOf(' ') + 1);
+  const path = pathOf(operation);
   return COVERED_PREFIXES.some((prefix) => path.startsWith(prefix));
 }
 
@@ -121,5 +159,43 @@ describe('wire coverage of the published OAuth and discovery operations', () => 
     );
 
     expect(source).toMatch(/\bEXPERIMENTAL_OPERATIONS\.map\(/);
+  });
+});
+
+describe("wire coverage of the Authority Tree's routes", () => {
+  it('has a tagged test in suites/authority-tree for every operation of the published document', () => {
+    const operations = publishedOperations().filter((operation) =>
+      AUTHORITY_TREE_PATH.test(pathOf(operation))
+    );
+    // One of each of the three, so that a path that moved is not one less to check.
+    expect(operations).toEqual(
+      expect.arrayContaining([
+        'POST /agent/v1-rc.0/tokens/{jti}/revoke',
+        'GET /account/v1-rc.1/agent-sessions',
+        'POST /account/v1-rc.1/agent-tokens/{jti}/revoke',
+      ])
+    );
+
+    const tagged = taggedByAuthorityTree();
+    const missing = operations.filter((operation) => !tagged.has(operation));
+
+    expect(missing, 'operations no title tags').toEqual([]);
+  });
+
+  // The coverage script asks for a passing test of a stable operation, and asks for
+  // none of these. So a case that is turned off has to show here.
+  it('turns none of those tests off', () => {
+    expect(inAuthorityTree(TURNED_OFF)).toEqual([]);
+  });
+
+  it('tags only operations the published document has', () => {
+    const published = new Set(publishedOperations());
+    const tagged = [...taggedByAuthorityTree()];
+
+    expect(tagged).toContain('POST /oauth/token');
+    expect(
+      tagged.filter((operation) => !published.has(operation)),
+      'tags that name no published operation'
+    ).toEqual([]);
   });
 });

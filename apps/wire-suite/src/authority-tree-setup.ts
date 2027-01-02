@@ -12,21 +12,20 @@ import { Browser } from './helpers/browser';
  * second server of a run.
  *
  * It stops the run unless that server has the Authority Tree on, before a test
- * is collected and before it writes anything there. Then it signs up the one
- * account the project has at that server, which shares no account with the first
- * (`fixtures/users.ts` says why one), and allows `lead` once. Test files that run
- * at the same time then find that consent stored, instead of each storing the
- * first one. Every test of the project signs in, so a step that fails stops the
- * run too.
+ * is collected and before it writes anything there. Then it signs up the two
+ * accounts the project has at that server, which shares no account with the first:
+ * the one the tests sign in with, and the one whose agents a test may end all at once
+ * (`fixtures/users.ts` says why no more). With the first of them it allows `lead`
+ * once. Test files that run at the same time then find that consent stored, instead
+ * of each storing the first one. Every test of the project signs in, so a step that
+ * fails stops the run too.
  */
 export default async function setup(project: TestProject): Promise<void> {
   const { baseUrl, mailUrl } = readAuthorityTreeConfig();
   await requireAuthorityTree(baseUrl);
   console.log(`wire-suite: target with the Authority Tree on ${baseUrl}`);
-  const { user } = await signUp(
-    mailUrl,
-    newUser(),
-    authorizationRequest(
+  const newAccount = async () => {
+    const request = authorizationRequest(
       {
         redirect_uri: NOTES_API.redirectUri,
         scope: NOTES_API.scope,
@@ -34,8 +33,11 @@ export default async function setup(project: TestProject): Promise<void> {
       },
       NOTES_API,
       baseUrl
-    )
-  );
+    );
+    return (await signUp(mailUrl, newUser(), request)).user;
+  };
+  const user = await newAccount();
+  const owner = await newAccount();
   const { params, url } = await authorizeAs(
     { browser: new Browser(), credentials: user },
     authorizationRequest(
@@ -49,4 +51,5 @@ export default async function setup(project: TestProject): Promise<void> {
       `the first authorization of ${LEAD.id} returned no code: ${url.href}`
     );
   project.provide('wireAccount', { user });
+  project.provide('wireOwner', owner);
 }
