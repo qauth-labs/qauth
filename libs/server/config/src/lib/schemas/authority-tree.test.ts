@@ -1,3 +1,4 @@
+import { CREDENTIAL_SERVICE_AUDIENCE } from '@qauth-labs/shared-validation';
 import { describe, expect, it } from 'vitest';
 
 import { authorityTreeEnvSchema } from './authority-tree';
@@ -107,6 +108,9 @@ describe('authorityTreeEnvSchema', () => {
     ['https://r.example/#', 'has a fragment'],
     ['urn:qauth:aud:account:v1-rc.1', 'is a QAuth API audience'],
     ['URN:QAuth:aud:anything', 'is a QAuth API audience'],
+    // The credential service makes a credential of a token that only its holder can
+    // use: one that a copy is enough for stops the boot (ADR-014 §9, #1716).
+    [CREDENTIAL_SERVICE_AUDIENCE, 'is a QAuth API audience'],
   ])('refuses the bearer resource %s, and names it', (value, problem) => {
     const result = authorityTreeEnvSchema.safeParse({
       AGENT_BEARER_LEAF_RESOURCES: `https://fine.example ${value}`,

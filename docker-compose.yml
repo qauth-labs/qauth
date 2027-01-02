@@ -434,6 +434,9 @@ services:
       # your own built on this one. PLUGIN_API_ENABLED (experimental) lets one
       # outside the first-party list load.
       AUTH_METHOD_PLUGINS:
+      # Credential adapters, packages of the image as well: each gets the agents
+      # of an Authority Tree credentials of one outside platform.
+      AGENT_CREDENTIAL_ADAPTERS:
       PLUGIN_API_ENABLED:
 
       # The HTTP server: how long one request may take to arrive, HSTS, and

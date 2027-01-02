@@ -6,6 +6,7 @@ describe('pluginsEnvSchema (#600)', () => {
   it('loads no plugin and keeps the plugin API off by default', () => {
     expect(pluginsEnvSchema.parse({})).toEqual({
       AUTH_METHOD_PLUGINS: [],
+      AGENT_CREDENTIAL_ADAPTERS: [],
       PLUGIN_API_ENABLED: false,
     });
     expect(
@@ -15,6 +16,7 @@ describe('pluginsEnvSchema (#600)', () => {
       })
     ).toEqual({
       AUTH_METHOD_PLUGINS: [],
+      AGENT_CREDENTIAL_ADAPTERS: [],
       PLUGIN_API_ENABLED: false,
     });
   });
@@ -76,6 +78,22 @@ describe('pluginsEnvSchema (#600)', () => {
         AUTH_METHOD_PLUGINS: names.slice(1).join(','),
       }).success
     ).toBe(true);
+  });
+
+  // The credential adapters follow the rules of the sign-in plugins (#1716).
+  it('reads the credential adapters by the same rules, and names their variable', () => {
+    const adapters = (value: string) =>
+      pluginsEnvSchema.safeParse({ AGENT_CREDENTIAL_ADAPTERS: value });
+    expect(
+      adapters(' @example/qauth-adapter-a, qauth-adapter-b ').data
+        ?.AGENT_CREDENTIAL_ADAPTERS
+    ).toEqual(['@example/qauth-adapter-a', 'qauth-adapter-b']);
+    for (const value of ['./adapter', 'file:../adapter', 'a,,b', 'a,a']) {
+      const { success, error } = adapters(value);
+      expect(success, value).toBe(false);
+      expect(error?.issues[0]?.path).toEqual(['AGENT_CREDENTIAL_ADAPTERS']);
+      expect(error?.issues[0]?.message).toContain('AGENT_CREDENTIAL_ADAPTERS');
+    }
   });
 
   it('refuses a switch value other than true or false', () => {

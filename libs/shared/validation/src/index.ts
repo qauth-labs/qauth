@@ -25,6 +25,8 @@ export type * from './lib/cimd-findings';
 export * from './lib/cimd-findings';
 export type * from './lib/client-jwk-set';
 export * from './lib/client-jwk-set';
+export type * from './lib/credential-refusals';
+export * from './lib/credential-refusals';
 export type * from './lib/email';
 export * from './lib/email';
 export type * from './lib/event-retention';
