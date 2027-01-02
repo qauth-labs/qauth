@@ -2,9 +2,7 @@ import { ForbiddenError, NotFoundError } from '@qauth-labs/shared-errors';
 import {
   APPROVAL_STATUS_PATH,
   isTraceId,
-  stepUrn,
 } from '@qauth-labs/shared-interaction-contract';
-import { resolveRpId } from '@qauth-labs/shared-validation';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 
 import { ApprovalRenderError, storedDisplay } from '../admin/approvals/display';
@@ -17,8 +15,25 @@ import {
   startApproval,
 } from '../admin/approvals/engine';
 import { shownStatus } from '../admin/approvals/standing';
-import type { ApprovalChallenge, ApprovalFactor } from '../approvals/factor';
+import { interactionDisplayText } from '../approvals/display-text';
+import type { ApprovalFactor } from '../approvals/factor';
+import {
+  accountApprovalPersonalData,
+  decideAccountApproval,
+} from './account-approval-page';
 import { ApprovalStateError } from './approval-required';
+import {
+  ACCOUNT_APPROVAL_REASONS,
+  type AccountApprovalReason,
+  APPROVAL_RESULTS,
+  type ApprovalAnswer,
+  type ApprovalEnding,
+  type ApprovalPageStart,
+  type ApprovalResult,
+  approvalSessionOf,
+  approvalStep,
+  parseAssertion,
+} from './approval-step';
 import { resolveBrowserSession } from './browser-session';
 import {
   ceremonyErrorPageOf,
@@ -34,11 +49,20 @@ import { InteractionExpiredError } from './interaction-expired';
 import type {
   ApprovalRequest,
   InteractionPersonalData,
-  InteractionStep,
 } from './interaction-record';
 import { buildRealmUrl } from './realm-url';
-import { type RealmRow, requestRealm } from './request-realm';
+import { requestRealm } from './request-realm';
 import { uiStylesheetLink } from './ui-assets';
+
+export { interactionDisplayText } from '../approvals/display-text';
+export {
+  APPROVAL_RESULTS,
+  APPROVAL_STEP,
+  type ApprovalAnswer,
+  type ApprovalEnding,
+  type ApprovalPageStart,
+  type ApprovalResult,
+} from './approval-step';
 
 /**
  * THE APPROVAL PAGE (#617; ADR-019 Decision 7, ADR-020 §3).
@@ -81,20 +105,12 @@ import { uiStylesheetLink } from './ui-assets';
  * The factor is the deployment's (`fastify.approvalFactor`): the passkey
  * factor (#623) while passkeys are on (`WEBAUTHN_ENABLED`). A server with
  * passkeys off has none, and refuses every start.
+ *
+ * An approval of an operation a person runs on their own account (#1665) has the
+ * same step, and its own rules in `account-approval-page.ts`: the personal-data
+ * read and the answer of such an interaction go there. How one ended is told here,
+ * in words of its own.
  */
-
-/** The step's URN. */
-export const APPROVAL_STEP = stepUrn('approval');
-
-/** How an approval's interaction ended, as its end page tells it. */
-export const APPROVAL_RESULTS = [
-  'approved',
-  'denied',
-  'cancelled',
-  'refused',
-] as const;
-
-export type ApprovalResult = (typeof APPROVAL_RESULTS)[number];
 
 /** Why a start or an answer was refused: logged, never answered. */
 type Refusal =
@@ -106,17 +122,6 @@ type Refusal =
   | 'not_pending'
   | 'not_allowed'
   | 'display';
-
-/** What {@link startApprovalPage} did. */
-export type ApprovalPageStart =
-  | { readonly kind: 'started'; readonly id: string }
-  | { readonly kind: 'refused'; readonly signedIn: boolean };
-
-/** The longest ceremony the step offers: the approval's own lifetime, five minutes. */
-const MAX_CEREMONY_MS = 300_000;
-
-/** The shortest the contract allows. */
-const MIN_CEREMONY_MS = 1000;
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -151,51 +156,6 @@ function logRefusal(
   }
 }
 
-/**
- * The `approval` step for `challenge`: the WebAuthn request options, with no
- * `allowCredentials`, under the realm's RP ID, for as long as the approval
- * lasts (at most five minutes).
- */
-function approvalStep(
-  realm: RealmRow,
-  challenge: ApprovalChallenge,
-  expiresAt: number,
-  error?: 'invalid_credentials'
-): InteractionStep {
-  const left = Math.trunc(expiresAt - Date.now());
-  return {
-    name: APPROVAL_STEP,
-    params: {
-      challenge: challenge.challenge,
-      rpId: resolveRpId(realm),
-      timeout: Math.min(Math.max(left, MIN_CEREMONY_MS), MAX_CEREMONY_MS),
-      userVerification: 'required',
-    },
-    alternatives: [],
-    ...(error === undefined ? {} : { error }),
-  };
-}
-
-/**
- * The browser's session as the approval page reads it: any session of the
- * realm, and whether it is still the one `held` was started with.
- */
-async function sessionOf(
-  fastify: FastifyInstance,
-  request: FastifyRequest,
-  reply: FastifyReply,
-  held?: ApprovalRequest
-) {
-  const session = await resolveBrowserSession(fastify, request, reply);
-  const holds =
-    session !== null &&
-    held !== undefined &&
-    session.sid === held.sid &&
-    session.realmId === held.approverRealmId &&
-    session.userId === held.approverId;
-  return { session, holds };
-}
-
 /** The engine's decision for `held`, as the page hands it over. */
 function decisionOf(
   request: FastifyRequest,
@@ -221,7 +181,7 @@ export async function startApprovalPage(
   reply: FastifyReply,
   ids: { readonly realmId: unknown; readonly approvalId: unknown }
 ): Promise<ApprovalPageStart> {
-  const { session } = await sessionOf(fastify, request, reply);
+  const { session } = await approvalSessionOf(fastify, request, reply);
   const refused = (refusal: Refusal): ApprovalPageStart => {
     logRefusal(request, refusal, 'start');
     return { kind: 'refused', signedIn: session !== null };
@@ -266,43 +226,6 @@ export async function startApprovalPage(
   return { kind: 'started', id: interaction.id };
 }
 
-/** `codePoint` escaped as the approval's display rules escape one: `\u{XXXX}`. */
-function escaped(codePoint: string): string {
-  const hex = (codePoint.codePointAt(0) ?? 0)
-    .toString(16)
-    .toUpperCase()
-    .padStart(4, '0');
-  return `\\u{${hex}}`;
-}
-
-/**
- * A display string of an approval as the Interaction API shows it: as the
- * approval stored it, which shows every character its display rules may not
- * show as it is escaped and a backslash doubled, with the characters the
- * contract's display rule also refuses escaped the same way: a markup
- * bracket, and a space at either end. Exported for its unit test.
- */
-export function interactionDisplayText(stored: string): string {
-  const shown = Array.from(stored, (codePoint) =>
-    codePoint === '<' || codePoint === '>' ? escaped(codePoint) : codePoint
-  );
-  for (
-    let index = 0;
-    index < shown.length && shown[index] === ' ';
-    index += 1
-  ) {
-    shown[index] = escaped(' ');
-  }
-  for (
-    let index = shown.length - 1;
-    index >= 0 && shown[index] === ' ';
-    index -= 1
-  ) {
-    shown[index] = escaped(' ');
-  }
-  return shown.join('');
-}
-
 /**
  * The personal data of an approval's step (step 2 of the module): the
  * operation as the stored approval shows it, read now. Only while the
@@ -318,7 +241,9 @@ export async function approvalPersonalData(
   reply: FastifyReply,
   held: ApprovalRequest
 ): Promise<InteractionPersonalData> {
-  const { holds } = await sessionOf(fastify, request, reply, held);
+  if (held.operationOf === 'account')
+    return accountApprovalPersonalData(fastify, request, reply, held);
+  const { holds } = await approvalSessionOf(fastify, request, reply, held);
   if (!holds) throw new InteractionExpiredError();
   // As an approver reads it, through migration 0093's function (the web role
   // holds no grant on the table), and only while the account may still read
@@ -370,22 +295,6 @@ export async function approvalPersonalData(
   };
 }
 
-/** A browser's JSON assertion, or `undefined` when it is not JSON. */
-function parseResponse(text: string | undefined): unknown {
-  if (text === undefined) return undefined;
-  try {
-    return JSON.parse(text) as unknown;
-  } catch {
-    return undefined;
-  }
-}
-
-/** An answer to the `approval` step, as the step grammar read it. */
-export interface ApprovalAnswer {
-  readonly decision: 'approve' | 'deny';
-  readonly webauthn_response?: string;
-}
-
 /**
  * Decide an answer to the `approval` step (step 3 of the module). `answered`
  * learns how the interaction ended, for the page the browser goes to.
@@ -405,9 +314,18 @@ export async function decideApproval(
   reply: FastifyReply,
   state: Extract<InteractionState, { readonly purpose: 'approval' }>,
   answer: ApprovalAnswer,
-  answered: (result: Exclude<ApprovalResult, 'cancelled'>) => void
+  answered: (ending: Exclude<ApprovalEnding, 'cancelled'>) => void
 ): Promise<InteractionDecision> {
   const held = state.request;
+  if (held.operationOf === 'account')
+    return decideAccountApproval(
+      fastify,
+      request,
+      reply,
+      held,
+      answer,
+      answered
+    );
   const end = (
     result: Exclude<ApprovalResult, 'cancelled'>
   ): InteractionDecision => {
@@ -418,7 +336,7 @@ export async function decideApproval(
     logRefusal(request, refusal, 'answer');
     return end('refused');
   };
-  const { holds } = await sessionOf(fastify, request, reply, held);
+  const { holds } = await approvalSessionOf(fastify, request, reply, held);
   if (!holds) return refuse('session_changed');
   const decision = decisionOf(request, held);
   const factor: ApprovalFactor | null = fastify.approvalFactor;
@@ -430,7 +348,7 @@ export async function decideApproval(
     if (factor === null) return refuse('no_factor');
     await completeApproval(fastify, factor, {
       ...decision,
-      response: parseResponse(answer.webauthn_response),
+      response: parseAssertion(answer.webauthn_response),
     });
     return end('approved');
   } catch (error) {
@@ -463,7 +381,7 @@ async function askAgain(
         requestRealm(request),
         again.challenge,
         again.expiresAt,
-        'invalid_credentials'
+        { error: 'invalid_credentials' }
       ),
       personal: {},
     };
@@ -474,30 +392,52 @@ async function askAgain(
   }
 }
 
+/** How the interaction `held` was for ended with `result`, as its end page is told it. */
+export function approvalEnding(
+  held: ApprovalRequest,
+  result: ApprovalResult
+): ApprovalEnding {
+  return held.operationOf === 'account'
+    ? { operationOf: 'account', result }
+    : result;
+}
+
+/** The result of `ending`, and what it says beside it of a person's own operation. */
+const endingFacts = (ending: ApprovalEnding) =>
+  typeof ending === 'string' ? { result: ending } : ending;
+
 /**
  * Where the browser goes once an approval's interaction has ended (step 4
  * of the module): the realm's ceremony error page, when it names one, with
  * `approval_refused`, or `approval_finished` and how it ended; else the auth
- * server's status page.
+ * server's status page. An account operation's says `operation_of=account`.
  */
 export function approvalEndUrl(
   fastify: FastifyInstance,
   request: FastifyRequest,
-  result: ApprovalResult,
+  ending: ApprovalEnding,
   signedIn = true
 ): string {
   const realm = requestRealm(request);
   const errorPage = ceremonyErrorPageOf(fastify, realm);
+  const { result, ...account } = endingFacts(ending);
   if (errorPage !== null) {
     return result === 'refused'
       ? ceremonyErrorPageUrl(request, errorPage, 'approval_refused', {
           signedIn,
+          ...account,
         })
       : ceremonyErrorPageUrl(request, errorPage, 'approval_finished', {
           result,
+          ...account,
         });
   }
-  return buildRealmUrl(realm, `${APPROVAL_STATUS_PATH}?result=${result}`);
+  const query = new URLSearchParams({ result });
+  if (typeof ending !== 'string') {
+    query.set('operation_of', ending.operationOf);
+    if (ending.reason !== undefined) query.set('reason', ending.reason);
+  }
+  return buildRealmUrl(realm, `${APPROVAL_STATUS_PATH}?${query.toString()}`);
 }
 
 /** What the auth server's own page says, by how the approval ended. */
@@ -526,13 +466,56 @@ const PAGES: Readonly<
   },
 };
 
-/** Send the auth server's page for an approval that ended with `result`. */
+/** What that page says of an operation on the person's own account (#1665). */
+const ACCOUNT_PAGES: Readonly<
+  Record<
+    ApprovalResult | AccountApprovalReason | 'sign_in',
+    { title: string; text: string }
+  >
+> = {
+  approved: {
+    title: 'Your approval is recorded',
+    text: 'Go back to the page where you started the change: it goes on there. You can close this page.',
+  },
+  denied: {
+    title: 'The change is declined',
+    text: 'It will not be made with this approval. You can close this page.',
+  },
+  cancelled: {
+    title: 'Nothing was decided',
+    text: 'The approval stays open until it expires. Open its link again to approve or decline it.',
+  },
+  refused: {
+    title: 'This approval link cannot be used',
+    text: 'The approval may be unknown, decided already, expired or not yours. Go back to the page where you started the change, and start it again.',
+  },
+  passkey_required: {
+    title: 'You need a passkey to approve this',
+    text: 'Add a passkey in the security settings of your account, then start the change again. A passkey you added after you signed in with your password alone can approve once its waiting time is over.',
+  },
+  account_not_verified: {
+    title: 'Your account is not verified',
+    text: 'Only a verified account can approve this change. Confirm the identity this account was created with, then start the change again.',
+  },
+  sign_in: {
+    title: 'Sign in to approve',
+    text: 'Sign in to this site with the account you started the change with, then open the approval link again.',
+  },
+};
+
+/** What the auth server's own page says of `ending`. */
+function pageOf(ending: ApprovalEnding, signedIn = true) {
+  if (typeof ending === 'string') return PAGES[signedIn ? ending : 'sign_in'];
+  return ACCOUNT_PAGES[signedIn ? (ending.reason ?? ending.result) : 'sign_in'];
+}
+
+/** Send the auth server's page `page`. */
 function sendApprovalPage(
   reply: FastifyReply,
-  page: keyof typeof PAGES,
+  page: { readonly title: string; readonly text: string },
   status: number
 ): FastifyReply {
-  const { title, text } = PAGES[page];
+  const { title, text } = page;
   const body = render(
     html`<!doctype html>
       <html lang="en">
@@ -567,20 +550,45 @@ export function sendApprovalRefused(
   fastify: FastifyInstance,
   request: FastifyRequest,
   reply: FastifyReply,
-  signedIn: boolean
+  signedIn: boolean,
+  ending: ApprovalEnding = 'refused'
 ): FastifyReply {
-  const errorPage = ceremonyErrorPageOf(fastify, requestRealm(request));
-  if (errorPage !== null) {
+  if (ceremonyErrorPageOf(fastify, requestRealm(request)) !== null) {
     reply.header('Cache-Control', 'no-store');
     reply.header('Referrer-Policy', 'no-referrer');
     return reply.redirect(
-      ceremonyErrorPageUrl(request, errorPage, 'approval_refused', {
-        signedIn,
-      }),
+      approvalEndUrl(fastify, request, ending, signedIn),
       303
     );
   }
-  return sendApprovalPage(reply, signedIn ? 'refused' : 'sign_in', 400);
+  return sendApprovalPage(reply, pageOf(ending, signedIn), 400);
+}
+
+/** The query of the status page, as anyone may write it. */
+export interface ApprovalStatusQuery {
+  readonly result?: unknown;
+  readonly operation_of?: unknown;
+  readonly reason?: unknown;
+}
+
+const isOneOf = <T extends string>(
+  values: readonly T[],
+  value: unknown
+): value is T => (values as readonly unknown[]).includes(value);
+
+/** The ending a query names: a value that is none reads as `refused`, with no reason. */
+function endingOfQuery(query: ApprovalStatusQuery): ApprovalEnding {
+  const result = isOneOf(APPROVAL_RESULTS, query.result)
+    ? query.result
+    : 'refused';
+  if (query.operation_of !== 'account') return result;
+  return {
+    operationOf: 'account',
+    result,
+    ...(result === 'refused' && isOneOf(ACCOUNT_APPROVAL_REASONS, query.reason)
+      ? { reason: query.reason }
+      : {}),
+  };
 }
 
 /**
@@ -595,16 +603,12 @@ export async function answerApprovalStatus(
   fastify: FastifyInstance,
   request: FastifyRequest,
   reply: FastifyReply,
-  result: unknown
+  query: ApprovalStatusQuery
 ): Promise<FastifyReply> {
-  const ending: ApprovalResult =
-    typeof result === 'string' &&
-    (APPROVAL_RESULTS as readonly string[]).includes(result)
-      ? (result as ApprovalResult)
-      : 'refused';
+  const ending = endingOfQuery(query);
   if (ceremonyErrorPageOf(fastify, requestRealm(request)) !== null) {
     const signedIn =
-      ending !== 'refused' ||
+      endingFacts(ending).result !== 'refused' ||
       (await resolveBrowserSession(fastify, request, reply)) !== null;
     reply.header('Cache-Control', 'no-store');
     reply.header('Referrer-Policy', 'no-referrer');
@@ -613,5 +617,5 @@ export async function answerApprovalStatus(
       303
     );
   }
-  return sendApprovalPage(reply, ending, 200);
+  return sendApprovalPage(reply, pageOf(ending), 200);
 }

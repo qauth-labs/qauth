@@ -247,3 +247,36 @@ export class DisabledByRealmError extends Error {
     this.name = 'DisabledByRealmError';
   }
 }
+
+/**
+ * An operation or an approval that only a verified account may have (#1665;
+ * ADR-015 Decision 8): `403`, the `account_not_verified` problem document. Which
+ * proof the account lacks is in the event, never in the answer.
+ */
+export class AccountNotVerifiedError extends Error {
+  readonly statusCode = 403;
+  readonly code = 'ACCOUNT_NOT_VERIFIED';
+
+  constructor() {
+    super(
+      'The account is not verified: the identity it was created with is not proved.'
+    );
+    this.name = 'AccountNotVerifiedError';
+  }
+}
+
+/**
+ * An approval filed for an account with no passkey to give it with (#1665;
+ * ADR-014 Decision 15): `409`, the `passkey_required` problem document. A new
+ * passkey, bound after a sign-in with the password alone, is none until its
+ * window ends, and a server with passkeys off takes none.
+ */
+export class PasskeyRequiredError extends Error {
+  readonly statusCode = 409;
+  readonly code = 'PASSKEY_REQUIRED';
+
+  constructor() {
+    super('The account holds no passkey it could approve the operation with.');
+    this.name = 'PasskeyRequiredError';
+  }
+}

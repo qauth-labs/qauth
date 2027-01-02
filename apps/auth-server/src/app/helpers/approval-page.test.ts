@@ -20,6 +20,7 @@ import {
   startApprovalPage,
 } from './approval-page';
 import { ApprovalStateError } from './approval-required';
+import type { ApprovalEnding } from './approval-step';
 import { InteractionExpiredError } from './interaction-expired';
 
 const { startApprovalInteraction, resolveBrowserSession, engine } = vi.hoisted(
@@ -665,7 +666,7 @@ describe('where an approval ends (#617)', () => {
         fastify,
         request,
         reply as unknown as FastifyReply,
-        result
+        { result }
       );
       expect(reply.code).toHaveBeenCalledWith(200);
     }
@@ -674,7 +675,7 @@ describe('where an approval ends (#617)', () => {
       fastify,
       request,
       reply as unknown as FastifyReply,
-      '<script>'
+      { result: '<script>' }
     );
     expect(String(reply.send.mock.calls[0]?.[0])).toContain(
       'This approval link cannot be used'
@@ -690,7 +691,7 @@ describe('where an approval ends (#617)', () => {
         named.fastify,
         named.request,
         reply as unknown as FastifyReply,
-        result
+        { result }
       );
       expect(reply.header).toHaveBeenCalledWith('Cache-Control', 'no-store');
       expect(reply.header).toHaveBeenCalledWith(
@@ -713,5 +714,94 @@ describe('where an approval ends (#617)', () => {
     const signedOut = await go('nonsense');
     expect(signedOut.get('code')).toBe('approval_refused');
     expect(signedOut.get('signed_in')).toBe('false');
+  });
+
+  describe('of an operation on the person’s own account (#1665)', () => {
+    const account = { operationOf: 'account' } as const;
+
+    it('goes to the status page or the error page, saying whose operation it was and why it was refused', () => {
+      const plain = fakeServer();
+      expect(
+        approvalEndUrl(plain.fastify, plain.request, {
+          ...account,
+          result: 'approved',
+        })
+      ).toBe(
+        'https://auth.example.com/approvals/status?result=approved&operation_of=account'
+      );
+      expect(
+        approvalEndUrl(plain.fastify, plain.request, {
+          ...account,
+          result: 'refused',
+          reason: 'passkey_required',
+        })
+      ).toBe(
+        'https://auth.example.com/approvals/status?result=refused&operation_of=account&reason=passkey_required'
+      );
+      const named = fakeServer({ errorPage: '/ui/error' });
+      const query = (ending: ApprovalEnding, signedIn?: boolean) =>
+        new URL(approvalEndUrl(named.fastify, named.request, ending, signedIn))
+          .searchParams;
+      const denied = query({ ...account, result: 'denied' });
+      expect(denied.get('code')).toBe('approval_finished');
+      expect(denied.get('result')).toBe('denied');
+      expect(denied.get('operation_of')).toBe('account');
+      const refused = query(
+        { ...account, result: 'refused', reason: 'account_not_verified' },
+        false
+      );
+      expect(refused.get('code')).toBe('approval_refused');
+      expect(refused.get('operation_of')).toBe('account');
+      expect(refused.get('reason')).toBe('account_not_verified');
+      expect(refused.get('signed_in')).toBe('false');
+      // An admin's says none of it.
+      expect(query('denied').has('operation_of')).toBe(false);
+    });
+
+    it('has words of its own on the status page, never an admin’s, and reads a reason only from its list', async () => {
+      const { fastify, request } = fakeServer();
+      const pageFor = async (query: Record<string, string>) => {
+        const reply = fakeReply();
+        await answerApprovalStatus(
+          fastify,
+          request,
+          reply as unknown as FastifyReply,
+          query
+        );
+        expect(reply.code).toHaveBeenCalledWith(200);
+        return String(reply.send.mock.calls[0]?.[0]);
+      };
+      for (const [query, title] of [
+        [{ result: 'approved' }, 'Your approval is recorded'],
+        [{ result: 'denied' }, 'The change is declined'],
+        [{ result: 'cancelled' }, 'Nothing was decided'],
+        [{ result: 'refused' }, 'This approval link cannot be used'],
+        [
+          { result: 'refused', reason: 'passkey_required' },
+          'You need a passkey to approve this',
+        ],
+        [
+          { result: 'refused', reason: 'account_not_verified' },
+          'Your account is not verified',
+        ],
+        [
+          { result: 'refused', reason: '<script>' },
+          'This approval link cannot be used',
+        ],
+        // A reason says nothing of an approval that was given.
+        [
+          { result: 'approved', reason: 'passkey_required' },
+          'Your approval is recorded',
+        ],
+      ] as const) {
+        const page = await pageFor({ ...query, operation_of: 'account' });
+        expect(page).toContain(title);
+        expect(page).not.toMatch(/admin|<script>/i);
+      }
+      // Without the account named, a reason is not read.
+      expect(
+        await pageFor({ result: 'refused', reason: 'passkey_required' })
+      ).not.toContain('passkey');
+    });
   });
 });

@@ -1,0 +1,101 @@
+import { describe, expect, it } from 'vitest';
+
+import { DISPLAY_LIMITS } from '../approvals/display-text';
+import {
+  accountApprovalDisplay,
+  AccountApprovalRenderError,
+  type RenderedAccountOperation,
+  storedAccountDisplay,
+} from './display';
+
+const FIELD = { label: 'Scopes', value: 'widgets:write' };
+
+describe('what an approval of an account operation shows (#1665)', () => {
+  it('is the renderer’s text under the display rules, which reads back as it was stored', () => {
+    const shown = accountApprovalDisplay({
+      title: 'Raise what "Release\u202Ebot" may do',
+      fields: [{ ...FIELD, before: 'widgets:read\nall' }],
+    });
+    expect(shown).toEqual({
+      title: 'Raise what "Release\\u{202E}bot" may do',
+      fields: [{ ...FIELD, before: 'widgets:read\\u{000A}all' }],
+    });
+    expect(storedAccountDisplay(JSON.parse(JSON.stringify(shown)))).toEqual(
+      shown
+    );
+    expect(accountApprovalDisplay({ title: 'End it' })).toEqual({
+      title: 'End it',
+      fields: [],
+    });
+  });
+
+  it.each<[string, unknown]>([
+    ['no title', { title: ' ' }],
+    ['a title that is no text', { title: 7 }],
+    ['fields that are no list', { title: 'x', fields: {} }],
+    [
+      'too many fields',
+      { title: 'x', fields: Array(DISPLAY_LIMITS.fields + 1).fill(FIELD) },
+    ],
+    [
+      'a field with no label',
+      { title: 'x', fields: [{ ...FIELD, label: '' }] },
+    ],
+    [
+      'a value that is no text',
+      { title: 'x', fields: [{ ...FIELD, value: 1 }] },
+    ],
+    [
+      'a before that is no text',
+      { title: 'x', fields: [{ ...FIELD, before: null }] },
+    ],
+  ])('refuses a renderer that returns %s', (_what, rendered) => {
+    expect(() =>
+      accountApprovalDisplay(rendered as RenderedAccountOperation)
+    ).toThrow(AccountApprovalRenderError);
+  });
+
+  it('refuses a text that shows a secret of the request, or a part of it', () => {
+    const secret = '-----BEGIN PRIVATE KEY-----MIIEvQ';
+    for (const text of [
+      secret,
+      `The key ${secret.slice(0, 12)}…`,
+      `ends in ${secret.slice(-8)}`,
+    ]) {
+      for (const rendered of [
+        { title: text },
+        { title: 'x', fields: [{ ...FIELD, value: text }] },
+        { title: 'x', fields: [{ ...FIELD, before: text }] },
+        { title: 'x', fields: [{ ...FIELD, label: text }] },
+      ]) {
+        const attempt = () =>
+          accountApprovalDisplay(rendered, [{ jwk: { d: [secret] } }]);
+        expect(attempt).toThrow(AccountApprovalRenderError);
+        expect(attempt).not.toThrow(/BEGIN|MIIEvQ/);
+      }
+    }
+    // A short secret is looked for whole.
+    expect(() =>
+      accountApprovalDisplay({ title: 'PIN 4711' }, ['4711'])
+    ).toThrow(AccountApprovalRenderError);
+    expect(
+      accountApprovalDisplay({ title: 'Upload a key' }, [secret, '', undefined])
+    ).toEqual({ title: 'Upload a key', fields: [] });
+  });
+
+  it.each<[string, unknown]>([
+    ['nothing', null],
+    ['no title', { title: '', fields: [] }],
+    ['a raw control', { title: 'a\u202Eb', fields: [] }],
+    ['no list of fields', { title: 'x' }],
+    ['a field that is none', { title: 'x', fields: ['x'] }],
+    [
+      'a raw line break in a field',
+      { title: 'x', fields: [{ ...FIELD, value: 'a\nb' }] },
+    ],
+  ])('shows no stored text with %s', (_what, stored) => {
+    expect(() => storedAccountDisplay(stored)).toThrow(
+      AccountApprovalRenderError
+    );
+  });
+});

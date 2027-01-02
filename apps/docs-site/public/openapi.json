@@ -202,11 +202,13 @@
               "insufficient_user_authentication",
               "forbidden",
               "approval_required",
+              "account_not_verified",
               "delegated_token_refused",
               "disabled_by_realm",
               "not_found",
               "method_not_allowed",
               "conflict",
+              "passkey_required",
               "approval_unavailable",
               "plan_changed",
               "already_exists",
@@ -899,7 +901,7 @@
         "tags": [
           "UI"
         ],
-        "description": "The page an approval ends on when the realm names no ceremony error page: result=approved (the approval was given), denied (it was declined for good), cancelled (nothing was decided; the approval stays pending until it expires) or refused (the approval could not be given). Any other value reads as refused. A realm that names its ceremony app’s error page (its ceremonyApp.errorPage policy) gets 303 to that page instead, with code=approval_finished and result, or code=approval_refused.",
+        "description": "The page an approval ends on when the realm names no ceremony error page: result=approved (the approval was given), denied (it was declined for good), cancelled (nothing was decided; the approval stays pending until it expires) or refused (the approval could not be given). Any other value reads as refused. A realm that names its ceremony app’s error page (its ceremonyApp.errorPage policy) gets 303 to that page instead, with code=approval_finished and result, or code=approval_refused. With operation_of=account the page speaks of a change the person asked for on their own account.",
         "parameters": [
           {
             "schema": {
@@ -909,6 +911,24 @@
             "name": "result",
             "required": false,
             "description": "How the approval ended: approved, denied, cancelled, refused."
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "query",
+            "name": "operation_of",
+            "required": false,
+            "description": "account: the approval is of an operation on the person’s own account."
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "query",
+            "name": "reason",
+            "required": false,
+            "description": "With result=refused and operation_of=account: account_not_verified or passkey_required."
           }
         ],
         "x-qauth-stability": "stable",
@@ -976,6 +996,71 @@
           }
         ],
         "x-qauth-stability": "stable",
+        "responses": {
+          "200": {
+            "description": "Default Response"
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "421": {
+            "description": "Misdirected Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/approvals/account/{approvalId}": {
+      "get": {
+        "tags": [
+          "UI"
+        ],
+        "description": "The approval page of an operation a person runs on their own account (ADR-019 Decision 7): the approvalUrl the account API answers a filed approval with. A browser that holds a session of the realm, whose account filed the approval, gets 303 to the ceremony page of a new interaction at the approval step, and its flow cookie. Every other request gets one HTML page (400), and no interaction: no session (the page asks the person to sign in first), a malformed id, and an approval that is unknown, another person’s, decided or expired. An account that is not verified, or holds no passkey that can approve, is told so, whatever the id. A realm that names its ceremony app’s error page (its ceremonyApp.errorPage policy) gets 303 to that page instead, with code=approval_refused, operation_of=account, signed_in and, for those two, reason. Served while `AUTHORITY_TREE_ENABLED` is on.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "maxLength": 64
+            },
+            "in": "path",
+            "name": "approvalId",
+            "required": true
+          }
+        ],
+        "x-qauth-stability": "experimental",
         "responses": {
           "200": {
             "description": "Default Response"
@@ -3067,6 +3152,7 @@
         "x-qauth-permission": "profile.read",
         "x-qauth-fresh-authentication": "none",
         "x-qauth-act-chain": "accepted",
+        "x-qauth-approval": "none",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -3322,6 +3408,7 @@
         "x-qauth-permission": "profile.write",
         "x-qauth-fresh-authentication": "none",
         "x-qauth-act-chain": "accepted",
+        "x-qauth-approval": "none",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -3607,6 +3694,7 @@
         "x-qauth-permission": "consents.read",
         "x-qauth-fresh-authentication": "none",
         "x-qauth-act-chain": "accepted",
+        "x-qauth-approval": "none",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -3810,6 +3898,7 @@
         "x-qauth-permission": "consents.write",
         "x-qauth-fresh-authentication": "none",
         "x-qauth-act-chain": "accepted",
+        "x-qauth-approval": "none",
         "responses": {
           "204": {
             "description": "Default Response"
@@ -3940,6 +4029,7 @@
         "x-qauth-permission": "linkedAccounts.read",
         "x-qauth-fresh-authentication": "none",
         "x-qauth-act-chain": "accepted",
+        "x-qauth-approval": "none",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -4092,6 +4182,7 @@
         "x-qauth-permission": "linkedAccounts.write",
         "x-qauth-fresh-authentication": "strongest-factor",
         "x-qauth-act-chain": "refused",
+        "x-qauth-approval": "none",
         "responses": {
           "204": {
             "description": "Default Response"
@@ -4222,6 +4313,7 @@
         "x-qauth-permission": "wallets.read",
         "x-qauth-fresh-authentication": "none",
         "x-qauth-act-chain": "accepted",
+        "x-qauth-approval": "none",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -4370,6 +4462,7 @@
         "x-qauth-permission": "wallets.write",
         "x-qauth-fresh-authentication": "strongest-factor",
         "x-qauth-act-chain": "refused",
+        "x-qauth-approval": "none",
         "responses": {
           "204": {
             "description": "Default Response"
@@ -4477,6 +4570,7 @@
         "x-qauth-permission": "signInMethods.read",
         "x-qauth-fresh-authentication": "none",
         "x-qauth-act-chain": "accepted",
+        "x-qauth-approval": "none",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -4762,6 +4856,7 @@
         "x-qauth-permission": "password.write",
         "x-qauth-fresh-authentication": "strongest-factor",
         "x-qauth-act-chain": "refused",
+        "x-qauth-approval": "none",
         "responses": {
           "204": {
             "description": "Default Response"
@@ -4902,6 +4997,7 @@
         "x-qauth-permission": "passkeys.read",
         "x-qauth-fresh-authentication": "none",
         "x-qauth-act-chain": "accepted",
+        "x-qauth-approval": "none",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -5067,6 +5163,7 @@
         "x-qauth-permission": "passkeys.read",
         "x-qauth-fresh-authentication": "none",
         "x-qauth-act-chain": "accepted",
+        "x-qauth-approval": "none",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -5250,6 +5347,7 @@
         "x-qauth-permission": "passkeys.write",
         "x-qauth-fresh-authentication": "none",
         "x-qauth-act-chain": "refused",
+        "x-qauth-approval": "none",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -5434,6 +5532,7 @@
         "x-qauth-permission": "passkeys.write",
         "x-qauth-fresh-authentication": "strongest-factor-or-recovery-code",
         "x-qauth-act-chain": "refused",
+        "x-qauth-approval": "none",
         "responses": {
           "204": {
             "description": "Default Response"
@@ -5551,6 +5650,7 @@
         "x-qauth-permission": "totp.write",
         "x-qauth-fresh-authentication": "strongest-factor-or-recovery-code",
         "x-qauth-act-chain": "refused",
+        "x-qauth-approval": "none",
         "responses": {
           "201": {
             "description": "Default Response",
@@ -5747,6 +5847,7 @@
         "x-qauth-permission": "totp.write",
         "x-qauth-fresh-authentication": "strongest-factor-or-recovery-code",
         "x-qauth-act-chain": "refused",
+        "x-qauth-approval": "none",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -5900,6 +6001,7 @@
         "x-qauth-permission": "totp.write",
         "x-qauth-fresh-authentication": "strongest-factor-or-recovery-code",
         "x-qauth-act-chain": "refused",
+        "x-qauth-approval": "none",
         "responses": {
           "204": {
             "description": "Default Response"
@@ -6017,6 +6119,7 @@
         "x-qauth-permission": "recoveryCodes.read",
         "x-qauth-fresh-authentication": "none",
         "x-qauth-act-chain": "accepted",
+        "x-qauth-approval": "none",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -6137,6 +6240,7 @@
         "x-qauth-permission": "recoveryCodes.write",
         "x-qauth-fresh-authentication": "strongest-factor",
         "x-qauth-act-chain": "refused",
+        "x-qauth-approval": "none",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -6288,6 +6392,7 @@
         "x-qauth-permission": "sessions.read",
         "x-qauth-fresh-authentication": "none",
         "x-qauth-act-chain": "accepted",
+        "x-qauth-approval": "none",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -6482,6 +6587,7 @@
         "x-qauth-permission": "sessions.write",
         "x-qauth-fresh-authentication": "none",
         "x-qauth-act-chain": "accepted",
+        "x-qauth-approval": "none",
         "responses": {
           "204": {
             "description": "Default Response"
@@ -6605,6 +6711,7 @@
         "x-qauth-permission": "sessions.write",
         "x-qauth-fresh-authentication": "none",
         "x-qauth-act-chain": "accepted",
+        "x-qauth-approval": "none",
         "responses": {
           "204": {
             "description": "Default Response"
@@ -6744,6 +6851,7 @@
         "x-qauth-permission": "securityLog.read",
         "x-qauth-fresh-authentication": "none",
         "x-qauth-act-chain": "accepted",
+        "x-qauth-approval": "none",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -7000,6 +7108,7 @@
         "x-qauth-permission": "securityLog.report",
         "x-qauth-fresh-authentication": "none",
         "x-qauth-act-chain": "refused",
+        "x-qauth-approval": "none",
         "responses": {
           "204": {
             "description": "Default Response"
@@ -7107,6 +7216,7 @@
         "x-qauth-permission": "addresses.read",
         "x-qauth-fresh-authentication": "none",
         "x-qauth-act-chain": "accepted",
+        "x-qauth-approval": "none",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -7253,6 +7363,7 @@
         "x-qauth-permission": "addresses.write",
         "x-qauth-fresh-authentication": "strongest-factor",
         "x-qauth-act-chain": "refused",
+        "x-qauth-approval": "none",
         "responses": {
           "202": {
             "description": "Default Response",
@@ -7409,6 +7520,7 @@
         "x-qauth-permission": "addresses.write",
         "x-qauth-fresh-authentication": "strongest-factor",
         "x-qauth-act-chain": "refused",
+        "x-qauth-approval": "none",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -7563,6 +7675,7 @@
         "x-qauth-permission": "account.read",
         "x-qauth-fresh-authentication": "none",
         "x-qauth-act-chain": "accepted",
+        "x-qauth-approval": "none",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -7713,6 +7826,7 @@
         "x-qauth-permission": "account.delete",
         "x-qauth-fresh-authentication": "strongest-factor",
         "x-qauth-act-chain": "refused",
+        "x-qauth-approval": "none",
         "responses": {
           "204": {
             "description": "Default Response"
@@ -7820,6 +7934,7 @@
         "x-qauth-permission": "notificationPreferences.read",
         "x-qauth-fresh-authentication": "none",
         "x-qauth-act-chain": "accepted",
+        "x-qauth-approval": "none",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -7964,6 +8079,7 @@
         "x-qauth-permission": "textOverrides.read",
         "x-qauth-fresh-authentication": "none",
         "x-qauth-act-chain": "accepted",
+        "x-qauth-approval": "none",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -8097,6 +8213,7 @@
         "x-qauth-permission": "agents.read",
         "x-qauth-fresh-authentication": "none",
         "x-qauth-act-chain": "refused",
+        "x-qauth-approval": "none",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -8428,6 +8545,7 @@
         "x-qauth-permission": "agents.write",
         "x-qauth-fresh-authentication": "strongest-factor",
         "x-qauth-act-chain": "refused",
+        "x-qauth-approval": "none",
         "responses": {
           "201": {
             "description": "Default Response",
@@ -8667,6 +8785,7 @@
         "x-qauth-permission": "agents.read",
         "x-qauth-fresh-authentication": "none",
         "x-qauth-act-chain": "refused",
+        "x-qauth-approval": "none",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -9005,6 +9124,7 @@
         "x-qauth-permission": "agents.write",
         "x-qauth-fresh-authentication": "none",
         "x-qauth-act-chain": "refused",
+        "x-qauth-approval": "none",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -9284,6 +9404,7 @@
         "x-qauth-permission": "agents.write",
         "x-qauth-fresh-authentication": "none",
         "x-qauth-act-chain": "refused",
+        "x-qauth-approval": "none",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -9513,6 +9634,7 @@
         "x-qauth-permission": "agents.write",
         "x-qauth-fresh-authentication": "none",
         "x-qauth-act-chain": "refused",
+        "x-qauth-approval": "none",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -9753,6 +9875,7 @@
         "x-qauth-permission": "agentSessions.read",
         "x-qauth-fresh-authentication": "none",
         "x-qauth-act-chain": "refused",
+        "x-qauth-approval": "none",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -10076,6 +10199,7 @@
         "x-qauth-permission": "agentSessions.read",
         "x-qauth-fresh-authentication": "none",
         "x-qauth-act-chain": "refused",
+        "x-qauth-approval": "none",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -10714,6 +10838,7 @@
         "x-qauth-permission": "agentSessions.read",
         "x-qauth-fresh-authentication": "none",
         "x-qauth-act-chain": "refused",
+        "x-qauth-approval": "none",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -10891,6 +11016,7 @@
         "x-qauth-permission": "agentSessions.write",
         "x-qauth-fresh-authentication": "none",
         "x-qauth-act-chain": "refused",
+        "x-qauth-approval": "none",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -11021,6 +11147,7 @@
         "x-qauth-permission": "agentSessions.write",
         "x-qauth-fresh-authentication": "none",
         "x-qauth-act-chain": "refused",
+        "x-qauth-approval": "none",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -11160,6 +11287,7 @@
         "x-qauth-permission": "agentSessions.write",
         "x-qauth-fresh-authentication": "none",
         "x-qauth-act-chain": "refused",
+        "x-qauth-approval": "none",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -11259,6 +11387,537 @@
           },
           "503": {
             "description": "Service Unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/account/v1-rc.1/approvals": {
+      "post": {
+        "operationId": "account.approvals.create",
+        "tags": [
+          "Account API"
+        ],
+        "description": "File an approval for one call of an operation that asks for a passkey approval, with the path parameters, the query and the body it will be called with. Nothing runs. The answer's `approvalUrl` is the page where the token's user, and nobody else, approves it with a passkey or declines it. It counts for five minutes and for one call: the operation is then sent again with the approval's id in `QAuth-Approval`. An account whose primary identity is not proved is 403 `account_not_verified`. One with no passkey that approves is 409 `passkey_required`: none at all, or only ones added after a sign-in with the password alone, still in their waiting time. An operation that asks for no approval, and a request it would refuse, are 400; a row that is not the user's is 404. An act-chain token is refused.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "operation": {
+                    "type": "string",
+                    "maxLength": 128,
+                    "pattern": "^account(?:\\.[a-z][A-Za-z]*)+$",
+                    "description": "The operation to approve: one whose `x-qauth-approval` is `passkey`."
+                  },
+                  "params": {
+                    "description": "Its path parameters, by name.",
+                    "type": "object",
+                    "propertyNames": {
+                      "type": "string",
+                      "maxLength": 128,
+                      "pattern": "^[A-Za-z][A-Za-z0-9_]*$"
+                    },
+                    "additionalProperties": {
+                      "type": "string",
+                      "maxLength": 2048,
+                      "pattern": "^[!-;=?-~]+$"
+                    },
+                    "maxProperties": 32
+                  },
+                  "query": {
+                    "description": "Its query, by name.",
+                    "type": "object",
+                    "propertyNames": {
+                      "type": "string",
+                      "maxLength": 128,
+                      "pattern": "^[A-Za-z][A-Za-z0-9_]*$"
+                    },
+                    "additionalProperties": {
+                      "type": "string",
+                      "maxLength": 2048,
+                      "pattern": "^[!-;=?-~]+$"
+                    },
+                    "maxProperties": 32
+                  },
+                  "body": {
+                    "description": "Its body, exactly as it will be sent. It is neither stored nor logged: the approval keeps a hash of the whole call."
+                  }
+                },
+                "required": [
+                  "operation"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "dpopAuth": []
+          }
+        ],
+        "x-qauth-stability": "experimental",
+        "x-qauth-class": "write",
+        "x-qauth-permission": "approvals.write",
+        "x-qauth-fresh-authentication": "none",
+        "x-qauth-act-chain": "refused",
+        "x-qauth-approval": "none",
+        "responses": {
+          "201": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "format": "uuid",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                    },
+                    "operation": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "pending",
+                        "approved",
+                        "declined",
+                        "withdrawn",
+                        "used",
+                        "expired"
+                      ]
+                    },
+                    "approvalUrl": {
+                      "type": "string",
+                      "format": "uri",
+                      "description": "The approval page on the realm, to open in any browser the person is signed in with, on another device too."
+                    },
+                    "createdAt": {
+                      "type": "string",
+                      "format": "date-time",
+                      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                    },
+                    "expiresAt": {
+                      "type": "string",
+                      "format": "date-time",
+                      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                    },
+                    "usedAt": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "format": "date-time",
+                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "operation",
+                    "status",
+                    "approvalUrl",
+                    "createdAt",
+                    "expiresAt",
+                    "usedAt"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "421": {
+            "description": "Misdirected Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/account/v1-rc.1/approvals/{approvalId}": {
+      "get": {
+        "operationId": "account.approvals.get",
+        "tags": [
+          "Account API"
+        ],
+        "description": "Read where one of the token's user's approvals stands: `pending` until the user approves it with a passkey (`approved`) or declines it (`declined`), `used` once the operation ran on it, `withdrawn`, or `expired`. An act-chain token is refused. An approval of another user is 404, as one that does not exist.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "in": "path",
+            "name": "approvalId",
+            "required": true
+          }
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "dpopAuth": []
+          }
+        ],
+        "x-qauth-stability": "experimental",
+        "x-qauth-class": "read",
+        "x-qauth-permission": "approvals.read",
+        "x-qauth-fresh-authentication": "none",
+        "x-qauth-act-chain": "refused",
+        "x-qauth-approval": "none",
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "format": "uuid",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                    },
+                    "operation": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "pending",
+                        "approved",
+                        "declined",
+                        "withdrawn",
+                        "used",
+                        "expired"
+                      ]
+                    },
+                    "approvalUrl": {
+                      "type": "string",
+                      "format": "uri",
+                      "description": "The approval page on the realm, to open in any browser the person is signed in with, on another device too."
+                    },
+                    "createdAt": {
+                      "type": "string",
+                      "format": "date-time",
+                      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                    },
+                    "expiresAt": {
+                      "type": "string",
+                      "format": "date-time",
+                      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                    },
+                    "usedAt": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "format": "date-time",
+                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "operation",
+                    "status",
+                    "approvalUrl",
+                    "createdAt",
+                    "expiresAt",
+                    "usedAt"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "421": {
+            "description": "Misdirected Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "account.approvals.withdraw",
+        "tags": [
+          "Account API"
+        ],
+        "description": "Take one of the token's user's approvals back while it is pending or approved: the operation never runs with it. One that is used, declined, withdrawn or expired is 409. An act-chain token is refused. An approval of another user is 404.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "in": "path",
+            "name": "approvalId",
+            "required": true
+          }
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "dpopAuth": []
+          }
+        ],
+        "x-qauth-stability": "experimental",
+        "x-qauth-class": "write",
+        "x-qauth-permission": "approvals.write",
+        "x-qauth-fresh-authentication": "none",
+        "x-qauth-act-chain": "refused",
+        "x-qauth-approval": "none",
+        "responses": {
+          "204": {
+            "description": "Default Response"
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "421": {
+            "description": "Misdirected Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
             "content": {
               "application/problem+json": {
                 "schema": {

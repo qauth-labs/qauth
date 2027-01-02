@@ -231,6 +231,8 @@ describe('route surface classes of the assembled app (#486)', () => {
       '/ssf/stream',
       '/ssf/jwks.json',
       '/account/v1-rc.1/agents',
+      '/account/v1-rc.1/approvals',
+      '/approvals/account/:approvalId',
       '/agent/v1-rc.0/tokens/:jti/revoke',
       '/agent/v1-rc.0/sessions/:tree_id/revoke',
       '*',

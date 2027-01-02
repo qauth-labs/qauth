@@ -202,11 +202,13 @@
               "insufficient_user_authentication",
               "forbidden",
               "approval_required",
+              "account_not_verified",
               "delegated_token_refused",
               "disabled_by_realm",
               "not_found",
               "method_not_allowed",
               "conflict",
+              "passkey_required",
               "approval_unavailable",
               "plan_changed",
               "already_exists",
@@ -811,7 +813,7 @@
         "tags": [
           "UI"
         ],
-        "description": "The page an approval ends on when the realm names no ceremony error page: result=approved (the approval was given), denied (it was declined for good), cancelled (nothing was decided; the approval stays pending until it expires) or refused (the approval could not be given). Any other value reads as refused. A realm that names its ceremony app’s error page (its ceremonyApp.errorPage policy) gets 303 to that page instead, with code=approval_finished and result, or code=approval_refused.",
+        "description": "The page an approval ends on when the realm names no ceremony error page: result=approved (the approval was given), denied (it was declined for good), cancelled (nothing was decided; the approval stays pending until it expires) or refused (the approval could not be given). Any other value reads as refused. A realm that names its ceremony app’s error page (its ceremonyApp.errorPage policy) gets 303 to that page instead, with code=approval_finished and result, or code=approval_refused. With operation_of=account the page speaks of a change the person asked for on their own account.",
         "parameters": [
           {
             "schema": {
@@ -821,6 +823,24 @@
             "name": "result",
             "required": false,
             "description": "How the approval ended: approved, denied, cancelled, refused."
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "query",
+            "name": "operation_of",
+            "required": false,
+            "description": "account: the approval is of an operation on the person’s own account."
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "query",
+            "name": "reason",
+            "required": false,
+            "description": "With result=refused and operation_of=account: account_not_verified or passkey_required."
           }
         ],
         "x-qauth-stability": "stable",
@@ -2736,6 +2756,7 @@
         "x-qauth-permission": "profile.read",
         "x-qauth-fresh-authentication": "none",
         "x-qauth-act-chain": "accepted",
+        "x-qauth-approval": "none",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -2991,6 +3012,7 @@
         "x-qauth-permission": "profile.write",
         "x-qauth-fresh-authentication": "none",
         "x-qauth-act-chain": "accepted",
+        "x-qauth-approval": "none",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -3276,6 +3298,7 @@
         "x-qauth-permission": "consents.read",
         "x-qauth-fresh-authentication": "none",
         "x-qauth-act-chain": "accepted",
+        "x-qauth-approval": "none",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -3479,6 +3502,7 @@
         "x-qauth-permission": "consents.write",
         "x-qauth-fresh-authentication": "none",
         "x-qauth-act-chain": "accepted",
+        "x-qauth-approval": "none",
         "responses": {
           "204": {
             "description": "Default Response"
@@ -3609,6 +3633,7 @@
         "x-qauth-permission": "linkedAccounts.read",
         "x-qauth-fresh-authentication": "none",
         "x-qauth-act-chain": "accepted",
+        "x-qauth-approval": "none",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -3761,6 +3786,7 @@
         "x-qauth-permission": "linkedAccounts.write",
         "x-qauth-fresh-authentication": "strongest-factor",
         "x-qauth-act-chain": "refused",
+        "x-qauth-approval": "none",
         "responses": {
           "204": {
             "description": "Default Response"
@@ -3891,6 +3917,7 @@
         "x-qauth-permission": "wallets.read",
         "x-qauth-fresh-authentication": "none",
         "x-qauth-act-chain": "accepted",
+        "x-qauth-approval": "none",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -4039,6 +4066,7 @@
         "x-qauth-permission": "wallets.write",
         "x-qauth-fresh-authentication": "strongest-factor",
         "x-qauth-act-chain": "refused",
+        "x-qauth-approval": "none",
         "responses": {
           "204": {
             "description": "Default Response"
@@ -4146,6 +4174,7 @@
         "x-qauth-permission": "signInMethods.read",
         "x-qauth-fresh-authentication": "none",
         "x-qauth-act-chain": "accepted",
+        "x-qauth-approval": "none",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -4431,6 +4460,7 @@
         "x-qauth-permission": "password.write",
         "x-qauth-fresh-authentication": "strongest-factor",
         "x-qauth-act-chain": "refused",
+        "x-qauth-approval": "none",
         "responses": {
           "204": {
             "description": "Default Response"
@@ -4571,6 +4601,7 @@
         "x-qauth-permission": "passkeys.read",
         "x-qauth-fresh-authentication": "none",
         "x-qauth-act-chain": "accepted",
+        "x-qauth-approval": "none",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -4736,6 +4767,7 @@
         "x-qauth-permission": "passkeys.read",
         "x-qauth-fresh-authentication": "none",
         "x-qauth-act-chain": "accepted",
+        "x-qauth-approval": "none",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -4919,6 +4951,7 @@
         "x-qauth-permission": "passkeys.write",
         "x-qauth-fresh-authentication": "none",
         "x-qauth-act-chain": "refused",
+        "x-qauth-approval": "none",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -5103,6 +5136,7 @@
         "x-qauth-permission": "passkeys.write",
         "x-qauth-fresh-authentication": "strongest-factor-or-recovery-code",
         "x-qauth-act-chain": "refused",
+        "x-qauth-approval": "none",
         "responses": {
           "204": {
             "description": "Default Response"
@@ -5220,6 +5254,7 @@
         "x-qauth-permission": "totp.write",
         "x-qauth-fresh-authentication": "strongest-factor-or-recovery-code",
         "x-qauth-act-chain": "refused",
+        "x-qauth-approval": "none",
         "responses": {
           "201": {
             "description": "Default Response",
@@ -5416,6 +5451,7 @@
         "x-qauth-permission": "totp.write",
         "x-qauth-fresh-authentication": "strongest-factor-or-recovery-code",
         "x-qauth-act-chain": "refused",
+        "x-qauth-approval": "none",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -5569,6 +5605,7 @@
         "x-qauth-permission": "totp.write",
         "x-qauth-fresh-authentication": "strongest-factor-or-recovery-code",
         "x-qauth-act-chain": "refused",
+        "x-qauth-approval": "none",
         "responses": {
           "204": {
             "description": "Default Response"
@@ -5686,6 +5723,7 @@
         "x-qauth-permission": "recoveryCodes.read",
         "x-qauth-fresh-authentication": "none",
         "x-qauth-act-chain": "accepted",
+        "x-qauth-approval": "none",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -5806,6 +5844,7 @@
         "x-qauth-permission": "recoveryCodes.write",
         "x-qauth-fresh-authentication": "strongest-factor",
         "x-qauth-act-chain": "refused",
+        "x-qauth-approval": "none",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -5957,6 +5996,7 @@
         "x-qauth-permission": "sessions.read",
         "x-qauth-fresh-authentication": "none",
         "x-qauth-act-chain": "accepted",
+        "x-qauth-approval": "none",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -6151,6 +6191,7 @@
         "x-qauth-permission": "sessions.write",
         "x-qauth-fresh-authentication": "none",
         "x-qauth-act-chain": "accepted",
+        "x-qauth-approval": "none",
         "responses": {
           "204": {
             "description": "Default Response"
@@ -6274,6 +6315,7 @@
         "x-qauth-permission": "sessions.write",
         "x-qauth-fresh-authentication": "none",
         "x-qauth-act-chain": "accepted",
+        "x-qauth-approval": "none",
         "responses": {
           "204": {
             "description": "Default Response"
@@ -6413,6 +6455,7 @@
         "x-qauth-permission": "securityLog.read",
         "x-qauth-fresh-authentication": "none",
         "x-qauth-act-chain": "accepted",
+        "x-qauth-approval": "none",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -6669,6 +6712,7 @@
         "x-qauth-permission": "securityLog.report",
         "x-qauth-fresh-authentication": "none",
         "x-qauth-act-chain": "refused",
+        "x-qauth-approval": "none",
         "responses": {
           "204": {
             "description": "Default Response"
@@ -6776,6 +6820,7 @@
         "x-qauth-permission": "addresses.read",
         "x-qauth-fresh-authentication": "none",
         "x-qauth-act-chain": "accepted",
+        "x-qauth-approval": "none",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -6922,6 +6967,7 @@
         "x-qauth-permission": "addresses.write",
         "x-qauth-fresh-authentication": "strongest-factor",
         "x-qauth-act-chain": "refused",
+        "x-qauth-approval": "none",
         "responses": {
           "202": {
             "description": "Default Response",
@@ -7078,6 +7124,7 @@
         "x-qauth-permission": "addresses.write",
         "x-qauth-fresh-authentication": "strongest-factor",
         "x-qauth-act-chain": "refused",
+        "x-qauth-approval": "none",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -7232,6 +7279,7 @@
         "x-qauth-permission": "account.read",
         "x-qauth-fresh-authentication": "none",
         "x-qauth-act-chain": "accepted",
+        "x-qauth-approval": "none",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -7382,6 +7430,7 @@
         "x-qauth-permission": "account.delete",
         "x-qauth-fresh-authentication": "strongest-factor",
         "x-qauth-act-chain": "refused",
+        "x-qauth-approval": "none",
         "responses": {
           "204": {
             "description": "Default Response"
@@ -7489,6 +7538,7 @@
         "x-qauth-permission": "notificationPreferences.read",
         "x-qauth-fresh-authentication": "none",
         "x-qauth-act-chain": "accepted",
+        "x-qauth-approval": "none",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -7633,6 +7683,7 @@
         "x-qauth-permission": "textOverrides.read",
         "x-qauth-fresh-authentication": "none",
         "x-qauth-act-chain": "accepted",
+        "x-qauth-approval": "none",
         "responses": {
           "200": {
             "description": "Default Response",

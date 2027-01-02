@@ -7,12 +7,14 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 // itself reads none.
 vi.mock('../../config/env', () => ({ env: { NODE_ENV: 'development' } }));
 
+import { defineAccountApproval } from '../account-approvals/operations';
 import errorHandler from '../plugins/error-handler';
 import {
   ACCOUNT_LOOKUP_RETRY_SECONDS,
   accountOperation,
   type AccountOperationRules,
   ACT_CHAIN_RULES,
+  APPROVAL_RULES,
   bindsNewFactor,
   checkAccountOperation,
   FRESH_AUTHENTICATION_RULES,
@@ -35,6 +37,10 @@ const OTHER_REALM_ID = '00000000-0000-4000-8000-0000000000bb';
 const USER_ID = '00000000-0000-4000-8000-000000000001';
 const SESSION_ID = '00000000-0000-4000-8000-0000000000c1';
 const REFUSED = 'urn:qauth:event:request.account_operation_refused:v1-rc.0';
+const APPROVAL = defineAccountApproval({
+  loadRow: async () => ({ version: '1', row: null }),
+  render: () => ({ title: 'Change something' }),
+});
 
 /** The contract's rules for `id`, as a route hands them to the guard. */
 function rulesOf(id: string): AccountOperationRules {
@@ -45,6 +51,7 @@ function rulesOf(id: string): AccountOperationRules {
     permission: operation.permission,
     freshAuthentication: operation.freshAuthentication,
     actChain: operation.actChain,
+    approval: contract.operationApproval(operation),
   };
 }
 
@@ -218,16 +225,23 @@ describe('the account operation guard (#663)', () => {
         ...contract.FRESH_AUTHENTICATION_RULES,
       ]);
       expect([...ACT_CHAIN_RULES]).toEqual([...contract.ACT_CHAIN_RULES]);
+      expect([...APPROVAL_RULES]).toEqual([...contract.APPROVAL_RULES]);
     });
 
     it('builds a guard for every operation of the contract, its rules as the schema states them', () => {
       for (const operation of contract.ACCOUNT_OPERATIONS) {
-        expect(accountOperation(rulesOf(operation.id)).schema).toEqual({
+        const rules = rulesOf(operation.id);
+        const built = accountOperation(
+          rules,
+          rules.approval === 'passkey' ? { approval: APPROVAL } : {}
+        );
+        expect(built.schema).toEqual({
           operationId: operation.id,
           'x-qauth-class': operation.class,
           'x-qauth-permission': operation.permission,
           'x-qauth-fresh-authentication': operation.freshAuthentication,
           'x-qauth-act-chain': operation.actChain,
+          'x-qauth-approval': contract.operationApproval(operation),
         });
       }
     });
@@ -251,6 +265,34 @@ describe('the account operation guard (#663)', () => {
           operationClass: 'security' as never,
         })
       ).toThrow(/no class of an operation of the account API/);
+    });
+
+    it('asks for a passkey approval only with what the person approves, and of no act chain (#1665)', () => {
+      const rules = {
+        ...rulesOf('account.agents.update'),
+        approval: 'passkey',
+      } as const;
+      const built = accountOperation(rules, { approval: APPROVAL });
+      expect(built.schema['x-qauth-approval']).toBe('passkey');
+      expect(built.config).toEqual({ accountApproval: APPROVAL });
+      expect(accountOperation(rulesOf('account.agents.update')).config).toEqual(
+        {}
+      );
+
+      const wrong = /asks for a passkey approval with what the person approves/;
+      expect(() => accountOperation(rules)).toThrow(wrong);
+      expect(() =>
+        accountOperation({ ...rules, approval: 'none' }, { approval: APPROVAL })
+      ).toThrow(wrong);
+      expect(() =>
+        accountOperation(
+          { ...rules, actChain: 'accepted' },
+          { approval: APPROVAL }
+        )
+      ).toThrow(wrong);
+      expect(() =>
+        accountOperation({ ...rules, approval: 'password' as never })
+      ).toThrow(wrong);
     });
   });
 

@@ -210,6 +210,9 @@ const ROUTES_ADDED_SINCE: readonly string[] = [
   // An admin's approval of a security operation (#617): its page, which
   // starts the interaction, and the page it ends on.
   'GET /approvals/:realmId/:approvalId',
+  // A person's approval of an operation on their own account (#1665), while the
+  // Authority Tree is on.
+  'GET /approvals/account/:approvalId',
   'GET /approvals/status',
   // The device code-entry page (#660), which starts the interaction, and the
   // page it ends on.
@@ -273,6 +276,10 @@ const ROUTES_ADDED_SINCE: readonly string[] = [
   'POST /account/v1-rc.1/agent-tokens/:jti/revoke',
   // And the end of every one at once (#1727).
   'POST /account/v1-rc.1/agent-sessions/revoke-all',
+  // The approvals of a person's own operations (#1665), likewise.
+  'POST /account/v1-rc.1/approvals',
+  'GET /account/v1-rc.1/approvals/:approvalId',
+  'DELETE /account/v1-rc.1/approvals/:approvalId',
   // What a node of a tree ends in it (#1712), while the Authority Tree is on.
   'POST /agent/v1-rc.0/tokens/:jti/revoke',
   'POST /agent/v1-rc.0/sessions/:tree_id/revoke',

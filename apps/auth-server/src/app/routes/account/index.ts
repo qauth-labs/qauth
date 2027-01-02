@@ -1,6 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 
 import { env } from '../../../config/env';
+import { registerAccountApprovals } from '../../account-approvals/operations';
 import { MERGE_PATCH_MEDIA_TYPE } from '../../api-conventions/conditional-requests';
 import { createAccountFactors } from '../../helpers/account-factors';
 import { registerAccountRequestCounts } from '../../helpers/account-request-counts';
@@ -9,6 +10,7 @@ import { createEngineMailer } from '../../helpers/engine-mail';
 import { registerAccountAddressRoutes } from './addresses';
 import { registerAccountAgentSessionRoutes } from './agent-sessions';
 import { registerAccountAgentRoutes } from './agents';
+import { registerAccountApprovalRoutes } from './approvals';
 import { registerAccountConsentRoutes } from './consents';
 import { registerAccountDeletionRoutes } from './deletion';
 import { registerAccountLinkedAccountRoutes } from './linked-accounts';
@@ -41,7 +43,7 @@ import { registerAccountWalletRoutes } from './wallets';
  * profile and its change (#698); then the realm's texts for the account
  * console (#1599); then, while `AUTHORITY_TREE_ENABLED` is on, the agents the
  * person owns (#1664), and the sessions of agents that act for the person, with
- * their end (#1713).
+ * their end (#1713), and the approvals of the operations that ask for one (#1665).
  *
  * Every route is guarded by `requireFamilyToken('account')` (#509): a token
  * whose only audience is `urn:qauth:aud:account:v1-rc.1`, as the account
@@ -54,7 +56,7 @@ import { registerAccountWalletRoutes } from './wallets';
  * family accepts a delegated token (RFC 8693 `act`); a route that changes a
  * credential, an identifier, the contact address or a linked account, or
  * deletes the account, refuses one itself, and so does every route of the
- * person's agents and of their sessions. Revoking a consent and ending a browser
+ * person's agents, of their sessions and of the person's approvals. Revoking a consent and ending a browser
  * session are none of these.
  * While the Authority Tree is on, no route takes a token of a tree (`tree_id`).
  * The routes follow the API conventions
@@ -79,6 +81,9 @@ export default async function (fastify: FastifyInstance) {
   // audit log, with its act chain (#523); a route outside this scope takes
   // no such token.
   registerAdminActChainAudit(fastify);
+  // An operation that asks for a passkey approval gets its gate as its route
+  // registers, so this comes before every route (#1665).
+  const approvable = registerAccountApprovals(fastify);
   // A PATCH body here is a JSON Merge Patch (RFC 7396), parsed as JSON is.
   // Registered in this module only, so no route outside the families starts
   // taking the media type.
@@ -113,5 +118,8 @@ export default async function (fastify: FastifyInstance) {
   if (env.AUTHORITY_TREE_ENABLED) {
     registerAccountAgentRoutes(fastify);
     registerAccountAgentSessionRoutes(fastify);
+    registerAccountApprovalRoutes(fastify, approvable);
   }
+  // A suite's own routes, such as an operation that asks for an approval.
+  fastify.accountFixtureRoutes?.(fastify);
 }
