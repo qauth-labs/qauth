@@ -87,6 +87,29 @@ describe('agents (#1654)', () => {
     expect(queries[0]?.values).toEqual([false, REALM_ID, AGENT_ID, 7]);
   });
 
+  it('leaves it to the database which agents are public, and reads no more of one than its profile shows', async () => {
+    const { db, queries } = createRecordingDb();
+
+    await expect(
+      createAgentsRepository(db).findPublicByHandle(REALM_ID, 'release-bot')
+    ).resolves.toBeUndefined();
+
+    expect(queries).toHaveLength(1);
+    const [query] = queries;
+    expect(query?.text).toMatch(
+      /where \(.*"realm_id" = \$2 and .*"handle" = \$3 and .*"profile_visibility" = \$4 and "users"\."enabled" = \$5\)/
+    );
+    expect(query?.values).toEqual([
+      REALM_ID,
+      REALM_ID,
+      'release-bot',
+      'public',
+      true,
+      1,
+    ]);
+    expect(query?.text).not.toContain('root_ceiling');
+  });
+
   it('never changes an agent’s owner or its realm', async () => {
     const { db, queries } = createRecordingDb();
     const changes = {

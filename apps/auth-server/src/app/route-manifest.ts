@@ -130,7 +130,6 @@ export const ROUTE_MANIFEST: readonly RouteModule[] = [
       'agents',
       // The name the owner's profile gives.
       'userAttributes',
-      'users',
     ],
     load: () => import('./routes/agent-profile'),
   },

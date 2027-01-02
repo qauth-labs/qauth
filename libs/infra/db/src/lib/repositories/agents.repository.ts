@@ -11,6 +11,7 @@ import { and, desc, eq, type InferSelectModel, lt, or, sql } from 'drizzle-orm';
 import type { DbClient } from '../../types';
 import type { KeysetPage } from '../../types/repository';
 import { agents } from '../schema/agents';
+import { users } from '../schema/core';
 import type { AgentProfileVisibility } from '../schema/enums';
 import { EPOCH_MS_NOW } from '../schema/sql-helpers';
 import { returnedRow } from './returned-row';
@@ -26,6 +27,12 @@ import { returnedRow } from './returned-row';
 
 /** One agent. */
 export type AgentRecord = InferSelectModel<typeof agents>;
+
+/** What anybody may find of an agent by its handle, and the id of its owner. */
+export type PublicAgent = Pick<
+  AgentRecord,
+  'id' | 'handle' | 'displayName' | 'description' | 'active' | 'ownerUserId'
+>;
 
 /** What creating an agent sets. It starts active, at version 1. */
 export interface NewAgent {
@@ -73,6 +80,17 @@ export interface AgentsRepository {
     handle: string,
     tx?: DbClient
   ): Promise<AgentRecord | undefined>;
+  /**
+   * The agent of the realm with that handle while anybody may see its profile: it
+   * is `public`, and its owner's account is enabled (#1666). Any other is
+   * `undefined`, as a handle that no agent has, and the database answers no row
+   * for the one as for the other.
+   */
+  findPublicByHandle(
+    realmId: string,
+    handle: string,
+    tx?: DbClient
+  ): Promise<PublicAgent | undefined>;
   /** The agents of the realm that the user owns, newest first. */
   listByOwner(
     realmId: string,
@@ -207,6 +225,34 @@ export function createAgentsRepository(defaultDb: DbClient): AgentsRepository {
         .select()
         .from(agents)
         .where(and(eq(agents.realmId, realmId), eq(agents.handle, handle)))
+        .limit(1);
+      return row;
+    },
+
+    async findPublicByHandle(realmId, handle, tx) {
+      if (!isUuid(realmId)) return undefined;
+      const [row] = await (tx ?? defaultDb)
+        .select({
+          id: agents.id,
+          handle: agents.handle,
+          displayName: agents.displayName,
+          description: agents.description,
+          active: agents.active,
+          ownerUserId: agents.ownerUserId,
+        })
+        .from(agents)
+        .innerJoin(
+          users,
+          and(eq(users.id, agents.ownerUserId), eq(users.realmId, realmId))
+        )
+        .where(
+          and(
+            eq(agents.realmId, realmId),
+            eq(agents.handle, handle),
+            eq(agents.profileVisibility, 'public'),
+            eq(users.enabled, true)
+          )
+        )
         .limit(1);
       return row;
     },

@@ -26,7 +26,8 @@ import { rgbaPng } from '../testing/png-fixtures';
  *
  * - the page and the JSON of a public agent carry the members of the profile, and
  *   neither carries an id, a scope, a client, a model or an address;
- * - a private agent is answered as a handle nobody has, in every form;
+ * - a private agent is answered as a handle nobody has, in every form, and that of
+ *   a disabled account is gone too;
  * - with two realms, each profile names its own realm's host, and a handle of one
  *   is 404 on the host of the other;
  * - markup is shown as text;
@@ -264,6 +265,11 @@ describe('the public profile of an agent (#1666, real containers)', () => {
       home,
       { ownerName: null }
     );
+    // As an admin or an import names an account, and not the person in their profile.
+    await app().dbPool.query(
+      `UPDATE users SET first_name = 'Augusta', last_name = 'King' WHERE id = $1`,
+      [ownerUserId]
+    );
     for (const accept of [BROWSER, JSON_TYPE]) {
       const { statusCode, body } = await open(accept);
       expect(statusCode, body).toBe(200);
@@ -272,6 +278,9 @@ describe('the public profile of an agent (#1666, real containers)', () => {
         ownerUserId,
         address,
         externalId,
+        '1234567',
+        'Augusta',
+        'King',
         'users.example.com',
         'widgets:read',
       ])
@@ -304,6 +313,25 @@ describe('the public profile of an agent (#1666, real containers)', () => {
       const unknown = comparable(await answered('another-bot'), 'another-bot');
       expect(isPrivate.statusCode).toBe(404);
       expect(isPrivate).toEqual(unknown);
+    }
+  });
+
+  it('has no page while its owner’s account is disabled', async () => {
+    const { ownerUserId } = await agentIn(app(), home);
+    for (const [enabled, statusCode] of [
+      [false, 404],
+      [true, 200],
+    ] as const) {
+      await app().dbPool.query('UPDATE users SET enabled = $2 WHERE id = $1', [
+        ownerUserId,
+        enabled,
+      ]);
+      for (const answer of [
+        await open(BROWSER),
+        await open(JSON_TYPE),
+        await load(),
+      ])
+        expect(answer.statusCode).toBe(statusCode);
     }
   });
 

@@ -1,9 +1,12 @@
+import {
+  assertedProfileValue,
+  DISPLAY_NAME_FIELD,
+} from '@qauth-labs/shared-user-profile';
 import { AGENT_HANDLE_PATTERN } from '@qauth-labs/shared-validation';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 
 import { agentNameOf } from './agent-name';
-import { readDisplayNameOf } from './profile-claims';
 import { buildRealmUrl } from './realm-url';
 import type { RealmRow } from './request-realm';
 
@@ -58,7 +61,7 @@ export const agentProfileSchema = z
     owner: z.object({
       displayName: z.string().nullable().meta({
         description:
-          'The name in the profile of the account that owns the agent; `null` when that has none, and never an address or a username in its place. The owner is then a verified account of this issuer.',
+          'The name in the profile of the account that owns the agent; `null` when that has none or holds an email address, and nothing stands in for it. The owner is then a verified account of this issuer.',
       }),
     }),
     bindings: z
@@ -83,8 +86,13 @@ export const agentProfileSchema = z
 /** {@link agentProfileSchema}. */
 export type AgentProfile = z.infer<typeof agentProfileSchema>;
 
-type AgentRecord = NonNullable<
-  Awaited<ReturnType<FastifyInstance['repositories']['agents']['findByHandle']>>
+/** What of the server a profile is read from. */
+type ProfileServer = Pick<FastifyInstance, 'repositories' | 'policyStore'>;
+
+type PublicAgent = NonNullable<
+  Awaited<
+    ReturnType<FastifyInstance['repositories']['agents']['findPublicByHandle']>
+  >
 >;
 
 /** The path of an agent's picture on its realm's origin. */
@@ -93,37 +101,62 @@ export function agentAvatarPath(handle: string): string {
 }
 
 /**
- * The agent of the realm with that handle, while its profile is public. A private
- * agent is `undefined`, as a handle that no agent has, and nothing more has been
- * read for the one than for the other: read the rest of the agent after this.
+ * The agent of the realm with that handle, while anybody may see it: its owner
+ * keeps the profile public, and the account of the owner is enabled, so an
+ * operator who disables an account takes its pages down. Any other is `undefined`,
+ * as a handle that no agent has, and costs the same one read. What else there is
+ * of the agent is read after this.
  */
 export async function findPublicAgent(
   { repositories }: Pick<FastifyInstance, 'repositories'>,
   realm: RealmRow,
   handle: string
-): Promise<AgentRecord | undefined> {
-  if (!AGENT_HANDLE_PATTERN.test(handle)) return undefined;
-  const agent = await repositories.agents.findByHandle(realm.id, handle);
-  return agent?.profileVisibility === 'public' ? agent : undefined;
+): Promise<PublicAgent | undefined> {
+  return AGENT_HANDLE_PATTERN.test(handle)
+    ? repositories.agents.findPublicByHandle(realm.id, handle)
+    : undefined;
 }
 
+/** A text that holds an address: something before an `@`, and something after it. */
+const HOLDS_ADDRESS = /\S@\S/;
+
 /**
- * The profile of `agent`, which {@link findPublicAgent} gave; `undefined` when it
- * went with its owner's account since.
+ * The name of the agent's owner: what the field `name` of their profile holds,
+ * and `null` without one. The `name` claim says more, and only to apps the person
+ * approved: here anybody reads it. So the first and last name that an admin or an
+ * import gave the account do not stand in for it, and a name that holds an email
+ * address is none.
  */
-export async function agentProfileOf(
-  server: Pick<FastifyInstance, 'repositories' | 'policyStore'>,
+async function ownerNameOf(
+  { repositories, policyStore }: ProfileServer,
   realm: RealmRow,
-  agent: AgentRecord
-): Promise<AgentProfile | undefined> {
+  ownerUserId: string
+): Promise<string | null> {
+  const field = policyStore
+    .ofRealm(realm)
+    .policies.userProfile.fields.find(
+      ({ name }) => name === DISPLAY_NAME_FIELD
+    );
+  if (field === undefined) return null;
+  const name = assertedProfileValue(
+    field,
+    await repositories.userAttributes.listForAccount(realm.id, ownerUserId)
+  );
+  return name === undefined || HOLDS_ADDRESS.test(name) ? null : name;
+}
+
+/** The profile of `agent`, which {@link findPublicAgent} gave. */
+export async function agentProfileOf(
+  server: ProfileServer,
+  realm: RealmRow,
+  agent: PublicAgent
+): Promise<AgentProfile> {
   const { repositories } = server;
-  const [owner, avatar, bindings] = await Promise.all([
-    repositories.users.findById(realm.id, agent.ownerUserId),
+  const [ownerName, avatar, bindings] = await Promise.all([
+    ownerNameOf(server, realm, agent.ownerUserId),
     repositories.agentAvatars.find(realm.id, agent.id),
     repositories.agentBindings.listByAgent(realm.id, agent.id),
   ]);
-  if (owner === undefined) return undefined;
-  const ownerName = await readDisplayNameOf(server, realm, owner);
   return {
     format: AGENT_PROFILE_FORMAT,
     name: agentNameOf(realm, agent.handle),
@@ -134,7 +167,7 @@ export async function agentProfileOf(
         ? null
         : buildRealmUrl(realm, agentAvatarPath(agent.handle)),
     active: agent.active,
-    owner: { displayName: ownerName ?? null },
+    owner: { displayName: ownerName },
     bindings: bindings.map(({ platform, externalLogin }) => ({
       platform,
       externalLogin,

@@ -2,7 +2,7 @@
 # ADR-016 §1 and §5, #1666): GET /agents/{handle}, a page or JSON, and GET /agents/{handle}/avatar.png. Anybody may open
 # them, and a platform identity of the agent links back to the first.
 #
-# - Whether the profile is public is the first thing read, and nothing else of the agent is read before it: a private
+# - One read finds the agent only while anybody may see it, and nothing else of the agent is read before it: a private
 #   agent costs what an unknown handle costs, and is answered the same.
 # - The page is the auth server's own, drawn in words in its `response` as the other pages of that server are
 #   (flows/core/logout).
@@ -27,7 +27,6 @@ scope:
     - 'with RATE_LIMIT_ENABLED=false the limit is not applied'
     - 'the realm of the host (421): a handle is looked up in that realm alone'
     - 'a handle longer than the 100 characters the router takes for one: a 414, before anything else'
-    - 'an owner whose account went between the two reads: its agents went with it, and the answer is that of an unknown handle'
     - 'how the owner sets the profile and its visibility: authority-tree.change-agent'
 
 claims:
@@ -53,8 +52,8 @@ context:
     values: [public, private, unknown]
     initial: any
     say:
-      public: "the handle is an agent's of the realm, and its owner lets everybody see the profile"
-      private: "the handle is an agent's of the realm, and its owner keeps the profile private"
+      public: "the handle is an agent's of the realm, its owner lets everybody see the profile, and the owner's account is enabled"
+      private: "the handle is an agent's of the realm, and its owner keeps the profile private, or the owner's account is disabled"
       unknown: 'no agent of the realm has the handle, or it is none by its form; an agent of another realm may have it'
   picture:
     values: [stored, none]
@@ -119,10 +118,11 @@ states:
         source: apps/auth-server/src/app/routes/agent-profile.ts:122
 
   findingAgent:
-    title: Find the agent, and read whether its profile is public
+    title: Find the agent while anybody may see it
     description: >-
-      One read of the realm's agents by the handle, and none for a value that is no handle by its form.
-    source: apps/auth-server/src/app/helpers/agent-profile.ts:106
+      One read by the handle, which finds no agent that is private, whose owner's account is disabled, or that is of
+      another realm. None for a value that is no handle by its form.
+    source: apps/auth-server/src/app/helpers/agent-profile.ts:116
     invoke: { external: agents }
     on:
       DONE:
@@ -135,41 +135,42 @@ states:
           target: readingProfile
           effect: [readMore]
           say: 'everybody may see it'
-          source: apps/auth-server/src/app/helpers/agent-profile.ts:107
+          source: libs/infra/db/src/lib/repositories/agents.repository.ts:252
         - guard: privateForPage
           target: not_found.private_page
-          say: 'its owner keeps it private'
-          source: apps/auth-server/src/app/helpers/agent-profile.ts:107
+          say: 'its owner keeps it private, or the account of the owner is disabled'
+          source: libs/infra/db/src/lib/repositories/agents.repository.ts:252
         - guard: privateForJson
           target: not_found.private_json
-          say: 'its owner keeps it private'
-          source: apps/auth-server/src/app/helpers/agent-profile.ts:107
+          say: 'its owner keeps it private, or the account of the owner is disabled'
+          source: libs/infra/db/src/lib/repositories/agents.repository.ts:252
         - guard: privateForPicture
           target: not_found.private_picture
-          say: 'its owner keeps it private'
-          source: apps/auth-server/src/app/helpers/agent-profile.ts:107
+          say: 'its owner keeps it private, or the account of the owner is disabled'
+          source: libs/infra/db/src/lib/repositories/agents.repository.ts:252
         - guard: asksPicture
           target: not_found.unknown_picture
           say: 'no agent of the realm has the handle'
-          source: apps/auth-server/src/app/helpers/agent-profile.ts:107
+          source: libs/infra/db/src/lib/repositories/agents.repository.ts:252
         - guard: asksJson
           target: not_found.unknown_json
           say: 'no agent of the realm has the handle'
-          source: apps/auth-server/src/app/helpers/agent-profile.ts:107
+          source: libs/infra/db/src/lib/repositories/agents.repository.ts:252
         - target: not_found.unknown_page
           say: 'no agent of the realm has the handle'
-          source: apps/auth-server/src/app/helpers/agent-profile.ts:107
+          source: libs/infra/db/src/lib/repositories/agents.repository.ts:252
       FAIL.server:
         target: server_error.agent
         say: 'the database cannot be read'
-        source: apps/auth-server/src/app/helpers/agent-profile.ts:106
+        source: apps/auth-server/src/app/helpers/agent-profile.ts:116
 
   readingProfile:
     title: Read the rest of the profile
     description: >-
-      Whether it has a picture, its platform identities, and the name of its owner as an ID token gives it (the realm's
-      profile field, else the first and last name of the account). No address or username stands in for a name.
-    source: apps/auth-server/src/app/helpers/agent-profile.ts:120
+      Whether it has a picture, its platform identities, and the name its owner has in their profile. No first and last
+      name from an admin or an import, no username and no address stands in for it, and a name that holds an address is
+      none.
+    source: apps/auth-server/src/app/helpers/agent-profile.ts:155
     invoke: { external: agents }
     on:
       DONE:
@@ -183,7 +184,7 @@ states:
       FAIL.server:
         target: server_error.profile
         say: 'the database cannot be read'
-        source: apps/auth-server/src/app/helpers/agent-profile.ts:120
+        source: apps/auth-server/src/app/helpers/agent-profile.ts:155
 
   readingPicture:
     title: Read the picture
@@ -237,8 +238,10 @@ states:
         format: qauth-agent-profile/1-rc.0
         name: 'the handle, an @ and the host of the realm issuer'
         displayName: 'the name people read'
+        description: 'what the agent does, or null'
+        avatar: 'the address of its picture, or null when it has none'
         active: 'whether it is in use'
-        owner: 'its displayName, or null when the account has no name'
+        owner: 'its displayName, or null when the profile of the account has none'
         bindings: 'each with its platform and its externalLogin'
         statement: 'what the profile attests, the same for every agent'
 
@@ -403,7 +406,7 @@ states:
     title: Fail when the agent cannot be looked up
     description: >-
       The same for every handle that is one by its form.
-    source: apps/auth-server/src/app/helpers/agent-profile.ts:106
+    source: apps/auth-server/src/app/helpers/agent-profile.ts:116
     response:
       status: 500
       headers:
@@ -420,7 +423,7 @@ states:
     title: Fail when the rest of the profile cannot be read
     description: >-
       No part of it is shown.
-    source: apps/auth-server/src/app/helpers/agent-profile.ts:120
+    source: apps/auth-server/src/app/helpers/agent-profile.ts:155
     response:
       status: 500
       headers:
@@ -453,8 +456,8 @@ assertions:
   - id: nothing-more-is-read-of-a-private-agent
     never: "readMore and agent != 'public'"
     say: 'Of an agent that is not public nothing is read but that, so it costs what an unknown handle costs'
-    source: apps/auth-server/src/app/helpers/agent-profile.ts:107
+    source: libs/infra/db/src/lib/repositories/agents.repository.ts:252
   - id: only-a-public-agent-is-shown
     never: "state in ['shown.page', 'shown.json', 'shown.picture'] and agent != 'public'"
     say: 'A private agent is never shown, as a page, as JSON or by its picture'
-    source: apps/auth-server/src/app/helpers/agent-profile.ts:107
+    source: libs/infra/db/src/lib/repositories/agents.repository.ts:252

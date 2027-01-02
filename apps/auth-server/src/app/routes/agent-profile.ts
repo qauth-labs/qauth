@@ -28,9 +28,9 @@ import { requestRealm } from '../helpers/request-realm';
  * paths carry no version, since people and platforms link to them: the JSON says
  * its version in `format`.
  *
- * An agent whose owner keeps its profile private is answered as a handle that no
- * agent has. Whether it is public is the first thing read, and nothing else of it
- * is read before, so neither the answer nor its time tells the two apart.
+ * An agent whose owner keeps its profile private, or whose owner's account is
+ * disabled, is answered as a handle that no agent has. Whether anybody may see it is
+ * asked first, in one read that finds no row for either (`findPublicAgent`).
  *
  * Meta routes, like the discovery documents, and with a count of their own like
  * those: they read no cookie, and the `api` role alone may read the platform
@@ -99,7 +99,7 @@ const agentProfileRoutes: FastifyPluginAsync = async (fastify) => {
       schema: {
         ...SCHEMA,
         description:
-          "The public profile of an agent: its names, its description and picture, whether it is active, the name of its owner and its identities on other platforms, with a fixed statement of what that attests. A page, or JSON for a request whose `Accept` names `application/json` and not `text/html` as much. It says nothing of the agent's sessions, tokens or rights. An agent whose profile is private is 404, as a handle no agent has: a page, or a problem document where JSON was asked for. Unauthenticated, and cached for a minute at most.",
+          "The public profile of an agent: its names, its description and picture, whether it is active, the name of its owner and its identities on other platforms, with a fixed statement of what that attests. A page, or JSON for a request whose `Accept` names `application/json` and not `text/html` as much. It says nothing of the agent's sessions, tokens or rights. An agent whose profile is private, or whose owner's account is disabled, is 404, as a handle no agent has: a page, or a problem document where JSON was asked for. Unauthenticated, and cached for a minute at most.",
         response: {
           200: {
             description: 'The profile.',
@@ -141,7 +141,7 @@ const agentProfileRoutes: FastifyPluginAsync = async (fastify) => {
       schema: {
         ...SCHEMA,
         description:
-          "An agent's picture, a PNG that QAuth encoded itself. 404 for an agent that has none, one whose profile is private and a handle no agent has. Unauthenticated, and cached for a minute at most.",
+          "An agent's picture, a PNG that QAuth encoded itself. 404 for an agent that has none, one without a public profile and a handle no agent has. Unauthenticated, and cached for a minute at most.",
         response: {
           200: {
             description: 'The image.',

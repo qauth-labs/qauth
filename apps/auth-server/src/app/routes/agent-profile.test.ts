@@ -82,13 +82,22 @@ let bindings: (typeof BINDING_ROW)[];
 let picture: Buffer | undefined;
 /** What the owner wrote in the field `name` of their profile. */
 let ownerName: string | undefined;
-let ownerThere: boolean;
+/** Whether the owner's account is enabled. */
+let ownerEnabled: boolean;
 
 /** The repositories, as far as the routes use them, in memory. */
 const repositories = {
   agents: {
-    findByHandle: async (realmId: string, handle: string) =>
-      realmId === REALM.id && handle === agent.handle ? agent : undefined,
+    // As the database answers it: what may be seen, and no other column.
+    findPublicByHandle: async (realmId: string, handle: string) => {
+      const { id, displayName, description, active, ownerUserId } = agent;
+      return realmId === REALM.id &&
+        handle === agent.handle &&
+        agent.profileVisibility === 'public' &&
+        ownerEnabled
+        ? { id, handle, displayName, description, active, ownerUserId }
+        : undefined;
+    },
   },
   agentAvatars: {
     find: async () =>
@@ -96,12 +105,6 @@ const repositories = {
     findImage: async () => picture && { image: picture, sha256: 'ab' },
   },
   agentBindings: { listByAgent: async () => bindings },
-  users: {
-    findById: async (_realmId: string, id: string) =>
-      ownerThere && id === OWNER
-        ? { id, firstName: null, lastName: null }
-        : undefined,
-  },
   userAttributes: {
     listForAccount: async () => [
       { key: 'email', value: ADDRESS, source: 'self_reported', verified: true },
@@ -125,7 +128,6 @@ function readsOfTheRest() {
     vi.spyOn(repositories.agentAvatars, 'find'),
     vi.spyOn(repositories.agentAvatars, 'findImage'),
     vi.spyOn(repositories.agentBindings, 'listByAgent'),
-    vi.spyOn(repositories.users, 'findById'),
     vi.spyOn(repositories.userAttributes, 'listForAccount'),
   ];
 }
@@ -136,7 +138,7 @@ beforeEach(async () => {
   bindings = [{ ...BINDING_ROW }];
   picture = PICTURE;
   ownerName = 'Ada Lovelace';
-  ownerThere = true;
+  ownerEnabled = true;
   app = await serverOf();
 });
 
@@ -259,6 +261,26 @@ describe('the public profile of an agent (#1666)', () => {
     expect(body).not.toContain(ADDRESS);
   });
 
+  it.each([ADDRESS, `Ada <${ADDRESS}>`, 'ada@localhost'])(
+    'shows an owner whose name holds an address as one without a name (%s)',
+    async (name) => {
+      ownerName = name;
+      expect((await open(JSON_TYPE)).json()).toMatchObject({
+        owner: { displayName: null },
+      });
+      const { body } = await open(BROWSER);
+      expect(body).toContain('a verified account of this issuer');
+      expect(body).not.toContain('ada@');
+    }
+  );
+
+  it('shows a name with an @ that is no address', async () => {
+    ownerName = '@ada';
+    expect((await open(JSON_TYPE)).json()).toMatchObject({
+      owner: { displayName: '@ada' },
+    });
+  });
+
   it('shows what an agent lacks as missing, and a deactivated one as that', async () => {
     agent = { ...agent, description: null, active: false };
     bindings = [];
@@ -379,7 +401,7 @@ describe('the public profile of an agent (#1666)', () => {
   it.each(['Release-Bot', 'a', '-bot', 'bot_1', 'bot%00', AGENT, '..%2Fbot'])(
     'asks the database for no handle that is none by its form (%s)',
     async (handle) => {
-      const find = vi.spyOn(repositories.agents, 'findByHandle');
+      const find = vi.spyOn(repositories.agents, 'findPublicByHandle');
       expect((await open(JSON_TYPE, handle)).statusCode).toBe(404);
       expect((await load(handle)).statusCode).toBe(404);
       // A UUID has the form, and is the handle of no agent.
@@ -387,10 +409,16 @@ describe('the public profile of an agent (#1666)', () => {
     }
   );
 
-  it('answers an agent whose owner went between the two reads as one nobody has', async () => {
-    ownerThere = false;
-    expect((await open(JSON_TYPE)).statusCode).toBe(404);
-    expect((await open(BROWSER)).statusCode).toBe(404);
+  it('shows no agent of a disabled account, and reads nothing more of it', async () => {
+    const reads = readsOfTheRest();
+    ownerEnabled = false;
+    for (const answer of [
+      await open(BROWSER),
+      await open(JSON_TYPE),
+      await load(),
+    ])
+      expect(answer.statusCode).toBe(404);
+    for (const read of reads) expect(read).not.toHaveBeenCalled();
   });
 
   it('registers nothing while the Authority Tree is off', async () => {
@@ -503,7 +531,7 @@ describe(flowId, () => {
       { asks: 'page' },
       ['OPEN', 'FAIL.server'],
       'server_error.agent',
-      () => failOnce(repositories.agents, 'findByHandle'),
+      () => failOnce(repositories.agents, 'findPublicByHandle'),
       () => open(BROWSER),
     ],
     [

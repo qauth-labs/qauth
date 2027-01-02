@@ -185,6 +185,35 @@ describe('the agents of a realm (real Postgres, #1654)', () => {
       ).toBe(otherOwnerId);
     });
 
+    it('finds an agent for anybody while it is public and its owner is enabled (#1666)', async () => {
+      const agent = await agentOf('release-bot');
+      await agentOf('private-bot', { profileVisibility: 'private' });
+      const found = (handle: string, realm = realmId) =>
+        agents().findPublicByHandle(realm, handle);
+
+      expect(await found('release-bot')).toEqual({
+        id: agent.id,
+        handle: 'release-bot',
+        displayName: 'Release bot',
+        description: null,
+        active: true,
+        ownerUserId,
+      });
+      expect(await found('private-bot')).toBeUndefined();
+      expect(await found('nobody')).toBeUndefined();
+      expect(await found('release-bot', otherRealmId)).toBeUndefined();
+
+      const enable = (enabled: boolean) =>
+        pool().query('UPDATE users SET enabled = $2 WHERE id = $1', [
+          ownerUserId,
+          enabled,
+        ]);
+      await enable(false);
+      expect(await found('release-bot')).toBeUndefined();
+      await enable(true);
+      expect(await found('release-bot')).toMatchObject({ id: agent.id });
+    });
+
     it.each([
       ['Release_Bot', 'agents_handle_format'],
       ['a.b', 'agents_handle_format'],
