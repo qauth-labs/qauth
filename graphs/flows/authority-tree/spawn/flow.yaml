@@ -636,7 +636,7 @@ states:
 
   invalid_target.type_not_startable:
     type: final
-    title: Refuse the audience of a type the child may not start
+    title: Refuse the audience of a type that the child or its parent may not start
     description: The event says audience_outside_spawn_allowlist.
     code: invalid_target
     source: apps/auth-server/src/app/routes/oauth/token.ts:5349

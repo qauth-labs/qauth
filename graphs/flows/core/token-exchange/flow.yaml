@@ -1494,7 +1494,7 @@ states:
 
   invalid_target.type_not_startable:
     type: final
-    title: Refuse the audience of an agent type that the agent may not start
+    title: Refuse the audience of an agent type that the agent, or the one before it, may not start
     description: The event says audience_outside_spawn_allowlist.
     code: invalid_target
     source: apps/auth-server/src/app/routes/oauth/token.ts:5349

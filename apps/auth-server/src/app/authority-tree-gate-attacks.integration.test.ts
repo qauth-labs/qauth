@@ -1,10 +1,17 @@
-import { setTimeout as sleep } from 'node:timers/promises';
-
 import { stepUrn } from '@qauth-labs/shared-interaction-contract';
 import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
 import { defined } from '@qauth-labs/shared-testing/defined';
 import type { FastifyInstance } from 'fastify';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from 'vitest';
 
 import { type DpopTestKey, dpopTestKey } from '../testing/admin-dpop';
 import {
@@ -66,8 +73,6 @@ import {
  */
 
 const CONSENT = stepUrn('consent');
-/** How often the race is run. */
-const RUNS = 50;
 
 let infra: E2eInfrastructure | undefined;
 let jwt: PemKeyPair;
@@ -113,6 +118,10 @@ afterAll(async () => {
 
 beforeEach((context) => {
   if (infra === undefined) context.skip();
+});
+
+afterEach(() => {
+  vi.restoreAllMocks();
 });
 
 /** A server on the suite's database, with the switch on or off. */
@@ -271,63 +280,101 @@ describe('with AUTHORITY_TREE_ENABLED=true (#1787, real containers)', () => {
     expect(await ends(app)).toMatchObject([{ whole_tree: true }]);
   });
 
-  it('leaves no agent alive that another starts by its statement while the person ends that one', async () => {
-    const { root } = await buildTree(app, world, {
-      root: { client: lead, key },
-    });
-    const started: Tokens[] = [];
-
-    for (let run = 0; run < RUNS; run++) {
-      const parentKey = await dpopTestKey();
-      const startedKey = await dpopTestKey();
-      const tokens = await tokensOf(
-        app,
-        lead,
-        await spawnForm(world, root, { client: lead, key: parentKey }),
-        { key: parentKey }
-      );
-      const claims = decodeJwtClaims(tokens.access_token);
-      const start = await spawnForm(
-        world,
-        { ...tokens, client: lead, key: parentKey, claims, row: undefined },
-        { client: reviewer, key: startedKey }
-      );
-      const end = await ownerCall(
-        app,
-        world,
-        'POST',
-        `/agent-tokens/${String(claims['jti'])}/revoke`
-      );
-
-      // The one or the other a few milliseconds ahead.
-      const ahead = (run % 11) - 5;
-      const [ended, answer] = await Promise.all([
-        sleep(Math.max(0, ahead)).then(end),
-        sleep(Math.max(0, -ahead)).then(() =>
-          post(app, reviewer, start, { key: startedKey })
+  describe('an agent that another starts by its statement at the moment the person ends that one', () => {
+    /** An agent below the root, the person's end of it and the request by which it starts another. */
+    async function aboutToStart() {
+      const { parent } = await buildTree(app, world, {
+        root: { client: lead, key },
+        parent: { from: 'root', key: otherKey },
+      });
+      const form = await spawnForm(world, parent, {
+        client: reviewer,
+        key: childKey,
+      });
+      return {
+        end: await ownerCall(
+          app,
+          world,
+          'POST',
+          `/agent-tokens/${jtiOf(parent)}/revoke`
         ),
-      ]);
-
-      expect(ended.statusCode, ended.body).toBe(200);
-      if (answer.statusCode === 200) started.push(answer.json<Tokens>());
-      else expectRefusal(answer, 400, 'invalid_request');
+        start: () => post(app, reviewer, form, { key: childKey }),
+      };
     }
 
-    for (const { access_token: token } of started) {
-      const response = await post(
-        app,
-        reviewer,
-        { token },
-        { url: '/oauth/introspect' }
+    /** The depth of every token that no end has reached. */
+    const depthsAlive = async () =>
+      (
+        await app.dbPool.query<{ depth: number }>(
+          'SELECT depth FROM agent_token_ledger WHERE revoked_at IS NULL'
+        )
+      ).rows.map(({ depth }) => depth);
+
+    it('gets no token when the end comes before its row is written', async () => {
+      const { end, start } = await aboutToStart();
+      const { oauthClients } = app.repositories;
+      const lock = oauthClients.lockForTreeToken.bind(oauthClients);
+      // Every check has passed and the token is signed; now the end commits.
+      vi.spyOn(oauthClients, 'lockForTreeToken').mockImplementationOnce(
+        async (...of) => {
+          expect((await end()).statusCode).toBe(200);
+          return lock(...of);
+        }
       );
-      expect(response.body).toBe('{"active":false}');
-    }
-    const { rows } = await app.dbPool.query<{ depth: number }>(
-      'SELECT depth FROM agent_token_ledger WHERE revoked_at IS NULL'
-    );
-    expect(rows).toEqual([{ depth: 0 }]);
-    expect(await ends(app)).toHaveLength(RUNS);
-  }, 180_000);
+
+      expectRefusal(await start(), 400, 'invalid_request');
+
+      expect(await recordedReason(app)).toBe(
+        'subject_token_authority_tree_ended'
+      );
+      expect(await ledgerKinds(app)).toEqual(['root', 'spawn']);
+      expect(await depthsAlive()).toEqual([0]);
+    });
+
+    it('ends with that one when the end waits for its row', async () => {
+      const { end, start } = await aboutToStart();
+      const { agentTokenLedger } = app.repositories;
+      const insert = agentTokenLedger.insert.bind(agentTokenLedger);
+      let ended: ReturnType<typeof end> | undefined;
+      // The start holds the root's row; the end asks for it and has to wait.
+      vi.spyOn(agentTokenLedger, 'insert').mockImplementationOnce(
+        async (...row) => {
+          ended = end();
+          await expect
+            .poll(
+              async () => {
+                const { rows } = await app.dbPool.query<{ waiting: number }>(
+                  `SELECT count(*)::int AS waiting FROM pg_stat_activity
+                    WHERE datname = current_database() AND wait_event_type = 'Lock'`
+                );
+                return rows[0]?.waiting;
+              },
+              { timeout: 10_000, interval: 10 }
+            )
+            .toBe(1);
+          return insert(...row);
+        }
+      );
+
+      // It has its token when the end is the slower one, and that is worth nothing.
+      const answer = await start();
+      expect([200, 400], answer.body).toContain(answer.statusCode);
+      expect((await defined(ended)).statusCode).toBe(200);
+
+      expect(await ledgerKinds(app)).toEqual(['root', 'spawn', 'spawn']);
+      expect(await depthsAlive()).toEqual([0]);
+      if (answer.statusCode === 200) {
+        const { access_token: token } = answer.json<Tokens>();
+        const asked = await post(
+          app,
+          reviewer,
+          { token },
+          { url: '/oauth/introspect' }
+        );
+        expect(asked.body).toBe('{"active":false}');
+      }
+    });
+  });
 });
 
 describe('when AUTHORITY_TREE_ENABLED is turned off and on again (#1787, real containers)', () => {

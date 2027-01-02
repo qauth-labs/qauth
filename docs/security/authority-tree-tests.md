@@ -254,7 +254,8 @@ its line, nor whether an issue is still open. A review does all of that.
   - Test: `apps/auth-server/src/app/authority-tree-revocation.integration.test.ts`, "leaves no live refresh token when a refresh races %s, and neither ends in a deadlock"
   - Test: `apps/auth-server/src/app/authority-tree-client-end.integration.test.ts`, "leaves no live token when a refresh of a root races %s, and neither ends in a deadlock"
   - Test: `apps/auth-server/src/app/authority-tree-client-end.integration.test.ts`, "gives no node to a type that is %s while its exchange is under way"
-  - Test: `apps/auth-server/src/app/authority-tree-gate-attacks.integration.test.ts`, "leaves no agent alive that another starts by its statement while the person ends that one"
+  - Test: `apps/auth-server/src/app/authority-tree-gate-attacks.integration.test.ts`, "gets no token when the end comes before its row is written"
+  - Test: `apps/auth-server/src/app/authority-tree-gate-attacks.integration.test.ts`, "ends with that one when the end waits for its row"
 - **015-1.3** The deletion of a client or of an account ends its trees.
   - Test: `apps/auth-server/src/app/authority-tree-client-end.integration.test.ts`, "ends the tree the deleted type is the root of, and in another its node with what is below it"
   - Test: `apps/auth-server/src/app/authority-tree-client-end.integration.test.ts`, "has every tree of a deleted account inactive, and says why it ended"
@@ -301,8 +302,9 @@ its line, nor whether an issue is still open. A review does all of that.
   less.
   - Issue: #1698, the renewals of the broker.
 - **015-2.4** An answer to a refresh that was lost on the way is no theft. The refresh
-  token is taken once more within a minute, under the same key and while nobody used that
-  answer, and every other second use ends the tree.
+  token is taken again for a minute from its first use, under the same key and while
+  nobody used that answer. Any other second use ends the tree, but a token that is itself
+  bound to a key is just refused under another.
   - Test: `apps/auth-server/src/app/authority-tree-repeated-refresh.integration.test.ts`, "gives a pair that works, leaves the lost one dead, and the tree with its children alive"
   - Test: `apps/auth-server/src/app/authority-tree-repeated-refresh.integration.test.ts`, "takes a second repeat, and counts the minute from the first rotation"
   - Test: `apps/auth-server/src/app/authority-tree-repeated-refresh.integration.test.ts`, "ends the tree as a replay when it %s"
@@ -314,8 +316,11 @@ its line, nor whether an issue is still open. A review does all of that.
   such a node a token. A metadata document that stops declaring `is_agent` ends nothing
   until the person signs out. A right that an operator takes away stays on the tokens
   that have it, and a root keeps what was approved until its grant ends. An agent type that
-  an operator adds to a list waits for the next approval, unless the `audience` of the root
-  named it already: the person then saw it among the places and not among the agents. And
+  an operator adds to a list, and a client of a list that becomes an agent type, waits for
+  the next approval, unless the `audience` of the root named it already: the person then
+  saw it among the places and not among the agents. One that an operator takes off the list
+  of an agent may still be started by an agent below that one, whose own list has it, until
+  the token of that one expires. And
   a call of a resource with the access token of a lost answer is not seen, so the refresh
   token is taken once more after one.
 
@@ -343,9 +348,9 @@ its line, nor whether an issue is still open. A review does all of that.
   - Test: `apps/auth-server/src/app/authority-tree-introspection.integration.test.ts`, "tells a node of another tree of the same type and person neither"
   - Test: `apps/auth-server/src/app/authority-tree-introspection.integration.test.ts`, "tells a client of the same type that shows no token of its own neither"
   - Test: `apps/auth-server/src/app/authority-tree-introspection.integration.test.ts`, "refuses a node that shows a token %s, and says nothing of the token it asks about"
-- **015-3.5** The sessions of a person's agents are for a token of the account API in that
-  person's own hand: for no other credential of theirs, and for no administrator who acts
-  for them.
+- **015-3.5** The routes of a person's agent sessions take a token of the account API in
+  that person's own hand: no other credential of theirs, and none of an administrator who
+  acts for them.
   - Test: `apps/auth-server/src/app/account-agent-sessions.integration.test.ts`, "refuses every other credential of the person on each route, and ends nothing"
   - Test: `apps/auth-server/src/app/account-agent-sessions.integration.test.ts`, "asks for no fresh sign-in on any route, and refuses an act chain on each"
   - Test: `apps/auth-server/src/app/admin-act-chain-tokens.integration.test.ts`, "is refused on each route of the person’s agent sessions, which are no admin’s"

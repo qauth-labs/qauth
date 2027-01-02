@@ -287,8 +287,9 @@ With the switch on, a break of any of these is a finding too:
   beyond it, and no longer life. Nor does it get, when it is started or narrows its
   token, what its type is not registered for at that moment. A refresh of the root adds
   nothing that the person did not approve.
-- An agent type starts only those that the operator lists for it and, below the root, for
-  the type of each agent above it, whatever the `audience` of a client names.
+- An agent type starts only those that the operator lists for it now and, below the root,
+  listed for the type of each agent above it when it got its token, whatever the
+  `audience` of a client names.
 - A token that is bound to a key is exchanged for no token under another key, unless
   the holder of its key signed for that token and that new key. The statement is good
   once.

@@ -655,7 +655,9 @@
 > below the root whose own list names it could. So now, as #1700 meant it, a type that is
 > started two levels down is on the list of each type above it. In the tree of an agent
 > type are then only agents that the consent step names as such (§11), unless an operator
-> adds to the list later what the `audience` named already. No other rule changed.
+> later lists, or makes an agent type of, what the `audience` named already. The lists of
+> the agents above are asked when a token is made and not at each start, so what an operator
+> takes off one may be started further down for the life of one token. No other rule changed.
 
 ## Context
 
