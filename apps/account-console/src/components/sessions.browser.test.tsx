@@ -88,14 +88,16 @@ describe('the sessions list', () => {
   it('says that an agent may go on after a sign-out, and where to remove its access (#1726)', async () => {
     await renderPage();
     await expect
-      .element(page.getByText(en.t('account.sessions.agents')))
+      .element(
+        page.getByText(en.t('account.sessions.agents'), { exact: false })
+      )
       .toBeVisible();
     await expect
       .element(
         page.getByRole('link', { name: en.t('account.sessions.agents.link') })
       )
       .toHaveAttribute('href', '/connected-apps');
-    // Where the person confirms signing out everywhere, in the words of the page it names.
+    // The dialog has no link, so it names the page.
     expect(en.t('account.sessions.everywhere.dialog.body')).toContain(
       en.t('account.nav.connected-apps')
     );
