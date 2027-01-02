@@ -259,7 +259,8 @@ On either, the server drops its cached introspection answers for the subject
 and, on reads, refuses the subject's tokens issued (`iat`) before the event's
 `event_timestamp`. An access token for a resource server carries no session
 id, so the subject is the finest key the server has. A client whose own session is still live
-gets a new token by refreshing it.
+gets a new token by refreshing it, and so does an agent whose person signed out, which
+[goes on](/integrate/agent-authorization/#when-the-approval-ends).
 [SSF events](/reference/ssf-events/) lists each mapping and the streams it
 reaches.
 

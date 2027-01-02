@@ -233,8 +233,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Decision 1). Whatever revokes the refresh token of the agent a person approved now ends
   the whole Authority Tree with it, every token of every agent in it: the client's own
   revocation, a withdrawn consent, a replayed refresh token or code, a changed or reset
-  password, a removed linked account or new passkey, "this wasn't me", a sign-out
-  everywhere, a disabled account, a suspended client, a retired key and an `UPDATE` by
+  password, a removed linked account or new passkey, "this wasn't me", an admin's
+  sign-out, a disabled account, a suspended client, a retired key and an `UPDATE` by
   hand. The database does it as the revocation commits, and where it cannot, nothing is
   revoked. `agent_tree_ends` says why. A refresh ends nothing. **A node of 0.4.0 or earlier that refreshes such an agent ends
   its tree**, since it knows none. `/oauth/revoke` and the withdrawal of a consent at the
@@ -246,6 +246,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   ([upgrade note](https://docs.qauth.dev/operate/upgrades/#an-agents-tree-ends-with-its-approval)).
   [When the approval ends](https://docs.qauth.dev/integrate/agent-authorization/#when-the-approval-ends)
   lists what does it.
+- **A person who signs out keeps their agents** ([#1726], ADR-014 decision 1, ADR-015
+  Question 1). With `AUTHORITY_TREE_ENABLED` on, ending one session, signing out
+  everywhere and the end-session endpoint leave an agent's Authority Tree alone, and its
+  next refresh works. An ordinary app's refresh token ends as before, and so do an agent's
+  that belongs to no tree and the tree of a client whose metadata document no longer says
+  `is_agent`. The account console says so beside both sign-outs, and where to remove an
+  agent's access. An admin's sign-out, one of the whole realm and "this wasn't me" still
+  end the person's agents, and so does a sign-out an admin makes while acting for them.
+  With the switch off, its default, a sign-out ends every refresh token as before
+  ([upgrade note](https://docs.qauth.dev/operate/upgrades/#a-person-who-signs-out-keeps-their-agents)).
 - **An agent ends itself, or one it started, by its name** ([#1712], ADR-014 §6, ADR-015
   Decisions 3, 4 and 6). With `AUTHORITY_TREE_ENABLED` on,
   `POST /agent/v1-rc.0/tokens/{jti}/revoke` ends the agent that has the access token `jti`
@@ -11662,6 +11672,7 @@ It adds migrations 0068 and 0069.
 [#1712]: https://github.com/qauth-labs/qauth/issues/1712
 [#1703]: https://github.com/qauth-labs/qauth/issues/1703
 [#1713]: https://github.com/qauth-labs/qauth/issues/1713
+[#1726]: https://github.com/qauth-labs/qauth/issues/1726
 [#1714]: https://github.com/qauth-labs/qauth/issues/1714
 [#1811]: https://github.com/qauth-labs/qauth/issues/1811
 [#1837]: https://github.com/qauth-labs/qauth/issues/1837

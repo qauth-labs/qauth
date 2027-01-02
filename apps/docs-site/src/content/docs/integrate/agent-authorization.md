@@ -960,17 +960,24 @@ left. **Whatever revokes the refresh token ends the whole tree with it**, at the
 and as above: every agent's tokens are inactive at introspection, and nothing is made from
 them again. Besides you, this ends it:
 
-- in the account console the person withdraws the consent, ends the session they approved
-  you in or signs out everywhere, or says of that sign-in that it was not them;
+- in the account console the person withdraws the consent, or says of the sign-in they
+  approved you in that it was not them;
 - the person changes or resets the password or the sign-in address, or removes the linked
   account or wallet they had signed in with. Removing a passkey or an authenticator app
   does it only in the first days after it was added, seven unless
   [`NEW_FACTOR_WINDOW_DAYS`](/operate/configuration/) says otherwise. After that the person
-  withdraws the consent or signs out everywhere to end an agent;
+  withdraws the consent to end an agent;
 - an admin takes your access away, disables the account or signs it out, signs the whole
   realm out, retires a signing key in an emergency, or suspends the client;
 - a refresh token that was used already, or the authorization code, is sent a second time;
 - you refresh after the sign-in has reached the realm's longest lifetime.
+
+**The person's own sign-out does not end it.** You go on when they end the session they
+approved you in, or sign out everywhere. They end you by withdrawing the consent, or by
+[ending your session](/integrate/api-reference/#post-accountv1-rc1agent-sessionstreeidrevoke).
+Two things still end when they sign out: a refresh token that belongs to no tree, and the
+tree of a client whose metadata document no longer says `is_agent`, as QAuth last read it.
+Your authorization code ends too, when you have not redeemed it yet.
 
 A refresh ends nothing: you have the new refresh token by then. So store it before you
 use it, and never send the old one again. An approval that gave no refresh token has

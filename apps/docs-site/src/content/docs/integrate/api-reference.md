@@ -1569,7 +1569,10 @@ not listed. Takes an act-chain token. Errors: `400`, `401`, `403`.
 End one of the user's sessions: its cookie stops working, its
 unredeemed authorization codes and the refresh-token families its sign-in opened end, every app it
 signed in to with a back-channel logout URI gets a logout token, and `user.signed_out` is recorded
-with its `sid`. Access tokens already issued stay valid until they expire. Ending a session only
+with its `sid`. Access tokens already issued stay valid until they expire. While
+`AUTHORITY_TREE_ENABLED` is on, the sessions of agents the person allowed in it go on:
+[`POST /account/v1-rc.1/agent-sessions/{treeId}/revoke`](#post-accountv1-rc1agent-sessionstreeidrevoke)
+ends one. They end with it only when an admin acting for the person makes the call. Ending a session only
 takes access away, so it needs no fresh sign-in and takes an act-chain token. A session of another
 user, or one that has ended, is the same `404` as one that does not exist. **`204 No Content`**.
 Errors: `400`, `401`, `403`, `404`.
@@ -1581,8 +1584,9 @@ back-channel logout URI gets a logout token, and every unredeemed authorization 
 refresh-token family of the user is revoked. The body is optional: `{"keepCurrent":true}` keeps the
 session the token names in `sid`, whose refresh tokens are revoked all the same; no body, or
 `keepCurrent` `false`, ends that session too, and so does a token that names none, such as a
-refreshed one. Needs no fresh sign-in and takes an act-chain token.
-**`204 No Content`**. Errors: `400`, `401`, `403`.
+refreshed one. While `AUTHORITY_TREE_ENABLED` is on, the sessions of agents the person allowed go
+on, as above, unless an admin acting for the person makes the call. Needs no fresh sign-in and takes
+an act-chain token. **`204 No Content`**. Errors: `400`, `401`, `403`.
 
 ### `GET /account/v1-rc.1/security-log`
 
@@ -1599,8 +1603,8 @@ change, its `credentialType`. `kind` filters by one kind. Takes an act-chain tok
 ### `POST /account/v1-rc.1/security-log/{entryId}/report`
 
 "This wasn't me" on a sign-in the list marks `reportable`: the browser session it started ends with
-the refresh-token families its sign-in opened (found by the sign-in's time, even once QAuth no
-longer holds the session), the account's next sign-in on the sign-in engine's
+the refresh-token families its sign-in opened, those of agents the person allowed in it too (found
+by the sign-in's time, even once QAuth no longer holds the session), the account's next sign-in on the sign-in engine's
 pages asks for a new password (the `update_password` required action), and
 `user.sign_in_reported` is recorded. The sign-in of the session the token came through (its `sid`,
 or for a refreshed token its `auth_time`) and one reported already are `409` `conflict`; an entry

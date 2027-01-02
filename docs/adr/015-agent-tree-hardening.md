@@ -12,7 +12,8 @@
 > routes of Decision 3, with Decision 4 at them and the limits of Decision 6 (#1712), the
 > owner's session routes of Decision 3 (#1713), and Decision 1 for a refresh family that
 > is revoked (#1711), and not yet for a client or an account that is deleted, whose
-> refresh tokens a foreign key deletes. Nothing else has shipped.
+> refresh tokens a foreign key deletes, and what sign-out ends at the edge of a tree
+> (Decision 1, Question 1; #1726). Nothing else has shipped.
 > This record builds
 > on [ADR-014](./014-agent-authority-tree.md) as amended 2026-09-30 (PR #419)
 > and changes none of its rules. Every other rule sits behind `AUTHORITY_TREE_ENABLED`;

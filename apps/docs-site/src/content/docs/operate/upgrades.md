@@ -4778,7 +4778,7 @@ A new event, `user.agent_session_ended`, says that a person ended a session.
 
 An [Authority Tree](/operate/clients/#agent-clients-and-the-authority-tree) ends when the
 refresh token of the agent the person approved does, whatever revoked it: a withdrawn
-consent, a changed password, a sign-out everywhere, a suspended client, a replay, or a
+consent, a changed password, an admin's sign-out, a suspended client, a replay, or a
 script of yours
 ([#1711](https://github.com/qauth-labs/qauth/issues/1711),
 [what does](/integrate/agent-authorization/#when-the-approval-ends)). The access tokens of
@@ -4804,6 +4804,25 @@ says. A tree is not ended under a stricter level: a transaction of your own that
 its refresh tokens in one fails when it commits, and nothing is revoked. A node of the
 previous release fails the same way where you set a stricter default, so remove that
 default first.
+
+### A person who signs out keeps their agents
+
+With `AUTHORITY_TREE_ENABLED` on, a person's own sign-out no longer ends the agents they
+allowed, whether they end one session or sign out everywhere
+([#1726](https://github.com/qauth-labs/qauth/issues/1726),
+[what still ends one](/integrate/agent-authorization/#when-the-approval-ends)). With the
+switch off, its default, a sign-out revokes every refresh token as before. There is no
+migration.
+
+- **To end an agent, a person withdraws its consent** under Connected apps in the account
+  console, or an app ends its
+  [session](/integrate/api-reference/#post-accountv1-rc1agent-sessionstreeidrevoke) for
+  them. The console says so beside both sign-outs. If your own pages or help texts tell
+  people to sign out everywhere to stop an agent, change them.
+- **An admin's sign-out, a sign-out of the whole realm and "this wasn't me" still end the
+  agents**, and so does an admin who signs a person out while acting for them.
+- A node of an earlier release ends them at each sign-out. Run this release on every node
+  before you tell people that their agents go on.
 
 ### An agent ends another by its name
 
