@@ -18,7 +18,8 @@
 > `authorization_details` of a child and of a narrow with GATE 4d's rights half
 > (§4(d), §5, #1710), its scope half on the delegation branch (§4(d), #753), the
 > cascade of RFC 7009 revocation (§6, #1702), the end of a tree with its root's grant
-> (§6, #1711), a node's own revocation by `jti` and `tree_id` (§6, #1712), the routes
+> (§6, #1711), the end of the nodes of a client that is deleted, suspended or lowered
+> (§6, #1725), a node's own revocation by `jti` and `tree_id` (§6, #1712), the routes
 > by which the person reads their trees and ends one (§6, §7, #1713) or all of them at once
 > (§1, §6, #1727), and a sign-out that leaves them alone (decision 1, #1726). Parts it builds on
 > have shipped: DPoP, client
@@ -586,6 +587,10 @@
 > **Amended 2027-01-02 (#1711):** a tree ends with its root's refresh family, as ADR-015
 > Decision 1 has it. That record says how. Here it settles that the revocation of a tree's
 > refresh token by its client ends the tree, as that of the root's access token does.
+>
+> **Amended 2027-01-02 (#1725):** what an operator takes from a client ends its nodes, as
+> ADR-015 Decisions 1 and 2 have it, and that record says how. The walk of §6 is theirs
+> unchanged: each node ends with everything below it.
 >
 > **Amended 2027-01-02 (#1724):** a live node of the introspected token's tree sees the
 > `jkt` and the `scope` of each entry of `chain` (§2), behind the switch. What the record

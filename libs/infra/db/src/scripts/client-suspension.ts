@@ -8,8 +8,9 @@
  * is.
  *
  * A suspension cuts the client off for good, as disabling an account does
- * (#893): in its transaction it revokes every refresh token the client holds
- * and spends its unredeemed authorization codes, so lifting it brings none of
+ * (#893): in its transaction it revokes every refresh token the client holds,
+ * spends its unredeemed authorization codes, and ends its nodes in Authority
+ * Trees with everything below them (#1725), so lifting it brings none of
  * them back. Lifting it revokes them as well, should any be left: those a
  * suspension by hand or one made before #893 did not reach, or a code minted
  * while the suspension's transaction was open. A suspended client obtains
@@ -27,10 +28,12 @@ import { and, eq, sql } from 'drizzle-orm';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 
 import { createAuthorizationCodesRepository } from '../lib/repositories/authorization-codes.repository';
+import { lockClientsForEnd } from '../lib/repositories/client-end-locks';
 import { createEventsRepository } from '../lib/repositories/events.repository';
 import { createRefreshTokensRepository } from '../lib/repositories/refresh-tokens.repository';
 import { returnedRow } from '../lib/repositories/returned-row';
 import { oauthClients, realms } from '../lib/schema/core';
+import { refreshTokens } from '../lib/schema/tokens';
 import type { Database, DbTransaction } from '../types';
 
 export interface SuspensionArgs {
@@ -164,6 +167,35 @@ export async function setClientSuspension(
       return { status: 'unchanged' as const, ...client };
     }
 
+    // The event commits with the change. The tool's database handle has a
+    // schema generic of its own; at run time it is the same node-postgres
+    // database and transaction the repository takes.
+    const operator = operatorUser();
+    const database = db as unknown as Database;
+    const t = tx as unknown as DbTransaction;
+
+    // What the client holds ends with the suspension (#893), and what is
+    // left of it when the suspension lifts, so a lift brings none back:
+    // codes first, so none redeemed meanwhile opens a family the revocation
+    // misses. Then the client's token lock, and only then the row: a trigger
+    // ends the client's nodes in Authority Trees as it is written (#1725),
+    // which holds rows a rotation under way needs. All of it before the event:
+    // recording it takes the realm's chain lock, which an admin API write takes
+    // last, after the rows it changes, so taking it first could deadlock
+    // against one holding a code or token of this client.
+    await createAuthorizationCodesRepository(database).invalidateForClient(
+      client.id,
+      t
+    );
+    await lockClientsForEnd(t, eq(oauthClients.id, client.id));
+    // Counted now: the trees that end with the row take their refresh tokens.
+    const revokedTokens = await tx.$count(
+      refreshTokens,
+      and(
+        eq(refreshTokens.oauthClientId, client.id),
+        eq(refreshTokens.revoked, false)
+      )
+    );
     const rows = await tx
       .update(oauthClients)
       .set({
@@ -181,28 +213,11 @@ export async function setClientSuspension(
         enabled: oauthClients.enabled,
       });
     const updated = returnedRow(rows, 'client suspension: updating the client');
-
-    // The event commits with the change. The tool's database handle has a
-    // schema generic of its own; at run time it is the same node-postgres
-    // database and transaction the repository takes.
-    const operator = operatorUser();
-    const database = db as unknown as Database;
-    const t = tx as unknown as DbTransaction;
-
-    // What the client holds ends with the suspension (#893), and what is
-    // left of it when the suspension lifts, so a lift brings none back:
-    // codes first, so none redeemed meanwhile opens a family the revocation
-    // misses. Before the event: recording it takes the realm's chain lock,
-    // which an admin API write takes last, after the rows it changes, so
-    // taking it first could deadlock against one holding a code or token of
-    // this client.
-    await createAuthorizationCodesRepository(database).invalidateForClient(
+    await createRefreshTokensRepository(database).revokeAllForClient(
       client.id,
+      SUSPENDED_CLIENT_REVOKE_REASON,
       t
     );
-    const revokedTokens = await createRefreshTokensRepository(
-      database
-    ).revokeAllForClient(client.id, SUSPENDED_CLIENT_REVOKE_REASON, t);
     await createEventsRepository(database).emit(t, {
       type: args.suspend
         ? 'urn:qauth:event:client.suspended:v1-rc.0'

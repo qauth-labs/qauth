@@ -194,7 +194,7 @@ nodes:
     role: table
     name: { key: UserProfileValues.changesCaption }
     in: [reviewing, saving, notMade]
-    source: libs/ui/src/interactive/diff-before-save.tsx:183
+    source: libs/ui/src/interactive/diff-before-save.tsx:197
   # Each profile field whose value changed, named by its label.
   changeLabel:
     type: text
@@ -215,7 +215,7 @@ nodes:
     whenStays: saveButton
     in: [reviewing, saving, notMade]
     disabledIn: [saving]
-    source: libs/ui/src/interactive/diff-before-save.tsx:287
+    source: libs/ui/src/interactive/diff-before-save.tsx:301
   backButton:
     type: action
     component: Button
@@ -227,7 +227,7 @@ nodes:
     whenGone: reviewButton
     in: [reviewing, saving, notMade]
     disabledIn: [saving]
-    source: libs/ui/src/interactive/diff-before-save.tsx:279
+    source: libs/ui/src/interactive/diff-before-save.tsx:293
   # Why the change did not run, or that nobody can tell.
   notMadeAlert:
     type: alert

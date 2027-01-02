@@ -132,6 +132,8 @@ export const ROUTE_MANIFEST: readonly RouteModule[] = [
       'adminAuditLog',
       'adminGrants',
       'adminRoles',
+      // How many agents a change of a client or an import ends (#1725).
+      'agentTokenLedger',
       // Whether an account to delete owns an agent (#1664).
       'agents',
       'events',
@@ -246,6 +248,8 @@ export const ROUTE_MANIFEST: readonly RouteModule[] = [
       'adminEnrolments',
       'adminGrants',
       'adminRoles',
+      // How many agents a change of a client or an import it approves ends (#1725).
+      'agentTokenLedger',
       // An approval of an account's deletion reads whether it owns an agent (#1664).
       'agents',
       'authorizationCodes',

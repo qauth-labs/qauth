@@ -571,7 +571,8 @@ comes back when it is switched on again differs:
   transaction, every refresh token the client holds (as `client_suspended`)
   and spend its authorization codes not yet redeemed; a suspension by hand
   leaves them to be refused at their next use (as
-  `issued_before_client_suspension`). Lifting the suspension with the tool or
+  `issued_before_client_suspension`). Each of the three ends the client's
+  [nodes in Authority Trees](/operate/clients/#what-ends-the-nodes-of-a-client). Lifting the suspension with the tool or
   `clients.enable` revokes whatever of the client is still live. A credential
   issued within a second after the suspension (two for an access token, whose
   `iat` is in whole seconds) counts as issued before it, so one issued that

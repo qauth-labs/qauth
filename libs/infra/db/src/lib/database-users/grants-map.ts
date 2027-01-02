@@ -674,12 +674,13 @@ export const FUNCTION_GRANTS: FunctionGrants = Object.freeze({
   // created with its invitation, the account locked for a change, its names
   // changed, and the account disabled or enabled. The writes refuse a service
   // account's account; the switch refuses an admin's too. `admin` holds no
-  // INSERT or UPDATE on `users`.
+  // INSERT or UPDATE on `users`. The lock for a change is also the first of an
+  // account's deletion, a person's own and an unclaimed account's included (#1725).
   '"users_invite"(uuid, varchar, varchar, varchar, bytea, bigint, bigint)': [
     'admin',
   ],
   '"users_update_profile"(uuid, uuid, varchar, varchar, bigint)': ['admin'],
-  '"users_lock_for_change"(uuid, uuid)': ['admin'],
+  '"users_lock_for_change"(uuid, uuid)': ['web', 'api', 'admin'],
   '"users_set_enabled"(uuid, uuid, boolean)': ['admin'],
   // An account's profile values (migration 0113, #697): one field's value
   // written under the editor's profile source, unverified, and the other
@@ -866,6 +867,10 @@ export const FUNCTION_GRANTS: FunctionGrants = Object.freeze({
     'api',
     'admin',
   ],
+  // How many live nodes a change of clients would end, as a number alone
+  // (migration 0158, #1725), for the previews of the admin API: `admin` holds
+  // nothing on the ledger.
+  '"agent_nodes_ending"(uuid, text[], text[])': ['admin'],
   // The admin audit log's prune and the admin chain's trigger function stay
   // with the owner: no role runs them.
 });

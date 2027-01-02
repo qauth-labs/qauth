@@ -1249,7 +1249,8 @@ export const AGENT_NODE_NEWEST_TOKENS = 20;
 /**
  * Why a node of a session ended, `AGENT_TREE_END_REASONS` of the auth server's database
  * but for the one that ends no node, which its tests hold this list to. But for the
- * revocations, each is what the refresh token of the session was revoked for (#1711).
+ * revocations, each is what the refresh token of the session was revoked for (#1711), or
+ * what an admin took from the client of the node (#1725).
  */
 export const AGENT_SESSION_END_REASONS = [
   'client_revocation',
@@ -1275,6 +1276,9 @@ export const AGENT_SESSION_END_REASONS = [
   'issued_before_disablement',
   'client_suspended',
   'issued_before_client_suspension',
+  'client_deleted',
+  'agent_mode_lowered',
+  'account_deleted',
   'cimd_client_id_mismatch',
   'first_party_profile_removed',
   'administrative_consent_lapsed',

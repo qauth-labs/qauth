@@ -216,7 +216,7 @@ nodes:
     role: table
     name: { key: Approvals.changesCaption }
     in: [reviewing, steppingUp, notMade]
-    source: libs/ui/src/interactive/diff-before-save.tsx:183
+    source: libs/ui/src/interactive/diff-before-save.tsx:197
   saveButton:
     type: action
     component: Button
@@ -227,7 +227,7 @@ nodes:
     emits: SAVE
     in: [reviewing, steppingUp, notMade]
     disabledIn: [steppingUp]
-    source: libs/ui/src/interactive/diff-before-save.tsx:287
+    source: libs/ui/src/interactive/diff-before-save.tsx:301
   backButton:
     type: action
     component: Button
@@ -239,7 +239,7 @@ nodes:
     whenGone: withdrawButton
     in: [reviewing, steppingUp, notMade]
     disabledIn: [steppingUp]
-    source: libs/ui/src/interactive/diff-before-save.tsx:279
+    source: libs/ui/src/interactive/diff-before-save.tsx:293
   # Why the withdrawal did not run: the admin API refused it, a fresh sign-in, or the session ended.
   notMadeAlert:
     type: alert

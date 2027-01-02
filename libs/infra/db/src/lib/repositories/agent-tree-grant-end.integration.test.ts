@@ -265,7 +265,7 @@ describe('the end of a root’s grant (real Postgres, #1711)', () => {
     expect(await stateOf(tree.treeId)).toEqual(ALIVE);
   });
 
-  it('ends the tree of an account whose tokens are revoked and which is then deleted', async () => {
+  it('ends the tree of an account whose tokens are revoked and which is then deleted, once and for the deletion', async () => {
     const tree = await plant();
 
     await db().transaction(async (tx) => {
@@ -278,7 +278,9 @@ describe('the end of a root’s grant (real Postgres, #1711)', () => {
       await tx.delete(users).where(eq(users.id, userId));
     });
 
-    expect(await stateOf(tree.treeId)).toEqual(endedFor('credentials_removed'));
+    // The deletion ends it as it runs (#1725); this trigger asks at the commit, and
+    // finds nothing left to end.
+    expect(await stateOf(tree.treeId)).toEqual(endedFor('account_deleted'));
   });
 
   it('records the one end of a tree that was ended through the ledger', async () => {

@@ -18,6 +18,7 @@ import {
   databasePlugin,
   describeSystemClientResult,
   isCimdClientIdShape,
+  type RepositoryName,
   type ResourceSeedResult,
 } from '@qauth-labs/fastify-plugin-db';
 import { passwordPlugin } from '@qauth-labs/fastify-plugin-password';
@@ -784,6 +785,22 @@ const NO_CIPHER: RealmSecretCipher = Object.freeze({
   },
 });
 
+/**
+ * The repositories a run of the seed reads and writes: the command's process
+ * builds these alone, and reading any other is an error.
+ */
+export const SEED_REPOSITORIES: readonly RepositoryName[] = [
+  'realms',
+  'oauthClients',
+  'refreshTokens',
+  'serviceAccounts',
+  // How many agents a client it lowers ends (#1725).
+  'agentTokenLedger',
+  'adminAuditLog',
+  'events',
+  'realmSecrets',
+];
+
 /** Read the file at `path` as JSON. @throws SeedFileError */
 function readJson(path: string): unknown {
   let text: string;
@@ -908,15 +925,7 @@ export async function runSeedProcess(
     await server.register(databasePlugin, {
       config: { connectionString: databaseUrl, pool: { max: 2, min: 0 } },
       adminRoleCatalog: ADMIN_ROLE_CATALOG,
-      repositories: [
-        'realms',
-        'oauthClients',
-        'refreshTokens',
-        'serviceAccounts',
-        'adminAuditLog',
-        'events',
-        'realmSecrets',
-      ],
+      repositories: SEED_REPOSITORIES,
     });
     await server.register(realmPolicyPlugin, {
       seeds: defaultsFromEnv(environ),

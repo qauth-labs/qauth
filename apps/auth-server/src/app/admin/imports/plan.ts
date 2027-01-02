@@ -291,7 +291,7 @@ export const importPlanSchema = z
     }),
     warnings: z.array(z.string()).meta({
       description:
-        'What the import does not stop on but says, such as a file written for a realm of another name, or how many accounts an identity provider it deletes is linked to.',
+        'What the import does not stop on but says, such as a file written for a realm of another name, how many accounts an identity provider it deletes is linked to, or how many live agent nodes end with the clients it deletes or gives a lower agent mode.',
     }),
     changes: z.array(importChangeSchema).meta({
       description:
