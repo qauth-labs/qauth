@@ -568,6 +568,33 @@
 > **Amended 2027-01-02 (#1711):** a tree ends with its root's refresh family, as ADR-015
 > Decision 1 has it. That record says how. Here it settles that the revocation of a tree's
 > refresh token by its client ends the tree, as that of the root's access token does.
+>
+> **Amended 2027-01-02 (#1696):** a tree roots in an agent that its owner gives access
+> (§1, §11, §13), behind the switch. What the record left open:
+>
+> - Only an agent type sends `agent_id`, once. Beside `authorization_details` it is refused
+>   with `invalid_authorization_details` until #1705 holds their rights to the
+>   `root_ceiling`. Of the ceiling, the scopes alone are held to so far.
+> - Whose the agent is, is asked once the request wants no new sign-in, so that the person
+>   who signs in next is the one it is asked of. A request with `prompt=none` is answered
+>   before that, alike for every agent.
+> - An agent that is unknown, of another realm, another person's or inactive, or whose
+>   owner is not a verified account, is one `invalid_request` for the client. The event has
+>   the reason. A scope beyond the ceiling is `invalid_scope`.
+> - A ceiling without a scope lets no tree root in the agent, not even one that asks for no
+>   scope: it is what an agent has that was created without a ceiling.
+> - All of it is asked again when the person answers and when the code is redeemed, there
+>   under the lock of the agent's row too. What the token endpoint refuses is
+>   `invalid_grant`, or `invalid_scope` for the ceiling, and the code is spent. An agent
+>   that has another name or picture by the time of the answer is shown again.
+> - The screen says "owned by you" and names no owner, since nobody else gets to it. The
+>   handle stands beside the name, which two agents may share.
+> - The picture on the screen is not at the path of §13, which is not built (#1666) and is
+>   404 for a private agent. It is at `/interaction/v1-rc.0/agent/{id}/avatar/{sha256}`,
+>   for every agent, as a client's logo is.
+> - The agent's id, handle and name are in the step's `params`, which whoever holds the
+>   interaction's id can read: a page without script names the agent too.
+> - An agent deactivated later starts no new tree, and its live ones go on until #1704.
 
 ## Context
 
