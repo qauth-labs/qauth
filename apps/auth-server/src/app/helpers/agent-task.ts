@@ -118,11 +118,20 @@ export const rightsOutside = (
       locations: recorded(locations),
     }));
 
+/** The refusal of what is beyond the registered rights, with what it was. */
+interface OutsideRegistered {
+  readonly refused: {
+    readonly reason: 'outside_registered_rights';
+    readonly problem: string;
+    readonly outsideRights: RecordedRights[];
+  };
+}
+
 /** Why `details` are refused to `client`: an object is not within what it is registered for. */
-function outsideRegistered(
+export function outsideRegistered(
   details: readonly AgentTaskDetail[],
-  client: AskingClient
-): Refused | undefined {
+  client: RegisteredClient
+): OutsideRegistered | undefined {
   const outsideRights = rightsOutside(details, rightsBounds(client));
   return outsideRights.length === 0
     ? undefined

@@ -5161,6 +5161,22 @@ describe('/oauth/authorize — authorization_details says what an agent asks to 
         });
       });
 
+      it('shows a right under the adapters alone that hold it in both', async () => {
+        const client = {
+          ...AGENT_TYPE,
+          registeredRights: { github: RIGHTS, mirror: RIGHTS },
+        } as unknown as typeof CLIENT;
+        const { state } = await askNaming('release-bot', {
+          client,
+          agent: agentWith({ mirror: RIGHTS, elsewhere: RIGHTS }),
+          details,
+        });
+        expectConsent(state);
+        expect(startedInteraction().step.params['agent']).toMatchObject({
+          tree: { rights: [{ adapters: ['mirror'], ...RIGHTS }] },
+        });
+      });
+
       it('asks an agent without rights for consent where the request asks for none', async () => {
         const { state } = await askNaming('release-bot', {
           details: [{ type, purpose: 'Look' }],

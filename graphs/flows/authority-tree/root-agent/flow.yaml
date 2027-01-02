@@ -122,15 +122,16 @@ context:
       lowered: 'the owner took a requested scope out of its ceiling'
       rightTaken: 'the owner took a right the request asks for out of its ceiling'
       renamed: 'the owner gave it another name, or its handle is another agent’s of theirs by now'
-  # what the owner changed between the answer and the code grant
+  # what the owner of the agent, or an operator, changed between the answer and the code grant
   later:
-    values: [nothing, deactivated, lowered, rightTaken]
+    values: [nothing, deactivated, lowered, rightTaken, registrationTaken]
     initial: any
     say:
       nothing: 'the agent is as it was'
       deactivated: 'the owner deactivated it'
       lowered: 'the owner took a granted scope out of its ceiling'
       rightTaken: 'the owner took a granted right out of its ceiling'
+      registrationTaken: "an operator took a granted right out of the agent type's registered_rights"
   # what the walk has done so far, for the assertions
   shown:
     values: [true, false]
@@ -157,6 +158,7 @@ guards:
   deactivatedLater: "later == 'deactivated'"
   loweredLater: "later == 'lowered'"
   rightTakenLater: "later == 'rightTaken'"
+  registrationTakenLater: "later == 'registrationTaken'"
 
 effects:
   show: { set: { shown: true } }
@@ -191,20 +193,20 @@ states:
     description: >-
       After the client, its redirect URI, its dpop_jkt and its qauth_binding_code are checked, and before anything about the
       user. A handle never reads as a UUID, so a value is a handle or an id and never both.
-    source: apps/auth-server/src/app/helpers/root-agent.ts:99
+    source: apps/auth-server/src/app/helpers/root-agent.ts:101
     always:
       - guard: treeOff
         target: requestGoesOn
         say: 'the parameter is ignored, whatever it holds and whoever sends it'
-        source: apps/auth-server/src/app/helpers/root-agent.ts:99
+        source: apps/auth-server/src/app/helpers/root-agent.ts:101
       - guard: notAgentType
         target: invalid_request.agent_id_not_agent_type
         say: 'the client is no agent type; authorization.failed { reason: agent_id_not_agent_type } is recorded'
-        source: apps/auth-server/src/app/helpers/root-agent.ts:101
+        source: apps/auth-server/src/app/helpers/root-agent.ts:103
       - guard: malformed
         target: invalid_request.agent_id_malformed
         say: 'the value is in neither form, or there are two; authorization.failed { reason: agent_id_malformed } is recorded'
-        source: apps/auth-server/src/app/helpers/root-agent.ts:113
+        source: apps/auth-server/src/app/helpers/root-agent.ts:115
       - target: askingWhoseAgent
         say: 'the request goes on to this question, by a sign-in where there is none yet'
         source: apps/auth-server/src/app/routes/oauth/authorize.ts:92
@@ -220,33 +222,33 @@ states:
       - guard: unknown
         target: invalid_request.agent_unknown
         say: 'authorization.failed { reason: agent_unknown } is recorded'
-        source: apps/auth-server/src/app/helpers/root-agent.ts:134
+        source: apps/auth-server/src/app/helpers/root-agent.ts:139
       - guard: ofAnotherRealm
         target: invalid_request.agent_of_another_realm
         say: 'authorization.failed { reason: agent_of_another_realm } is recorded'
-        source: apps/auth-server/src/app/helpers/root-agent.ts:211
+        source: apps/auth-server/src/app/helpers/root-agent.ts:221
       - guard: notOwned
         target: invalid_request.agent_not_owned
         say: 'authorization.failed { reason: agent_not_owned } is recorded'
-        source: apps/auth-server/src/app/helpers/root-agent.ts:135
+        source: apps/auth-server/src/app/helpers/root-agent.ts:140
       - guard: inactive
         target: invalid_request.agent_inactive
         say: 'authorization.failed { reason: agent_inactive } is recorded'
-        source: apps/auth-server/src/app/helpers/root-agent.ts:136
+        source: apps/auth-server/src/app/helpers/root-agent.ts:141
       - guard: notVerified
         target: invalid_request.agent_owner_not_verified
         say: 'authorization.failed { reason: agent_owner_not_verified } is recorded'
-        source: apps/auth-server/src/app/helpers/root-agent.ts:219
+        source: apps/auth-server/src/app/helpers/root-agent.ts:229
       - guard: outsideCeiling
         target: invalid_scope.outside_root_ceiling
         say: 'authorization.failed { error: invalid_scope, reason: outside_root_ceiling } is recorded'
-        source: apps/auth-server/src/app/helpers/root-agent.ts:162
+        source: apps/auth-server/src/app/helpers/root-agent.ts:169
       - guard: outsideRights
         target: invalid_authorization_details.outside_root_ceiling
         say: >-
           authorization.failed { error: invalid_authorization_details, reason: outside_root_ceiling, outsideRights } is
           recorded, which says what was beyond the ceiling
-        source: apps/auth-server/src/app/helpers/root-agent.ts:173
+        source: apps/auth-server/src/app/helpers/root-agent.ts:183
       - target: showingAgent
         effect: [show]
         say: 'the consent step names the agent; an agent client always gets the step (ADR-015 Decision 11)'
@@ -321,6 +323,13 @@ states:
             the code is spent; token.request_failed { error: invalid_authorization_details, reason: outside_root_ceiling,
             outsideRights } is recorded
           source: apps/auth-server/src/app/routes/oauth/token.ts:2094
+        - guard: registrationTakenLater
+          target: invalid_authorization_details.registration_taken_later
+          say: >-
+            the code is spent; token.request_failed { error: invalid_authorization_details, reason:
+            outside_registered_rights, outsideRights } is recorded. The code of a root that names no agent keeps the right
+            (authority-tree.agent-task-request)
+          source: apps/auth-server/src/app/routes/oauth/token.ts:2094
         - target: tree_rooted
           say: >-
             in one transaction, the agent's row is locked and asked a last time, the code is spent, and the refresh token and
@@ -332,7 +341,7 @@ states:
   requestGoesOn:
     type: final
     title: Go on as a request without the parameter
-    source: apps/auth-server/src/app/helpers/root-agent.ts:100
+    source: apps/auth-server/src/app/helpers/root-agent.ts:102
 
   asked_again:
     type: final
@@ -589,11 +598,26 @@ states:
         error: invalid_authorization_details
         error_description: authorization_details asks for more than the agent may ask for
 
+  invalid_authorization_details.registration_taken_later:
+    type: final
+    title: Refuse the code of a right the agent type may not hold any more since the answer
+    code: invalid_authorization_details
+    source: apps/auth-server/src/app/routes/oauth/token.ts:2083
+    response:
+      status: 400
+      headers:
+        Content-Type: application/json; charset=utf-8
+        Cache-Control: no-store
+        Pragma: no-cache
+      body:
+        error: invalid_authorization_details
+        error_description: authorization_details asks for more than this agent type is registered for
+
 assertions:
   - id: only-the-owner-roots-a-tree-in-an-agent
     never: "(shown or state == 'tree_rooted') and (agent != 'theirs' or not ownerVerified)"
     say: 'A tree roots in an agent only for its verified owner, and nobody else is shown one'
-    source: apps/auth-server/src/app/helpers/root-agent.ts:135
+    source: apps/auth-server/src/app/helpers/root-agent.ts:140
   - id: no-tree-of-an-agent-nobody-saw
     never: "state in ['heldByCode', 'tree_rooted'] and (not shown or since != 'nothing')"
     say: 'No code is made for an agent that the consent step did not name as it is'
@@ -606,11 +630,13 @@ assertions:
     never: "state == 'tree_rooted' and (scopes == 'outside' or since == 'lowered' or later == 'lowered')"
     say: "No tree starts with a scope that the agent's root ceiling does not hold then"
     source: apps/auth-server/src/app/routes/oauth/token.ts:2456
-  - id: no-right-beyond-the-ceiling
-    never: "(shown and rights == 'outside') or (state == 'tree_rooted' and (since == 'rightTaken' or later == 'rightTaken'))"
-    say: "Nobody is shown a right that the agent's root ceiling does not hold, and no tree starts with one it does not hold then"
-    source: apps/auth-server/src/app/helpers/root-agent.ts:173
+  - id: no-right-beyond-the-bounds
+    never: "(shown and rights == 'outside') or (state == 'tree_rooted' and (since == 'rightTaken' or later in ['rightTaken', 'registrationTaken']))"
+    say: >-
+      Nobody is shown a right that the agent's root ceiling does not hold, and no tree of an agent starts with one that the
+      ceiling or the agent type's registered rights do not hold then
+    source: apps/auth-server/src/app/helpers/root-agent.ts:183
   - id: only-an-agent-type-names-an-agent
     never: "shown and (not treeOn or asker != 'agentType' or parameter != 'conforming')"
     say: 'Only an agent type names an agent, and only once'
-    source: apps/auth-server/src/app/helpers/root-agent.ts:101
+    source: apps/auth-server/src/app/helpers/root-agent.ts:103

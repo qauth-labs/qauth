@@ -11,6 +11,7 @@ import {
 } from '@qauth-labs/shared-interaction-contract/src/testing/schema-validator';
 import {
   AGENT_TASK_TYPE,
+  type AgentRootCeiling,
   type AgentTaskRequest,
 } from '@qauth-labs/shared-validation';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
@@ -2985,6 +2986,58 @@ describe('finishConsent', () => {
 
       expect(expectAskedAgain(raw)['agent']).toMatchObject({
         tree: { principal: PRINCIPAL },
+      });
+    });
+
+    it('grants nothing and asks again when its root ceiling holds a right for other adapters by now (#1705)', async () => {
+      const rights = {
+        locations: ['https://git.example.com/a'],
+        actions: ['read'],
+      };
+      const agentTask: AgentTaskRequest = {
+        details: [{ type: AGENT_TASK_TYPE, ...rights }],
+      };
+      const client = {
+        ...CLIENT_TYPE,
+        registeredRights: { github: rights, mirror: rights },
+      };
+      const agentWith = (held: AgentRootCeiling['rights']) => ({
+        ...BOT,
+        rootCeiling: { scopes: ['openid', 'email'], rights: held },
+      });
+      /** The step of an agent whose ceiling holds the right for `held`. */
+      const finished = (held: AgentRootCeiling['rights']) => ({
+        ...allowed(),
+        step: treeStepFor(['openid', 'email'], {
+          client,
+          agentTask,
+          principal: PRINCIPAL,
+          rootCeiling: agentWith(held).rootCeiling,
+        }),
+      });
+      const agent = agentWith({ mirror: rights });
+      findRootAgent.mockResolvedValue({ agent });
+      decideAuthorization.mockResolvedValue({
+        kind: 'consent',
+        scopes: ['openid', 'email'],
+        resources: [],
+        agent,
+      });
+      const asked = { ...named, client, agentTask };
+
+      // The step that showed what the ceiling holds now gives the code.
+      const same = await decide(finished({ mirror: rights }), asked);
+      expect(same.location.searchParams.get('code')).toBe('c0de');
+      mintAuthorizationCode.mockClear();
+      upsertGrant.mockClear();
+      emitUserEvent.mockClear();
+
+      const { raw } = await decide(
+        finished({ github: rights, mirror: rights }),
+        asked
+      );
+      expect(expectAskedAgain(raw)['agent']).toMatchObject({
+        tree: { rights: [{ adapters: ['mirror'], ...rights }] },
       });
     });
   });

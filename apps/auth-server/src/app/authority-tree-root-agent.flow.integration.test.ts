@@ -141,6 +141,8 @@ beforeAll(async () => {
         actions: ['contents:read', 'contents:write'],
       },
       board: CARDS,
+      // The same right as one of `git`, which another platform may give too.
+      mirror: RIGHTS,
     },
     spawnAllowlist: ['lead', 'reviewer'],
   };
@@ -249,6 +251,14 @@ describe.each([true, false])(
           readonly tree: { readonly principal?: unknown };
         }
       ).tree.principal;
+
+    /** The rights the consent step of `asked` shows. */
+    const rightsOn = async (asked: AskedApproval): Promise<unknown> =>
+      (
+        (await shownOn(asked))['agent'] as {
+          readonly tree: { readonly rights: unknown };
+        }
+      ).tree.rights;
 
     /** The introspection of an active token, by its own client. */
     async function introspected(
@@ -757,14 +767,6 @@ describe.each([true, false])(
     });
 
     describe('the rights of its root ceiling (#1705)', () => {
-      /** The rights the consent step of `asked` shows. */
-      const rightsOn = async (asked: AskedApproval): Promise<unknown> =>
-        (
-          (await shownOn(asked))['agent'] as {
-            readonly tree: { readonly rights: unknown };
-          }
-        ).tree.rights;
-
       it('let the person see a request within them and within the type’s, and its tokens carry exactly what was asked', async () => {
         const bot = await createAgent({
           rootCeiling: ceilingWith({
@@ -776,6 +778,7 @@ describe.each([true, false])(
         const asks = { agent_id: bot.handle };
         const asked = await ask({ ...asks, ...detailsForm(details) });
         expect(await namedOn(asked)).toMatchObject({ id: bot.id });
+        // The type has the first for `mirror` too, and the ceiling has not.
         expect(await rightsOn(asked)).toEqual([
           { adapters: ['git'], ...RIGHTS },
           { adapters: ['board'], ...CARDS },
@@ -811,7 +814,7 @@ describe.each([true, false])(
         ],
         [
           'a right they hold for another adapter than the type does',
-          { mirror: RIGHTS },
+          { elsewhere: RIGHTS },
           [RIGHTS],
           [RIGHTS],
         ],
@@ -880,10 +883,11 @@ describe.each([true, false])(
 
       it('bound no request that names no agent', async () => {
         await createAgent({ rootCeiling: ceilingWith({}) });
-        const details = detailsOf(write, CARDS);
+        const details = detailsOf(write, RIGHTS, CARDS);
         const asked = await ask(detailsForm(details));
         expect(await rightsOn(asked)).toEqual([
           { adapters: ['git'], ...write },
+          { adapters: ['git', 'mirror'], ...RIGHTS },
           { adapters: ['board'], ...CARDS },
         ]);
         const { root } = await buildTree(app, world, {
@@ -1074,6 +1078,40 @@ describe.each([true, false])(
         }
       );
 
+      it('gives no code and asks again when its ceiling holds a right for other adapters by the time the person allows it (#1705)', async () => {
+        const bot = await createAgent({
+          rootCeiling: ceilingWith({ git: RIGHTS, mirror: RIGHTS }),
+        });
+        const browser = flowBrowser(app, ORIGIN);
+        const asked = await ask({
+          agent_id: bot.handle,
+          ...detailsForm(detailsOf(RIGHTS)),
+        });
+        expect(await rightsOn(asked)).toEqual([
+          { adapters: ['git', 'mirror'], ...RIGHTS },
+        ]);
+        const { jar, interactionId: id } = asked.interaction();
+
+        const response = await browser.answer(
+          { jar, id, response: asked.response },
+          { decision: 'allow', remember: 'true' },
+          {
+            meanwhile: () =>
+              change(bot, { rootCeiling: ceilingWith({ mirror: RIGHTS }) }),
+          }
+        );
+
+        const next = await browser.expectAt(jar, response, 'consent');
+        expect(next.id).not.toBe(id);
+        const { params } = await browser.stepOf(next);
+        expect(defined(params)[CONSENT]).toMatchObject({
+          agent: {
+            tree: { rights: [{ adapters: ['mirror'], ...RIGHTS }] },
+          },
+        });
+        expect(await agentsIn('authorization_codes')).toEqual([]);
+      });
+
       /** Holds that the code of `form` is spent, and that no token came of it. */
       async function expectSpent(
         form: Readonly<Record<string, string>>
@@ -1132,41 +1170,64 @@ describe.each([true, false])(
         }
       );
 
-      it('gives no token when a right the person allowed left its ceiling between the answer and the exchange, and the code is spent (#1705)', async () => {
-        const bot = await createAgent({
-          rootCeiling: ceilingWith({ git: RIGHTS }),
-        });
-        const form = await allowApproval(
-          app,
-          lead,
-          await ask({
-            agent_id: bot.handle,
-            ...detailsForm(detailsOf(RIGHTS)),
-          })
-        );
-        await change(bot, { rootCeiling: CEILING });
+      it.each<[string, string, (bot: Agent) => Promise<unknown>, string]>([
+        [
+          'its ceiling',
+          'rightTaken',
+          (bot) => change(bot, { rootCeiling: CEILING }),
+          'outside_root_ceiling',
+        ],
+        [
+          'what its agent type is registered for',
+          'registrationTaken',
+          () =>
+            app.dbPool.query(
+              `UPDATE oauth_clients SET registered_rights = '{}' WHERE client_id = $1`,
+              [lead.id]
+            ),
+          'outside_registered_rights',
+        ],
+      ])(
+        'gives no token when a right the person allowed left %s between the answer and the exchange, and the code is spent (#1705)',
+        async (_what, later, meanwhile, reason) => {
+          const bot = await createAgent({
+            rootCeiling: ceilingWith({ git: RIGHTS }),
+          });
+          const form = await allowApproval(
+            app,
+            lead,
+            await ask({
+              agent_id: bot.handle,
+              ...detailsForm(detailsOf(RIGHTS)),
+            })
+          );
+          await meanwhile(bot);
 
-        await walk(
-          {
-            given: { later: 'rightTaken' },
-            events: REDEEMED,
-            ends: 'invalid_authorization_details.right_taken_later',
-          },
-          async () => {
-            const response = await post(app, lead, form, { key });
-            expectRefusal(response, 400, 'invalid_authorization_details');
-            return httpAnswer(response);
-          }
-        );
+          await walk(
+            {
+              given: { later },
+              events: REDEEMED,
+              ends:
+                later === 'rightTaken'
+                  ? 'invalid_authorization_details.right_taken_later'
+                  : 'invalid_authorization_details.registration_taken_later',
+            },
+            async () => {
+              const response = await post(app, lead, form, { key });
+              expectRefusal(response, 400, 'invalid_authorization_details');
+              return httpAnswer(response);
+            }
+          );
 
-        expect((await recorded('token.request_failed')).at(-1)).toEqual({
-          grantType: 'authorization_code',
-          error: 'invalid_authorization_details',
-          reason: 'outside_root_ceiling',
-          outsideRights: [RIGHTS],
-        });
-        await expectSpent(form);
-      });
+          expect((await recorded('token.request_failed')).at(-1)).toEqual({
+            grantType: 'authorization_code',
+            error: 'invalid_authorization_details',
+            reason,
+            outsideRights: [RIGHTS],
+          });
+          await expectSpent(form);
+        }
+      );
 
       it('gives no token when it is deactivated during the exchange, which waits for the row of the agent', async () => {
         const bot = await createAgent();

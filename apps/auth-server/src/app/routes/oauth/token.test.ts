@@ -4407,24 +4407,31 @@ describe('POST /oauth/token route — authorization_code grant', () => {
           ]);
         });
 
-        it.each<[string, Parameters<typeof redeemFor>]>([
-          ['the ceiling lost one when the code is read', [withRights({})]],
+        it.each<[string, Parameters<typeof redeemFor>, string]>([
+          [
+            'the ceiling lost one when the code is read',
+            [withRights({})],
+            'outside_root_ceiling',
+          ],
           [
             'the ceiling lost one once the agent is locked',
             [within, withRights({})],
+            'outside_root_ceiling',
           ],
           [
             'the ceiling has them for another adapter by now',
             [withRights({ mirror: rights })],
+            'outside_root_ceiling',
           ],
           // Both bounds hold here as they do on the consent step.
           [
             'the agent type is registered for none of them any more',
             [within, within, {}],
+            'outside_registered_rights',
           ],
         ])(
           'gives no token when %s, and spends the code',
-          async (_what, bounds) => {
+          async (_what, bounds, reason) => {
             const { stub, redeemed } = redeemFor(...bounds);
 
             await expect(redeemed).rejects.toThrow(
@@ -4440,7 +4447,7 @@ describe('POST /oauth/token route — authorization_code grant', () => {
               {
                 grantType: 'authorization_code',
                 error: 'invalid_authorization_details',
-                reason: 'outside_root_ceiling',
+                reason,
                 outsideRights: [rights],
               },
             ]);

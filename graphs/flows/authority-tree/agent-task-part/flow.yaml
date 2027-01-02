@@ -191,37 +191,37 @@ states:
     description: >-
       readAgentTaskPart, object by object. No string is changed before it is compared, and the purpose and the task of an
       object are its own: nothing is refused for them.
-    source: apps/auth-server/src/app/helpers/agent-task.ts:199
+    source: apps/auth-server/src/app/helpers/agent-task.ts:208
     always:
       - guard: notAgentType
         target: invalid_authorization_details.authorization_details_not_agent_type
         say: 'the client is no agent type'
-        source: apps/auth-server/src/app/helpers/agent-task.ts:204
+        source: apps/auth-server/src/app/helpers/agent-task.ts:213
       - guard: notConforming
         target: invalid_authorization_details.authorization_details_invalid
         say: 'an object is not what the type allows in an exchange'
-        source: apps/auth-server/src/app/helpers/agent-task.ts:206
+        source: apps/auth-server/src/app/helpers/agent-task.ts:215
       - guard: beyondToken
         target: invalid_authorization_details.authorization_details_exceed_subject_token
         say: 'no one object of the token holds it all'
-        source: apps/auth-server/src/app/helpers/agent-task.ts:212
+        source: apps/auth-server/src/app/helpers/agent-task.ts:221
       - guard: nobodySigned
         target: invalid_authorization_details.authorization_details_not_narrow
         say: 'the token is not its own, and the agent that holds it did not say so'
-        source: apps/auth-server/src/app/helpers/agent-task.ts:226
+        source: apps/auth-server/src/app/helpers/agent-task.ts:235
       - guard: outsideRights
         target: invalid_authorization_details.outside_registered_rights
         say: 'GATE 4d: the operator did not register the type for it, or took it away'
-        source: apps/auth-server/src/app/helpers/agent-task.ts:235
+        source: apps/auth-server/src/app/helpers/agent-task.ts:244
       - guard: narrows
         target: token_narrowed
         effect: [grant]
         say: 'the leaf has what was named, and the caused_by of the object it came from'
-        source: apps/auth-server/src/app/helpers/agent-task.ts:220
+        source: apps/auth-server/src/app/helpers/agent-task.ts:229
       - target: child_has_its_task
         effect: [grant]
         say: "the child has what its parent named, and the jti of the parent's token as its caused_by"
-        source: apps/auth-server/src/app/helpers/agent-task.ts:220
+        source: apps/auth-server/src/app/helpers/agent-task.ts:229
 
   # Exits: the request goes on
 
@@ -411,15 +411,15 @@ assertions:
   - id: no-token-has-more-than-the-one-it-is-made-from
     never: "granted and held != 'byOneObject'"
     say: 'No token has a place or an action, or the two together, that no one object of the token it is made from has'
-    source: apps/auth-server/src/app/helpers/agent-task.ts:212
+    source: apps/auth-server/src/app/helpers/agent-task.ts:221
   - id: no-token-has-a-right-its-type-is-not-registered-for
     never: "granted and (asker != 'agentType' or rights != 'within')"
     say: 'No agent gets a right beyond the registered ones of its type, whatever its parent holds'
-    source: apps/auth-server/src/app/helpers/agent-task.ts:226
+    source: apps/auth-server/src/app/helpers/agent-task.ts:235
   - id: no-agent-takes-rights-from-the-token-of-another
     never: "granted and exchange == 'unsigned'"
     say: 'An agent gets no part of what another may do unless that one signed for it'
-    source: apps/auth-server/src/app/helpers/agent-task.ts:235
+    source: apps/auth-server/src/app/helpers/agent-task.ts:244
   - id: nobody-but-the-server-says-what-caused-a-token
     never: "granted and objects != 'conforming'"
     say: 'No token is made of a request or an assertion that writes a caused_by'

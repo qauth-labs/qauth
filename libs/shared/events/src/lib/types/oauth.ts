@@ -385,7 +385,9 @@ export const tokenRequestFailed = defineEventType({
     revokedRefreshCount: count(
       'How many refresh tokens of that family the refusal revoked; 0 when they were revoked already. Present for the reasons `code_replay`, `device_code_replay` and `refresh_replay`.'
     ).optional(),
-    outsideRights: outsideRights(OUTSIDE_ROOT_CEILING),
+    outsideRights: outsideRights(
+      `When a code is refused that is for an agent of the person’s own. ${OUTSIDE_ROOT_CEILING} With the reason \`outside_registered_rights\`: each one that no one credential adapter of the client’s \`registered_rights\` holds any more. Absent when a token exchange is refused.`
+    ),
   }),
 });
 

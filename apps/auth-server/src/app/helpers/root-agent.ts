@@ -10,6 +10,7 @@ import { env } from '../../config/env';
 import { agentNameSchema, type AuthorizeQuery } from '../schemas/oauth';
 import type { AgentRecord } from './account-agents';
 import {
+  outsideRegistered,
   type RecordedRights,
   type RegisteredClient,
   rightsBounds,
@@ -44,7 +45,8 @@ export type RootAgentRefusalReason =
   | 'agent_not_owned'
   | 'agent_inactive'
   | 'agent_owner_not_verified'
-  | 'outside_root_ceiling';
+  | 'outside_root_ceiling'
+  | 'outside_registered_rights';
 
 /** Why an authorization request that names an agent is refused. */
 export interface RootAgentRefusal {
@@ -58,7 +60,7 @@ export interface RootAgentRefusal {
    * person's, nor which right its ceiling does not hold.
    */
   readonly problem: string;
-  /** For the event alone: what was asked for beyond the rights of the ceiling. */
+  /** For the event alone: what was asked for beyond the rights `reason` names. */
   readonly outsideRights?: RecordedRights[];
 }
 
@@ -119,7 +121,10 @@ export function readAgentName(
 
 /** The refusal of an agent the person may root no tree in, whatever it asks for. */
 const refusalOf = (
-  reason: Exclude<RootAgentRefusalReason, 'outside_root_ceiling'>
+  reason: Exclude<
+    RootAgentRefusalReason,
+    'outside_root_ceiling' | 'outside_registered_rights'
+  >
 ): RootAgentRefusal => ({
   error: 'invalid_request',
   reason,
@@ -145,7 +150,9 @@ function standingRefusal(
  * Each object that asks for rights has to be one that a single credential adapter
  * holds both in the ceiling and in what the client's type is registered for
  * ({@link rightsBounds}). Where the ceiling has it for one adapter and the type
- * for another, neither adapter may give it.
+ * for another, neither adapter may give it. What the type may not hold by itself is
+ * refused for that reason: the endpoint and the answer asked it before, and since
+ * then an operator may have taken a right away.
  */
 function ceilingRefusal(
   { rootCeiling }: AgentRecord,
@@ -163,6 +170,9 @@ function ceilingRefusal(
       reason,
       problem: 'the agent may not ask for every requested scope',
     };
+  const registered = outsideRegistered(details, client);
+  if (registered !== undefined)
+    return { error: 'invalid_authorization_details', ...registered.refused };
   const outsideRights = rightsOutside(
     details,
     rightsBounds(client, rootCeiling)

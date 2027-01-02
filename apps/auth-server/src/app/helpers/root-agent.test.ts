@@ -340,7 +340,14 @@ describe('the rights of a root ceiling (#1705)', () => {
     for (const client of [{}, { registeredRights: { board: { actions: [] } } }])
       expect(
         (await find(ceilingOf({ git: READ }), [detail(READ)], client)).refused
-      ).toMatchObject({ outsideRights: [READ] });
+      ).toEqual({
+        error: 'invalid_authorization_details',
+        // The ceiling has it: whoever reads the event looks at the registration.
+        reason: 'outside_registered_rights',
+        problem:
+          'authorization_details asks for more than this agent type is registered for',
+        outsideRights: [READ],
+      });
   });
 
   it('hide a value shaped like a secret from the event', async () => {

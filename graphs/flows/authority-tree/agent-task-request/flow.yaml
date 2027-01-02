@@ -164,16 +164,16 @@ states:
       After the client, its redirect URI and its dpop_jkt are checked, and before anything about the user. The parameter
       is measured before it is parsed, and no string of it is changed: a purpose outside Unicode NFC is refused and not
       repaired (RFC 9396 §12).
-    source: apps/auth-server/src/app/helpers/agent-task.ts:152
+    source: apps/auth-server/src/app/helpers/agent-task.ts:161
     always:
       - guard: treeOff
         target: requestGoesOn
         say: 'the parameter is ignored, whatever it holds and whoever sends it'
-        source: apps/auth-server/src/app/helpers/agent-task.ts:158
+        source: apps/auth-server/src/app/helpers/agent-task.ts:167
       - guard: notAgentType
         target: invalid_authorization_details.not_agent_type
         say: 'the client is no agent type; authorization.failed is recorded'
-        source: apps/auth-server/src/app/helpers/agent-task.ts:159
+        source: apps/auth-server/src/app/helpers/agent-task.ts:168
       - guard: oversized
         target: invalid_authorization_details.oversized
         say: 'the parameter is too long, or there are two; authorization.failed is recorded'
@@ -191,7 +191,7 @@ states:
         say: >-
           an object asks for more than the agent type is registered for; authorization.failed { error:
           invalid_authorization_details, reason: outside_registered_rights, outsideRights } is recorded, which says what
-        source: apps/auth-server/src/app/helpers/agent-task.ts:164
+        source: apps/auth-server/src/app/helpers/agent-task.ts:173
       - target: showingWhatIsAsked
         effect: [show]
         say: 'the request goes on to the consent step, by a sign-in where there is none yet'
@@ -286,7 +286,7 @@ states:
   requestGoesOn:
     type: final
     title: Go on as a request without the parameter
-    source: apps/auth-server/src/app/helpers/agent-task.ts:158
+    source: apps/auth-server/src/app/helpers/agent-task.ts:167
 
   # Exits: tokens
 
@@ -480,12 +480,12 @@ assertions:
   - id: only-an-agent-type-is-shown
     never: "shown and (not treeOn or asker != 'agentType' or parameter != 'conforming')"
     say: 'A person is shown what a client asks to do only for an agent type, and only as the type allows'
-    source: apps/auth-server/src/app/helpers/agent-task.ts:159
+    source: apps/auth-server/src/app/helpers/agent-task.ts:168
   - id: no-right-beyond-the-registered-is-shown
     never: "shown and asksForRights and rights == 'outside'"
     say: 'A person is never shown a right that an operator did not register the agent type for'
-    source: apps/auth-server/src/app/helpers/agent-task.ts:164
+    source: apps/auth-server/src/app/helpers/agent-task.ts:173
   - id: no-code-holds-a-right-taken-away
     never: "state in ['heldByCode', 'grantHasDetails', 'tokens_refreshed'] and asksForRights and since == 'rightTaken'"
     say: 'No code is made for a right an operator took away while the person read'
-    source: apps/auth-server/src/app/helpers/agent-task.ts:164
+    source: apps/auth-server/src/app/helpers/agent-task.ts:173
