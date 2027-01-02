@@ -127,6 +127,16 @@ graphs/flows/core/admin-enrolment/binding.yaml:generic-api-key:44
 graphs/flows/core/admin-enrolment/binding.yaml:generic-api-key:63
 graphs/flows/core/admin-enrolment/binding.yaml:generic-api-key:80
 
+# The example values of the account API's agent sessions (#1713). The two token
+# ids are made-up UUIDs, which name a token and cannot be used as one; no server
+# issued them. The key thumbprint is that of a published example key
+# (openid-connect-core-1_0@live §7.5 prints it as a `sub`), and no thumbprint is
+# a secret. The document is generated from the contract.
+libs/shared/account-contract/src/lib/operations.ts:generic-api-key:123
+libs/shared/account-contract/src/lib/operations.ts:generic-api-key:124
+libs/shared/account-contract/src/lib/operations.ts:generic-api-key:274
+apps/docs-site/public/account/v1-rc.1/openapi.json:generic-api-key:10466
+
 # The reformat at 80 columns (#1561) adds these lines again, wrapped; each value
 # was in the file before it. A listed line cannot carry `gitleaks:allow`, for
 # the commit of a reformat holds nothing but the formatter's output.
