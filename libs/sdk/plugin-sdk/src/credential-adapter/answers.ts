@@ -121,12 +121,17 @@ const identified = z.strictObject({
     ),
 }) satisfies z.ZodType<CredentialAdapterIdentified>;
 
+const EXPIRY = 'must be a time in epoch milliseconds, before the year 10000';
+/** The last moment an RFC 3339 time can say, as the agent is told it in one. */
+const LATEST_EXPIRY = Date.UTC(9999, 11, 31, 23, 59, 59, 999);
+
 const vended = z
   .strictObject({
     credential: printable(8192, 'the credential'),
     expiresAt: z
-      .int({ error: 'must be a time in epoch milliseconds' })
-      .positive(),
+      .int({ error: EXPIRY })
+      .positive({ error: EXPIRY })
+      .max(LATEST_EXPIRY, { error: EXPIRY }),
     resourceIds: granted(printableText(255)),
     permissions: granted(CREDENTIAL_ADAPTER_PERMISSION_PATTERN),
     attribution: z.strictObject({ login, email }).nullable(),
