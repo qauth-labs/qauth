@@ -183,8 +183,8 @@ describe('the approvals of account operations (real Postgres, #1665)', () => {
     await register(key, 'new-passkey', NOW + 60_000);
     const disabled = await register(key, 'disabled-passkey');
     await db().database.pool.query(
-      'UPDATE user_credentials SET disabled_at = now() WHERE id = $1',
-      [disabled.id]
+      'UPDATE user_credentials SET disabled_at = $2 WHERE id = $1',
+      [disabled.id, NOW]
     );
     for (const credentialId of [
       'unknown-passkey',
@@ -242,8 +242,8 @@ describe('the approvals of account operations (real Postgres, #1665)', () => {
       await register(key, 'another-passkey');
     }
     await db().database.pool.query(
-      'UPDATE user_credentials SET disabled_at = now() WHERE user_id = $1 AND external_sub = $2',
-      [disabled.key.userId, PASSKEY]
+      'UPDATE user_credentials SET disabled_at = $3 WHERE user_id = $1 AND external_sub = $2',
+      [disabled.key.userId, PASSKEY, NOW]
     );
     await db().database.pool.query(
       'DELETE FROM user_credentials WHERE user_id = $1 AND external_sub = $2',
