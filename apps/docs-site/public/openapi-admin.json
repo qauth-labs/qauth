@@ -6540,7 +6540,7 @@
       "delete": {
         "operationId": "users.delete",
         "summary": "Delete an account",
-        "description": "Deletes the account at once, with its credentials, recovery codes, consents, attributes, upstream identities, refresh tokens and codes. Every session it holds ends first, browser and logout-only alike, and each client a session signed in to with a back-channel logout URI is queued a logout token in the same transaction; its access tokens no longer introspect. The person is told by email at the account's contact address, if it had one. A security operation: it needs users.delete and an approval, filed with approvals.create against the account as it stands. The one exception is a service account that holds the built-in role account-closer on exactly this realm, through a client the operator made: it deletes with no approval while the realm needs one for the deletion, and names none; where the realm's admin.twoAdminMandatoryOperations lists users.delete, it needs the approvals as anyone does. Idempotent by id: an id the realm does not hold, whether unknown, deleted already or another realm's account, is answered as a deletion is, 204, and changes nothing and records no event, so a retry with If-Match: * answers as the first call did, with an approval of its own (an approval is used once) or, for such a service account, with none. If-Match names the account's ETag, as users.get answers it, or * (428 without it, 412 when it names an ETag the account no longer has, the account is gone, or the caller may not read the account). A service account's account, an account that holds an admin grant and one that owns an agent are refused with 409. An approval filed against the account as it stood no longer matches once a credential is added, removed or proved: the call is answered 403 approval_required, and 412 when the account changes during the call.",
+        "description": "Deletes the account at once, with its credentials, recovery codes, consents, attributes, upstream identities, refresh tokens and codes, and with the agents it owns, active or not: what its approver is shown says how many, every live session of theirs ends, and their handles stay taken in the realm. Every session it holds ends first, browser and logout-only alike, and each client a session signed in to with a back-channel logout URI is queued a logout token in the same transaction; its access tokens no longer introspect. The person is told by email at the account's contact address, if it had one. A security operation: it needs users.delete and an approval, filed with approvals.create against the account as it stands. The one exception is a service account that holds the built-in role account-closer on exactly this realm, through a client the operator made: it deletes with no approval while the realm needs one for the deletion, and names none; where the realm's admin.twoAdminMandatoryOperations lists users.delete, it needs the approvals as anyone does. Idempotent by id: an id the realm does not hold, whether unknown, deleted already or another realm's account, is answered as a deletion is, 204, and changes nothing and records no event, so a retry with If-Match: * answers as the first call did, with an approval of its own (an approval is used once) or, for such a service account, with none. If-Match names the account's ETag, as users.get answers it, or * (428 without it, 412 when it names an ETag the account no longer has, the account is gone, or the caller may not read the account). A service account's account and an account that holds an admin grant are refused with 409. An approval filed against the account as it stood no longer matches once a credential is added, removed or proved, or its person created an agent: the call is answered 403 approval_required, and 412 when the account changes during the call.",
         "requestBody": {
           "required": false,
           "content": {
@@ -25977,7 +25977,7 @@
       "delete": {
         "operationId": "admins.delete",
         "summary": "Delete an admin account",
-        "description": "Deletes an admin account of the realm whose every grant is revoked, with its credentials; every session it holds ends first, each client a session signed in to with a back-channel logout URI is sent a logout token. The person is told by email at the account's contact address, if it had one. Remove its grants first with adminGrants.delete, under the two-admin rule: an account that still holds one is refused (409), as are an account that owns an agent, and a service account's account and an account that never held a grant, which the account and service account operations manage. A security operation: it needs admins.security and an approval. Idempotent by id: an id the realm does not hold answers 204 and changes nothing.",
+        "description": "Deletes an admin account of the realm whose every grant is revoked, with its credentials and the agents it owns, active or not: what its approver is shown says how many, every live session of theirs ends, and their handles stay taken in the realm. Every session it holds ends first, each client a session signed in to with a back-channel logout URI is sent a logout token. The person is told by email at the account's contact address, if it had one. Remove its grants first with adminGrants.delete, under the two-admin rule: an account that still holds one is refused (409), as are a service account's account and an account that never held a grant, which the account and service account operations manage. A security operation: it needs admins.security and an approval. Idempotent by id: an id the realm does not hold answers 204 and changes nothing.",
         "requestBody": {
           "required": false,
           "content": {
@@ -32299,7 +32299,7 @@
               },
               {
                 "minItems": 1,
-                "maxItems": 106,
+                "maxItems": 107,
                 "type": "array",
                 "items": {
                   "type": "string",
@@ -32372,7 +32372,7 @@
                   },
                   {
                     "minItems": 1,
-                    "maxItems": 106,
+                    "maxItems": 107,
                     "type": "array",
                     "items": {
                       "type": "string",
@@ -34291,6 +34291,7 @@
               "verification_token_used",
               "last_credential",
               "second_factor_required",
+              "active_agents",
               "verification_token_expired",
               "cursor_expired",
               "interaction_expired",
@@ -34376,6 +34377,605 @@
         ],
         "additionalProperties": {},
         "description": "RFC 9457 problem details. Branch on `code`, never on `title` or `detail`. `trace_id` is the id the server logged the request under. `errors` lists each field the request got wrong. `reasons` lists why a new password was refused (`weak_password`). `max_age` says how fresh the next sign-in must be (`insufficient_user_authentication`)."
+      },
+      "AdminUserCredential": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "type": {
+            "type": "string",
+            "description": "Its provider type: password, webauthn (a passkey), totp, an upstream or wallet type, or `oidc_<issuer>` for an enterprise ID-JAG subject linked to the account. The set may grow."
+          },
+          "primary": {
+            "type": "boolean",
+            "description": "Whether it is the primary identity: the credential that created the account."
+          },
+          "disabled": {
+            "type": "boolean"
+          },
+          "identifier": {
+            "description": "A password credential's address, or an enterprise ID-JAG subject's `sub`; null for any other type.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "importedHashFormat": {
+            "description": "The format of a password hash an import took over and no sign-in has replaced yet: `pbkdf2-sha1`, `pbkdf2-sha256` or `pbkdf2-sha512`. null for any other credential. The first sign-in replaces the hash with Argon2id; `db:import-users --retire-imported-hashes` retires the ones that are left, and those people reset their password. The set may grow.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+          }
+        },
+        "required": [
+          "id",
+          "type",
+          "primary",
+          "disabled",
+          "identifier",
+          "importedHashFormat",
+          "createdAt"
+        ],
+        "additionalProperties": false
+      },
+      "AdminUserInvitation": {
+        "type": "object",
+        "properties": {
+          "address": {
+            "description": "The contact address of an account with no password: the only address its set-up link goes to. null for an account whose contact address is its password's, or that has none. No account is matched or merged by it.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "delivery": {
+            "type": "string",
+            "enum": [
+              "mail",
+              "copy"
+            ],
+            "description": "How the live link went out: mailed to the contact address (users.create, users.links.send, users.identifiers.update), or returned once to the admin who asked (users.links.copy)."
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+            "description": "From then on, the link is refused."
+          },
+          "usedAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When the link was used; null while it is not."
+          }
+        },
+        "required": [
+          "address",
+          "delivery",
+          "createdAt",
+          "expiresAt",
+          "usedAt"
+        ],
+        "additionalProperties": false
+      },
+      "AdminUserRecoveryCodes": {
+        "type": "object",
+        "properties": {
+          "issuedAt": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+          },
+          "unused": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991,
+            "description": "How many of its codes are unused."
+          }
+        },
+        "required": [
+          "issuedAt",
+          "unused"
+        ],
+        "additionalProperties": false
+      },
+      "AdminUser": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "enabled": {
+            "type": "boolean",
+            "description": "Whether the account may sign in. A disabled account obtains nothing, and what it was issued before it was disabled stays refused after it is enabled again."
+          },
+          "firstName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "lastName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "serviceAccount": {
+            "type": "boolean",
+            "description": "Whether it is a service account's account (#522): no admin edits or switches it."
+          },
+          "operatorVerifiedAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When an operator verified the account (users.verify); null when none has."
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+          },
+          "lastSignInAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "credentials": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AdminUserCredential"
+            },
+            "description": "By id."
+          },
+          "invitation": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AdminUserInvitation"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The account's one live set-up or reset link: the invitation of an account an admin created with a contact address (users.create), or a link an admin sent or copied since (users.links.send, users.links.copy); null for an account that has none."
+          }
+        },
+        "required": [
+          "id",
+          "enabled",
+          "firstName",
+          "lastName",
+          "serviceAccount",
+          "operatorVerifiedAt",
+          "createdAt",
+          "updatedAt",
+          "lastSignInAt",
+          "credentials",
+          "invitation"
+        ],
+        "additionalProperties": false
+      },
+      "AdminUserAttribute": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "value": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string",
+            "description": "What wrote it: an upstream provider, a wallet presentation, the account itself."
+          },
+          "verified": {
+            "type": "boolean"
+          },
+          "expiresAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "key",
+          "value",
+          "source",
+          "verified",
+          "expiresAt"
+        ],
+        "additionalProperties": false
+      },
+      "AdminUserProfileField": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "pattern": "^[a-z][a-zA-Z0-9]{0,63}$"
+          },
+          "label": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "pattern": "^[^<>\\p{C}\\p{Z}\\u115F\\u1160\\u3164\\uFFA0](?:[^<>\\p{C}\\p{Zl}\\p{Zp}\\u115F\\u1160\\u3164\\uFFA0]*[^<>\\p{C}\\p{Z}\\u115F\\u1160\\u3164\\uFFA0])?$"
+          },
+          "help": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 280,
+                "pattern": "^[^<>\\p{C}\\p{Z}\\u115F\\u1160\\u3164\\uFFA0](?:[^<>\\p{C}\\p{Zl}\\p{Zp}\\u115F\\u1160\\u3164\\uFFA0]*[^<>\\p{C}\\p{Z}\\u115F\\u1160\\u3164\\uFFA0])?$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "text",
+              "date",
+              "choice"
+            ]
+          },
+          "required": {
+            "type": "boolean"
+          },
+          "editor": {
+            "type": "string",
+            "enum": [
+              "user",
+              "admin"
+            ]
+          },
+          "validators": {
+            "maxItems": 5,
+            "type": "array",
+            "items": {
+              "anyOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "type": "string",
+                      "const": "length"
+                    },
+                    "min": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 255
+                    },
+                    "max": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 255
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "min",
+                    "max"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "type": "string",
+                      "const": "email"
+                    }
+                  },
+                  "required": [
+                    "kind"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "type": "string",
+                      "const": "url"
+                    }
+                  },
+                  "required": [
+                    "kind"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "type": "string",
+                      "const": "dateRange"
+                    },
+                    "min": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "max": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "min",
+                    "max"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "type": "string",
+                      "const": "options"
+                    },
+                    "options": {
+                      "minItems": 1,
+                      "maxItems": 64,
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "value": {
+                            "type": "string",
+                            "pattern": "^[A-Za-z0-9_.-]{1,64}$"
+                          },
+                          "label": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 64,
+                            "pattern": "^[^<>\\p{C}\\p{Z}\\u115F\\u1160\\u3164\\uFFA0](?:[^<>\\p{C}\\p{Zl}\\p{Zp}\\u115F\\u1160\\u3164\\uFFA0]*[^<>\\p{C}\\p{Z}\\u115F\\u1160\\u3164\\uFFA0])?$"
+                          }
+                        },
+                        "required": [
+                          "value",
+                          "label"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "options"
+                  ],
+                  "additionalProperties": false
+                }
+              ]
+            }
+          },
+          "value": {
+            "description": "The account’s value; null for none.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "source": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "self_reported",
+                  "admin_reported",
+                  "imported"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Who last edited the value: self_reported for the person, admin_reported for an admin, imported for a value db:import-users brought from another provider that nobody has edited since; null with no value."
+          }
+        },
+        "required": [
+          "name",
+          "label",
+          "help",
+          "type",
+          "required",
+          "editor",
+          "validators",
+          "value",
+          "source"
+        ],
+        "additionalProperties": false
+      },
+      "AdminUserDetail": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "enabled": {
+            "type": "boolean",
+            "description": "Whether the account may sign in. A disabled account obtains nothing, and what it was issued before it was disabled stays refused after it is enabled again."
+          },
+          "firstName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "lastName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "serviceAccount": {
+            "type": "boolean",
+            "description": "Whether it is a service account's account (#522): no admin edits or switches it."
+          },
+          "operatorVerifiedAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When an operator verified the account (users.verify); null when none has."
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+          },
+          "lastSignInAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "credentials": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AdminUserCredential"
+            },
+            "description": "By id."
+          },
+          "invitation": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AdminUserInvitation"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The account's one live set-up or reset link: the invitation of an account an admin created with a contact address (users.create), or a link an admin sent or copied since (users.links.send, users.links.copy); null for an account that has none."
+          },
+          "recoveryCodes": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AdminUserRecoveryCodes"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The set of recovery codes the account holds; null for none."
+          },
+          "attributes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AdminUserAttribute"
+            },
+            "description": "By key, then source."
+          },
+          "profile": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AdminUserProfileField"
+            },
+            "description": "The realm's user profile schema (the userProfile policy group), in its order, each field with the account's value. An admin edits the fields whose editor is admin, through users.update; the person edits the others."
+          }
+        },
+        "required": [
+          "id",
+          "enabled",
+          "firstName",
+          "lastName",
+          "serviceAccount",
+          "operatorVerifiedAt",
+          "createdAt",
+          "updatedAt",
+          "lastSignInAt",
+          "credentials",
+          "invitation",
+          "recoveryCodes",
+          "attributes",
+          "profile"
+        ],
+        "additionalProperties": false
       },
       "AdminClientFirstPartyPolicy": {
         "type": "object",
@@ -36750,605 +37350,6 @@
           "version",
           "createdAt",
           "updatedAt"
-        ],
-        "additionalProperties": false
-      },
-      "AdminUserCredential": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string",
-            "format": "uuid",
-            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
-          },
-          "type": {
-            "type": "string",
-            "description": "Its provider type: password, webauthn (a passkey), totp, an upstream or wallet type, or `oidc_<issuer>` for an enterprise ID-JAG subject linked to the account. The set may grow."
-          },
-          "primary": {
-            "type": "boolean",
-            "description": "Whether it is the primary identity: the credential that created the account."
-          },
-          "disabled": {
-            "type": "boolean"
-          },
-          "identifier": {
-            "description": "A password credential's address, or an enterprise ID-JAG subject's `sub`; null for any other type.",
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "importedHashFormat": {
-            "description": "The format of a password hash an import took over and no sign-in has replaced yet: `pbkdf2-sha1`, `pbkdf2-sha256` or `pbkdf2-sha512`. null for any other credential. The first sign-in replaces the hash with Argon2id; `db:import-users --retire-imported-hashes` retires the ones that are left, and those people reset their password. The set may grow.",
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "createdAt": {
-            "type": "string",
-            "format": "date-time",
-            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
-          }
-        },
-        "required": [
-          "id",
-          "type",
-          "primary",
-          "disabled",
-          "identifier",
-          "importedHashFormat",
-          "createdAt"
-        ],
-        "additionalProperties": false
-      },
-      "AdminUserInvitation": {
-        "type": "object",
-        "properties": {
-          "address": {
-            "description": "The contact address of an account with no password: the only address its set-up link goes to. null for an account whose contact address is its password's, or that has none. No account is matched or merged by it.",
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "delivery": {
-            "type": "string",
-            "enum": [
-              "mail",
-              "copy"
-            ],
-            "description": "How the live link went out: mailed to the contact address (users.create, users.links.send, users.identifiers.update), or returned once to the admin who asked (users.links.copy)."
-          },
-          "createdAt": {
-            "type": "string",
-            "format": "date-time",
-            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
-          },
-          "expiresAt": {
-            "type": "string",
-            "format": "date-time",
-            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
-            "description": "From then on, the link is refused."
-          },
-          "usedAt": {
-            "anyOf": [
-              {
-                "type": "string",
-                "format": "date-time",
-                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "When the link was used; null while it is not."
-          }
-        },
-        "required": [
-          "address",
-          "delivery",
-          "createdAt",
-          "expiresAt",
-          "usedAt"
-        ],
-        "additionalProperties": false
-      },
-      "AdminUserRecoveryCodes": {
-        "type": "object",
-        "properties": {
-          "issuedAt": {
-            "type": "string",
-            "format": "date-time",
-            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
-          },
-          "unused": {
-            "type": "integer",
-            "minimum": 0,
-            "maximum": 9007199254740991,
-            "description": "How many of its codes are unused."
-          }
-        },
-        "required": [
-          "issuedAt",
-          "unused"
-        ],
-        "additionalProperties": false
-      },
-      "AdminUser": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string",
-            "format": "uuid",
-            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
-          },
-          "enabled": {
-            "type": "boolean",
-            "description": "Whether the account may sign in. A disabled account obtains nothing, and what it was issued before it was disabled stays refused after it is enabled again."
-          },
-          "firstName": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "lastName": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "serviceAccount": {
-            "type": "boolean",
-            "description": "Whether it is a service account's account (#522): no admin edits or switches it."
-          },
-          "operatorVerifiedAt": {
-            "anyOf": [
-              {
-                "type": "string",
-                "format": "date-time",
-                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "When an operator verified the account (users.verify); null when none has."
-          },
-          "createdAt": {
-            "type": "string",
-            "format": "date-time",
-            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
-          },
-          "updatedAt": {
-            "type": "string",
-            "format": "date-time",
-            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
-          },
-          "lastSignInAt": {
-            "anyOf": [
-              {
-                "type": "string",
-                "format": "date-time",
-                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "credentials": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/AdminUserCredential"
-            },
-            "description": "By id."
-          },
-          "invitation": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/AdminUserInvitation"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "The account's one live set-up or reset link: the invitation of an account an admin created with a contact address (users.create), or a link an admin sent or copied since (users.links.send, users.links.copy); null for an account that has none."
-          }
-        },
-        "required": [
-          "id",
-          "enabled",
-          "firstName",
-          "lastName",
-          "serviceAccount",
-          "operatorVerifiedAt",
-          "createdAt",
-          "updatedAt",
-          "lastSignInAt",
-          "credentials",
-          "invitation"
-        ],
-        "additionalProperties": false
-      },
-      "AdminUserAttribute": {
-        "type": "object",
-        "properties": {
-          "key": {
-            "type": "string"
-          },
-          "value": {
-            "type": "string"
-          },
-          "source": {
-            "type": "string",
-            "description": "What wrote it: an upstream provider, a wallet presentation, the account itself."
-          },
-          "verified": {
-            "type": "boolean"
-          },
-          "expiresAt": {
-            "anyOf": [
-              {
-                "type": "string",
-                "format": "date-time",
-                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          }
-        },
-        "required": [
-          "key",
-          "value",
-          "source",
-          "verified",
-          "expiresAt"
-        ],
-        "additionalProperties": false
-      },
-      "AdminUserProfileField": {
-        "type": "object",
-        "properties": {
-          "name": {
-            "type": "string",
-            "pattern": "^[a-z][a-zA-Z0-9]{0,63}$"
-          },
-          "label": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 64,
-            "pattern": "^[^<>\\p{C}\\p{Z}\\u115F\\u1160\\u3164\\uFFA0](?:[^<>\\p{C}\\p{Zl}\\p{Zp}\\u115F\\u1160\\u3164\\uFFA0]*[^<>\\p{C}\\p{Z}\\u115F\\u1160\\u3164\\uFFA0])?$"
-          },
-          "help": {
-            "anyOf": [
-              {
-                "type": "string",
-                "minLength": 1,
-                "maxLength": 280,
-                "pattern": "^[^<>\\p{C}\\p{Z}\\u115F\\u1160\\u3164\\uFFA0](?:[^<>\\p{C}\\p{Zl}\\p{Zp}\\u115F\\u1160\\u3164\\uFFA0]*[^<>\\p{C}\\p{Z}\\u115F\\u1160\\u3164\\uFFA0])?$"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "type": {
-            "type": "string",
-            "enum": [
-              "text",
-              "date",
-              "choice"
-            ]
-          },
-          "required": {
-            "type": "boolean"
-          },
-          "editor": {
-            "type": "string",
-            "enum": [
-              "user",
-              "admin"
-            ]
-          },
-          "validators": {
-            "maxItems": 5,
-            "type": "array",
-            "items": {
-              "anyOf": [
-                {
-                  "type": "object",
-                  "properties": {
-                    "kind": {
-                      "type": "string",
-                      "const": "length"
-                    },
-                    "min": {
-                      "type": "integer",
-                      "minimum": 0,
-                      "maximum": 255
-                    },
-                    "max": {
-                      "type": "integer",
-                      "minimum": 1,
-                      "maximum": 255
-                    }
-                  },
-                  "required": [
-                    "kind",
-                    "min",
-                    "max"
-                  ],
-                  "additionalProperties": false
-                },
-                {
-                  "type": "object",
-                  "properties": {
-                    "kind": {
-                      "type": "string",
-                      "const": "email"
-                    }
-                  },
-                  "required": [
-                    "kind"
-                  ],
-                  "additionalProperties": false
-                },
-                {
-                  "type": "object",
-                  "properties": {
-                    "kind": {
-                      "type": "string",
-                      "const": "url"
-                    }
-                  },
-                  "required": [
-                    "kind"
-                  ],
-                  "additionalProperties": false
-                },
-                {
-                  "type": "object",
-                  "properties": {
-                    "kind": {
-                      "type": "string",
-                      "const": "dateRange"
-                    },
-                    "min": {
-                      "anyOf": [
-                        {
-                          "type": "string",
-                          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
-                        },
-                        {
-                          "type": "null"
-                        }
-                      ]
-                    },
-                    "max": {
-                      "anyOf": [
-                        {
-                          "type": "string",
-                          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
-                        },
-                        {
-                          "type": "null"
-                        }
-                      ]
-                    }
-                  },
-                  "required": [
-                    "kind",
-                    "min",
-                    "max"
-                  ],
-                  "additionalProperties": false
-                },
-                {
-                  "type": "object",
-                  "properties": {
-                    "kind": {
-                      "type": "string",
-                      "const": "options"
-                    },
-                    "options": {
-                      "minItems": 1,
-                      "maxItems": 64,
-                      "type": "array",
-                      "items": {
-                        "type": "object",
-                        "properties": {
-                          "value": {
-                            "type": "string",
-                            "pattern": "^[A-Za-z0-9_.-]{1,64}$"
-                          },
-                          "label": {
-                            "type": "string",
-                            "minLength": 1,
-                            "maxLength": 64,
-                            "pattern": "^[^<>\\p{C}\\p{Z}\\u115F\\u1160\\u3164\\uFFA0](?:[^<>\\p{C}\\p{Zl}\\p{Zp}\\u115F\\u1160\\u3164\\uFFA0]*[^<>\\p{C}\\p{Z}\\u115F\\u1160\\u3164\\uFFA0])?$"
-                          }
-                        },
-                        "required": [
-                          "value",
-                          "label"
-                        ],
-                        "additionalProperties": false
-                      }
-                    }
-                  },
-                  "required": [
-                    "kind",
-                    "options"
-                  ],
-                  "additionalProperties": false
-                }
-              ]
-            }
-          },
-          "value": {
-            "description": "The account’s value; null for none.",
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "source": {
-            "anyOf": [
-              {
-                "type": "string",
-                "enum": [
-                  "self_reported",
-                  "admin_reported",
-                  "imported"
-                ]
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Who last edited the value: self_reported for the person, admin_reported for an admin, imported for a value db:import-users brought from another provider that nobody has edited since; null with no value."
-          }
-        },
-        "required": [
-          "name",
-          "label",
-          "help",
-          "type",
-          "required",
-          "editor",
-          "validators",
-          "value",
-          "source"
-        ],
-        "additionalProperties": false
-      },
-      "AdminUserDetail": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string",
-            "format": "uuid",
-            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
-          },
-          "enabled": {
-            "type": "boolean",
-            "description": "Whether the account may sign in. A disabled account obtains nothing, and what it was issued before it was disabled stays refused after it is enabled again."
-          },
-          "firstName": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "lastName": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "serviceAccount": {
-            "type": "boolean",
-            "description": "Whether it is a service account's account (#522): no admin edits or switches it."
-          },
-          "operatorVerifiedAt": {
-            "anyOf": [
-              {
-                "type": "string",
-                "format": "date-time",
-                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "When an operator verified the account (users.verify); null when none has."
-          },
-          "createdAt": {
-            "type": "string",
-            "format": "date-time",
-            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
-          },
-          "updatedAt": {
-            "type": "string",
-            "format": "date-time",
-            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
-          },
-          "lastSignInAt": {
-            "anyOf": [
-              {
-                "type": "string",
-                "format": "date-time",
-                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "credentials": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/AdminUserCredential"
-            },
-            "description": "By id."
-          },
-          "invitation": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/AdminUserInvitation"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "The account's one live set-up or reset link: the invitation of an account an admin created with a contact address (users.create), or a link an admin sent or copied since (users.links.send, users.links.copy); null for an account that has none."
-          },
-          "recoveryCodes": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/AdminUserRecoveryCodes"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "The set of recovery codes the account holds; null for none."
-          },
-          "attributes": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/AdminUserAttribute"
-            },
-            "description": "By key, then source."
-          },
-          "profile": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/AdminUserProfileField"
-            },
-            "description": "The realm's user profile schema (the userProfile policy group), in its order, each field with the account's value. An admin edits the fields whose editor is admin, through users.update; the person edits the others."
-          }
-        },
-        "required": [
-          "id",
-          "enabled",
-          "firstName",
-          "lastName",
-          "serviceAccount",
-          "operatorVerifiedAt",
-          "createdAt",
-          "updatedAt",
-          "lastSignInAt",
-          "credentials",
-          "invitation",
-          "recoveryCodes",
-          "attributes",
-          "profile"
         ],
         "additionalProperties": false
       },

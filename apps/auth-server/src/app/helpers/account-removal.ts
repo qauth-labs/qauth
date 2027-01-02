@@ -1,5 +1,6 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 
+import type { AgentRecord } from './account-agents';
 import { endUserAuthSessions } from './auth-session';
 import { deleteSessionSideRecord } from './session-side-record';
 import {
@@ -29,15 +30,17 @@ import {
  *    and the API keys it owns and, through the schema's cascades, everything
  *    keyed to it. Audit rows and events keep its id.
  * 3. {@link recordRemovedClients}: one `client.deleted` per client. The caller
- *    records its own event after it.
+ *    records its own event after it. A person's deletion, and an admin's, also
+ *    record each agent that went with the account ({@link recordRemovedAgents},
+ *    #1715); an unclaimed account owns none, since nobody verified it.
  *
  * After the commit, {@link tidyRemovedAccount} drops what the account held in
  * Redis. A session still cached is ended at its next use: its account is gone
  * (`keepUsableSession`).
  *
  * An admin's deletion (`admin/users/deletion.ts`) is not this one: it runs in
- * the admin pipeline's transaction, under an approval, and leaves the clients
- * the account owned to the realm.
+ * the admin pipeline's transaction, under an approval, takes active agents too
+ * and leaves the clients the account owned to the realm.
  */
 
 /** Why a removed account's sessions are revoked. Their back-channel notices carry it. */
@@ -106,6 +109,28 @@ export async function recordRemovedClients(
         clientId: client.clientId,
         actor,
       }
+    );
+  }
+}
+
+/** An agent a deletion removes with its owner's account, as its event names it. */
+export type RemovedAgent = Pick<AgentRecord, 'id' | 'handle'>;
+
+/**
+ * One `user.agent_deleted` per agent that went with its owner's account (#1715), by
+ * whoever deleted the account: `options` are those of the `user.deleted` it goes with.
+ */
+export async function recordRemovedAgents(
+  request: FastifyRequest,
+  agents: readonly RemovedAgent[],
+  options: UserEventOptions & { readonly tx: EventTransaction }
+): Promise<void> {
+  for (const { id, handle } of agents) {
+    await emitUserEvent(
+      request,
+      'urn:qauth:event:user.agent_deleted:v1-rc.0',
+      { agentId: id, handle },
+      options
     );
   }
 }

@@ -2,7 +2,7 @@
  * Real-Postgres integration tests for the end of every live Authority Tree of one agent
  * (ADR-014 §13, #1704): the functions of migration 0162, and the locks their caller
  * takes before them. And for what an admin sees of those trees before (#1730): the
- * functions of migration 0163.
+ * functions of migration 0164.
  *
  * What only a database can prove: which trees are the agent's and live, that what is
  * counted is what the owner's list shows as live, that a root on its way is waited for

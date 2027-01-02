@@ -128,12 +128,14 @@ It answers `204` with no body. In one transaction, it:
   The tokens are queued in the deletion's transaction and sent by the
   delivery role after the commit, so no session survives the deletion and no
   token is lost;
+- ends what the agents the account owns may do and deletes them, active or not.
+  Their handles [stay taken](/operate/accounts/#the-handle-of-an-agent-that-is-gone);
 - deletes the account with its credentials, recovery codes, consents,
   attributes, upstream identities and refresh tokens. Its access tokens no
   longer introspect, and `/oauth/userinfo` refuses them. A resource server
   that verifies access tokens itself accepts one until it expires;
-- records `user.session_revoked` for each session it ended, then
-  `user.deleted`, both naming the service account's client as the actor, and
+- records `user.agent_deleted` for each agent, `user.session_revoked` for each
+  session it ended, then `user.deleted`, each naming the service account's client as the actor, and
   the call's audit row, which names the service account (`service_account`)
   and lists no approval.
 
@@ -155,17 +157,17 @@ the first call did.
 - A deadlock with a code exchange or a refresh of the same account in
   flight fails the call and changes nothing; its retry deletes the account.
 
-| Answer                             | What it means                                                                                                                                                                           | Retry?                    |
-| ---------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------- |
-| `204`                              | The account is deleted, or the realm holds none with this id.                                                                                                                           | No: drop it from the list |
-| `401`                              | The token expired, or the service account was disabled.                                                                                                                                 | With a new token          |
-| `429`, `5xx`, a network error      | The call may not have run.                                                                                                                                                              | Yes, with `If-Match: *`   |
-| `403` `approval_required`          | The service account holds no `account-closer` on this realm, or the realm makes a second admin mandatory for it.                                                                        | Not until that changes    |
-| `403` `forbidden`                  | The token lacks `qauth:admin:security`, or the service account's role lacks `users.delete`.                                                                                             | Not until that changes    |
-| `404` `not_found`                  | The realm is outside the service account's grants: the grant names another realm, or the call another realm id.                                                                         | Not until that changes    |
-| `409` `conflict`                   | The account is a service account's, or holds an admin grant: those are removed through their own paths. Or it owns an agent ([#1715](https://github.com/qauth-labs/qauth/issues/1715)). | No                        |
-| `409` `approval_unavailable`       | The realm makes a second admin mandatory for it, and has too few admins who could approve.                                                                                              | Not until that changes    |
-| `412` `precondition_failed`, `428` | `If-Match` named another version, or none.                                                                                                                                              | With `If-Match: *`        |
+| Answer                             | What it means                                                                                                    | Retry?                    |
+| ---------------------------------- | ---------------------------------------------------------------------------------------------------------------- | ------------------------- |
+| `204`                              | The account is deleted, or the realm holds none with this id.                                                    | No: drop it from the list |
+| `401`                              | The token expired, or the service account was disabled.                                                          | With a new token          |
+| `429`, `5xx`, a network error      | The call may not have run.                                                                                       | Yes, with `If-Match: *`   |
+| `403` `approval_required`          | The service account holds no `account-closer` on this realm, or the realm makes a second admin mandatory for it. | Not until that changes    |
+| `403` `forbidden`                  | The token lacks `qauth:admin:security`, or the service account's role lacks `users.delete`.                      | Not until that changes    |
+| `404` `not_found`                  | The realm is outside the service account's grants: the grant names another realm, or the call another realm id.  | Not until that changes    |
+| `409` `conflict`                   | The account is a service account's, or holds an admin grant: those are removed through their own paths.          | No                        |
+| `409` `approval_unavailable`       | The realm makes a second admin mandatory for it, and has too few admins who could approve.                       | Not until that changes    |
+| `412` `precondition_failed`, `428` | `If-Match` named another version, or none.                                                                       | With `If-Match: *`        |
 
 An answer marked "Not until that changes" is a setup to correct, not a
 deletion to give up: the account is still alive and signed in. Keep the

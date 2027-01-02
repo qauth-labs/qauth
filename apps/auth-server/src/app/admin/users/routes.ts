@@ -67,8 +67,8 @@ import { requiredActionRoutes } from './required-action-routes';
  * `user.verified` event, with the method `operator` and the admin as its
  * actor, commits with it and with the call's audit row.
  *
- * `users.delete` locks the account, ends its sessions with their
- * back-channel logout notices and deletes it, all in the handler's
+ * `users.delete` locks the account, ends what its agents may do and its sessions
+ * with their back-channel logout notices and deletes it, all in the handler's
  * transaction (`./deletion.ts`), and answers 204. An id the realm does not
  * hold answers 204 too, and changes nothing: its audit row records the call
  * with no change, and no event is written.
@@ -168,8 +168,9 @@ const deletionBody = z.strictObject({}).nullable().optional().meta({
 
 /**
  * What the audit row keeps of a deleted account: its id, when it was created,
- * whether it was enabled, the id and type of each credential and how many
- * sessions the deletion ended. Never an address or any other attribute of the
+ * whether it was enabled, the id and type of each credential, how many agents
+ * went with it, each of which has an event of its own (`user.agent_deleted`), and
+ * how many sessions the deletion ended. Never an address or any other attribute of the
  * person: the account is gone, and the audit log outlives it.
  */
 export function deletedAccountAudit(
@@ -189,6 +190,7 @@ export function deletedAccountAudit(
       type: credential.type,
       primary: credential.primary,
     })),
+    agents: account.agents,
     endedSessions,
   };
 }
@@ -342,7 +344,7 @@ function deletionRoute(fastify: FastifyInstance, remove: AdminOperation): void {
         security: [{ [ADMIN_SECURITY_SCHEME]: [] }],
         summary: 'Delete an account',
         description:
-          "Deletes the account at once, with its credentials, recovery codes, consents, attributes, upstream identities, refresh tokens and codes. Every session it holds ends first, browser and logout-only alike, and each client a session signed in to with a back-channel logout URI is queued a logout token in the same transaction; its access tokens no longer introspect. The person is told by email at the account's contact address, if it had one. A security operation: it needs users.delete and an approval, filed with approvals.create against the account as it stands. The one exception is a service account that holds the built-in role account-closer on exactly this realm, through a client the operator made: it deletes with no approval while the realm needs one for the deletion, and names none; where the realm's admin.twoAdminMandatoryOperations lists users.delete, it needs the approvals as anyone does. Idempotent by id: an id the realm does not hold, whether unknown, deleted already or another realm's account, is answered as a deletion is, 204, and changes nothing and records no event, so a retry with If-Match: * answers as the first call did, with an approval of its own (an approval is used once) or, for such a service account, with none. If-Match names the account's ETag, as users.get answers it, or * (428 without it, 412 when it names an ETag the account no longer has, the account is gone, or the caller may not read the account). A service account's account, an account that holds an admin grant and one that owns an agent are refused with 409. An approval filed against the account as it stood no longer matches once a credential is added, removed or proved: the call is answered 403 approval_required, and 412 when the account changes during the call.",
+          "Deletes the account at once, with its credentials, recovery codes, consents, attributes, upstream identities, refresh tokens and codes, and with the agents it owns, active or not: what its approver is shown says how many, every live session of theirs ends, and their handles stay taken in the realm. Every session it holds ends first, browser and logout-only alike, and each client a session signed in to with a back-channel logout URI is queued a logout token in the same transaction; its access tokens no longer introspect. The person is told by email at the account's contact address, if it had one. A security operation: it needs users.delete and an approval, filed with approvals.create against the account as it stands. The one exception is a service account that holds the built-in role account-closer on exactly this realm, through a client the operator made: it deletes with no approval while the realm needs one for the deletion, and names none; where the realm's admin.twoAdminMandatoryOperations lists users.delete, it needs the approvals as anyone does. Idempotent by id: an id the realm does not hold, whether unknown, deleted already or another realm's account, is answered as a deletion is, 204, and changes nothing and records no event, so a retry with If-Match: * answers as the first call did, with an approval of its own (an approval is used once) or, for such a service account, with none. If-Match names the account's ETag, as users.get answers it, or * (428 without it, 412 when it names an ETag the account no longer has, the account is gone, or the caller may not read the account). A service account's account and an account that holds an admin grant are refused with 409. An approval filed against the account as it stood no longer matches once a credential is added, removed or proved, or its person created an agent: the call is answered 403 approval_required, and 412 when the account changes during the call.",
         'x-qauth-errors': [400, 401, 403, 404, 409, 412, 428],
         params: accountParams,
         headers: deletionHeaders,
@@ -365,6 +367,7 @@ function deletionRoute(fastify: FastifyInstance, remove: AdminOperation): void {
         entityVersion,
         tx: adminTransaction(request),
         actor: adminEventActor(caller),
+        endedBy: `admin:${caller.userId}`,
       });
       // An id the realm does not hold changed nothing: its audit row records
       // the call, with no change.

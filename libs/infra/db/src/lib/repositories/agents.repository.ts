@@ -14,6 +14,7 @@ import {
   lt,
   ne,
   or,
+  type SQL,
   sql,
 } from 'drizzle-orm';
 
@@ -30,7 +31,9 @@ import { returnedRow } from './returned-row';
  * an agent, and whether a ceiling only shrinks, is the caller's to check.
  *
  * Nothing here deletes an agent: it is retired with `active: false`, so its id
- * and its handle stay taken. Nothing here changes its owner either.
+ * and its handle stay taken. It goes only with its owner's account, by the functions
+ * that delete one (migration 0163, `users.repository.ts`), and its handle stays taken
+ * then too. Nothing here changes its owner.
  */
 
 /** One agent. */
@@ -137,14 +140,17 @@ export interface AgentsRepository {
     id: string,
     tx: DbClient
   ): Promise<AgentRecord | undefined>;
-  /** Whether the user owns an agent of the realm, active or not. */
-  ownsAny(
+  /** How many agents of the realm the user owns, active or not. */
+  countByOwner(
     realmId: string,
     ownerUserId: string,
     tx?: DbClient
-  ): Promise<boolean>;
-  /** How many agents of the realm the user owns, active or not. */
-  countByOwner(
+  ): Promise<number>;
+  /**
+   * How many active agents of the realm the user owns. A person who owns one does not
+   * delete their own account (#1715).
+   */
+  countActiveByOwner(
     realmId: string,
     ownerUserId: string,
     tx?: DbClient
@@ -194,6 +200,25 @@ const isHandleTaken = (error: unknown): boolean =>
   isUniqueConstraintError(error) &&
   HANDLE_TAKEN.has(extractConstraintName(error));
 
+/**
+ * Lock every agent of the realm the user owns until `tx` ends, in id order, for the
+ * deletion of the account (#1715). The account's row comes first, so that nobody
+ * creates one meanwhile, and the token locks after it: whoever changes an agent or
+ * issues a code for it holds its row as it waits for those (the lock order of the auth
+ * server's `agent-token-ledger.ts`). Through `agents_lock`, as the role `admin` may not
+ * change an agent.
+ */
+export async function lockAgentsOfOwner(
+  tx: DbClient,
+  realmId: string,
+  ownerUserId: string
+): Promise<void> {
+  // OFFSET keeps the order from being lost with the subquery.
+  await tx.execute(
+    sql`select "agents_lock"("owned"."realm_id", "owned"."id") from (select "realm_id", "id" from "agents" where "realm_id" = ${realmId}::uuid and "owner_user_id" = ${ownerUserId}::uuid order by "id" offset 0) "owned"`
+  );
+}
+
 /** A stored ceiling is one the schema took: what reads it compares strings and nothing else. */
 const checkedCeiling = (ceiling: AgentRootCeiling | undefined) =>
   ceiling === undefined ? undefined : agentRootCeilingSchema.parse(ceiling);
@@ -217,6 +242,21 @@ export function createAgentsRepository(defaultDb: DbClient): AgentsRepository {
       .from(agents)
       .where(and(ownedBy(realmId, ownerUserId), eq(agents.id, id)))
       .limit(1);
+
+  /** How many agents of the user there are that `which` holds for. */
+  const countOwned = async (
+    tx: DbClient | undefined,
+    realmId: string,
+    ownerUserId: string,
+    which?: SQL
+  ): Promise<number> => {
+    if (!isUuid(realmId) || !isUuid(ownerUserId)) return 0;
+    const [row] = await (tx ?? defaultDb)
+      .select({ count: sql<number>`count(*)::int` })
+      .from(agents)
+      .where(and(ownedBy(realmId, ownerUserId), which));
+    return row?.count ?? 0;
+  };
 
   const findById = async (
     realmId: string,
@@ -314,24 +354,11 @@ export function createAgentsRepository(defaultDb: DbClient): AgentsRepository {
       return findById(realmId, id, tx);
     },
 
-    async ownsAny(realmId, ownerUserId, tx) {
-      if (!isUuid(realmId) || !isUuid(ownerUserId)) return false;
-      const rows = await (tx ?? defaultDb)
-        .select({ id: agents.id })
-        .from(agents)
-        .where(ownedBy(realmId, ownerUserId))
-        .limit(1);
-      return rows.length > 0;
-    },
+    countByOwner: (realmId, ownerUserId, tx) =>
+      countOwned(tx, realmId, ownerUserId),
 
-    async countByOwner(realmId, ownerUserId, tx) {
-      if (!isUuid(realmId) || !isUuid(ownerUserId)) return 0;
-      const [row] = await (tx ?? defaultDb)
-        .select({ count: sql<number>`count(*)::int` })
-        .from(agents)
-        .where(ownedBy(realmId, ownerUserId));
-      return row?.count ?? 0;
-    },
+    countActiveByOwner: (realmId, ownerUserId, tx) =>
+      countOwned(tx, realmId, ownerUserId, eq(agents.active, true)),
 
     async create(realmId, agent, tx) {
       const values = {

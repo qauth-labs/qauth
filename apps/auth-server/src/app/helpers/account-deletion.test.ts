@@ -32,13 +32,24 @@ const OTHER_USER = '0190a000-0000-7000-8000-0000000000e2';
 const OWNED = '0190a000-0000-7000-8000-0000000000c1';
 const ADDRESS = 'alice@example.com';
 const TX = { tx: true };
+const INACTIVE_AGENT = {
+  id: '0190a000-0000-7000-8000-0000000000f1',
+  handle: 'release-bot',
+  active: false,
+};
+const ACTIVE_AGENT = {
+  id: '0190a000-0000-7000-8000-0000000000f2',
+  handle: 'triage-bot',
+  active: true,
+};
 
 function harness(
   options: {
     policy?: boolean;
     locks?: boolean;
     allowed?: boolean;
-    ownsAgent?: boolean;
+    /** The agents the account owns. */
+    agents?: readonly { id: string; handle: string; active: boolean }[];
     deletes?: boolean;
     address?: string | null;
     credentials?: ReadonlyArray<Record<string, unknown>>;
@@ -51,6 +62,7 @@ function harness(
   } = {}
 ) {
   const counts = options.counts ?? 2;
+  const agents = options.agents ?? [];
   const credentials = options.credentials ?? [
     {
       id: 'c1',
@@ -69,7 +81,13 @@ function harness(
       ),
       deleteOwnAccount: vi.fn(async () => options.deletes ?? true),
     },
-    agents: { ownsAny: vi.fn(async () => options.ownsAgent ?? false) },
+    agents: {
+      listByOwner: vi.fn(async () => agents),
+      countByOwner: vi.fn(async () => agents.length),
+      countActiveByOwner: vi.fn(
+        async () => agents.filter(({ active }) => active).length
+      ),
+    },
     userCredentials: { findAllByUserId: vi.fn(async () => credentials) },
     userRecoveryCodes: {
       status: vi.fn(async () => ({ issued: true, confirmed: true, unused: 9 })),
@@ -199,7 +217,7 @@ describe('deleteOwnAccount (#692)', () => {
       users.lockForDeletion,
       sessions.findById,
       users.selfDeletionAllowed,
-      h.repositories.agents.ownsAny,
+      h.repositories.agents.listByOwner,
       users.ownContactAddress,
       sessions.revokeForUser,
       users.deleteOwnAccount,
@@ -236,6 +254,37 @@ describe('deleteOwnAccount (#692)', () => {
       subject: { type: 'user', id: USER },
       client: { id: 'account-console' },
       data: {},
+    });
+  });
+
+  it('takes its inactive agents with it, and records each before the deletion, by id and handle (#1715)', async () => {
+    const other = { ...INACTIVE_AGENT, id: OTHER_USER, handle: 'second-bot' };
+    const h = harness({ agents: [INACTIVE_AGENT, other] });
+    expect(await h.delete()).toEqual({ kind: 'deleted' });
+    expect(h.repositories.agents.listByOwner).toHaveBeenCalledWith(
+      REALM,
+      USER,
+      TX
+    );
+
+    const events = emitted(h.repositories);
+    expect(events.map((event) => event['type'])).toEqual([
+      'urn:qauth:event:user.signed_out:v1-rc.0',
+      'urn:qauth:event:client.deleted:v1-rc.0',
+      'urn:qauth:event:user.agent_deleted:v1-rc.0',
+      'urn:qauth:event:user.agent_deleted:v1-rc.0',
+      'urn:qauth:event:user.deleted:v1-rc.0',
+    ]);
+    expect(events[2]).toMatchObject({
+      tx: TX,
+      realm: REALM,
+      actor: { type: 'user', id: USER },
+      subject: { type: 'user', id: USER },
+      client: { id: 'account-console' },
+      data: { agentId: INACTIVE_AGENT.id, handle: 'release-bot' },
+    });
+    expect(events[3]).toMatchObject({
+      data: { agentId: OTHER_USER, handle: 'second-bot' },
     });
   });
 
@@ -285,7 +334,16 @@ describe('deleteOwnAccount (#692)', () => {
   it.each([
     ['the realm keeps deletions for an admin', { policy: false }, 'blocked'],
     ['only an admin deletes the account', { allowed: false }, 'conflict'],
-    ['the account owns an agent (#1664)', { ownsAgent: true }, 'owns_agent'],
+    [
+      'one of its agents is active (#1715)',
+      { agents: [INACTIVE_AGENT, ACTIVE_AGENT] },
+      'active_agents',
+    ],
+    [
+      'only an admin deletes the account, though an agent of it is active',
+      { allowed: false, agents: [ACTIVE_AGENT] },
+      'conflict',
+    ],
     ['the account is gone already', { locks: false }, 'absent'],
     [
       'the token names no session, as a refreshed one',
@@ -375,6 +433,8 @@ describe('previewAccountDeletion (#692)', () => {
       credentials: 4,
       clients: 2,
       apiKeys: 2,
+      agents: 0,
+      activeAgents: 0,
     });
     expect(h.repositories.sessions.countLiveForUser).toHaveBeenCalledWith(
       REALM,
@@ -389,7 +449,7 @@ describe('previewAccountDeletion (#692)', () => {
   it.each([
     ['the realm keeps deletions for an admin', { policy: false }],
     ['only an admin deletes the account', { allowed: false }],
-    ['the account owns an agent (#1664)', { ownsAgent: true }],
+    ['an agent of the account is active (#1715)', { agents: [ACTIVE_AGENT] }],
   ])(
     'says the person may not when %s, and still counts',
     async (_, options) => {
@@ -429,6 +489,17 @@ describe('previewAccountDeletion (#692)', () => {
     expect(
       await previewAccountDeletion(withPasskey.fastify, withPasskey.realm, USER)
     ).toMatchObject({ allowed: true });
+  });
+
+  it('counts the agents that go, and the active ones that hold the deletion off (#1715)', async () => {
+    const inactive = harness({ agents: [INACTIVE_AGENT] });
+    expect(
+      await previewAccountDeletion(inactive.fastify, inactive.realm, USER)
+    ).toMatchObject({ allowed: true, agents: 1, activeAgents: 0 });
+    const both = harness({ agents: [INACTIVE_AGENT, ACTIVE_AGENT] });
+    expect(
+      await previewAccountDeletion(both.fastify, both.realm, USER)
+    ).toMatchObject({ allowed: false, agents: 2, activeAgents: 1 });
   });
 
   it('answers no more than the contract’s bounds', async () => {

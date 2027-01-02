@@ -10,8 +10,9 @@
 export interface AccountDeletion {
   /**
    * Whether the person can delete the account themselves. `false` when the
-   * realm keeps it for an admin, and for an account only an admin deletes
-   * whatever the realm says; the API does not say which.
+   * realm keeps it for an admin, for an account only an admin deletes
+   * whatever the realm says, and while an agent of it is active; the API does
+   * not say which, but for the count of those agents.
    */
   readonly allowed: boolean;
   /** The sessions that end, this browser's among them. */
@@ -24,6 +25,10 @@ export interface AccountDeletion {
   readonly clients: number;
   /** The working API keys of those clients. */
   readonly apiKeys: number;
+  /** The agents the account owns, active or not. */
+  readonly agents: number;
+  /** How many of them are active: the person deactivates each first. */
+  readonly activeAgents: number;
 }
 
 /** The account deletion page, under the sign-in and security section. */
@@ -47,14 +52,34 @@ const isCount = (value: unknown): value is number =>
 /** The account API's `DeletionPreview`, or `undefined` when it is not what the contract states. */
 export function accountDeletionOf(value: unknown): AccountDeletion | undefined {
   if (!isRecord(value)) return undefined;
-  const { allowed, sessions, consents, credentials, clients, apiKeys } = value;
+  const {
+    allowed,
+    sessions,
+    consents,
+    credentials,
+    clients,
+    apiKeys,
+    agents,
+    activeAgents,
+  } = value;
   return typeof allowed === 'boolean' &&
     isCount(sessions) &&
     isCount(consents) &&
     isCount(credentials) &&
     isCount(clients) &&
-    isCount(apiKeys)
-    ? { allowed, sessions, consents, credentials, clients, apiKeys }
+    isCount(apiKeys) &&
+    isCount(agents) &&
+    isCount(activeAgents)
+    ? {
+        allowed,
+        sessions,
+        consents,
+        credentials,
+        clients,
+        apiKeys,
+        agents,
+        activeAgents,
+      }
     : undefined;
 }
 
@@ -86,8 +111,9 @@ export function isTypedConfirmation(
 
 /**
  * The accounts the checks' build shows by `?state=` on the page: a developer's,
- * with clients and API keys of its own, and one only an admin can delete. The
- * fake realm's person owns no client, in a realm that lets them delete.
+ * with clients, API keys and agents of its own, one only an admin can delete,
+ * and one with agents that are active. The fake realm's person owns no client
+ * and no agent, in a realm that lets them delete.
  */
 export const DELETION_PREVIEWS = {
   developer: {
@@ -97,6 +123,8 @@ export const DELETION_PREVIEWS = {
     credentials: 4,
     clients: 2,
     apiKeys: 3,
+    agents: 1,
+    activeAgents: 0,
   },
   blocked: {
     allowed: false,
@@ -105,6 +133,18 @@ export const DELETION_PREVIEWS = {
     credentials: 1,
     clients: 0,
     apiKeys: 0,
+    agents: 0,
+    activeAgents: 0,
+  },
+  'active-agents': {
+    allowed: false,
+    sessions: 1,
+    consents: 2,
+    credentials: 1,
+    clients: 0,
+    apiKeys: 0,
+    agents: 3,
+    activeAgents: 2,
   },
 } as const satisfies Record<string, AccountDeletion>;
 

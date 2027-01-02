@@ -120,6 +120,16 @@ const PAGES: Readonly<
           ends: 'account_deletion_page.blocked',
         },
       },
+      {
+        what: 'an agent of the person is active',
+        before: (realm) =>
+          realm.setAgentsOwned(PERSON_SUBJECT, { inactive: 0, active: 1 }),
+        shows: 'data-account-deletion="blocked"',
+        plan: {
+          given: { allowed: false, agents: 'active' },
+          ends: 'account_deletion_page.agents_active',
+        },
+      },
       ...troubles('account_deletion_page'),
     ],
   },

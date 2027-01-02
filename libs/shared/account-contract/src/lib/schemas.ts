@@ -1119,7 +1119,7 @@ export const agentSchema = object(
     description: agentDescription,
     profileVisibility: agentProfileVisibility,
     active: boolean(
-      'Whether a new Authority Tree may root in it. An agent is never deleted: it is deactivated.'
+      'Whether a new Authority Tree may root in it. An agent is never deleted by itself: it is deactivated, and goes only with the account that owns it. Its handle stays taken then.'
     ),
     rootCeiling: ref('AgentRootCeiling'),
     liveSessions: total(
@@ -1563,7 +1563,7 @@ export const agentSessionsEndSchema = object(
 export const deletionPreviewSchema = object(
   {
     allowed: boolean(
-      'Whether the person can delete the account themselves. `false` when the realm turned self-deletion off, and for an account only an admin deletes whatever the realm says: one that holds an admin role, owns the client of a service account, or signs in only through a linked account or wallet, which proves no factor. `false` too for an account that owns an agent, which nobody deletes.'
+      'Whether the person can delete the account themselves. `false` when the realm turned self-deletion off, and for an account only an admin deletes whatever the realm says: one that holds an admin role, owns the client of a service account, or signs in only through a linked account or wallet, which proves no factor. `false` too while the account owns an active agent, which `activeAgents` counts: the person deactivates it first.'
     ),
     sessions: count(10_000, 'Sessions that end.'),
     consents: count(10_000, 'Consents that go, with their refresh tokens.'),
@@ -1576,8 +1576,25 @@ export const deletionPreviewSchema = object(
       'Developer clients the account owns, which go with it.'
     ),
     apiKeys: count(10_000, 'API keys of those clients, which stop working.'),
+    agents: count(
+      1_000,
+      'Agents the account owns, active or not, which go with it. Their handles stay taken in the realm.'
+    ),
+    activeAgents: count(
+      1_000,
+      'How many of those agents are active. While there is one, the person cannot delete the account: they deactivate each first.'
+    ),
   },
-  ['allowed', 'sessions', 'consents', 'credentials', 'clients', 'apiKeys'],
+  [
+    'allowed',
+    'sessions',
+    'consents',
+    'credentials',
+    'clients',
+    'apiKeys',
+    'agents',
+    'activeAgents',
+  ],
   'What deleting the account removes. Audit and event records stay, apart from the account (ADR-018 §3).'
 );
 

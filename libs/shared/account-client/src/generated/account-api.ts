@@ -42,6 +42,7 @@ export interface Problem {
     | 'conflict'
     | 'last_credential'
     | 'second_factor_required'
+    | 'active_agents'
     | 'precondition_failed'
     | 'content_too_large'
     | 'unsupported_media_type'
@@ -523,7 +524,7 @@ export interface Agent {
   description: string | null;
   /** Who may see the agent’s profile: everybody, or, when `private`, nobody but its owner. */
   profileVisibility: 'public' | 'private';
-  /** Whether a new Authority Tree may root in it. An agent is never deleted: it is deactivated. */
+  /** Whether a new Authority Tree may root in it. An agent is never deleted by itself: it is deactivated, and goes only with the account that owns it. Its handle stays taken then. */
   active: boolean;
   rootCeiling: AgentRootCeiling;
   /** How many live agent sessions root in it: those `account.agentSessions.list` shows as `live` with this agent. The `ETag` leaves it out, so a session that starts or ends never stands in the way of a change. */
@@ -797,7 +798,7 @@ export interface AgentSessionsEnd {
 
 /** What deleting the account removes. Audit and event records stay, apart from the account (ADR-018 §3). */
 export interface DeletionPreview {
-  /** Whether the person can delete the account themselves. `false` when the realm turned self-deletion off, and for an account only an admin deletes whatever the realm says: one that holds an admin role, owns the client of a service account, or signs in only through a linked account or wallet, which proves no factor. `false` too for an account that owns an agent, which nobody deletes. */
+  /** Whether the person can delete the account themselves. `false` when the realm turned self-deletion off, and for an account only an admin deletes whatever the realm says: one that holds an admin role, owns the client of a service account, or signs in only through a linked account or wallet, which proves no factor. `false` too while the account owns an active agent, which `activeAgents` counts: the person deactivates it first. */
   allowed: boolean;
   /** Sessions that end. */
   sessions: number;
@@ -809,6 +810,10 @@ export interface DeletionPreview {
   clients: number;
   /** API keys of those clients, which stop working. */
   apiKeys: number;
+  /** Agents the account owns, active or not, which go with it. Their handles stay taken in the realm. */
+  agents: number;
+  /** How many of those agents are active. While there is one, the person cannot delete the account: they deactivate each first. */
+  activeAgents: number;
 }
 
 /** An account deletion. */

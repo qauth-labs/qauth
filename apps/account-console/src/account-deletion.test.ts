@@ -122,6 +122,7 @@ describe('the account deletion page', () => {
     // Nothing of a developer's for a person who owns none.
     expect(html).not.toContain(en.t('account.deletion.goes.clients'));
     expect(html).not.toContain(en.t('account.deletion.goes.api-keys'));
+    expect(html).not.toContain(en.t('account.deletion.goes.agents'));
     expect(html).toContain('data-deletion-form=""');
     // The dialog opens on a press, and reading the page deletes nothing.
     expect(html).not.toContain('role="alertdialog"');
@@ -150,6 +151,23 @@ describe('the account deletion page', () => {
     expect(html).toContain(escaped(en.t('account.deletion.blocked')));
     expect(html).not.toContain('data-deletion-form');
     expect(html).not.toContain('data-deletion-preview');
+  });
+
+  it('says to deactivate the agents first while one is active, with no form, and counts those that go once none is (#1715)', async () => {
+    const { page, realm } = await signedIn();
+    realm.setAgentsOwned(PERSON_SUBJECT, { inactive: 1, active: 1 });
+    const held = (await page()).html;
+    expect(held).toContain('data-account-deletion="blocked"');
+    expect(held).toContain(escaped(en.t('account.deletion.agents-active')));
+    expect(held).not.toContain(escaped(en.t('account.deletion.blocked')));
+    expect(held).not.toContain('data-deletion-form');
+
+    realm.setAgentsOwned(PERSON_SUBJECT, { inactive: 2, active: 0 });
+    const open = (await page()).html;
+    expect(open).toContain('data-deletion-form');
+    expect(open).toContain(
+      en.t('account.deletion.goes.agents.value', { count: 2 })
+    );
   });
 
   it('shows its error state when the account API fails or answers what it cannot read', async () => {
@@ -290,6 +308,18 @@ describe('the deletion', () => {
     expect(response.headers.get('set-cookie')).toBeNull();
     expect(realm.accountDeleted(PERSON_SUBJECT)).toBe(false);
     expect((await page('/')).status).toBe(200);
+  });
+
+  it('keeps the account when an agent was made active after the page was loaded (#1715)', async () => {
+    const { realm, post } = await signedIn();
+    realm.setAgentsOwned(PERSON_SUBJECT, { inactive: 0, active: 1 });
+    const { body } = await post(DELETE);
+    expect(body).toMatchObject({
+      kind: 'refused',
+      status: 409,
+      code: 'active_agents',
+    });
+    expect(realm.accountDeleted(PERSON_SUBJECT)).toBe(false);
   });
 
   it('refuses a post without the session’s check value', async () => {

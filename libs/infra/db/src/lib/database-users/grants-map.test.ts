@@ -142,6 +142,14 @@ describe('the grants map (#498)', () => {
     expect(TABLE_GRANTS['agents']).toMatchObject({ admin: ['SELECT'] });
   });
 
+  it('lets no role execute the function that deletes the agents of an account (#1715)', () => {
+    expect(
+      Object.keys(FUNCTION_GRANTS).filter((signature) =>
+        signature.includes('agents_delete_of_owner')
+      )
+    ).toEqual([]);
+  });
+
   it('lets admin see the live sessions of an agent and its public names through what shows no key, scope or upstream identity (#1730)', () => {
     for (const signature of [
       '"agent_live_sessions"(uuid, uuid, bigint, bigint, bigint, uuid, integer)',

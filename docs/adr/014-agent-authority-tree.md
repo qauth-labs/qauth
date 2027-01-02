@@ -23,8 +23,9 @@
 > by which the person reads their trees and ends one (§6, §7, #1713) or all of them at once
 > (§1, §6, #1727), a sign-out that leaves them alone (decision 1, #1726), the agent of
 > the person's own that a tree roots in (§1, §11, §13, #1696) with the rights of its root
-> ceiling (§5, §11, §13, #1705), and the end of every tree of one agent, by its owner or an
-> admin (§13, #1704). The table for the
+> ceiling (§5, §11, §13, #1705), the end of every tree of one agent, by its owner or an
+> admin (§13, #1704), and the deletion of an account with its agents (§13, #1715). The table
+> for the
 > action events of §7 and the setting of who may report them are there too, and nothing
 > writes the one or decides by the other yet (#1678). Parts it builds on have shipped: DPoP, client
 > assertions at introspection and revocation, passkeys, security-event streams
@@ -759,6 +760,26 @@
 >   someone was told.
 > - The approval binds the agent and its owner, and not what else about the agent changes
 >   while it waits. An admin sees how many live trees an agent has, and nothing of them.
+>
+> **Amended 2027-01-02 (#1715):** an account is deleted with the agents it owns (§13), whatever
+> the switch says. What the record left open:
+>
+> - "The owner deactivates or transfers it first" is the person's own deletion. While an agent is
+>   active it is `409` with the code `active_agents`, since the account API answers no prose and
+>   `conflict` means that only an admin deletes the account. Once all are inactive they go with
+>   the account.
+> - An admin's deletion, `users.delete` or `admins.delete`, takes active agents too. What its
+>   approval binds has their number, so the approver sees how many go, and one created since is
+>   another state. `endAgentAuthority` ends what each active one may do, for the reason
+>   `account_deleted`; a tree that roots in no agent ends by the trigger of #1725.
+> - The key of an agent to its owner stays RESTRICT. The two database functions that delete an
+>   account delete its agents before it (migration 0163), and no role may delete one otherwise.
+> - Each removed agent is one event, `user.agent_deleted`, with its id and its handle. The ledger,
+>   the reports and the events keep the ids.
+> - The handle goes to `agent_handles_retired` in the statement that deletes the agent, with the
+>   time and nothing of the person. Whoever asks for it is answered as for one in use.
+> - The locks go from the account's row to those of its agents, and on as #1704 has them. An agent
+>   made active while the deletion waits is seen, since the rule is read after the locks.
 
 ## Context
 

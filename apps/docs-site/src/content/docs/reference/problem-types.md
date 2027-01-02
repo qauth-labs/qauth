@@ -277,6 +277,12 @@ The change would leave the account with no way to sign in, such as removing the 
 
 The change would remove the last second factor while the realm’s policy requires one for the account.
 
+## `active-agents`
+
+**Code** `active_agents` · **Status** 409 · **Title** Active agents
+
+The account owns an active agent, so its person cannot delete it. They deactivate each agent first; an admin deletes the account with them.
+
 ## `verification-token-expired`
 
 **Code** `verification_token_expired` · **Status** 410 · **Title** Verification token expired

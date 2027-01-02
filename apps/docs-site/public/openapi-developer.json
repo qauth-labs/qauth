@@ -4855,6 +4855,7 @@
               "verification_token_used",
               "last_credential",
               "second_factor_required",
+              "active_agents",
               "verification_token_expired",
               "cursor_expired",
               "interaction_expired",

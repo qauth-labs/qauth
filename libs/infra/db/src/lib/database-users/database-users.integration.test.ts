@@ -771,6 +771,78 @@ describe('the roles’ database users (real Postgres, #498)', () => {
       }
   });
 
+  it('lets api and admin delete agents with their owner’s account alone, and never another’s (#1715)', async () => {
+    const realmId = await seedRealm();
+    const { rows: people } = await owner().query<{ id: string }>(
+      'INSERT INTO users (realm_id) VALUES ($1), ($1), ($1) RETURNING id',
+      [realmId]
+    );
+    const [person, subject, other] = people.map(({ id }) => id);
+    const on = (role: DatabaseRole) =>
+      drizzle(roleUser(role)) as unknown as Database;
+    const agentOf = async (handle: string, ownerUserId: string | undefined) => {
+      const agents = createAgentsRepository(on('api'));
+      const agent = await agents.create(realmId, {
+        handle,
+        displayName: handle,
+        ownerUserId: defined(ownerUserId),
+      });
+      if (typeof agent === 'string') throw new Error(agent);
+      return agent;
+    };
+    const mine = await agentOf('mine', person);
+    await agentOf('active', subject);
+    const kept = await agentOf('kept', other);
+    await createAgentsRepository(on('api')).update(
+      realmId,
+      mine.id,
+      { active: false },
+      1
+    );
+
+    // No statement and no function takes an agent by itself.
+    for (const role of DATABASE_ROLES) {
+      for (const statement of [
+        `DELETE FROM agents WHERE id = '${kept.id}'`,
+        `SELECT agents_delete_of_owner('${realmId}', '${defined(other)}')`,
+        ...(role === 'admin'
+          ? []
+          : [`SELECT users_delete_account('${realmId}', '${defined(other)}')`]),
+      ])
+        expect(
+          await sqlState(roleUser(role).query(statement)),
+          `${role}: ${statement}`
+        ).toBe(DENIED);
+    }
+
+    // What each role's deletion takes, with the locks it takes first.
+    const users = (role: DatabaseRole) => createUsersRepository(on(role));
+    for (const [role, how, id, deleted] of [
+      // An active agent holds a person's own deletion off.
+      ['api', 'deleteOwnAccount', subject, false],
+      ['api', 'deleteOwnAccount', person, true],
+      ['admin', 'deleteAccount', subject, true],
+    ] as const)
+      expect(
+        await on(role).transaction(async (tx) => {
+          await users(role).lockForDeletion(realmId, defined(id), tx);
+          return users(role)[how](realmId, defined(id), tx);
+        }),
+        `${role}: ${how}`
+      ).toBe(deleted);
+
+    const { rows: left } = await owner().query(
+      'SELECT handle FROM agents WHERE realm_id = $1',
+      [realmId]
+    );
+    expect(left).toEqual([{ handle: 'kept' }]);
+    const { rows: retired } = await owner().query(
+      'SELECT handle FROM agent_handles_retired WHERE realm_id = $1 ORDER BY handle',
+      [realmId]
+    );
+    expect(retired).toEqual([{ handle: 'active' }, { handle: 'mine' }]);
+  });
+
   it('lets api keep the agents of a realm, web show one and admin see who owns one, and nothing more (#1654, #1664)', async () => {
     const realmId = await seedRealm();
     const { rows: users } = await owner().query<{ id: string }>(
@@ -833,11 +905,11 @@ describe('the roles’ database users (real Postgres, #498)', () => {
     ).toMatchObject({ id: agent.id });
     // What the admin role asks before it deletes an account.
     expect(
-      await createAgentsRepository(on('admin')).ownsAny(
+      await createAgentsRepository(on('admin')).countByOwner(
         realmId,
         agent.ownerUserId
       )
-    ).toBe(true);
+    ).toBe(1);
     expect(
       await createAgentAvatarsRepository(on('web')).findImage(realmId, agent.id)
     ).toMatchObject({ sha256: avatar.sha256 });

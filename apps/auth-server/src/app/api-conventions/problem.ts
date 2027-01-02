@@ -397,6 +397,13 @@ export const PROBLEM_CODES = {
     description:
       'The change would remove the last second factor while the realm’s policy requires one for the account.',
   },
+  active_agents: {
+    status: 409,
+    type: 'active-agents',
+    title: 'Active agents',
+    description:
+      'The account owns an active agent, so its person cannot delete it. They deactivate each agent first; an admin deletes the account with them.',
+  },
   verification_token_expired: {
     status: 410,
     type: 'verification-token-expired',

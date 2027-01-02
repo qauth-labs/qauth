@@ -213,7 +213,7 @@ describe('what each role loads (the boot-time list)', () => {
       // consent ends (#1736), and an admin's end of an agent's live trees and their
       // number (#1704).
       'agentTokenLedger',
-      // Whether an account an admin deletes owns an agent (#1664).
+      // The agents that go with an account an admin deletes (#1715).
       'agents',
       // An agent's picture and its public names, on its page (#1730).
       'agentAvatars',

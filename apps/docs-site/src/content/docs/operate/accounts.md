@@ -783,6 +783,9 @@ The deletion is immediate and cannot be undone. In one transaction, it:
   token per session, in that same transaction, so no session survives the
   deletion and no notice is lost. The delivery role sends the tokens after the
   commit, as for any other session that ends;
+- ends what each active [agent](/integrate/api-reference/#get-accountv1-rc1agents)
+  the account owns may do, as `agents.revoke` does, and deletes its agents, active
+  or not. Their handles [stay taken](#the-handle-of-an-agent-that-is-gone);
 - deletes the account, and with it everything that hangs off it: its
   credentials (password, passkeys, authenticator app, upstream and wallet
   identities), recovery codes, consents, attributes, refresh tokens,
@@ -792,8 +795,8 @@ The deletion is immediate and cannot be undone. In one transaction, it:
   tokens itself accepts one until it expires;
 - records the admin events: a `user.session_revoked` for each session it
   ended, then `user.deleted`, the admin as their actor, and the call's audit
-  row, which keeps the account's id, its creation time and the id and type of
-  each credential, never an address. The account's earlier rows in
+  row, which keeps the account's id, its creation time, the id and type of
+  each credential and how many agents went, never an address. The account's earlier rows in
   `audit_logs` keep its id too (from migration 0104).
 
 Once it is committed, the person is told by the mail "Your account was
@@ -813,7 +816,8 @@ approves it. A service account that holds the built-in role `account-closer`
 on the realm deletes with no approval, as a relying party that owns account
 closing needs ([Account closing at a relying party](/operate/account-closing/)). File it with the account in `params` and no body. The approver
 sees the account's id, when it was created, whether it is enabled, what the
-deletion ends and each credential with the proof it holds. A credential's
+deletion ends, how many agents go with it and each credential with the proof it
+holds. A credential's
 identifier is shown masked, only its first and last character
 (`identifier d***m, proved`), and the approval keeps only that: it outlives
 the account, for [90 days](/operate/observability/#approval-retention). An account with no identifier, such as one that signs in with a
@@ -837,7 +841,8 @@ QAuth-Approval: <approval id>
 
 It answers `204` with no body. The approval holds only for the account as it
 stood when it was filed: when a credential is added, removed or proved in
-between, it no longer matches, and you file a new one.
+between, or its person creates an agent, it no longer matches, and you file a new
+one.
 
 `If-Match` is required: a call without it is refused with `428`. `*` deletes
 the account as it stands. To delete it only as you read it, send the `ETag`
@@ -861,8 +866,9 @@ QAuth-Approval: <approval id>
 The `ETag` covers more than the approval does. Once the account changed after
 you read it, its name included, the call is refused with `412`
 `precondition_failed` and nothing is deleted. Read the account again and send
-its new `ETag`; the approval still holds while the account's credentials, and
-whether it is enabled, are as its approver was shown them. The `ETag` does not
+its new `ETag`; the approval still holds while the account's credentials, the
+number of its agents, and whether it is enabled, are as its approver was shown
+them. The `ETag` does not
 replace the approval.
 
 The call that names the `ETag` needs what reading it needs: `users.read`, and a
@@ -880,7 +886,7 @@ needs an approval of its own, as the first call did. A call that names the accou
 `ETag` in `If-Match` instead answers `412` once the account is gone, as any
 conditional request on a changed resource does: send a retry with `*`.
 
-Three accounts are refused with `409`, before anything is filed:
+Two accounts are refused with `409`, before anything is filed:
 
 - a service account's account: disable the service account with
   `pnpm nx run auth-server:service-accounts -- disable`
@@ -888,14 +894,12 @@ Three accounts are refused with `409`, before anything is filed:
   own path;
 - an account that holds an admin grant that is not revoked: removing an admin
   goes through the admin operations, under the two-admin rule, which deleting
-  the account would bypass. The caller's own account is one;
-- an account that owns an [agent](/integrate/api-reference/#get-accountv1-rc1agents),
-  a deactivated one too. How such an account is deleted comes with
-  [#1715](https://github.com/qauth-labs/qauth/issues/1715).
+  the account would bypass. The caller's own account is one.
 
 | Event                                                                             | When                                             |
 | --------------------------------------------------------------------------------- | ------------------------------------------------ |
 | [`user.session_revoked`](/reference/events/#usersession_revoked-v1-rc0) (`info`)  | Each session the deletion ended                  |
+| [`user.agent_deleted`](/reference/events/#useragent_deleted-v1-rc0) (`info`)      | Each agent that went with the account            |
 | [`user.deleted`](/reference/events/#userdeleted-v1-rc0) (`warning`)               | The account was deleted                          |
 | [`user.client_session_ended`](/reference/events/#userclient_session_ended-v1-rc0) | Each client a session signed in to, with its URI |
 
@@ -926,8 +930,10 @@ these differences:
   API keys stop working. An admin's deletion leaves those clients in the
   realm, without an owner. Resource servers the person registered stay in
   both cases, without an owner, for an operator to keep or remove;
+- the agents the account owns go with it only once each is inactive (below);
 - the person is the actor of the events: one `user.signed_out` that covers
-  every session, a `client.deleted` per client, then `user.deleted`;
+  every session, a `client.deleted` per client, a `user.agent_deleted` per agent,
+  then `user.deleted`;
 - the mail "Your account was deleted" does not name an admin.
 
 The realm policy `accounts.allowSelfDeletion` lets a person do this, and it is
@@ -940,10 +946,25 @@ an admin grant that is not revoked, and one that owns the client of a service
 account. The account API answers `409` `conflict` for them. Revoke the grant,
 or remove the service account, first.
 
-An account that owns an [agent](/integrate/api-reference/#get-accountv1-rc1agents)
-is answered the same `409`, and an admin cannot delete it either until
-[#1715](https://github.com/qauth-labs/qauth/issues/1715).
+A person deactivates their [agents](/integrate/api-reference/#get-accountv1-rc1agents)
+before they delete the account
+([#1715](https://github.com/qauth-labs/qauth/issues/1715)): an agent never outlives
+its owner silently. While one is active the account API answers `409`
+`active_agents` and deletes nothing, and the console says so. Deactivating an agent
+ends everything it may do. An admin deletes the account with its agents as they are.
+
+The rule holds whatever `AUTHORITY_TREE_ENABLED` says. With the switch off the
+account API serves no operation on agents, so a person who still owns an active one
+asks an admin to delete the account.
 
 An account whose only ways in are linked accounts and wallets has no factor of
 its own that a fresh sign-in could prove, so its person cannot delete it either:
 the console tells them to ask an admin. Once they add a passkey, they can.
+
+#### The handle of an agent that is gone
+
+The handle of an agent that went with its owner's account stays taken in the realm.
+Old commits and links still name it, so no later agent may have it: whoever asks for
+it is told that it is taken, as for the handle of an agent that is there. The realm
+keeps the handle and when it was retired, and nothing about the agent or its owner.
+Nothing frees one again but the deletion of the realm.

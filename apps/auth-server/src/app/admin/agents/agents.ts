@@ -30,7 +30,7 @@ import {
  * and how many nodes it has. They never see the key, the scopes or the purpose of a
  * node, or the id an agent gave its own session: those are the owner's alone (ADR-014
  * §2). The admin role reads nothing of the agent token ledger but through functions of
- * the database that answer none of them (migrations 0162 and 0163).
+ * the database that answer none of them (migrations 0162 and 0164).
  */
 
 const timestamp = z.iso.datetime();
