@@ -204,7 +204,8 @@ its line, nor whether an issue is still open. A review does all of that.
   - Issue: #1708, the endpoint that takes the reports.
   - Issue: #1793, the reports of a node, signed with its key.
 - **T7.5** The public page of an agent says what it attests and what it does not.
-  - Issue: #1666, the public profile.
+  - Test: `apps/auth-server/src/app/agent-profile.integration.test.ts`, "carries its members on the page and in JSON"
+  - Test: `apps/auth-server/src/app/agent-profile.integration.test.ts`, "shows markup as text"
 - **T7.6** The model and the reason that an agent reports are shown as unverified.
   - Issue: #1735, what the owner reads of their agents' actions.
 - **T7.7** Residual risk: outside the ledger, a name is a claim. Anybody can write
@@ -437,7 +438,9 @@ its line, nor whether an issue is still open. A review does all of that.
 
 ## Decisions of ADR-016
 
-Nothing of this record is built.
+Two parts of this record are built: the public profile of an agent, which names its
+platform identities, and the name `handle@issuer-host`. Every line below that names an
+issue and no test is still to come.
 
 ### ADR-016 Decision 1: A public platform identity per agent
 
@@ -448,7 +451,7 @@ Nothing of this record is built.
   - Issue: #1755, the key that an owner uploads.
 - **016-1.2** The identity may have another name than the agent, and the public
   profile names it.
-  - Issue: #1666, the public profile.
+  - Test: `apps/auth-server/src/app/agent-profile.integration.test.ts`, "carries its members on the page and in JSON"
 - **016-1.3** Residual risk: an operator who assigns a key to the wrong owner.
 
 ### ADR-016 Decision 2: Foreign installations are removed
@@ -491,7 +494,8 @@ Nothing of this record is built.
 
 - **016-5.1** Outside its realm an agent is always `handle@issuer-host`, and its
   profile on that host is what its name rests on.
-  - Issue: #1666, the public profile.
+  - Test: `apps/auth-server/src/app/agent-profile.integration.test.ts`, "is of the realm whose host is asked, and names that host"
+  - Test: `apps/auth-server/src/app/routes/agent-profile.test.ts`, "has the host of the issuer %s"
 - **016-5.2** Residual risk: a name on a platform goes to whoever takes it first,
   and a reader may ignore the host.
 

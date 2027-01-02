@@ -103,6 +103,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   deactivation and reactivation is an event. The six operations are marked
   `experimental` in the contract, which now names the stability of each operation.
   While the switch is off, its default, they answer as a path that does not exist.
+- **An agent has a public page that says who owns it** ([#1666], ADR-014 §13, ADR-016 §1
+  and §5). With `AUTHORITY_TREE_ENABLED` on, anybody opens `/agents/{handle}` on the
+  realm's host and sees the agent's name, description and picture, whether it is active,
+  the name of its owner, and what other platforms call it. A platform profile can link
+  back to it. Outside its realm the agent is `handle@issuer-host`, and the page says so. It
+  also says what it attests: that the agent belongs to this issuer and this owner, and
+  nothing about a commit or a message that names it elsewhere. `Accept: application/json`
+  gets the same as JSON, in the format `qauth-agent-profile/1-rc.0`, and
+  `/agents/{handle}/avatar.png` the picture. Neither shows a session, a token, a scope, a
+  client, or an id or address of the owner. An agent whose `profileVisibility` is `private`,
+  or whose owner's account is disabled, is `404`, as a handle nobody has, and no cache keeps
+  a page for more than a minute. Both
+  routes are experimental, take 300 calls a minute from an address each, and are `404` with
+  the switch off, its default. An agent is public, with its owner's name, unless the owner
+  sets its `profileVisibility` to `private`, when they create it or later
+  ([upgrade note](https://docs.qauth.dev/operate/upgrades/#an-agent-has-a-public-page)).
 - **Every token of an Authority Tree is in the ledger, or it is not handed out**
   ([#1686], ADR-014 §2, §6). With `AUTHORITY_TREE_ENABLED` on, each code grant,
   refresh and exchange in a tree writes one row in the transaction that issues the
@@ -11775,6 +11791,7 @@ It adds migrations 0068 and 0069.
 [#1660]: https://github.com/qauth-labs/qauth/issues/1660
 [#753]: https://github.com/qauth-labs/qauth/issues/753
 [#1664]: https://github.com/qauth-labs/qauth/issues/1664
+[#1666]: https://github.com/qauth-labs/qauth/issues/1666
 [#1672]: https://github.com/qauth-labs/qauth/issues/1672
 [#1678]: https://github.com/qauth-labs/qauth/issues/1678
 [#1679]: https://github.com/qauth-labs/qauth/issues/1679

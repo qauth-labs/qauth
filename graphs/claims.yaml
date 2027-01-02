@@ -125,6 +125,9 @@ claims:
       { flows: [authority-tree.node-revocation] }
     POST /agent/v1-rc.0/sessions/{tree_id}/revoke:
       { flows: [authority-tree.node-revocation] }
+    # The public profile of an agent, under the same switch.
+    GET /agents/{handle}: { flows: [authority-tree.agent-profile] }
+    GET /agents/{handle}/avatar.png: { flows: [authority-tree.agent-profile] }
 
     # The sign-in pages: the Interaction API, and the addresses a browser opens.
     GET /approvals/status: { flows: [core.approval] }

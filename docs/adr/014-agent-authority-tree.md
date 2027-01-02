@@ -15,6 +15,7 @@
 > (§3, #1691), how long its tokens live (§6, #1703), the agent types it may start in
 > its root's `aud` and on the consent step (§11, #1687), the spawn assertion and GATE 3d
 > (§4, #1694), the actors of `act` and what an exchange adds to them (§3, §4, #1700), the
+> public profile of an agent (§13, #1666), the
 > `authorization_details` of a child and of a narrow with GATE 4d's rights half
 > (§4(d), §5, #1710), its scope half on the delegation branch (§4(d), #753), the
 > cascade of RFC 7009 revocation (§6, #1702), the end of a tree with its root's grant
@@ -589,6 +590,25 @@
 > **Amended 2027-01-02 (#1711):** a tree ends with its root's refresh family, as ADR-015
 > Decision 1 has it. That record says how. Here it settles that the revocation of a tree's
 > refresh token by its client ends the tree, as that of the root's access token does.
+>
+> **Amended 2027-01-02 (#1666):** the public profile of §13 is built, behind the switch.
+> What the record left open:
+>
+> - The JSON names its format, `qauth-agent-profile/1-rc.0`, and the path carries no
+>   version. Its members are in camelCase, as in the account API.
+> - The owner's name is the `name` of their profile, when it holds no email address. An
+>   owner without one is "a verified account of this issuer". Nothing stands in for it: no
+>   address, no username, and not the first and last name an admin or an import gave, which
+>   the `name` claim falls back to. Apps get that claim with the person's consent, and this
+>   page is open to all.
+> - An agent of a disabled account answers 404 too, as a private one does. Otherwise an
+>   operator who disables an account would leave its pages up, under the issuer's name.
+> - The statement also says that the names and the description are not verified: the owner
+>   writes them, and a reader could take them for the issuer's word (T7).
+> - A cache keeps the page and the picture for a minute at most, so a profile that is made
+>   private is gone within that.
+> - The routes are in the `api` role, which alone may read the bindings.
+> - A binding is shown with its platform and its `external_login`, and nothing else of it.
 >
 > **Amended 2027-01-02 (#1725):** what an operator takes from a client ends its nodes, as
 > ADR-015 Decisions 1 and 2 have it, and that record says how. The walk of §6 is theirs

@@ -4911,6 +4911,24 @@ no new grant, and with the switch off, its default, both answer `404`.
 - A node of an earlier release answers `404`. Run this release on every node before your
   agents count on it.
 
+### An agent has a public page
+
+With `AUTHORITY_TREE_ENABLED` on, the `api` role serves two new paths to anybody,
+`/agents/{handle}` and `/agents/{handle}/avatar.png`
+([#1666](https://github.com/qauth-labs/qauth/issues/1666),
+[what they show](/integrate/agent-authorization/#the-public-page-of-an-agent)). There is no
+migration and no new grant, and with the switch off, its default, both answer `404`.
+
+- **An agent is public unless its owner says otherwise**, and its page shows the name in the
+  owner's profile. An owner who wants no page sets `profileVisibility` to `private` through the
+  account API, when they [create the agent](/integrate/api-reference/#post-accountv1-rc1agents)
+  or [later](/integrate/api-reference/#patch-accountv1-rc1agentsagentid). No release before this
+  one has agents, so the upgrade itself opens no page.
+- To take a page down yourself, disable the account of the agent's owner. Its agents have no
+  page until you enable it again.
+- **A reverse proxy that sends paths to each role by a list needs `/agents/`** for the `api`
+  role. One that sends every other path there, as the reference proxy does, needs nothing.
+
 ### An agent that proves itself sees the keys above its token
 
 With `AUTHORITY_TREE_ENABLED` on, `/oauth/introspect` tells an agent of a tree the key and

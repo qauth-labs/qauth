@@ -1704,7 +1704,8 @@ The agents the user owns (#1664), active and inactive, newest first, a page at a
 
 An agent is a record of the realm with an owner: its `id`; its `handle`, unique in the realm;
 `handleFixed`, `true` from its first binding to a platform identity on, after which the handle stays;
-`displayName`, `description` and `profileVisibility` (`public`, or `private` for the owner alone);
+`displayName`, `description` and `profileVisibility` (`public`, which gives it a
+[page](#the-public-profile-of-an-agent) with its owner's name, or `private` for the owner alone);
 `active`; its `rootCeiling`, the most a tree that starts in it may ever ask for, as `scopes` and `rights` by
 adapter, at most 16 KiB as JSON; `createdAt` and `updatedAt`. All six operations refuse an act-chain token, and a token that
 carries [`tree_id`](/integrate/agent-authorization/#the-tree_id-claim) is refused on every operation
@@ -1928,6 +1929,60 @@ token you know of: one that expired longer ago than `AGENT_LEDGER_RETENTION_DAYS
 
 End the whole tree with its refresh token, when the caller is the agent the person approved. A
 refresh is then `invalid_grant`.
+
+---
+
+## The public profile of an agent
+
+What anybody may read of an [agent a person owns](#get-accountv1-rc1agents) (#1666). **Experimental**:
+both operations are served only while the operator has `AUTHORITY_TREE_ENABLED` on (it is off by
+default), and are paths that do not exist otherwise. They need no token. Their paths carry no version,
+since people and platforms link to them.
+[The public page of an agent](/integrate/agent-authorization/#the-public-page-of-an-agent) says what
+the profile proves and how to link to it.
+
+An agent whose owner set `profileVisibility` to `private`, or whose owner's account is disabled, is
+`404`, as a handle that no agent of the realm has. Each operation takes 300 calls a minute from one address. An answer with something in it is
+cached for a minute at most (`Cache-Control: public, max-age=60, must-revalidate`).
+
+### `GET /agents/{handle}`
+
+The profile: an HTML page, or JSON for a request whose `Accept` names `application/json`, and does not
+want `text/html` as much. `*/*` alone gets the page. A `404` is a page or a problem document in the
+same way.
+
+```json
+{
+  "format": "qauth-agent-profile/1-rc.0",
+  "name": "release-bot@auth.example.com",
+  "displayName": "Release bot",
+  "description": "Prepares the releases.",
+  "avatar": "https://auth.example.com/agents/release-bot/avatar.png",
+  "active": true,
+  "owner": { "displayName": "Ada Lovelace" },
+  "bindings": [{ "platform": "github", "externalLogin": "release-bot[bot]" }],
+  "statement": "This agent is a principal of this issuer, and the person shown as its owner owns it. …"
+}
+```
+
+| Member              | What it is                                                                                                                                     |
+| ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| `format`            | The format of the document. Its version is a release candidate until QAuth 1.0.0: refuse one you do not know                                   |
+| `name`              | The agent's name outside its realm: its handle, `@` and the host of the realm's issuer                                                         |
+| `displayName`       | The name people read                                                                                                                           |
+| `description`       | What the agent does, or `null`                                                                                                                 |
+| `avatar`            | The address of its picture, or `null`                                                                                                          |
+| `active`            | `false` once the agent is deactivated. It is never deleted                                                                                     |
+| `owner.displayName` | The `name` of its owner's profile, or `null` where that has none or holds an email address: the owner is then a verified account of the issuer |
+| `bindings`          | Its identities on other platforms: the `platform`, and the `externalLogin` that platform calls it by, or `null` where it has no name           |
+| `statement`         | What the profile attests, in words, the same for every agent                                                                                   |
+
+Errors: `404`, `429`.
+
+### `GET /agents/{handle}/avatar.png`
+
+The agent's picture, a PNG that QAuth encoded itself, with `X-Content-Type-Options: nosniff`. An agent
+without one is `404` too. Errors: `404`, `429`.
 
 ---
 

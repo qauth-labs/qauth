@@ -118,7 +118,8 @@ describe.each(Object.entries(DOCUMENTS))(
 /**
  * The routes #866 met after it branched list the statuses they answer by
  * design (`x-qauth-errors`), each a problem document: the SSF transmitter's
- * (SSF 1.0 §8.1 defines no error body). So do those of a tree's nodes (#1712).
+ * (SSF 1.0 §8.1 defines no error body). So do those of a tree's nodes (#1712) and
+ * the public profile of an agent (#1666).
  */
 describe('by-design error statuses in the maximal OpenAPI document (#513)', () => {
   const operations = new Map(operationsOf(DOCUMENTS.maximal));
@@ -141,6 +142,8 @@ describe('by-design error statuses in the maximal OpenAPI document (#513)', () =
       'POST /agent/v1-rc.0/sessions/{tree_id}/revoke',
       ['400', '401', '429', '503'],
     ],
+    ['GET /agents/{handle}', ['404', '429']],
+    ['GET /agents/{handle}/avatar.png', ['404', '429']],
   ])('lists what %s answers by design', (operation, statuses) => {
     const responses = operations.get(operation)?.responses;
 

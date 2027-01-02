@@ -149,12 +149,7 @@ describe('what each role loads (the boot-time list)', () => {
    * roles are read only through the grants until the admin API's role routes
    * ship (#679).
    */
-  const UNUSED: readonly RepositoryName[] = [
-    'auditLogs',
-    // No route reads an agent's picture or its bindings yet (#1654).
-    'agentAvatars',
-    'agentBindings',
-  ];
+  const UNUSED: readonly RepositoryName[] = ['auditLogs'];
 
   it('builds every repository but the unused ones in a single process', () => {
     expect(repositoriesFor(SERVICE_ROLE_NAMES)).toEqual(

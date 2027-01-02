@@ -140,6 +140,8 @@ describe('the distributed deployment’s proxy site and the auth server’s rout
     'GET /oauth/userinfo',
     'GET /interaction/v1-rc.0/openapi.json',
     'GET /.well-known/openid-configuration',
+    'GET /agents/release-bot',
+    'GET /agents/release-bot/avatar.png',
   ])('leaves %s to the api nodes', (route) => {
     const [, path = ''] = route.split(' ');
     expect(upstreamOf(path)).toBe('qauth_auth_server');

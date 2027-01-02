@@ -132,6 +132,8 @@ export function requiredRealmArgument(db: DbClient): void {
   void agents.findById(ID);
   // @ts-expect-error a handle is looked up in a realm (#1654)
   void agents.findByHandle('release-bot');
+  // @ts-expect-error a public agent is looked up in a realm (#1666)
+  void agents.findPublicByHandle('release-bot');
   // @ts-expect-error an owner's agents are those of a realm (#1654)
   void agents.listByOwner(ID);
   // @ts-expect-error an agent is changed in a realm (#1654)
@@ -347,6 +349,11 @@ const CALLS: readonly RealmScopedCall[] = [
   [
     'agents.findByHandle',
     (db) => createAgentsRepository(db).findByHandle(REALM_ID, 'release-bot'),
+  ],
+  [
+    'agents.findPublicByHandle',
+    (db) =>
+      createAgentsRepository(db).findPublicByHandle(REALM_ID, 'release-bot'),
   ],
   [
     'agents.listByOwner',
