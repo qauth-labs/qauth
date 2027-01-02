@@ -382,6 +382,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   ([upgrade note](https://docs.qauth.dev/operate/upgrades/#what-an-agent-asks-to-do)).
   [Say what the agent is going to do](https://docs.qauth.dev/integrate/agent-authorization/#say-what-the-agent-is-going-to-do)
   has every member and its limits.
+- **The event that reports what an agent did has a type and test vectors** ([#1658],
+  ADR-014 §7, §9). `https://schemas.qauth.dev/secevent/agent-action/v1-rc.0` is what a
+  resource, or a node of an Authority Tree, is to send QAuth in a Security Event Token: the
+  action, what it was done to, whether it was allowed and how it ended, and a digest of its
+  arguments in place of the arguments. `test-vectors/agent/action-event.json` has a case for
+  each rule, for whoever builds a sender. **No endpoint takes the event yet**, and QAuth sends none.
+  [Agent action event](https://docs.qauth.dev/reference/agent-action-event/)
+  lists the members and says which are only the sender's claim.
 - **An operator says the most an agent type may ever hold** ([#1701], ADR-014 §4(d),
   §5). An agent writes the request the person reads, so the person's approval alone
   is no bound. A realm file's client takes `registered_rights`: for each credential
@@ -11732,6 +11740,7 @@ It adds migrations 0068 and 0069.
 [#1560]: https://github.com/qauth-labs/qauth/issues/1560
 [#1870]: https://github.com/qauth-labs/qauth/issues/1870
 [#1654]: https://github.com/qauth-labs/qauth/issues/1654
+[#1658]: https://github.com/qauth-labs/qauth/issues/1658
 [#1659]: https://github.com/qauth-labs/qauth/issues/1659
 [#1660]: https://github.com/qauth-labs/qauth/issues/1660
 [#753]: https://github.com/qauth-labs/qauth/issues/753

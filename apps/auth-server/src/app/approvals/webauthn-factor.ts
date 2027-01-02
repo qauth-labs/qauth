@@ -14,13 +14,14 @@ import {
 import { resolveRpId } from '@qauth-labs/shared-validation';
 import type { FastifyInstance } from 'fastify';
 
-import { passkeyCeremonyOrigins } from '../../helpers/webauthn-relying-party';
+import { passkeyCeremonyOrigins } from '../helpers/webauthn-relying-party';
 import {
   approvalChallengeOf,
   type ApprovalFactor,
   ApprovalFactorError,
   type ApprovalFactorReadOptions,
   type ApprovalForFactor,
+  type ApprovalPurpose,
   type Approver,
 } from './factor';
 
@@ -28,21 +29,24 @@ import {
  * THE PASSKEY FACTOR OF AN APPROVAL (ADR-019 Decision 7, ADR-014 §14, issue
  * #623).
  *
- * The approval engine's factor in a deployment: the approver answers with a
+ * The factor of an approval in a deployment: the approver answers with a
  * passkey of its own account, registered in its own realm.
  *
  * - The challenge ({@link ApprovalFactor.createChallenge}) is QAuth's own
- *   binding: SHA-256 over the approval's `op_hash`, its id and realm, the
- *   approver and a fresh server nonce (`approvalChallengeOf`), so an
- *   assertion approves that operation, for that approver, alone. The
- *   ceremony is the WebAuthn provider's `approval` purpose: user
- *   verification required, the approver's own passkeys the only ones it
- *   takes, and no answer after the approval expires (or after the ceremony
- *   timeout, if that comes first).
+ *   binding: SHA-256 over the factor's purpose, the approval's `op_hash`, its
+ *   id and realm, the approver and a fresh server nonce
+ *   (`approvalChallengeOf`), so an assertion approves that operation, for that
+ *   approver, alone. The ceremony is the WebAuthn provider's `approval`
+ *   purpose: user verification required, the approver's own passkeys the only
+ *   ones it takes, and no answer after the approval expires (or after the
+ *   ceremony timeout, if that comes first).
  * - The ceremony is kept under a transaction of the approval and the
- *   approver, digested with the `op_hash`: an approval whose `op_hash` is not
- *   the one the challenge was made from finds no ceremony. A new challenge
- *   for the same approval and approver replaces the waiting one.
+ *   approver, digested with the purpose and the `op_hash`: an approval of
+ *   another kind, or one whose `op_hash` is not the one the challenge was made
+ *   from, finds no ceremony. The provider compares an answer with the
+ *   challenge that waits there and does not derive it again, so without the
+ *   purpose here an answer could serve another kind. A new challenge for the
+ *   same approval and approver replaces the waiting one.
  * - An answer ({@link ApprovalFactor.verify}) is taken once: the ceremony is
  *   spent before anything is checked, by the provider or, for an answer
  *   naming a passkey that is not the approver's, here. The passkey must be a
@@ -65,11 +69,10 @@ export const WEBAUTHN_APPROVAL_FACTOR = 'webauthn';
 /** Longest credential id a response may name: 1023 bytes, base64url. */
 const MAX_CREDENTIAL_ID_LENGTH = 1366;
 
-/** What the transaction digest is for: a versioned QAuth identifier (ADR-018 §5). */
-const APPROVAL_CEREMONY_PURPOSE = 'qauth-approval-ceremony/1-rc.0';
-
 /** What {@link createWebAuthnApprovalFactor} needs. */
 export interface WebAuthnApprovalFactorOptions {
+  /** The kind of approval it is the factor of: an answer to another kind's challenge does not verify. */
+  readonly purpose: ApprovalPurpose;
   /** Where the ceremonies wait: Redis in a deployment. */
   readonly challenges: WebAuthnChallengeStore;
   /** The WebAuthn provider over {@link challenges}; QAuth's own by default. */
@@ -79,17 +82,18 @@ export interface WebAuthnApprovalFactorOptions {
 
 /**
  * The provider's transaction of the ceremony `approver` answers for
- * `approval`: the approver's realm, then a digest of the approval, its
- * `op_hash` and the approver.
+ * `approval`: the approver's realm, then a digest of the purpose, the
+ * approval, its `op_hash` and the approver.
  */
 export function approvalTransactionOf(
+  purpose: ApprovalPurpose,
   approval: ApprovalForFactor,
   approver: Approver
 ): string {
   const digest = createHash('sha256')
     .update(
       canonicalizeJson({
-        purpose: APPROVAL_CEREMONY_PURPOSE,
+        purpose: `${purpose}-ceremony/1-rc.0`,
         approvalId: approval.id,
         realmId: approval.realmId,
         opHash: approval.opHash.toString('base64url'),
@@ -123,7 +127,7 @@ export function createWebAuthnApprovalFactor(
   fastify: Pick<FastifyInstance, 'repositories' | 'log'>,
   options: WebAuthnApprovalFactorOptions
 ): ApprovalFactor {
-  const { challenges } = options;
+  const { challenges, purpose } = options;
   const provider = options.provider ?? createPasskeyProvider(challenges);
   const now = options.now ?? Date.now;
 
@@ -177,21 +181,21 @@ export function createWebAuthnApprovalFactor(
         );
       }
       const started = await provider.startAuthentication({
-        transactionId: approvalTransactionOf(approval, approver),
+        transactionId: approvalTransactionOf(purpose, approval, approver),
         purpose: 'approval',
         rpId,
         // The realm's own pages: an approval has no client.
         origins: passkeyCeremonyOrigins(realm, []),
         allowCredentials: passkeys.map((row) => ({ id: row.externalSub })),
         deriveChallenge: (nonce) =>
-          approvalChallengeOf(approval, approver, nonce),
+          approvalChallengeOf(purpose, approval, approver, nonce),
         notAfter: approval.expiresAt,
       });
       return { challenge: started.challenge };
     },
 
     async verify({ approval, approver, response }) {
-      const transactionId = approvalTransactionOf(approval, approver);
+      const transactionId = approvalTransactionOf(purpose, approval, approver);
       /** Spend the ceremony an answer cannot be checked against, and refuse it. */
       const refuse = async (reason: string): Promise<never> => {
         await challenges.take(transactionId);

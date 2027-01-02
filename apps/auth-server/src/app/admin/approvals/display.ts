@@ -1,4 +1,12 @@
 import {
+  DISPLAY_LIMITS,
+  displayText,
+  isShownText,
+  type QuotedText,
+  quotedText,
+  storedQuotedText,
+} from '../../approvals/display-text';
+import {
   deepFreeze,
   type OperationRegistry,
   type RenderedField,
@@ -25,15 +33,9 @@ import { sealedMembersOf } from '../secrets/secret-members';
  * quoted text attributed to the requester, and never as the operation.
  *
  * Every string, the renderer's and the reason, follows the display rules of
- * ADR-019 Decision 6: it is length-capped, and it shows no control,
- * bidirectional or other invisible character, nor one whose look the page
- * cannot vouch for (private use, unassigned, a space other than U+0020).
- * Each such character is shown escaped, as `\u{202E}`, so the approver sees
- * that the text held one and the text cannot reorder or hide what the page
- * shows around it. A backslash is shown doubled, so a text that spells an
- * escape out cannot pass for one, and combining marks past the third on one
- * character are shown escaped, so a pile of them cannot spill over the lines
- * around it.
+ * ADR-019 Decision 6 that every kind of approval shares
+ * (`app/approvals/display-text.ts`): it is length-capped, and a character
+ * that could reorder or hide what the page shows is shown escaped.
  *
  * The display data goes to every reader of the approval, and is stored with
  * it: a renderer never shows a secret value of the request, such as a
@@ -66,104 +68,11 @@ function sealedValueParts(sealed: string): string[] {
   ];
 }
 
-/** The length caps, in code points. A longer string ends in `…`. */
-export const DISPLAY_LIMITS = Object.freeze({
-  operation: 128,
-  title: 200,
-  label: 100,
-  value: 1000,
-  reason: 500,
-  /** The most fields one rendered operation shows. */
-  fields: 50,
-});
-
-/**
- * Code points a display string never carries as they are: controls (C0, DEL,
- * C1), format characters (the bidirectional embeddings, overrides, isolates
- * and marks, zero-width characters, the byte order mark, tag characters),
- * the line and paragraph separators, lone surrogates, every other code point
- * Unicode says to render as nothing (`Default_Ignorable_Code_Point`: the
- * Hangul fillers, the combining grapheme joiner, variation selectors), and
- * two that render blank or as a box, the blank Braille pattern and the object
- * replacement character. And code points whose look the page cannot vouch
- * for: private-use ones, which a font may draw as anything; unassigned ones;
- * and every space but U+0020, so no-break, ideographic, thin and other
- * spaces cannot pass for an ordinary one.
- */
-const UNSAFE_CODE_POINT =
-  /^(?:[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Co}\p{Cn}\p{Default_Ignorable_Code_Point}\u2800\ufffc]|\p{Cs}|(?!\u0020)\p{Zs})$/u;
-
-/** A combining mark, which draws on the character before it. */
-const COMBINING_MARK = /^\p{M}$/u;
-
-/** The combining marks shown on one character; any after them is shown escaped. */
-const MAX_COMBINING_MARKS = 3;
-
-/** `codePoint` escaped: `\u{XXXX}`. */
-function escaped(codePoint: string): string {
-  const hex = (codePoint.codePointAt(0) ?? 0)
-    .toString(16)
-    .toUpperCase()
-    .padStart(4, '0');
-  return `\\u{${hex}}`;
-}
-
-/** Each code point of `value` as it is shown: itself, doubled for a backslash, or escaped. */
-function shownParts(value: string): string[] {
-  const parts: string[] = [];
-  let marks = 0;
-  for (const codePoint of value) {
-    if (UNSAFE_CODE_POINT.test(codePoint)) {
-      parts.push(escaped(codePoint));
-      marks = 0;
-    } else if (COMBINING_MARK.test(codePoint)) {
-      marks += 1;
-      parts.push(marks > MAX_COMBINING_MARKS ? escaped(codePoint) : codePoint);
-    } else {
-      parts.push(codePoint === '\\' ? '\\\\' : codePoint);
-      marks = 0;
-    }
-  }
-  return parts;
-}
-
-const ELLIPSIS = '…';
-
-/**
- * `value` as a display string: each unsafe code point escaped, a backslash
- * doubled, a fourth and later combining mark on one character escaped, and
- * the whole cut to `maxLength` code points, an escape never cut in two, with
- * `…` at the end when anything was cut.
- */
-export function displayText(value: string, maxLength: number): string {
-  const parts = shownParts(value);
-  let length = 0;
-  let out = '';
-  for (const [index, part] of parts.entries()) {
-    const partLength = Array.from(part).length;
-    const last = index === parts.length - 1;
-    // Room for the ellipsis, unless this is the last part and it fits.
-    if (length + partLength > maxLength - (last ? 0 : 1)) {
-      return `${out}${ELLIPSIS}`;
-    }
-    out += part;
-    length += partLength;
-  }
-  return out;
-}
-
 /** A line of the display data. */
 export interface DisplayField {
   readonly label: string;
   readonly value: string;
   readonly before?: string;
-}
-
-/** Text the requester wrote, shown as a quotation and never as the operation. */
-export interface QuotedText {
-  readonly type: 'quote';
-  readonly source: 'requester';
-  readonly text: string;
 }
 
 /** What the approval page shows of one approval: typed display data, never HTML. */
@@ -339,33 +248,12 @@ export function renderOperation(
     operation: displayText(approval.operationId, DISPLAY_LIMITS.operation),
     title: displayText(title, DISPLAY_LIMITS.title),
     fields: Object.freeze(shownFields),
-    reason:
-      approval.reason === null
-        ? null
-        : Object.freeze({
-            type: 'quote' as const,
-            source: 'requester' as const,
-            text: displayText(approval.reason, DISPLAY_LIMITS.reason),
-          }),
+    reason: approval.reason === null ? null : quotedText(approval.reason),
   });
 }
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
-
-/**
- * Whether `value` is a string as {@link displayText} shows one: at most
- * `maxLength` code points, none of which is shown escaped.
- */
-function isShownText(value: unknown, maxLength: number): value is string {
-  if (!isString(value)) return false;
-  let length = 0;
-  for (const codePoint of value) {
-    if (UNSAFE_CODE_POINT.test(codePoint)) return false;
-    length += 1;
-  }
-  return length <= maxLength;
-}
 
 /**
  * The display data an approval stored when it was filed: what
@@ -407,20 +295,8 @@ export function storedDisplay(value: unknown): OperationDisplay {
       ...(before === undefined ? {} : { before }),
     });
   });
-  let quoted: QuotedText | null = null;
-  if (reason !== null) {
-    if (!isRecord(reason)) throw refused();
-    const { type, source, text, ...more } = reason;
-    if (
-      Object.keys(more).length > 0 ||
-      type !== 'quote' ||
-      source !== 'requester' ||
-      !isShownText(text, DISPLAY_LIMITS.reason)
-    ) {
-      throw refused();
-    }
-    quoted = Object.freeze({ type, source, text });
-  }
+  const quoted = reason === null ? null : storedQuotedText(reason);
+  if (quoted === undefined) throw refused();
   return Object.freeze({
     operation,
     title,

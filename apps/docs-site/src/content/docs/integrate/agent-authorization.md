@@ -1508,6 +1508,8 @@ since then; the upgrade copied its rows into the event store.
 - [API Reference](/integrate/api-reference/) — endpoint contracts, including the
   `is_agent` DCR field and the token-exchange grant.
 - [MCP Quickstart](/integrate/mcp-quickstart/) — end-to-end QAuth → MCP handshake.
+- [Agent action event](/reference/agent-action-event/) — the event by which a resource is to report
+  what an agent did with a token.
 - [ADR-007: MCP-First Positioning](/reference/records/adr/007-mcp-first-positioning/) — why the
   agent-native layer is QAuth's differentiation.
 - [`@qauth-labs/resource-guard`](https://github.com/qauth-labs/qauth/blob/main/libs/sdk/resource-guard/README.md) — the

@@ -11,7 +11,7 @@ import { createTestApprovalFactor } from './testing/approval-factor';
  * THE TEST-ONLY APPROVAL FACTOR IS NOT PART OF A PRODUCTION SERVER (#623).
  *
  * The approval page verifies an approver with the passkey factor
- * (`app/admin/approvals/webauthn-factor.ts`). The test-only factor
+ * (`app/approvals/webauthn-factor.ts`). The test-only factor
  * (`testing/approval-factor.ts`) stands in for it in tests, and is kept out
  * of a production server three ways, each pinned here:
  *
@@ -100,7 +100,7 @@ describe('the test-only approval factor in production (#623)', () => {
     // The walk follows the app: the passkey factor, built in app.ts, and a
     // route module loaded by a dynamic import are on it.
     expect(reached).toContain(
-      join(SRC_DIR, 'app', 'admin', 'approvals', 'webauthn-factor.ts')
+      join(SRC_DIR, 'app', 'approvals', 'webauthn-factor.ts')
     );
     expect(reached).toContain(join(SRC_DIR, 'app', 'routes', 'approvals.ts'));
     const testSupport = [...reached]
