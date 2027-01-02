@@ -78,7 +78,7 @@
       "quote": "A server MUST NOT accept any DPoP proofs without the nonce claim when a DPoP nonce has been provided to the client.",
       "applies": "A proof sent with an access token: the protected resources, the two routes of an Authority Tree's nodes among them, and POST /oauth/introspect when an agent type asks as a node (`verifyResourceRequestProof`, apps/auth-server/src/app/helpers/dpop-resource.ts).",
       "status": "waived",
-      "reason": "The client has a nonce from the token endpoint, and these take its proof without one. There QAuth acts as a resource server, whose nonces §9 keeps apart from an authorization server's, and it gives none. So a holder of the key can make a proof ahead of time, which a nonce would stop. What bounds such a proof is its `iat`, its `jti`, which is good once, and its `ath`: the access token has to exist already, and a token of a tree lives at most five minutes.",
+      "reason": "The client has a nonce from the token endpoint, and these take its proof without one. There QAuth acts as a resource server, whose nonces §9 keeps apart from an authorization server's, and it gives none. So a holder of the key can make a proof ahead of time, which a nonce would stop. What bounds such a proof is its `iat`, its `jti`, which is good once, and its `ath`: the access token has to exist already, and a token of a tree lives at most five minutes, or fifteen when its client is registered for development.",
       "decision": "docs/adr/014-agent-authority-tree.md",
       "revisit": "2027-03-31"
     }

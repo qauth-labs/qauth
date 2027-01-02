@@ -1,6 +1,6 @@
 {
   "specId": "rfc9396",
-  "note": "Hand-authored. `quote` is verbatim from https://www.rfc-editor.org/rfc/rfc9396 with line wrapping removed and nothing else changed. The rows hold while `AUTHORITY_TREE_ENABLED` is on; with it off, its default, no endpoint reads the parameter and discovery lists no type. An ID-JAG that carries the claim is refused either way (ADR-011). One type is supported, `https://schemas.qauth.dev/agent-task/v1-rc.0`, and QAuth defines how two objects of it compare, since §6.1 leaves that to the type (ADR-014 §5): `locations` and `actions` are sets of exact strings, and one object of the subject token must hold all the locations and all the actions of each object asked for. What the type itself asks of its fields is QAuth's and has no row. Nor has a rule without a BCP 14 keyword, which is all of §6 and §6.1, the member `authorization_details_types_supported` (§10) and the string comparison of §12; the tests that prove those cite their sections, and the §8 rows say what a refused comparison answers. What §2.1, §2.2 and §3.1 recommend to an API designer, or allow one, has none either.",
+  "note": "Hand-authored. `quote` is verbatim from https://www.rfc-editor.org/rfc/rfc9396 with line wrapping and the marks of a list removed and nothing else changed. The rows hold while `AUTHORITY_TREE_ENABLED` is on; with it off, its default, no endpoint reads the parameter and discovery lists no type. An ID-JAG that carries the claim is refused either way (ADR-011). One type is supported, `https://schemas.qauth.dev/agent-task/v1-rc.0`, and QAuth defines how two objects of it compare, since §6.1 leaves that to the type (ADR-014 §5): `locations` and `actions` are sets of exact strings, and one object of the subject token must hold all the locations and all the actions of each object asked for. What the type itself asks of its fields is QAuth's and has no row. Nor has a rule without a BCP 14 keyword, which is all of §6 and §6.1, the member `authorization_details_types_supported` (§10) and the string comparison of §12; the tests that prove those cite their sections, and the §8 rows say what a refused comparison answers. What §2.1, §2.2 and §3.1 recommend to an API designer, or allow one, has none either.",
   "requirements": [
     {
       "id": "rfc9396-2-type",
@@ -77,52 +77,20 @@
       "revisit": "2027-03-31"
     },
     {
-      "id": "rfc9396-5-unknown-type",
+      "id": "rfc9396-5-invalid-authorization-details",
       "section": "5",
       "level": "MUST",
-      "quote": "The AS MUST abort processing and respond with an error invalid_authorization_details to the client if any of the following are true of the objects in the authorization_details structure:",
-      "applies": "The first of the five conditions, \"contains an unknown authorization details type value\", at the authorization endpoint, which answers at the client's redirect URI before anybody signs in. The next four rows are the others.",
+      "quote": "The AS MUST abort processing and respond with an error invalid_authorization_details to the client if any of the following are true of the objects in the authorization_details structure: contains an unknown authorization details type value, is an object of known type but containing unknown fields, contains fields of the wrong type for the authorization details type, contains fields with invalid values for the authorization details type, or is missing required fields for the authorization details type.",
+      "applies": "The authorization endpoint, which answers at the client's redirect URI before anybody signs in. Each of the five conditions has its own test.",
       "status": "covered",
       "evidenceMatch": [
         "refuses another type at the redirect URI",
-        "sends a request with an unknown type back"
+        "sends a request with an unknown type back",
+        "refuses an object with an unknown field at the redirect URI",
+        "refuses a field of the wrong type at the redirect URI",
+        "refuses a field with an invalid value at the redirect URI",
+        "refuses an object without a field it needs at the redirect URI"
       ]
-    },
-    {
-      "id": "rfc9396-5-unknown-field",
-      "section": "5",
-      "level": "MUST",
-      "quote": "is an object of known type but containing unknown fields,",
-      "applies": "The second of the five conditions of `invalid_authorization_details`, at the authorization endpoint.",
-      "status": "covered",
-      "evidenceMatch": "refuses an object with an unknown field at the redirect URI"
-    },
-    {
-      "id": "rfc9396-5-wrong-field-type",
-      "section": "5",
-      "level": "MUST",
-      "quote": "contains fields of the wrong type for the authorization details type,",
-      "applies": "The third of the five conditions of `invalid_authorization_details`, at the authorization endpoint.",
-      "status": "covered",
-      "evidenceMatch": "refuses a field of the wrong type at the redirect URI"
-    },
-    {
-      "id": "rfc9396-5-invalid-value",
-      "section": "5",
-      "level": "MUST",
-      "quote": "contains fields with invalid values for the authorization details type, or",
-      "applies": "The fourth of the five conditions of `invalid_authorization_details`, at the authorization endpoint.",
-      "status": "covered",
-      "evidenceMatch": "refuses a field with an invalid value at the redirect URI"
-    },
-    {
-      "id": "rfc9396-5-missing-field",
-      "section": "5",
-      "level": "MUST",
-      "quote": "is missing required fields for the authorization details type.",
-      "applies": "The last of the five conditions of `invalid_authorization_details`, at the authorization endpoint.",
-      "status": "covered",
-      "evidenceMatch": "refuses an object without a field it needs at the redirect URI"
     },
     {
       "id": "rfc9396-7-returned",

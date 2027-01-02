@@ -123,12 +123,16 @@ When the gate reports such a row as unproven it names the pattern, so the fix â€
 cite the test that really proves the sentence, or correct the pattern â€” is
 obvious from the annotation alone.
 
-A row may hold in several places: two endpoints, or two kinds of client. Give it
-a **list** of patterns then. Each pattern needs a passing test that matches it, and
-the matrix names one test for each, or says which pattern has none. With one pattern `a|b` either test is enough, so
-the row would stay proven after the test of one of the places is gone. Write
+A row may hold in several places, such as two endpoints or two kinds of client, or
+list several conditions in one sentence. Give it a **list** of patterns then. Each
+pattern needs a passing test that matches it, and the matrix names one test for
+each, or says which pattern has none. With one pattern `a|b` either test is enough,
+so the row would stay proven after the test of one of the places is gone. Write
 `a|b` inside a pattern only for two tests of the same place, such as a unit test
 and a wire test.
+
+A list that one `MUST` governs is one row, which quotes all of it: an item alone
+has no keyword that a reader could check the row's `level` against.
 
 ### The four statuses
 
