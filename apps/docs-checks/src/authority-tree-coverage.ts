@@ -105,6 +105,8 @@ export function readCoverage(page: string): {
         );
       lines.push({ id: expected, tests, issues, residualRisk });
     }
+    if (lines.every(({ tests, issues }) => tests.length + issues.length === 0))
+      problems.push(`${key} has neither a test nor an issue`);
     if (lines.at(-1)?.residualRisk !== true)
       problems.push(`${key} does not end with the residual risk`);
   }
@@ -199,18 +201,24 @@ export type Setting = Pick<ConfigKey, 'name' | 'owner' | 'default' | 'docs'>;
  *   or in the row of another switch, where a path may end in `/*`. A route that
  *   the tree adds then cannot hide behind a pattern of an API that is always on.
  * - An operation in the table of the tree's routes must be such an operation.
- * - Every setting of the tree must be named in the tree's section, and one that
- *   is off by default in the table of the surfaces that are, too.
+ * - Every setting of the tree, one whose owner is the tree or whose text names
+ *   {@link TREE_SWITCH}, must be named in the tree's section. One that is off by
+ *   default must be in the table of the surfaces that are, too, and the export of
+ *   the maximal API document must turn it on: else the routes behind it are in
+ *   neither document, and nothing above sees them.
  *
  * The admin API has a document of its own, and the default deployment serves
  * none of it, so a comparison cannot tell which of its operations the tree adds.
- * Those, and what is in no API document, are written by hand.
+ * Those, and what is in no API document, are written by hand. So is a route of
+ * the tree under the pattern of another switch, such as one below `/ssf/`.
  */
 export function threatModelProblems(input: {
   readonly threatModel: string;
   readonly maximal: ApiDocument;
   readonly byDefault: ApiDocument;
   readonly settings: readonly Setting[];
+  /** The source of the script that writes both documents. */
+  readonly exporter: string;
 }): string[] {
   const { threatModel, settings } = input;
   const always = new Set(operationsOf(input.byDefault));
@@ -237,6 +245,7 @@ export function threatModelProblems(input: {
     ({ owner, docs }) =>
       owner === 'authority-tree' || docs.includes(`\`${TREE_SWITCH}\``)
   );
+  const switches = keys.filter((key) => key.default === 'false');
 
   return [
     ...switched
@@ -254,8 +263,11 @@ export function threatModelProblems(input: {
     ...keys
       .filter(({ name }) => !named.has(name))
       .map(({ name }) => `${name} is a setting of the tree, and is not named`),
-    ...keys
-      .filter((key) => key.default === 'false' && !listed.has(key.name))
+    ...switches
+      .filter(({ name }) => !listed.has(name))
       .map(({ name }) => `${name} is off by default, and is in no row`),
+    ...switches
+      .filter(({ name }) => !input.exporter.includes(`    ${name}: 'true',`))
+      .map(({ name }) => `${name} is not on in the maximal API document`),
   ];
 }

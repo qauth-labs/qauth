@@ -45,6 +45,10 @@ const IDS = [
 const MAXIMAL = readDocument('apps/docs-site/public/openapi.json');
 const BY_DEFAULT = readDocument('stable-surface/openapi.json');
 const SETTINGS: readonly Setting[] = CONFIG_KEY_REGISTRY;
+const EXPORTER = read('apps/auth-server/src/openapi-export.ts');
+
+/** What switches a test or a suite off, as a modifier of its call or as an option of it. */
+const OFF = new Set(['skip', 'skipIf', 'runIf', 'todo', 'fails']);
 
 /** The name a call starts with and the properties after it: `it.each(…)` is `it`, `each`. */
 function calleeOf(node: ts.Expression): string[] {
@@ -58,7 +62,9 @@ function calleeOf(node: ts.Expression): string[] {
 
 /**
  * The titles of the tests in `text`, as written: the placeholders of `it.each`
- * and of a template stay. A test that is skipped holds nothing, so it has none.
+ * and of a template stay. A test that is switched off holds nothing, so it has
+ * none, and neither has one in a suite that is: one that is skipped, also on a
+ * condition, that is still to be written, or that is expected to fail.
  */
 function testTitles(file: string, text: string): string[] {
   const source = compiler.createSourceFile(file, text).sourceFile;
@@ -67,8 +73,16 @@ function testTitles(file: string, text: string): string[] {
     if (ts.isCallExpression(node)) {
       const [name = '', ...modifiers] = calleeOf(node.expression);
       const known = ['describe', 'it', 'test'].includes(name);
-      if (known && modifiers.some((each) => ['skip', 'todo'].includes(each)))
-        return;
+      const options = node.arguments[1];
+      const named = [
+        ...modifiers,
+        ...(options !== undefined && ts.isObjectLiteralExpression(options)
+          ? options.properties.flatMap((each) =>
+              ts.isSpreadAssignment(each) ? [] : [each.name.getText(source)]
+            )
+          : []),
+      ];
+      if (known && named.some((each) => OFF.has(each))) return;
       const title = node.arguments[0];
       if (known && name !== 'describe' && title !== undefined) {
         if (
@@ -172,11 +186,19 @@ describe('the tests of the Authority Tree', () => {
     for (const other of [
       `it('moves no token to a new key'`,
       `it.skip('${title}'`,
+      `it.skipIf(true)('${title}'`,
+      `it.runIf(false)('${title}'`,
+      `it.fails('${title}'`,
+      `it('${title}', { skip: true }`,
       `// it('${title}'`,
     ])
       expect(
         problemsWith(testTitles(file, changed(source, start, other)))
       ).toEqual([count([])]);
+    for (const suite of ['describe.skip', 'describe.skipIf(true)'])
+      expect(
+        problemsWith(testTitles(file, source.replaceAll(/^describe/gm, suite)))
+      ).toContain(count([]));
     expect(problemsWith([...(titlesOf(file) ?? []), title])).toEqual([
       count([title, title]),
     ]);
@@ -213,7 +235,8 @@ describe('a line of the page', () => {
   it('without a test names an issue, or it is the residual risk', () => {
     const nothing =
       'T1.1 has no test, and names neither an issue nor a residual risk';
-    expect(problemsOf()).toEqual([nothing]);
+    const section = 'T1 has neither a test nor an issue';
+    expect(problemsOf()).toEqual([nothing, section]);
     for (const other of [
       'Issue: to be filed.',
       'Issue: #1698',
@@ -223,6 +246,7 @@ describe('a line of the page', () => {
       expect(problemsOf(other)).toEqual([
         `T1.1 names neither a test nor an issue in "${other}"`,
         nothing,
+        section,
       ]);
   });
 
@@ -233,14 +257,32 @@ describe('a line of the page', () => {
         ['015-3'],
         () => []
       );
-    expect(page('- **015-3.1** Residual risk: none.')).toEqual([]);
-    expect(page()).toEqual(['015-3 does not end with the residual risk']);
-    expect(page('- **015-3.1** Residual risk:')).toContain(
-      '015-3 does not end with the residual risk'
+    const issue = (id: string) =>
+      `- **${id}** A claim.\n  - Issue: #1698, the broker.`;
+    const noEnd = '015-3 does not end with the residual risk';
+
+    expect(
+      page(issue('015-3.1'), '- **015-3.2** Residual risk: none.')
+    ).toEqual([]);
+    expect(page(issue('015-3.1'))).toEqual([noEnd]);
+    expect(page(issue('015-3.1'), '- **015-3.2** Residual risk:')).toContain(
+      noEnd
     );
-    expect(page('- **015-3.2** Residual risk: none.')).toEqual([
-      '015-3.1 is missing: "- **015-3.2** Residual risk: none." is there',
+    expect(
+      page(issue('015-3.1'), '- **015-3.3** Residual risk: none.')
+    ).toEqual([
+      '015-3.2 is missing: "- **015-3.3** Residual risk: none." is there',
     ]);
+  });
+
+  it('is not the only one of its section when it is the residual risk', () => {
+    expect(
+      coverageProblems(
+        '### T1: A title\n\n- **T1.1** Residual risk: none.',
+        ['T1'],
+        () => []
+      )
+    ).toEqual(['T1 has neither a test nor an issue']);
   });
 });
 
@@ -253,6 +295,7 @@ describe('the Authority Tree in the threat model', () => {
       maximal: MAXIMAL,
       byDefault: BY_DEFAULT,
       settings: SETTINGS,
+      exporter: EXPORTER,
       ...change,
     });
   /** The maximal API document with one more operation. */
@@ -325,6 +368,7 @@ describe('the Authority Tree in the threat model', () => {
     expect(added({})).toEqual([
       'REMOTE_APPROVAL_ENABLED is a setting of the tree, and is not named',
       'REMOTE_APPROVAL_ENABLED is off by default, and is in no row',
+      'REMOTE_APPROVAL_ENABLED is not on in the maximal API document',
     ]);
     expect(added({ owner: 'authority-tree', default: '3', docs: '' })).toEqual([
       'REMOTE_APPROVAL_ENABLED is a setting of the tree, and is not named',
