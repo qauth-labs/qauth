@@ -64,7 +64,7 @@ describe('[GET /oauth/authorize] [POST /oauth/token] RFC 9396 §7 — what the c
       },
     ],
   ])(
-    'are the same scopes, agent types, places, actions, audience and purpose, for a request that %s (§7, §9.1)',
+    'are the same scopes, agent types, places, actions, audience and purpose, for a request that %s (§3.1, §7, §9.1)',
     async (_what, asks, where) => {
       const key = await newSigningKey();
 

@@ -944,7 +944,7 @@ describe(`${part.id}: what the new token may do`, () => {
     return members(defined(answer));
   }
 
-  it('gives a child what its parent named, and says which token caused it, in the answer, the claim and the row', async () => {
+  it('gives a child what its parent named, and says which token caused it, in the answer, the claim and the row (RFC 9396 §7, §7.1)', async () => {
     const lead = await leadOf();
     const named = [{ ...ONE, purpose: 'Review the release', task: 'review' }];
 
@@ -1101,7 +1101,7 @@ describe(`${part.id}: what the new token may do`, () => {
         'one object too much beside a good one',
         [ONE, { ...ONE, actions: ['x'] }],
       ],
-    ])('%s', async (_what, objects) => {
+    ])('%s (RFC 9396 §8)', async (_what, objects) => {
       await refused(
         { held: 'byNone' },
         'authorization_details_exceed_subject_token',
@@ -1145,7 +1145,7 @@ describe(`${part.id}: what the new token may do`, () => {
         'more than 4096 bytes',
         Array(8).fill({ ...ONE, locations: ['l'.repeat(500)] }),
       ],
-    ])('%s', async (_what, objects) => {
+    ])('%s (RFC 9396 §8)', async (_what, objects) => {
       await refused(
         { objects: 'notConforming' },
         'authorization_details_invalid',
