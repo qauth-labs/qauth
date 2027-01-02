@@ -765,8 +765,8 @@ entities:
       realm: { fields: [realmId], target: Realm, cardinality: many-to-one, onDelete: cascade }
     checks:
       credential_vends_asked_are_lists: "(jsonb_typeof(resources) = 'array' AND NOT jsonb_path_exists(resources, 'strict $[*] ? (@.type() != \"string\")')) AND (jsonb_typeof(permissions) = 'array' AND NOT jsonb_path_exists(permissions, 'strict $[*] ? (@.type() != \"string\")'))"
-      credential_vends_credential: "(credential_id IS NULL) = (upstream_grant_id IS NULL) AND (credential_id IS NULL) = (expires_at IS NULL) AND (deleted_at IS NULL OR credential_id IS NOT NULL)"
-      credential_vends_decision: "(decision = 'granted' AND reason IS NULL AND credential_id IS NOT NULL AND tree_id IS NOT NULL AND deleted_at IS NULL) OR (decision = 'refused' AND reason IS NOT NULL)"
+      credential_vends_credential: "(credential_id IS NULL) = (upstream_grant_id IS NULL) AND (expires_at IS NULL OR credential_id IS NOT NULL) AND (deleted_at IS NULL OR credential_id IS NOT NULL)"
+      credential_vends_decision: "(decision = 'granted' AND reason IS NULL AND credential_id IS NOT NULL AND expires_at IS NOT NULL AND tree_id IS NOT NULL AND deleted_at IS NULL) OR (decision = 'refused' AND reason IS NOT NULL)"
       credential_vends_jkt_format: "jkt ~ '^[A-Za-z0-9_-]{43}$'"
     source: libs/infra/db/src/lib/schema/credential-vends.ts
   DeploymentNode:
