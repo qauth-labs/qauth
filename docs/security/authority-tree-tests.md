@@ -35,6 +35,7 @@ its line, nor whether an issue is still open. A review does all of that.
   - Test: `apps/auth-server/src/app/spawn-assertion.integration.test.ts`, "moves no token to another key without an assertion"
   - Test: `apps/auth-server/src/app/spawn-assertion.integration.test.ts`, "refuses an assertion %s, with one event and no row"
   - Test: `apps/wire-suite/src/suites/authority-tree/spawn-assertion.wire.test.ts`, "refuses an assertion that another agent signed with its own key, and carries that key, with invalid_request (§2.2.2)"
+  - Test: `apps/auth-server/src/app/authority-tree-gate-attacks.integration.test.ts`, "starts nobody by a statement for another token: that of a neighbour, or an earlier one of the same agent"
 - **T1.2** A copy of the root's token is worth nothing to the agents that its
   audience names, under a key of their own or under none.
   - Test: `apps/auth-server/src/app/authority-tree-root-attacks.integration.test.ts`, "gives the agents its audience names nothing for a copy of the root, under a key of their own or none"
@@ -42,7 +43,11 @@ its line, nor whether an issue is still open. A review does all of that.
   refused, and so is one that has actors of its own.
   - Test: `apps/auth-server/src/app/spawn-assertion.integration.test.ts`, "takes an assertion for a move to another key alone: not under the own key, not beside an actor token, not for an unbound token"
   - Test: `apps/auth-server/src/app/authority-tree-actors.integration.test.ts`, "refuses an actor token that has actors of its own, and takes none from one that has not"
-- **T1.4** Residual risk: a token that is bound to no key needs no statement, and
+- **T1.4** A key names one agent of a tree for good. It gets no token as another agent
+  type, under another parent, or once that agent has ended.
+  - Test: `apps/auth-server/src/app/spawn-assertion.integration.test.ts`, "gives it to no other type, under no other parent, and to nobody once the node is revoked or over"
+  - Test: `apps/auth-server/src/app/authority-tree-ledger.integration.test.ts`, "makes one node of two exchanges at once that show the tree a new key"
+- **T1.5** Residual risk: a token that is bound to no key needs no statement, and
   each agent that its audience names may exchange it. An ordinary app has such tokens,
   and so has an agent client without a `max_agent_mode` that sends no proof. An agent
   type gets none but the leaf of T3.5, which is exchanged for nothing.
@@ -77,7 +82,11 @@ its line, nor whether an issue is still open. A review does all of that.
 - **T2.7** No login of the person lies where an agent could use it in place of its
   own credential.
   - Issue: #1757, the check before a session starts.
-- **T2.8** Residual risk: an agent can read, copy and replay what it is handed,
+- **T2.8** A root that proves another key at a refresh is the agent it was: an end reaches
+  what it got under either key, and what it started under each.
+  - Test: `apps/auth-server/src/app/authority-tree-ledger.integration.test.ts`, "keeps a refresh in the root's node, whatever key it proves"
+  - Test: `apps/auth-server/src/app/authority-tree-gate-attacks.integration.test.ts`, "ends a root that proved another key at a refresh as the one agent it is, with what it started under each"
+- **T2.9** Residual risk: an agent can read, copy and replay what it is handed,
   within its ceiling and for as long as that credential lives. Two processes of
   one operating system user are kept apart only softly: one can make the other
   act. And one that reads both the key of an agent type and the refresh token of a
@@ -138,6 +147,7 @@ its line, nor whether an issue is still open. A review does all of that.
   is issued and nothing is spent.
   - Test: `apps/auth-server/src/app/authority-tree-ledger.integration.test.ts`, "hands out no token while its row cannot be written, and spends nothing"
   - Test: `apps/auth-server/src/app/agent-type-dpop.integration.test.ts`, "answers a correct request 503 with Retry-After while the store of used proofs fails, and spends nothing"
+  - Test: `apps/auth-server/src/app/spawn-assertion.integration.test.ts`, "answers 503 with Retry-After while the store of used assertions is down, and takes the same one once it is back"
 - **T5.2** An end that the denylist could not take is an end all the same. A client
   or a node that revokes, and a person who ends an agent or withdraws a consent, is
   told so with a 503, and the denylist is repaired.
@@ -159,20 +169,24 @@ its line, nor whether an issue is still open. A review does all of that.
 ### T6: Prompt injection
 
 - **T6.1** An agent that is talked into more gets no scope, audience or right that
-  its own token does not have.
+  its own token does not have, and no longer life.
   - Test: `apps/wire-suite/src/suites/authority-tree/child-limits.wire.test.ts`, "refuses a scope %s, with invalid_scope (§2.1; RFC 6749 §5.2)"
   - Test: `apps/wire-suite/src/suites/authority-tree/child-limits.wire.test.ts`, "refuses an audience %s, with invalid_target (§2.2.2)"
   - Test: `apps/wire-suite/src/suites/authority-tree/child-limits.wire.test.ts`, "refuses a right %s, with invalid_authorization_details (§6, §8)"
   - Test: `apps/wire-suite/src/suites/authority-tree/child-limits.wire.test.ts`, "refuses an agent that narrows its own token a right the token does not have, with invalid_authorization_details (§6, §8)"
+  - Test: `apps/auth-server/src/app/authority-tree-lifetimes.integration.test.ts`, "gives a child at most what its parent has left"
 - **T6.2** Nor does it get what its type is not registered for, whatever its parent
   grants.
   - Test: `apps/auth-server/src/app/agent-task-part.integration.test.ts`, "refuses a child a right its type is not registered for, though its parent holds it"
   - Test: `apps/auth-server/src/app/token-exchange-registered-scopes.flow.integration.test.ts`, "refuses a scope the agent is not registered for, until the agent asks for less"
-- **T6.3** It starts only the agents that an operator lets its type start, at most
-  four deep and as many as the tree may have.
+- **T6.3** It starts only the agents that an operator lets its type start, and the type
+  of each agent above it, at most four deep and as many as the tree may have. It narrows
+  its own token eight times in a row at most.
   - Test: `apps/auth-server/src/app/spawn-assertion.integration.test.ts`, "starts none of a type with an empty list, its own among them, though the aud names it"
   - Test: `apps/auth-server/src/app/spawn-assertion.integration.test.ts`, "starts a lead below a lead four levels down, and no fifth"
   - Test: `apps/auth-server/src/app/spawn-assertion.integration.test.ts`, "starts no fourth node of a tree, renews those it has, and starts one again once another has ended"
+  - Test: `apps/auth-server/src/app/authority-tree-gate-attacks.integration.test.ts`, "starts nobody two levels down whom the consent step did not name as an agent, though the aud of the root names them"
+  - Test: `apps/auth-server/src/app/authority-tree-actors.integration.test.ts`, "narrows a token eight times in a row and no ninth, and eight times again once it is renewed"
 - **T6.4** It cannot say where it comes from: QAuth writes that, and reads no name
   of its own records from a request.
   - Test: `apps/auth-server/src/app/agent-task-part.integration.test.ts`, "starts a child with one of the two places and one of the two actions, and says which token caused it"
@@ -240,6 +254,7 @@ its line, nor whether an issue is still open. A review does all of that.
   - Test: `apps/auth-server/src/app/authority-tree-revocation.integration.test.ts`, "leaves no live refresh token when a refresh races %s, and neither ends in a deadlock"
   - Test: `apps/auth-server/src/app/authority-tree-client-end.integration.test.ts`, "leaves no live token when a refresh of a root races %s, and neither ends in a deadlock"
   - Test: `apps/auth-server/src/app/authority-tree-client-end.integration.test.ts`, "gives no node to a type that is %s while its exchange is under way"
+  - Test: `apps/auth-server/src/app/authority-tree-gate-attacks.integration.test.ts`, "leaves no agent alive that another starts by its statement while the person ends that one"
 - **015-1.3** The deletion of a client or of an account ends its trees.
   - Test: `apps/auth-server/src/app/authority-tree-client-end.integration.test.ts`, "ends the tree the deleted type is the root of, and in another its node with what is below it"
   - Test: `apps/auth-server/src/app/authority-tree-client-end.integration.test.ts`, "has every tree of a deleted account inactive, and says why it ended"
@@ -258,8 +273,14 @@ its line, nor whether an issue is still open. A review does all of that.
 - **015-1.6** An agent type takes nothing out of its tree that an end would not reach:
   it gets no ID-JAG.
   - Test: `apps/auth-server/src/app/agent-types.integration.test.ts`, "refuses an agent type an ID-JAG, and gives one to an agent client without a mode"
-- **015-1.7** Residual risk: a resource server that verifies tokens by itself takes
-  one until it expires. An approval that gave no refresh token has no grant that
+- **015-1.7** A tree that ended while the switch was off does not come back with it.
+  - Test: `apps/auth-server/src/app/authority-tree-tokens.integration.test.ts`, "ends the trees of before for good, and leaves an ordinary client alone"
+  - Test: `apps/auth-server/src/app/authority-tree-repeated-refresh.integration.test.ts`, "ends the family of a tree for a repeat, as before"
+  - Test: `apps/auth-server/src/app/authority-tree-gate-attacks.integration.test.ts`, "brings back no agent of a tree that ended meanwhile, and goes on with one that nobody refreshed"
+- **015-1.8** Residual risk: a resource server that verifies tokens by itself takes
+  one until it expires. The switch itself ends a tree at its next refresh alone: one that
+  nobody refreshes while it is off goes on once it is on again, also where its client
+  revoked an access token of it meanwhile. An approval that gave no refresh token has no grant that
   could end: its tree goes on until its access tokens expire. An ID-JAG that an agent
   client without a `max_agent_mode` got in a tree names no tree, and what another
   authorization server gives for it is outside.
@@ -279,13 +300,24 @@ its line, nor whether an issue is still open. A review does all of that.
 - **015-2.3** A refused renewal ends the node. The broker never asks again for
   less.
   - Issue: #1698, the renewals of the broker.
-- **015-2.4** An answer to a refresh that was lost on the way is no theft.
-  - Issue: #1729, which takes the refresh token of a root once more within a minute.
+- **015-2.4** An answer to a refresh that was lost on the way is no theft. The refresh
+  token is taken once more within a minute, under the same key and while nobody used that
+  answer, and every other second use ends the tree.
+  - Test: `apps/auth-server/src/app/authority-tree-repeated-refresh.integration.test.ts`, "gives a pair that works, leaves the lost one dead, and the tree with its children alive"
+  - Test: `apps/auth-server/src/app/authority-tree-repeated-refresh.integration.test.ts`, "takes a second repeat, and counts the minute from the first rotation"
+  - Test: `apps/auth-server/src/app/authority-tree-repeated-refresh.integration.test.ts`, "ends the tree as a replay when it %s"
+  - Test: `apps/auth-server/src/app/authority-tree-repeated-refresh.integration.test.ts`, "leaves the tree alive with one live refresh token when one is sent three times at once"
+  - Test: `apps/auth-server/src/app/authority-tree-repeated-refresh.integration.test.ts`, "gives no more scope than the first refresh left, and ends nothing for asking"
+  - Test: `apps/wire-suite/src/suites/authority-tree/revocation.wire.test.ts`, "ends the whole tree, the newest refresh token with it (§4.14.2)"
 - **015-2.5** Residual risk: a cap that is lowered in the database by hand ends the
   nodes above it too, but takes no lock, so an exchange that is under way may still give
   such a node a token. A metadata document that stops declaring `is_agent` ends nothing
   until the person signs out. A right that an operator takes away stays on the tokens
-  that have it, and a root keeps what was approved until its grant ends.
+  that have it, and a root keeps what was approved until its grant ends. An agent type that
+  an operator adds to a list waits for the next approval, unless the `audience` of the root
+  named it already: the person then saw it among the places and not among the agents. And
+  a call of a resource with the access token of a lost answer is not seen, so the refresh
+  token is taken once more after one.
 
 ### ADR-015 Decision 3: Owner routes run the management guard
 
@@ -294,6 +326,7 @@ its line, nor whether an issue is still open. A review does all of that.
   - Test: `apps/auth-server/src/app/account-agent-sessions.integration.test.ts`, "refuses a root, a node and a leaf token of the person’s own tree on each route"
   - Test: `apps/auth-server/src/app/account-agents.integration.test.ts`, "are no agent’s to read or change: its tokens are refused on every route"
   - Test: `apps/auth-server/src/app/helpers/family-token.test.ts`, "is refused on the %s family while the tree is on, a root without `act` included"
+  - Test: `apps/auth-server/src/app/account-agents.integration.test.ts`, "is refused on every operation of %s"
 - **015-3.2** Each route of the owner touches the rows of that person alone.
   - Test: `apps/auth-server/src/app/account-agent-sessions.integration.test.ts`, "is 404 to a read of another person, whose end of it counts 0 like one of an unknown and of an ended id"
   - Test: `apps/auth-server/src/app/account-agents.integration.test.ts`, "are 404 to anybody else on every route, and stay as they are"
@@ -310,11 +343,17 @@ its line, nor whether an issue is still open. A review does all of that.
   - Test: `apps/auth-server/src/app/authority-tree-introspection.integration.test.ts`, "tells a node of another tree of the same type and person neither"
   - Test: `apps/auth-server/src/app/authority-tree-introspection.integration.test.ts`, "tells a client of the same type that shows no token of its own neither"
   - Test: `apps/auth-server/src/app/authority-tree-introspection.integration.test.ts`, "refuses a node that shows a token %s, and says nothing of the token it asks about"
-- **015-3.5** The routes of the owner that come later run the same guard.
+- **015-3.5** The sessions of a person's agents are for a token of the account API in that
+  person's own hand: for no other credential of theirs, and for no administrator who acts
+  for them.
+  - Test: `apps/auth-server/src/app/account-agent-sessions.integration.test.ts`, "refuses every other credential of the person on each route, and ends nothing"
+  - Test: `apps/auth-server/src/app/account-agent-sessions.integration.test.ts`, "asks for no fresh sign-in on any route, and refuses an act chain on each"
+  - Test: `apps/auth-server/src/app/admin-act-chain-tokens.integration.test.ts`, "is refused on each route of the person’s agent sessions, which are no admin’s"
+- **015-3.6** The routes of the owner that come later run the same guard.
   - Issue: #1723, the raise of an agent's root ceiling.
   - Issue: #1746, the bindings of an agent.
   - Issue: #1762, the requests, windows, mutes and blocks of remote approval.
-- **015-3.6** Residual risk: a stolen session of the account console is the owner,
+- **015-3.7** Residual risk: a stolen session of the account console is the owner,
   as it was before the tree.
 
 ### ADR-015 Decision 4: Agent types authenticate by a strict client assertion
@@ -426,8 +465,13 @@ its line, nor whether an issue is still open. A review does all of that.
   goes past the screen for an agent type: both refuse it.
   - Test: `apps/auth-server/src/app/authority-tree-consent.integration.test.ts`, "gives it no code, even with a first-party profile on its row"
   - Test: `apps/auth-server/src/app/authority-tree-consent.integration.test.ts`, "gives it no device code"
-- **015-11.3** The screen shows the whole tree that the approval starts.
+- **015-11.3** The screen shows the whole tree that the approval starts. One that it
+  cannot show whole, or that changed while the person read, gives no code.
   - Test: `apps/auth-server/src/app/authority-tree-ceiling.flow.integration.test.ts`, "shows both agents, both places and both actions, and the token may do that and no more"
+  - Test: `apps/auth-server/src/app/authority-tree-ceiling.flow.integration.test.ts`, "refuses a ceiling over the step’s limits at the redirect URI, signed in or not, and starts no interaction"
+  - Test: `apps/auth-server/src/app/authority-tree-ceiling.flow.integration.test.ts`, "gives no code and asks again when %s while the person reads"
+  - Test: `apps/auth-server/src/app/authority-tree-root-attacks.integration.test.ts`, "issues a root with %s for the places its consent step showed, also where a token mapper adds one"
+  - Test: `apps/auth-server/src/app/authority-tree-gate-attacks.integration.test.ts`, "starts nobody two levels down whom the consent step did not name as an agent, though the aud of the root names them"
 - **015-11.4** Residual risk: the rule is for the authorization code flow alone. An
   agent that exchanges the token of an ordinary app starts a tree with no screen of
   its own: the person approved that app. It starts another with each exchange until
