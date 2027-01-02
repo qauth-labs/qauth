@@ -8,6 +8,7 @@ import { Route } from '../routes/_signed-in/clients_.$clientId';
 import { securityOf } from '../server/administration';
 import type { ClientLogoView } from '../server/client-logo';
 import {
+  type AgentTypeChoice,
   CLIENTS_OPERATIONS,
   type ClientsDone,
   type ClientTab,
@@ -65,6 +66,9 @@ export const CLIENT: AdminSchemas.AdminClient = {
   environment: 'production',
   isAgent: false,
   maxAgentMode: null,
+  spawnAllowlist: [],
+  registeredRights: {},
+  eventAudiences: [],
   verifiedDomain: null,
   firstPartyProfile: null,
   firstPartyPolicy: null,
@@ -117,6 +121,8 @@ export interface HeldClient {
   families: FamilyItem[];
   roles: AdminSchemas.AdminRealmRole[];
   serviceAccount: ServiceAccountRoles;
+  /** The realm's agent types, as the Agent tab reads them (#1741). */
+  agentTypes: AgentTypeChoice[] | null;
 }
 
 const shown = <Item,>(items: readonly Item[]) =>
@@ -148,6 +154,8 @@ function tabData(held: HeldClient, tab: ClientTab): ClientTabData {
         roles: shown(held.roles),
         serviceAccount: held.serviceAccount,
       };
+    case 'agent':
+      return { tab, agentTypes: held.agentTypes };
     case 'access':
     case 'danger':
       return { tab };
@@ -171,6 +179,7 @@ export async function openClientPage(
     families: [],
     roles: [],
     serviceAccount: { held: { kind: 'shown', roles: [] }, offered: null },
+    agentTypes: [],
     ...given,
   };
   const calls = holdCalls();

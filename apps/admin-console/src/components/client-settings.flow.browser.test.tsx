@@ -11,7 +11,7 @@ import {
   reviewSteps,
 } from '../testing/client-page';
 import { pressOn } from '../testing/review-focus';
-import { button, heading, says, saysNot } from '../testing/review-page';
+import { button, heading, press, says, saysNot } from '../testing/review-page';
 import { walkPage, type Way } from '../testing/walk-page';
 
 /**
@@ -43,15 +43,20 @@ const choose = (name: string, option: string) =>
     option
   );
 
+const tick = (name: string) =>
+  userEvent.click(page.getByRole('checkbox', { name, exact: false }));
+
 /** A form of the page: its heading, what a draft of it is, and what it says of one that does not pass. */
 interface Form {
-  readonly tab: 'settings' | 'access' | 'credentials';
+  readonly tab: 'settings' | 'access' | 'agent' | 'credentials';
   readonly heading: string;
   /** Changes the client. */
   readonly change: () => unknown;
   /** Back to what the client holds. */
   readonly restore?: () => unknown;
   readonly spoil?: () => unknown;
+  /** Mends what `spoil` did, where that is not `change`. */
+  readonly repair?: () => unknown;
   readonly problem?: string;
 }
 
@@ -93,6 +98,30 @@ const FORMS: Readonly<Record<string, Form>> = {
         en.t('admin.clients.field.redirect-uris'),
         'https://docs.example.com/new'
       ),
+  },
+  agent: {
+    tab: 'agent',
+    heading: en.t('admin.clients.agent.heading'),
+    change: async () => {
+      await tick(en.t('admin.clients.agent.check'));
+      await choose(
+        en.t('admin.clients.field.agent-mode'),
+        en.t('admin.clients.agent-mode.readonly')
+      );
+      await press(en.t('admin.clients.rights.add'));
+      await fill(en.t('admin.clients.rights.name'), 'github');
+    },
+    spoil: async () => {
+      await tick(en.t('admin.clients.agent.check'));
+      await choose(
+        en.t('admin.clients.field.agent-mode'),
+        en.t('admin.clients.agent-mode.readonly')
+      );
+      await press(en.t('admin.clients.rights.add'));
+      await fill(en.t('admin.clients.rights.name'), 'Git Hub');
+    },
+    repair: () => fill(en.t('admin.clients.rights.name'), 'github'),
+    problem: en.t('admin.clients.problem.adapter-name'),
   },
   keys: {
     tab: 'credentials',
@@ -171,7 +200,7 @@ function stepsOf(form: Form) {
         drafted.passes = true;
         await (drafted.given['edit'] === 'unchanged'
           ? form.restore?.()
-          : form.change());
+          : (form.repair ?? form.change)());
       },
       RELOAD: async () => {
         await shared.events.RELOAD();
@@ -296,6 +325,18 @@ const WAYS: readonly Way[] = [
     given: { form: 'signIn', policy: 'looser' },
     events: ['REVIEW', 'TYPE', 'REVIEW', 'DONE', 'CANCEL'],
     ends: 'clientShown',
+  },
+  {
+    what: 'an adapter with no name the admin API takes, then a right one',
+    given: { form: 'agent', entry: 'invalid', saveClass: 'security' },
+    events: ['REVIEW', 'TYPE', 'REVIEW', 'DONE', 'CANCEL'],
+    ends: 'clientShown',
+  },
+  {
+    what: 'an agent type made and approved',
+    given: { form: 'agent', saveClass: 'security' },
+    events: ['REVIEW', 'DONE', 'SAVE', 'DONE'],
+    ends: 'updated',
   },
   {
     what: 'a key set that is none, left',

@@ -1,4 +1,4 @@
-# A client's page (#701) and the forms of its Settings and Access tabs, bound to their graph, for delurio's browser replay
+# A client's page (#701) and the forms of its Settings, Access and Agent tabs, bound to their graph, for delurio's browser replay
 # (#568). What runs is graphs/bindings/admin-console.binding.yaml's: each walk is an admin of its own at a realm of its own.
 #
 # - A preview and a change that goes through are real ones, of the console's server and the fake realm, whose approval is
@@ -53,6 +53,25 @@ scenarios:
       }
     signIn: false
     open: '{adminConsole}/__checks/person?with=approves&to=/clients/c1000000-0000-4000-8000-000000000006?tab=access'
+  # An agent with a mode gets an action more of its first adapter (#1741).
+  newRight:
+    given:
+      {
+        found: true,
+        form: agent,
+        cimd: false,
+        version: held,
+        changedSince: false,
+        entry: valid,
+        lifetime: within,
+        policy: within,
+        limits: read,
+        edit: changed,
+        saveClass: security,
+      }
+    signIn: false
+    open: '{adminConsole}/__checks/person?with=approves&to=/clients/c1000000-0000-4000-8000-000000000005?tab=agent'
+    samples: { client: Report agent }
   unknownClient:
     given:
       {
@@ -96,7 +115,7 @@ nodes:
     role: button
     name: Review the change
     nth: 0 # the Settings tab's two forms each have one, and its own is the first
-    # Each tab has one of the two fields. The name stays, as the heading of the page is read against it.
+    # Each tab has one of the three fields. The name stays, as the heading of the page is read against it.
     before:
       - fill: { role: textbox, name: Description, value: Exports the invoices. }
         optional: true
@@ -107,6 +126,24 @@ nodes:
             value: 'https://export.example.com/signed-in',
           }
         optional: true
+      - fill:
+          {
+            role: textbox,
+            name: 'Actions, one on each line',
+            nth: 0,
+            value: 'contents:write',
+          }
+        optional: true
+  agentModeSelect:
+    {
+      role: combobox,
+      name: Agent mode ceiling,
+      skip: 'the engine compares the value of a select, not the option it shows',
+    }
+  # Two adapters have a group of fields each, and the first is drawn.
+  adapterNameField: { role: textbox, name: Credential adapter, nth: 0 }
+  adapterActionsField:
+    { role: textbox, name: 'Actions, one on each line', nth: 0 }
   mfaSelect:
     {
       role: combobox,

@@ -239,6 +239,9 @@ describe('the test locale', () => {
       when: (chunks) => chunks,
       // The tree an agent's consent allows (#1714).
       adapters: (chunks) => chunks,
+      // What an agent of a client may do, by credential adapter, in the admin console (#1741).
+      adapter: 'A',
+      location: 'L',
       date: 'D',
       levels: 2,
       length: 8,

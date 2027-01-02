@@ -31,7 +31,7 @@ const NO_MODE = 'No agent mode';
 const openAgent = (
   maxAgentMode: AdminSchemas.AdminClient['maxAgentMode'] = null
 ) =>
-  openClientPage('access', {
+  openClientPage('agent', {
     client: { ...CLIENT, isAgent: true, maxAgentMode },
   });
 

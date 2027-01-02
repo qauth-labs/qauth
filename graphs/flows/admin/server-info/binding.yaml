@@ -57,8 +57,10 @@ nodes:
       name: Realm,
       skip: 'the engine compares the value of a select, not the option it shows',
     }
-  # The page's navigation is a list too.
-  experimentalList: { role: list, within: { role: main } }
+  # The page's navigation and its Bearer resources are lists too.
+  experimentalList:
+    { role: list, within: { role: region, name: Experimental features } }
+  bearerResource: { text: 'https://mcp.example.com/notes' }
   switchName: { role: rowheader, hasText: ADMIN_API_ENABLED } # its description is in the header too
   switchDescription: { text: Serve the admin API on its own listener. }
   experimentalDescription: { text: Load AuthMethod plugins from npm packages. }

@@ -24,7 +24,7 @@ status: captured
 title: Read the server info through the admin API, and see it in the admin console
 summary: >-
   An operator-realm admin reads the deployment's server info: the QAuth release it runs, every deployment switch,
-  each on or off and read-only, and the experimental features it turns on. The admin pipeline lets only an
+  each on or off and read-only, the resources that take an agent's token as Bearer (#1741), and the experimental features it turns on. The admin pipeline lets only an
   operator-realm admin whose role holds serverInfo.read, with qauth:admin:read in the token, read it. In the console,
   the server info page asks for it only for an operator-realm admin; a realm-local admin is told it is the operator
   realm's, and a failed read says so, with the trace id to quote.
@@ -123,12 +123,12 @@ initial: idle
 states:
   idle:
     title: Wait for a read of the server info
-    source: apps/auth-server/src/app/admin/server-info/routes.ts:117
+    source: apps/auth-server/src/app/admin/server-info/routes.ts:124
     on:
       CALL:
         target: guardingToken
         say: 'an admin client sends GET /admin/v1-rc.0/realms/<realmId>/server-info'
-        source: apps/auth-server/src/app/admin/server-info/routes.ts:38
+        source: apps/auth-server/src/app/admin/server-info/routes.ts:40
       OPEN_PAGE:
         target: choosingCall
         say: "a signed-in admin opens the console's /server-info"
@@ -199,7 +199,7 @@ states:
         source: apps/auth-server/src/app/admin/pipeline.ts:1036
       - target: server_info
         say: 'the caller holds it: the handler builds the answer from what this node runs'
-        source: apps/auth-server/src/app/admin/server-info/routes.ts:136
+        source: apps/auth-server/src/app/admin/server-info/routes.ts:143
 
   # The console's page.
 
@@ -246,7 +246,7 @@ states:
   server_info:
     type: final
     title: Answer the server info
-    source: apps/auth-server/src/app/admin/server-info/routes.ts:134
+    source: apps/auth-server/src/app/admin/server-info/routes.ts:141
     response:
       status: 200
       headers:
@@ -257,6 +257,9 @@ states:
         switches: >-
           every deployment switch, in the configuration registry's order, each { name, enabled, enabledByDefault,
           description }
+        agentBearerLeafResources: >-
+          the resources of AGENT_BEARER_LEAF_RESOURCES, each as the aud of a token names it: a token an agent type
+          narrows to one of them alone is bound to no key
         experimental: >-
           the experimental features the deployment turns on, in the registry's order, each { feature, title,
           description, docs }
@@ -384,7 +387,7 @@ states:
         Cache-Control: no-store
       body: >-
         the server info page in the console's shell: the version, the deployment switches as a read-only table, the
-        experimental features that are on, and the empty states of the installed plugins and the role health
+        resources that take an agent's token as Bearer, the experimental features that are on, and the empty states of the installed plugins and the role health
 
   server_info_page.operator_only:
     type: final

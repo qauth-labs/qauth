@@ -194,6 +194,7 @@ describe('a client’s page', () => {
     );
     for (const tab of [
       'access',
+      'agent',
       'credentials',
       'sessions',
       'roles',
@@ -229,9 +230,25 @@ describe('a client’s page', () => {
     expect(html).not.toContain(escaped(en.t('admin.clients.grant.id-jag')));
   });
 
+  it('offers an agent type the realm’s agent types, by name, and shows its rights (#1741)', async () => {
+    const { page } = await signedIn();
+    const html = await page(`/clients/${REPORT_AGENT_ID}?tab=agent`);
+    expect(html).toContain('<title>Agent · Client · Admin console</title>');
+    for (const named of [
+      'Code reviewer (code-reviewer)',
+      'Report agent (report-agent)',
+      en.t('admin.clients.spawn.gone', { clientId: 'old-tester' }),
+      'https://git.example.com/acme/widgets',
+    ])
+      expect(html, named).toContain(escaped(named));
+    // Another realm's agent types are not offered, nor a client that is none.
+    expect(html).not.toContain('acme-agent');
+    expect(html).not.toContain('nightly-export');
+  });
+
   it('is read-only for a client registered from its metadata document, which it links', async () => {
     const { page } = await signedIn();
-    for (const tab of ['', '?tab=access', '?tab=credentials']) {
+    for (const tab of ['', '?tab=access', '?tab=agent', '?tab=credentials']) {
       const html = await page(`/clients/${CIMD_CLIENT_UUID}${tab}`);
       expect(html, tab).toContain('data-cimd=""');
       expect(html, tab).toContain(`href="${CIMD_CLIENT_ID}"`);

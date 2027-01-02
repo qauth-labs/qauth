@@ -31,6 +31,10 @@ import {
   ScreenHeading,
   useUtcTime,
 } from '../../components/administration';
+import {
+  ClientAgentForm,
+  useAgentFieldText,
+} from '../../components/client-agent';
 import { ClientLogoSection } from '../../components/client-logo';
 import {
   type AskedReview,
@@ -92,7 +96,9 @@ const client = createServerOnlyFn(loadClient);
  * makes of it, the token lifetimes within the realm's, the ID token algorithm
  * and the introspection budget; then its own sign-in policy, never looser than
  * the realm's, and its logo, which an upload saves at once (#1511). Access: the redirect and post-logout URIs, the
- * flows, the scopes, PKCE and DPoP, first-party trust and the agent fields.
+ * flows, the scopes, PKCE and DPoP, first-party trust and the resources it may
+ * report on. Agent: whether it is an agent, its mode, the agent types it may
+ * start and the rights it may hold (#1741).
  * Credentials: how the client authenticates, its keys, and its secrets with
  * two-secret rotation (DEV-04). Sessions: who is signed in to it and its
  * refresh families, revoked one at a time or all at once (DEV-05). Roles: its
@@ -185,6 +191,8 @@ function tabName(t: Translator['t'], tab: ClientTab): string {
       return t('admin.clients.tab.settings');
     case 'access':
       return t('admin.clients.tab.access');
+    case 'agent':
+      return t('admin.clients.tab.agent');
     case 'credentials':
       return t('admin.clients.tab.credentials');
     case 'sessions':
@@ -212,6 +220,9 @@ function ClientScreen({
   const environmentName = useEnvironmentName();
   const fieldLabel = useClientFieldLabel();
   const signInText = useSignInPolicyText();
+  const agentText = useAgentFieldText(
+    data.data.tab === 'agent' ? data.data.agentTypes : null
+  );
   const { client: held, etag } = data;
   const [moved, setMoved] = useState(false);
   const [previewing, setPreviewing] = useState(false);
@@ -290,11 +301,7 @@ function ClientScreen({
         setMoved(true);
         return;
       }
-      const preview = clientPreviewOf(
-        answer.preview,
-        signInText,
-        t('admin.clients.agent-mode.none')
-      );
+      const preview = clientPreviewOf(answer.preview, signInText, agentText);
       await reviewThenReload(
         {
           heading: t('admin.clients.update.review'),
@@ -504,6 +511,14 @@ function ClientScreen({
             grants={data.grants}
             locked={locked}
             onReview={reviewPatch('access')}
+          />
+        ) : null}
+        {data.data.tab === 'agent' ? (
+          <ClientAgentForm
+            client={held}
+            agentTypes={data.data.agentTypes}
+            locked={locked}
+            onReview={reviewPatch('agent')}
           />
         ) : null}
         {data.data.tab === 'credentials' ? (

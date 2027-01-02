@@ -595,7 +595,8 @@ claims:
       { flows: [admin.user-required-actions] }
     GET /admin/v1-rc.0/realms/{realmId}/groups/{groupId}/required-action-jobs/{jobId}:
       { flows: [admin.user-required-actions] }
-    GET /admin/v1-rc.0/realms/{realmId}/clients: { flows: [admin.clients] }
+    GET /admin/v1-rc.0/realms/{realmId}/clients:
+      { flows: [admin.clients, admin.client-settings] }
     POST /admin/v1-rc.0/realms/{realmId}/clients:
       { flows: [admin.client-create] }
     GET /admin/v1-rc.0/realms/{realmId}/clients/{clientId}:

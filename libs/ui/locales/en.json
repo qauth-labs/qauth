@@ -7375,6 +7375,18 @@
     "message": "{enabled, select, true {On} other {Off}}",
     "description": "A cell of the same table: whether a setting is on. {enabled} is true or false."
   },
+  "admin.server-info.bearer.heading": {
+    "message": "Resources that take agent tokens as Bearer",
+    "description": "The heading of a list on the server info page: resources where a token of an AI agent is bound to no key."
+  },
+  "admin.server-info.bearer.body": {
+    "message": "At these resources a token of an agent is bound to no key, so a copy of it works until it expires. They are set in AGENT_BEARER_LEAF_RESOURCES, and changed only there.",
+    "description": "The text under the same heading, above the list. AGENT_BEARER_LEAF_RESOURCES is the name of a setting."
+  },
+  "admin.server-info.bearer.none": {
+    "message": "None: every token of an agent is bound to its key. AGENT_BEARER_LEAF_RESOURCES would list them.",
+    "description": "The text under the same heading when the list is empty."
+  },
   "admin.server-info.experimental.heading": {
     "message": "Experimental features",
     "description": "The heading of the list of experimental features the deployment turns on, on the server info page."
@@ -12123,6 +12135,10 @@
     "message": "Access",
     "description": "A tab of a client's page."
   },
+  "admin.clients.tab.agent": {
+    "message": "Agent",
+    "description": "A tab of a client's page: what an AI agent of the client may do."
+  },
   "admin.clients.tab.credentials": {
     "message": "Credentials",
     "description": "A tab of a client's page."
@@ -12366,6 +12382,94 @@
   "admin.clients.agent-mode.exec": {
     "message": "Execute",
     "description": "A choice of the agent mode ceiling."
+  },
+  "admin.clients.agent.heading": {
+    "message": "Agent",
+    "description": "The heading of the Agent tab of a client."
+  },
+  "admin.clients.agent.body": {
+    "message": "The most an agent of this client may do for a person. The person still approves each agent, and can approve no more than this.",
+    "description": "The text under the heading of the Agent tab."
+  },
+  "admin.clients.agent.no-type": {
+    "message": "Only an agent with a mode may start other agents and hold rights. A client that stops being one loses both when you save.",
+    "description": "Shown on the Agent tab instead of the agents a client may start and its rights, while the client is no agent or has no agent mode."
+  },
+  "admin.clients.agent.stored": {
+    "message": "Stored JSON",
+    "description": "The title of a part of the Agent tab, closed at first, that shows the stored agent settings as JSON."
+  },
+  "admin.clients.spawn.type": {
+    "message": "{name} ({clientId})",
+    "description": "An agent a client may start: a choice on the Agent tab, and a line in the review of a change. {name} is the name of the agent client, {clientId} its client_id."
+  },
+  "admin.clients.spawn.gone": {
+    "message": "{clientId} (no longer an agent type here)",
+    "description": "The same, for an entry whose client was deleted or is no agent with a mode any more. {clientId} is its client_id."
+  },
+  "admin.clients.spawn.unread": {
+    "message": "The console could not read the agents of this realm, so it lists only those this client may start already, and the client itself.",
+    "description": "Under the choices of the same field, when the admin API did not answer the list of agents."
+  },
+  "admin.clients.rights.of": {
+    "message": "Rights of {adapter}",
+    "description": "The title of a group of fields on the Agent tab: what an agent may do through one credential adapter. {adapter} is the adapter's name, such as github."
+  },
+  "admin.clients.rights.new": {
+    "message": "Rights of a new adapter",
+    "description": "The title of the same group while its adapter has no name yet."
+  },
+  "admin.clients.rights.name": {
+    "message": "Credential adapter",
+    "description": "The field of that group that names the adapter, such as github."
+  },
+  "admin.clients.rights.actions": {
+    "message": "Actions, one on each line",
+    "description": "The field of that group that lists what an agent may do, such as contents:read."
+  },
+  "admin.clients.rights.bounded": {
+    "message": "Only at the locations below",
+    "description": "The checkbox of that group that bounds where the actions may be done."
+  },
+  "admin.clients.rights.bounded-help": {
+    "message": "The actions are allowed at the locations listed and nowhere else. With no location listed, they are allowed nowhere.",
+    "description": "Under the same checkbox, while it is ticked."
+  },
+  "admin.clients.rights.unbounded-help": {
+    "message": "The actions are allowed at every location.",
+    "description": "Under the same checkbox, while it is not ticked."
+  },
+  "admin.clients.rights.locations": {
+    "message": "Locations, one on each line",
+    "description": "The field of that group that lists where the actions may be done, such as https://git.example.com/acme/widgets."
+  },
+  "admin.clients.rights.add": {
+    "message": "Add an adapter",
+    "description": "A button on the Agent tab that adds another group of fields for a credential adapter."
+  },
+  "admin.clients.rights.remove": {
+    "message": "Remove {adapter}",
+    "description": "A button that takes the rights of one adapter off the form. {adapter} is its name."
+  },
+  "admin.clients.rights.remove-new": {
+    "message": "Remove the new adapter",
+    "description": "The same button while the adapter has no name yet."
+  },
+  "admin.clients.rights.line.action": {
+    "message": "{adapter}: {action}",
+    "description": "A line in the review of a change of the rights: an action an agent may do through an adapter. {adapter} is the name of the adapter, {action} the action."
+  },
+  "admin.clients.rights.line.location": {
+    "message": "{adapter}: at {location}",
+    "description": "A line in the same review: a location the actions of the adapter are allowed at. {location} is usually a URL."
+  },
+  "admin.clients.rights.line.everywhere": {
+    "message": "{adapter}: at every location",
+    "description": "A line in the same review: the actions of the adapter are allowed everywhere."
+  },
+  "admin.clients.rights.line.nowhere": {
+    "message": "{adapter}: at no location",
+    "description": "A line in the same review: the adapter lists no location, so its actions are allowed nowhere."
   },
   "admin.clients.keys.heading": {
     "message": "How the client proves who it is",
@@ -12731,6 +12835,14 @@
     "message": "Paste a JSON Web Key Set of public keys only.",
     "description": "Shown under the key set field when it holds no public key set."
   },
+  "admin.clients.problem.adapter-name": {
+    "message": "Name each adapter with 1 to 32 lower-case letters, digits and hyphens, and no hyphen first.",
+    "description": "Under the registered rights of a client, when the name of an adapter is missing or malformed."
+  },
+  "admin.clients.problem.adapter-twice": {
+    "message": "Two adapters are named {adapter}. Put their actions together.",
+    "description": "Under the same field, when two groups have the same name. {adapter} is the name."
+  },
   "admin.clients.problem.summary": {
     "message": "The form has a problem: each field says what.",
     "description": "Shown above a client form that found something wrong."
@@ -12946,6 +13058,30 @@
   "admin.clients.summary.agent-mode": {
     "message": "The most an agent may do for a person. Empty permits no agent:* scope, and does not limit the client's other scopes.",
     "description": "The explanation of a client's field Agent mode ceiling."
+  },
+  "admin.clients.field.spawn-allowlist": {
+    "message": "Agents it may start",
+    "description": "The name of a client's field: Agents it may start."
+  },
+  "admin.clients.summary.spawn-allowlist": {
+    "message": "The agents of this realm that an agent of this client may start, itself among them if it may start its own kind. The person who approves it sees their names.",
+    "description": "The explanation of a client's field Agents it may start."
+  },
+  "admin.clients.field.registered-rights": {
+    "message": "Registered rights",
+    "description": "The name of a client's field: Registered rights."
+  },
+  "admin.clients.summary.registered-rights": {
+    "message": "The most an agent of this client may ever hold, by credential adapter. A request for more is refused before a person sees it. With no adapter, it may ask for no right.",
+    "description": "The explanation of a client's field Registered rights."
+  },
+  "admin.clients.field.event-audiences": {
+    "message": "Resources it may report on",
+    "description": "The name of a client's field: Resources it may report on."
+  },
+  "admin.clients.summary.event-audiences": {
+    "message": "The resources where this client may report what agents did, one on each line, each exactly as a token's aud names it. Empty, it reports nothing.",
+    "description": "The explanation of a client's field Resources it may report on."
   },
   "admin.clients.field.auth-method": {
     "message": "Authentication method",

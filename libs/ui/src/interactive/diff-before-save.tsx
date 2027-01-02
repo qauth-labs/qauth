@@ -16,7 +16,7 @@ export type ChangeDirection = 'tightening' | 'loosening' | 'neutral';
 export interface ChangePreviewEntryData {
   /** The dotted path of the field, such as `password.minLength`. */
   readonly path: string;
-  /** The stored value; for a secret, `set` or `not set`. */
+  /** The stored value, a text of several lines shown as them; for a secret, `set` or `not set`. */
   readonly before: unknown;
   /** The value the save would store; for a secret, `set` or `not set`. */
   readonly after: unknown;
@@ -247,10 +247,10 @@ export function DiffBeforeSave({
                         <code className="font-mono">{change.path}</code>
                       )}
                     </th>
-                    <td className="text-body py-2 pe-3 align-top wrap-anywhere">
+                    <td className="text-body py-2 pe-3 align-top wrap-anywhere whitespace-pre-line">
                       {formatSettingValue(t, change.before, change.secret)}
                     </td>
-                    <td className="text-foreground py-2 pe-3 align-top font-medium wrap-anywhere">
+                    <td className="text-foreground py-2 pe-3 align-top font-medium wrap-anywhere whitespace-pre-line">
                       {formatSettingValue(t, change.after, change.secret)}
                     </td>
                     <td className="py-2 align-top">

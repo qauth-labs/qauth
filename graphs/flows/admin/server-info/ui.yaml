@@ -13,6 +13,8 @@
 # - The realm selector is drawn for an operator-realm admin with more than one realm to pick (realms: several).
 # - The switches are a read-only table: no field, no toggle. The installed plugins and the role health are empty
 #   states, each with its next step and the code to copy, until the server reports them.
+# - The resources that take an agent's token as Bearer (#1741) are a list, drawn with one; where the deployment names none,
+#   the section says that every token of an agent is bound to its key.
 # - Not drawn: the copy button of each snippet, which needs JavaScript and a secure context (libs/ui CopyField; without
 #   them the code stays selectable for a manual copy), the slot of the Sandbox/Live switch, which nothing fills yet
 #   (ADM-06), and the mark of the current section (aria-current="page" on Server info).
@@ -39,6 +41,8 @@ samples:
       description: Let wallets sign users in through OpenID for Verifiable Presentations.
       enabled: 'false'
       enabledByDefault: 'false'
+  server.bearerResources:
+    - resource: https://mcp.example.com/notes
   server.experimental:
     - feature: plugin-api
       title: Plugin API
@@ -203,19 +207,19 @@ nodes:
     component: Text
     text: { key: ServerInfo.body }
     in: [server_info_page.shown]
-    source: apps/admin-console/src/routes/_signed-in/server-info.tsx:115
+    source: apps/admin-console/src/routes/_signed-in/server-info.tsx:116
   versionLabel:
     type: text
     component: Text
     text: { key: ServerInfo.version }
     in: [server_info_page.shown]
-    source: apps/admin-console/src/routes/_signed-in/server-info.tsx:117
+    source: apps/admin-console/src/routes/_signed-in/server-info.tsx:118
   versionValue:
     type: text
     component: Text
     text: { key: ServerInfo.versionValue, params: { version: version } }
     in: [server_info_page.shown]
-    source: apps/admin-console/src/routes/_signed-in/server-info.tsx:120
+    source: apps/admin-console/src/routes/_signed-in/server-info.tsx:121
 
   switchesHeading:
     type: text
@@ -223,40 +227,40 @@ nodes:
     role: heading
     text: { key: ServerInfo.switches.heading }
     in: [server_info_page.shown]
-    source: apps/admin-console/src/routes/_signed-in/server-info.tsx:127
+    source: apps/admin-console/src/routes/_signed-in/server-info.tsx:128
   switchesBody:
     type: text
     component: Text
     text: { key: ServerInfo.switches.body }
     in: [server_info_page.shown]
-    source: apps/admin-console/src/routes/_signed-in/server-info.tsx:130
+    source: apps/admin-console/src/routes/_signed-in/server-info.tsx:131
   switchesTable:
     type: list
     component: List
     role: table
     in: [server_info_page.shown]
-    source: apps/admin-console/src/routes/_signed-in/server-info.tsx:132
+    source: apps/admin-console/src/routes/_signed-in/server-info.tsx:133
   switchNameHeader:
     type: text
     component: Text
     role: columnheader
     text: { key: ServerInfo.switches.name }
     in: [server_info_page.shown]
-    source: apps/admin-console/src/routes/_signed-in/server-info.tsx:136
+    source: apps/admin-console/src/routes/_signed-in/server-info.tsx:137
   switchStateHeader:
     type: text
     component: Text
     role: columnheader
     text: { key: ServerInfo.switches.state }
     in: [server_info_page.shown]
-    source: apps/admin-console/src/routes/_signed-in/server-info.tsx:139
+    source: apps/admin-console/src/routes/_signed-in/server-info.tsx:140
   switchDefaultHeader:
     type: text
     component: Text
     role: columnheader
     text: { key: ServerInfo.switches.default }
     in: [server_info_page.shown]
-    source: apps/admin-console/src/routes/_signed-in/server-info.tsx:142
+    source: apps/admin-console/src/routes/_signed-in/server-info.tsx:143
   # Each switch's row: its name and description, whether it is on, and whether it is on by default.
   switchName:
     type: text
@@ -265,7 +269,7 @@ nodes:
     text: { key: ServerInfo.switches.switchName, params: { name: row.name } }
     repeat: server.switches
     in: [server_info_page.shown]
-    source: apps/admin-console/src/routes/_signed-in/server-info.tsx:149
+    source: apps/admin-console/src/routes/_signed-in/server-info.tsx:150
   switchDescription:
     type: text
     component: Text
@@ -276,7 +280,7 @@ nodes:
       }
     repeat: server.switches
     in: [server_info_page.shown]
-    source: apps/admin-console/src/routes/_signed-in/server-info.tsx:151
+    source: apps/admin-console/src/routes/_signed-in/server-info.tsx:152
   switchState:
     type: text
     component: Text
@@ -284,7 +288,7 @@ nodes:
     text: { key: ServerInfo.switches.value, params: { enabled: row.enabled } }
     repeat: server.switches
     in: [server_info_page.shown]
-    source: apps/admin-console/src/routes/_signed-in/server-info.tsx:154
+    source: apps/admin-console/src/routes/_signed-in/server-info.tsx:155
   switchDefault:
     type: text
     component: Text
@@ -296,7 +300,38 @@ nodes:
       }
     repeat: server.switches
     in: [server_info_page.shown]
-    source: apps/admin-console/src/routes/_signed-in/server-info.tsx:159
+    source: apps/admin-console/src/routes/_signed-in/server-info.tsx:160
+
+  # Where an agent's token is bound to no key: a setting of the deployment, read-only (#1741).
+  bearerHeading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: ServerInfo.bearer.heading }
+    in: [server_info_page.shown]
+    source: apps/admin-console/src/routes/_signed-in/server-info.tsx:171
+  bearerBody:
+    type: text
+    component: Text
+    text: { key: ServerInfo.bearer.body }
+    in: [server_info_page.shown]
+    source: apps/admin-console/src/routes/_signed-in/server-info.tsx:178
+  bearerList:
+    type: list
+    component: List
+    role: list
+    name: { key: ServerInfo.bearer.heading }
+    in: [server_info_page.shown]
+    source: apps/admin-console/src/routes/_signed-in/server-info.tsx:179
+  bearerResource:
+    type: text
+    component: ListItem
+    role: listitem
+    text:
+      { key: ServerInfo.bearer.resource, params: { resource: row.resource } }
+    repeat: server.bearerResources
+    in: [server_info_page.shown]
+    source: apps/admin-console/src/routes/_signed-in/server-info.tsx:184
 
   experimentalHeading:
     type: text
@@ -304,21 +339,21 @@ nodes:
     role: heading
     text: { key: ServerInfo.experimental.heading }
     in: [server_info_page.shown]
-    source: apps/admin-console/src/routes/_signed-in/server-info.tsx:173
+    source: apps/admin-console/src/routes/_signed-in/server-info.tsx:197
   experimentalNone:
     type: text
     component: Text
     text: { key: ServerInfo.experimental.none }
     when: "features == 'none'"
     in: [server_info_page.shown]
-    source: apps/admin-console/src/routes/_signed-in/server-info.tsx:177
+    source: apps/admin-console/src/routes/_signed-in/server-info.tsx:201
   experimentalList:
     type: list
     component: List
     role: list
     when: "features == 'some'"
     in: [server_info_page.shown]
-    source: apps/admin-console/src/routes/_signed-in/server-info.tsx:179
+    source: apps/admin-console/src/routes/_signed-in/server-info.tsx:203
   experimentalTitle:
     type: text
     component: ListItem
@@ -327,7 +362,7 @@ nodes:
     repeat: server.experimental
     when: "features == 'some'"
     in: [server_info_page.shown]
-    source: apps/admin-console/src/routes/_signed-in/server-info.tsx:182
+    source: apps/admin-console/src/routes/_signed-in/server-info.tsx:206
   experimentalDescription:
     type: text
     component: Text
@@ -339,7 +374,7 @@ nodes:
     repeat: server.experimental
     when: "features == 'some'"
     in: [server_info_page.shown]
-    source: apps/admin-console/src/routes/_signed-in/server-info.tsx:183
+    source: apps/admin-console/src/routes/_signed-in/server-info.tsx:207
   experimentalDocs:
     type: action
     component: LinkButton
@@ -352,7 +387,7 @@ nodes:
     repeat: server.experimental
     when: "features == 'some'"
     in: [server_info_page.shown]
-    source: apps/admin-console/src/routes/_signed-in/server-info.tsx:184
+    source: apps/admin-console/src/routes/_signed-in/server-info.tsx:208
 
   # The empty states.
   pluginsHeading:

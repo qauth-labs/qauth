@@ -163,12 +163,12 @@ initial: idle
 states:
   idle:
     title: Wait for the client's page to open, or for a picture of its logo to load
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:110
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:116
     on:
       OPEN_PAGE:
         target: readingLogo
         say: "a signed-in admin opens the console's /clients/<id>, on its Settings tab"
-        source: apps/admin-console/src/server/clients.ts:572
+        source: apps/admin-console/src/server/clients.ts:626
       LOAD_PICTURE:
         target: checkingSite
         say: "the page's picture of a stored logo loads /clients/<id>/logo"
