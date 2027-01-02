@@ -103,6 +103,37 @@ export function refreshFamilyEnd(
     : Math.min(byLimit, familySessionExpiresAt);
 }
 
+/** What the end of the refresh family of an Authority Tree is reckoned from, in epoch milliseconds. */
+export interface TreeRefreshFamily {
+  readonly createdAt: number;
+  readonly sessionExpiresAt: number | null;
+  /** When the refresh token it has now expires. */
+  readonly tokenExpiresAt: number;
+}
+
+/**
+ * When the refresh family of an Authority Tree ends, as `/oauth/token` reckons it, or
+ * `null` when nothing sets an end (#1713, #1730). A browser-based client never gets a
+ * refresh token that outlives the one it replaces, so what its token has left is all the
+ * family has (RFC 10017 §6.3.2.3, {@link rotatedRefreshTokenExpiresAt}).
+ *
+ * @param client - the client of the tree's root, or `undefined` once it is deleted
+ */
+export function treeFamilyEnd(
+  { createdAt, sessionExpiresAt, tokenExpiresAt }: TreeRefreshFamily,
+  ssoMaxLifespanSeconds: number | null,
+  client: Parameters<typeof isBrowserBasedClient>[0] | undefined
+): number | null {
+  const end = refreshFamilyEnd(
+    createdAt,
+    ssoMaxLifespanSeconds,
+    sessionExpiresAt
+  );
+  return client !== undefined && isBrowserBasedClient(client)
+    ? Math.min(tokenExpiresAt, end ?? tokenExpiresAt)
+    : end;
+}
+
 /**
  * The expiry of a refresh token issued at `now`: the refresh lifespan from
  * `now`, but never later than the end of its family.

@@ -2376,6 +2376,15 @@ export interface AdminUserExport {
   linkedAccounts: AdminUserLinkedAccount[];
 }
 
+export interface AdminAgentAvatar {
+  /** Its width, in pixels. */
+  width: number;
+  /** Its height, in pixels. */
+  height: number;
+  /** The lower-case hex SHA-256 of the stored image. */
+  sha256: string;
+}
+
 export interface AdminUserAgent {
   /** What agents.revoke names. */
   id: string;
@@ -2385,6 +2394,8 @@ export interface AdminUserAgent {
   displayName: string;
   /** What its owner says it does, as display text; null for none. */
   description: string | null;
+  /** Its picture, which agents.avatar.get answers; null for none. */
+  avatar: AdminAgentAvatar | null;
   /** Who may see its profile. An admin sees the agent either way. */
   profileVisibility: 'public' | 'private';
   /** Whether a new Authority Tree may root in it. */
@@ -2402,6 +2413,90 @@ export interface AdminUserAgent {
   liveSessions: number;
   createdAt: string;
   updatedAt: string;
+}
+
+export interface AdminAgent {
+  /** What agents.revoke names. */
+  id: string;
+  /** The agent's name in the realm. */
+  handle: string;
+  /** The name its owner gave it, as display text. */
+  displayName: string;
+  /** What its owner says it does, as display text; null for none. */
+  description: string | null;
+  /** Its picture, which agents.avatar.get answers; null for none. */
+  avatar: AdminAgentAvatar | null;
+  /** Who may see its profile. An admin sees the agent either way. */
+  profileVisibility: 'public' | 'private';
+  /** Whether a new Authority Tree may root in it. */
+  active: boolean;
+  rootCeiling: {
+    scopes: string[];
+    rights: {
+      [key: string]: {
+        locations: string[];
+        actions: string[];
+      };
+    };
+  };
+  /** How many live Authority Trees root in it. */
+  liveSessions: number;
+  createdAt: string;
+  updatedAt: string;
+  /** The account that owns it. */
+  ownerUserId: string;
+  /** Its public name on each platform that gave it one, by platform. */
+  platformNames: Array<{
+    /** The name of the platform's credential adapter. */
+    platform: string;
+    /** What the platform publicly calls the identity the agent acts as there, as display text. */
+    name: string;
+  }>;
+  /** How many nodes of its live Authority Trees hold a token that works. */
+  liveNodes: number;
+}
+
+/** The agent type that started the session: a client, named by the client display rules. */
+export interface AdminAgentType {
+  kind: 'cimd' | 'admin_registered' | 'federation' | 'unverified';
+  verifiedDomain?: {
+    host: string;
+    registrableDomain: string;
+    sharedHosting: boolean;
+  };
+  declaredName?: string;
+  newClient: boolean;
+  /** The client's public OAuth client_id: a URL for a client whose metadata document the server fetched. */
+  client_id: string;
+  /** The client, as clients.get names it; null once it is deleted. */
+  id: string | null;
+}
+
+/** A live session of an agent. It says nothing of what a node of it holds: not its key, its scopes or its purpose, nor the id the agent gave its own session. Those are for the person it acts for alone. */
+export interface AdminAgentSession {
+  /** The tree_id of the Authority Tree the session is. */
+  treeId: string;
+  agentType: AdminAgentType;
+  startedAt: string;
+  /** How many of its nodes hold a token that works. An ID-JAG is no node that works, and is not counted. */
+  liveNodes: number;
+  /** The refresh token that keeps it going; null when it has none that works, so it ends with its last token. */
+  refreshFamily: {
+    /** When it gets no new token any more, whatever it does; null when nothing sets such an end. */
+    endsAt: string | null;
+  } | null;
+}
+
+export interface AdminAgentAvatarImage {
+  /** Its width, in pixels. */
+  width: number;
+  /** Its height, in pixels. */
+  height: number;
+  /** The lower-case hex SHA-256 of the stored image. */
+  sha256: string;
+  mediaType: 'image/png';
+  /** The stored PNG, as base64. */
+  image: string;
 }
 
 export interface AdminAgentRevocation {

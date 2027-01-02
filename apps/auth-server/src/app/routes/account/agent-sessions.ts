@@ -40,10 +40,7 @@ import {
 } from '../../helpers/account-request-counts';
 import type { EndedAgents, EndedNodes } from '../../helpers/agent-tree-end';
 import { listedClient } from '../../helpers/family-consents';
-import {
-  isBrowserBasedClient,
-  refreshFamilyEnd,
-} from '../../helpers/refresh-family';
+import { treeFamilyEnd } from '../../helpers/refresh-family';
 import { requestRealm } from '../../helpers/request-realm';
 import { sharedRuns } from '../../helpers/shared-runs';
 import { consentClientSchema } from '../../schemas/family-consents';
@@ -301,27 +298,6 @@ const toAgentType = (
   ...(client === undefined ? {} : { client: listedClient(client) }),
 });
 
-/**
- * When the refresh family of a session ends, as `/oauth/token` reckons it, or `null`
- * when nothing sets an end. A browser-based client never gets a refresh token that
- * outlives the one it replaces, so what its token has left is all the family has
- * (RFC 10017 §6.3.2.3, `rotatedRefreshTokenExpiresAt`).
- */
-function familyEndOf(
-  {
-    createdAt,
-    sessionExpiresAt,
-    tokenExpiresAt,
-  }: NonNullable<AgentSession['refreshFamily']>,
-  ssoMaxLifespan: number | null,
-  client: Client | undefined
-): number | null {
-  const end = refreshFamilyEnd(createdAt, ssoMaxLifespan, sessionExpiresAt);
-  return client !== undefined && isBrowserBasedClient(client)
-    ? Math.min(tokenExpiresAt, end ?? tokenExpiresAt)
-    : end;
-}
-
 const toToken = (token: NodeToken): z.infer<typeof tokenSchema> => ({
   jti: token.jti,
   kind: token.kind,
@@ -406,7 +382,7 @@ export function registerAccountAgentSessionRoutes(
       endedAt: rfc3339OrNull(tree.endedAt),
       refreshFamily: tree.refreshFamily && {
         endsAt: rfc3339OrNull(
-          familyEndOf(
+          treeFamilyEnd(
             tree.refreshFamily,
             requestRealm(request).ssoMaxLifespan,
             client

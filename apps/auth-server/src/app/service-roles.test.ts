@@ -149,11 +149,7 @@ describe('what each role loads (the boot-time list)', () => {
    * roles are read only through the grants until the admin API's role routes
    * ship (#679).
    */
-  const UNUSED: readonly RepositoryName[] = [
-    'auditLogs',
-    // No route reads an agent's bindings yet (#1654).
-    'agentBindings',
-  ];
+  const UNUSED: readonly RepositoryName[] = ['auditLogs'];
 
   it('builds every repository but the unused ones in a single process', () => {
     expect(repositoriesFor(SERVICE_ROLE_NAMES)).toEqual(
@@ -219,6 +215,9 @@ describe('what each role loads (the boot-time list)', () => {
       'agentTokenLedger',
       // Whether an account an admin deletes owns an agent (#1664).
       'agents',
+      // An agent's picture and its public names, on its page (#1730).
+      'agentAvatars',
+      'agentBindings',
       'realmPublicKeys',
       'realmSecrets',
       // The realm-wide sign-outs an admin or a key retirement starts (#1510).

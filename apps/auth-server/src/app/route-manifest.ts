@@ -133,7 +133,7 @@ export const ROUTE_MANIFEST: readonly RouteModule[] = [
       'adminGrants',
       'adminRoles',
       // How many agents a change of a client or an import ends (#1725), and the live
-      // sessions of an agent whose sessions an admin ends (#1704), which the approval
+      // sessions of an agent whose sessions an admin ends (#1704, #1730), which the approval
       // keeps. Nothing here reads the ledger for the second.
       'agentTokenLedger',
       // Whether an account to delete owns an agent (#1664).

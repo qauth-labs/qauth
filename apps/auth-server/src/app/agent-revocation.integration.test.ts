@@ -54,7 +54,7 @@ import {
 } from '../testing/realm-admins';
 
 /**
- * THE END OF EVERY LIVE TREE OF AN AGENT (#1704; ADR-014 §6 and §13, ADR-015 Decisions 2, 3
+ * THE END OF EVERY LIVE TREE OF AN AGENT (#1704, #1730; ADR-014 §6 and §13, ADR-015 Decisions 2, 3
  * and 6 and question 10), by its owner, by its deactivation and by an admin, against a real
  * Postgres and Redis, over trees made as agents make them. One case per acceptance criterion:
  *
@@ -70,6 +70,11 @@ import {
  * - a denylist that cannot be written is a 503, and introspection has every token inactive;
  * - a deactivation ends the trees, and a reactivation brings none back;
  * - with the switch off, no route of it exists.
+ *
+ * And what the admin console reads before and after an admin does it (#1730): the agent, a
+ * private one too, with its picture and its public names, and its live sessions, without
+ * what a node of them holds. Any admin of the realm may read it, as often as the admin
+ * API answers one admin, and nobody an agent of another realm.
  *
  * It walks the graph `authority-tree.revoke-agent-as-admin`. Which trees the database takes
  * for live is in the database library's `agent-revocation.integration.test.ts`, and every
@@ -550,6 +555,16 @@ describe('with AUTHORITY_TREE_ENABLED=true (#1704, real containers)', () => {
         method: 'GET',
         path: `${world.realm.id}/users/${userId}/agents`,
       });
+    const read = (
+      path = '',
+      by = admin,
+      agentId = botId,
+      on = world.realm.id
+    ) =>
+      admins.call(by, {
+        method: 'GET',
+        path: `${on}/agents/${agentId}${path}`,
+      });
     const walked = async (
       given: Given,
       ends: string,
@@ -706,6 +721,125 @@ describe('with AUTHORITY_TREE_ENABLED=true (#1704, real containers)', () => {
       expect((await standing(app, tokens)).active).toEqual(Object.keys(tokens));
     });
 
+    it('shows a viewer the agent and its two live sessions, and none once an admin has ended them (#1730)', async () => {
+      const tokens = await forest();
+      const viewer = await admins.person({ on: world.realm, role: 'viewer' });
+      const { realm } = world;
+      const sha256 = 'a'.repeat(64);
+      await app.repositories.agents.update(
+        realm.id,
+        botId,
+        { profileVisibility: 'private' },
+        1
+      );
+      await app.repositories.agentAvatars.put(
+        realm.id,
+        botId,
+        { width: 1, height: 1, image: Buffer.from('png'), sha256 },
+        null
+      );
+      // The admin API's own process reads the public name alone of a binding.
+      await app.dbPool.query(
+        `INSERT INTO agent_bindings (agent_id, realm_id, platform, external_id, external_login, external_email, adapter_ref, proof)
+         VALUES ($1, $2, 'github', '4711', 'release-bot[bot]', 'bot@example.com', 'the-key-of-main', '{"app": "proof"}')`,
+        [botId, realm.id]
+      );
+
+      const shown = await read('', viewer);
+      const sessions = await read('/sessions', viewer);
+
+      expect(answered(shown)).toMatchObject({
+        id: botId,
+        ownerUserId: world.userId,
+        profileVisibility: 'private',
+        active: true,
+        avatar: { width: 1, height: 1, sha256 },
+        platformNames: [{ platform: 'github', name: 'release-bot[bot]' }],
+        liveSessions: 2,
+        liveNodes: 3,
+      });
+      expect(answered(await read('/avatar', viewer))).toMatchObject({
+        mediaType: 'image/png',
+        image: Buffer.from('png').toString('base64'),
+      });
+      const live = answered<{
+        items: readonly {
+          treeId: string;
+          agentType: { id: string; client_id: string };
+          liveNodes: number;
+          refreshFamily: unknown;
+        }[];
+      }>(sessions).items;
+      expect(live.map(({ treeId }) => treeId).sort()).toEqual(
+        [treeOf(tokens.root), treeOf(tokens.second)].sort()
+      );
+      expect(live.map(({ liveNodes }) => liveNodes).sort()).toEqual([1, 2]);
+      const type = await app.repositories.oauthClients.findByClientId(
+        realm.id,
+        lead.id
+      );
+      for (const session of live)
+        expect(session).toMatchObject({
+          agentType: { id: defined(type).id, client_id: lead.id },
+          refreshFamily: { endsAt: null },
+        });
+      const secrets = [
+        'the-key-of-main',
+        'bot@example.com',
+        '4711',
+        ...Object.values(tokens).flatMap(({ row }) => [
+          defined(row).nodeId,
+          defined(row).jti,
+          defined(row).instanceJkt ?? '',
+        ]),
+      ].filter((value) => value !== '');
+      for (const answer of [shown, sessions])
+        for (const secret of secrets) expect(answer.body).not.toContain(secret);
+
+      expect((await stop({}, { by: viewer })).statusCode).toBe(403);
+      expect(answered(await stop(await approval()))).toMatchObject({
+        endedSessions: 2,
+        endedNodes: 3,
+      });
+
+      expect(answered(await read('/sessions', viewer))).toEqual({
+        items: [],
+        nextCursor: null,
+      });
+      expect(answered(await read('', viewer))).toMatchObject({
+        liveSessions: 0,
+        liveNodes: 0,
+      });
+      // One that has nothing left to end is answered so, with an approval of its own.
+      expect(answered(await stop(await approval()))).toEqual(NOTHING);
+    });
+
+    it('shows nobody an agent of another realm, and answers one admin only so often (#1730)', async () => {
+      const elsewhere = await admins.realm();
+      const stranger = await admins.person({ on: elsewhere });
+      const paths = ['', '/sessions', '/avatar'];
+      for (const path of paths) {
+        expect((await read(path, stranger)).statusCode, path).toBe(404);
+        expect(
+          (await read(path, stranger, botId, elsewhere.id)).statusCode,
+          path
+        ).toBe(404);
+        expect((await read(path, admin, randomUUID())).statusCode, path).toBe(
+          404
+        );
+      }
+
+      // Booting resets the modules, so the count is read from the ones that serve.
+      const { DEFAULT_ADMIN_RATE_LIMIT } =
+        await import('./plugins/admin-operations');
+      const reader = await admins.person({ on: world.realm, role: 'viewer' });
+      const statuses = new Set<number>();
+      for (let call = 0; call < DEFAULT_ADMIN_RATE_LIMIT.max; call += 1)
+        statuses.add((await read('/sessions', reader)).statusCode);
+      expect(statuses).toEqual(new Set([200]));
+      expect((await read('/sessions', reader)).statusCode).toBe(429);
+    });
+
     it('names no agent the realm lacks, and asks for If-Match', async () => {
       await walked({ agent: 'absent' }, 'not_found.agent', () =>
         stop({}, { agentId: randomUUID() })
@@ -752,7 +886,7 @@ describe('with AUTHORITY_TREE_ENABLED=false (#1704, real containers)', () => {
     await server?.close();
   });
 
-  it('has no path that stops an agent, and none that lists those of a user', async () => {
+  it('has no path that stops or shows an agent, and none that lists those of a user', async () => {
     const { app, admin } = defined(server);
     await resetE2eState(app);
     const world = await createTreeWorld(app);
@@ -770,6 +904,9 @@ describe('with AUTHORITY_TREE_ENABLED=false (#1704, real containers)', () => {
     for (const [method, path] of [
       ['POST', `agents/${randomUUID()}/revoke`],
       ['GET', `users/${world.userId}/agents`],
+      ['GET', `agents/${randomUUID()}`],
+      ['GET', `agents/${randomUUID()}/sessions`],
+      ['GET', `agents/${randomUUID()}/avatar`],
     ] as const) {
       const response = await admins.call(by, {
         method,

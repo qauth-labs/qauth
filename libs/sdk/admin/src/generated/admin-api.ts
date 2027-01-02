@@ -24,8 +24,11 @@ import type {
   AdminAccountVerification,
   AdminAccountVerificationRequestInput,
   AdminAddedClientSecret,
+  AdminAgent,
+  AdminAgentAvatarImage,
   AdminAgentRevocation,
   AdminAgentRevocationRequestInput,
+  AdminAgentSession,
   AdminBrandLogo,
   AdminBrandLogoDeleteRequestInput,
   AdminBrandLogoImage,
@@ -2437,6 +2440,30 @@ export interface AdminOperations {
       items: AdminUserAgent[];
       nextCursor: string | null;
     };
+    security: false;
+  };
+  /** Read an agent */
+  'agents.get': {
+    request: { path: { realmId: string; agentId: string } };
+    data: AdminAgent;
+    security: false;
+  };
+  /** List the live sessions of an agent */
+  'agents.sessions.list': {
+    request: {
+      path: { realmId: string; agentId: string };
+      query?: { limit?: number; cursor?: string };
+    };
+    data: {
+      items: AdminAgentSession[];
+      nextCursor: string | null;
+    };
+    security: false;
+  };
+  /** Read an agent's picture */
+  'agents.avatar.get': {
+    request: { path: { realmId: string; agentId: string } };
+    data: AdminAgentAvatarImage;
     security: false;
   };
   /** End every session of an agent */
@@ -5526,6 +5553,60 @@ export const OPERATIONS = {
     success: [200],
     empty: [],
   },
+  'agents.get': {
+    method: 'GET',
+    path: '/admin/v1-rc.0/realms/{realmId}/agents/{agentId}',
+    pathParameters: ['realmId', 'agentId'],
+    pathPatterns: {
+      realmId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+      agentId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+    },
+    query: [],
+    headers: [],
+    bodyMediaType: undefined,
+    security: false,
+    deprecated: false,
+    success: [200],
+    empty: [],
+  },
+  'agents.sessions.list': {
+    method: 'GET',
+    path: '/admin/v1-rc.0/realms/{realmId}/agents/{agentId}/sessions',
+    pathParameters: ['realmId', 'agentId'],
+    pathPatterns: {
+      realmId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+      agentId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+    },
+    query: ['limit', 'cursor'],
+    headers: [],
+    bodyMediaType: undefined,
+    security: false,
+    deprecated: false,
+    success: [200],
+    empty: [],
+  },
+  'agents.avatar.get': {
+    method: 'GET',
+    path: '/admin/v1-rc.0/realms/{realmId}/agents/{agentId}/avatar',
+    pathParameters: ['realmId', 'agentId'],
+    pathPatterns: {
+      realmId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+      agentId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+    },
+    query: [],
+    headers: [],
+    bodyMediaType: undefined,
+    security: false,
+    deprecated: false,
+    success: [200],
+    empty: [],
+  },
   'agents.revoke': {
     method: 'POST',
     path: '/admin/v1-rc.0/realms/{realmId}/agents/{agentId}/revoke',
@@ -7070,6 +7151,31 @@ export function operationFunctions(call: OperationCaller) {
       ) => call('keys.retire', request, init),
     },
     agents: {
+      /**
+       * Read an agent: `agents.get`.
+       */
+      get: (
+        request: AdminOperations['agents.get']['request'],
+        init?: CallInit
+      ) => call('agents.get', request, init),
+      sessions: {
+        /**
+         * List the live sessions of an agent: `agents.sessions.list`.
+         */
+        list: (
+          request: AdminOperations['agents.sessions.list']['request'],
+          init?: CallInit
+        ) => call('agents.sessions.list', request, init),
+      },
+      avatar: {
+        /**
+         * Read an agent's picture: `agents.avatar.get`.
+         */
+        get: (
+          request: AdminOperations['agents.avatar.get']['request'],
+          init?: CallInit
+        ) => call('agents.avatar.get', request, init),
+      },
       /**
        * End every session of an agent: `agents.revoke`.
        *
