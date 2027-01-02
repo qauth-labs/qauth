@@ -520,6 +520,7 @@ export function createFakeClients(options: FakeClientsOptions): FakeClients {
         tokenEndpointAuthMethod: 'none',
         redirectUris: ['https://agent.example.com/callback'],
         scopes: ['openid', 'invoices:read'],
+        isAgent: true,
         environment: 'production',
         createdAt: '2026-11-06T08:00:00.000Z',
         updatedAt: '2026-11-06T08:00:00.000Z',

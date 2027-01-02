@@ -11,7 +11,11 @@ import {
   RELEASE_BOT_OTHER_TREE_ID,
   RELEASE_BOT_TREE_ID,
 } from './testing/fake-agents';
-import { CIMD_CLIENT_UUID, REPORT_AGENT_ID } from './testing/fake-clients';
+import {
+  BILLING_PORTAL_ID,
+  CIMD_CLIENT_UUID,
+  REPORT_AGENT_ID,
+} from './testing/fake-clients';
 import {
   OPERATOR_REALM_ID,
   TENANT_REALM_ID,
@@ -352,11 +356,24 @@ describe('the end of an agent’s sessions', () => {
   it('names no agent type an address makes up, and says nothing for another word', async () => {
     const { page } = await signedIn();
     const html = await page(
-      `${AGENT}?done=revoked&types=evil,${GRACE_USER_ID}`
+      `${AGENT}?done=revoked&types=evil,${GRACE_USER_ID},${BILLING_PORTAL_ID}`
     );
     expect(html).toContain('href="/clients?kind=agent"');
     expect(html).not.toContain('evil');
+    // A client of the realm that is no agent is not offered to be disabled.
+    expect(html).not.toContain(BILLING_PORTAL_ID);
     expect(await page(`${AGENT}?done=gone`)).not.toContain('data-outcome');
+  });
+
+  it('shows the live sessions beside an end that only the address claims, whatever page it asks for', async () => {
+    const { page } = await signedIn();
+    // Page 2 of the two sessions is empty.
+    expect(await page(`${AGENT}?cursor=o:2`)).not.toContain(
+      'data-agent-session='
+    );
+    const html = await page(`${AGENT}?done=revoked&cursor=o:2`);
+    expect(html).toContain(`data-agent-session="${RELEASE_BOT_TREE_ID}"`);
+    expect(html).toContain(`data-agent-session="${RELEASE_BOT_OTHER_TREE_ID}"`);
   });
 
   it('is offered to no viewer, who sees the tab and the sessions, and is refused if they ask', async () => {

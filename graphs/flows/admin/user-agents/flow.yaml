@@ -148,7 +148,7 @@ states:
     description: >-
       The account's page reads the account, then its agents (users.agents.list), a page of 20 on this tab. An agent's
       page reads the agent (agents.get), what its owner is called, and its live sessions (agents.sessions.list).
-    source: apps/admin-console/src/server/agents.ts:189
+    source: apps/admin-console/src/server/agents.ts:190
     always:
       - guard: onTabTreeOff
         target: noAgentsTab
@@ -161,10 +161,10 @@ states:
       - guard: noAgentToShow
         target: agentNotFound
         say: 'the realm has no agent with the id, or the server serves none: the admin API answers 404 to both'
-        source: apps/admin-console/src/server/agents.ts:219
+        source: apps/admin-console/src/server/agents.ts:223
       - target: agentShown
         say: 'the realm has the agent, one with a private profile too'
-        source: apps/admin-console/src/server/agents.ts:208
+        source: apps/admin-console/src/server/agents.ts:212
 
   agentsShown:
     title: Show the account's Agents tab

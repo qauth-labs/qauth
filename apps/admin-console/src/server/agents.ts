@@ -121,7 +121,8 @@ function doneOf(url: URL | undefined): AgentDone | null {
 
 /**
  * The agent types `?types=` names, as the admin API answers them now: an address says which, and
- * never what a page calls one. One the admin may not read, or that is gone, is left out.
+ * never what a page calls one. One the admin may not read, or that is gone, is left out, and so is a
+ * client that is no agent: anyone can write the address, and the page asks to disable what it links.
  */
 async function endedTypesOf(
   admin: AdminClient,
@@ -139,7 +140,7 @@ async function endedTypesOf(
         async () =>
           (await admin.clients.get({ path: { realmId, clientId } })).data
       );
-      if (client !== null)
+      if (client?.isAgent === true)
         types.push({ id: client.id, client_id: client.client_id });
     } catch (error) {
       // The sessions have ended, and the page says so without the link.
@@ -204,12 +205,15 @@ export async function loadAgent(agentId: string): Promise<AgentView> {
         ).data
     );
     const done = doneOf(url);
+    // Beside what the address says was done stand the agent's newest live sessions, whatever page of
+    // them it asks for: an address that says they ended while they run is then seen to be wrong.
+    const cursor = done === null ? cursorOf(url) : undefined;
     return {
       kind: 'shown',
       realm: view.selected,
       agent,
       ownerLabel: owner === null ? null : accountLabel(owner),
-      sessions: await agentSessions(admin, path, cursorOf(url)),
+      sessions: await agentSessions(admin, path, cursor),
       done,
       endedTypes: done === null ? [] : await endedTypesOf(admin, realmId, url),
       security: securityOf(AGENT_OPERATIONS),
