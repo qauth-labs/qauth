@@ -96,7 +96,10 @@ export type AgentTreeEndedBy =
  * each call of the function `agent_tree_end` that marked a token of the ledger,
  * written in the same transaction. Nothing else writes one. Where the tree ended
  * with its root's refresh tokens (#1711), or a node with its client's rights or its
- * person's account (#1725), `system` ended it, and the reason says for what.
+ * person's account (#1725), `system` ended it, and the reason says for what. An admin
+ * who withdraws a consent is named (#1736).
+ *
+ * Each row becomes security events once, and `announced_at` says when (#1736).
  *
  * No foreign key to users, as the ledger has none. Deleting the realm deletes its
  * rows, and the ledger's purge job those past `AGENT_LEDGER_RETENTION_DAYS`.
@@ -123,7 +126,7 @@ export const agentTreeEnds = pgTable(
     reason: text('reason').notNull().$type<AgentTreeEndReason>(),
     /** When it ended, in epoch ms. */
     endedAt: bigint('ended_at', { mode: 'number' }).notNull(),
-    /** When its security events were sent (#1736), in epoch ms; NULL until then. */
+    /** When its security events were stored (#1736), in epoch ms; NULL until then. */
     announcedAt: bigint('announced_at', { mode: 'number' }),
   },
   (t) => [
@@ -131,6 +134,10 @@ export const agentTreeEnds = pgTable(
     index('idx_agent_tree_ends_realm_id').on(t.realmId),
     // The purge reads the rows past the retention alone.
     index('idx_agent_tree_ends_ended_at').on(t.endedAt),
+    // What nobody was told of yet, oldest first: a job asks every second (#1736).
+    index('idx_agent_tree_ends_unannounced')
+      .on(t.endedAt, t.id)
+      .where(sql`${t.announcedAt} IS NULL`),
   ]
 );
 
