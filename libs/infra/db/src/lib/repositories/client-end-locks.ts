@@ -8,7 +8,7 @@ import { lockClientTokens, lockUserTokens } from './refresh-tokens.repository';
 
 /**
  * Lock `clients` until `tx` ends, before their rows are deleted or a write takes
- * from their agents (#1725): the triggers of migration 0157 then end nodes of
+ * from their agents (#1725): the triggers of migration 0158 then end nodes of
  * Authority Trees, and take no token lock themselves. In the lock order of the auth
  * server's `agent-token-ledger.ts`:
  *

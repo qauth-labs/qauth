@@ -1469,6 +1469,7 @@ entities:
       treeId: { type: [string, "null"], format: uuid, column: { name: tree_id, type: uuid } }
       grantedAud: { column: { name: granted_aud, type: jsonb } }
       authorizationDetails: { column: { name: authorization_details, type: jsonb } }
+      accessTokenJti: { type: [string, "null"], format: uuid, column: { name: access_token_jti, type: uuid } }
       authorizationCodeId:
         type: [string, "null"]
         format: uuid

@@ -24,9 +24,10 @@ export const AGENT_END_ACTORS = [
 ] as const;
 
 /**
- * Why a tree or a node ended, `AGENT_TREE_END_REASONS` of the database, which a
- * test there holds this list to. Each has the message a receiver's log gets, but
- * for `unknown`, which is no reason.
+ * Why a tree or a node ended, `AGENT_TREE_END_REASONS` of the database but for
+ * `refresh_repeated`, which ends neither (#1729). A test there holds this list to
+ * it. Each has the message a receiver's log gets, but for `unknown`, which is no
+ * reason.
  */
 const AGENT_END_REASON_MESSAGES = {
   client_revocation: 'The client of a token of the agent revoked it.',

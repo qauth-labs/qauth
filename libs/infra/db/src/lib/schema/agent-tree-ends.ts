@@ -14,7 +14,8 @@ import { realms } from './core';
  * Why authority in an Authority Tree ended (ADR-014 §6, #1702): what
  * `agent_token_ledger.revoke_reason`, `agent_tree_ends.reason` and, where the
  * whole tree ended, `refresh_tokens.revoked_reason` hold. The list is closed: a
- * rule that ends something for a new reason adds it here.
+ * rule that ends something for a new reason adds it here. Only
+ * {@link REPLACED_TOKEN_REASON} ends neither a node nor a tree.
  *
  * A tree ends with the refresh tokens of its root, for the reason they were
  * revoked for (ADR-015 Decision 1, #1711). So the list has every
@@ -75,9 +76,26 @@ export const AGENT_TREE_END_REASONS = [
   'rotated',
   // An `UPDATE` by hand that gave no reason.
   'unknown',
+  // One unused token of the root's node, which the repeat of a refresh replaced.
+  'refresh_repeated',
 ] as const;
 
 export type AgentTreeEndReason = (typeof AGENT_TREE_END_REASONS)[number];
+
+/**
+ * Why one access token of a root was revoked while its node and its tree go on
+ * (ADR-015 Decision 2, #1729): its answer was lost, and the repeat of the refresh
+ * got another. `agent_token_ledger.revoke_reason` alone holds it. Whatever reads
+ * from a token's row whether its node has ended leaves such a row out.
+ */
+export const REPLACED_TOKEN_REASON =
+  'refresh_repeated' satisfies AgentTreeEndReason;
+
+/** Why a node or a tree ended: every reason but {@link REPLACED_TOKEN_REASON}. */
+export type AgentNodeEndReason = Exclude<
+  AgentTreeEndReason,
+  typeof REPLACED_TOKEN_REASON
+>;
 
 /**
  * Who ended it: a person, a client by its `client_id`, a node of the tree by its
@@ -123,7 +141,7 @@ export const agentTreeEnds = pgTable(
     /** Whether the whole tree ended, or the named node with those below it. */
     wholeTree: boolean('whole_tree').notNull(),
     endedBy: text('ended_by').notNull().$type<AgentTreeEndedBy>(),
-    reason: text('reason').notNull().$type<AgentTreeEndReason>(),
+    reason: text('reason').notNull().$type<AgentNodeEndReason>(),
     /** When it ended, in epoch ms. */
     endedAt: bigint('ended_at', { mode: 'number' }).notNull(),
     /** When its security events were stored (#1736), in epoch ms; NULL until then. */

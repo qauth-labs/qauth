@@ -12,7 +12,7 @@
 #   retired key and every other end of a family end their trees with no step of their own. Their flows say what they
 #   answer. A rotation has stored the next token when it commits, and ends nothing. A person's own sign-out revokes no
 #   refresh token of a tree while its client is an agent, so the tree goes on (ADR-014 decision 1, #1726).
-# - Two more triggers call it for what is taken from a client or an account (migration 0157, #1725): a client that is
+# - Two more triggers call it for what is taken from a client or an account (migration 0158, #1725): a client that is
 #   deleted, suspended or lowered, and an account that is deleted. graphs/domain/client.yaml and user.yaml say what ends.
 # - The ledger decides: from its commit on, introspection has each ended token inactive and no mint goes on from one. The
 #   denylist in the cache follows, for what asks the cache alone. Where it cannot be written, the job agent-denylist-repair

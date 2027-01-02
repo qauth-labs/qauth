@@ -89,7 +89,8 @@ export const agentTokenLedger = pgTable(
     expiresAt: bigint('expires_at', { mode: 'number' }).notNull(),
     /**
      * When it was revoked, in epoch ms, by whom and why; NULL while it is not.
-     * The function `agent_tree_end` alone writes them (#1702).
+     * The function `agent_tree_end` writes them (#1702), and the repeat of a
+     * refresh on the one token it replaces (#1729).
      */
     revokedAt: bigint('revoked_at', { mode: 'number' }),
     revokedBy: text('revoked_by').$type<AgentTreeEndedBy>(),

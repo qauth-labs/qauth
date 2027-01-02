@@ -313,6 +313,7 @@ the raw type, then says when QAuth emits it. The admin API lists every type with
 | [`urn:qauth:event:consent.denied:v1-rc.0`](#consentdenied-v1-rc0)                                                   | user     | info     | v0.2.0  |
 | [`urn:qauth:event:consent.revoked:v1-rc.0`](#consentrevoked-v1-rc0)                                                 | user     | info     | v0.2.0  |
 | [`urn:qauth:event:token.issued:v1-rc.0`](#tokenissued-v1-rc0)                                                       | user     | info     | v0.2.0  |
+| [`urn:qauth:event:token.refresh_repeated:v1-rc.0`](#tokenrefresh_repeated-v1-rc0)                                   | user     | info     | v0.4.1  |
 | [`urn:qauth:event:token.request_failed:v1-rc.0`](#tokenrequest_failed-v1-rc0)                                       | user     | warning  | v0.2.0  |
 | [`urn:qauth:event:token.family_revoked:v1-rc.0`](#tokenfamily_revoked-v1-rc0)                                       | user     | critical | v0.2.0  |
 | [`urn:qauth:event:token.revoked:v1-rc.0`](#tokenrevoked-v1-rc0)                                                     | user     | info     | v0.2.0  |
@@ -1191,6 +1192,20 @@ the raw type, then says when QAuth emits it. The admin API lists every type with
 | `idJagIssuer`     | string                                               | no       | The issuer of a consumed identity assertion authorization grant (ADR-011).                                    |
 | `scopeMode`       | one of `readonly`, `admin`, `exec`, or a later value | no       | The agent scope mode (ADR-007 §2) the request was granted: `readonly`, `admin` or `exec`.                     |
 
+### token.refresh_repeated v1-rc.0
+
+**Refresh repeated.** An AI agent sent a refresh token of an Authority Tree once more within a minute of its rotation, under the same DPoP key, and nobody had used the answer of the first request (ADR-015 Decision 2). QAuth replaced that answer: the tokens in it stopped working, and the tree goes on. Emitted beside the `token.issued` of the new tokens. Many of them from one agent mean that answers get lost on their way to it.
+
+- Identifier: `urn:qauth:event:token.refresh_repeated:v1-rc.0`
+- Category: `user` · Severity: `info` · Since: v0.4.1
+- Subject: `user`, when known
+- Schema: [token.refresh_repeated.v1-rc.0.json](/schemas/events/token.refresh_repeated.v1-rc.0.json)
+
+| Member                 | Type    | Required | Meaning                                                                          |
+| ---------------------- | ------- | -------- | -------------------------------------------------------------------------------- |
+| `refreshFamilyId`      | UUID    | yes      | The refresh family of the token. Every rotation and repeat keeps it.             |
+| `secondsSinceRotation` | integer | yes      | How many seconds ago the token was first rotated, whatever repeats came between. |
+
 ### token.request_failed v1-rc.0
 
 **Token request refused.** The token endpoint refused a request: failed client authentication, an invalid or replayed grant, a scope or resource outside what was granted.
@@ -1210,7 +1225,7 @@ the raw type, then says when QAuth emits it. The admin API lists every type with
 
 ### token.family_revoked v1-rc.0
 
-**Refresh tokens revoked after a replay.** A replayed grant made QAuth revoke the refresh family it had issued: an authorization code or a device code redeemed a second time, or a refresh token presented after it was rotated or revoked. Emitted only when the replay revoked refresh tokens, beside the `token.request_failed` that refused it.
+**Refresh tokens revoked after a replay.** A replayed grant made QAuth revoke the refresh family it had issued: an authorization code or a device code redeemed a second time, or a refresh token presented after it was rotated or revoked, but for the repeat of a refresh that `token.refresh_repeated` records. Emitted only when the replay revoked refresh tokens, beside the `token.request_failed` that refused it.
 
 - Identifier: `urn:qauth:event:token.family_revoked:v1-rc.0`
 - Category: `user` · Severity: `critical` · Since: v0.2.0

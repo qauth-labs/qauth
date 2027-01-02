@@ -1,6 +1,6 @@
 {
-  "id": "86410d27-0e00-4a9e-baa7-f70053e31417",
-  "prevId": "e3ba383a-5698-4cf3-8412-e6a64dd7c354",
+  "id": "7558adf2-3d39-4167-a557-4690f0b7e320",
+  "prevId": "04f711d4-37b4-49fe-8b44-a23a12d86a54",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -1605,28 +1605,6 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "idx_agent_tree_ends_unannounced": {
-          "name": "idx_agent_tree_ends_unannounced",
-          "columns": [
-            {
-              "expression": "ended_at",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "where": "\"agent_tree_ends\".\"announced_at\" IS NULL",
           "concurrently": false,
           "method": "btree",
           "with": {}
@@ -9682,6 +9660,12 @@
         "authorization_details": {
           "name": "authorization_details",
           "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "access_token_jti": {
+          "name": "access_token_jti",
+          "type": "uuid",
           "primaryKey": false,
           "notNull": false
         },
