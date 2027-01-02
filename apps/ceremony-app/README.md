@@ -378,7 +378,8 @@ Decision 6, ADR-020 §3):
   then the operator's audience, or the app alone. An AI agent client is named as one in QAuth's
   words, with how long it may keep working.
 - **The tree an agent's approval starts** ([#1714]), all of it, one item a line and never a count:
-  how long it may work for both answers to "Remember this decision", how deep it may pass the access
+  which agent of the person's own it is, when the request names one ([#1696]), by name, handle and
+  picture, how long it may work for both answers to "Remember this decision", how deep it may pass the access
   on, the code to compare with the agent's session, the agents it may start, which are not listed
   again where the tokens can be used, and every right under the systems that give it. What the agent
   says of itself comes last, in a box that says the app wrote it. A tree that continues one of before
@@ -701,5 +702,6 @@ which a tag rule cannot tell from the static one.
 [#1374]: https://github.com/qauth-labs/qauth/issues/1374
 [#1504]: https://github.com/qauth-labs/qauth/issues/1504
 [#1506]: https://github.com/qauth-labs/qauth/issues/1506
+[#1696]: https://github.com/qauth-labs/qauth/issues/1696
 [#1714]: https://github.com/qauth-labs/qauth/issues/1714
 [#1870]: https://github.com/qauth-labs/qauth/issues/1870

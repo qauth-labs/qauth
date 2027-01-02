@@ -3,6 +3,7 @@ import { Alert, Button, Heading, Text } from '@qauth-labs/ui';
 import { useTranslator } from '@qauth-labs/ui/i18n';
 import type { ReactNode } from 'react';
 
+import { sameOriginImage } from '../../brand';
 import { StepForm } from '../../components/step-form';
 import type { ScreenProps } from '../registry';
 import { AddAccountForm, PathForm } from '../sign-in/parts';
@@ -26,7 +27,8 @@ import { CONSENT_STEP } from './steps';
  *   keep working (ADR-014 §11), from the read's typed `agent` alone.
  * - An agent's approval allows a whole tree of agents (`agent.tree`, #1714), so
  *   the page has all of what the tree may do, a line each and never a count: in
- *   the note, how far the agent may pass the access on; under it the code to
+ *   the note, which agent of the person's own it is, when the request names one
+ *   (#1696), and how far the agent may pass the access on; under it the code to
  *   compare with the agent's session; after the scopes and where they can be
  *   used, the agents it may start and every right it asks for, by the system
  *   that gives it; and last a box for what the agent says of itself, which says
@@ -190,7 +192,9 @@ function AgentNote({ agent }: { readonly agent: Agent }) {
       title={t('ceremony.consent.agent')}
       data-agent=""
     >
-      {/* The line that names the agent itself comes first here (#1696). */}
+      {tree?.principal === undefined ? null : (
+        <NamedAgent principal={tree.principal} />
+      )}
       {tree === undefined ? (
         <span>
           {lifespan === undefined
@@ -203,6 +207,47 @@ function AgentNote({ agent }: { readonly agent: Agent }) {
         <TreeSentences tree={tree} />
       )}
     </Alert>
+  );
+}
+
+/** A host no page has: an image the read names by anything but a path is dropped. */
+const NO_HOST = 'path-only.invalid';
+
+/**
+ * Which agent of the person's own the tree roots in (ADR-014 §11, #1696): its
+ * picture, its name and that the person owns it, which the server checked, and
+ * its handle, since two agents may have one name.
+ */
+function NamedAgent({
+  principal: { name, handle, avatar },
+}: {
+  readonly principal: NonNullable<AgentTree['principal']>;
+}) {
+  const { rich } = useTranslator();
+  const picture = sameOriginImage(avatar, NO_HOST);
+  return (
+    <span className="flex items-center gap-3 py-1" data-named-agent="">
+      {picture === undefined ? null : (
+        // Its name is right beside it.
+        <img
+          src={picture.src}
+          width={picture.width}
+          height={picture.height}
+          alt=""
+          className="rounded-control size-10 shrink-0 object-cover"
+        />
+      )}
+      <span className="flex min-w-0 flex-col">
+        <span className="font-semibold">
+          {rich('ceremony.consent.agent.named', {
+            name: () => <bdi className="wrap-anywhere">{plainText(name)}</bdi>,
+          })}
+        </span>
+        <code className="font-mono text-xs wrap-anywhere">
+          {plainText(handle)}
+        </code>
+      </span>
+    </span>
   );
 }
 
