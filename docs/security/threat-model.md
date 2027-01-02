@@ -265,8 +265,8 @@ on or not.
 - `/oauth/userinfo` takes the token of a root.
 - `GET /admin/v1-rc.0/realms/{realmId}/users/{userId}/agents` lists the agents of a user to
   an admin, and `POST /admin/v1-rc.0/realms/{realmId}/agents/{agentId}/revoke` ends every
-  tree of one, with the permission `agents.security` and an approval for that agent. Both
-  are there only while the switch is on.
+  tree of one. They need the permissions `agents.read` and `agents.security`, and the
+  second an approval for that agent. Both are there only while the switch is on.
 - The client routes of the admin API, the import of a realm file and the seed command
   take `max_agent_mode`. A realm file and the seed command also take `spawn_allowlist`
   and `registered_rights`.

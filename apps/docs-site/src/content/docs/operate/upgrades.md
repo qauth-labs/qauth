@@ -4813,9 +4813,9 @@ the new paths exists and nothing changes.
 - **Run this release on every node before you count on it.** A node of an earlier release that
   deactivates an agent leaves its sessions running.
 - **An admin needs the new permission `agents.security`**, under `qauth:admin:security`, and an
-  approval. The built-in role `security-admin` has it. Add it to a custom role of yours where its
-  admins are to stop an agent. The list of a user's agents,
-  `users.agents.list`, needs `users.read` alone.
+  approval. Filing that approval, and the list of a user's agents, `users.agents.list`, need the new
+  `agents.read`. The built-in role `security-admin` has both, and `viewer` and `editor` have
+  `agents.read`. Add both to a custom role of yours whose admins are to stop an agent.
 
 Migration 0158 adds four functions that a role calls, one that none does, and an index on
 `agent_token_ledger`. Building the index reads that table once, and the mints of a tree wait

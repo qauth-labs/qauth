@@ -376,7 +376,7 @@ export const ADMIN_PERMISSIONS: readonly AdminPermission[] = Object.freeze([
     class: 'read',
     resource: 'users',
     description:
-      "List, search and read a realm's accounts, each with its credentials (never a secret), its invitation (never its link) and its attributes (#1322); list an account's sessions, consents and linked accounts, and export its data as JSON, which holds no secret (#699); list the actions an account must take at its next sign-in, and read a group's required-action job (#700); list the agents an account owns, each with the number of its live sessions (#1704).",
+      "List, search and read a realm's accounts, each with its credentials (never a secret), its invitation (never its link) and its attributes (#1322); list an account's sessions, consents and linked accounts, and export its data as JSON, which holds no secret (#699); list the actions an account must take at its next sign-in, and read a group's required-action job (#700).",
   }),
   definePermission({
     id: 'users.write',
@@ -398,6 +398,13 @@ export const ADMIN_PERMISSIONS: readonly AdminPermission[] = Object.freeze([
     resource: 'users',
     description:
       'Delete an account at once, with its credentials, consents and sessions, each session ending with its back-channel logouts; never a service account or an admin (#681).',
+  }),
+  definePermission({
+    id: 'agents.read',
+    class: 'read',
+    resource: 'agents',
+    description:
+      "List the agents an account of the realm owns, those with a private profile among them, each with the number of its live sessions (#1704). An approval to end an agent's sessions shows the agent, so filing one needs this too.",
   }),
   definePermission({
     id: 'agents.security',

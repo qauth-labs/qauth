@@ -124,6 +124,7 @@
           "users.write",
           "users.security",
           "users.delete",
+          "agents.read",
           "agents.security",
           "admins.read",
           "admins.security",
@@ -1620,6 +1621,7 @@
           "users.write",
           "users.security",
           "users.delete",
+          "agents.read",
           "agents.security",
           "admins.read",
           "admins.security",
@@ -29229,7 +29231,7 @@
           }
         ],
         "x-qauth-class": "read",
-        "x-qauth-permission": "users.read",
+        "x-qauth-permission": "agents.read",
         "x-qauth-stability": "experimental",
         "responses": {
           "200": {

@@ -256,7 +256,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   on, and the agent starts a new one once its owner approves it again. An admin of the realm
   does the same with the security operation `agents.revoke`, which needs the new permission
   `agents.security` and an approval, and lists the agents of a user with `users.agents.list`,
-  which needs `users.read`. **Deactivating an agent now ends its live sessions too**, and a
+  which needs the new `agents.read`. **Deactivating an agent now ends its live sessions too**, and a
   reactivation brings none back. An agent in the account API has the new member
   `liveSessions`. Each call that ended something records the new event
   `user.agent_authority_ended`. All of it is `experimental`, and while the switch is off, its

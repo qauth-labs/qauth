@@ -1250,266 +1250,6 @@ export interface Problem {
   [key: string]: unknown;
 }
 
-export interface AdminUserCredential {
-  id: string;
-  /** Its provider type: password, webauthn (a passkey), totp, an upstream or wallet type, or `oidc_<issuer>` for an enterprise ID-JAG subject linked to the account. The set may grow. */
-  type: string;
-  /** Whether it is the primary identity: the credential that created the account. */
-  primary: boolean;
-  disabled: boolean;
-  /** A password credential's address, or an enterprise ID-JAG subject's `sub`; null for any other type. */
-  identifier: string | null;
-  /** The format of a password hash an import took over and no sign-in has replaced yet: `pbkdf2-sha1`, `pbkdf2-sha256` or `pbkdf2-sha512`. null for any other credential. The first sign-in replaces the hash with Argon2id; `db:import-users --retire-imported-hashes` retires the ones that are left, and those people reset their password. The set may grow. */
-  importedHashFormat: string | null;
-  createdAt: string;
-}
-
-export interface AdminUserInvitation {
-  /** The contact address of an account with no password: the only address its set-up link goes to. null for an account whose contact address is its password's, or that has none. No account is matched or merged by it. */
-  address: string | null;
-  /** How the live link went out: mailed to the contact address (users.create, users.links.send, users.identifiers.update), or returned once to the admin who asked (users.links.copy). */
-  delivery: 'mail' | 'copy';
-  createdAt: string;
-  /** From then on, the link is refused. */
-  expiresAt: string;
-  /** When the link was used; null while it is not. */
-  usedAt: string | null;
-}
-
-export interface AdminUserRecoveryCodes {
-  issuedAt: string;
-  /** How many of its codes are unused. */
-  unused: number;
-}
-
-export interface AdminUser {
-  id: string;
-  /** Whether the account may sign in. A disabled account obtains nothing, and what it was issued before it was disabled stays refused after it is enabled again. */
-  enabled: boolean;
-  firstName: string | null;
-  lastName: string | null;
-  /** Whether it is a service account's account (#522): no admin edits or switches it. */
-  serviceAccount: boolean;
-  /** When an operator verified the account (users.verify); null when none has. */
-  operatorVerifiedAt: string | null;
-  createdAt: string;
-  updatedAt: string;
-  lastSignInAt: string | null;
-  /** By id. */
-  credentials: AdminUserCredential[];
-  /** The account's one live set-up or reset link: the invitation of an account an admin created with a contact address (users.create), or a link an admin sent or copied since (users.links.send, users.links.copy); null for an account that has none. */
-  invitation: AdminUserInvitation | null;
-}
-
-export interface AdminUserAttribute {
-  key: string;
-  value: string;
-  /** What wrote it: an upstream provider, a wallet presentation, the account itself. */
-  source: string;
-  verified: boolean;
-  expiresAt: string | null;
-}
-
-export interface AdminUserProfileField {
-  name: string;
-  label: string;
-  help: string | null;
-  type: 'text' | 'date' | 'choice';
-  required: boolean;
-  editor: 'user' | 'admin';
-  validators: Array<
-    | {
-        kind: 'length';
-        min: number;
-        max: number;
-      }
-    | {
-        kind: 'email';
-      }
-    | {
-        kind: 'url';
-      }
-    | {
-        kind: 'dateRange';
-        min: string | null;
-        max: string | null;
-      }
-    | {
-        kind: 'options';
-        options: Array<{
-          value: string;
-          label: string;
-        }>;
-      }
-  >;
-  /** The account’s value; null for none. */
-  value: string | null;
-  /** Who last edited the value: self_reported for the person, admin_reported for an admin, imported for a value db:import-users brought from another provider that nobody has edited since; null with no value. */
-  source: 'self_reported' | 'admin_reported' | 'imported' | null;
-}
-
-export interface AdminUserDetail {
-  id: string;
-  /** Whether the account may sign in. A disabled account obtains nothing, and what it was issued before it was disabled stays refused after it is enabled again. */
-  enabled: boolean;
-  firstName: string | null;
-  lastName: string | null;
-  /** Whether it is a service account's account (#522): no admin edits or switches it. */
-  serviceAccount: boolean;
-  /** When an operator verified the account (users.verify); null when none has. */
-  operatorVerifiedAt: string | null;
-  createdAt: string;
-  updatedAt: string;
-  lastSignInAt: string | null;
-  /** By id. */
-  credentials: AdminUserCredential[];
-  /** The account's one live set-up or reset link: the invitation of an account an admin created with a contact address (users.create), or a link an admin sent or copied since (users.links.send, users.links.copy); null for an account that has none. */
-  invitation: AdminUserInvitation | null;
-  /** The set of recovery codes the account holds; null for none. */
-  recoveryCodes: AdminUserRecoveryCodes | null;
-  /** By key, then source. */
-  attributes: AdminUserAttribute[];
-  /** The realm's user profile schema (the userProfile policy group), in its order, each field with the account's value. An admin edits the fields whose editor is admin, through users.update; the person edits the others. */
-  profile: AdminUserProfileField[];
-}
-
-/** A client, named by the client display rules: what the server verified comes first (kind, and the verifiedDomain of a cimd or admin_registered client); declaredName is only what the client says of itself, stripped and capped, and is never shown as its identity. */
-export interface AdminUserClient {
-  kind: 'cimd' | 'admin_registered' | 'federation' | 'unverified';
-  verifiedDomain?: {
-    host: string;
-    registrableDomain: string;
-    sharedHosting: boolean;
-  };
-  declaredName?: string;
-  newClient: boolean;
-  /** The client's public OAuth client_id: a URL for a client whose metadata document the server fetched. */
-  client_id: string;
-}
-
-export interface AdminUserSessionClient {
-  kind: 'cimd' | 'admin_registered' | 'federation' | 'unverified';
-  verifiedDomain?: {
-    host: string;
-    registrableDomain: string;
-    sharedHosting: boolean;
-  };
-  declaredName?: string;
-  newClient: boolean;
-  /** The client's public OAuth client_id: a URL for a client whose metadata document the server fetched. */
-  client_id: string;
-  /** When the session first signed the account in to the client. */
-  firstSeenAt: string;
-}
-
-export interface AdminUserSession {
-  /** The session: the sid its ID tokens carry. */
-  sessionId: string;
-  /** browser: a browser's sign-in, held by its session cookie. registration and reset: the logout-only session a registration or a password reset left, which no browser holds and which signs nothing in; it exists so its clients can be told by back-channel logout when it ends. app_sign_in: the logout-only session of a sign-in at the authorization challenge endpoint, where a native app's backend signed the account in; no browser holds it either, and it signs nothing else in. It exists for the same logout, and a refresh family its code started ends with it. */
-  kind: 'browser' | 'registration' | 'reset' | 'app_sign_in';
-  /** When the account authenticated (auth_time). */
-  signedInAt: string;
-  createdAt: string;
-  /** When the session was last used, as stored: a use is written at most once per SESSION_LAST_SEEN_INTERVAL. */
-  lastSeenAt: string;
-  /** When the session ends at the latest. */
-  expiresAt: string;
-  /** How the account authenticated: the amr its ID tokens carry. */
-  methods: string[];
-  /** The assurance level the sign-in reached; null when none was asked for. */
-  assuranceLevel: 'substantial' | 'high' | null;
-  /** The client address of the sign-in. */
-  ipAddress: string | null;
-  /** The User-Agent of the sign-in. */
-  userAgent: string | null;
-  /** The clients the session signed the account in to, oldest first. */
-  clients: AdminUserSessionClient[];
-}
-
-export interface AdminUserConsent {
-  id: string;
-  client: AdminUserClient;
-  /** The scopes the account granted the client. */
-  scopes: string[];
-  /** The scopes granted for each resource (RFC 8707) the consent named, by resource URI. */
-  resourceScopes: {
-    [key: string]: string[];
-  };
-  /** When the consent was last given: a new grant to the same client moves it, and keeps its place in the list. */
-  grantedAt: string;
-}
-
-export interface AdminUserLinkedAccount {
-  /** The credential of the link, which users.linkedAccounts.delete names. */
-  id: string;
-  /** upstream: an identity at an upstream OpenID Connect provider or an AuthMethod plugin. wallet: a wallet binding. */
-  kind: 'upstream' | 'wallet';
-  /** The provider's type, such as oidc_example. */
-  provider: string;
-  /** The provider's name, as the sign-in page shows it; null for a wallet, and for a provider the realm no longer holds. */
-  providerName: string | null;
-  /** Whether it is the account's primary identity: the one that created it. */
-  primary: boolean;
-  disabled: boolean;
-  /** When the account was linked. */
-  createdAt: string;
-}
-
-export interface AdminUserSessionsRevocation {
-  /** How many sessions it ended. Every refresh token and unredeemed authorization code of the account was revoked with them. */
-  endedSessions: number;
-}
-
-/** One account's data: its profile and attributes, its credentials, its invitation and its recovery codes as users.get shows them, its active consents and its linked accounts. It holds no secret value: no password hash, no one-time password secret, no key, no recovery code and no link. */
-export interface AdminUserExport {
-  /** The format of this document, a release candidate until QAuth 1.0.0. */
-  format: 'qauth-user-export/1-rc.0';
-  exportedAt: string;
-  realmId: string;
-  account: AdminUserDetail;
-  /** Newest first. */
-  consents: AdminUserConsent[];
-  /** By id. */
-  linkedAccounts: AdminUserLinkedAccount[];
-}
-
-export interface AdminUserAgent {
-  /** What agents.revoke names. */
-  id: string;
-  /** The agent's name in the realm. */
-  handle: string;
-  /** The name its owner gave it, as display text. */
-  displayName: string;
-  /** What its owner says it does, as display text; null for none. */
-  description: string | null;
-  /** Who may see its profile. An admin sees the agent either way. */
-  profileVisibility: 'public' | 'private';
-  /** Whether a new Authority Tree may root in it. */
-  active: boolean;
-  rootCeiling: {
-    scopes: string[];
-    rights: {
-      [key: string]: {
-        locations: string[];
-        actions: string[];
-      };
-    };
-  };
-  /** How many live Authority Trees root in it. */
-  liveSessions: number;
-  createdAt: string;
-  updatedAt: string;
-}
-
-export interface AdminAgentRevocation {
-  /** How many Authority Trees ended: every one that rooted in the agent and was live. */
-  endedSessions: number;
-  /** How many nodes they had that had not ended, also where the last token of one had expired. */
-  endedNodes: number;
-  /** Until when a resource server that checks a token by its signature alone may take one that ended; null when none of them was still valid. */
-  lastTokenExpiresAt: string | null;
-}
-
 export interface AdminClientFirstPartyPolicy {
   flows: Array<'login' | 'register' | 'reset'>;
   emailCodeAfterPassword: boolean;
@@ -2173,6 +1913,129 @@ export interface AdminScope {
   updatedAt: string;
 }
 
+export interface AdminUserCredential {
+  id: string;
+  /** Its provider type: password, webauthn (a passkey), totp, an upstream or wallet type, or `oidc_<issuer>` for an enterprise ID-JAG subject linked to the account. The set may grow. */
+  type: string;
+  /** Whether it is the primary identity: the credential that created the account. */
+  primary: boolean;
+  disabled: boolean;
+  /** A password credential's address, or an enterprise ID-JAG subject's `sub`; null for any other type. */
+  identifier: string | null;
+  /** The format of a password hash an import took over and no sign-in has replaced yet: `pbkdf2-sha1`, `pbkdf2-sha256` or `pbkdf2-sha512`. null for any other credential. The first sign-in replaces the hash with Argon2id; `db:import-users --retire-imported-hashes` retires the ones that are left, and those people reset their password. The set may grow. */
+  importedHashFormat: string | null;
+  createdAt: string;
+}
+
+export interface AdminUserInvitation {
+  /** The contact address of an account with no password: the only address its set-up link goes to. null for an account whose contact address is its password's, or that has none. No account is matched or merged by it. */
+  address: string | null;
+  /** How the live link went out: mailed to the contact address (users.create, users.links.send, users.identifiers.update), or returned once to the admin who asked (users.links.copy). */
+  delivery: 'mail' | 'copy';
+  createdAt: string;
+  /** From then on, the link is refused. */
+  expiresAt: string;
+  /** When the link was used; null while it is not. */
+  usedAt: string | null;
+}
+
+export interface AdminUserRecoveryCodes {
+  issuedAt: string;
+  /** How many of its codes are unused. */
+  unused: number;
+}
+
+export interface AdminUser {
+  id: string;
+  /** Whether the account may sign in. A disabled account obtains nothing, and what it was issued before it was disabled stays refused after it is enabled again. */
+  enabled: boolean;
+  firstName: string | null;
+  lastName: string | null;
+  /** Whether it is a service account's account (#522): no admin edits or switches it. */
+  serviceAccount: boolean;
+  /** When an operator verified the account (users.verify); null when none has. */
+  operatorVerifiedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+  lastSignInAt: string | null;
+  /** By id. */
+  credentials: AdminUserCredential[];
+  /** The account's one live set-up or reset link: the invitation of an account an admin created with a contact address (users.create), or a link an admin sent or copied since (users.links.send, users.links.copy); null for an account that has none. */
+  invitation: AdminUserInvitation | null;
+}
+
+export interface AdminUserAttribute {
+  key: string;
+  value: string;
+  /** What wrote it: an upstream provider, a wallet presentation, the account itself. */
+  source: string;
+  verified: boolean;
+  expiresAt: string | null;
+}
+
+export interface AdminUserProfileField {
+  name: string;
+  label: string;
+  help: string | null;
+  type: 'text' | 'date' | 'choice';
+  required: boolean;
+  editor: 'user' | 'admin';
+  validators: Array<
+    | {
+        kind: 'length';
+        min: number;
+        max: number;
+      }
+    | {
+        kind: 'email';
+      }
+    | {
+        kind: 'url';
+      }
+    | {
+        kind: 'dateRange';
+        min: string | null;
+        max: string | null;
+      }
+    | {
+        kind: 'options';
+        options: Array<{
+          value: string;
+          label: string;
+        }>;
+      }
+  >;
+  /** The account’s value; null for none. */
+  value: string | null;
+  /** Who last edited the value: self_reported for the person, admin_reported for an admin, imported for a value db:import-users brought from another provider that nobody has edited since; null with no value. */
+  source: 'self_reported' | 'admin_reported' | 'imported' | null;
+}
+
+export interface AdminUserDetail {
+  id: string;
+  /** Whether the account may sign in. A disabled account obtains nothing, and what it was issued before it was disabled stays refused after it is enabled again. */
+  enabled: boolean;
+  firstName: string | null;
+  lastName: string | null;
+  /** Whether it is a service account's account (#522): no admin edits or switches it. */
+  serviceAccount: boolean;
+  /** When an operator verified the account (users.verify); null when none has. */
+  operatorVerifiedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+  lastSignInAt: string | null;
+  /** By id. */
+  credentials: AdminUserCredential[];
+  /** The account's one live set-up or reset link: the invitation of an account an admin created with a contact address (users.create), or a link an admin sent or copied since (users.links.send, users.links.copy); null for an account that has none. */
+  invitation: AdminUserInvitation | null;
+  /** The set of recovery codes the account holds; null for none. */
+  recoveryCodes: AdminUserRecoveryCodes | null;
+  /** By key, then source. */
+  attributes: AdminUserAttribute[];
+  /** The realm's user profile schema (the userProfile policy group), in its order, each field with the account's value. An admin edits the fields whose editor is admin, through users.update; the person edits the others. */
+  profile: AdminUserProfileField[];
+}
+
 export interface AdminWebhookSubscription {
   /** The id the admin API names the subscription by. Each delivery's webhook-id header is the event's id, not this one. */
   id: string;
@@ -2409,6 +2272,143 @@ export interface AdminRolePage {
 export interface AdminServiceAccountPage {
   items: AdminServiceAccount[];
   nextCursor: string | null;
+}
+
+/** A client, named by the client display rules: what the server verified comes first (kind, and the verifiedDomain of a cimd or admin_registered client); declaredName is only what the client says of itself, stripped and capped, and is never shown as its identity. */
+export interface AdminUserClient {
+  kind: 'cimd' | 'admin_registered' | 'federation' | 'unverified';
+  verifiedDomain?: {
+    host: string;
+    registrableDomain: string;
+    sharedHosting: boolean;
+  };
+  declaredName?: string;
+  newClient: boolean;
+  /** The client's public OAuth client_id: a URL for a client whose metadata document the server fetched. */
+  client_id: string;
+}
+
+export interface AdminUserSessionClient {
+  kind: 'cimd' | 'admin_registered' | 'federation' | 'unverified';
+  verifiedDomain?: {
+    host: string;
+    registrableDomain: string;
+    sharedHosting: boolean;
+  };
+  declaredName?: string;
+  newClient: boolean;
+  /** The client's public OAuth client_id: a URL for a client whose metadata document the server fetched. */
+  client_id: string;
+  /** When the session first signed the account in to the client. */
+  firstSeenAt: string;
+}
+
+export interface AdminUserSession {
+  /** The session: the sid its ID tokens carry. */
+  sessionId: string;
+  /** browser: a browser's sign-in, held by its session cookie. registration and reset: the logout-only session a registration or a password reset left, which no browser holds and which signs nothing in; it exists so its clients can be told by back-channel logout when it ends. app_sign_in: the logout-only session of a sign-in at the authorization challenge endpoint, where a native app's backend signed the account in; no browser holds it either, and it signs nothing else in. It exists for the same logout, and a refresh family its code started ends with it. */
+  kind: 'browser' | 'registration' | 'reset' | 'app_sign_in';
+  /** When the account authenticated (auth_time). */
+  signedInAt: string;
+  createdAt: string;
+  /** When the session was last used, as stored: a use is written at most once per SESSION_LAST_SEEN_INTERVAL. */
+  lastSeenAt: string;
+  /** When the session ends at the latest. */
+  expiresAt: string;
+  /** How the account authenticated: the amr its ID tokens carry. */
+  methods: string[];
+  /** The assurance level the sign-in reached; null when none was asked for. */
+  assuranceLevel: 'substantial' | 'high' | null;
+  /** The client address of the sign-in. */
+  ipAddress: string | null;
+  /** The User-Agent of the sign-in. */
+  userAgent: string | null;
+  /** The clients the session signed the account in to, oldest first. */
+  clients: AdminUserSessionClient[];
+}
+
+export interface AdminUserConsent {
+  id: string;
+  client: AdminUserClient;
+  /** The scopes the account granted the client. */
+  scopes: string[];
+  /** The scopes granted for each resource (RFC 8707) the consent named, by resource URI. */
+  resourceScopes: {
+    [key: string]: string[];
+  };
+  /** When the consent was last given: a new grant to the same client moves it, and keeps its place in the list. */
+  grantedAt: string;
+}
+
+export interface AdminUserLinkedAccount {
+  /** The credential of the link, which users.linkedAccounts.delete names. */
+  id: string;
+  /** upstream: an identity at an upstream OpenID Connect provider or an AuthMethod plugin. wallet: a wallet binding. */
+  kind: 'upstream' | 'wallet';
+  /** The provider's type, such as oidc_example. */
+  provider: string;
+  /** The provider's name, as the sign-in page shows it; null for a wallet, and for a provider the realm no longer holds. */
+  providerName: string | null;
+  /** Whether it is the account's primary identity: the one that created it. */
+  primary: boolean;
+  disabled: boolean;
+  /** When the account was linked. */
+  createdAt: string;
+}
+
+export interface AdminUserSessionsRevocation {
+  /** How many sessions it ended. Every refresh token and unredeemed authorization code of the account was revoked with them. */
+  endedSessions: number;
+}
+
+/** One account's data: its profile and attributes, its credentials, its invitation and its recovery codes as users.get shows them, its active consents and its linked accounts. It holds no secret value: no password hash, no one-time password secret, no key, no recovery code and no link. */
+export interface AdminUserExport {
+  /** The format of this document, a release candidate until QAuth 1.0.0. */
+  format: 'qauth-user-export/1-rc.0';
+  exportedAt: string;
+  realmId: string;
+  account: AdminUserDetail;
+  /** Newest first. */
+  consents: AdminUserConsent[];
+  /** By id. */
+  linkedAccounts: AdminUserLinkedAccount[];
+}
+
+export interface AdminUserAgent {
+  /** What agents.revoke names. */
+  id: string;
+  /** The agent's name in the realm. */
+  handle: string;
+  /** The name its owner gave it, as display text. */
+  displayName: string;
+  /** What its owner says it does, as display text; null for none. */
+  description: string | null;
+  /** Who may see its profile. An admin sees the agent either way. */
+  profileVisibility: 'public' | 'private';
+  /** Whether a new Authority Tree may root in it. */
+  active: boolean;
+  rootCeiling: {
+    scopes: string[];
+    rights: {
+      [key: string]: {
+        locations: string[];
+        actions: string[];
+      };
+    };
+  };
+  /** How many live Authority Trees root in it. */
+  liveSessions: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface AdminAgentRevocation {
+  /** How many Authority Trees ended: every one that rooted in the agent and was live. */
+  endedSessions: number;
+  /** How many nodes they had that had not ended, also where the last token of one had expired. */
+  endedNodes: number;
+  /** Until when a resource server that checks a token by its signature alone may take one that ended; null when none of them was still valid. */
+  lastTokenExpiresAt: string | null;
 }
 
 export interface AdminBrandLogo {

@@ -17,12 +17,12 @@ import { liveSessionsOf } from '../../helpers/agent-live-sessions';
  * THE ADMIN API'S OPERATIONS ON THE AGENTS OF A REALM (ADR-014 §13, ADR-015 question 10,
  * ADR-019 Decision 7, #1704), while `AUTHORITY_TREE_ENABLED` is on.
  *
- * - `users.agents.list` reads the agents a user owns (`users.read`), as the other lists
- *   of an account do (`../users/account-data-operations.ts`).
+ * - `users.agents.list` reads the agents a user owns (`agents.read`).
  * - `agents.revoke` ends every live Authority Tree of one agent: a security operation
  *   with the effect `authority-tree-power`, reserved in `admin-operations-reserved.ts`.
- *   It needs `agents.security`, a permission of its own, so that whoever may stop an
- *   agent needs no say over the accounts.
+ *   It needs `agents.security`, and filing its approval, which shows the agent,
+ *   `agents.read` too. Both are permissions of their own, so that whoever may stop an
+ *   agent needs no say over the accounts and reads none.
  *
  * The approval binds the realm and the agent, which the request names, and the agent's
  * owner. An approver is shown which agent that is, and how many live sessions it had.
@@ -137,7 +137,7 @@ export const AGENT_OPERATION_DEFINITIONS: readonly AdminOperationDefinition[] =
       id: AGENT_OPERATION_IDS.list,
       class: 'read',
       effects: [],
-      permissions: ['users.read'],
+      permissions: ['agents.read'],
       description:
         'List the agents a user owns, newest first: each one’s names, whether it is active and its profile public, the most a tree of it may ask for, and how many live sessions it has.',
     },

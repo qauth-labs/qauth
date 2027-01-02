@@ -851,10 +851,10 @@ Both are experimental, and are served only while the operator has `AUTHORITY_TRE
 [agent](/integrate/api-reference/#get-accountv1-rc1agents) is a record with an owner, in which a
 session of a program that acts for that person may root.
 
-- **The list** needs `users.read`. It shows an agent whose profile is private too. Of the sessions it
+- **The list** needs `agents.read`. It shows an agent whose profile is private too. Of the sessions it
   says how many are live, and no more: what one did or holds is for its user alone.
 - **Ending the sessions** needs `agents.security` under `qauth:admin:security`, and an approval filed
-  for exactly that realm and agent. Every live
+  for exactly that realm and agent. Filing it shows the agent, so that needs `agents.read` too. Every live
   [Authority Tree](/integrate/agent-authorization/#the-tree_id-claim) that roots in the agent ends
   with its refresh token, and every authorization code for the agent that nobody has redeemed is
   spent. The agent and its owner's account stay as they are, and the owner can approve the agent

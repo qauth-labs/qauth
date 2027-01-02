@@ -825,7 +825,7 @@ question below.
     The view the public profile withholds needs `qauth:admin:read`.
     _Amended 2027-01-02 (#1704):_ revoke-by-agent is the operation `agents.revoke`, with a
     permission of its own, `agents.security`. The view is `users.agents.list`, with
-    `users.read`.
+    `agents.read`, which filing that approval needs too, since it shows the agent.
 11. **Sign-out and an agent client's family with no `tree_id` yet.** Options:
     end it, as ADR-014 decision 1's text does; spare it, as "agents survive
     the browser logout" reads. **Default:** end it; the option would change

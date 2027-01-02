@@ -79,16 +79,17 @@ const revoke = OPERATION_REGISTRY.get(AGENT_OPERATION_IDS.revoke);
 if (revoke === undefined) throw new Error('agents.revoke is not registered');
 
 describe('the operations on agents', () => {
-  it('are a read of the account, and a security operation with a permission of its own', () => {
+  it('are a read and a security operation, with permissions of their own', () => {
     expect(OPERATION_REGISTRY.get(AGENT_OPERATION_IDS.list)).toMatchObject({
       class: 'read',
-      permissions: ['users.read'],
+      permissions: ['agents.read'],
     });
     expect(revoke).toMatchObject({
       class: 'security',
       changes: 'agent',
       permissions: ['agents.security'],
     });
+    expect(PERMISSION_REGISTRY.get('agents.read')?.class).toBe('read');
     expect(PERMISSION_REGISTRY.get('agents.security')?.class).toBe('security');
     const reserved = RESERVED_OPERATIONS.find(
       ({ id }) => id === AGENT_OPERATION_IDS.revoke

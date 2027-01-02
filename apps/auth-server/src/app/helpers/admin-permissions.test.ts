@@ -45,6 +45,7 @@ describe('the admin permission catalog (#507)', () => {
       ['users.write', 'write'],
       ['users.security', 'security'],
       ['users.delete', 'security'],
+      ['agents.read', 'read'],
       ['agents.security', 'security'],
       ['admins.read', 'read'],
       ['admins.security', 'security'],

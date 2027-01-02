@@ -28,7 +28,7 @@ scope:
   world: open # what is not drawn is not ruled out; only `outOfView` and `assertions` are binding
   outOfView:
     - 'with AUTHORITY_TREE_ENABLED off, its default, the path answers as one that does not exist'
-    - 'filing and giving the approval: approvals.create reads the agent as this call does, so none is filed for an agent the realm lacks'
+    - 'filing and giving the approval: approvals.create reads the agent as this call does, so none is filed for an agent the realm lacks, and it needs agents.read beside agents.security, since it shows the agent'
     - "the token guard, the DPoP check, the request ceilings, the realm lookup and the authority stage of the admin pipeline, which run before every state drawn here; a realm outside the caller's grants answers 404 there"
     - "a person's token whose sign-in is older than five minutes: it is answered 401 insufficient_user_authentication after If-Match is checked and before the approval is (admin/pipeline.ts, freshSignInGate)"
     - 'a call with no approval where the realm makes a second admin mandatory and no other admin could give one: it is answered 409 approval_unavailable in place of approval_required (admin/pipeline.ts, approvalGate)'
@@ -44,7 +44,7 @@ context:
     initial: any
     say:
       securityAdmin: 'its role holds agents.security and its token carries qauth:admin:security'
-      readScopeOnly: 'its role holds agents.security, and its token carries qauth:admin:read alone: it may list the agents of a user'
+      readScopeOnly: 'its role holds agents.security and agents.read, and its token carries qauth:admin:read alone: it may list the agents of a user'
       noPermission: 'its role does not hold agents.security, whatever its token carries'
   ifMatch:
     values: [star, stale, missing]
