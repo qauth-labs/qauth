@@ -332,6 +332,38 @@ export function createAuthorizationCodesRepository(
     },
 
     /**
+     * Invalidate all unredeemed codes a user holds for an Authority Tree that
+     * roots in one agent (#1704). Same predicate as `invalidateForUser`,
+     * narrowed to the agent. Lock the agent's row first, as the issue of a code and
+     * its redemption do.
+     *
+     * @param userId - User ID whose codes should be invalidated
+     * @param agentId - The agent the codes name
+     * @param tx - Optional transaction client
+     * @returns Number of invalidated codes that had not expired: what they could still
+     *   have started
+     */
+    async invalidateForUserAndAgent(
+      userId: string,
+      agentId: string,
+      tx?: DbClient
+    ): Promise<number> {
+      const now = Date.now();
+      const result = await (tx ?? defaultDb)
+        .update(authorizationCodes)
+        .set({ used: true, usedAt: now })
+        .where(
+          and(
+            eq(authorizationCodes.userId, userId),
+            eq(authorizationCodes.agentId, agentId),
+            eq(authorizationCodes.used, false)
+          )
+        )
+        .returning({ expiresAt: authorizationCodes.expiresAt });
+      return result.filter(({ expiresAt }) => expiresAt > now).length;
+    },
+
+    /**
      * Invalidate all unredeemed codes a user holds for one client
      * (consent revocation). Same predicate as `invalidateForUser`, narrowed
      * to the client.

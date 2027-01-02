@@ -165,12 +165,14 @@
         },
         "reason": {
           "type": "string",
-          "description": "Why it ended: a revocation that named it (`client_revocation`, `node_revocation`, `owner_revocation`), what the refresh token of the approval was revoked for, such as `consent_revoked`, `password_changed` or `replay_detected`, or what was taken from the client or the account, such as `client_deleted`. `unknown` when none was recorded. The set may grow in a minor release.",
+          "description": "Why it ended: a revocation that named it or its agent (`client_revocation`, `node_revocation`, `owner_revocation`, `admin_revocation`), the deactivation of that agent (`agent_deactivated`), what the refresh token of the approval was revoked for, such as `consent_revoked`, `password_changed` or `replay_detected`, or what was taken from the client or the account, such as `client_deleted`. `unknown` when none was recorded. The set may grow in a minor release.",
           "x-extensible-enum": [
             "unknown",
             "client_revocation",
             "node_revocation",
             "owner_revocation",
+            "admin_revocation",
+            "agent_deactivated",
             "code_replay",
             "device_code_replay",
             "replay_detected",

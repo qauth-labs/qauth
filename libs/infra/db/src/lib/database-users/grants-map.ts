@@ -881,6 +881,20 @@ export const FUNCTION_GRANTS: FunctionGrants = Object.freeze({
   // (migration 0158, #1725), for the previews of the admin API: `admin` holds
   // nothing on the ledger.
   '"agent_nodes_ending"(uuid, text[], text[])': ['admin'],
+  // What ends and counts the live trees of one agent (migration 0162, #1704):
+  // the account API, on `api`, for the agent's owner, and the admin API, on
+  // `admin`, which holds nothing on the ledger and reads the ids of the agent's
+  // revoked tokens alone, which it puts on the denylist. Whoever ends them locks
+  // the agent's row, and so does whoever issues a code for the agent, on `web`, or
+  // redeems one, on `api`. That is a function of its own, since `web` and `admin` may
+  // not change an agent.
+  '"agents_lock"(uuid, uuid)': ['web', 'api', 'admin'],
+  '"agent_trees_end"(uuid, uuid, text, text, bigint)': ['api', 'admin'],
+  '"agent_trees_count"(uuid, uuid[], bigint, bigint)': ['api', 'admin'],
+  '"agent_tokens_revoked"(uuid, uuid, bigint, bigint, uuid, integer)': [
+    'api',
+    'admin',
+  ],
   // The admin audit log's prune and the admin chain's trigger function stay
   // with the owner: no role runs them.
 });

@@ -1003,6 +1003,9 @@ export const AGENT_LIMITS = Object.freeze({
   ceilingBytes: 16_384,
 });
 
+/** A count with no bound of its own. */
+const total = (description: string) => count(2_147_483_647, description);
+
 /**
  * A location or an action of a root ceiling: printable ASCII without a space or
  * a markup bracket, so no two of them look the same to the person who reads one.
@@ -1119,6 +1122,9 @@ export const agentSchema = object(
       'Whether a new Authority Tree may root in it. An agent is never deleted: it is deactivated.'
     ),
     rootCeiling: ref('AgentRootCeiling'),
+    liveSessions: total(
+      'How many live agent sessions root in it: those `account.agentSessions.list` shows as `live` with this agent. The `ETag` leaves it out, so a session that starts or ends never stands in the way of a change.'
+    ),
     createdAt: dateTime('When it was created.'),
     updatedAt: dateTime('When its owner last changed it.'),
   },
@@ -1131,6 +1137,7 @@ export const agentSchema = object(
     'profileVisibility',
     'active',
     'rootCeiling',
+    'liveSessions',
     'createdAt',
     'updatedAt',
   ],
@@ -1187,6 +1194,24 @@ export const agentPatchSchema = closedObject(
   'A JSON Merge Patch (RFC 7396) of an agent.'
 );
 
+export const agentRevocationSchema = object(
+  {
+    endedSessions: total(
+      'How many sessions ended: every one that rooted in the agent and was live. 0 when none was. It may have one more than `liveSessions` said: a session whose refresh token has only just expired, or is past the longest lifetime the realm gives a sign-in, is ended too.'
+    ),
+    endedNodes: total(
+      'How many nodes of those sessions ended, counted as in `AgentSessionEnd`.'
+    ),
+    lastTokenExpiresAt: nullable(
+      dateTime(
+        'When the last token of those sessions expires; `null` when none of them was still valid. QAuth refuses them from now on. Until then a resource server that checks a token by its signature alone may take one.'
+      )
+    ),
+  },
+  ['endedSessions', 'endedNodes', 'lastTokenExpiresAt'],
+  'What the end of an agent’s sessions ended.'
+);
+
 // ---------------------------------------------------------------------------
 // Agent sessions
 // ---------------------------------------------------------------------------
@@ -1204,6 +1229,8 @@ export const AGENT_SESSION_END_REASONS = [
   'client_revocation',
   'node_revocation',
   'owner_revocation',
+  'admin_revocation',
+  'agent_deactivated',
   'code_replay',
   'device_code_replay',
   'replay_detected',
@@ -1236,9 +1263,6 @@ export const AGENT_SESSION_END_REASONS = [
   'rotated',
   'unknown',
 ] as const;
-
-/** A count with no bound of its own. */
-const total = (description: string) => count(2_147_483_647, description);
 
 /**
  * A member that only the person whose session it is may read, and that no caller
@@ -1445,7 +1469,7 @@ export const agentNodeSchema = object(
         AGENT_SESSION_END_REASONS,
         '^[a-z][a-z_]*$',
         64,
-        'Why it was ended; `null` when nothing but time ended it. `client_revocation`: a client revoked a token of its own (RFC 7009). `node_revocation`: a node of the session ended it, itself or one above it. `owner_revocation`: the person ended it through this API. Any other value says what the refresh token of the session was revoked for, which ends the whole session: `consent_revoked`, for one, when access of the app was withdrawn. `endedBy` is then `system`, whoever did that, but where somebody else withdrew that access for the person it names them: `admin`, or `client` for an agent of theirs.'
+        'Why it was ended; `null` when nothing but time ended it. `client_revocation`: a client revoked a token of its own (RFC 7009). `node_revocation`: a node of the session ended it, itself or one above it. `owner_revocation`: the person ended it through this API. `admin_revocation`: an admin ended every session of the agent it is rooted in. `agent_deactivated`: the person deactivated that agent. Any other value says what the refresh token of the session was revoked for, which ends the whole session: `consent_revoked`, for one, when access of the app was withdrawn. `endedBy` is then `system`, whoever did that, but where somebody else withdrew that access for the person it names them: `admin`, or `client` for an agent of theirs.'
       )
     ),
     tokens: array(

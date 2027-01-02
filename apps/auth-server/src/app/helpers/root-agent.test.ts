@@ -88,13 +88,8 @@ function serverWith(agent: Partial<Bot> = {}) {
     isOfAnotherRealm: vi.fn(
       async (_realmId: string, id: string) => id === ELSEWHERE
     ),
-    lockOwned: vi.fn(
-      async (realmId: string, userId: string, id: string, _tx: unknown) =>
-        realmId === held.realmId &&
-        userId === held.ownerUserId &&
-        id === held.id
-          ? held
-          : undefined
+    lock: vi.fn(async (realmId: string, id: string, _tx: unknown) =>
+      realmId === held.realmId && id === held.id ? held : undefined
     ),
   };
   const server = { repositories: { agents } } as unknown as FastifyInstance;
@@ -379,13 +374,14 @@ describe('lockRootAgent', () => {
   it('locks the agent in the transaction, and lets the tree root in it as it is now', async () => {
     const { server, agents } = serverWith();
     expect(await lockRootAgent(server, ID, USE, TX)).toBeUndefined();
-    expect(agents.lockOwned.mock.calls).toEqual([[REALM, OWNER, ID, TX]]);
-    expect(agents.lockOwned.mock.calls[0]?.[3]).toBe(TX);
+    expect(agents.lock.mock.calls).toEqual([[REALM, ID, TX]]);
+    expect(agents.lock.mock.calls[0]?.[2]).toBe(TX);
   });
 
   it.each<[string, Partial<Bot>, string]>([
     ['inactive', { active: false }, 'agent_inactive'],
-    ['another person’s', { ownerUserId: STRANGER }, 'agent_unknown'],
+    ['another person’s', { ownerUserId: STRANGER }, 'agent_not_owned'],
+    ['gone', { id: ELSEWHERE }, 'agent_unknown'],
     [
       'of a lower ceiling',
       { rootCeiling: { scopes: ['read:notes'], rights: {} } },

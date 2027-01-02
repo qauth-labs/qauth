@@ -195,6 +195,16 @@ function reachedUnder(invoker: DbClient, { trees }: TreeRule): SQL | undefined {
 export function createRefreshTokensRepository(
   defaultDb: DbClient
 ): RefreshTokensRepository {
+  /** Take the token lock, shared, of each client that an unrevoked token of `held` was issued to. */
+  const lockClientsOf = async (held: SQL | undefined, tx: DbClient) => {
+    const clients = await tx
+      .selectDistinct({ id: refreshTokens.oauthClientId })
+      .from(refreshTokens)
+      .where(and(held, eq(refreshTokens.revoked, false)))
+      .orderBy(refreshTokens.oauthClientId);
+    for (const { id } of clients) await lockClientTokens(tx, 'issue', id);
+  };
+
   return {
     /**
      * Create a new refresh token
@@ -527,17 +537,21 @@ export function createRefreshTokensRepository(
       userId: string,
       tx: DbClient
     ): Promise<void> {
-      const clients = await tx
-        .selectDistinct({ id: refreshTokens.oauthClientId })
-        .from(refreshTokens)
-        .where(
-          and(
-            eq(refreshTokens.userId, userId),
-            eq(refreshTokens.revoked, false)
-          )
-        )
-        .orderBy(refreshTokens.oauthClientId);
-      for (const { id } of clients) await lockClientTokens(tx, 'issue', id);
+      await lockClientsOf(eq(refreshTokens.userId, userId), tx);
+    },
+
+    async lockClientsOfAgentForRevocation(
+      userId: string,
+      agentId: string,
+      tx: DbClient
+    ): Promise<void> {
+      await lockClientsOf(
+        and(
+          eq(refreshTokens.userId, userId),
+          eq(refreshTokens.agentId, agentId)
+        ),
+        tx
+      );
     },
 
     /**

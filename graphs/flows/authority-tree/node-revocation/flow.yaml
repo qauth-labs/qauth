@@ -382,7 +382,7 @@ states:
     title: Put the ended tokens on the denylist
     description: >-
       After the commit. A request that ended nothing does it too: the one before may have failed here.
-    source: apps/auth-server/src/app/helpers/agent-tree-end.ts:158
+    source: apps/auth-server/src/app/helpers/agent-tree-end.ts:162
     invoke: { external: tokenDenylist }
     on:
       DONE:
@@ -403,7 +403,7 @@ states:
       FAIL.unavailable:
         target: temporarily_unavailable.token_denylist
         say: 'the cache takes no write'
-        source: apps/auth-server/src/app/helpers/agent-tree-end.ts:197
+        source: apps/auth-server/src/app/helpers/agent-tree-end.ts:224
 
   # Exits: the caller is a node, and is told no more
 
@@ -653,7 +653,7 @@ states:
     description: >-
       The tokens have ended in the ledger, and the job agent-denylist-repair writes the denylist. A node that ended itself is
       refused when it tries again, since it has ended.
-    source: apps/auth-server/src/app/helpers/agent-tree-end.ts:202
+    source: apps/auth-server/src/app/helpers/agent-tree-end.ts:229
     response:
       status: 503
       headers:

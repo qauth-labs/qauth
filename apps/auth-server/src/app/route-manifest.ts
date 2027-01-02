@@ -132,7 +132,9 @@ export const ROUTE_MANIFEST: readonly RouteModule[] = [
       'adminAuditLog',
       'adminGrants',
       'adminRoles',
-      // How many agents a change of a client or an import ends (#1725).
+      // How many agents a change of a client or an import ends (#1725), and the live
+      // sessions of an agent whose sessions an admin ends (#1704), which the approval
+      // keeps. Nothing here reads the ledger for the second.
       'agentTokenLedger',
       // Whether an account to delete owns an agent (#1664).
       'agents',
@@ -261,7 +263,8 @@ export const ROUTE_MANIFEST: readonly RouteModule[] = [
       'adminRoles',
       // The picture of the agent a tree roots in (#1696).
       'agentAvatars',
-      // How many agents a change of a client or an import it approves ends (#1725).
+      // How many agents a change of a client or an import it approves ends (#1725), and
+      // the live sessions of an agent, as on the approval page (#1704).
       'agentTokenLedger',
       // An approval of an account's deletion reads whether it owns an agent (#1664).
       'agents',

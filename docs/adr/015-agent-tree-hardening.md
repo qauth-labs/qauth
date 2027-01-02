@@ -11,7 +11,8 @@
 > Decision 4 at the endpoints that exist (#1673). _Amended 2027-01-02:_ so have a node's
 > routes of Decision 3, with Decision 4 at them and the limits of Decision 6 (#1712), what
 > introspection returns only to a node (Decision 3, #1724), the
-> owner's session routes of Decision 3 (#1713), the one call that ends every session
+> owner's session routes of Decision 3 (#1713), its revoke-by-agent with the admin's of
+> question 10 (#1704), the one call that ends every session
 > (Decisions 1 and 6, Question 12; #1727), what sign-out ends at the edge of a tree
 > (Decision 1, Question 1; #1726), Decision 1 (#1711 for a refresh family that
 > is revoked, #1725 for a client or an account that is deleted), and of Decision 2 the
@@ -411,6 +412,9 @@ it. A 429 mints, grants and revokes nothing.**
   account API. Every other call, an agent's among them, counts with the others of that
   API. The calls of one person wait for each other before they take a connection, and
   those that wait share one end, so that no limit does not mean the whole pool.
+- _Amended 2027-01-02 (#1704):_ the owner's revoke-by-agent has counts of its own, as the
+  other routes of an agent do: 30 a minute for each person, and 1000 for an address. No other
+  call of the person uses them up.
 - A 429 is not a refusal (decision 2), an approval or a revocation. The
   broker honours `Retry-After`; a revocation answered 429 is retried, within
   ADR-014's one-lifetime window.
@@ -845,6 +849,9 @@ question below.
     ADR-019. Revoke-by-agent and disabling a
     transmitter need `qauth:admin:security` and a passkey approval per operation.
     The view the public profile withholds needs `qauth:admin:read`.
+    _Amended 2027-01-02 (#1704):_ revoke-by-agent is the operation `agents.revoke`, with a
+    permission of its own, `agents.security`. The view is `users.agents.list`, with
+    `agents.read`, which filing that approval needs too, since it shows the agent.
 11. **Sign-out and an agent client's family with no `tree_id` yet.** Options:
     end it, as ADR-014 decision 1's text does; spare it, as "agents survive
     the browser logout" reads. **Default:** end it; the option would change

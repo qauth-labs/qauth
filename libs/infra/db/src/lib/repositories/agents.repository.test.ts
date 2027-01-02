@@ -117,6 +117,19 @@ describe('agents (#1654)', () => {
       expect(query.values).toEqual([REALM_ID, OWNER_ID, AGENT_ID, 1]);
   });
 
+  it('locks an agent through the database’s function, and reads it once it has the lock (#1704)', async () => {
+    const { db, queries } = createRecordingDb();
+
+    await createAgentsRepository(db).lock(REALM_ID, AGENT_ID, db);
+
+    expect(queries.map(({ text }) => text)).toEqual([
+      'select "agents_lock"($1::uuid, $2::uuid)',
+      expect.stringMatching(/from "agents" where .* limit \$3$/),
+    ]);
+    for (const { values } of queries)
+      expect(values.slice(0, 2)).toEqual([REALM_ID, AGENT_ID]);
+  });
+
   it('asks whether an id is an agent of another realm than the one named, and reads nothing of it (#1696)', async () => {
     const { db, queries } = createRecordingDb();
 

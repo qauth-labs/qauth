@@ -217,24 +217,24 @@ states:
       ALLOW:
         target: readingAgain
         say: 'the person allows it'
-        source: apps/auth-server/src/app/helpers/authorization-interaction.ts:1223
+        source: apps/auth-server/src/app/helpers/authorization-interaction.ts:1227
 
   readingAgain:
     title: Read again who asks, and what it may hold
     description: The request is checked again as the endpoint checks it, before anything is granted.
-    source: apps/auth-server/src/app/helpers/authorization-interaction.ts:1245
+    source: apps/auth-server/src/app/helpers/authorization-interaction.ts:1249
     always:
       - guard: changedSince
         target: invalid_authorization_details.no_agent_type_any_more
         say: 'the client is no agent type any more; authorization.failed is recorded'
-        source: apps/auth-server/src/app/helpers/authorization-interaction.ts:1278
+        source: apps/auth-server/src/app/helpers/authorization-interaction.ts:1282
       - guard: rightTaken
         target: invalid_authorization_details.right_taken_since
         say: 'the client is not registered for all of it any more; authorization.failed is recorded, as at the endpoint'
-        source: apps/auth-server/src/app/helpers/authorization-interaction.ts:1278
+        source: apps/auth-server/src/app/helpers/authorization-interaction.ts:1282
       - target: heldByCode
         say: 'what the step showed is bound to the code'
-        source: apps/auth-server/src/app/helpers/authorization-interaction.ts:1558
+        source: apps/auth-server/src/app/helpers/authorization-interaction.ts:1571
 
   heldByCode:
     title: Hold what was approved until the code is redeemed
@@ -411,7 +411,7 @@ states:
     title: Refuse a client that stopped being an agent type while the person read
     redirect: error
     code: invalid_authorization_details
-    source: apps/auth-server/src/app/helpers/authorization-interaction.ts:1278
+    source: apps/auth-server/src/app/helpers/authorization-interaction.ts:1282
     response:
       status: '200; for a form post whose redirect_uri is on the realm origin, 303 with the same URL in Location'
       headers:
@@ -428,7 +428,7 @@ states:
     title: Refuse a right an operator took away while the person read
     redirect: error
     code: invalid_authorization_details
-    source: apps/auth-server/src/app/helpers/authorization-interaction.ts:1278
+    source: apps/auth-server/src/app/helpers/authorization-interaction.ts:1282
     response:
       status: '200; for a form post whose redirect_uri is on the realm origin, 303 with the same URL in Location'
       headers:
@@ -476,7 +476,7 @@ assertions:
   - id: no-token-says-what-nobody-saw
     never: "state in ['grantHasDetails', 'tokens_refreshed', 'sessionRecordedAlone'] and not shown"
     say: 'No token of the grant carries a right, and no ledger row a session, that a person was not shown first'
-    source: apps/auth-server/src/app/helpers/authorization-interaction.ts:1384
+    source: apps/auth-server/src/app/helpers/authorization-interaction.ts:1389
   - id: only-an-agent-type-is-shown
     never: "shown and (not treeOn or asker != 'agentType' or parameter != 'conforming')"
     say: 'A person is shown what a client asks to do only for an agent type, and only as the type allows'

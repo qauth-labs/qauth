@@ -5,6 +5,7 @@ import {
   endEveryTree,
   endTree,
   endTreeCounted,
+  settleAgent,
   settlePerson,
   settleTree,
 } from './agent-tree-end';
@@ -269,4 +270,73 @@ describe('settleTree', () => {
       vi.restoreAllMocks();
     }
   );
+});
+
+describe('settleAgent (#1704)', () => {
+  const AGENT = { realmId: TREE.realmId, agentId: 'agent-1' };
+  const OWNED = { ...AGENT, ownerUserId: 'user-1' };
+
+  it('lists the ended tokens of the agent alone, and then the ends of its owner, whose record names no agent', async () => {
+    const calls: unknown[] = [];
+    const listed = (what: string) => async (page: object) => {
+      calls.push([what, page]);
+      return [];
+    };
+    await settleAgent(
+      {
+        repositories: {
+          agentTokenLedger: {
+            listRevokedOfAgent: listed('denylist'),
+            listUnannounced: listed('announce'),
+          },
+        },
+      } as unknown as FastifyInstance,
+      OWNED
+    );
+    expect(calls).toEqual([
+      ['denylist', expect.objectContaining({ agent: AGENT })],
+      [
+        'announce',
+        expect.objectContaining({
+          person: { realmId: TREE.realmId, userId: 'user-1' },
+        }),
+      ],
+    ]);
+  });
+
+  it('logs which agent it was when the cache fails, and tells of the ends all the same', async () => {
+    const error = vi.fn();
+    const listUnannounced = vi.fn(async () => []);
+    const fastify = {
+      redis: {
+        pipeline: () => {
+          throw new Error('Connection is closed.');
+        },
+      },
+      log: { error },
+      repositories: {
+        agentTokenLedger: {
+          listUnannounced,
+          listRevokedOfAgent: async () => [
+            {
+              jti: 'jti-1',
+              realmId: TREE.realmId,
+              clientId: 'agent',
+              expiresAt: Date.now() + 1500,
+            },
+          ],
+        },
+      },
+    } as unknown as FastifyInstance;
+
+    await expect(settleAgent(fastify, OWNED)).rejects.toMatchObject({
+      statusCode: 503,
+      retryAfterSeconds: 5,
+    });
+    expect(error).toHaveBeenCalledWith(
+      expect.objectContaining(AGENT),
+      expect.stringContaining('agent-denylist-repair')
+    );
+    expect(listUnannounced).toHaveBeenCalledOnce();
+  });
 });

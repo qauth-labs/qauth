@@ -10,6 +10,12 @@ import {
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 
 import { AgentHandleConflictError } from './account-operation-errors';
+import {
+  type AgentAuthorityEndReason,
+  endAgentAuthority,
+  type EndedAgentAuthority,
+} from './agent-authority-end';
+import { settleAgent, TREE_END_TRANSACTION } from './agent-tree-end';
 import { UnprocessableContentError } from './api-request-errors';
 import { inactiveSubjectError } from './token-subject';
 import { emitUserEvent, type EventTransaction } from './user-events';
@@ -29,8 +35,9 @@ import { assertVerifiedOwner } from './verified-owner';
  *   one an agent is created with widens nothing: until it exists, no root can
  *   name it, and a root that names no agent is bounded by its type and the
  *   consent screen alone.
- * - An agent is never deleted. An inactive one roots no new tree, and its id and
- *   its handle stay taken. So a person owns a number of them at most
+ * - An agent is never deleted. An inactive one roots no new tree, the live ones end as
+ *   it is deactivated (`agent-authority-end.ts`, #1704), and its id and its handle stay
+ *   taken. So a person owns a number of them at most
  *   ({@link MAX_AGENTS_PER_PERSON}).
  *
  * A change locks the agent's row first, so the version a caller names is still
@@ -314,11 +321,66 @@ export async function changeOwnAgent(
   });
 }
 
+/** End what `agent` may do now, by its owner's hand. */
+const endByOwner = (
+  request: FastifyRequest,
+  { userId, clientId }: AgentOwner,
+  agent: AgentRecord,
+  reason: AgentAuthorityEndReason,
+  tx: EventTransaction
+): Promise<EndedAgentAuthority> =>
+  endAgentAuthority(
+    request,
+    agent,
+    reason,
+    { endedBy: `user:${userId}`, actor: 'user', clientId },
+    tx
+  );
+
+/**
+ * End every live tree of an agent of the person (#1704), then put the ended tokens on
+ * the denylist and tell the receivers of the ends (`settleAgent`). The agent stays
+ * active or inactive as it was.
+ *
+ * It does the second step also where nothing was left to end: the call before may have
+ * failed there, and was answered 503.
+ *
+ * @throws NotFoundError when the person owns no such agent
+ * @throws TemporarilyUnavailableError when the trees have ended and the denylist could
+ *   not be written
+ */
+export async function endOwnAgentAuthority(
+  request: FastifyRequest,
+  owner: AgentOwner,
+  agentId: string
+): Promise<EndedAgentAuthority> {
+  const { server } = request;
+  const { realmId, userId } = owner;
+  const ended = await server.db.transaction(async (tx) => {
+    const agent = await server.repositories.agents.lockOwned(
+      realmId,
+      userId,
+      agentId,
+      tx
+    );
+    if (agent === undefined) throw new NotFoundError('Agent', agentId);
+    return endByOwner(request, owner, agent, 'owner_revocation', tx);
+  }, TREE_END_TRANSACTION);
+  await settleAgent(server, { realmId, agentId, ownerUserId: userId });
+  return ended;
+}
+
 /**
  * Make an agent of the person inactive, or active again. One that is already so
  * stays as it is, and no event is recorded.
  *
+ * Its live trees end as it is made inactive, in the same transaction, also where it was
+ * inactive already: one from before #1704 may have some. Making it active again brings
+ * none back.
+ *
  * @throws NotFoundError when the person owns no such agent
+ * @throws TemporarilyUnavailableError as {@link endOwnAgentAuthority}, once it is
+ *   inactive
  */
 export async function setOwnAgentActive(
   request: FastifyRequest,
@@ -326,7 +388,8 @@ export async function setOwnAgentActive(
   agentId: string,
   active: boolean
 ): Promise<AgentRecord> {
-  return request.server.db.transaction(async (tx) => {
+  const { server } = request;
+  const switched = await server.db.transaction(async (tx) => {
     const { agent, changed } = await changeLocked(
       request,
       owner,
@@ -344,6 +407,15 @@ export async function setOwnAgentActive(
         eventOptions(owner, tx)
       );
     }
+    if (!active)
+      await endByOwner(request, owner, agent, 'agent_deactivated', tx);
     return agent;
-  });
+  }, TREE_END_TRANSACTION);
+  if (!active)
+    await settleAgent(server, {
+      realmId: owner.realmId,
+      agentId,
+      ownerUserId: owner.userId,
+    });
+  return switched;
 }

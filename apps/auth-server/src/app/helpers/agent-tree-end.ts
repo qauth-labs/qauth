@@ -140,10 +140,14 @@ export async function endEveryTree(
   return { ...ended, families };
 }
 
-/** Whose ended tokens a request settles. */
-type Settled =
-  | { readonly tree: { readonly realmId: string; readonly treeId: string } }
-  | { readonly person: { readonly realmId: string; readonly userId: string } };
+/** Whose ended tokens go on the denylist. */
+type Denylisted = Pick<
+  Parameters<typeof denylistRevoked>[1],
+  'tree' | 'person' | 'agent'
+>;
+
+/** Whose ends are told of. */
+type Told = Parameters<typeof announceOwnEnds>[1];
 
 /**
  * What the request that ended something in a tree still owes, after its commit: the
@@ -158,45 +162,68 @@ type Settled =
 export const settleTree = (
   fastify: FastifyInstance,
   tree: { readonly realmId: string; readonly treeId: string }
-): Promise<void> => settle(fastify, [{ tree }]);
+): Promise<void> => settle(fastify, [{ tree }], [{ tree }]);
 
 /** {@link settleTree} for each of some trees: nobody is told before all are on the denylist. */
 export const settleTrees = (
   fastify: FastifyInstance,
   realmId: string,
   treeIds: readonly string[]
-): Promise<void> =>
-  settle(
-    fastify,
-    treeIds.map((treeId) => ({ tree: { realmId, treeId } }))
-  );
+): Promise<void> => {
+  const trees = treeIds.map((treeId) => ({ tree: { realmId, treeId } }));
+  return settle(fastify, trees, trees);
+};
 
 /** {@link settleTree} for every tree of one person, for {@link endEveryTree}. */
 export const settlePerson = (
   fastify: FastifyInstance,
   person: { readonly realmId: string; readonly userId: string }
-): Promise<void> => settle(fastify, [{ person }]);
+): Promise<void> => settle(fastify, [{ person }], [{ person }]);
+
+/**
+ * {@link settleTree} for every tree of one agent, after `endAgentAuthority` (#1704). The
+ * record of an end names no agent, so every end of its owner that nobody was told of yet
+ * is told of, this agent's among them.
+ */
+export const settleAgent = (
+  fastify: FastifyInstance,
+  {
+    realmId,
+    agentId,
+    ownerUserId,
+  }: {
+    readonly realmId: string;
+    readonly agentId: string;
+    readonly ownerUserId: string;
+  }
+): Promise<void> =>
+  settle(
+    fastify,
+    [{ agent: { realmId, agentId } }],
+    [{ person: { realmId, userId: ownerUserId } }]
+  );
 
 async function settle(
   fastify: FastifyInstance,
-  settled: readonly Settled[]
+  denylisted: readonly Denylisted[],
+  told: Told
 ): Promise<void> {
   try {
-    for (const whose of settled) await denylistOf(fastify, whose);
+    for (const whose of denylisted) await denylistOf(fastify, whose);
   } finally {
-    await announceOwnEnds(fastify, settled);
+    await announceOwnEnds(fastify, told);
   }
 }
 
 async function denylistOf(
   fastify: FastifyInstance,
-  whose: Pick<Parameters<typeof denylistRevoked>[1], 'tree' | 'person'>
+  whose: Denylisted
 ): Promise<void> {
   try {
     await denylistRevoked(fastify, { now: Date.now(), ...whose });
   } catch (err) {
     fastify.log.error(
-      { err, ...whose.tree, ...whose.person },
+      { err, ...whose.tree, ...whose.person, ...whose.agent },
       'Could not put the ended tokens of an Authority Tree on the denylist; the agent-denylist-repair job does it.'
     );
     throw new TemporarilyUnavailableError(DENYLIST_RETRY_AFTER_SECONDS, {

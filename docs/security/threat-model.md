@@ -237,6 +237,7 @@ answered as one that does not exist.
 | `GET /account/v1-rc.1/agents`, `POST /account/v1-rc.1/agents`                                             | A person, for the agents they own. A verified account alone creates one                           |
 | `GET /account/v1-rc.1/agents/{agentId}`, `PATCH /account/v1-rc.1/agents/{agentId}`                        | The owner of the agent                                                                            |
 | `POST /account/v1-rc.1/agents/{agentId}/deactivate`, `POST /account/v1-rc.1/agents/{agentId}/reactivate`  | The owner of the agent                                                                            |
+| `POST /account/v1-rc.1/agents/{agentId}/revoke`                                                           | The owner of the agent, who ends every tree of it                                                 |
 | `GET /account/v1-rc.1/agent-sessions`, `GET /account/v1-rc.1/agent-sessions/{treeId}`                     | The person a tree acts for                                                                        |
 | `GET /account/v1-rc.1/agent-sessions/{treeId}/nodes/{nodeId}/tokens`                                      | The person the tree acts for                                                                      |
 | `POST /account/v1-rc.1/agent-sessions/{treeId}/revoke`, `POST /account/v1-rc.1/agent-tokens/{jti}/revoke` | The person the tree acts for, who ends all of it or a part                                        |
@@ -247,7 +248,7 @@ answered as one that does not exist.
 
 `apps/docs-checks` holds the table to the API document: it fails on a route of the
 tree that is not in it. Input that enters elsewhere is added to the list below by hand.
-The socket of the broker will be such input, and so will a route that the tree adds to
+The socket of the broker will be such input, and so is a route that the tree adds to
 the admin API, which has a document of its own. Today the list has the routes that are
 always there and read something of the tree, and only while the switch is on. The
 fields that make an agent type are the exception: an operator sets them whether it is
@@ -265,6 +266,10 @@ on or not.
   its place in the tree, the other ends its node. The first also reads the access
   token and the DPoP proof by which an agent shows which node it is.
 - `/oauth/userinfo` takes the token of a root.
+- `GET /admin/v1-rc.0/realms/{realmId}/users/{userId}/agents` lists the agents of a user to
+  an admin, and `POST /admin/v1-rc.0/realms/{realmId}/agents/{agentId}/revoke` ends every
+  tree of one. They need the permissions `agents.read` and `agents.security`, and the
+  second an approval for that agent. Both are there only while the switch is on.
 - The client routes of the admin API, the import of a realm file and the seed command
   take `max_agent_mode`. A realm file and the seed command also take `spawn_allowlist`
   and `registered_rights`, and `event_audiences`, the resources a client may report about.
@@ -315,8 +320,12 @@ With the switch on, a break of any of these is a finding too:
   client that is deleted or suspended ends all of them, and a lowered `max_agent_mode` or a
   cleared `is_agent` each one that holds an `agent:` scope above what is left. A deleted account ends its trees.
 - A node is otherwise ended by the client its tokens were issued to, by itself, by a node above
-  it or by the person it acts for. Anybody else who names it or sends its token ends
+  it or by the person it acts for. An admin of the realm ends it with every tree of its
+  agent, when it roots in one. Anybody else who names it or sends its token ends
   nothing, and is not told whether there was something to end.
+- The end of every tree of an agent, and its deactivation, leave none of them live. A
+  token that is being issued meanwhile ends too, or is refused, and no code from before
+  starts a tree afterwards.
 - QAuth writes the chain of agents in `act` and in the ledger, and takes no part of
   it from a request.
 - Introspection tells nobody the key or the scopes of the tokens above a token, but for a

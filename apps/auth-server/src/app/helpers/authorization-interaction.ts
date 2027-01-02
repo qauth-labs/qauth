@@ -77,7 +77,11 @@ import { buildRealmUrl, realmIssuer } from './realm-url';
 import { refreshFamilyEnd } from './refresh-family';
 import { registrationSwitchAllowed } from './registration';
 import { requestRealm } from './request-realm';
-import { findRootAgent, type RootAgentRefusal } from './root-agent';
+import {
+  findRootAgent,
+  lockRootAgent,
+  type RootAgentRefusal,
+} from './root-agent';
 import { shownRootAgent } from './root-agent-display';
 import {
   catalogScopeDisplay,
@@ -1347,13 +1351,14 @@ export async function finishConsent(
   // ADR-014 §13 (#1696): the agent the tree roots in, as it is now. Its owner may
   // have deactivated it or lowered its ceiling, a scope or a right of it (#1705),
   // while the person read.
-  const named = await findRootAgent(request, target.agentName, {
+  const agentUse = {
     realmId: realm.id,
     userId,
     scopes: scopesOfParameter(query.scope),
     details: target.agentTask?.details,
     client,
-  });
+  };
+  const named = await findRootAgent(request, target.agentName, agentUse);
   if (named.refused !== undefined) {
     const { error, reason, problem, outsideRights } = named.refused;
     return refuse(error, reason, problem, outsideRights);
@@ -1528,6 +1533,14 @@ export async function finishConsent(
   // by the agent's own server.
   const subject = subjectGrant(session, { realm, request });
   const minted = await fastify.db.transaction(async (tx) => {
+    // #1704: whoever ends what the agent may do locks its row and spends its codes. So
+    // this code is among them, or it is issued after that, to an agent that may still
+    // have one.
+    const refused =
+      agent === null
+        ? undefined
+        : await lockRootAgent(fastify, agent.id, agentUse, tx);
+    if (refused !== undefined) return { refused };
     const outcome = await mintAuthorizationCode(
       fastify,
       {
@@ -1635,6 +1648,10 @@ export async function finishConsent(
         kind: 'sign_in',
       }
     );
+  }
+  if ('refused' in minted) {
+    const { error, reason, problem, outsideRights } = minted.refused;
+    return refuse(error, reason, problem, outsideRights);
   }
   if (startsTree)
     await tellOfAgentGrant(fastify, request, mailer, {

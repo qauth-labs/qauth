@@ -29,6 +29,7 @@ const {
   resolveWalletLoginCapabilityIn,
   tellOfAgentGrant,
   findRootAgent,
+  lockRootAgent,
   env,
 } = vi.hoisted(() => ({
   resolveWalletLoginCapabilityIn: vi.fn(),
@@ -43,6 +44,7 @@ const {
   tellOfAgentGrant: vi.fn(),
   // Which agent a tree may root in is `root-agent.test.ts`'s (#1696).
   findRootAgent: vi.fn(),
+  lockRootAgent: vi.fn(),
   env: {
     DYNAMIC_CLIENT_BADGE_DAYS: 30,
     SESSION_COOKIE_TTL: 86_400,
@@ -60,7 +62,7 @@ vi.mock('./authorization-request', () => ({
 vi.mock('./authorization-code', () => ({ mintAuthorizationCode }));
 vi.mock('./browser-session', () => ({ liveBrowserSession }));
 vi.mock('./interaction', () => ({ continueInteraction }));
-vi.mock('./root-agent', () => ({ findRootAgent }));
+vi.mock('./root-agent', () => ({ findRootAgent, lockRootAgent }));
 vi.mock('./session-side-record', () => ({ readSessionSideRecord }));
 vi.mock('./user-events', () => ({ emitUserEvent }));
 vi.mock('./wallet-login-request', () => ({ resolveWalletLoginCapabilityIn }));
@@ -257,6 +259,7 @@ beforeEach(() => {
   readSessionSideRecord.mockResolvedValue({});
   mintAuthorizationCode.mockResolvedValue({ code: 'c0de' });
   findRootAgent.mockResolvedValue({ agent: null });
+  lockRootAgent.mockResolvedValue(undefined);
   upsertGrant.mockResolvedValue({});
   findEpoch.mockResolvedValue(undefined);
   findUser.mockImplementation(async (realmId: string, id: string) => ({
@@ -2911,6 +2914,54 @@ describe('finishConsent', () => {
         agentId: BOT.id,
         agentClient: true,
       });
+      // In the transaction of the code, before anything else it locks (#1704).
+      expect(lockRootAgent.mock.calls).toEqual([
+        [
+          fastify,
+          BOT.id,
+          {
+            realmId: REALM.id,
+            userId: 'user-1',
+            scopes: ['openid', 'email'],
+            details: undefined,
+            client: expect.objectContaining(CLIENT_TYPE),
+          },
+          TX,
+        ],
+      ]);
+      expect(lockRootAgent).toHaveBeenCalledBefore(mintAuthorizationCode);
+    });
+
+    it('locks no agent for a request that names none', async () => {
+      findRootAgent.mockResolvedValue({ agent: null });
+      await decide(
+        answered({
+          query: { scope: 'openid  email' },
+          step: treeStepFor(['openid', 'email']),
+        }),
+        { client: CLIENT_TYPE }
+      );
+      expect(mintAuthorizationCode).toHaveBeenCalledOnce();
+      expect(lockRootAgent).not.toHaveBeenCalled();
+    });
+
+    it('grants nothing for one that its owner deactivated while the code was being issued', async () => {
+      lockRootAgent.mockResolvedValue({
+        error: 'invalid_request',
+        reason: 'agent_inactive',
+        problem: 'not this one',
+      });
+
+      const { location } = await decide(allowed(), named);
+
+      expectClientError(location, 'invalid_request');
+      expect(emitted('urn:qauth:event:consent.denied:v1-rc.0')).toEqual([
+        {
+          data: { error: 'invalid_request', reason: 'agent_inactive' },
+          options: USER_EVENT,
+        },
+      ]);
+      expectNothingGranted();
     });
 
     it('asks for what the agent is to do too, and records what its ceiling does not hold by now (#1705)', async () => {
@@ -2935,6 +2986,52 @@ describe('finishConsent', () => {
       expect(findRootAgent.mock.calls[0]?.[2]).toMatchObject(agentTask);
       expectClientError(location, 'invalid_authorization_details');
       expect(location.searchParams.get('error_description')).toBe('too much');
+      expect(emitted('urn:qauth:event:consent.denied:v1-rc.0')).toEqual([
+        { data: why, options: USER_EVENT },
+      ]);
+      expectNothingGranted();
+    });
+
+    it('asks for that again under the lock, and grants nothing for a right its ceiling lost while the code was being issued', async () => {
+      const rights = {
+        locations: ['https://git.example.com/a'],
+        actions: ['read'],
+      };
+      const agentTask: AgentTaskRequest = {
+        details: [{ type: AGENT_TASK_TYPE, ...rights }],
+      };
+      const why = {
+        error: 'invalid_authorization_details',
+        reason: 'outside_root_ceiling',
+        outsideRights: [rights],
+      };
+      const client = { ...CLIENT_TYPE, registeredRights: { mirror: rights } };
+      const agent = {
+        ...BOT,
+        rootCeiling: {
+          scopes: ['openid', 'email'],
+          rights: { mirror: rights },
+        },
+      };
+      findRootAgent.mockResolvedValue({ agent });
+      lockRootAgent.mockResolvedValue({ ...why, problem: 'too much' });
+      const step = treeStepFor(['openid', 'email'], {
+        client,
+        agentTask,
+        principal: PRINCIPAL,
+        rootCeiling: agent.rootCeiling,
+      });
+
+      const { location } = await decide(
+        { ...allowed(), step },
+        { ...named, client, agentTask }
+      );
+
+      expect(lockRootAgent.mock.calls[0]?.[2]).toMatchObject({
+        ...agentTask,
+        client,
+      });
+      expectClientError(location, 'invalid_authorization_details');
       expect(emitted('urn:qauth:event:consent.denied:v1-rc.0')).toEqual([
         { data: why, options: USER_EVENT },
       ]);

@@ -207,6 +207,7 @@ const AGENT = {
       },
     },
   },
+  liveSessions: 2,
   createdAt: '2027-01-04T10:12:00Z',
   updatedAt: '2027-01-04T10:12:00Z',
 };
@@ -1121,7 +1122,7 @@ export const ACCOUNT_OPERATIONS: readonly AccountOperation[] = [
     tag: 'Agents',
     summary: 'List the agents',
     description:
-      'The agents the person owns, active or not, newest first. Served while `AUTHORITY_TREE_ENABLED` is on.',
+      'The agents the person owns, active or not, newest first, each with the number of its live sessions. Served while `AUTHORITY_TREE_ENABLED` is on.',
     stability: 'experimental',
     class: 'read',
     permission: 'agents.read',
@@ -1264,7 +1265,7 @@ export const ACCOUNT_OPERATIONS: readonly AccountOperation[] = [
     tag: 'Agents',
     summary: 'Deactivate an agent',
     description:
-      'Make an agent inactive: no new Authority Tree roots in it. It stays in the list, and its handle stays taken. One that is inactive stays as it is. Served while `AUTHORITY_TREE_ENABLED` is on.',
+      'Make an agent inactive: no new Authority Tree roots in it, and its live sessions end, as `account.agents.revoke` ends them. It stays in the list, and its handle stays taken. One that is inactive stays as it is. `service_unavailable`, with `Retry-After`, when it is inactive and its sessions have ended, but the list of revoked tokens could not be written: QAuth writes it by itself as soon as it can, and the same call sent again answers the agent. Served while `AUTHORITY_TREE_ENABLED` is on.',
     stability: 'experimental',
     class: 'write',
     permission: 'agents.write',
@@ -1284,6 +1285,7 @@ export const ACCOUNT_OPERATIONS: readonly AccountOperation[] = [
       response: {
         ...AGENT,
         active: false,
+        liveSessions: 0,
         updatedAt: '2027-01-05T08:30:00Z',
       },
       etag: NEXT_ETAG,
@@ -1296,7 +1298,7 @@ export const ACCOUNT_OPERATIONS: readonly AccountOperation[] = [
     tag: 'Agents',
     summary: 'Reactivate an agent',
     description:
-      'Make an inactive agent active again: a new Authority Tree may root in it. One that is active stays as it is. Served while `AUTHORITY_TREE_ENABLED` is on.',
+      'Make an inactive agent active again: a new Authority Tree may root in it. The sessions that ended when it was deactivated stay ended. One that is active stays as it is. Served while `AUTHORITY_TREE_ENABLED` is on.',
     stability: 'experimental',
     class: 'write',
     permission: 'agents.write',
@@ -1313,8 +1315,42 @@ export const ACCOUNT_OPERATIONS: readonly AccountOperation[] = [
     example: {
       summary: 'Reactivate it',
       pathParams: { agentId: AGENT_ID },
-      response: { ...AGENT, updatedAt: '2027-01-05T08:30:00Z' },
+      response: {
+        ...AGENT,
+        liveSessions: 0,
+        updatedAt: '2027-01-05T08:30:00Z',
+      },
       etag: NEXT_ETAG,
+    },
+  },
+  {
+    id: 'account.agents.revoke',
+    method: 'post',
+    path: '/agents/{agentId}/revoke',
+    tag: 'Agents',
+    summary: 'End every session of an agent',
+    description:
+      'End every live session that roots in the agent: every node of each, and its refresh token. From then on introspection has each of their tokens inactive, and none gets a new one. An authorization code for the agent that nobody redeemed yet is spent. The agent stays as it is, and starts a new session once the person approves it again; `account.agents.deactivate` keeps it from that too. A stop must not wait, so it asks for no fresh sign-in. An agent with no live session answers counts of 0. `service_unavailable`, with `Retry-After`, when the sessions have ended but the list of revoked tokens could not be written: QAuth writes it by itself as soon as it can, and the same call sent again answers 0. Served while `AUTHORITY_TREE_ENABLED` is on.',
+    stability: 'experimental',
+    class: 'write',
+    permission: 'agents.write',
+    freshAuthentication: 'none',
+    actChain: 'refused',
+    pathParameters: { agentId: 'The agent’s id.' },
+    success: {
+      status: 200,
+      schema: 'AgentRevocation',
+      description: 'What ended.',
+    },
+    codes: ['not_found'],
+    example: {
+      summary: 'End two sessions of three nodes',
+      pathParams: { agentId: AGENT_ID },
+      response: {
+        endedSessions: 2,
+        endedNodes: 3,
+        lastTokenExpiresAt: '2027-01-05T08:05:00Z',
+      },
     },
   },
 

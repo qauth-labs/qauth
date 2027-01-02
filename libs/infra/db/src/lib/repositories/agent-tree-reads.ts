@@ -150,6 +150,17 @@ export interface AgentTreeReads {
     tx?: DbClient
   ): Promise<AgentTree | undefined>;
 
+  /**
+   * How many live trees root in each of `agentIds` (#1704), as {@link pageTrees} has
+   * a tree live; 0 for one with none. Through the database function
+   * `agent_trees_count`, which the admin API may call too.
+   */
+  countLiveTreesOfAgents(
+    of: Omit<AgentTreesOf, 'userId'>,
+    agentIds: readonly string[],
+    tx?: DbClient
+  ): Promise<ReadonlyMap<string, number>>;
+
   /** A page of the nodes of a tree of the realm, ID-JAGs among them, and how many it has in all. */
   pageNodes(
     realmId: string,
@@ -302,6 +313,26 @@ export function createAgentTreeReads(defaultDb: DbClient): AgentTreeReads {
     async findTree(of, treeId, tx = defaultDb) {
       const [tree] = await readTrees(of, { limit: 1, only: treeId }, tx);
       return tree;
+    },
+
+    async countLiveTreesOfAgents(
+      { realmId, now, ssoMaxLifespan },
+      agentIds,
+      tx = defaultDb
+    ) {
+      const counts = new Map(agentIds.map((id) => [id, 0]));
+      if (agentIds.length === 0) return counts;
+      const { rows } = await tx.execute<{ agent_id: string; trees: number }>(
+        sql`
+          select "agent_id", "trees"
+            from "agent_trees_count"(
+              ${realmId}::uuid, ${sql.param([...agentIds])}::uuid[], ${now}::bigint,
+              ${ssoMaxLifespan === null ? null : ssoMaxLifespan * 1000}::bigint
+            )
+        `
+      );
+      for (const { agent_id, trees } of rows) counts.set(agent_id, trees);
+      return counts;
     },
 
     async pageNodes(

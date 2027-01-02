@@ -35,6 +35,7 @@ export const AGENT_PERSON_LIMITS = {
   'account.agents.update': { max: 60, timeWindow: 60 * MINUTE_MS },
   'account.agents.deactivate': { max: 30, timeWindow: MINUTE_MS },
   'account.agents.reactivate': { max: 30, timeWindow: MINUTE_MS },
+  'account.agents.revoke': { max: 30, timeWindow: MINUTE_MS },
 } as const;
 
 /** An operation on the agents of the account API. */

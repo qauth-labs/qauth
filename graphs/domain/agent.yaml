@@ -1,6 +1,7 @@
 # The hand-written overlay of Agent, the agents table (ADR-014 §13, #1654): a record a person owns, which an Authority
 # Tree can root in. The entity and its fields are generated from the Drizzle schema (#563); an overlay only adds to them
-# (#564). This one adds the examples, who may do what on the account API (#1664), and the two writes its flows invoke.
+# (#564). This one adds the examples, who may do what on the account API (#1664) and the admin API (#1704), and the three
+# writes its flows invoke.
 schema: delurio-graph/0
 kind: domain
 id: qauth
@@ -37,19 +38,31 @@ policies:
     needs: qauth:account:read
     where: "Agent.ownerUserId = caller: another person's agent reads as one that does not exist"
     read: [Agent]
-    source: apps/auth-server/src/app/routes/account/agents.ts:295
+    source: apps/auth-server/src/app/routes/account/agents.ts:349
   - actor: account
     needs: qauth:account:write
     where: 'Agent.ownerUserId = caller: the owner is the sub of the token, never a value of the request'
     write: [Agent]
-    do: [Agent.create, Agent.change]
-    source: apps/auth-server/src/app/routes/account/agents.ts:271
+    do: [Agent.create, Agent.change, Agent.endAuthority]
+    source: apps/auth-server/src/app/routes/account/agents.ts:328
+  # The admin API's, under the same switch: an admin sees the agents of any account of a realm they administer, those with
+  # a private profile included, and stops one behind an approval. They change none.
+  - actor: admin
+    needs: qauth:admin:read
+    where: "Agent.realmId is a realm of the caller's grants"
+    read: [Agent]
+    source: apps/auth-server/src/app/admin/agents/operations.ts:137
+  - actor: admin
+    needs: qauth:admin:security
+    where: "Agent.realmId is a realm of the caller's grants, and an approval names the agent"
+    do: [Agent.endAuthority]
+    source: apps/auth-server/src/app/admin/agents/operations.ts:145
 
 actions:
   # A tree that roots in an agent reads and locks its row and changes nothing of it, so it is no action here (#1696):
   # authority-tree.root-agent draws it.
   Agent.create:
-    source: apps/auth-server/src/app/helpers/account-agents.ts:229
+    source: apps/auth-server/src/app/helpers/account-agents.ts:236
     body:
       type: object
       required: [realmId, ownerUserId, handle, displayName]
@@ -70,7 +83,7 @@ actions:
       is one answer.
 
   Agent.change:
-    source: apps/auth-server/src/app/helpers/account-agents.ts:181
+    source: apps/auth-server/src/app/helpers/account-agents.ts:188
     body:
       type: object
       required: [realmId, ownerUserId, id]
@@ -89,9 +102,32 @@ actions:
       - >-
         in one transaction, the agent's row is locked, and what differs is written with the version raised by one and
         recorded as user.agent_changed, which names the members and no value but the handle; a deactivation is
-        user.agent_deactivated, a reactivation user.agent_reactivated. Where nothing differs, nothing is written or
-        recorded
+        user.agent_deactivated, and goes on with Agent.endAuthority in the same transaction, a reactivation
+        user.agent_reactivated. Where nothing differs, nothing is written or recorded
     note: >-
       It writes nothing and says why, in this order: no agent of the person has the id; the agent is at another version
       than If-Match names; the ceiling the patch makes allows what the stored one does not; another agent of the realm
       has the handle, or one that is gone had it last; the agent was bound to a platform once, and keeps its handle.
+
+  Agent.endAuthority:
+    source: apps/auth-server/src/app/helpers/agent-authority-end.ts:81
+    body:
+      type: object
+      required: [realmId, id, reason]
+      properties:
+        realmId: { type: string, format: uuid }
+        id: { type: string, format: uuid }
+        reason:
+          type: string
+          enum: [owner_revocation, admin_revocation, agent_deactivated]
+    result: { returns: Agent }
+    sideEffects:
+      - >-
+        under the agent's row lock, each code for it that nobody redeemed is spent (AuthorizationCode.used), and each live
+        Authority Tree that roots in it is ended by the walk of ADR-014 §6: every AgentTokenLedger row of it and its
+        refresh token are revoked, for the reason the call gives and by the hand of the owner or the admin, and
+        agent_tree_ends keeps one row for each tree
+      - 'user.agent_authority_ended is recorded once for the call, when it ended anything'
+    note: >-
+      It changes nothing of the agent's own row. The caller's transaction commits it, and the ended tokens go on the
+      denylist after that. An agent of another person, or of another realm, is refused before it runs.

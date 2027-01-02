@@ -1196,7 +1196,7 @@ export const userAgentDeactivated = defineEventType({
   rc: 0,
   title: 'Agent deactivated',
   description:
-    'The owner of an agent deactivated it through the account API (`account.agents.deactivate`): it roots no new Authority Tree. Its handle stays taken. The subject is the owner. Emitted only while `AUTHORITY_TREE_ENABLED` is on.',
+    'The owner of an agent deactivated it through the account API (`account.agents.deactivate`): it roots no new Authority Tree. Its handle stays taken. Where it had a live session, a `user.agent_authority_ended` says what ended with it. The subject is the owner. Emitted only while `AUTHORITY_TREE_ENABLED` is on.',
   category: 'user',
   severity: 'info',
   since: AGENTS_RELEASE,
@@ -1244,6 +1244,44 @@ export const userAgentSessionEnded = defineEventType({
       .describe(
         'How many nodes ended: every one that had not been ended before, also where its last token had expired.'
       ),
+  }),
+});
+
+/** Why every session of an agent was ended at once (#1704). The set may grow. */
+export const AGENT_AUTHORITY_END_REASONS = [
+  'owner_revocation',
+  'admin_revocation',
+  'agent_deactivated',
+] as const;
+
+export const userAgentAuthorityEnded = defineEventType({
+  name: 'user.agent_authority_ended',
+  version: 1,
+  rc: 0,
+  title: 'Every session of an agent ended',
+  description:
+    'Every live session of one agent ended at once, with their refresh tokens, and every authorization code for the agent that nobody had redeemed was spent (ADR-014 §13). Its owner asked for it through the account API (`account.agents.revoke`) or deactivated the agent (`account.agents.deactivate`), or an admin of the realm did it (`agents.revoke`). One event for each call that ended something. The subject is the owner, and the actor whoever ended them. Emitted only while `AUTHORITY_TREE_ENABLED` is on.',
+  category: 'user',
+  severity: 'info',
+  since: AGENTS_RELEASE,
+  subject: 'user',
+  data: z.strictObject({
+    ...agentMembers(),
+    endedSessions: z
+      .int()
+      .nonnegative()
+      .describe(
+        'How many sessions ended: every one that rooted in the agent and was live. 0 when only a code was spent.'
+      ),
+    endedNodes: z
+      .int()
+      .nonnegative()
+      .describe(
+        'How many nodes of those sessions ended, counted as in `user.agent_session_ended`.'
+      ),
+    reason: extensibleEnum(AGENT_AUTHORITY_END_REASONS).describe(
+      '`owner_revocation`: the owner ended them, and the agent stays as it is. `admin_revocation`: an admin of the realm did. `agent_deactivated`: the owner deactivated the agent. The set may grow in a minor release.'
+    ),
   }),
 });
 
@@ -1468,6 +1506,7 @@ export const USER_EVENT_TYPES = [
   userAgentDeactivated,
   userAgentReactivated,
   userAgentSessionEnded,
+  userAgentAuthorityEnded,
   userAgentSessionsEnded,
   userVerified,
   userImported,

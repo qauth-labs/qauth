@@ -33,6 +33,9 @@ const AGENT_END_REASON_MESSAGES = {
   client_revocation: 'The client of a token of the agent revoked it.',
   node_revocation: 'An agent of the session ended it.',
   owner_revocation: 'The person whose session it is ended it.',
+  admin_revocation:
+    'An admin ended every session of the agent it is rooted in.',
+  agent_deactivated: 'The person deactivated the agent it is rooted in.',
   code_replay: 'An authorization code was redeemed a second time.',
   device_code_replay: 'A device code was redeemed a second time.',
   replay_detected: 'A refresh token was used a second time.',
@@ -90,7 +93,7 @@ const endMembers = () => ({
     '`user`: the person whose tree it is, by ending it or by withdrawing the consent it started from. `admin`: an administrator. `client`: the client of a token, by revoking it, or an agent that withdrew the consent for the person. `node`: an agent of the tree. `system`: QAuth, for what `reason` says, such as a changed password or a refresh token that was used twice. The set may grow in a minor release.'
   ),
   reason: extensibleEnum(AGENT_END_REASONS).describe(
-    'Why it ended: a revocation that named it (`client_revocation`, `node_revocation`, `owner_revocation`), what the refresh token of the approval was revoked for, such as `consent_revoked`, `password_changed` or `replay_detected`, or what was taken from the client or the account, such as `client_deleted`. `unknown` when none was recorded. The set may grow in a minor release.'
+    'Why it ended: a revocation that named it or its agent (`client_revocation`, `node_revocation`, `owner_revocation`, `admin_revocation`), the deactivation of that agent (`agent_deactivated`), what the refresh token of the approval was revoked for, such as `consent_revoked`, `password_changed` or `replay_detected`, or what was taken from the client or the account, such as `client_deleted`. `unknown` when none was recorded. The set may grow in a minor release.'
   ),
 });
 

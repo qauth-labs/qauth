@@ -116,6 +116,7 @@ const EXPECTED: Record<string, readonly [string, string]> = {
   'account.agents.update': ['none', 'refused'],
   'account.agents.deactivate': ['none', 'refused'],
   'account.agents.reactivate': ['none', 'refused'],
+  'account.agents.revoke': ['none', 'refused'],
   // Nor the sessions in which agents act for them. Ending one takes access away,
   // and must not wait for a sign-in.
   'account.agentSessions.list': ['none', 'refused'],

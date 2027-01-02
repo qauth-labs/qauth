@@ -4818,6 +4818,51 @@ call and still exchanges an older token.
 
 A new event, `user.agent_sessions_ended`, says that a person ended all of them.
 
+### Every session of an agent ends at once
+
+With `AUTHORITY_TREE_ENABLED` on, the owner of an agent ends all of its live sessions with one
+call of the account API, and an admin of the realm does it with the security operation
+`agents.revoke`
+([#1704](https://github.com/qauth-labs/qauth/issues/1704),
+[the owner's operation](/integrate/api-reference/#post-accountv1-rc1agentsagentidrevoke),
+[the admin's](/reference/admin-api/#the-agents-of-a-realm)). With the switch off, its default, none of
+the new paths exists and nothing changes.
+
+- **Deactivating an agent now ends its sessions.** Until this release they went on and only a new one
+  was refused. A reactivation brings none back: its owner approves the agent again.
+- **Run this release on every node before you count on it.** A node of an earlier release that
+  deactivates an agent leaves its sessions running, and one that issues a code for an agent does not
+  wait for the end of its sessions.
+- **An admin needs the new permission `agents.security`**, under `qauth:admin:security`, and an
+  approval. Filing that approval, and the list of a user's agents, `users.agents.list`, need the new
+  `agents.read`. The built-in role `security-admin` has both, and `viewer` and `editor` have
+  `agents.read`. Add both to a custom role of yours whose admins are to stop an agent.
+
+Migration 0162 adds four functions that a role calls, one that none does, and an index on
+`agent_token_ledger`. Building the index reads that table once, and the mints of a tree wait
+meanwhile. The previous release keeps running on the new schema. A deployment whose roles connect as
+one database user needs nothing, nor does one whose migration runner grants the roles' users
+(`DB_USER_*`). One that applies the grants by hand does so after the migration and before the new
+version starts, by running `db:grants` or with these statements:
+
+```sql
+GRANT EXECUTE ON FUNCTION "agents_lock"(uuid, uuid)
+  TO <web_role>, <api_role>, <admin_role>;
+GRANT EXECUTE ON FUNCTION "agent_trees_end"(uuid, uuid, text, text, bigint)
+  TO <api_role>, <admin_role>;
+GRANT EXECUTE ON FUNCTION "agent_trees_count"(uuid, uuid[], bigint, bigint)
+  TO <api_role>, <admin_role>;
+GRANT EXECUTE ON FUNCTION "agent_tokens_revoked"(uuid, uuid, bigint, bigint, uuid, integer)
+  TO <api_role>, <admin_role>;
+```
+
+Without them, and with the switch on, the account API's operations on agents are answered
+`500` for a person who owns one, and so are the two of the admin API, the approval of an agent a
+request names in `agent_id`, and the redemption of its code.
+
+A new event, `user.agent_authority_ended`, says that every session of an agent ended, how many there
+were and why: its owner, an admin, or its deactivation.
+
 ### An agent's tree ends with its approval
 
 An [Authority Tree](/operate/clients/#agent-clients-and-the-authority-tree) ends when the

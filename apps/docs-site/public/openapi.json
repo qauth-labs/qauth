@@ -8152,7 +8152,7 @@
         "tags": [
           "Account API"
         ],
-        "description": "List the agents the token's user owns, active or not, newest first. An act-chain token is refused.",
+        "description": "List the agents the token's user owns, active or not, newest first, each with the number of its live sessions. An act-chain token is refused.",
         "parameters": [
           {
             "schema": {
@@ -8290,6 +8290,12 @@
                             ],
                             "additionalProperties": false
                           },
+                          "liveSessions": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 9007199254740991,
+                            "description": "How many live agent sessions root in it. The `ETag` leaves it out: it is no part of what a change names."
+                          },
                           "createdAt": {
                             "type": "string",
                             "format": "date-time",
@@ -8310,6 +8316,7 @@
                           "profileVisibility",
                           "active",
                           "rootCeiling",
+                          "liveSessions",
                           "createdAt",
                           "updatedAt"
                         ],
@@ -8616,6 +8623,12 @@
                       ],
                       "additionalProperties": false
                     },
+                    "liveSessions": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991,
+                      "description": "How many live agent sessions root in it. The `ETag` leaves it out: it is no part of what a change names."
+                    },
                     "createdAt": {
                       "type": "string",
                       "format": "date-time",
@@ -8636,6 +8649,7 @@
                     "profileVisibility",
                     "active",
                     "rootCeiling",
+                    "liveSessions",
                     "createdAt",
                     "updatedAt"
                   ],
@@ -8733,7 +8747,7 @@
         "tags": [
           "Account API"
         ],
-        "description": "Read one of the token's user's agents, with the `ETag` a change names. An act-chain token is refused. An agent of another user is 404, as one that does not exist.",
+        "description": "Read one of the token's user's agents, with the number of its live sessions and the `ETag` a change names. An act-chain token is refused. An agent of another user is 404, as one that does not exist.",
         "parameters": [
           {
             "schema": {
@@ -8855,6 +8869,12 @@
                       ],
                       "additionalProperties": false
                     },
+                    "liveSessions": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991,
+                      "description": "How many live agent sessions root in it. The `ETag` leaves it out: it is no part of what a change names."
+                    },
                     "createdAt": {
                       "type": "string",
                       "format": "date-time",
@@ -8875,6 +8895,7 @@
                     "profileVisibility",
                     "active",
                     "rootCeiling",
+                    "liveSessions",
                     "createdAt",
                     "updatedAt"
                   ],
@@ -9193,6 +9214,12 @@
                       ],
                       "additionalProperties": false
                     },
+                    "liveSessions": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991,
+                      "description": "How many live agent sessions root in it. The `ETag` leaves it out: it is no part of what a change names."
+                    },
                     "createdAt": {
                       "type": "string",
                       "format": "date-time",
@@ -9213,6 +9240,7 @@
                     "profileVisibility",
                     "active",
                     "rootCeiling",
+                    "liveSessions",
                     "createdAt",
                     "updatedAt"
                   ],
@@ -9350,7 +9378,7 @@
         "tags": [
           "Account API"
         ],
-        "description": "Deactivate one of the token's user's agents: no new Authority Tree roots in it. Its handle stays taken, and it can be active again. An agent that is inactive already stays as it is. An act-chain token is refused. An agent of another user is 404.",
+        "description": "Deactivate one of the token's user's agents: no new Authority Tree roots in it, and each of its live sessions ends, as `revoke` ends them. Its handle stays taken, and it can be active again, which brings no session back. An agent that is inactive already stays as it is. 503 with `Retry-After` when it is inactive and its sessions have ended, and the list of revoked tokens could not be written: the same call later is 200. An act-chain token is refused. An agent of another user is 404.",
         "parameters": [
           {
             "schema": {
@@ -9472,6 +9500,12 @@
                       ],
                       "additionalProperties": false
                     },
+                    "liveSessions": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991,
+                      "description": "How many live agent sessions root in it. The `ETag` leaves it out: it is no part of what a change names."
+                    },
                     "createdAt": {
                       "type": "string",
                       "format": "date-time",
@@ -9492,6 +9526,7 @@
                     "profileVisibility",
                     "active",
                     "rootCeiling",
+                    "liveSessions",
                     "createdAt",
                     "updatedAt"
                   ],
@@ -9562,6 +9597,16 @@
           },
           "500": {
             "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -9701,6 +9746,12 @@
                       ],
                       "additionalProperties": false
                     },
+                    "liveSessions": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991,
+                      "description": "How many live agent sessions root in it. The `ETag` leaves it out: it is no part of what a change names."
+                    },
                     "createdAt": {
                       "type": "string",
                       "format": "date-time",
@@ -9721,6 +9772,7 @@
                     "profileVisibility",
                     "active",
                     "rootCeiling",
+                    "liveSessions",
                     "createdAt",
                     "updatedAt"
                   ],
@@ -9791,6 +9843,165 @@
           },
           "500": {
             "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/account/v1-rc.1/agents/{agentId}/revoke": {
+      "post": {
+        "operationId": "account.agents.revoke",
+        "tags": [
+          "Account API"
+        ],
+        "description": "End every live session of one of the token's user's agents: every node of each, and its refresh token. An authorization code for the agent that nobody redeemed yet is spent. The agent stays as it is, and a new session starts once the user approves one. It asks for no fresh sign-in, since a stop must not wait. 200 with counts of 0 when none was live. 503 with `Retry-After` when the sessions have ended and the list of revoked tokens could not be written: introspection has every token inactive, and the same call later answers 0. An act-chain token is refused. An agent of another user is 404.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "in": "path",
+            "name": "agentId",
+            "required": true
+          }
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "dpopAuth": []
+          }
+        ],
+        "x-qauth-stability": "experimental",
+        "x-qauth-class": "write",
+        "x-qauth-permission": "agents.write",
+        "x-qauth-fresh-authentication": "none",
+        "x-qauth-act-chain": "refused",
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "endedSessions": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991,
+                      "description": "How many sessions ended: every one that rooted in the agent and was live, and one whose refresh token had only just expired or was past the longest lifetime the realm gives a sign-in, which liveSessions does not count."
+                    },
+                    "endedNodes": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991,
+                      "description": "How many nodes of those sessions ended, counted as for the end of one session."
+                    },
+                    "lastTokenExpiresAt": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "format": "date-time",
+                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "description": "Until when a resource server that checks a token by its signature alone may take one that ended; `null` when none of them was still valid."
+                    }
+                  },
+                  "required": [
+                    "endedSessions",
+                    "endedNodes",
+                    "lastTokenExpiresAt"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "421": {
+            "description": "Misdirected Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
             "content": {
               "application/problem+json": {
                 "schema": {

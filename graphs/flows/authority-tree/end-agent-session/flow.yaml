@@ -211,7 +211,7 @@ states:
       FAIL.unavailable:
         target: service_unavailable.token_denylist
         say: 'the cache takes no write'
-        source: apps/auth-server/src/app/helpers/agent-tree-end.ts:202
+        source: apps/auth-server/src/app/helpers/agent-tree-end.ts:229
 
   # Exits
 
@@ -295,7 +295,7 @@ states:
     description: >-
       It has ended in the ledger: introspection has every token of it inactive. The job agent-denylist-repair writes the
       denylist within ten seconds of the cache coming back.
-    source: apps/auth-server/src/app/helpers/agent-tree-end.ts:202
+    source: apps/auth-server/src/app/helpers/agent-tree-end.ts:229
     response:
       status: 503
       headers:

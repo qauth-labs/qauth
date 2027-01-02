@@ -9,7 +9,10 @@ import {
 } from 'fastify-type-provider-zod';
 import { describe, expect, it, vi } from 'vitest';
 
-vi.mock('../../config/env', () => ({ env: { NODE_ENV: 'test' } }));
+// The routes of the agents are served only while the Authority Tree is on (#1704).
+vi.mock('../../config/env', () => ({
+  env: { NODE_ENV: 'test', AUTHORITY_TREE_ENABLED: true },
+}));
 
 import {
   createOperationRegistry,

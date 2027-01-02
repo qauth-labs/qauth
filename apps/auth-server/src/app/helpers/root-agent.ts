@@ -29,9 +29,11 @@ import { assertVerifiedOwner } from './verified-owner';
  * verified owner (ADR-015 Decision 8), and only for scopes and rights of its root
  * ceiling (#1705).
  * {@link findRootAgent} asks that once the person signed in, again when they
- * answer the consent step, and again when the code is redeemed. There
- * {@link lockRootAgent} asks it a last time under the lock of the agent's row, so
- * that a change of the agent and a new root of it never pass each other.
+ * answer the consent step, and again when the code is redeemed. At the last two
+ * {@link lockRootAgent} asks it once more under the lock of the agent's row, in the
+ * transaction that issues the code or the tokens. So a change of the agent, or the end
+ * of its sessions (`agent-authority-end.ts`), and a new code or root of it never pass
+ * each other.
  *
  * The client is told the same of an agent that is not there, not active, not the
  * person's or of an owner who is not verified, so that no client learns whose
@@ -236,7 +238,8 @@ export async function findRootAgent(
  * Lock the row of the agent `agentId` in `tx` and say why `use` may root no tree
  * in it any more, `undefined` when it may. Call it before `tx` locks anything else
  * (the lock order of `agent-token-ledger.ts`) and after {@link findRootAgent},
- * which alone asks whether the owner is verified.
+ * which alone asks whether the owner is verified. The lock is the function's
+ * `agents_lock`, since the role `web`, which issues the code, may not change an agent.
  */
 export async function lockRootAgent(
   fastify: FastifyInstance,
@@ -245,12 +248,7 @@ export async function lockRootAgent(
   tx: EventTransaction
 ): Promise<RootAgentRefusal | undefined> {
   const { realmId, userId } = use;
-  const agent = await fastify.repositories.agents.lockOwned(
-    realmId,
-    userId,
-    agentId,
-    tx
-  );
+  const agent = await fastify.repositories.agents.lock(realmId, agentId, tx);
   const standing = standingRefusal(agent, userId);
   if (agent === undefined || standing !== undefined)
     return refusalOf(standing ?? 'agent_unknown');

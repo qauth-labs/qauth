@@ -154,6 +154,22 @@
       "retiredIn": null
     },
     {
+      "id": "agents.read",
+      "class": "read",
+      "resource": "agents",
+      "description": "List the agents an account of the realm owns, those with a private profile among them, each with the number of its live sessions (#1704). An approval to end an agent's sessions shows the agent, so filing one needs this too.",
+      "operatorRealmOnly": false,
+      "retiredIn": null
+    },
+    {
+      "id": "agents.security",
+      "class": "security",
+      "resource": "agents",
+      "description": "End every live session of an agent of the realm at once: every Authority Tree that roots in it, with its tokens and refresh tokens (#1704). The agent and its owner's account stay as they are.",
+      "operatorRealmOnly": false,
+      "retiredIn": null
+    },
+    {
       "id": "admins.read",
       "class": "read",
       "resource": "admins",
@@ -409,6 +425,7 @@
         "keys.read",
         "plugins.read",
         "users.read",
+        "agents.read",
         "admins.read",
         "adminRoles.read",
         "serviceAccounts.read",
@@ -445,6 +462,7 @@
         "secrets.seal",
         "users.read",
         "users.write",
+        "agents.read",
         "admins.read",
         "adminRoles.read",
         "serviceAccounts.read",
@@ -491,6 +509,8 @@
         "users.write",
         "users.security",
         "users.delete",
+        "agents.read",
+        "agents.security",
         "admins.read",
         "admins.security",
         "adminRoles.read",

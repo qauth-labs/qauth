@@ -127,6 +127,21 @@ describe('the grants map (#498)', () => {
     ).toEqual(['admin']);
   });
 
+  it('lets api and admin end and count the trees of an agent through functions, and admin lock an agent it may not change (#1704)', () => {
+    for (const signature of [
+      '"agent_trees_end"(uuid, uuid, text, text, bigint)',
+      '"agent_trees_count"(uuid, uuid[], bigint, bigint)',
+      '"agent_tokens_revoked"(uuid, uuid, bigint, bigint, uuid, integer)',
+    ])
+      expect(FUNCTION_GRANTS[signature], signature).toEqual(['api', 'admin']);
+    expect(FUNCTION_GRANTS['"agents_lock"(uuid, uuid)']).toEqual([
+      'web',
+      'api',
+      'admin',
+    ]);
+    expect(TABLE_GRANTS['agents']).toMatchObject({ admin: ['SELECT'] });
+  });
+
   it('lets api keep the agents, web show one and admin see who owns one, deletes none, and keeps the retired handles from every role (#1654, #1664)', () => {
     expect(TABLE_GRANTS['agents']).toEqual({
       web: ['SELECT'],

@@ -149,14 +149,15 @@ The apps the person consented to, and their revocation.
 
 The agents the person owns.
 
-| Operation                                                       | Request                             | Fresh authentication | Act-chain token | Success | Its own codes           |
-| --------------------------------------------------------------- | ----------------------------------- | -------------------- | --------------- | ------- | ----------------------- |
-| List the agents (`account.agents.list`, experimental)           | `GET /agents`                       | —                    | Refused         | 200     | —                       |
-| Create an agent (`account.agents.create`, experimental)         | `POST /agents`                      | Strongest factor     | Refused         | 201     | `conflict`              |
-| Read an agent (`account.agents.get`, experimental)              | `GET /agents/{agentId}`             | —                    | Refused         | 200     | `not_found`             |
-| Change an agent (`account.agents.update`, experimental)         | `PATCH /agents/{agentId}`           | —                    | Refused         | 200     | `not_found`, `conflict` |
-| Deactivate an agent (`account.agents.deactivate`, experimental) | `POST /agents/{agentId}/deactivate` | —                    | Refused         | 200     | `not_found`             |
-| Reactivate an agent (`account.agents.reactivate`, experimental) | `POST /agents/{agentId}/reactivate` | —                    | Refused         | 200     | `not_found`             |
+| Operation                                                             | Request                             | Fresh authentication | Act-chain token | Success | Its own codes           |
+| --------------------------------------------------------------------- | ----------------------------------- | -------------------- | --------------- | ------- | ----------------------- |
+| List the agents (`account.agents.list`, experimental)                 | `GET /agents`                       | —                    | Refused         | 200     | —                       |
+| Create an agent (`account.agents.create`, experimental)               | `POST /agents`                      | Strongest factor     | Refused         | 201     | `conflict`              |
+| Read an agent (`account.agents.get`, experimental)                    | `GET /agents/{agentId}`             | —                    | Refused         | 200     | `not_found`             |
+| Change an agent (`account.agents.update`, experimental)               | `PATCH /agents/{agentId}`           | —                    | Refused         | 200     | `not_found`, `conflict` |
+| Deactivate an agent (`account.agents.deactivate`, experimental)       | `POST /agents/{agentId}/deactivate` | —                    | Refused         | 200     | `not_found`             |
+| Reactivate an agent (`account.agents.reactivate`, experimental)       | `POST /agents/{agentId}/reactivate` | —                    | Refused         | 200     | `not_found`             |
+| End every session of an agent (`account.agents.revoke`, experimental) | `POST /agents/{agentId}/revoke`     | —                    | Refused         | 200     | `not_found`             |
 
 ### Agent sessions
 

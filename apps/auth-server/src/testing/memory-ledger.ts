@@ -34,10 +34,13 @@ export interface MemoryLedger {
     | 'lockRoot'
     | 'endTree'
     | 'endTreesOf'
+    | 'endTreesOfAgent'
+    | 'countLiveTreesOfAgents'
     | 'findUnusedRefresh'
     | 'revokeUnusedRefresh'
     | 'describeEnd'
     | 'listRevoked'
+    | 'listRevokedOfAgent'
     | 'listUnannounced'
     | 'pageTrees'
     | 'findTree'
@@ -198,9 +201,49 @@ export function memoryLedger(
     return marked.length;
   };
 
+  /** The live trees that root in the agent, by their id. */
+  const liveTreesOfAgent = (realmId: string, agentId: string, now: number) =>
+    rows
+      .filter(
+        (row) =>
+          row.kind === 'root' &&
+          row.realmId === realmId &&
+          row.agentId === agentId &&
+          row.revokedAt === null &&
+          (ofTree(realmId, row.treeId).some(isLive(now)) ||
+            families.has(row.treeId))
+      )
+      .map(({ treeId }) => treeId)
+      .sort();
+
   /** The rows of `sorted` after the one `is` finds, or all of them when there is no such. */
   const following = <T>(sorted: readonly T[], is?: (row: T) => boolean): T[] =>
     sorted.slice(is === undefined ? 0 : sorted.findIndex(is) + 1);
+
+  /** A page of the revoked tokens that have not expired, of those `is` takes. */
+  const revokedPage = (
+    {
+      now,
+      after,
+      limit,
+    }: Pick<Parameters<Ledger['listRevoked']>[0], 'now' | 'after' | 'limit'>,
+    is: (row: LedgerRow) => boolean
+  ) =>
+    following(
+      rows
+        .filter(
+          (row) => row.revokedAt !== null && row.expiresAt > now && is(row)
+        )
+        .sort((a, b) => a.expiresAt - b.expiresAt || (a.jti < b.jti ? -1 : 1)),
+      after && ((row) => row.jti === after.jti)
+    )
+      .slice(0, limit)
+      .map(({ jti, realmId, clientId, expiresAt }) => ({
+        jti,
+        realmId,
+        clientId,
+        expiresAt,
+      }));
 
   return {
     rows,
@@ -360,6 +403,26 @@ export function memoryLedger(
           ...describe({ realmId, treeIds, endedBy, at }),
         });
       },
+      endTreesOfAgent: ({ agentId, at, ...ending }, tx) => {
+        const { realmId, endedBy } = ending;
+        const treeIds = liveTreesOfAgent(realmId, agentId, at);
+        for (const treeId of treeIds) end({ ...ending, treeId, at });
+        return answer('end trees of agent', tx, {
+          trees: treeIds.length,
+          ...describe({ realmId, treeIds, endedBy, at }),
+        });
+      },
+      countLiveTreesOfAgents: ({ realmId, now }, agentIds, tx) =>
+        answer(
+          'count trees of agents',
+          tx,
+          new Map(
+            agentIds.map((id) => [
+              id,
+              liveTreesOfAgent(realmId, id, now).length,
+            ])
+          )
+        ),
       findUnusedRefresh: (realmId, jti, tx) =>
         answer('find unused refresh', tx, unusedRefresh(realmId, jti)),
       revokeUnusedRefresh: (realmId, jti, tx) => {
@@ -372,38 +435,30 @@ export function memoryLedger(
           });
         return answer('revoke unused refresh', tx, row !== undefined);
       },
-      listRevoked: ({ now, tree, person, after, limit }, tx) => {
-        const revoked = rows
-          .filter(
+      listRevoked: ({ tree, person, ...page }, tx) =>
+        answer(
+          'list revoked',
+          tx,
+          revokedPage(
+            page,
             (row) =>
-              row.revokedAt !== null &&
-              row.expiresAt > now &&
               (tree === undefined ||
                 (row.realmId === tree.realmId && row.treeId === tree.treeId)) &&
               (person === undefined ||
                 (row.realmId === person.realmId &&
                   row.userId === person.userId))
           )
-          .sort(
-            (a, b) => a.expiresAt - b.expiresAt || (a.jti < b.jti ? -1 : 1)
-          );
-        const from =
-          after === undefined
-            ? 0
-            : revoked.findIndex((row) => row.jti === after.jti) + 1;
-        return answer(
-          'list revoked',
+        ),
+      listRevokedOfAgent: ({ agent, ...page }, tx) =>
+        answer(
+          'list revoked of agent',
           tx,
-          revoked
-            .slice(from, from + limit)
-            .map(({ jti, realmId, clientId, expiresAt }) => ({
-              jti,
-              realmId,
-              clientId,
-              expiresAt,
-            }))
-        );
-      },
+          revokedPage(
+            page,
+            (row) =>
+              row.realmId === agent.realmId && row.agentId === agent.agentId
+          )
+        ),
     },
   };
 }

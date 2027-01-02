@@ -213,8 +213,9 @@ describe('what each role loads (the boot-time list)', () => {
       // The operator-realm split enrols the new operator realm's first admin (#694).
       'adminEnrolments',
       'adminApprovals',
-      // How many agents a change of a client ends (#1725), and the trees a
-      // withdrawn consent ends (#1736).
+      // How many agents a change of a client ends (#1725), the trees a withdrawn
+      // consent ends (#1736), and an admin's end of an agent's live trees and their
+      // number (#1704).
       'agentTokenLedger',
       // Whether an account an admin deletes owns an agent (#1664).
       'agents',

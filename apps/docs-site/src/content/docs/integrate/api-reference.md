@@ -1701,14 +1701,15 @@ token. Errors: `400`, `401`, `403`, `404`, `409`, `503`.
 ### `GET /account/v1-rc.1/agents`
 
 The agents the user owns (#1664), active and inactive, newest first, a page at a time (`limit`,
-`cursor`). **Experimental**: this operation and the five below are served only while the operator has
+`cursor`). **Experimental**: this operation and the six below are served only while the operator has
 `AUTHORITY_TREE_ENABLED` on (it is off by default), and are a path that does not exist otherwise.
 
 An agent is a record of the realm with an owner: its `id`; its `handle`, unique in the realm;
 `handleFixed`, `true` from its first binding to a platform identity on, after which the handle stays;
 `displayName`, `description` and `profileVisibility` (`public`, or `private` for the owner alone);
 `active`; its `rootCeiling`, the most a tree that starts in it may ever ask for, as `scopes` and `rights` by
-adapter, at most 16 KiB as JSON; `createdAt` and `updatedAt`. All six operations refuse an act-chain token, and a token that
+adapter, at most 16 KiB as JSON; `liveSessions`, how many [agent sessions](#get-accountv1-rc1agent-sessions)
+that root in it are live now; `createdAt` and `updatedAt`. All seven operations refuse an act-chain token, and a token that
 carries [`tree_id`](/integrate/agent-authorization/#the-tree_id-claim) is refused on every operation
 of this API with `401`. Past the limit of calls per address or per person, each answers `429`.
 Errors: `400`, `401`, `403`, `429`.
@@ -1730,7 +1731,8 @@ most 20 an hour for each person. **`201 Created`** with the agent and its
 
 ### `GET /account/v1-rc.1/agents/{agentId}`
 
-One agent of the user, with its `ETag`. Another person's is `404`, as on every operation below.
+One agent of the user, with its `ETag`, which covers everything but `liveSessions`: a session that
+starts or ends stands in the way of no change. Another person's is `404`, as on every operation below.
 Errors: `400`, `401`, `403`, `404`, `429`.
 
 ### `PATCH /account/v1-rc.1/agents/{agentId}`
@@ -1746,16 +1748,40 @@ names the members and no value. Needs no fresh sign-in. Answers the agent after 
 
 ### `POST /account/v1-rc.1/agents/{agentId}/deactivate`
 
-Make the agent inactive: no new tree may start in it. Its handle stays taken. Records
-[`user.agent_deactivated`](/reference/events/#useragent_deactivated-v1-rc0); an agent that is
-inactive already stays as it is. Needs no fresh sign-in. Answers the agent. Errors: `400`, `401`, `403`,
-`404`, `429`.
+Make the agent inactive: no new tree may start in it, and its live sessions end, as
+[the end of every session](#post-accountv1-rc1agentsagentidrevoke) below ends them. Its handle stays
+taken. Records [`user.agent_deactivated`](/reference/events/#useragent_deactivated-v1-rc0), and
+[`user.agent_authority_ended`](/reference/events/#useragent_authority_ended-v1-rc0) when something
+ended with it; an agent that is inactive already stays as it is. Needs no fresh sign-in. Answers the
+agent. A `503` with `Retry-After` means that it is inactive and its sessions have ended, and that only
+QAuth's cache could not be told. Errors: `400`, `401`, `403`, `404`, `429`, `503`.
 
 ### `POST /account/v1-rc.1/agents/{agentId}/reactivate`
 
-Make an inactive agent active again. Records
-[`user.agent_reactivated`](/reference/events/#useragent_reactivated-v1-rc0); an active one stays as
-it is. Needs no fresh sign-in. Answers the agent. Errors: `400`, `401`, `403`, `404`, `429`.
+Make an inactive agent active again. The sessions that ended when it was deactivated stay ended.
+Records [`user.agent_reactivated`](/reference/events/#useragent_reactivated-v1-rc0); an active one
+stays as it is. Needs no fresh sign-in. Answers the agent. Errors: `400`, `401`, `403`, `404`, `429`.
+
+### `POST /account/v1-rc.1/agents/{agentId}/revoke`
+
+End every live session of the agent at once (#1704): every node of every
+[Authority Tree](/integrate/agent-authorization/#the-tree_id-claim) that roots in it, and each tree's
+refresh token. Their tokens are inactive at introspection at once, and none of them gets a new one. An
+authorization code for the agent that nobody has redeemed is spent. The agent itself stays as it is:
+it starts a new session once the user approves it again. To keep it from that too, deactivate it. The
+sessions of the user's other agents, and those that root in none, go on.
+
+Answers `endedSessions`, how many ended, which may count one that had only just expired; `endedNodes`, how many nodes of them, counted as in
+[the end of one session](#post-accountv1-rc1agent-sessionstreeidrevoke); and `lastTokenExpiresAt`,
+until when a resource server that [verifies tokens itself](/operate/token-checks/) may still take
+one, or `null` when none was still valid. Records
+[`user.agent_authority_ended`](/reference/events/#useragent_authority_ended-v1-rc0), once for the
+call, when something ended. Needs no fresh sign-in, since a stop must not wait. At most 30 a minute for
+each person.
+
+An agent with no live session is `200` with counts of 0. **A `503` with `Retry-After` means that the
+sessions have ended** and that only QAuth's cache could not be told: QAuth repairs that by itself,
+and the same call sent again answers 0. Errors: `400`, `401`, `403`, `404`, `429`, `503`.
 
 ### `GET /account/v1-rc.1/agent-sessions`
 
@@ -1793,7 +1819,9 @@ ID-JAG has a node to itself, which `liveNodes` does not count.
 When [the approval ended](/integrate/agent-authorization/#when-the-approval-ends) and the session with
 it, `endedBy` is `system`, also where the user withdrew the consent, and `endReason` says what it was:
 `consent_revoked`, `password_changed`, `replay_detected` and so on. Where somebody else withdrew the
-consent for the user, `endedBy` names them: `admin`, or `client` for an agent of the user's.
+consent for the user, `endedBy` names them: `admin`, or `client` for an agent of the user's. An admin
+who ended every session of the agent is `admin` with `admin_revocation`, and the user who deactivated
+the agent is `user` with `agent_deactivated`.
 
 This is the one answer that says the keys, the scopes and the rights of the agents above and below
 one another. They are for the user, so a caller writes them to no log: the schema marks them

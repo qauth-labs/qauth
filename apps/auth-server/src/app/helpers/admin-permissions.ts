@@ -400,6 +400,20 @@ export const ADMIN_PERMISSIONS: readonly AdminPermission[] = Object.freeze([
       'Delete an account at once, with its credentials, consents and sessions, each session ending with its back-channel logouts; never a service account or an admin (#681).',
   }),
   definePermission({
+    id: 'agents.read',
+    class: 'read',
+    resource: 'agents',
+    description:
+      "List the agents an account of the realm owns, those with a private profile among them, each with the number of its live sessions (#1704). An approval to end an agent's sessions shows the agent, so filing one needs this too.",
+  }),
+  definePermission({
+    id: 'agents.security',
+    class: 'security',
+    resource: 'agents',
+    description:
+      "End every live session of an agent of the realm at once: every Authority Tree that roots in it, with its tokens and refresh tokens (#1704). The agent and its owner's account stay as they are.",
+  }),
+  definePermission({
     id: 'admins.read',
     class: 'read',
     resource: 'admins',

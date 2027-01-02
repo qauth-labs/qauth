@@ -1,0 +1,355 @@
+# How a person stops an agent of theirs through the account API while the Authority Tree is on (AUTHORITY_TREE_ENABLED,
+# off by default; #1704, ADR-014 §13, ADR-015 Decision 3): POST /account/v1-rc.1/agents/{agentId}/revoke ends every live
+# session that roots in it, and POST /account/v1-rc.1/agents/{agentId}/deactivate does that and keeps new ones from
+# starting.
+#
+# - Both run the one end of an agent's authority (endAgentAuthority), as an admin's call does
+#   (authority-tree.revoke-agent-as-admin): the codes nobody redeemed, every live tree by its tree_id, and one event.
+# - No token of an agent stops an agent here: one of an Authority Tree and one with an act chain are refused first. It
+#   needs no fresh sign-in, since it only takes access away and must not wait.
+# - Whatever issues a code for the agent or redeems one locks the agent's row, and so does this. So a code or a tree on
+#   its way is found and ended, or a redemption finds its code spent.
+# - The reactivation has no steps to draw (graphs/claims.yaml). It brings no session back.
+schema: delurio-graph/0
+kind: flow
+id: authority-tree.revoke-agent
+status: captured
+domain: qauth
+title: Stop an agent
+summary: >-
+  The owner of an agent ends every live session of it with one call, and with the other makes it inactive too. Under the
+  agent's row lock, another person's agent reads as one that does not exist. What the agent had ends in one transaction
+  with its event, and the ended tokens then go on the denylist. When the sessions have ended and the cache cannot be
+  told, the person is asked to try again, and the next call finds nothing left to end.
+
+scope:
+  shows: 'the stop of one agent, from the request with a token of the account API to the answer'
+  world: open # what is not drawn is not ruled out; only `outOfView` and `assertions` are binding
+  outOfView:
+    - 'with AUTHORITY_TREE_ENABLED off, its default, both paths answer as ones that do not exist'
+    - 'the count by address, which runs before the token is read and answers 429 as the count by person does'
+    - "the account API's token guard, which answers a missing, invalid or foreign token and a missing scope"
+    - 'with RATE_LIMIT_ENABLED=false neither count is applied'
+    - 'an id that is no UUID (400)'
+    - 'the security events of each ended tree, which are written after the commit and change no answer (authority-tree.revocation)'
+
+claims:
+  api:
+    - POST /account/v1-rc.1/agents/{agentId}/revoke
+    - POST /account/v1-rc.1/agents/{agentId}/deactivate
+
+context:
+  token:
+    values: [own, ofTree, delegated]
+    initial: any
+    say:
+      own: "the person's own token, however old its sign-in is"
+      ofTree: 'a token of an Authority Tree (tree_id)'
+      delegated: 'a token with an act chain (RFC 8693) and no tree_id, such as an admin has'
+  calls:
+    values: [within, over]
+    initial: any
+    say:
+      within: 'the person has calls of this route left in this minute'
+      over: 'they have made as many as the route allows, those refused included'
+  asks:
+    values: [revoke, deactivate]
+    initial: any
+    say:
+      revoke: 'the request ends the sessions and leaves the agent as it is'
+      deactivate: 'it makes the agent inactive too'
+  agent:
+    values: [own, missing]
+    initial: any
+    say:
+      own: 'the id names an agent of the person, active or not'
+      missing: "it names nothing, or another person's agent"
+  sessions:
+    values: [live, none]
+    initial: any
+    say:
+      live: 'one or more live sessions root in the agent, or a code could still start one'
+      none: 'nothing is left to end: none was live, or the request before ended them and was answered 503'
+  # what the request has done so far, for the assertions
+  ended:
+    values: [false, true]
+    initial: false
+    say:
+      false: 'it has ended nothing'
+      true: 'no live session roots in the agent'
+  inactive:
+    values: [false, true]
+    initial: false
+    say:
+      false: 'it has not touched the switch of the agent'
+      true: 'the agent is inactive: no new session roots in it'
+  denylisted:
+    values: [false, true]
+    initial: false
+    say:
+      false: 'the denylist may lack an ended token'
+      true: 'every ended token of the agent that has not expired is on the denylist'
+
+guards:
+  ofTree: "token == 'ofTree'"
+  overLimit: "calls == 'over' and token != 'delegated'"
+  delegated: "token == 'delegated'"
+  missingAgent: "agent == 'missing'"
+  deactivates: "asks == 'deactivate'"
+  noSession: "sessions == 'none'"
+
+effects:
+  end: { set: { ended: true } }
+  deactivate: { set: { ended: true, inactive: true } }
+  denylist: { set: { denylisted: true } }
+
+failures:
+  ending: { from: Agent.endAuthority, server: [5xx] }
+  denylisting: { from: tokenDenylist, unavailable: [service_unavailable] }
+
+# The main story: a person ends every session of an agent that they no longer trust.
+main:
+  given: { token: own, calls: within, asks: revoke, agent: own, sessions: live }
+  events: [STOP, DONE, DONE]
+
+initial: idle
+states:
+  idle:
+    title: Wait for a request to stop an agent
+    source: apps/auth-server/src/app/routes/account/agents.ts:469
+    on:
+      STOP:
+        target: checkingTree
+        say: 'POST /agents/:agentId/revoke or /agents/:agentId/deactivate, with a token of the account API'
+        source: apps/auth-server/src/app/routes/account/agents.ts:469
+
+  checkingTree:
+    title: Refuse a token of an Authority Tree
+    source: apps/auth-server/src/app/helpers/family-token.ts:161
+    always:
+      - guard: ofTree
+        target: invalid_access_token.of_tree
+        say: 'the token carries tree_id'
+        source: apps/auth-server/src/app/helpers/family-token.ts:161
+      - target: countingCall
+        say: "the token is in no tree, its subject is an active user of the realm, and it holds the family's write scope"
+
+  countingCall:
+    title: Count the person's call of this route
+    description: 'Each of the two routes has a count of its own, so that no other call of the person uses up a stop.'
+    source: apps/auth-server/src/app/helpers/account-agent-limits.ts:76
+    always:
+      - guard: overLimit
+        target: too_many_requests.person
+        say: 'the person is past the limit of the route'
+        source: apps/auth-server/src/app/helpers/account-agent-limits.ts:79
+      - target: checkingToken
+        say: 'within it, or an act-chain token, which spends none of the count'
+
+  checkingToken:
+    title: Refuse an act-chain token
+    source: apps/auth-server/src/app/helpers/account-operation-guard.ts:409
+    always:
+      - guard: delegated
+        target: delegated_token_refused.act_chain
+        say: 'a token with an act chain'
+        source: apps/auth-server/src/app/helpers/account-operation-guard.ts:410
+      - target: ending
+        say: "the person's own token: a stop asks for no fresh sign-in"
+        source: apps/auth-server/src/app/helpers/account-operation-guard.ts:420
+
+  ending:
+    title: End what the agent may do, under its row lock
+    description: >-
+      One transaction. The agent is found among the person's own and its row locked; a deactivation sets it inactive. Then
+      the codes for it are spent, the person's token lock is taken, so a refresh under way commits before, and every live
+      tree of the agent is ended by the walk of ADR-014 §6, one after the other. user.agent_authority_ended commits with
+      it, which names the agent, the reason and how much ended, and no token. An end that found nothing records nothing.
+    source: apps/auth-server/src/app/helpers/agent-authority-end.ts:81
+    invoke: { action: Agent.endAuthority }
+    on:
+      DONE:
+        target: decidingEnd
+        say: 'the transaction answers: what ended, or that the person has no such agent'
+      FAIL.server:
+        target: server_error.store
+        say: 'the walk or the event failed: nothing has ended, and the agent is as it was'
+
+  decidingEnd:
+    title: Go on as the transaction answered
+    source: apps/auth-server/src/app/helpers/account-agents.ts:352
+    always:
+      - guard: missingAgent
+        target: not_found.agent
+        say: "no agent of the person has that id: another person's reads the same"
+        source: apps/auth-server/src/app/helpers/account-agents.ts:366
+      - guard: deactivates
+        target: denylisting
+        effect: [deactivate]
+        say: 'the agent is inactive and no session of it is live, also where it was inactive before'
+        source: apps/auth-server/src/app/helpers/account-agents.ts:410
+      - target: denylisting
+        effect: [end]
+        say: 'no session of the agent is live'
+        source: apps/auth-server/src/app/helpers/account-agents.ts:367
+
+  denylisting:
+    title: Put the ended tokens on the denylist
+    description: >-
+      After the commit, every revoked token of the agent that has not expired, each for the rest of its life. A request
+      that ended nothing does it too: the one before may have failed here.
+    source: apps/auth-server/src/app/helpers/agent-tree-end.ts:188
+    invoke: { external: tokenDenylist }
+    on:
+      DONE:
+        - guard: deactivates
+          target: deactivated
+          effect: [denylist]
+          say: 'no token of the agent works any more, and it starts no session'
+        - guard: noSession
+          target: nothing_ended
+          effect: [denylist]
+          say: 'nothing was left to end'
+        - target: ended.sessions
+          effect: [denylist]
+          say: 'no token of the agent works any more'
+      FAIL.unavailable:
+        target: service_unavailable.token_denylist
+        say: 'the cache takes no write'
+        source: apps/auth-server/src/app/helpers/agent-tree-end.ts:229
+
+  # Exits
+
+  ended.sessions:
+    type: final
+    title: Answer what the end of the sessions ended
+    source: apps/auth-server/src/app/helpers/agent-authority-end.ts:51
+    response:
+      status: 200
+      headers:
+        Cache-Control: no-store
+      body:
+        endedSessions: how many live sessions rooted in the agent
+        endedNodes: how many nodes they had that had not ended
+        lastTokenExpiresAt: when the last of their tokens expires
+
+  nothing_ended:
+    type: final
+    title: Answer a stop that found nothing with counts of 0
+    source: apps/auth-server/src/app/helpers/agent-authority-end.ts:51
+    response:
+      status: 200
+      headers:
+        Cache-Control: no-store
+      body:
+        endedSessions: 0
+        endedNodes: 0
+        lastTokenExpiresAt: null
+
+  deactivated:
+    type: final
+    title: Answer the inactive agent
+    description: user.agent_deactivated is recorded when it was active.
+    source: apps/auth-server/src/app/routes/account/agents.ts:239
+    response:
+      status: 200
+      headers:
+        ETag: the version of the agent
+        Cache-Control: no-store
+      body:
+        id: the agent's id
+        active: false
+        liveSessions: 0
+
+  invalid_access_token.of_tree:
+    type: final
+    title: Refuse a token of an Authority Tree
+    response:
+      status: 401
+      headers:
+        WWW-Authenticate: the challenge of an invalid token
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#invalid-access-token
+        status: 401
+        code: invalid_access_token
+        trace_id: the request id
+
+  too_many_requests.person:
+    type: final
+    title: Refuse a call past the person's limit
+    response:
+      status: 429
+      headers:
+        Retry-After: the seconds to wait
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#too-many-requests
+        status: 429
+        code: too_many_requests
+        trace_id: the request id
+
+  delegated_token_refused.act_chain:
+    type: final
+    title: Refuse an act-chain token
+    description: request.account_operation_refused is recorded with the reason delegated_token.
+    response:
+      status: 403
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#delegated-token-refused
+        status: 403
+        code: delegated_token_refused
+        trace_id: the request id
+
+  not_found.agent:
+    type: final
+    title: Answer an id that names no agent of the person
+    description: Nothing has ended.
+    response:
+      status: 404
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#not-found
+        status: 404
+        code: not_found
+        trace_id: the request id
+
+  service_unavailable.token_denylist:
+    type: final
+    title: Ask to try again while the denylist cannot be written
+    description: >-
+      The sessions have ended in the ledger: introspection has every token of them inactive, and a deactivated agent is
+      inactive. The job agent-denylist-repair writes the denylist within ten seconds of the cache coming back.
+    source: apps/auth-server/src/app/helpers/agent-tree-end.ts:229
+    response:
+      status: 503
+      headers:
+        Retry-After: '5'
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#service-unavailable
+        status: 503
+        code: service_unavailable
+        trace_id: the request id
+
+  server_error.store:
+    type: final
+    title: Fail when the database fails
+    description: Nothing has ended.
+    response:
+      status: 500
+      body: the error handler's problem document, with the trace id
+
+assertions:
+  - id: no-agent-stops-an-agent
+    never: "ended and token != 'own'"
+    say: 'Neither a token of a tree nor one with an act chain stops an agent here'
+    source: apps/auth-server/src/app/helpers/family-token.ts:161
+  - id: only-the-owners-agent
+    never: "ended and agent != 'own'"
+    say: 'A person stops only an agent of their own'
+    source: apps/auth-server/src/app/helpers/account-agents.ts:366
+  - id: inactive-has-no-live-session
+    never: 'inactive and not ended'
+    say: 'No agent is made inactive while a session of it goes on'
+    source: apps/auth-server/src/app/helpers/account-agents.ts:410
+  - id: a-revocation-leaves-the-switch
+    never: "inactive and asks == 'revoke'"
+    say: 'To end its sessions leaves the agent active'
+    source: apps/auth-server/src/app/helpers/account-agents.ts:367
