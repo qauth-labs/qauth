@@ -516,8 +516,8 @@ describe('removeCredential (#844)', () => {
     expect(
       repositories.refreshTokens.revokeFamiliesOfSignIns.mock.calls
     ).toEqual([
-      [USER_ID, signIns, 'new_credential_removed', 'tx'],
-      [USER_ID, signIns, 'new_credential_removed', undefined],
+      [USER_ID, signIns, 'new_credential_removed', { trees: 'end' }, 'tx'],
+      [USER_ID, signIns, 'new_credential_removed', { trees: 'end' }, undefined],
     ]);
     // The recovery codes, which may have been shown with it, go in the
     // same transaction; every sign-in in progress is cut in it and after it.

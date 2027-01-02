@@ -1,3 +1,4 @@
+import type { TreeRule } from '@qauth-labs/fastify-plugin-db';
 import type { ActClaim } from '@qauth-labs/fastify-plugin-jwt';
 import {
   InvalidSessionCursorError,
@@ -29,6 +30,10 @@ import { emitUserEvent } from './user-events';
  *   caller's own too unless it asks to keep it, each queuing its back-channel
  *   logouts; then every unredeemed code and every refresh-token family of the
  *   account end (ADR-017 Decision 8).
+ * - **The person's agents** go on after either when the person signs out
+ *   themselves, and end when the call answers a danger (ADR-014 decision 1,
+ *   #1726). Both use the functions below, so the caller says which it is:
+ *   `treesAtOwnSignOut` for a sign-out of the person, `end` for anything else.
  *
  * Each records `user.signed_out`: with the `sid` of the one session it
  * ended, and without one when every session of the account ended. A sign-out
@@ -219,17 +224,19 @@ function recordSignedOut(
  * End one of the account's sessions (`account.sessions.delete`): its cookie
  * stops working, every client it signed in to is queued a back-channel
  * logout by the revocation itself (#624), and the refresh-token families its
- * sign-in opened end. Recorded as `user.signed_out` with its `sid`. A session
- * of another account is `not_found`, untouched. One of the account's that has
- * already ended is `not_found` too, but its families are swept again: a call
- * that ended the session and failed before the sweep leaves them to its
- * retry, which the session service answers `already_ended`.
+ * sign-in opened end, those of Authority Trees as `rule` says. Recorded as
+ * `user.signed_out` with its `sid`. A session of another account is
+ * `not_found`, untouched. One of the account's that has already ended is
+ * `not_found` too, but its families are swept again: a call that ended the
+ * session and failed before the sweep leaves them to its retry, which the
+ * session service answers `already_ended`.
  */
 export async function endAccountSession(
   fastify: FastifyInstance,
   request: FastifyRequest,
   owner: AccountSessionOwner,
-  sid: string
+  sid: string,
+  rule: TreeRule
 ): Promise<{ readonly kind: 'ended' | 'not_found' }> {
   const { realmId, userId } = owner;
   const result = await revokeBrowserSession(
@@ -251,7 +258,8 @@ export async function endAccountSession(
   await fastify.repositories.refreshTokens.revokeFamiliesOfSignIns(
     userId,
     [result.session.authTime],
-    'session_ended'
+    'session_ended',
+    rule
   );
   // And, for a logout-only session (#1144), the families its codes started,
   // which `session_refresh_families` links to it: a registration's or a
@@ -262,7 +270,8 @@ export async function endAccountSession(
   await fastify.repositories.refreshTokens.revokeFamiliesOfSession(
     userId,
     result.session.id,
-    'session_ended'
+    'session_ended',
+    rule
   );
   if (result.outcome === 'already_ended') return { kind: 'not_found' };
   // The stored id, lowercase as the ID tokens' `sid` is, which a Shared
@@ -275,8 +284,9 @@ export async function endAccountSession(
  * Sign out everywhere (`account.sessions.endAll`): every session of the
  * account ends but `keepSid`, when the caller asks to keep its own, each
  * client a session signed in to is queued a back-channel logout, and every
- * unredeemed code and refresh-token family of the account ends. Recorded as
- * `user.signed_out` without a
+ * unredeemed code and refresh-token family of the account ends, the families of
+ * Authority Trees as `trees` says. An agent's unredeemed code ends whatever it
+ * says: no tree has started from it. Recorded as `user.signed_out` without a
  * `sid`, or, when a session was kept, once per session it ended, with its
  * `sid`. A session is kept only when the one asked for is still live after
  * the sweep: a token may name a session that has ended since, and then every
@@ -288,7 +298,7 @@ export async function endAllAccountSessions(
   fastify: FastifyInstance,
   request: FastifyRequest,
   owner: AccountSessionOwner,
-  options: { readonly keepSid?: string } = {}
+  options: TreeRule & { readonly keepSid?: string }
 ): Promise<readonly string[]> {
   const { realmId, userId } = owner;
   // A logout-only session (#1144) is no caller's own to keep: no browser holds
@@ -306,7 +316,9 @@ export async function endAllAccountSessions(
   // Codes first: one redeemed after the sweep below would mint a refresh
   // token that survives it.
   await fastify.repositories.authorizationCodes.invalidateForUser(userId);
-  await fastify.repositories.refreshTokens.revokeAllForUser(userId, 'logout');
+  await fastify.repositories.refreshTokens.revokeAllForUser(userId, 'logout', {
+    trees: options.trees,
+  });
   const kept =
     keepSid !== undefined &&
     (await isLiveSessionOf(fastify, realmId, userId, keepSid));
