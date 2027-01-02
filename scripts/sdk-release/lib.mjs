@@ -229,6 +229,9 @@ function forbiddenReason(file) {
     return 'a test file';
   }
   if (/\.map$/.test(file)) return 'a source map';
+  // A build that compiled more than `src/` would put them under `dist/`.
+  if (/^package\/dist\/(?:.+\/)?(?:examples|mock-host)\//.test(file))
+    return 'an example or its mock';
   return undefined;
 }
 

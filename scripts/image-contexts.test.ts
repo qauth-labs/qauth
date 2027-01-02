@@ -7,7 +7,7 @@
  */
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, matchesGlob } from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 
@@ -76,6 +76,41 @@ describe('the build contexts of the images', () => {
       expect(missing).toEqual([]);
     }
   );
+});
+
+/**
+ * The SDKs' examples and the mock hosts they run on (#1668) are for a plugin's
+ * author and for tests. The image of the server is a bundle, which would hold one
+ * under no name of its own, so they are not in what it is built from: a source of
+ * the server that imported one would fail the build.
+ */
+describe('the examples of the SDKs', () => {
+  const EXAMPLES = 'libs/sdk/*/examples';
+  const lines = read('.dockerignore').split('\n');
+
+  it('are all under the pattern that leaves them out', () => {
+    const files = tracked('libs/sdk/*').filter((path) =>
+      /\/(?:examples|mock-host)\//.test(path)
+    );
+
+    expect(files).toContain(
+      'libs/sdk/plugin-sdk/examples/minimal-credential-adapter/src/mock-host/main.ts'
+    );
+    expect(
+      files.filter((path) => !matchesGlob(path, `${EXAMPLES}/**`))
+    ).toEqual([]);
+  });
+
+  it('are not in the context of the auth-server image', () => {
+    // It has no ignore file of its own, so Docker reads the root's.
+    expect(
+      existsSync(join(ROOT, 'apps/auth-server/Dockerfile.dockerignore'))
+    ).toBe(false);
+    // The last line that matches a file decides, so none brings one back.
+    expect(lines.lastIndexOf(EXAMPLES)).toBeGreaterThan(
+      lines.findLastIndex((line) => line.startsWith('!'))
+    );
+  });
 });
 
 /**

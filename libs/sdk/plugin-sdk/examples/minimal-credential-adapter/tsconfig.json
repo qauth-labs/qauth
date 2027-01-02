@@ -1,0 +1,20 @@
+{
+  // The adapter's own build, as in its own repository: Node's ESM, with
+  // declarations, from src/ into dist/. Imports name the .ts file, so that Node
+  // also runs src/mock-host/main.ts as it is; the build writes them as .js.
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "nodenext",
+    "moduleResolution": "nodenext",
+    "rewriteRelativeImportExtensions": true,
+    "erasableSyntaxOnly": true,
+    "verbatimModuleSyntax": true,
+    "strict": true,
+    "declaration": true,
+    "rootDir": "src",
+    "outDir": "dist",
+    "types": ["node"],
+    "skipLibCheck": false
+  },
+  "include": ["src"]
+}
