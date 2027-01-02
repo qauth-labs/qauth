@@ -169,8 +169,9 @@ describe('[GET /account/v1-rc.1/agent-sessions] [GET /account/v1-rc.1/agent-sess
 
   it('refuses a root, a node and a leaf token of the tree itself on each with 401, and ends nothing (§3.1; RFC 9449 §7.1)', async () => {
     // `lead` is registered for the account API. The node and the leaf have its
-    // audience alone and both of its scopes, as the person's own token does, so only
-    // the tree they are of refuses them. A root of `lead` always names itself as well.
+    // audience alone and both of its scopes, as the person's own token does, so this
+    // 401 is for the tree they are of: an act claim alone is a 403. A root of `lead`
+    // names itself in its audience as well, which is a 401 of its own.
     const forAccount = { resource: ACCOUNT_API, scope: ACCOUNT_SCOPES };
     const root = await newRoot(await newSigningKey(), LEAD, forAccount, person);
     const node = await newChild(root, LEAD, {
