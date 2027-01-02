@@ -206,11 +206,16 @@ describe('the digest classes of the registry', () => {
         name
       );
     }
-    for (const name of ['AUTH_METHOD_PLUGINS', 'PLUGIN_API_ENABLED']) {
-      expect(registryKey(name).digestRoles, name).toEqual(['web', 'admin']);
-      expect(names(['web']), name).toContain(name);
-      expect(names(['admin']), name).toContain(name);
-      expect(names(['api', 'signer', 'delivery']), name).not.toContain(name);
+    for (const [name, roles] of [
+      ['AUTH_METHOD_PLUGINS', ['web', 'admin']],
+      ['AGENT_CREDENTIAL_ADAPTERS', ['api']],
+      ['PLUGIN_API_ENABLED', ['web', 'api', 'admin']],
+    ] as const) {
+      expect(registryKey(name).digestRoles, name).toEqual(roles);
+      for (const role of SERVICE_ROLE_NAMES)
+        expect(names([role]).includes(name), `${name} on ${role}`).toBe(
+          (roles as readonly string[]).includes(role)
+        );
     }
     // DPoP binds the admin tokens the token endpoint issues: every node.
     expect(registryKey('DPOP_ENABLED').digestRoles).toBeUndefined();

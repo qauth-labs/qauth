@@ -44,6 +44,7 @@ import {
   SandboxCeilingError,
   UnprocessableContentError,
 } from '../helpers/api-request-errors';
+import { CredentialRefusedError } from '../helpers/credential-refused-error';
 
 /**
  * How a route answers an error (ADR-019 Decision 7, #506, #513):
@@ -308,6 +309,7 @@ function problemCodeOf(
   status: number
 ): ProblemCode {
   if (isValidationError(error)) return 'validation_error';
+  if (error instanceof CredentialRefusedError) return error.refusal;
   const entry = errorClassEntryOf(error);
   if (entry !== undefined) {
     // A class thrown with a status its entry does not list (an

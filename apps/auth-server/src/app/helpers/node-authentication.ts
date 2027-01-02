@@ -154,14 +154,19 @@ export async function authenticateNodeOf(
   return token;
 }
 
-/** The claims of the access token of `request`, sent with a proof under its key. */
-async function verifyNodeToken(
+/**
+ * The claims of the access token of `request`, sent with a proof under its key. With
+ * `checksRevocation`, the caller finds out itself whether it was revoked.
+ */
+export async function verifyNodeToken(
   fastify: FastifyInstance,
-  request: FastifyRequest
+  request: FastifyRequest,
+  { checksRevocation = false }: { readonly checksRevocation?: boolean } = {}
 ): Promise<JWTPayload> {
   try {
     return await fastify.verifyRequestAccessToken(request, {
       requireTyp: true,
+      routeChecksRevocation: checksRevocation,
       requireDpop: (asked, token, payload) =>
         verifyResourceRequestProof(fastify, asked, token, payload, {
           outageRetryAfterSeconds: REPLAY_STORE_RETRY_AFTER_SECONDS,

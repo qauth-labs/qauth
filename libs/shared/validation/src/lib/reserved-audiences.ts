@@ -49,6 +49,15 @@ export const ADMIN_API_AUDIENCE = 'urn:qauth:aud:admin:v1-rc.0';
  */
 export const ACCOUNT_API_AUDIENCE = 'urn:qauth:aud:account:v1-rc.1';
 
+/**
+ * The credential service's audience (ADR-014 §9, #1716): the one `aud` of a token
+ * that an agent exchanges for a credential of an outside platform. Only an operator
+ * lists it in an agent type's `audience`. The service compares it with a token's
+ * `aud` exactly, and a token for it alone is always bound to a key:
+ * `AGENT_BEARER_LEAF_RESOURCES` takes no value of this namespace.
+ */
+export const CREDENTIAL_SERVICE_AUDIENCE = 'urn:qauth:aud:credentials:v1-rc.0';
+
 const RESERVED_AUDIENCE = /^\s*urn:qauth:aud:/i;
 
 /** Whether `value` is an audience in QAuth's reserved namespace, in any case. */

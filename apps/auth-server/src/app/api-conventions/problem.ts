@@ -331,6 +331,55 @@ export const PROBLEM_CODES = {
     description:
       'The realm’s policy does not let a person do this themselves, such as deleting the account or changing the sign-in address. An admin can.',
   },
+  resource_outside_ceiling: {
+    status: 403,
+    type: 'resource-outside-ceiling',
+    title: 'Resource outside ceiling',
+    description:
+      'The access token does not reach a resource a credential was asked for: no object of its `authorization_details` has all of the `resources` in its `locations` (ADR-014 §9).',
+  },
+  permission_outside_ceiling: {
+    status: 403,
+    type: 'permission-outside-ceiling',
+    title: 'Permission outside ceiling',
+    description:
+      'The access token does not hold a permission a credential was asked for: no object of its `authorization_details` that reaches the `resources` has all of the `permissions` in its `actions` (ADR-014 §9).',
+  },
+  outside_registered_rights: {
+    status: 403,
+    type: 'outside-registered-rights',
+    title: 'Outside registered rights',
+    description:
+      'The agent type is not registered for what a credential was asked for, or is not any more. Only an operator changes that.',
+  },
+  no_identity: {
+    status: 403,
+    type: 'no-identity',
+    title: 'No identity',
+    description:
+      'The server has no identity on the platform to get a credential from for this agent.',
+  },
+  binding_not_assigned: {
+    status: 403,
+    type: 'binding-not-assigned',
+    title: 'Binding not assigned',
+    description:
+      'The agent’s identity on the platform is not assigned to the agent’s present owner (ADR-014 §13).',
+  },
+  account_not_listed: {
+    status: 403,
+    type: 'account-not-listed',
+    title: 'Account not listed',
+    description:
+      'The resource is on an account of the platform that the agent’s owner did not list (ADR-016 §2).',
+  },
+  approval_only: {
+    status: 403,
+    type: 'approval-only',
+    title: 'Approval only',
+    description:
+      'The agent’s owner keeps the resource closed to agents until they approve a request for it (ADR-016 §3).',
+  },
   not_found: {
     status: 404,
     type: 'not-found',
@@ -512,6 +561,13 @@ export const PROBLEM_CODES = {
     description:
       'The server failed. `trace_id` finds the failure in the server log. Also sent with any other 5xx status that has no code of its own.',
   },
+  upstream_unavailable: {
+    status: 502,
+    type: 'upstream-unavailable',
+    title: 'Upstream unavailable',
+    description:
+      'The platform gave no credential that can be handed out: it did not answer, does not know the resource, takes no more calls for now or refused. The answer holds no credential.',
+  },
   service_unavailable: {
     status: 503,
     type: 'service-unavailable',
@@ -559,7 +615,7 @@ export function isProblemCode(value: unknown): value is ProblemCode {
  * The published code for a status: its own entry, else `bad_request` for any
  * other 4xx and `internal_error` for anything else. The two fallbacks are the
  * only codes sent with a status other than the one their entry lists: a 406 is
- * sent as `bad_request`, a 502 or 504 as `internal_error`.
+ * sent as `bad_request`, a 504 as `internal_error`.
  */
 export function codeForStatus(status: number): ProblemCode {
   return (

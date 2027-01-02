@@ -19,11 +19,13 @@ function setup(
     rows = [],
     ends = [],
     actions = [],
+    vends = [],
   }: {
     trees?: number[];
     rows?: number[];
     ends?: number[];
     actions?: number[];
+    vends?: number[];
   } = {},
   retentionDays = 90,
   signal = new AbortController().signal
@@ -31,12 +33,14 @@ function setup(
   const deleteEndedTrees = vi.fn(async () => trees.shift() ?? 0);
   const deleteOldRows = vi.fn(async () => rows.shift() ?? 0);
   const deleteOldEnds = vi.fn(async () => ends.shift() ?? 0);
-  const deleteOld = vi.fn(async () => actions.shift() ?? 0);
+  const deleteOldActions = vi.fn(async () => actions.shift() ?? 0);
+  const deleteOldVends = vi.fn(async () => vends.shift() ?? 0);
   const info = vi.fn();
   const job = createAgentLedgerPurgeJob(
     {
       agentTokenLedger: { deleteEndedTrees, deleteOldRows, deleteOldEnds },
-      agentActions: { deleteOld },
+      agentActions: { deleteOld: deleteOldActions },
+      credentialVends: { deleteOld: deleteOldVends },
     } as unknown as AgentLedgerPurgeRepositories,
     retentionDays
   );
@@ -52,7 +56,8 @@ function setup(
     deleteEndedTrees,
     deleteOldRows,
     deleteOldEnds,
-    deleteOldActions: deleteOld,
+    deleteOldActions,
+    deleteOldVends,
     info,
   };
 }
@@ -67,13 +72,14 @@ describe('agent-ledger-purge (#1672)', () => {
     expect(job.intervalMs).toBe(60 * 60_000);
   });
 
-  it('deletes the old actions, the ended trees, then the old rows and the old records of an end, each in batches until none is left', async () => {
+  it('deletes the old actions, the ended trees, then the old rows and the old records of an end and of a credential, each in batches until none is left', async () => {
     const {
       run,
       deleteEndedTrees,
       deleteOldRows,
       deleteOldEnds,
       deleteOldActions,
+      deleteOldVends,
       info,
     } = setup(
       {
@@ -81,6 +87,7 @@ describe('agent-ledger-purge (#1672)', () => {
         rows: [1000, 1],
         ends: [1000, 2],
         actions: [1000, 3],
+        vends: [1000, 4],
       },
       7
     );
@@ -94,11 +101,12 @@ describe('agent-ledger-purge (#1672)', () => {
     expect(deleteOldRows.mock.calls).toEqual(
       Array(3).fill([{ ...past, limit: AGENT_LEDGER_PURGE_ROWS }])
     );
-    expect(deleteOldEnds.mock.calls).toEqual(
-      Array(3).fill([
-        { expiredBefore: past.expiredBefore, limit: AGENT_LEDGER_PURGE_ROWS },
-      ])
-    );
+    for (const byOwnAge of [deleteOldEnds, deleteOldVends])
+      expect(byOwnAge.mock.calls).toEqual(
+        Array(3).fill([
+          { expiredBefore: past.expiredBefore, limit: AGENT_LEDGER_PURGE_ROWS },
+        ])
+      );
     expect(deleteOldActions.mock.calls).toEqual(
       Array(3).fill([
         { receivedBefore: past.expiredBefore, limit: AGENT_LEDGER_PURGE_ROWS },
@@ -119,6 +127,7 @@ describe('agent-ledger-purge (#1672)', () => {
           endedTrees: 253,
           oldRows: 1001,
           oldEnds: 1002,
+          oldVends: 1004,
         },
       },
       'agent ledger purged'

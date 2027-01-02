@@ -1120,6 +1120,101 @@ token=<the access token you ask about, which may be the same one>
 `jkt` is absent for a token that was asked for with no key, and `scope` for one that has
 none. Both are for audit and display, as the rest of the chain is.
 
+### Get a credential of another platform
+
+With the Authority Tree on, an agent exchanges a token of its own for a short-lived
+credential of an outside platform, such as a code host. QAuth asks the platform for it
+through a [credential adapter](/extend/credential-adapter-contract/) that the operator
+loaded. The credential can do what you ask for, within your token, and no more.
+
+:::note[No deployment hands one out yet]
+The operator cannot give QAuth an identity on a platform yet
+([#1731](https://github.com/qauth-labs/qauth/issues/1731)). Until then a request that your
+token allows is answered `no_identity`.
+:::
+
+**First, get a token for the service.** Its audience is
+`urn:qauth:aud:credentials:v1-rc.0`, and the operator lists it in your client's
+`audience`. QAuth gives out no audience of its own unless it is asked to. So name it as a
+`resource` of the authorization request, beside the other resources you need. Then
+[narrow your token](#narrow-your-own-token) to that one resource, and
+[name the rights](#name-what-each-new-token-may-do) that the credential needs. Your first
+token can be narrowed when its `aud` has your own `client_id`, which it does when the
+operator lets your type [start at least one](/operate/clients/#which-agents-an-agent-type-may-start).
+
+**Then ask for the credential**, at the name of the adapter:
+
+```http
+POST /credentials/v1-rc.0/example-host HTTP/1.1
+Host: auth.example.com
+Authorization: DPoP <the token that is for the service alone>
+DPoP: <a proof for this method and URL, with the hash of that token in ath>
+Content-Type: application/json
+
+{
+  "resources": ["https://git.example.com/acme/widgets"],
+  "permissions": ["sources:read"]
+}
+```
+
+```json
+{
+  "credential": "<the credential>",
+  "expiresAt": "2027-01-02T13:00:00.000Z",
+  "credentialId": "0199f9a0-11aa-4b22-8c33-4d44e55f6601",
+  "upstreamGrantId": "4823",
+  "usage": {
+    "gitUsername": "app-token",
+    "deletion": {
+      "method": "DELETE",
+      "url": "https://git.example.com/api/token"
+    }
+  }
+}
+```
+
+- **Name both lists, and at least one entry in each.** There is no way to ask for
+  everything. One object of your token's `authorization_details` has to hold all of the
+  `resources` in its `locations` and all of the `permissions` in its `actions`. Every
+  string is compared as it is.
+- **Your type has to be registered for it now**, at this adapter. A right that the
+  operator took away since your token was made gets no credential.
+- The token is sent as `DPoP`, with a proof. As `Bearer` it is refused. So is a token that
+  is for another resource too.
+- `gitUsername` goes with the credential as the password, for `git` over https. It is
+  `null` for a platform without git.
+- **Wait for the answer.** The platform can take its time, and your request can wait for
+  others of your tree. When you hang up before the answer is ready, QAuth deletes what the
+  platform gave. It does the same when your token expires first, so ask with one that has
+  some life left.
+
+:::caution[The credential is a bearer secret]
+Whoever has it can use it, until it expires. Keep it in memory and out of logs. Delete it
+as soon as you are done: send `usage.deletion` with the credential as
+`Authorization: Bearer`. **QAuth does not delete one that it handed out**: when your node
+ends, a credential you still hold works on. Where `deletion` is `null`, the platform has no
+such call, and the lifetime of the credential is its revocation window.
+:::
+
+Nothing but `200` has a credential. The other answers say in `code` what stands in the way:
+
+| The answer                         | What it means                                                                                                                                     |
+| ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `401`                              | The token or its proof is not taken: wrong scheme, key or audience, a token that expired, a proof that was used before, or a node that has ended  |
+| `403` `resource_outside_ceiling`   | No object of your token has these `resources`                                                                                                     |
+| `403` `permission_outside_ceiling` | No object with these `resources` has these `permissions`                                                                                          |
+| `403` `outside_registered_rights`  | Your type is not registered for it, or not any more                                                                                               |
+| `403` `no_identity`                | QAuth has no identity on the platform for you                                                                                                     |
+| `404`                              | No adapter of this name is loaded                                                                                                                 |
+| `422`                              | A list is empty, or the resources are of more than one installation of the identity: ask for one credential for each                              |
+| `429`                              | Too many calls: 120 a minute from an address, or 60 from the agents of one type in one tree, or 8 of those at once. Ask again after `Retry-After` |
+| `502` `upstream_unavailable`       | The platform gave none: it did not answer, does not know a resource, or takes no more calls for now. Every read that fails refuses the request    |
+| `503`                              | QAuth cannot tell now. It says nothing of your token: ask again after `Retry-After`, with a new proof                                             |
+
+QAuth keeps a record of each request that it grants or refuses once the token and its proof
+check out: what was asked for, the decision and its reason, and the `credentialId`. It
+never holds the credential. A request that is answered `429`, `500` or `503` is not in it.
+
 ### Security model (default-deny)
 
 These guarantees hold even against an attacker who has captured a user's token

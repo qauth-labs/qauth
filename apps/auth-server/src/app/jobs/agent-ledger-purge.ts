@@ -24,7 +24,7 @@ export const AGENT_LEDGER_PURGE_ROWS = 1000;
 /** The repositories the job deletes from. */
 export type AgentLedgerPurgeRepositories = Pick<
   FastifyInstance['repositories'],
-  'agentTokenLedger' | 'agentActions'
+  'agentTokenLedger' | 'agentActions' | 'credentialVends'
 >;
 
 /**
@@ -33,7 +33,8 @@ export type AgentLedgerPurgeRepositories = Pick<
  * What such a tree still needs stays, however old: its root row, and every row
  * an unexpired one descends from. A refresh family can live longer than the
  * retention, so without the second purge its old rows would never go. Last go the
- * records of what ended in a tree (`agent_tree_ends`, #1702), by their own age.
+ * records of what ended in a tree (`agent_tree_ends`, #1702) and those of the
+ * credential service (`credential_vends`, #1716), each by its own age.
  *
  * Before all of it go the actions reported long ago (`agent_actions`, #1678), by
  * when they were received. What was reported of a tree that ended goes with the tree,
@@ -106,8 +107,14 @@ export function createAgentLedgerPurgeJob(
           limit: AGENT_LEDGER_PURGE_ROWS,
         })
       );
+      const oldVends = await drain(({ expiredBefore }) =>
+        repositories.credentialVends.deleteOld({
+          expiredBefore,
+          limit: AGENT_LEDGER_PURGE_ROWS,
+        })
+      );
       log.info(
-        { deleted: { oldActions, endedTrees, oldRows, oldEnds } },
+        { deleted: { oldActions, endedTrees, oldRows, oldEnds, oldVends } },
         'agent ledger purged'
       );
     },

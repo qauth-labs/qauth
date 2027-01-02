@@ -199,7 +199,7 @@ describe('the AuthMethod plugin runtime at boot (#600, real containers)', () => 
         besideSigner: true,
         // Not imported: config/experimental-features parses the environment as it loads.
         msg: expect.stringContaining(
-          'AuthMethod plugin code runs beside the signing keys and the KEK'
+          'plugin code runs beside the signing keys and the KEK'
         ),
       }),
     ]);

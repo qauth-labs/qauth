@@ -407,7 +407,7 @@ export interface CredentialAdapterVendRequest {
 export interface VendedCredential {
   /** The credential itself: 1 to 8192 printable ASCII characters without spaces. */
   readonly credential: string;
-  /** When the platform stops taking it, in epoch milliseconds. */
+  /** When the platform stops taking it, in epoch milliseconds, before the year 10000. */
   readonly expiresAt: number;
   /** The resources the platform granted, by `CredentialAdapterResource.id`. */
   readonly resourceIds: readonly string[] | 'all';

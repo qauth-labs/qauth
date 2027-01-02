@@ -17,8 +17,8 @@ contract](https://docs.qauth.dev/extend/credential-adapter-contract/) is the gui
 
 QAuth's release workflow builds and runs this example against the packed SDK in an
 empty project (`scripts/sdk-release/smoke.mjs`), so it stays an adapter that
-installs, type-checks and passes the kit. No release of the server loads an adapter
-yet.
+installs, type-checks and passes the kit. The server's own integration tests load it
+too; its images do not have it.
 
 ## In your own repository
 

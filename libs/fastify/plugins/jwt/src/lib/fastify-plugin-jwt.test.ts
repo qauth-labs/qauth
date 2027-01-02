@@ -2644,6 +2644,37 @@ describe('verifyRequestAccessToken policy (#509)', () => {
     }
   });
 
+  // For a route that records whom it refuses (#1716). Only a route that says so
+  // gets a revoked token, and it gets no other check less.
+  it('leaves a revoked token to a route that checks revocation itself, and to no other', async () => {
+    const jti = 'a-revoked-token';
+    const { app, realms } = await appWith({ revoked: jti });
+    try {
+      const request = requestWith(
+        await signWithPem(realms.realmAKey, { iss: ISSUER_A, jti })
+      );
+      for (const routeChecksRevocation of [undefined, false])
+        await expect(
+          app.verifyRequestAccessToken(request, { routeChecksRevocation })
+        ).rejects.toThrow('Token has been revoked');
+      await expect(
+        app.verifyRequestAccessToken(request, { routeChecksRevocation: true })
+      ).resolves.toMatchObject({ jti });
+
+      const foreign = await signWithPem(realms.realmAKey, {
+        iss: OTHER_ISSUER,
+        jti,
+      });
+      await expect(
+        app.verifyRequestAccessToken(requestWith(foreign), {
+          routeChecksRevocation: true,
+        })
+      ).rejects.toThrow(JWTInvalidError);
+    } finally {
+      await app.close();
+    }
+  });
+
   it('lets the issuer rule decide, with the verified iss and the request', async () => {
     const { app, realms } = await appWith();
     try {

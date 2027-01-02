@@ -174,8 +174,8 @@ A **credential adapter** teaches QAuth one outside platform, such as a code host
 so that an agent gets a short-lived credential there that can do only what the
 agent may. It is a contract of its own, `qauth-credential-adapter/1-rc.0`, in two
 entry points: `@qauth-labs/plugin-sdk/credential-adapter` and
-`@qauth-labs/plugin-sdk/testing/credential-adapter`. No release of the server
-loads an adapter yet.
+`@qauth-labs/plugin-sdk/testing/credential-adapter`. The server loads one only
+while its Authority Tree and its plugin API are on, both off by default.
 
 ```ts
 import {

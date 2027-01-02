@@ -164,6 +164,7 @@ in place of its code (#950). A plugin does not import it.
 - `MAX_AUTH_METHOD_SECRET_MEMBERS`
 - `parseAuthMethodConfig`
 - `presentedUpstreamBinding`
+- `readCredentialAdapterAnswer`
 - `RepeatedSecretMember` (type)
 - `repeatedSecretMembers`
 - `routeProblems`

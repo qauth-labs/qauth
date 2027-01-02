@@ -276,6 +276,8 @@ const ROUTES_ADDED_SINCE: readonly string[] = [
   // What a node of a tree ends in it (#1712), while the Authority Tree is on.
   'POST /agent/v1-rc.0/tokens/:jti/revoke',
   'POST /agent/v1-rc.0/sessions/:tree_id/revoke',
+  // A credential of an outside platform for an agent (#1716), likewise.
+  'POST /credentials/v1-rc.0/:adapter',
 ];
 
 /**

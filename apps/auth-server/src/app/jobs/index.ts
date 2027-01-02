@@ -205,11 +205,11 @@ export const SERVER_JOBS: readonly ServerJobPlacement[] = [
     create: (fastify) => createSsfPollSetExpiryJob(fastify.repositories),
   },
   {
-    // The agent token ledger past its retention (#1672), and what was reported of
-    // the agents' actions (#1678).
+    // The agent token ledger past its retention (#1672), what was reported of the
+    // agents' actions (#1678), and the record of the credential service (#1716).
     name: AGENT_LEDGER_PURGE_JOB_NAME,
     role: AGENT_LEDGER_PURGE_ROLE,
-    repositories: ['agentTokenLedger', 'agentActions'],
+    repositories: ['agentTokenLedger', 'agentActions', 'credentialVends'],
     create: (fastify, settings) =>
       createAgentLedgerPurgeJob(
         fastify.repositories,

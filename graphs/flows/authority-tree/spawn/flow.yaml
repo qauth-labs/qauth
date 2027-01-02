@@ -672,7 +672,7 @@ states:
     type: final
     title: Fail when the ledger fails
     code: server_error
-    source: apps/auth-server/src/app/plugins/error-handler.ts:759
+    source: apps/auth-server/src/app/plugins/error-handler.ts:761
     response:
       status: 500
       headers:

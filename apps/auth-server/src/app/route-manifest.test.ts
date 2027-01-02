@@ -68,6 +68,7 @@ const DECORATOR_PLUGINS: Readonly<Record<string, RolePlugin>> = {
   egress: 'egress',
   passwordAttempts: 'failureLadder',
   breachedPasswords: 'breachedPasswords',
+  credentialService: 'credentialService',
 };
 
 /** What the files reached from one module read. */

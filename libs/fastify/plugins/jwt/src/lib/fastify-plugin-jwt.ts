@@ -1391,8 +1391,10 @@ export const jwtPlugin = fp<JwtPluginOptions>(
       // RFC 7009 revocation: reject a signature-valid but explicitly revoked
       // token. The denylist check runs only AFTER verification (so an attacker
       // cannot probe the store with unsigned tokens) and only when the host app
-      // wired a denylist; otherwise behaviour is unchanged.
+      // wired a denylist; otherwise behaviour is unchanged. A route that sets
+      // `routeChecksRevocation` asks it after this.
       if (
+        policy.routeChecksRevocation !== true &&
         options.isTokenRevoked &&
         (await options.isTokenRevoked(payload.jti))
       ) {

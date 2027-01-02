@@ -15,10 +15,10 @@ import {
   AuthMethodPluginError,
   describeAuthMethodPlugins,
   type DescribeAuthMethodPluginsOptions,
-  MAX_AUTH_METHOD_PLUGIN_MANIFEST_BYTES,
   type ReadAuthMethodPluginManifest,
   skippedAuthMethodPluginMessage,
 } from './plugin-manifest';
+import { MAX_PLUGIN_MANIFEST_BYTES } from './plugin-package';
 
 /**
  * The plugins as their manifests describe them (#950): which listed packages
@@ -370,11 +370,11 @@ describe('describeAuthMethodPlugins: an installed package (#950)', () => {
   it('refuses a manifest larger than the bound, unread', async () => {
     const error = await refusal(
       describeInstalled(
-        await install(' '.repeat(MAX_AUTH_METHOD_PLUGIN_MANIFEST_BYTES + 1))
+        await install(' '.repeat(MAX_PLUGIN_MANIFEST_BYTES + 1))
       )
     );
     expect(error.problems).toEqual([
-      `its qauth-plugin.json is larger than ${MAX_AUTH_METHOD_PLUGIN_MANIFEST_BYTES} bytes`,
+      `its qauth-plugin.json is larger than ${MAX_PLUGIN_MANIFEST_BYTES} bytes`,
     ]);
   });
 

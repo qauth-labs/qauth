@@ -84,6 +84,7 @@ import {
   ClientSecretLimitError,
   LastClientSecretError,
 } from '../helpers/client-secret-rules';
+import { CredentialRefusedError } from '../helpers/credential-refused-error';
 import { DeviceGrantError } from '../helpers/device-grant-error';
 import {
   AlreadyShownError,
@@ -376,6 +377,13 @@ export const ERROR_CLASSES: readonly ErrorClassEntry[] = [
  * no entry here.
  */
 export const APP_ERROR_CLASSES: readonly ErrorClassEntry[] = [
+  // A refusal of the credential service (#1716) is sent with its own code, one of a
+  // closed list: this is the one of its default.
+  {
+    errorClass: CredentialRefusedError,
+    code: 'no_identity',
+    oauthError: 'access_denied',
+  },
   // The device authorization grant's answers at the token endpoint (RFC 8628
   // §3.5, #659). An OAuth endpoint answers the class's own `error`, its
   // message; the entry's `oauthError` is never read for it.

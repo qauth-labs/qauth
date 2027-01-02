@@ -28,6 +28,7 @@ import {
   createAuditLogsRepository,
   createAuthorizationCodesRepository,
   createBackchannelLogoutClientsRepository,
+  createCredentialVendsRepository,
   createDatabase,
   createDeploymentNodesRepository,
   createEmailVerificationTokensRepository,
@@ -67,6 +68,7 @@ import {
   createUsersRepository,
   createWebhookDestinationsRepository,
   createWebhookSubscriptionsRepository,
+  type CredentialVendsRepository,
   type Database,
   type DatabasePool,
   type DeploymentNodesRepository,
@@ -266,6 +268,7 @@ declare module 'fastify' {
        * `AGENT_LEDGER_RETENTION_DAYS`.
        */
       agentTokenLedger: AgentTokenLedgerRepository;
+      credentialVends: CredentialVendsRepository;
       /**
        * What agents did, as resource servers and the agents' own side report it
        * (ADR-014 §7, #1678): claims, which no decision rests on. The ledger's purge
@@ -437,6 +440,7 @@ const ALL_REPOSITORIES: Readonly<Record<RepositoryName, true>> = {
   adminActSessions: true,
   agentTokenLedger: true,
   agentActions: true,
+  credentialVends: true,
   agents: true,
   agentAvatars: true,
   agentBindings: true,
@@ -587,6 +591,7 @@ export const databasePlugin = fp<DatabasePluginOptions>(
       adminActSessions: () => createAdminActSessionsRepository(database.db),
       agentTokenLedger: () => createAgentTokenLedgerRepository(database.db),
       agentActions: () => createAgentActionsRepository(database.db),
+      credentialVends: () => createCredentialVendsRepository(database.db),
       agents: () => createAgentsRepository(database.db),
       agentAvatars: () => createAgentAvatarsRepository(database.db),
       agentBindings: () => createAgentBindingsRepository(database.db),

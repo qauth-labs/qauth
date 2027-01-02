@@ -498,8 +498,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the contract `qauth-credential-adapter/1-rc.0`, and
   `/testing/credential-adapter`, a kit that runs an adapter on a platform you bring
   and names each rule it breaks. The entry points for sign-in plugins are as they
-  were. It is experimental, as the plugin API is, and no server loads an adapter
-  yet.
+  were. It is experimental, as the plugin API is.
   [The credential adapter contract](https://docs.qauth.dev/extend/credential-adapter-contract/)
   is the guide.
 - **An example credential adapter to start from** ([#1668], ADR-014 §9).
@@ -508,6 +507,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   mock of that host. The mock also runs as a program, with an API over https, `git`
   and a control path that makes it fail. Neither is in the npm package or in an
   image of the server.
+- **With `AUTHORITY_TREE_ENABLED` on, an agent exchanges a token for a short-lived
+  credential of an outside platform** ([#1716], ADR-014 §9, ADR-016 §3, ADR-015
+  Decision 6). `POST /credentials/v1-rc.0/{adapter}` takes a DPoP-bound token that is
+  for the service alone (`urn:qauth:aud:credentials:v1-rc.0`) with a proof, and the
+  `resources` and `permissions` to get a credential for. They have to be within one
+  object of the token's `authorization_details` and within what the agent's type is
+  registered for now. A refusal names what stands in the way, with eight new codes of
+  the [problem types](https://docs.qauth.dev/reference/problem-types/). Each request
+  that is granted or refused once its token and proof check out is one row of the new
+  table `credential_vends`
+  (migration 0161, with one new grant of the `api` role), which never holds the
+  credential. **`AGENT_CREDENTIAL_ADAPTERS`**, empty by default, lists the adapter
+  packages to load, only on the `api` role and only while `PLUGIN_API_ENABLED` is on
+  too. No operator can give QAuth an identity on a platform yet ([#1731]), so no
+  deployment hands out a credential so far.
+  [The guide](https://docs.qauth.dev/integrate/agent-authorization/#get-a-credential-of-another-platform)
+  and the
+  [upgrade guide](https://docs.qauth.dev/operate/upgrades/#an-agent-exchanges-a-token-for-a-credential-of-another-platform)
+  have the details.
 
 ### Changed
 
@@ -11965,6 +11983,8 @@ It adds migrations 0068 and 0069.
 [#1402]: https://github.com/qauth-labs/qauth/issues/1402
 [#1836]: https://github.com/qauth-labs/qauth/issues/1836
 [#1369]: https://github.com/qauth-labs/qauth/issues/1369
+[#1716]: https://github.com/qauth-labs/qauth/issues/1716
+[#1731]: https://github.com/qauth-labs/qauth/issues/1731
 
 ### Deprecated
 

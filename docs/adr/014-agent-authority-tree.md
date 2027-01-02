@@ -21,7 +21,8 @@
 > (§6, #1711), the end of the nodes of a client that is deleted, suspended or lowered
 > (§6, #1725), a node's own revocation by `jti` and `tree_id` (§6, #1712), the routes
 > by which the person reads their trees and ends one (§6, §7, #1713) or all of them at once
-> (§1, §6, #1727), and a sign-out that leaves them alone (decision 1, #1726). The table for the
+> (§1, §6, #1727), a sign-out that leaves them alone (decision 1, #1726), and the credential
+> service without an identity to get a credential from (§9, #1716). The table for the
 > action events of §7 and the setting of who may report them are there too, and nothing
 > writes the one or decides by the other yet (#1678). Parts it builds on have shipped: DPoP, client
 > assertions at introspection and revocation, passkeys, security-event streams
@@ -669,6 +670,38 @@
 >   An admin can still make a client with one public (#1741), so the endpoint asks that too.
 >
 > No other rule changed.
+>
+> **Amended 2027-01-02 (#1716):** the QAuth-side STS of §9 is built, behind the switch, as
+> the credential service: `POST /credentials/v1-rc.0/{adapter}` in the `api` role. It loads
+> the adapters an operator lists (`AGENT_CREDENTIAL_ADAPTERS`), by the rules of the sign-in
+> plugins. None is in this repository. What the record left open:
+>
+> - §9 wrote `/api/credentials/{adapter}`. The path has a version of its own, as every path
+>   of the tree that is no endpoint of OAuth has.
+> - The token's `aud` is the service's identifier alone, `urn:qauth:aud:credentials:v1-rc.0`.
+>   As for every audience of QAuth's own, an operator lists it for the agent type, and a
+>   root gets it only when its request names it as a `resource`. No client assertion comes
+>   with the token: it is all that decides, and only the holder of its key can show it.
+> - One object of the token holds all of a request, and one entry of the type's rights, as
+>   at every mint. Two are never put together.
+> - A refused request is told its reason as a code, but for a token that is not taken: that
+>   answer is one `401`, and the record alone has the cause.
+> - The log row is one of `credential_vends`, for each request whose token and proof check
+>   out and which is under the limits of ADR-015 Decision 6. It is kept as
+>   long as the ledger. What was asked for is left out for a token that is not for the
+>   service or that the ledger does not know, since any client of the realm can show one.
+> - The service checks the token once more when the platform has answered, its ledger row,
+>   its expiry, its person, its client and what its type is registered for, since one of
+>   them may have ended meanwhile. It deletes each credential that it does not hand out:
+>   that one, one that can do more than was asked for, one whose row cannot be written, and
+>   one whose caller hung up before it was ready. A credential that it handed out is its
+>   holder's to delete, which for a node is the broker.
+> - It asks the platform for nothing that would reach two installations of one identity. An
+>   agent asks for a credential for each.
+>
+> No operator can configure an upstream identity yet (#1731), and the agent's own, with its
+> binding and accounts, comes with #1746: until then a tree that names an agent, and every
+> other one, is refused with `no_identity`. No other rule changed.
 
 ## Context
 

@@ -63,6 +63,7 @@ describe('the AuthMethod contract is marked experimental', () => {
       'src/auth-method/contract.ts',
       'src/auth-method/plugin-loader.ts',
       'src/auth-method/plugin-manifest.ts',
+      'src/auth-method/plugin-package.ts',
     ]);
   });
 

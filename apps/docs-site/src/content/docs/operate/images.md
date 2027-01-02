@@ -344,6 +344,39 @@ end-to-end suite of its repository installs it with these flags into the release
 and its README names the plugin version made for each QAuth release.
 The example's sources are in [qauth-labs/plugin-github](https://github.com/qauth-labs/plugin-github).
 
+### Credential adapters
+
+A [credential adapter](/extend/credential-adapter-contract/) lets the agents of an
+[Authority Tree](/integrate/agent-authorization/#get-a-credential-of-another-platform) get
+short-lived credentials of one outside platform. Its package goes into the image in the same way.
+List it in a setting of its own, and turn both switches on:
+
+```bash
+AGENT_CREDENTIAL_ADAPTERS=@example/qauth-adapter-code-host
+PLUGIN_API_ENABLED=true
+AUTHORITY_TREE_ENABLED=true
+```
+
+- **Only a process of the `api` role loads it**, and only while both switches are on. With one of
+  them off, the boot logs a warning that names the package and the switch, and nothing of the package
+  is read.
+- At boot the server logs `Credential adapter @example/qauth-adapter-code-host loaded` with the
+  adapter's name. That name is in the path `/credentials/v1-rc.0/{adapter}` and in the
+  [rights of an agent type](/operate/clients/#what-an-agent-type-may-ever-hold).
+- A package that is missing, has no `qauth-plugin.json` or one of another contract
+  version, or has the name of another adapter stops the boot.
+- **The log line says `deletable`.** With `false`, nothing ends a credential of that platform before
+  it expires, whatever you revoke at QAuth: its lifetime is the revocation window.
+- **An adapter is code you trust as you trust the server.** In a single deployment it runs beside the
+  server's keys, and the boot warns of that. An `api` process without the `signer` role keeps it away
+  from them ([Service roles](/operate/service-roles/)).
+- To let an agent type use it, list `urn:qauth:aud:credentials:v1-rc.0` in the `audience` of its
+  client, and register the rights.
+
+QAuth cannot be given an identity on a platform yet
+([#1731](https://github.com/qauth-labs/qauth/issues/1731)), so a loaded adapter hands out no
+credential so far.
+
 ### QAuth's provider plugins
 
 QAuth makes these plugins. Each lives in its own repository and has its own version line, and each

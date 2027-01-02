@@ -1,7 +1,3 @@
-import { open } from 'node:fs/promises';
-import { findPackageJSON } from 'node:module';
-import { dirname, join } from 'node:path';
-
 import {
   AUTH_METHOD_CONTRACT,
   AUTH_METHOD_CONTRACT_NAME,
@@ -10,6 +6,14 @@ import {
   UPSTREAM_OIDC_METHOD_ID,
 } from '@qauth-labs/plugin-sdk';
 import { authMethodPluginManifestProblems } from '@qauth-labs/plugin-sdk/host';
+
+import {
+  isMissingPluginPackage,
+  MAX_PLUGIN_MANIFEST_BYTES,
+  PluginPackageError,
+  type PluginPackageProblem,
+  readPluginManifest,
+} from './plugin-package';
 
 /**
  * THE PLUGINS, DESCRIBED (#950): what a plugin package says of itself in its
@@ -30,13 +34,6 @@ import { authMethodPluginManifestProblems } from '@qauth-labs/plugin-sdk/host';
  *
  * @experimental
  */
-
-/**
- * The largest manifest read, in bytes: a config schema is a few kilobytes.
- *
- * @experimental
- */
-export const MAX_AUTH_METHOD_PLUGIN_MANIFEST_BYTES = 256 * 1024;
 
 /**
  * Reads the text of a package's `qauth-plugin.json`, by package name. The
@@ -132,28 +129,6 @@ export class AuthMethodPluginError extends Error {
 }
 
 /**
- * Whether `error` says that `packageName` itself is missing, rather than a
- * package the plugin imports. Node quotes the missing name on the first line
- * of the message (the same rule as the KEK provider loader).
- *
- * @experimental
- */
-export function isMissingAuthMethodPlugin(
-  error: unknown,
-  packageName: string
-): boolean {
-  if (!(error instanceof Error)) return false;
-  const code = (error as NodeJS.ErrnoException).code;
-  if (code !== 'ERR_MODULE_NOT_FOUND' && code !== 'MODULE_NOT_FOUND')
-    return false;
-  const [firstLine = ''] = error.message.split('\n', 1);
-  return (
-    firstLine.includes(`'${packageName}'`) ||
-    firstLine.includes(`"${packageName}"`)
-  );
-}
-
-/**
  * The problem of a package that is not installed.
  *
  * @experimental
@@ -182,40 +157,11 @@ export function authMethodPluginContractProblem(
   return `its ${declaredBy} names no contract version: it must declare contract ${AUTH_METHOD_CONTRACT}`;
 }
 
-/**
- * The text of an installed package's manifest. The package is found by the
- * rules of the `import()` that would load it, from this module, and nothing
- * of it is run: `findPackageJSON` reads the file system alone.
- */
-const readInstalledManifest: ReadAuthMethodPluginManifest = async (
-  packageName
-) => {
-  // Throws, as `import()` rejects, for a package that is not installed.
-  const packageJson = findPackageJSON(packageName, __filename);
-  if (packageJson === undefined) {
-    throw new AuthMethodPluginError(packageName, [
-      AUTH_METHOD_PLUGIN_NOT_INSTALLED,
-    ]);
-  }
-  const file = await open(
-    join(dirname(packageJson), AUTH_METHOD_PLUGIN_MANIFEST_FILE)
-  ).catch((error: NodeJS.ErrnoException) => {
-    if (error.code !== 'ENOENT') throw error;
-    throw new AuthMethodPluginError(packageName, [
-      `it ships no ${AUTH_METHOD_PLUGIN_MANIFEST_FILE}, the manifest the server reads in place of its code: install a version of the plugin built for ${AUTH_METHOD_CONTRACT}`,
-    ]);
-  });
-  try {
-    const { size } = await file.stat();
-    if (size > MAX_AUTH_METHOD_PLUGIN_MANIFEST_BYTES) {
-      throw new AuthMethodPluginError(packageName, [
-        `its ${AUTH_METHOD_PLUGIN_MANIFEST_FILE} is larger than ${MAX_AUTH_METHOD_PLUGIN_MANIFEST_BYTES} bytes`,
-      ]);
-    }
-    return await file.readFile('utf8');
-  } finally {
-    await file.close();
-  }
+/** What is wrong with a package the server can read no manifest of. */
+const PACKAGE_PROBLEMS: Readonly<Record<PluginPackageProblem, string>> = {
+  'not-installed': AUTH_METHOD_PLUGIN_NOT_INSTALLED,
+  'no-manifest': `it ships no ${AUTH_METHOD_PLUGIN_MANIFEST_FILE}, the manifest the server reads in place of its code: install a version of the plugin built for ${AUTH_METHOD_CONTRACT}`,
+  'manifest-too-large': `its ${AUTH_METHOD_PLUGIN_MANIFEST_FILE} is larger than ${MAX_PLUGIN_MANIFEST_BYTES} bytes`,
 };
 
 /**
@@ -265,8 +211,11 @@ async function describePackage(
   try {
     text = await readManifest(packageName);
   } catch (error) {
-    if (error instanceof AuthMethodPluginError) throw error;
-    if (isMissingAuthMethodPlugin(error, packageName)) {
+    if (error instanceof PluginPackageError)
+      throw new AuthMethodPluginError(packageName, [
+        PACKAGE_PROBLEMS[error.problem],
+      ]);
+    if (isMissingPluginPackage(error, packageName)) {
       throw new AuthMethodPluginError(packageName, [
         AUTH_METHOD_PLUGIN_NOT_INSTALLED,
       ]);
@@ -322,7 +271,10 @@ async function describePackage(
 export async function describeAuthMethodPlugins(
   options: DescribeAuthMethodPluginsOptions
 ): Promise<DescribedAuthMethodPlugins> {
-  const readManifest = options.readManifest ?? readInstalledManifest;
+  const readManifest =
+    options.readManifest ??
+    ((packageName: string) =>
+      readPluginManifest(packageName, AUTH_METHOD_PLUGIN_MANIFEST_FILE));
   const firstParty = new Set(options.firstParty);
   const listed = new Set<string>();
   const described: DescribedAuthMethodPlugin[] = [];

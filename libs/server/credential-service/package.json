@@ -1,0 +1,20 @@
+{
+  "name": "@qauth-labs/server-credential-service",
+  "version": "0.0.0",
+  "private": true,
+  "main": "src/index.ts",
+  "dependencies": {
+    "@qauth-labs/plugin-sdk": "workspace:*",
+    "@qauth-labs/server-egress": "workspace:*",
+    "@qauth-labs/server-federation": "workspace:*",
+    "@qauth-labs/shared-events": "workspace:*",
+    "@qauth-labs/shared-validation": "workspace:*",
+    "tslib": "catalog:"
+  },
+  "devDependencies": {
+    "@vitest/coverage-v8": "catalog:",
+    "@vitest/ui": "catalog:",
+    "vitest": "catalog:",
+    "zod": "catalog:"
+  }
+}

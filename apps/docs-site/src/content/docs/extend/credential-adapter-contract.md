@@ -18,9 +18,11 @@ repository, depends only on the published plugin SDK, `@qauth-labs/plugin-sdk`, 
 version line. The server's code names no platform
 ([ADR-018](/reference/records/adr/018-1-0-scope-and-stability/) §3).
 
-**What exists today** is the contract, `qauth-credential-adapter/1-rc.0`, and its test kit. No
-release of the server loads an adapter: the credential service that calls one is a change of its
-own, #1716. The members are all here now, those included that only an agent's own identity needs, so
+**What exists today** is the contract, `qauth-credential-adapter/1-rc.0`, its test kit, and the
+[credential service](/integrate/agent-authorization/#get-a-credential-of-another-platform), which
+loads the adapters an operator [lists](/operate/images/#credential-adapters) and calls them. No
+operator can give it an identity on a platform yet (#1731), so no deployment hands out a credential
+so far. The members are all here now, those included that only an agent's own identity needs, so
 that an adapter written today does not need a new release for them.
 
 ## Who decides what
@@ -34,18 +36,18 @@ for exactly those, and says what it got.
 
 A package exports its adapter as `credentialAdapter`:
 
-| Member               | What it is                                                                                                                                                                                      |
-| -------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `contract`           | The contract version the adapter is written against, `CREDENTIAL_ADAPTER_CONTRACT`.                                                                                                             |
-| `name`               | 1 to 32 lower-case letters, digits and hyphens. An operator gives an agent type [rights](/operate/clients/) by this name, so it stays the same in every release.                                |
-| `configSchema`       | A Zod object schema of the adapter's config, such as the address of a platform people host themselves. What it gives is plain data. It holds no secret: a member marked `writeOnly` is refused. |
-| `origins()`          | Every `https` origin of the platform the adapter calls with a config, 1 to 8, such as `https://api.code.example`. QAuth refuses a call to any other.                                            |
-| `deletable`          | Whether the platform has a call that deletes a credential. Where it has none, a credential works until it expires, whatever is revoked at QAuth: say so in your README.                         |
-| `impliedPermissions` | Optional: the permissions the platform adds to every credential and no request can leave out, such as `metadata:read`.                                                                          |
-| `resolveResource()`  | What the platform says a location is: its immutable `id`, the `installationId` of the identity that reaches it, and the `account` that installation is on (`id` and `login`).                   |
-| `vend()`             | Asks the platform for one credential, for `resources` (answers of `resolveResource()`, all of one installation), `permissions` and the `identity` it is vended from.                            |
-| `deleteCredential()` | Deletes a credential at the platform. One that is gone already counts as deleted. With `deletable: false` it rejects with `refused`.                                                            |
-| `ownIdentities`      | Optional: [what an agent's own identity needs](#identities-of-an-agents-own).                                                                                                                   |
+| Member               | What it is                                                                                                                                                                                                         |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `contract`           | The contract version the adapter is written against, `CREDENTIAL_ADAPTER_CONTRACT`.                                                                                                                                |
+| `name`               | 1 to 32 lower-case letters, digits and hyphens. An operator gives an agent type [rights](/operate/clients/) by this name, so it stays the same in every release.                                                   |
+| `configSchema`       | A Zod object schema of the adapter's config, such as the address of a platform people host themselves. What it gives is plain data. It holds no secret: a member marked `writeOnly` is refused.                    |
+| `origins()`          | Every `https` origin of the platform the adapter calls with a config, 1 to 8, such as `https://api.code.example`. QAuth refuses a call to any other.                                                               |
+| `deletable`          | Whether the platform has a call that deletes a credential. Where it has none, a credential works until it expires, whatever is revoked at QAuth: **its lifetime is the revocation window**. Say so in your README. |
+| `impliedPermissions` | Optional: the permissions the platform adds to every credential and no request can leave out, such as `metadata:read`.                                                                                             |
+| `resolveResource()`  | What the platform says a location is: its immutable `id`, the `installationId` of the identity that reaches it, and the `account` that installation is on (`id` and `login`).                                      |
+| `vend()`             | Asks the platform for one credential, for `resources` (answers of `resolveResource()`, all of one installation), `permissions` and the `identity` it is vended from.                                               |
+| `deleteCredential()` | Deletes a credential at the platform. One that is gone already counts as deleted. With `deletable: false` it rejects with `refused`.                                                                               |
+| `ownIdentities`      | Optional: [what an agent's own identity needs](#identities-of-an-agents-own).                                                                                                                                      |
 
 Every function takes its [context](#what-an-adapter-is-handed) last. Ids are text everywhere: some
 platforms' numeric ids are past `Number.MAX_SAFE_INTEGER`, and `JSON.parse` rounds those. Read such
@@ -60,7 +62,7 @@ place of another account, answer the account the installation is on.
 | Member              | What it is                                                                                                                                                                                                               |
 | ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `credential`        | The credential: 1 to 8192 printable ASCII characters without spaces.                                                                                                                                                     |
-| `expiresAt`         | When the platform stops taking it, in epoch milliseconds.                                                                                                                                                                |
+| `expiresAt`         | When the platform stops taking it, in epoch milliseconds, before the year 10000.                                                                                                                                         |
 | `resourceIds`       | The resources the platform granted, by their `id`, or `'all'`.                                                                                                                                                           |
 | `permissions`       | The permissions the platform granted, in the strings of the request, or `'all'`.                                                                                                                                         |
 | `attribution`       | The `login` and `email` the platform shows as the author of what the credential does, or `null`.                                                                                                                         |

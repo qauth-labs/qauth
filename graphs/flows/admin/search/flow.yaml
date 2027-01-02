@@ -344,7 +344,7 @@ states:
       - guard: queryMalformed
         target: validation_error.query
         say: 'the schema refuses the query'
-        source: apps/auth-server/src/app/plugins/error-handler.ts:127
+        source: apps/auth-server/src/app/plugins/error-handler.ts:128
       - target: authorizing
         say: 'the schema takes them'
 
@@ -739,7 +739,7 @@ states:
   invalid_token.no_token:
     type: final
     title: Refuse a call that carries no token
-    source: apps/auth-server/src/app/plugins/error-handler.ts:698
+    source: apps/auth-server/src/app/plugins/error-handler.ts:700
     response:
       status: 401
       headers:
@@ -753,7 +753,7 @@ states:
   invalid_token.refused:
     type: final
     title: Refuse a token the admin API does not take
-    source: apps/auth-server/src/app/plugins/error-handler.ts:709
+    source: apps/auth-server/src/app/plugins/error-handler.ts:711
     response:
       status: 401
       headers:
@@ -769,7 +769,7 @@ states:
   invalid_token.expired:
     type: final
     title: Refuse an expired token
-    source: apps/auth-server/src/app/plugins/error-handler.ts:709
+    source: apps/auth-server/src/app/plugins/error-handler.ts:711
     response:
       status: 401
       headers:
@@ -785,7 +785,7 @@ states:
   invalid_dpop_proof.refused:
     type: final
     title: Refuse a call whose DPoP proof does not hold
-    source: apps/auth-server/src/app/plugins/error-handler.ts:725
+    source: apps/auth-server/src/app/plugins/error-handler.ts:727
     response:
       status: 401
       headers:
@@ -811,7 +811,7 @@ states:
   validation_error.query:
     type: final
     title: Refuse a path or a query the schema does not take
-    source: apps/auth-server/src/app/plugins/error-handler.ts:127
+    source: apps/auth-server/src/app/plugins/error-handler.ts:128
     response:
       status: 400
       body:

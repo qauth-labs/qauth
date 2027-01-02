@@ -55,8 +55,8 @@ The parts that matter:
   (`KEK_PROVIDER`). The default realm also imports, at boot, the keys the
   operator set in the environment or in files (`JWT_PRIVATE_KEY` and its like).
 - The operator chooses the packages of upstream sign-in plugins
-  (`AUTH_METHOD_PLUGINS`). A plugin runs inside the auth server's process and is
-  trusted code.
+  (`AUTH_METHOD_PLUGINS`) and of credential adapters (`AGENT_CREDENTIAL_ADAPTERS`). A
+  plugin or an adapter runs inside the auth server's process and is trusted code.
 
 An attacker who already controls the database, Redis, the host or the
 operator's configuration is out of scope.
@@ -106,6 +106,7 @@ Every HTTP route takes untrusted input. The routes live in
 | Device flow         | `POST /oauth/device_authorization`, the code-entry page `GET /device`, and the device grant at the token endpoint                                                                                                                                                                                       |
 | Account API         | `/account/v1-rc.1/*`: the signed-in person, for their own account, and for their agents while `AUTHORITY_TREE_ENABLED` is on                                                                                                                                                                            |
 | Authority Tree API  | `/agent/v1-rc.0/*`: a node of a tree, for itself and what is below it, while `AUTHORITY_TREE_ENABLED` is on ([each route](#the-routes-of-the-tree))                                                                                                                                                     |
+| Credential service  | `/credentials/v1-rc.0/*`: an agent of a tree, for a credential of an outside platform, while `AUTHORITY_TREE_ENABLED` is on ([each route](#the-routes-of-the-tree))                                                                                                                                     |
 | Developer API       | `/developer/v1-rc.1/*`: a developer, for the clients and resource servers they own                                                                                                                                                                                                                      |
 | Admin API           | `/admin/v1-rc.0/*`, on its own listener, while `ADMIN_API_ENABLED` is on                                                                                                                                                                                                                                |
 | SSF transmitter     | `/ssf/*`: a receiver client that holds `ssf:stream`, which may hold a poll open for 20 seconds (`POST /ssf/poll/:stream_id`), and `GET /ssf/jwks.json` for anyone, while `SSF_TRANSMITTER_ENABLED` is on                                                                                                |
@@ -156,20 +157,20 @@ on, and name the switch in the report. A route that only a switch turns on is in
 the table of [the Authority Tree's routes](#the-routes-of-the-tree), or in the row
 of its switch here; `apps/docs-checks` fails on one that is in neither.
 
-| Switch                                            | Default | Surface                                                                                                                                                            |
-| ------------------------------------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `WALLET_FEDERATION_ENABLED`                       | `false` | Wallet sign-in over OID4VP 1.0: the Interaction API's wallet steps, `/interaction/v1-rc.0/wallet/*`, `/oid4vp/*`, account links                                    |
-| `AUTHORITY_TREE_ENABLED`                          | `false` | [The Authority Tree](#the-authority-tree): agents that start agents, what a person sees and ends of them, and what a token exchange takes. It needs `DPOP_ENABLED` |
-| `HYBRID_SIGNING_ENABLED`                          | `true`  | Hybrid signing, P-384 + ML-DSA-87 + SLH-DSA-SHA2-128f by default (`SIGNING_ALGORITHM_MODE`). On by default since 0.2.11 (#1195)                                    |
-| `ID_JAG_ENABLED` + `ID_JAG_TRUSTED_ISSUERS`       | `false` | Enterprise-managed authorization: consuming and minting ID-JAG                                                                                                     |
-| `CIMD_ENABLED`                                    | `true`  | Client ID Metadata Documents. On by default; per realm since #534                                                                                                  |
-| `ADMIN_API_ENABLED`                               | `false` | The admin API and its listener                                                                                                                                     |
-| `FIRST_PARTY_LOGIN_ENABLED`                       | `false` | The authorization challenge endpoint, `/oauth/authorize-challenge`, for first-party apps (ADR-017)                                                                 |
-| `SSF_TRANSMITTER_ENABLED`                         | `false` | The SSF transmitter, `/ssf/*` and `/.well-known/ssf-configuration`; each realm has a switch of its own too                                                         |
-| `PLUGIN_API_ENABLED`                              | `false` | Upstream sign-in plugins outside QAuth's first-party list. A first-party one needs only `AUTH_METHOD_PLUGINS`                                                      |
-| `WEBAUTHN_ENABLED`                                | `false` | Passkeys: sign-in, enrolment, and the approval of admin operations                                                                                                 |
-| `WEBAUTHN_APPLE_APP_IDS`, `WEBAUTHN_ANDROID_APPS` | empty   | The documents that say which apps share the passkeys of the host, `/.well-known/apple-app-site-association` and `/.well-known/assetlinks.json`                     |
-| `DPOP_ENABLED`                                    | `false` | DPoP-bound tokens (RFC 9449). The admin API requires it                                                                                                            |
+| Switch                                            | Default | Surface                                                                                                                                                                      |
+| ------------------------------------------------- | ------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `WALLET_FEDERATION_ENABLED`                       | `false` | Wallet sign-in over OID4VP 1.0: the Interaction API's wallet steps, `/interaction/v1-rc.0/wallet/*`, `/oid4vp/*`, account links                                              |
+| `AUTHORITY_TREE_ENABLED`                          | `false` | [The Authority Tree](#the-authority-tree): agents that start agents, what a person sees and ends of them, and what a token exchange takes. It needs `DPOP_ENABLED`           |
+| `HYBRID_SIGNING_ENABLED`                          | `true`  | Hybrid signing, P-384 + ML-DSA-87 + SLH-DSA-SHA2-128f by default (`SIGNING_ALGORITHM_MODE`). On by default since 0.2.11 (#1195)                                              |
+| `ID_JAG_ENABLED` + `ID_JAG_TRUSTED_ISSUERS`       | `false` | Enterprise-managed authorization: consuming and minting ID-JAG                                                                                                               |
+| `CIMD_ENABLED`                                    | `true`  | Client ID Metadata Documents. On by default; per realm since #534                                                                                                            |
+| `ADMIN_API_ENABLED`                               | `false` | The admin API and its listener                                                                                                                                               |
+| `FIRST_PARTY_LOGIN_ENABLED`                       | `false` | The authorization challenge endpoint, `/oauth/authorize-challenge`, for first-party apps (ADR-017)                                                                           |
+| `SSF_TRANSMITTER_ENABLED`                         | `false` | The SSF transmitter, `/ssf/*` and `/.well-known/ssf-configuration`; each realm has a switch of its own too                                                                   |
+| `PLUGIN_API_ENABLED`                              | `false` | Upstream sign-in plugins outside QAuth's first-party list. A first-party one needs only `AUTH_METHOD_PLUGINS`. Credential adapters, while `AUTHORITY_TREE_ENABLED` is on too |
+| `WEBAUTHN_ENABLED`                                | `false` | Passkeys: sign-in, enrolment, and the approval of admin operations                                                                                                           |
+| `WEBAUTHN_APPLE_APP_IDS`, `WEBAUTHN_ANDROID_APPS` | empty   | The documents that say which apps share the passkeys of the host, `/.well-known/apple-app-site-association` and `/.well-known/assetlinks.json`                               |
+| `DPOP_ENABLED`                                    | `false` | DPoP-bound tokens (RFC 9449). The admin API requires it                                                                                                                      |
 
 ## The Authority Tree
 
@@ -188,11 +189,12 @@ threat and decision of those records, the test that holds it, the issue that wil
 bring it or the risk that stays. Start a review of the tree there.
 
 The server's half is on `main`: the tokens, the ledger that has a row for each of
-them, starting an agent, introspection, the three ways to end one, and the agents
-that a person owns. The rest is not: the broker that will hold the keys on a
-developer's machine, the credential service, the reports of what agents did, remote
-approval, and a tree that is rooted in an agent a person owns. Nothing here promises
-anything about those.
+them, starting an agent, introspection, the three ways to end one, the agents
+that a person owns, and the credential service. That one has no identity on a platform
+yet, so outside a test it hands out nothing. The rest is not: the broker that will hold the
+keys on a developer's machine, the identities on a platform and the owner's rules for
+them, the reports of what agents did, remote approval, and a tree that is rooted in an
+agent a person owns. Nothing here promises anything about those.
 
 ### Boundaries inside a tree
 
@@ -220,6 +222,13 @@ anything about those.
 - **QAuth and a resource server.** A resource server reads all of a token that is
   sent to it, what the root may do at other places included. One that verifies
   tokens by itself learns of an end only when the token expires.
+- **QAuth and an outside platform.** The credential service turns a token that only its
+  holder can use into a credential that whoever has it can use. So everything is decided
+  before that: who asks, what the token holds, and what the type is registered for now. The
+  adapter is the operator's code and is trusted. What the platform answers is not: an
+  answer that is malformed, or a credential that can do more than was asked for, is no
+  grant. Once handed out, a credential is out of QAuth's reach until it expires or its
+  holder deletes it.
 - **A tree and another authorization server.** While `ID_JAG_ENABLED` is on, an agent
   client without a `max_agent_mode` may exchange a token of a tree for an ID-JAG. That
   names no tree, and what the other server gives for it is outside the tree. An agent
@@ -243,6 +252,7 @@ answered as one that does not exist.
 | `POST /account/v1-rc.1/agent-sessions/revoke-all`                                                         | A person, for every tree that acts for them                             |
 | `POST /agent/v1-rc.0/sessions/{tree_id}/revoke`                                                           | The root of the tree                                                    |
 | `POST /agent/v1-rc.0/tokens/{jti}/revoke`                                                                 | A node, for itself or one below it                                      |
+| `POST /credentials/v1-rc.0/{adapter}`                                                                     | A node, with a token that is for the credential service alone           |
 
 `apps/docs-checks` holds the table to the API document: it fails on a route of the
 tree that is not in it. Input that enters elsewhere is added to the list below by hand.
@@ -275,7 +285,8 @@ on or not.
 | `AGENT_BEARER_LEAF_RESOURCES`       | The resources for which an agent type gets a token without a key. A copy of such a token works there until it expires |
 | `AGENT_RESOURCE_REVOCATION_WINDOWS` | The resources for which a token of a tree lives shorter than elsewhere                                                |
 | `AGENT_TREE_MAX_LIVE_NODES`         | How many live nodes one tree may have, and so what a stolen key can start in it                                       |
-| `AGENT_LEDGER_RETENTION_DAYS`       | How long the ledger keeps the row of a token that has expired                                                         |
+| `AGENT_LEDGER_RETENTION_DAYS`       | How long the ledger keeps the row of a token that has expired, and the record of a request for a credential           |
+| `AGENT_CREDENTIAL_ADAPTERS`         | Whose code gets credentials of which platform, in the process of the `api` role                                       |
 | `AGENT_EVENT_WINDOW`                | How old the report of an agent's action may be when it comes. No route takes one yet                                  |
 
 ### What QAuth promises about a tree
@@ -315,6 +326,13 @@ With the switch on, a break of any of these is a finding too:
 - Introspection tells nobody the key or the scopes of the tokens above a token, but for a
   live node of the same tree. It proves itself by a token of its own and the key of that
   token.
+- The credential service gives a credential only to the holder of the key of a live token
+  that is for it alone, and only for what one object of that token and the type's rights of
+  that moment both hold. It takes no `Bearer` token. Each request that is granted
+  or refused once its token and proof check out is on record before it is answered, with no
+  part of a credential, and a credential
+  that is not handed out is deleted where the platform can. While a store does not
+  answer, nobody gets one.
 - A token of a tree manages nothing: the account, developer and admin APIs refuse
   it.
 - While the switch is off, the token and introspection endpoints answer as they did
@@ -345,6 +363,12 @@ These limits are known, and a report of one is not a finding:
 - A statement by hand in the database that deletes, suspends or lowers a client ends its
   nodes but takes no lock. An exchange that is under way may still give the client one
   access token, which works until it expires.
+- A credential that the credential service handed out works until it expires, whatever ends
+  at QAuth: the end of the node does not reach it. An agent may hold many at once, up to the
+  limit of its requests.
+- Trees of one deployment share the few calls that the egress client lets run for one
+  platform, and the quota that the platform gives QAuth's identity there. The requests of one
+  client in one tree take turns, but many trees at once can make others wait or fail.
 - A token without `authorization_details` has no rights, and still has its scopes: an
   exchange that names none gives one. A resource server that goes by the rights must
   refuse it. `resource-guard` does not read them.
@@ -369,6 +393,7 @@ Most:
 - `libs/server/jwt`, `libs/server/password`, `libs/server/pkce`.
 - `libs/server/keys` and `libs/keys/` — key custody and the KEK adapters.
 - `libs/server/egress` — every address check for an outgoing request.
+- `libs/server/credential-service` — what an agent's credential of a platform may do.
 - `libs/server/federation` — OID4VP, SD-JWT VC, trust, status lists, `x509`.
 - `libs/core/crypto` and `libs/core/crypto-native` — the signing backends.
 - `libs/fastify/plugins/`, and `libs/sdk/resource-guard`, which resource servers

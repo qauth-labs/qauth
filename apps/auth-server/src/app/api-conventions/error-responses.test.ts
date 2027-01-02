@@ -141,6 +141,10 @@ describe('by-design error statuses in the maximal OpenAPI document (#513)', () =
       'POST /agent/v1-rc.0/sessions/{tree_id}/revoke',
       ['400', '401', '429', '503'],
     ],
+    [
+      'POST /credentials/v1-rc.0/{adapter}',
+      ['400', '401', '403', '404', '422', '429', '502', '503'],
+    ],
   ])('lists what %s answers by design', (operation, statuses) => {
     const responses = operations.get(operation)?.responses;
 

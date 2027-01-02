@@ -1128,6 +1128,13 @@
       "when": 1798889047809,
       "tag": "0160_agent_actions",
       "breakpoints": true
+    },
+    {
+      "idx": 161,
+      "version": "7",
+      "when": 1798895952636,
+      "tag": "0161_credential_vends",
+      "breakpoints": true
     }
   ]
 }

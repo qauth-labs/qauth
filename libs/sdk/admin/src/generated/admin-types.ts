@@ -1189,6 +1189,13 @@ export interface Problem {
     | 'approval_required'
     | 'delegated_token_refused'
     | 'disabled_by_realm'
+    | 'resource_outside_ceiling'
+    | 'permission_outside_ceiling'
+    | 'outside_registered_rights'
+    | 'no_identity'
+    | 'binding_not_assigned'
+    | 'account_not_listed'
+    | 'approval_only'
     | 'not_found'
     | 'method_not_allowed'
     | 'conflict'
@@ -1216,6 +1223,7 @@ export interface Problem {
     | 'too_many_requests'
     | 'request_header_fields_too_large'
     | 'internal_error'
+    | 'upstream_unavailable'
     | 'service_unavailable'
     | (string & {});
   trace_id: string;

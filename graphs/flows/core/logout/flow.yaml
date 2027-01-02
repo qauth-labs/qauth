@@ -460,7 +460,7 @@ states:
       FAIL.server:
         target: server_error.session_store
         say: 'the session store fails'
-        source: apps/auth-server/src/app/plugins/error-handler.ts:781
+        source: apps/auth-server/src/app/plugins/error-handler.ts:783
 
   recordingLogoutOnlySignOut:
     title: Record the sign-out of the logout-only session
@@ -475,7 +475,7 @@ states:
       FAIL.server:
         target: server_error.event_store
         say: 'the event store fails, after the session ended'
-        source: apps/auth-server/src/app/plugins/error-handler.ts:781
+        source: apps/auth-server/src/app/plugins/error-handler.ts:783
 
   routingSignedOut:
     title: Send the browser on, a logout-only session ended
@@ -551,7 +551,7 @@ states:
       FAIL.server:
         target: server_error.event_store
         say: 'the event store fails'
-        source: apps/auth-server/src/app/plugins/error-handler.ts:781
+        source: apps/auth-server/src/app/plugins/error-handler.ts:783
 
   endingSession:
     title: End the session the hint names
@@ -572,7 +572,7 @@ states:
       FAIL.server:
         target: server_error.session_store
         say: 'the session store fails'
-        source: apps/auth-server/src/app/plugins/error-handler.ts:781
+        source: apps/auth-server/src/app/plugins/error-handler.ts:783
 
   recordingSignOut:
     title: Record the sign-out
@@ -615,7 +615,7 @@ states:
       FAIL.server:
         target: server_error.event_store
         say: 'the event store fails, after the session ended'
-        source: apps/auth-server/src/app/plugins/error-handler.ts:781
+        source: apps/auth-server/src/app/plugins/error-handler.ts:783
 
   # The confirm step (logout_confirm) of the Interaction API
 
@@ -637,7 +637,7 @@ states:
       FAIL.server:
         target: server_error.interaction_store
         say: 'the interaction store fails'
-        source: apps/auth-server/src/app/plugins/error-handler.ts:781
+        source: apps/auth-server/src/app/plugins/error-handler.ts:783
 
   atConfirmCeremony:
     title: Send the browser to the ceremony page of the confirm step
@@ -795,7 +795,7 @@ states:
       FAIL.server:
         target: server_error.session_store_at_finish
         say: 'the session store fails'
-        source: apps/auth-server/src/app/plugins/error-handler.ts:781
+        source: apps/auth-server/src/app/plugins/error-handler.ts:783
 
   endingEveryAccount:
     title: End every session the browser holds
@@ -847,7 +847,7 @@ states:
       FAIL.server:
         target: server_error.event_store_at_finish
         say: 'the event store fails, after the session ended'
-        source: apps/auth-server/src/app/plugins/error-handler.ts:781
+        source: apps/auth-server/src/app/plugins/error-handler.ts:783
 
   recordingNoSessionAtFinish:
     title: Record that there was nothing left to end
@@ -872,7 +872,7 @@ states:
       FAIL.server:
         target: server_error.event_store_at_finish
         say: 'the event store fails'
-        source: apps/auth-server/src/app/plugins/error-handler.ts:781
+        source: apps/auth-server/src/app/plugins/error-handler.ts:783
 
   takingCancel:
     title: Cancel the interaction
@@ -913,7 +913,7 @@ states:
       FAIL.server:
         target: server_error.event_store_at_finish
         say: 'the event store fails'
-        source: apps/auth-server/src/app/plugins/error-handler.ts:781
+        source: apps/auth-server/src/app/plugins/error-handler.ts:783
 
   # The sign-out status page (GET /oauth/end-session/status)
 
@@ -1433,7 +1433,7 @@ states:
     type: final
     title: Refuse a request over the end-session limit
     redirect: never
-    source: apps/auth-server/src/app/plugins/error-handler.ts:781
+    source: apps/auth-server/src/app/plugins/error-handler.ts:783
     response:
       status: 429
       headers:
@@ -1449,7 +1449,7 @@ states:
     type: final
     title: Refuse parameters the schema does not accept
     redirect: never
-    source: apps/auth-server/src/app/plugins/error-handler.ts:781
+    source: apps/auth-server/src/app/plugins/error-handler.ts:783
     response:
       status: 400
       headers:
@@ -1517,7 +1517,7 @@ states:
     title: Fail on an event store error
     description: A session ended before the failure stays ended.
     redirect: never
-    source: apps/auth-server/src/app/plugins/error-handler.ts:781
+    source: apps/auth-server/src/app/plugins/error-handler.ts:783
     response:
       status: 500
       headers:
@@ -1532,7 +1532,7 @@ states:
     type: final
     title: Fail on a session store error
     redirect: never
-    source: apps/auth-server/src/app/plugins/error-handler.ts:781
+    source: apps/auth-server/src/app/plugins/error-handler.ts:783
     response:
       status: 500
       headers:
@@ -1547,7 +1547,7 @@ states:
     type: final
     title: Fail on an interaction store error at the start
     redirect: never
-    source: apps/auth-server/src/app/plugins/error-handler.ts:781
+    source: apps/auth-server/src/app/plugins/error-handler.ts:783
     response:
       status: 500
       headers:
@@ -1563,7 +1563,7 @@ states:
     title: Fail on an interaction store error at the answer or the cancel
     description: The turn is given back; the step stays and can be answered again.
     redirect: never
-    source: apps/auth-server/src/app/plugins/error-handler.ts:781
+    source: apps/auth-server/src/app/plugins/error-handler.ts:783
     response:
       status: 500
       headers:
@@ -1579,7 +1579,7 @@ states:
     title: Fail on a session store error after the interaction finished
     description: After logout_all, the sessions that did end stay ended and are recorded; the session cookie stays.
     redirect: never
-    source: apps/auth-server/src/app/plugins/error-handler.ts:781
+    source: apps/auth-server/src/app/plugins/error-handler.ts:783
     response:
       status: 500
       headers:
@@ -1594,7 +1594,7 @@ states:
     type: final
     title: Fail on an event store error after the interaction finished
     redirect: never
-    source: apps/auth-server/src/app/plugins/error-handler.ts:781
+    source: apps/auth-server/src/app/plugins/error-handler.ts:783
     response:
       status: 500
       headers:

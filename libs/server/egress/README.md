@@ -89,7 +89,8 @@ destination with a `realm` can use the [allowlist](#the-deployment-allowlist).
   `NODE_TLS_REJECT_UNAUTHORIZED=0` cannot turn it off.
 - **Redirects.** A `301`, `302`, `303`, `307` or `308` with a `Location` is followed only after its
   target passes every check above. At most 3 by default; a caller sets `maxRedirects: 0` to follow
-  none. `Authorization` and `Cookie` are dropped when a redirect leaves the origin (host and port).
+  none. `redirect: 'manual'` answers with the redirect itself, and sends nothing to where it leads.
+  `Authorization` and `Cookie` are dropped when a redirect leaves the origin (host and port).
   `303`, and `301` or `302` after a `POST`, turn the request into a `GET` without its body, as
   `fetch` does.
 - **Proxies.** None. The client opens its own connection and uses no agent, so `HTTP_PROXY`,

@@ -37,7 +37,8 @@ export const EXPERIMENTAL_SWITCHES: ExperimentalSwitches<ExperimentalSwitchConfi
     'oid4vp-1.0-base': (config) =>
       config.WALLET_FEDERATION_ENABLED &&
       config.OID4VP_VERIFIER_PROFILE === 'oid4vp-1.0-base',
-    // The plugin API (#600): on, a plugin outside the first-party list loads.
+    // The plugin API (#600): on, a plugin outside the first-party list loads, and a
+    // credential adapter (#1716).
     // First-party plugins load whatever it says, so it is on only by its switch.
     'plugin-api': (config) => config.PLUGIN_API_ENABLED,
   };
@@ -58,19 +59,32 @@ export function listEnabledExperimental(
  * runs in the process that holds the signing keys and the KEK.
  */
 export const PLUGIN_CODE_BESIDE_SIGNER_WARNING =
-  'Experimental feature plugin-api is on in a process that holds the signer role: AuthMethod plugin code runs beside the signing keys and the KEK, so load only plugins you trust as much as the server';
+  'Experimental feature plugin-api is on in a process that holds the signer role: plugin code runs beside the signing keys and the KEK, so load only plugins you trust as much as the server';
+
+/** The settings that say whether the `api` role imports a credential adapter. */
+type CredentialAdapterConfig = Partial<
+  Pick<typeof env, 'AUTHORITY_TREE_ENABLED' | 'AGENT_CREDENTIAL_ADAPTERS'>
+>;
+
+/** Whether it does, with the plugin API on. */
+const loadsCredentialAdapters = ({
+  AUTHORITY_TREE_ENABLED = false,
+  AGENT_CREDENTIAL_ADAPTERS = [],
+}: CredentialAdapterConfig): boolean =>
+  AUTHORITY_TREE_ENABLED && AGENT_CREDENTIAL_ADAPTERS.length > 0;
 
 /**
  * Log one `warn` line per experimental item that is on (ADR-018 §5), with the
  * item's id and its docs link. `app.ts` calls it once per boot.
  *
  * With the plugin API on, a process whose `roles` hold `signer` and load
- * plugin code (`web`, as `app.ts` loads it; the admin API reads manifests
- * alone, #950) logs one more line ({@link PLUGIN_CODE_BESIDE_SIGNER_WARNING}).
+ * plugin code logs one more line ({@link PLUGIN_CODE_BESIDE_SIGNER_WARNING}):
+ * `web`, as `app.ts` loads the sign-in plugins, and `api` where it loads a credential
+ * adapter (#1716). The admin API reads manifests alone (#950).
  */
 export function logExperimentalFeatures(
   log: { warn(object: object, message: string): void },
-  config: ExperimentalSwitchConfig = env,
+  config: ExperimentalSwitchConfig & CredentialAdapterConfig = env,
   roles: readonly string[] = []
 ): void {
   for (const item of listEnabledExperimental(config)) {
@@ -82,7 +96,8 @@ export function logExperimentalFeatures(
     if (
       warning.id === 'plugin-api' &&
       roles.includes('signer') &&
-      roles.includes('web')
+      (roles.includes('web') ||
+        (roles.includes('api') && loadsCredentialAdapters(config)))
     ) {
       log.warn(
         {

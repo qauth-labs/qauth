@@ -204,6 +204,10 @@ export const TABLE_GRANTS: TableGrants = Object.freeze({
   // unredeemed codes of the sessions an account's deletion ends (#681), as
   // every session revocation does.
   authorization_codes: { web: SIU, api: SIUD, admin: SU },
+  // The record of the credential service (#1716): its route, on `api`, writes one row
+  // for each request, and the ledger's purge job, on `api`, deletes the old ones.
+  // Nothing changes a row.
+  credential_vends: { api: SID },
   // The node list (#499): no role holds anything on it. Every node
   // registers, marks seen, removes and lists itself through the functions of
   // migration 0077 (FUNCTION_GRANTS below).

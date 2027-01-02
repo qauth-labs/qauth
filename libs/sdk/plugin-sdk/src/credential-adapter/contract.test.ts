@@ -270,6 +270,15 @@ describe('readAnswer (#1657)', () => {
       'vend() answered usage.gitUsername',
     ],
     [{ ...vended, expiresAt: '2027-01-01' }, 'vend() answered expiresAt'],
+    // No time that an answer can say: "never", or microseconds.
+    [
+      { ...vended, expiresAt: Number.MAX_SAFE_INTEGER },
+      'vend() answered expiresAt',
+    ],
+    [
+      { ...vended, expiresAt: 1_800_000_000_000_000 },
+      'vend() answered expiresAt',
+    ],
     [
       { ...vended, permissions: ['a', 'a'] },
       'vend() answered permissions: must be a list of text that names each entry once',

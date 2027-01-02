@@ -22,8 +22,8 @@ import {
   authMethodPluginContractProblem,
   AuthMethodPluginError,
   type DescribedAuthMethodPlugin,
-  isMissingAuthMethodPlugin,
 } from './plugin-manifest';
+import { isMissingPluginPackage, pluginExport } from './plugin-package';
 
 /**
  * THE PLUGIN LOADER (ADR-019 Decision 12, ADR-018 §4, issue #600).
@@ -128,18 +128,6 @@ export interface InstalledAuthMethodPlugin {
   readonly clientAssertions?: readonly UpstreamClientAssertion[];
 }
 
-/** The export `name` of a module, or `undefined`. */
-function exported(module: unknown, name: string): unknown {
-  if (typeof module !== 'object' || module === null) return undefined;
-  const direct = (module as Record<string, unknown>)[name];
-  if (direct !== undefined) return direct;
-  // A CommonJS package imported from ESM arrives under `default`.
-  const fallback = (module as { default?: unknown }).default;
-  return typeof fallback === 'object' && fallback !== null
-    ? (fallback as Record<string, unknown>)[name]
-    : undefined;
-}
-
 /**
  * The method of a package's `upstreamOidcPreset`: the preset checked, then
  * built on the server's client.
@@ -224,7 +212,7 @@ async function loadPackage(
   try {
     module = await importer(packageName);
   } catch (error) {
-    if (isMissingAuthMethodPlugin(error, packageName)) {
+    if (isMissingPluginPackage(error, packageName)) {
       throw new AuthMethodPluginError(packageName, [
         AUTH_METHOD_PLUGIN_NOT_INSTALLED,
       ]);
@@ -234,8 +222,8 @@ async function loadPackage(
     ]);
   }
 
-  const exportedMethod = exported(module, AUTH_METHOD_PLUGIN_EXPORT);
-  const exportedPreset = exported(module, UPSTREAM_OIDC_PRESET_EXPORT);
+  const exportedMethod = pluginExport(module, AUTH_METHOD_PLUGIN_EXPORT);
+  const exportedPreset = pluginExport(module, UPSTREAM_OIDC_PRESET_EXPORT);
   if (exportedMethod !== undefined && exportedPreset !== undefined) {
     throw new AuthMethodPluginError(packageName, [
       `it exports both ${AUTH_METHOD_PLUGIN_EXPORT} and ${UPSTREAM_OIDC_PRESET_EXPORT}: a plugin package exports one of them`,

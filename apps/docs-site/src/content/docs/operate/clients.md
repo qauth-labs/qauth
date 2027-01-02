@@ -204,6 +204,14 @@ Turned on, it does this so far:
   ([what a resource server sees](/operate/token-checks/#what-the-answer-says-of-an-agents-token)).
   The keys and the scopes of those tokens are only for an agent of the same tree
   [that proves itself](/integrate/agent-authorization/#see-the-key-and-the-scopes-of-each-token-above-yours).
+- An agent type whose `audience` lists `urn:qauth:aud:credentials:v1-rc.0` may exchange a
+  token for a [credential of another
+  platform](/integrate/agent-authorization/#get-a-credential-of-another-platform), where you
+  [loaded an adapter](/operate/images/#credential-adapters) for it. Only you can list that
+  audience: no registration and no metadata document does. Each request that is granted or refused is one row of the
+  table `credential_vends`: the token, the agent, what it asked for, whether it was granted
+  and, if not, why. The row holds no credential, and is kept for
+  `AGENT_LEDGER_RETENTION_DAYS` after the credential expired.
 - A client that revokes an access token of a tree ends its node with every node below
   it, and with the root's node the whole tree and its refresh token
   ([what ends](/integrate/agent-authorization/#end-an-agent-and-everything-it-started)).
@@ -339,7 +347,9 @@ console do not show or change it yet.
 - **A right you take away is gone from the next approval**, also when the person is
   reading the consent screen right then. A code or a token that has it already keeps
   it, and so does each refresh. To end that, [suspend the
-  client](#suspend-enable-and-delete).
+  client](#suspend-enable-and-delete). It gets no new
+  [credential of a platform](/integrate/agent-authorization/#get-a-credential-of-another-platform),
+  at once and with whatever token.
 - **Every token exchange is held to it too**, by the type of the agent that gets the
   token. An agent that is started gets no right its own type may not hold, though the one
   that starts it does. And a right you take away from a type goes into no further token

@@ -576,7 +576,10 @@ describe('rewriteRecordLink — the real docs/adr and docs/security corpus, enum
     // four → ROUTE in the new record (ADR-014, ADR-015, ADR-016 and the threat
     // model), and four anchors and four → ROUTE in the threat model (the three ADRs
     // and the new record).
-    expect(extractAllLinks()).toHaveLength(745);
+    //
+    // 745 → 746 with the credential service in the threat model (#1716): one anchor,
+    // to the routes of the tree.
+    expect(extractAllLinks()).toHaveLength(746);
   });
 
   it('every link falls into exactly one of the four outcomes, with none left unresolved', () => {
@@ -735,7 +738,8 @@ describe('rewriteRecordLink — the real docs/adr and docs/security corpus, enum
     // anchors.
     // ADR-014's act rules (#1662): 396 → 395 external.
     // The tests of the Authority Tree (#1738): 43 → 48 anchors.
-    expect(untouchedExternalOrAnchor).toBe(395 + 48);
+    // The credential service in the threat model (#1716): 48 → 49 anchors.
+    expect(untouchedExternalOrAnchor).toBe(395 + 49);
     //
     // The 2026-10-11 decisions on ADR-011: 228 → 229 route (net +1, see the total
     // above). External, anchors, blob and unresolved unchanged.

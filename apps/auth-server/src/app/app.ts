@@ -3,6 +3,10 @@ import { randomUUID } from 'node:crypto';
 import formbody from '@fastify/formbody';
 import { backchannelLogoutPlugin } from '@qauth-labs/fastify-plugin-backchannel-logout';
 import { cachePlugin } from '@qauth-labs/fastify-plugin-cache';
+import {
+  credentialServicePlugin,
+  type CredentialServiceTestSupport,
+} from '@qauth-labs/fastify-plugin-credential-service';
 import { databasePlugin, hasRepository } from '@qauth-labs/fastify-plugin-db';
 import { dpopPlugin } from '@qauth-labs/fastify-plugin-dpop';
 import {
@@ -358,6 +362,13 @@ export interface AppOptions {
    * suite that boots with fixture plugins. Refused unless NODE_ENV is `test`; `main.ts` never sets it.
    */
   authMethodPlugins?: AuthMethodPluginTestSupport;
+  /**
+   * TEST SUPPORT — replaces the `import()` of a credential adapter's package and the
+   * reading of its manifest, and sets the identity a credential is got from (#1716),
+   * which no deployment has one of yet. Refused unless NODE_ENV is `test`; `main.ts`
+   * never sets it.
+   */
+  credentialService?: CredentialServiceTestSupport;
   /**
    * TEST SUPPORT — the MFA modes the sign-in engines read (#653) in place of
    * the realm's `signIn.mfa` (#696), for a suite that sets a client's policy,
@@ -848,6 +859,7 @@ export async function app(fastify: FastifyInstance, opts: AppOptions) {
     internalListener,
     remoteSigner,
     authMethodPlugins: authMethodPluginTestSupport,
+    credentialService: credentialServiceTestSupport,
     mfaPolicy: mfaPolicyTestSupport,
     keyDenylistTiming,
     approvalFactor: approvalFactorTestSupport,
@@ -1464,6 +1476,22 @@ export async function app(fastify: FastifyInstance, opts: AppOptions) {
     'authMethodPluginDescriptions',
     authMethodPlugins.descriptions
   );
+
+  // The credential adapters (ADR-014 §9, ADR-019 Decision 12, #1716), on the one
+  // role that serves the credential service: the code of a listed package runs here
+  // and in no other process. They follow the rules of the sign-in plugins above, and
+  // none loads while the Authority Tree is off.
+  if (plugins.has('credentialService')) {
+    await fastify.register(credentialServicePlugin, {
+      packages: env.AGENT_CREDENTIAL_ADAPTERS,
+      authorityTreeEnabled: env.AUTHORITY_TREE_ENABLED,
+      pluginApiEnabled: env.PLUGIN_API_ENABLED,
+      nodeEnv: env.NODE_ENV,
+      ...(credentialServiceTestSupport === undefined
+        ? {}
+        : { testSupport: credentialServiceTestSupport }),
+    });
+  }
 
   // Passkey sign-in (#651, #655): WEBAUTHN_ENABLED. Read by the sign-in
   // engines when they are built.

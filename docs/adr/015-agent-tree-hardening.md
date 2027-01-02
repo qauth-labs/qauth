@@ -9,7 +9,8 @@
 > shipped, and do not wait for `AUTHORITY_TREE_ENABLED`. _Amended 2027-01-01:_
 > behind that switch, the refresh rule of Decision 2 (#1679) has shipped, and
 > Decision 4 at the endpoints that exist (#1673). _Amended 2027-01-02:_ so have a node's
-> routes of Decision 3, with Decision 4 at them and the limits of Decision 6 (#1712), what
+> routes of Decision 3, with Decision 4 at them and the limits of Decision 6 (#1712), the
+> limits of the credential service (Decision 6, #1716), what
 > introspection returns only to a node (Decision 3, #1724), the
 > owner's session routes of Decision 3 (#1713), the one call that ends every session
 > (Decisions 1 and 6, Question 12; #1727), what sign-out ends at the edge of a tree
@@ -403,6 +404,13 @@ it. A 429 mints, grants and revokes nothing.**
   from one address shares them. No existing limit is raised for agents.
 - _Amended 2027-01-02 (#1712):_ each of a node's two routes takes 60 requests a minute
   from an address, whoever sends them, and 30 from the nodes of one client in one tree.
+- _Amended 2027-01-02 (#1716):_ the credential service takes 120 requests a minute from an
+  address, counted before anything of the request is read, and 60 from the nodes of one
+  client in one tree, counted once the token and its proof are checked. Those also take
+  turns in each process, with at most 8 under way, so that one tree does not hold all the
+  calls that the egress client lets run for a platform. While the store
+  that counts does not answer, it answers `503` with `Retry-After`: a program that runs
+  unattended reads a `500` as final.
 - _Amended 2027-01-02 (#1713):_ the owner's five routes name none of their own. They
   count with the other calls of the person's sign-in at the account API, 100 an hour by
   default, and never by address alone. So an owner who used them up waits, or signs in
