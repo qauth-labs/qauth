@@ -47,7 +47,10 @@ const HTTP_METHODS = [
 const OPERATION_LITERAL =
   /\b(?:call|operationUrl)\(\s*(['"`])((?:GET|POST|PUT|PATCH|DELETE) \/[^'"`]*)\1/g;
 
-/** The paths of an Authority Tree's own routes: of its nodes, and of the person it acts for. */
+/**
+ * The paths of an Authority Tree's own routes: of its nodes, and of the person it acts
+ * for. Not `/agents`, the agents a person keeps (#1664), which no tree names.
+ */
 const AUTHORITY_TREE_PATH = /^\/agent\/|\/agent-(?:sessions|tokens)(?:\/|$)/;
 
 /**
@@ -56,6 +59,10 @@ const AUTHORITY_TREE_PATH = /^\/agent\/|\/agent-(?:sessions|tokens)(?:\/|$)/;
  */
 const TITLE_TAGS =
   /(?<=['"`])(?:\[(?:GET|POST|PUT|PATCH|DELETE) \/[^\s[\]]*\] ?)+/g;
+
+/** A `describe` or `it` that does not run, or not always: its tag would stand for nothing. */
+const TURNED_OFF =
+  /\b(?:describe|it|test)(?:\.\w+)*\.(?:skip|skipIf|runIf|todo)\b/g;
 
 /** Every operation of the published document, as `METHOD /path`. */
 function publishedOperations(): string[] {
@@ -91,14 +98,19 @@ function calledOperations(): Map<string, string[]> {
   return called;
 }
 
-/** The operations the titles of `suites/authority-tree/` tag. */
-function taggedByAuthorityTree(): Set<string> {
-  return new Set(
-    wireTestFiles(join(SUITES_ROOT, 'authority-tree'))
-      .flatMap((file) => readFileSync(file, 'utf8').match(TITLE_TAGS) ?? [])
-      .flatMap((tags) => tags.trim().slice(1, -1).split('] ['))
+/** Everything in the tests of `suites/authority-tree/` that `pattern` finds. */
+const inAuthorityTree = (pattern: RegExp): string[] =>
+  wireTestFiles(join(SUITES_ROOT, 'authority-tree')).flatMap(
+    (file) => readFileSync(file, 'utf8').match(pattern) ?? []
   );
-}
+
+/** The operations the titles of `suites/authority-tree/` tag. */
+const taggedByAuthorityTree = (): Set<string> =>
+  new Set(
+    inAuthorityTree(TITLE_TAGS).flatMap((tags) =>
+      tags.trim().slice(1, -1).split('] [')
+    )
+  );
 
 const pathOf = (operation: string): string =>
   operation.slice(operation.indexOf(' ') + 1);
@@ -168,6 +180,12 @@ describe("wire coverage of the Authority Tree's routes", () => {
     const missing = operations.filter((operation) => !tagged.has(operation));
 
     expect(missing, 'operations no title tags').toEqual([]);
+  });
+
+  // The coverage script asks for a passing test of a stable operation, and asks for
+  // none of these. So a case that is turned off has to show here.
+  it('turns none of those tests off', () => {
+    expect(inAuthorityTree(TURNED_OFF)).toEqual([]);
   });
 
   it('tags only operations the published document has', () => {
