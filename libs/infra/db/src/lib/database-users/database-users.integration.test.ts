@@ -33,6 +33,7 @@ import { createAgentAvatarsRepository } from '../repositories/agent-avatars.repo
 import { createAgentBindingsRepository } from '../repositories/agent-bindings.repository';
 import { createAgentTokenLedgerRepository } from '../repositories/agent-token-ledger.repository';
 import { createAgentsRepository } from '../repositories/agents.repository';
+import { createAuthorizationCodesRepository } from '../repositories/authorization-codes.repository';
 import { createGroupsRepository } from '../repositories/groups.repository';
 import {
   type IntegrationDb,
@@ -41,6 +42,7 @@ import {
 import { createRealmAuthMethodPluginsRepository } from '../repositories/realm-auth-method-plugins.repository';
 import { createRealmKeysRepository } from '../repositories/realm-keys.repository';
 import { createRealmsRepository } from '../repositories/realms.repository';
+import { createRefreshTokensRepository } from '../repositories/refresh-tokens.repository';
 import { createUserAttributesRepository } from '../repositories/user-attributes.repository';
 import { createUserCredentialsRepository } from '../repositories/user-credentials.repository';
 import { createUsersRepository } from '../repositories/users.repository';
@@ -476,6 +478,94 @@ describe('the roles’ database users (real Postgres, #498)', () => {
       );
       expect(rows, role).toEqual([{ ended_by: 'system', reason: 'logout' }]);
     }
+  });
+
+  it('lets api and admin end and count the trees of an agent through functions alone, and admin lock one it may not change (#1704)', async () => {
+    const realmId = await seedRealm();
+    const { rows: users } = await owner().query<{ id: string }>(
+      'INSERT INTO users (realm_id) VALUES ($1) RETURNING id',
+      [realmId]
+    );
+    const userId = defined(users[0]).id;
+    const on = (role: DatabaseRole) =>
+      drizzle(roleUser(role)) as unknown as Database;
+    const agent = await createAgentsRepository(on('api')).create(realmId, {
+      handle: 'ended-bot',
+      displayName: 'Ended bot',
+      ownerUserId: userId,
+    });
+    if (agent === 'handle_taken') throw new Error('the handle was free');
+
+    for (const role of ['api', 'admin'] as const) {
+      await owner().query(
+        `INSERT INTO agent_token_ledger
+           (jti, tree_id, node_id, realm_id, user_id, agent_id, kind, client_id, scope, aud, depth, issued_at, expires_at)
+         VALUES (uuidv7(), uuidv7(), uuidv7(), $1, $2, $3, 'root', 'agent', '[]', '[]', 0, 1, $4)`,
+        [realmId, userId, agent.id, Date.now() + 60_000]
+      );
+      const ledger = createAgentTokenLedgerRepository(on(role));
+      const live = { realmId, now: Date.now(), ssoMaxLifespan: null };
+      expect(
+        await ledger.countLiveTreesOfAgents(live, [agent.id]),
+        role
+      ).toEqual(new Map([[agent.id, 1]]));
+      await on(role).transaction(async (tx) => {
+        if (role === 'admin')
+          expect(
+            await createAgentsRepository(on(role)).lock(realmId, agent.id, tx)
+          ).toMatchObject({ id: agent.id, ownerUserId: userId });
+        const tokens = createRefreshTokensRepository(on(role));
+        expect(
+          await createAuthorizationCodesRepository(
+            on(role)
+          ).invalidateForUserAndAgent(userId, agent.id, tx)
+        ).toBe(0);
+        await tokens.lockForRevocation(userId, tx);
+        await tokens.lockClientsForRevocation(userId, tx);
+        expect(
+          await ledger.endTreesOfAgent(
+            {
+              realmId,
+              agentId: agent.id,
+              endedBy: `${role === 'api' ? 'user' : 'admin'}:${userId}`,
+              reason: 'admin_revocation',
+              at: Date.now(),
+            },
+            tx
+          ),
+          role
+        ).toMatchObject({ trees: 1, nodes: 1 });
+      });
+      expect(
+        (
+          await ledger.listRevokedOfAgent({
+            now: Date.now(),
+            agent: { realmId, agentId: agent.id },
+            limit: 10,
+          })
+        ).length,
+        role
+      ).toBeGreaterThan(0);
+    }
+
+    const calls = {
+      agents_lock: `SELECT agents_lock('${realmId}', '${agent.id}')`,
+      agent_trees_end: `SELECT * FROM agent_trees_end('${realmId}', '${agent.id}', 'system', 'admin_revocation', 1)`,
+      agent_trees_count: `SELECT * FROM agent_trees_count('${realmId}', ARRAY['${agent.id}']::uuid[], 1, NULL)`,
+      agent_tokens_revoked: `SELECT * FROM agent_tokens_revoked('${realmId}', '${agent.id}', 1, NULL, NULL, 1)`,
+      agent_trees_live: `SELECT * FROM agent_trees_live('${realmId}', ARRAY['${agent.id}']::uuid[], 1, 1, NULL)`,
+    };
+    for (const role of DATABASE_ROLES)
+      for (const [name, statement] of Object.entries(calls)) {
+        const may =
+          name !== 'agent_trees_live' &&
+          (role === 'admin' || (role === 'api' && name !== 'agents_lock'));
+        if (may) continue;
+        expect(
+          await sqlState(roleUser(role).query(statement)),
+          `${role}: ${name}`
+        ).toBe(DENIED);
+      }
   });
 
   it('lets api keep the agents of a realm, web show one and admin see who owns one, and nothing more (#1654, #1664)', async () => {

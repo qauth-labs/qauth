@@ -127,6 +127,16 @@ export interface AgentsRepository {
     id: string,
     tx: DbClient
   ): Promise<AgentRecord | undefined>;
+  /**
+   * {@link findById}, with the agent's row locked in `tx` as {@link lockOwned}
+   * locks it, through the function `agents_lock` (#1704): the `admin` role may
+   * read an agent and not change it.
+   */
+  lock(
+    realmId: string,
+    id: string,
+    tx: DbClient
+  ): Promise<AgentRecord | undefined>;
   /** Whether the user owns an agent of the realm, active or not. */
   ownsAny(
     realmId: string,
@@ -208,16 +218,22 @@ export function createAgentsRepository(defaultDb: DbClient): AgentsRepository {
       .where(and(ownedBy(realmId, ownerUserId), eq(agents.id, id)))
       .limit(1);
 
+  const findById = async (
+    realmId: string,
+    id: string,
+    tx: DbClient = defaultDb
+  ): Promise<AgentRecord | undefined> => {
+    if (!isUuid(realmId) || !isUuid(id)) return undefined;
+    const [row] = await tx
+      .select()
+      .from(agents)
+      .where(and(eq(agents.realmId, realmId), eq(agents.id, id)))
+      .limit(1);
+    return row;
+  };
+
   return {
-    async findById(realmId, id, tx) {
-      if (!isUuid(realmId) || !isUuid(id)) return undefined;
-      const [row] = await (tx ?? defaultDb)
-        .select()
-        .from(agents)
-        .where(and(eq(agents.realmId, realmId), eq(agents.id, id)))
-        .limit(1);
-      return row;
-    },
+    findById,
 
     async findByHandle(realmId, handle, tx) {
       if (!isUuid(realmId)) return undefined;
@@ -287,6 +303,15 @@ export function createAgentsRepository(defaultDb: DbClient): AgentsRepository {
         'update'
       );
       return row;
+    },
+
+    async lock(realmId, id, tx) {
+      if (!isUuid(realmId) || !isUuid(id)) return undefined;
+      await tx.execute(
+        sql`select "agents_lock"(${realmId}::uuid, ${id}::uuid)`
+      );
+      // Read after the wait, so it is what the change before left.
+      return findById(realmId, id, tx);
     },
 
     async ownsAny(realmId, ownerUserId, tx) {

@@ -97,6 +97,24 @@ export interface AgentTreeEnding {
   readonly at?: number;
 }
 
+/** The end of every live tree of one agent, by whose hand and why (ADR-014 §13, #1704). */
+export interface AgentTreesEnding extends Pick<
+  AgentTreeEnding,
+  'realmId' | 'endedBy' | 'reason'
+> {
+  readonly agentId: string;
+  /** When they end, in epoch ms, and what has expired by then. */
+  readonly at: number;
+}
+
+/** What the end of every live tree of one agent ended. */
+export interface EndedAgentTrees {
+  readonly trees: number;
+  readonly nodes: number;
+  /** When the last of their tokens expires, in epoch ms; `null` when nothing ended. */
+  readonly lastExpiresAt: number | null;
+}
+
 /** A revoked token that has not expired: what the denylist needs of it. */
 export type RevokedAgentToken = Pick<
   AgentTokenLedgerRow,
@@ -112,6 +130,14 @@ export interface RevokedAgentTokensPage {
   /** The last token of the page before. */
   readonly after?: Pick<RevokedAgentToken, 'expiresAt' | 'jti'>;
   readonly limit: number;
+}
+
+/** Which revoked tokens of one agent to read, a page at a time. */
+export interface RevokedTokensOfAgentPage extends Pick<
+  RevokedAgentTokensPage,
+  'now' | 'after' | 'limit'
+> {
+  readonly agent: { readonly realmId: string; readonly agentId: string };
 }
 
 /** What one batch of a purge of the ledger takes. */
@@ -228,6 +254,21 @@ export interface AgentTokenLedgerRepository extends AgentTreeReads {
   endTree(ending: AgentTreeEnding, tx: DbClient): Promise<number>;
 
   /**
+   * {@link endTree} for every live tree that roots in one agent, one after the other
+   * by `tree_id` (ADR-014 §13, #1704): the database function `agent_trees_end`, since
+   * the admin API calls it too and reads nothing of the ledger.
+   *
+   * Hold the agent's row first (`agents.lockOwned`, `agents.lock`), so that no root of
+   * it starts meanwhile; then the token lock of its owner, exclusively
+   * (`refreshTokens.lockForRevocation`), and those of the clients
+   * (`refreshTokens.lockClientsForRevocation`). A READ COMMITTED transaction, as there.
+   */
+  endTreesOfAgent(
+    ending: AgentTreesEnding,
+    tx: DbClient
+  ): Promise<EndedAgentTrees>;
+
+  /**
    * The realm's row of a token that a refresh issued and that nothing has come of
    * (ADR-015 Decision 2, #1729): it is not revoked, and no token was made from it.
    * `undefined` for every other token. Whether the client or anyone else called a
@@ -261,6 +302,15 @@ export interface AgentTokenLedgerRepository extends AgentTreeReads {
    */
   listRevoked(
     page: RevokedAgentTokensPage,
+    tx?: DbClient
+  ): Promise<RevokedAgentToken[]>;
+
+  /**
+   * {@link listRevoked} for the trees of one agent (#1704), through the database
+   * function `agent_tokens_revoked`, which the admin API may call.
+   */
+  listRevokedOfAgent(
+    page: RevokedTokensOfAgentPage,
     tx?: DbClient
   ): Promise<RevokedAgentToken[]>;
 
@@ -514,6 +564,30 @@ export function createAgentTokenLedgerRepository(
       return returnedRow(rows, 'agentTokenLedger.endTree').marked;
     },
 
+    async endTreesOfAgent({ realmId, agentId, endedBy, reason, at }, tx) {
+      await allowLongStatement(tx);
+      const { rows } = await tx.execute<{
+        trees: number;
+        nodes: number;
+        last_expires_at: string | null;
+      }>(sql`
+        select "trees", "nodes", "last_expires_at"
+          from "agent_trees_end"(
+            ${realmId}::uuid, ${agentId}::uuid, ${endedBy}::text, ${reason}::text, ${at}::bigint
+          )
+      `);
+      const { trees, nodes, last_expires_at } = returnedRow(
+        rows,
+        'agentTokenLedger.endTreesOfAgent'
+      );
+      return {
+        trees,
+        nodes,
+        lastExpiresAt:
+          last_expires_at === null ? null : Number(last_expires_at),
+      };
+    },
+
     async findUnusedRefresh(realmId, jti, tx = defaultDb) {
       const [row] = await tx
         .select()
@@ -550,6 +624,30 @@ export function createAgentTokenLedgerRepository(
         )
         .orderBy(asc(expiresAt), asc(jti))
         .limit(limit);
+    },
+
+    async listRevokedOfAgent(
+      { now, agent: { realmId, agentId }, after, limit },
+      tx = defaultDb
+    ) {
+      const { rows } = await tx.execute<{
+        jti: string;
+        client_id: string;
+        expires_at: string;
+      }>(sql`
+        select "jti", "client_id", "expires_at"
+          from "agent_tokens_revoked"(
+            ${realmId}::uuid, ${agentId}::uuid, ${now}::bigint,
+            ${after?.expiresAt ?? null}::bigint, ${after?.jti ?? null}::uuid, ${limit}::integer
+          )
+         order by "expires_at", "jti"
+      `);
+      return rows.map((row) => ({
+        jti: row.jti,
+        realmId,
+        clientId: row.client_id,
+        expiresAt: Number(row.expires_at),
+      }));
     },
 
     async deleteEndedTrees({ expiredBefore, now, limit }) {

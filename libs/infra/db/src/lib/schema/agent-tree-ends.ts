@@ -29,6 +29,10 @@ export const AGENT_TREE_END_REASONS = [
   'node_revocation',
   // The person whose tree it is ended it in the account API (#1713).
   'owner_revocation',
+  // An admin of the realm ended every tree of an agent, and an agent was
+  // deactivated, which ends its trees (#1704).
+  'admin_revocation',
+  'agent_deactivated',
   // A code or a refresh token was used a second time.
   'code_replay',
   'device_code_replay',

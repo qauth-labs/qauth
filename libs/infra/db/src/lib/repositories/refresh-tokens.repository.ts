@@ -491,6 +491,23 @@ export function createRefreshTokensRepository(
       await lockUserTokens(tx, 'revoke', userId);
     },
 
+    async lockClientsForRevocation(
+      userId: string,
+      tx: DbClient
+    ): Promise<void> {
+      const clients = await tx
+        .selectDistinct({ id: refreshTokens.oauthClientId })
+        .from(refreshTokens)
+        .where(
+          and(
+            eq(refreshTokens.userId, userId),
+            eq(refreshTokens.revoked, false)
+          )
+        )
+        .orderBy(refreshTokens.oauthClientId);
+      for (const { id } of clients) await lockClientTokens(tx, 'issue', id);
+    },
+
     /**
      * Revoke every token in a refresh-token family in a single statement.
      *

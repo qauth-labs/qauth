@@ -124,6 +124,12 @@ export const agentTokenLedger = pgTable(
     index('idx_agent_token_ledger_owner_roots')
       .on(t.realmId, t.userId)
       .where(sql`${t.kind} = 'root'`),
+    // The trees of an agent that nobody has ended (#1704). Most trees name no agent.
+    index('idx_agent_token_ledger_agent_roots')
+      .on(t.agentId)
+      .where(
+        sql`${t.kind} = 'root' AND ${t.agentId} IS NOT NULL AND ${t.revokedAt} IS NULL`
+      ),
     // The node a key has in a tree.
     index('idx_agent_token_ledger_tree_instance').on(t.treeId, t.instanceJkt),
     // The purge reads the rows past the retention alone.

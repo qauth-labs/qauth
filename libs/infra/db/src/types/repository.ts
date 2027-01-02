@@ -1617,6 +1617,14 @@ export interface RefreshTokensRepository {
    */
   lockForRevocation(userId: string, tx: DbClient): Promise<void>;
   /**
+   * Take the token lock, shared, of each client the user has an unrevoked refresh
+   * token of, and of its realm, until `tx` ends. For an end of several families at
+   * once (#1704), after {@link lockForRevocation}: a revocation of every token of such
+   * a client or of the realm locks the same rows in an order of its own, and without
+   * this the two could deadlock.
+   */
+  lockClientsForRevocation(userId: string, tx: DbClient): Promise<void>;
+  /**
    * Revoke all tokens in a refresh-token family.
    *
    * Triggered when a revoked token is replayed: the whole family (every
@@ -2051,6 +2059,16 @@ export interface AuthorizationCodesRepository {
   invalidateForUserAndUpstream(
     userId: string,
     upstream: string,
+    tx?: DbClient
+  ): Promise<number>;
+  /**
+   * Invalidate all unredeemed codes a user holds for an Authority Tree that
+   * roots in one agent (#1704: the end of the agent's trees). Returns count of
+   * invalidated codes.
+   */
+  invalidateForUserAndAgent(
+    userId: string,
+    agentId: string,
     tx?: DbClient
   ): Promise<number>;
   /**
