@@ -322,7 +322,13 @@ describe('a removal (#1323)', () => {
     ).toHaveBeenCalledWith(USER, ['session-live', 'session-ended'], TX);
     expect(
       fastify.repositories.refreshTokens.revokeFamiliesOfSignIns
-    ).toHaveBeenCalledWith(USER, [11, 12], 'new_credential_removed', TX);
+    ).toHaveBeenCalledWith(
+      USER,
+      [11, 12],
+      'new_credential_removed',
+      { trees: 'end' },
+      TX
+    );
     expect(store.removeRecoveryCodes).toHaveBeenCalledTimes(1);
     expect(emitUserEvent.mock.calls[0]?.[2]).toMatchObject({ whileNew: true });
   });

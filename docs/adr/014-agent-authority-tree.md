@@ -19,8 +19,9 @@
 > (§4(d), §5, #1710), its scope half on the delegation branch (§4(d), #753), the
 > cascade of RFC 7009 revocation (§6, #1702), the end of a tree with its root's grant
 > (§6, #1711), a node's own revocation by `jti` and `tree_id` (§6, #1712), the routes
-> by which the person reads their trees and ends one (§6, §7, #1713), and the public
-> profile of an agent (§13, #1666). Parts it builds on
+> by which the person reads their trees and ends one (§6, §7, #1713), a sign-out that
+> leaves them alone (decision 1, #1726), and the public profile of an agent (§13, #1666).
+> Parts it builds on
 > have shipped: DPoP, client
 > assertions at introspection and revocation, passkeys, security-event streams
 > and `resource-guard`. Every fork takes the fail-closed option, every new
@@ -609,6 +610,14 @@
 >   carries no `cnf`. It is absent where there was none, and `scope` where the token has none.
 >
 > No other rule changed.
+>
+> **Amended 2027-01-02 (#1726):** sign-out spares a tree, as decision 1 has it, at the
+> account API's two sign-outs and at the end-session endpoint. What the decision left open:
+>
+> - Whether a client is an agent is what its row says at the sign-out. A CIMD client's row
+>   says what its document did when QAuth last read it, and a sign-out fetches none.
+> - A sign-out that an admin makes while acting for the person (ADR-019 Decision 7) is not
+>   the person's own, and ends the trees.
 
 ## Context
 

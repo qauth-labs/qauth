@@ -13,5 +13,7 @@ export async function sweepAfterSessionsEnded(
   reason: string
 ): Promise<void> {
   await fastify.repositories.authorizationCodes.invalidateForUser(userId);
-  await fastify.repositories.refreshTokens.revokeAllForUser(userId, reason);
+  await fastify.repositories.refreshTokens.revokeAllForUser(userId, reason, {
+    trees: 'end',
+  });
 }

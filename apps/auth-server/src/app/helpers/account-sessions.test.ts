@@ -38,6 +38,8 @@ const OWNER = {
   userId: USER_ID,
   clientId: 'account-console',
 };
+/** The rule of an end that answers a danger, where a test is not about the person's agents. */
+const END = { trees: 'end' } as const;
 
 /** A server whose sessions are the fixture's, with the token repositories the changes call. */
 function server() {
@@ -213,7 +215,7 @@ describe('endAccountSession (#1110)', () => {
     const sid = signIn({ authTime });
     const kept = signIn({});
 
-    expect(await endAccountSession(fastify, REQUEST, OWNER, sid)).toEqual({
+    expect(await endAccountSession(fastify, REQUEST, OWNER, sid, END)).toEqual({
       kind: 'ended',
     });
 
@@ -233,12 +235,12 @@ describe('endAccountSession (#1110)', () => {
     );
     expect(
       repositories.refreshTokens.revokeFamiliesOfSignIns
-    ).toHaveBeenCalledWith(USER_ID, [authTime], 'session_ended');
+    ).toHaveBeenCalledWith(USER_ID, [authTime], 'session_ended', END);
     // And the families its codes started (#1144), which a logout-only
     // session's carry no `auth_time` to find them by.
     expect(
       repositories.refreshTokens.revokeFamiliesOfSession
-    ).toHaveBeenCalledWith(USER_ID, sid, 'session_ended');
+    ).toHaveBeenCalledWith(USER_ID, sid, 'session_ended', END);
     expect(repositories.refreshTokens.revokeAllForUser).not.toHaveBeenCalled();
     expect(emitUserEvent).toHaveBeenCalledTimes(1);
     expect(emitUserEvent).toHaveBeenCalledWith(
@@ -259,7 +261,7 @@ describe('endAccountSession (#1110)', () => {
     const sid = signIn({});
     const act = { sub: 'agent-client' };
 
-    await endAccountSession(fastify, REQUEST, { ...OWNER, act }, sid);
+    await endAccountSession(fastify, REQUEST, { ...OWNER, act }, sid, END);
 
     expect(emitUserEvent).toHaveBeenCalledWith(
       REQUEST,
@@ -279,7 +281,9 @@ describe('endAccountSession (#1110)', () => {
       elsewhere,
       '00000000-0000-4000-8000-0000000000ff',
     ]) {
-      expect(await endAccountSession(fastify, REQUEST, OWNER, sid)).toEqual({
+      expect(
+        await endAccountSession(fastify, REQUEST, OWNER, sid, END)
+      ).toEqual({
         kind: 'not_found',
       });
     }
@@ -301,11 +305,11 @@ describe('endAccountSession (#1110)', () => {
       new Error('pool')
     );
     await expect(
-      endAccountSession(fastify, REQUEST, OWNER, sid)
+      endAccountSession(fastify, REQUEST, OWNER, sid, END)
     ).rejects.toThrow('pool');
     expect(emitUserEvent).not.toHaveBeenCalled();
 
-    expect(await endAccountSession(fastify, REQUEST, OWNER, sid)).toEqual({
+    expect(await endAccountSession(fastify, REQUEST, OWNER, sid, END)).toEqual({
       kind: 'not_found',
     });
 
@@ -314,7 +318,7 @@ describe('endAccountSession (#1110)', () => {
     ).toHaveBeenCalledTimes(2);
     expect(
       repositories.refreshTokens.revokeFamiliesOfSignIns
-    ).toHaveBeenLastCalledWith(USER_ID, [authTime], 'session_ended');
+    ).toHaveBeenLastCalledWith(USER_ID, [authTime], 'session_ended', END);
     // The end already happened: no second sign-out is recorded for it.
     expect(emitUserEvent).not.toHaveBeenCalled();
   });
@@ -327,7 +331,7 @@ describe('endAllAccountSessions (#1110)', () => {
     const two = signIn({});
     const theirs = signIn({ userId: OTHER_USER_ID });
 
-    const ended = await endAllAccountSessions(fastify, REQUEST, OWNER);
+    const ended = await endAllAccountSessions(fastify, REQUEST, OWNER, END);
 
     expect([...ended].sort()).toEqual([one, two].sort());
     expect(sessions.service.sessions.has(theirs)).toBe(true);
@@ -342,7 +346,8 @@ describe('endAllAccountSessions (#1110)', () => {
     ).toHaveBeenCalledWith(USER_ID);
     expect(repositories.refreshTokens.revokeAllForUser).toHaveBeenCalledWith(
       USER_ID,
-      'logout'
+      'logout',
+      END
     );
     // Codes first: one redeemed after the refresh sweep would survive it.
     expect(
@@ -369,6 +374,7 @@ describe('endAllAccountSessions (#1110)', () => {
     const two = signIn({});
 
     const ended = await endAllAccountSessions(fastify, REQUEST, OWNER, {
+      ...END,
       keepSid: kept,
     });
 
@@ -380,7 +386,8 @@ describe('endAllAccountSessions (#1110)', () => {
     // Every refresh family still: a family names no session to keep.
     expect(repositories.refreshTokens.revokeAllForUser).toHaveBeenCalledWith(
       USER_ID,
-      'logout'
+      'logout',
+      END
     );
     const recorded = emitUserEvent.mock.calls.map(
       (call) => call[2] as { sid?: string }
@@ -398,6 +405,7 @@ describe('endAllAccountSessions (#1110)', () => {
     );
 
     const ended = await endAllAccountSessions(fastify, REQUEST, OWNER, {
+      ...END,
       keepSid: signUp,
     });
 
@@ -426,12 +434,13 @@ describe('endAllAccountSessions (#1110)', () => {
   it('keeps nothing when the session asked for has ended, and records one sign-out without a sid', async () => {
     const { fastify, sessions, signIn } = server();
     const gone = signIn({});
-    await endAccountSession(fastify, REQUEST, OWNER, gone);
+    await endAccountSession(fastify, REQUEST, OWNER, gone, END);
     const one = signIn({});
     const two = signIn({});
     emitUserEvent.mockClear();
 
     const ended = await endAllAccountSessions(fastify, REQUEST, OWNER, {
+      ...END,
       keepSid: gone,
     });
 
@@ -451,7 +460,10 @@ describe('endAllAccountSessions (#1110)', () => {
     const theirs = signIn({ userId: OTHER_USER_ID });
     signIn({});
 
-    await endAllAccountSessions(fastify, REQUEST, OWNER, { keepSid: theirs });
+    await endAllAccountSessions(fastify, REQUEST, OWNER, {
+      ...END,
+      keepSid: theirs,
+    });
 
     expect(emitUserEvent).toHaveBeenCalledTimes(1);
     expect(emitUserEvent).toHaveBeenCalledWith(
@@ -461,4 +473,44 @@ describe('endAllAccountSessions (#1110)', () => {
       expect.any(Object)
     );
   });
+});
+
+describe('the agents of the person (#1726)', () => {
+  it.each(['spare', 'end'] as const)(
+    'asks each sweep of both ends for what its caller said: %s',
+    async (trees) => {
+      const { fastify, repositories, signIn } = server();
+      const authTime = Date.now() - 60_000;
+      const sid = signIn({ authTime });
+
+      await endAccountSession(fastify, REQUEST, OWNER, sid, { trees });
+      await endAllAccountSessions(fastify, REQUEST, OWNER, {
+        trees,
+        keepSid: signIn({}),
+      });
+
+      const { refreshTokens, authorizationCodes } = repositories;
+      expect(refreshTokens.revokeFamiliesOfSignIns).toHaveBeenCalledWith(
+        USER_ID,
+        [authTime],
+        'session_ended',
+        { trees }
+      );
+      expect(refreshTokens.revokeFamiliesOfSession).toHaveBeenCalledWith(
+        USER_ID,
+        sid,
+        'session_ended',
+        { trees }
+      );
+      expect(refreshTokens.revokeAllForUser).toHaveBeenCalledWith(
+        USER_ID,
+        'logout',
+        { trees }
+      );
+      // An agent's unredeemed code is spent all the same: no tree started from it.
+      expect(authorizationCodes.invalidateForUser).toHaveBeenCalledWith(
+        USER_ID
+      );
+    }
+  );
 });

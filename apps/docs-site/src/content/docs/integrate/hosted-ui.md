@@ -167,7 +167,8 @@ sign-in, or the realm's `sso_max_lifespan` when it sets one. Use does not
 extend it, and `sso_idle_timeout` can end it sooner.
 "Sign out everywhere", in the account console or through
 [`POST /account/v1-rc.1/sessions/end-all`](/integrate/api-reference/#post-accountv1-rc1sessionsend-all),
-ends every browser session of the user.
+ends every browser session of the user. With the Authority Tree on, it leaves the
+[agents they allowed](/integrate/agent-authorization/#when-the-approval-ends) running.
 
 ### Step-up
 

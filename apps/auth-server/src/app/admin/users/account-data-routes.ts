@@ -259,18 +259,21 @@ export function accountDataRoutes(fastify: FastifyInstance): void {
       if (ended === undefined) throw new NotFoundError('Session', sessionId);
       // The families its sign-in opened carry its auth_time (#662), and a
       // logout-only session's are linked to it (#1144), as the owner's own
-      // end of a session finds them (`helpers/account-sessions.ts`). The
-      // revocation spent the session's codes already.
+      // end of a session finds them (`helpers/account-sessions.ts`). Unlike
+      // that one, an admin's ends the agents too (#1726). The revocation spent
+      // the session's codes already.
       await request.server.repositories.refreshTokens.revokeFamiliesOfSignIns(
         userId,
         [ended.session.authTime],
         SESSION_ENDED_REVOKE_REASON,
+        { trees: 'end' },
         tx
       );
       await request.server.repositories.refreshTokens.revokeFamiliesOfSession(
         userId,
         ended.session.id,
         SESSION_ENDED_REVOKE_REASON,
+        { trees: 'end' },
         tx
       );
       await emitUserEvent(
@@ -333,6 +336,7 @@ export function accountDataRoutes(fastify: FastifyInstance): void {
         await request.server.repositories.refreshTokens.revokeAllForUser(
           userId,
           ADMIN_SIGN_OUT_REVOKE_REASON,
+          { trees: 'end' },
           tx
         );
       const ended = await request.server.repositories.sessions.revokeForUser(

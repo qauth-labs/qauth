@@ -1,4 +1,11 @@
-import { Alert, Button, Heading, KeyValueList, Text } from '@qauth-labs/ui';
+import {
+  Alert,
+  Button,
+  Heading,
+  KeyValueList,
+  Link,
+  Text,
+} from '@qauth-labs/ui';
 import { type Translator, useTranslator } from '@qauth-labs/ui/i18n';
 import { Checkbox, Dialog } from '@qauth-labs/ui/interactive';
 import { useEffect, useId, useRef, useState } from 'react';
@@ -35,6 +42,8 @@ import { useHydrated } from './sign-in-methods';
  *   on this browser", every session but this one. Signed out everywhere, the
  *   page signs this browser out of the console too; kept, the console signs
  *   in again through the realm's session, as after a password change.
+ * - Neither ends the agents the person allowed (#1726). The page and the dialog
+ *   say so, and where the person ends one.
  *
  * Every change runs on the console's server (`server/sessions.ts`).
  */
@@ -433,6 +442,12 @@ export function SessionsPage({
       <div className="flex flex-col gap-2">
         <Heading level={1}>{sectionName(t, 'sessions')}</Heading>
         <Text>{sectionIntro(t, 'sessions')}</Text>
+        <Text tone="muted">
+          {t('account.sessions.agents')}{' '}
+          <Link href="/connected-apps">
+            {t('account.sessions.agents.link')}
+          </Link>
+        </Text>
       </div>
       <SessionList
         sessions={sessions}
