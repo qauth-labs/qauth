@@ -151,8 +151,7 @@ describe('what each role loads (the boot-time list)', () => {
    */
   const UNUSED: readonly RepositoryName[] = [
     'auditLogs',
-    // No route reads an agent's picture or its bindings yet (#1654).
-    'agentAvatars',
+    // No route reads an agent's bindings yet (#1654).
     'agentBindings',
   ];
 

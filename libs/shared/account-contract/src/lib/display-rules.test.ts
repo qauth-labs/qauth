@@ -62,6 +62,9 @@ const OPEN_OBJECTS = ['Problem'];
 /** The longest bounded string the API carries. */
 const MAX_LENGTH_CAP = 2048;
 
+/** The one picture a request carries, as base64: no text, and as long as 512 KiB of it. */
+const PICTURE = 'AgentAvatarUpload.image';
+
 interface StringNode {
   readonly at: string;
   readonly schema: JsonSchema;
@@ -241,7 +244,7 @@ describe('the display rule (ADR-019 Decision 6)', () => {
     }
   });
 
-  it('takes no request string that is not an enum, a constant or a bounded, patterned value, but a password', () => {
+  it('takes no request string that is not an enum, a constant or a bounded, patterned value, but a password and a picture', () => {
     const { strings } = walk('request');
     const passwords = strings
       .filter(({ schema }) => isPassword(schema))
@@ -253,6 +256,14 @@ describe('the display rule (ADR-019 Decision 6)', () => {
     for (const node of strings) {
       if (isPassword(node.schema)) {
         expect(node.schema['maxLength'], node.at).toBe(256);
+        continue;
+      }
+      if (node.at === PICTURE) {
+        expect(node.schema).toMatchObject({
+          contentEncoding: 'base64',
+          maxLength: 4 * Math.ceil((512 * 1024) / 3),
+          pattern: expect.stringContaining('A-Za-z0-9+/') as string,
+        });
         continue;
       }
       assertBoundedAndPatterned(node);

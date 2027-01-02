@@ -19,7 +19,8 @@ import { requestRealm } from './request-realm';
  *
  * A handle that is taken is answered `409`, also when the agent's profile is
  * private. So the counts of the two routes that take a handle are low, and they
- * are an hour's.
+ * are an hour's. So is the count of the avatar's upload: each one keeps the one
+ * picture thread of the process (`../admin/images/png-reencoder.ts`) busy.
  */
 
 const MINUTE_MS = 60_000;
@@ -35,6 +36,8 @@ export const AGENT_PERSON_LIMITS = {
   'account.agents.update': { max: 60, timeWindow: 60 * MINUTE_MS },
   'account.agents.deactivate': { max: 30, timeWindow: MINUTE_MS },
   'account.agents.reactivate': { max: 30, timeWindow: MINUTE_MS },
+  'account.agents.avatar.upload': { max: 20, timeWindow: 60 * MINUTE_MS },
+  'account.agents.avatar.delete': { max: 30, timeWindow: MINUTE_MS },
 } as const;
 
 /** An operation on the agents of the account API. */

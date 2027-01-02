@@ -23,6 +23,8 @@ export const EXPERIMENTAL_OPERATIONS: readonly string[] = [
   'POST /account/v1-rc.1/agents',
   'GET /account/v1-rc.1/agents/{agentId}',
   'PATCH /account/v1-rc.1/agents/{agentId}',
+  'POST /account/v1-rc.1/agents/{agentId}/avatar',
+  'DELETE /account/v1-rc.1/agents/{agentId}/avatar',
   'POST /account/v1-rc.1/agents/{agentId}/deactivate',
   'POST /account/v1-rc.1/agents/{agentId}/reactivate',
   'POST /agent/v1-rc.0/sessions/{tree_id}/revoke',

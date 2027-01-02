@@ -1,3 +1,4 @@
+export * from './lib/agent-avatars';
 export * from './lib/approvals';
 export type * from './lib/auth-method-plugins';
 export * from './lib/client-logos';

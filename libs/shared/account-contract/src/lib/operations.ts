@@ -190,6 +190,17 @@ const ADDRESSES = {
   signInAddressChange: 'allowed',
 };
 
+/** A PNG of one pixel, as the picture thread of the auth server writes it. */
+const AVATAR_BASE64 =
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAC0lEQVR4AWMAggYAAIUAgRZ1KbAAAAAASUVORK5CYII=';
+const AVATAR = {
+  width: 1,
+  height: 1,
+  size: 68,
+  sha256: 'e478b40b7108aa6899cc5fb311ff251384bc1a7713ea8fd6bcb4515db5258e18',
+  updatedAt: '2027-01-05T08:30:00Z',
+};
+
 const AGENT = {
   id: AGENT_ID,
   handle: 'release-bot',
@@ -1315,6 +1326,59 @@ export const ACCOUNT_OPERATIONS: readonly AccountOperation[] = [
       pathParams: { agentId: AGENT_ID },
       response: { ...AGENT, updatedAt: '2027-01-05T08:30:00Z' },
       etag: NEXT_ETAG,
+    },
+  },
+
+  {
+    id: 'account.agents.avatar.upload',
+    method: 'post',
+    path: '/agents/{agentId}/avatar',
+    tag: 'Agents',
+    summary: 'Give an agent a picture',
+    description: `Upload the picture people know the agent by, in the place of the one it has, if any. It is a PNG of at most ${AGENT_LIMITS.avatarBytes} bytes, as base64; a larger one is \`content_too_large\`. The server stores a PNG it writes itself from the pixels alone, so no text, location or colour profile in the file is kept, and the answer describes that PNG. What is no PNG, or a broken one, is \`unprocessable_content\` with the reason \`invalid_format\`; a PNG with a side over ${AGENT_LIMITS.avatarDimension} pixels, or one that is over ${AGENT_LIMITS.avatarBytes} bytes once it is written again, with \`not_allowed\`. \`service_unavailable\` with \`Retry-After\` while too many pictures wait. Another person’s agent is \`not_found\`, as one that does not exist. Served while \`AUTHORITY_TREE_ENABLED\` is on.`,
+    stability: 'experimental',
+    class: 'write',
+    permission: 'agents.write',
+    freshAuthentication: 'none',
+    actChain: 'refused',
+    pathParameters: { agentId: 'The agent’s id.' },
+    body: {
+      mediaType: 'application/json',
+      schema: 'AgentAvatarUpload',
+      required: true,
+    },
+    success: {
+      status: 200,
+      schema: 'AgentAvatar',
+      description: 'The picture as it is stored.',
+    },
+    codes: ['not_found', 'unprocessable_content'],
+    example: {
+      summary: 'A picture of one pixel',
+      pathParams: { agentId: AGENT_ID },
+      body: { image: AVATAR_BASE64 },
+      response: AVATAR,
+    },
+  },
+  {
+    id: 'account.agents.avatar.delete',
+    method: 'delete',
+    path: '/agents/{agentId}/avatar',
+    tag: 'Agents',
+    summary: 'Remove the picture of an agent',
+    description:
+      'Remove the agent’s picture. An agent that has none is `not_found`, and so is another person’s, as one that does not exist. Served while `AUTHORITY_TREE_ENABLED` is on.',
+    stability: 'experimental',
+    class: 'write',
+    permission: 'agents.write',
+    freshAuthentication: 'none',
+    actChain: 'refused',
+    pathParameters: { agentId: 'The agent’s id.' },
+    success: NO_CONTENT('The agent has no picture any more.'),
+    codes: ['not_found'],
+    example: {
+      summary: 'Remove it',
+      pathParams: { agentId: AGENT_ID },
     },
   },
 

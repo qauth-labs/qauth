@@ -1216,6 +1216,51 @@ export const userAgentReactivated = defineEventType({
   data: z.strictObject(agentMembers()),
 });
 
+/** What the two events about an agent's picture hold: its agent, and the picture by its digest. */
+const agentAvatarMembers = (sha256: string) => ({
+  ...agentMembers(),
+  sha256: z
+    .string()
+    .regex(/^[0-9a-f]{64}$/)
+    .describe(sha256),
+});
+
+export const userAgentAvatarUploaded = defineEventType({
+  name: 'user.agent_avatar_uploaded',
+  version: 1,
+  rc: 0,
+  title: 'Agent avatar uploaded',
+  description:
+    'The owner of an agent gave it a picture through the account API (`account.agents.avatar.upload`), in the place of the one it had, if any. What is stored is a PNG that QAuth wrote from the pixels of the upload. The subject is the owner. Emitted only while `AUTHORITY_TREE_ENABLED` is on.',
+  category: 'user',
+  severity: 'info',
+  since: AGENTS_RELEASE,
+  subject: 'user',
+  data: z.strictObject(
+    agentAvatarMembers(
+      'The SHA-256 of the stored PNG, in lower-case hex. Never the picture, nor the digest of the file that was sent.'
+    )
+  ),
+});
+
+export const userAgentAvatarRemoved = defineEventType({
+  name: 'user.agent_avatar_removed',
+  version: 1,
+  rc: 0,
+  title: 'Agent avatar removed',
+  description:
+    'The owner of an agent removed its picture through the account API (`account.agents.avatar.delete`): the agent has none now. The subject is the owner. Emitted only while `AUTHORITY_TREE_ENABLED` is on.',
+  category: 'user',
+  severity: 'info',
+  since: AGENTS_RELEASE,
+  subject: 'user',
+  data: z.strictObject(
+    agentAvatarMembers(
+      'The SHA-256 of the PNG that was removed, in lower-case hex.'
+    )
+  ),
+});
+
 export const userAgentSessionEnded = defineEventType({
   name: 'user.agent_session_ended',
   version: 1,
@@ -1465,6 +1510,8 @@ export const USER_EVENT_TYPES = [
   userAgentChanged,
   userAgentDeactivated,
   userAgentReactivated,
+  userAgentAvatarUploaded,
+  userAgentAvatarRemoved,
   userAgentSessionEnded,
   userAgentSessionsEnded,
   userVerified,

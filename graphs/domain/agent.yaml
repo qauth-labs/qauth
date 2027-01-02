@@ -1,6 +1,7 @@
 # The hand-written overlay of Agent, the agents table (ADR-014 §13, #1654): a record a person owns, which an Authority
 # Tree can root in. The entity and its fields are generated from the Drizzle schema (#563); an overlay only adds to them
 # (#564). This one adds the examples, who may do what on the account API (#1664), and the two writes its flows invoke.
+# It holds the agent's picture too, AgentAvatar, and its two writes (#1675).
 schema: delurio-graph/0
 kind: domain
 id: qauth
@@ -30,6 +31,17 @@ entities:
         createdAt: 1799057520000
         updatedAt: 1799057520000
 
+  AgentAvatar:
+    examples:
+      # the picture of that agent, one pixel: the PNG the server wrote, never the file that was uploaded
+      - agentId: 019b2d4e-6f7a-7b8c-9d0e-1f2a3b4c5d6e
+        realmId: 0199f99e-4a5b-7c6d-8e7f-8091a2b3c4d5
+        width: 1
+        height: 1
+        image: iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAC0lEQVR4AWMAggYAAIUAgRZ1KbAAAAAASUVORK5CYII=
+        sha256: e478b40b7108aa6899cc5fb311ff251384bc1a7713ea8fd6bcb4515db5258e18
+        updatedAt: 1799057520000
+
 policies:
   # The account API's agents, while AUTHORITY_TREE_ENABLED is on. An act-chain token and a token of a tree are refused,
   # the reads included (ADR-015 Decision 3).
@@ -44,10 +56,17 @@ policies:
     write: [Agent]
     do: [Agent.create, Agent.change]
     source: apps/auth-server/src/app/routes/account/agents.ts:271
+  # Its picture, on the same terms. No API answers the picture itself: the account API says its size and its SHA-256.
+  - actor: account
+    needs: qauth:account:write
+    where: "the avatar's Agent.ownerUserId = caller: another person's agent reads as one that does not exist"
+    write: [AgentAvatar]
+    do: [AgentAvatar.put, AgentAvatar.delete]
+    source: apps/auth-server/src/app/routes/account/agent-avatars.ts:103
 
 actions:
   Agent.create:
-    source: apps/auth-server/src/app/helpers/account-agents.ts:229
+    source: apps/auth-server/src/app/helpers/account-agents.ts:235
     body:
       type: object
       required: [realmId, ownerUserId, handle, displayName]
@@ -68,7 +87,7 @@ actions:
       is one answer.
 
   Agent.change:
-    source: apps/auth-server/src/app/helpers/account-agents.ts:181
+    source: apps/auth-server/src/app/helpers/account-agents.ts:187
     body:
       type: object
       required: [realmId, ownerUserId, id]
@@ -93,3 +112,39 @@ actions:
       It writes nothing and says why, in this order: no agent of the person has the id; the agent is at another version
       than If-Match names; the ceiling the patch makes allows what the stored one does not; another agent of the realm
       has the handle, or one that is gone had it last; the agent was bound to a platform once, and keeps its handle.
+
+  AgentAvatar.put:
+    source: apps/auth-server/src/app/helpers/account-agent-avatars.ts:109
+    body:
+      type: object
+      required: [realmId, ownerUserId, agentId, width, height, image, sha256]
+      properties:
+        realmId: { type: string, format: uuid }
+        ownerUserId: { type: string, format: uuid }
+        agentId: { type: string, format: uuid }
+        width: { type: integer }
+        height: { type: integer }
+        image: { type: string, contentEncoding: base64 } # the PNG the picture thread wrote
+        sha256: { type: string } # of that PNG
+    result: { returns: AgentAvatar }
+    sideEffects:
+      - >-
+        in one transaction, the agent's row is locked, the picture takes the place of the one before it, if any, and
+        user.agent_avatar_uploaded is recorded with the agent and the SHA-256; the agent's version stays
+    note: It writes nothing when no agent of the person has the id.
+
+  AgentAvatar.delete:
+    source: apps/auth-server/src/app/helpers/account-agent-avatars.ts:154
+    body:
+      type: object
+      required: [realmId, ownerUserId, agentId]
+      properties:
+        realmId: { type: string, format: uuid }
+        ownerUserId: { type: string, format: uuid }
+        agentId: { type: string, format: uuid }
+    result: { returns: AgentAvatar }
+    sideEffects:
+      - >-
+        in one transaction, the agent's row is locked, the picture is deleted, and user.agent_avatar_removed is recorded
+        with the agent and the SHA-256 of what went
+    note: It writes nothing when no agent of the person has the id, or the agent has no picture.

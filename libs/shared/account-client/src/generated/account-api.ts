@@ -594,6 +594,26 @@ export interface AgentPatch {
   };
 }
 
+/** The picture people know an agent by (ADR-014 §13), as the server stores it: a PNG it wrote itself from the pixels of the upload, so its size and its SHA-256 are not those of the file that was sent. */
+export interface AgentAvatar {
+  /** Its width, in pixels. */
+  width: number;
+  /** Its height, in pixels. */
+  height: number;
+  /** The length of the stored PNG, in bytes. */
+  size: number;
+  /** The SHA-256 of the stored PNG, in lower-case hex. */
+  sha256: string;
+  /** When it was stored. */
+  updatedAt: string;
+}
+
+/** A picture for an agent. */
+export interface AgentAvatarUpload {
+  /** The picture, as base64: a PNG of at most 524288 bytes, each side 1 to 1024 pixels. */
+  image: string;
+}
+
 /** What kind of agent it is: the client its tokens are issued to. `client` says who that is, and is absent once the client is deleted. */
 export interface AgentType {
   /** The client’s OAuth `client_id`. A console makes it a link only when it is an `https` URL. */
@@ -1410,6 +1430,41 @@ export interface Operations {
       503: Problem;
     };
   };
+  'account.agents.avatar.upload': {
+    method: 'POST';
+    path: '/account/v1-rc.1/agents/{agentId}/avatar';
+    request: { path: { agentId: string }; body: AgentAvatarUpload };
+    responses: {
+      200: AgentAvatar;
+      400: Problem;
+      401: Problem;
+      403: Problem;
+      404: Problem;
+      413: Problem;
+      415: Problem;
+      421: Problem;
+      422: Problem;
+      429: Problem;
+      500: Problem;
+      503: Problem;
+    };
+  };
+  'account.agents.avatar.delete': {
+    method: 'DELETE';
+    path: '/account/v1-rc.1/agents/{agentId}/avatar';
+    request: { path: { agentId: string } };
+    responses: {
+      204: undefined;
+      400: Problem;
+      401: Problem;
+      403: Problem;
+      404: Problem;
+      421: Problem;
+      429: Problem;
+      500: Problem;
+      503: Problem;
+    };
+  };
   'account.agentSessions.list': {
     method: 'GET';
     path: '/account/v1-rc.1/agent-sessions';
@@ -2006,6 +2061,34 @@ export const OPERATIONS = {
     statuses: [200, 400, 401, 403, 404, 421, 429, 500, 503],
     emptyStatuses: [],
   },
+  'account.agents.avatar.upload': {
+    method: 'POST',
+    path: '/account/v1-rc.1/agents/{agentId}/avatar',
+    pathPatterns: {
+      agentId: '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$',
+    },
+    query: [],
+    headers: [],
+    bodyMediaType: 'application/json',
+    freshAuthentication: 'none',
+    actChain: 'refused',
+    statuses: [200, 400, 401, 403, 404, 413, 415, 421, 422, 429, 500, 503],
+    emptyStatuses: [],
+  },
+  'account.agents.avatar.delete': {
+    method: 'DELETE',
+    path: '/account/v1-rc.1/agents/{agentId}/avatar',
+    pathPatterns: {
+      agentId: '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$',
+    },
+    query: [],
+    headers: [],
+    bodyMediaType: undefined,
+    freshAuthentication: 'none',
+    actChain: 'refused',
+    statuses: [204, 400, 401, 403, 404, 421, 429, 500, 503],
+    emptyStatuses: [204],
+  },
   'account.agentSessions.list': {
     method: 'GET',
     path: '/account/v1-rc.1/agent-sessions',
@@ -2507,6 +2590,28 @@ export function createAccountClient(options: AccountClientOptions) {
       callOperation<Operations['account.agents.reactivate']>(
         options,
         OPERATIONS['account.agents.reactivate'],
+        request,
+        init
+      ),
+    /** Give an agent a picture: `account.agents.avatar.upload`. */
+    agentsAvatarUpload: (
+      request: Operations['account.agents.avatar.upload']['request'],
+      init?: CallInit
+    ) =>
+      callOperation<Operations['account.agents.avatar.upload']>(
+        options,
+        OPERATIONS['account.agents.avatar.upload'],
+        request,
+        init
+      ),
+    /** Remove the picture of an agent: `account.agents.avatar.delete`. */
+    agentsAvatarDelete: (
+      request: Operations['account.agents.avatar.delete']['request'],
+      init?: CallInit
+    ) =>
+      callOperation<Operations['account.agents.avatar.delete']>(
+        options,
+        OPERATIONS['account.agents.avatar.delete'],
         request,
         init
       ),

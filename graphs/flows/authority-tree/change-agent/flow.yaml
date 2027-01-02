@@ -136,12 +136,12 @@ states:
 
   countingCall:
     title: Count the person's call of this route
-    source: apps/auth-server/src/app/helpers/account-agent-limits.ts:77
+    source: apps/auth-server/src/app/helpers/account-agent-limits.ts:80
     always:
       - guard: overLimit
         target: too_many_requests.person
         say: 'the person is past the limit of the route'
-        source: apps/auth-server/src/app/helpers/account-agent-limits.ts:80
+        source: apps/auth-server/src/app/helpers/account-agent-limits.ts:83
       - target: checkingToken
         say: 'within it, or an act-chain token, which spends none of the count'
 
@@ -186,7 +186,7 @@ states:
       In one transaction: the agent is found among the person's own and its row locked, so no other change and no first
       binding lands before the write; the version is compared; the ceiling the patch makes is held to the stored one;
       and what differs is written, with the event, which names the changed members. A refusal rolls everything back.
-    source: apps/auth-server/src/app/helpers/account-agents.ts:181
+    source: apps/auth-server/src/app/helpers/account-agents.ts:187
     invoke: { action: Agent.change }
     on:
       DONE:
@@ -203,31 +203,31 @@ states:
       - guard: missingAgent
         target: not_found.agent
         say: "no agent of the person has that id: another person's reads the same"
-        source: apps/auth-server/src/app/helpers/account-agents.ts:195
+        source: apps/auth-server/src/app/helpers/account-agents.ts:201
       - guard: staleVersion
         target: precondition_failed.version_moved
         say: 'the agent is at another version'
-        source: apps/auth-server/src/app/helpers/account-agents.ts:297
+        source: apps/auth-server/src/app/helpers/account-agents.ts:303
       - guard: widerCeiling
         target: unprocessable_content.ceiling_raised
         say: 'the ceiling would allow what the stored one does not'
-        source: apps/auth-server/src/app/helpers/account-agents.ts:137
+        source: apps/auth-server/src/app/helpers/account-agents.ts:141
       - guard: takenHandle
         target: conflict.handle_taken
         say: 'another agent of the realm has the handle, or one that is gone had it last'
-        source: apps/auth-server/src/app/helpers/account-agents.ts:207
+        source: apps/auth-server/src/app/helpers/account-agents.ts:213
       - guard: fixedHandle
         target: conflict.handle_fixed
         say: 'the agent was bound once'
-        source: apps/auth-server/src/app/helpers/account-agents.ts:207
+        source: apps/auth-server/src/app/helpers/account-agents.ts:213
       - guard: nothingChanged
         target: unchanged
         say: 'nothing differs: no write, no event, and the version stays'
-        source: apps/auth-server/src/app/helpers/account-agents.ts:198
+        source: apps/auth-server/src/app/helpers/account-agents.ts:204
       - target: changed
         effect: [write]
         say: 'the change and user.agent_changed are there'
-        source: apps/auth-server/src/app/helpers/account-agents.ts:304
+        source: apps/auth-server/src/app/helpers/account-agents.ts:310
 
   # Exits
 
@@ -389,16 +389,16 @@ assertions:
   - id: a-ceiling-only-shrinks
     never: "written and change == 'widerCeiling'"
     say: 'This route never lets an agent ask for more than it could'
-    source: apps/auth-server/src/app/helpers/account-agents.ts:137
+    source: apps/auth-server/src/app/helpers/account-agents.ts:141
   - id: a-bound-handle-stays
     never: "written and change == 'fixedHandle'"
     say: 'What commits and profiles elsewhere call the agent never changes'
-    source: apps/auth-server/src/app/helpers/account-agents.ts:207
+    source: apps/auth-server/src/app/helpers/account-agents.ts:213
   - id: only-the-version-it-names
     never: "written and ifMatch != 'current'"
     say: 'A change is never written over one its author did not see'
-    source: apps/auth-server/src/app/helpers/account-agents.ts:297
+    source: apps/auth-server/src/app/helpers/account-agents.ts:303
   - id: only-the-owners-agent
     never: "written and agent == 'missing'"
     say: 'A person changes only an agent of their own'
-    source: apps/auth-server/src/app/helpers/account-agents.ts:195
+    source: apps/auth-server/src/app/helpers/account-agents.ts:201

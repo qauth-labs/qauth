@@ -41,6 +41,7 @@ const NON_TYPE_KEYWORDS = new Set([
   'examples',
   'pattern',
   'format',
+  'contentEncoding',
   'minLength',
   'maxLength',
   'minimum',

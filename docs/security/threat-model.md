@@ -237,6 +237,7 @@ answered as one that does not exist.
 | `GET /account/v1-rc.1/agents`, `POST /account/v1-rc.1/agents`                                             | A person, for the agents they own. A verified account alone creates one |
 | `GET /account/v1-rc.1/agents/{agentId}`, `PATCH /account/v1-rc.1/agents/{agentId}`                        | The owner of the agent                                                  |
 | `POST /account/v1-rc.1/agents/{agentId}/deactivate`, `POST /account/v1-rc.1/agents/{agentId}/reactivate`  | The owner of the agent                                                  |
+| `POST /account/v1-rc.1/agents/{agentId}/avatar`, `DELETE /account/v1-rc.1/agents/{agentId}/avatar`        | The owner of the agent                                                  |
 | `GET /account/v1-rc.1/agent-sessions`, `GET /account/v1-rc.1/agent-sessions/{treeId}`                     | The person a tree acts for                                              |
 | `GET /account/v1-rc.1/agent-sessions/{treeId}/nodes/{nodeId}/tokens`                                      | The person the tree acts for                                            |
 | `POST /account/v1-rc.1/agent-sessions/{treeId}/revoke`, `POST /account/v1-rc.1/agent-tokens/{jti}/revoke` | The person the tree acts for, who ends all of it or a part              |

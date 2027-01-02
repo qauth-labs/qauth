@@ -353,7 +353,8 @@ claims:
       { flows: [account.delete-own-account, account.console-account-deletion] }
     # Which notices go out is the realm's setting.
     GET /account/v1-rc.1/notification-preferences: { resource: Realm }
-    # The agents a person owns, while AUTHORITY_TREE_ENABLED is on. The two reads and the two switches have no steps.
+    # The agents a person owns, while AUTHORITY_TREE_ENABLED is on. The two reads, the two switches and the removal of an
+    # agent's picture have no steps.
     GET /account/v1-rc.1/agents: { resource: Agent }
     POST /account/v1-rc.1/agents: { flows: [authority-tree.create-agent] }
     GET /account/v1-rc.1/agents/{agentId}: { resource: Agent }
@@ -361,6 +362,9 @@ claims:
       { flows: [authority-tree.change-agent] }
     POST /account/v1-rc.1/agents/{agentId}/deactivate: { resource: Agent }
     POST /account/v1-rc.1/agents/{agentId}/reactivate: { resource: Agent }
+    POST /account/v1-rc.1/agents/{agentId}/avatar:
+      { flows: [authority-tree.upload-agent-avatar] }
+    DELETE /account/v1-rc.1/agents/{agentId}/avatar: { resource: AgentAvatar }
     # The sessions of agents that act for a person, under the same switch. The three reads have no steps.
     GET /account/v1-rc.1/agent-sessions: { resource: AgentTokenLedger }
     GET /account/v1-rc.1/agent-sessions/{treeId}: { resource: AgentTokenLedger }

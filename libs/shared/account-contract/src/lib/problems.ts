@@ -161,7 +161,8 @@ export const ACCOUNT_PROBLEM_CODES = {
     status: 413,
     type: 'content-too-large',
     title: 'Content too large',
-    description: 'The request body is larger than the server accepts.',
+    description:
+      'The request body, or the picture in it, is larger than the server accepts.',
   },
   unsupported_media_type: {
     status: 415,
@@ -181,7 +182,7 @@ export const ACCOUNT_PROBLEM_CODES = {
     type: 'unprocessable-content',
     title: 'Unprocessable content',
     description:
-      'The request is well formed, but its result fails a rule of the resource, such as a profile field the realm’s profile schema does not accept or an agent’s root ceiling that would hold more than it did. `errors` names each field and why.',
+      'The request is well formed, but its result fails a rule of the resource, such as a profile field the realm’s profile schema does not accept, an agent’s root ceiling that would hold more than it did, or a picture that is no PNG. `errors` names each field and why.',
   },
   weak_password: {
     status: 422,
