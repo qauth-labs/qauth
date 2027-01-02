@@ -67,6 +67,11 @@ export class AccountApiError extends Error {
       this.status === 401 && this.code === 'insufficient_user_authentication'
     );
   }
+
+  /** Whether the call needs the person's passkey approval and came without one that fits (#1665). */
+  get isApprovalRequired(): boolean {
+    return this.status === 403 && this.code === 'approval_required';
+  }
 }
 
 /** What a successful call answered: its status and its JSON body (`undefined` for none). */
@@ -86,6 +91,11 @@ export interface AccountApiCallOptions {
   readonly contentType?: 'application/json' | 'application/merge-patch+json';
   /** The `If-Match` of a conditional change: the `ETag` of the resource as it was read. */
   readonly ifMatch?: string;
+  /**
+   * The id of the approval the person gave for exactly this call (#1665): an
+   * operation that asks for their passkey runs only with one, and uses it once.
+   */
+  readonly approval?: string;
 }
 
 /** The account API for one signed-in person. */
@@ -122,6 +132,14 @@ function entityTagOf(header: string | null): string | undefined {
     /^(?:W\/)?"[\x21\x23-\x7e]*"$/.test(header)
     ? header
     : undefined;
+}
+
+/** Whether `value` is an approval's id: a UUID, and so nothing that adds to a header or a path. */
+export function isApprovalId(value: unknown): value is string {
+  return (
+    typeof value === 'string' &&
+    /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(value)
+  );
 }
 
 /** A whole number of seconds, or `undefined`. */
@@ -261,6 +279,12 @@ export function accountApiOf(session: Session, baseUrl: string): AccountApi {
           throw new TypeError('an If-Match names one entity tag');
         }
         headers['if-match'] = options.ifMatch;
+      }
+      if (options.approval !== undefined) {
+        if (!isApprovalId(options.approval)) {
+          throw new TypeError('an approval is named by its UUID');
+        }
+        headers['qauth-approval'] = options.approval;
       }
       const response = await session.fetch(url.href, {
         method,

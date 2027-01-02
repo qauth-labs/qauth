@@ -87,6 +87,17 @@
  *   `qauth_action=link_wallet`) by binding an account at the provider, or a
  *   wallet when the person has a password, unless a test has it decline; a
  *   test may have the person cancel a sign-in instead (`access_denied`).
+ *   It asks a passkey approval for one operation, which stands for those of
+ *   later issues (#1665): {@link APPROVED_OPERATION}, `PUT
+ *   /agents/{agentId}/root-ceiling`, with a fresh sign-in asked first. Without
+ *   an approval that fits, it is `approval_required` and changes nothing. An
+ *   approval is filed at `/approvals` for the operation, its path parameters
+ *   and its body as they are, and for the agent as it stands: one of other
+ *   values, or filed before the agent changed, does not fit. It is given or
+ *   declined by a test ({@link FakeAccountRealm.answerApproval}), lives five
+ *   minutes, is used once and is withdrawn while it is open; it reads as
+ *   unknown to another person. An account with no passkey cannot file one
+ *   (`passkey_required`).
  * - For a browser (`browser`, the browser checks' server alone): the person a
  *   {@link FAKE_REALM_PERSON_COOKIE} cookie names signs in, so a check can
  *   sign in a person of its own, and the passkey set-up is a page on
@@ -158,6 +169,31 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 /** The account API's prefix, on the issuer's origin. */
 export const ACCOUNT_PREFIX = '/account/v1-rc.1/';
+
+/** The one operation of the fake account API that needs a passkey approval. */
+export const APPROVED_OPERATION = 'account.agents.rootCeiling.update';
+
+/** How long the realm's approvals live, in milliseconds. */
+export const FAKE_APPROVAL_LIFETIME_MS = 5 * 60_000;
+
+/** An approval the account API holds. */
+export interface FakeApproval {
+  readonly id: string;
+  readonly subject: string;
+  readonly operation: string;
+  /** The operation and the request it was filed for, and the agent's version then. */
+  readonly binding: string;
+  readonly createdAt: number;
+  readonly expiresAt: number;
+  readonly status:
+    | 'pending'
+    | 'approved'
+    | 'declined'
+    | 'withdrawn'
+    | 'used'
+    | 'expired';
+  readonly usedAt: number | null;
+}
 
 /** RFC 4648 base32's alphabet: an authenticator app's key and a recovery code are written in it. */
 const BASE32 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
@@ -974,6 +1010,10 @@ export interface FakeAccountRealm {
   ): void;
   /** Whether `subject` deleted their account. */
   accountDeleted(subject: string): boolean;
+  /** `subject`'s approvals as they stand now, in the order they were filed. */
+  approvalsOf(subject: string): readonly FakeApproval[];
+  /** The person approves or declines the pending approval `id` on the realm's page, in any browser. */
+  answerApproval(id: string, answer: 'approved' | 'declined'): void;
 }
 
 /** A private JWK and its public half, for the console's client. */
@@ -1209,6 +1249,9 @@ export async function createFakeAccountRealm(
     { readonly clients: number; readonly apiKeys: number }
   >();
   const deletedAccounts = new Set<string>();
+  const approvals = new Map<string, FakeApproval>();
+  /** How often each agent's ceiling changed: an approval fits the agent as it was. */
+  const agentVersions = new Map<string, number>();
   /** `subject`'s passkeys, the newest first. */
   const consents = new Map<string, readonly FakeConsent[]>();
   const consentsHeld = (subject: string): readonly FakeConsent[] =>
@@ -2394,6 +2437,127 @@ document.getElementById('create').addEventListener('click', async () => {
     });
   }
 
+  /** The approval `id`, expired once its time is over. */
+  function approvalNow(id: string): FakeApproval | undefined {
+    const held = approvals.get(id);
+    return held !== undefined &&
+      (held.status === 'pending' || held.status === 'approved') &&
+      held.expiresAt <= Date.now()
+      ? { ...held, status: 'expired' }
+      : held;
+  }
+
+  /** What an approval of this change is bound to. */
+  const approvalBinding = (subject: string, agentId: string, body: unknown) =>
+    JSON.stringify([
+      APPROVED_OPERATION,
+      agentId,
+      body,
+      agentVersions.get(`${subject} ${agentId}`) ?? 0,
+    ]);
+
+  /** `/approvals`: file one, read one, take one back. */
+  function onApprovals(
+    held: IssuedToken,
+    method: string,
+    path: string,
+    text: string
+  ): Response {
+    const answer = (status: number, approval: FakeApproval) =>
+      json(
+        status,
+        {
+          id: approval.id,
+          status: approval.status,
+          operation: approval.operation,
+          createdAt: new Date(approval.createdAt).toISOString(),
+          expiresAt: new Date(approval.expiresAt).toISOString(),
+          usedAt:
+            approval.usedAt === null
+              ? null
+              : new Date(approval.usedAt).toISOString(),
+          approvalUrl: `${issuer}/approve/${approval.id}`,
+        },
+        { 'cache-control': 'no-store' }
+      );
+    if (method === 'POST' && path === '/approvals') {
+      const asked = JSON.parse(text) as {
+        readonly operation?: unknown;
+        readonly params?: Readonly<Record<string, unknown>>;
+        readonly body?: unknown;
+      };
+      const agentId = asked.params?.['agentId'];
+      if (
+        asked.operation !== APPROVED_OPERATION ||
+        typeof agentId !== 'string' ||
+        // Printable ASCII, with no space and no angle bracket.
+        !/^[!-;=?-~]+$/.test(agentId) ||
+        (asked.body !== undefined &&
+          (typeof asked.body !== 'object' ||
+            asked.body === null ||
+            Array.isArray(asked.body)))
+      ) {
+        return problem(400, 'validation_error', 'Validation failed');
+      }
+      if (methodsAnswered(held.subject).passkeys.count === 0) {
+        return problem(409, 'passkey_required', 'Passkey required');
+      }
+      const now = Date.now();
+      const filed: FakeApproval = {
+        id: crypto.randomUUID(),
+        subject: held.subject,
+        operation: APPROVED_OPERATION,
+        binding: approvalBinding(held.subject, agentId, asked.body),
+        createdAt: now,
+        expiresAt: now + FAKE_APPROVAL_LIFETIME_MS,
+        status: 'pending',
+        usedAt: null,
+      };
+      approvals.set(filed.id, filed);
+      return answer(201, filed);
+    }
+    const approval = approvalNow(path.slice('/approvals/'.length));
+    if (approval === undefined || approval.subject !== held.subject)
+      return problem(404, 'not_found', 'Not Found');
+    if (method === 'GET') return answer(200, approval);
+    if (method !== 'DELETE') return problem(404, 'not_found', 'Not Found');
+    if (approval.status !== 'pending' && approval.status !== 'approved')
+      return problem(409, 'conflict', 'Conflict');
+    approvals.set(approval.id, { ...approval, status: 'withdrawn' });
+    return new Response(null, { status: 204 });
+  }
+
+  /** {@link APPROVED_OPERATION}: a recent sign-in, then an approval that fits, used with the change. */
+  function changeCeiling(
+    held: IssuedToken,
+    request: Request,
+    path: string,
+    text: string
+  ): Response {
+    const challenged = freshChallenge(held);
+    if (challenged !== undefined) return challenged;
+    const body: unknown = text === '' ? undefined : JSON.parse(text);
+    const agentId = decodeURIComponent(path.split('/')[2] ?? '');
+    const approval = approvalNow(request.headers.get('qauth-approval') ?? '');
+    if (
+      approval === undefined ||
+      approval.status !== 'approved' ||
+      approval.subject !== held.subject ||
+      approval.binding !== approvalBinding(held.subject, agentId, body)
+    ) {
+      return problem(403, 'approval_required', 'Approval required');
+    }
+    approvals.set(approval.id, {
+      ...approval,
+      status: 'used',
+      usedAt: Date.now(),
+    });
+    const agent = `${held.subject} ${agentId}`;
+    agentVersions.set(agent, (agentVersions.get(agent) ?? 0) + 1);
+    changes.push({ subject: held.subject, method: 'PUT', path, body });
+    return json(200, { agentId });
+  }
+
   /** The account API: a live Bearer token, then a read at once or a change with a recent sign-in. */
   function account(request: Request, text: string): Response {
     if (failure !== undefined) {
@@ -2533,6 +2697,14 @@ document.getElementById('create').addEventListener('click', async () => {
       (request.method === 'POST' && path === '/recovery-codes/regenerate')
     ) {
       return secondFactors(held, request.method, path, text);
+    }
+    if (path === '/approvals' || path.startsWith('/approvals/'))
+      return onApprovals(held, request.method, path, text);
+    if (
+      request.method === 'PUT' &&
+      /^\/agents\/[^/]+\/root-ceiling$/.test(path)
+    ) {
+      return changeCeiling(held, request, path, text);
     }
     if (request.method === 'GET') return problem(404, 'not_found', 'Not Found');
     // The challenge comes before the body is read, as QAuth's guard runs first.
@@ -3061,5 +3233,16 @@ document.getElementById('create').addEventListener('click', async () => {
       developerOwned.set(subject, { ...owned });
     },
     accountDeleted: (subject) => deletedAccounts.has(subject),
+    approvalsOf: (subject) =>
+      [...approvals.keys()].flatMap((id) => {
+        const approval = approvalNow(id);
+        return approval?.subject === subject ? [approval] : [];
+      }),
+    answerApproval(id, answer) {
+      const approval = approvalNow(id);
+      if (approval?.status !== 'pending')
+        throw new Error('the approval is not pending');
+      approvals.set(id, { ...approval, status: answer });
+    },
   };
 }

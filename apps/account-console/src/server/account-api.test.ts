@@ -41,6 +41,27 @@ describe('the account API, as the console calls it', () => {
     expect(calls[0]?.init?.redirect).toBe('manual');
   });
 
+  it('names the approval of a call in its header, and sends nothing that is no approval’s id (#1665)', async () => {
+    const { session, calls } = sessionAnswering(
+      new Response(null, { status: 204 })
+    );
+    const api = accountApiOf(session, 'https://id.example/account/v1-rc.1');
+    const approval = '7c1e5a2b-4d3f-4b6a-9e8d-2f1a0b9c8d7e';
+    await api.call('DELETE', '/agents/1', undefined, { approval });
+    await api.call('DELETE', '/agents/1');
+    const sent = calls.map(({ init }) =>
+      new Headers(init?.headers).get('qauth-approval')
+    );
+    expect(sent).toEqual([approval, null]);
+    for (const odd of ['', 'approved', `${approval}\r\nx: y`]) {
+      await expect(
+        api.call('DELETE', '/agents/1', undefined, { approval: odd }),
+        odd
+      ).rejects.toThrow(TypeError);
+    }
+    expect(calls).toHaveLength(2);
+  });
+
   it('reads an empty answer as no data', async () => {
     const { session } = sessionAnswering(new Response(null, { status: 204 }));
     const api = accountApiOf(session, 'https://id.example/account/v1-rc.1');

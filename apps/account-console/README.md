@@ -504,6 +504,54 @@ with no `maxAge`, and the resume runs it unasked, since the realm's own session 
 person in. A resumed run that needs one again is refused
 (`409 sign_in_not_renewed`), never sent round again.
 
+An action whose operation needs the person's passkey for that one change (#1665) is answered
+`403 approval_required` by the account API, which changes nothing. No section has one yet. Such an
+action declares the operation it calls (`approval`), and names the approval it is handed in its call.
+Both come from one function, so that what the person approves and what is sent cannot differ:
+
+```ts
+const change = (input: unknown) => {
+  const { agentId, ceiling } = input as RootCeilingChange;
+  return { params: { agentId }, body: { ceiling } };
+};
+
+export const ROOT_CEILING_UPDATE: AccountAction = {
+  input: rootCeilingChangeOf,
+  approval: (input) => ({
+    operation: 'account.agents.rootCeiling.update',
+    ...change(input),
+  }),
+  run: async (api, input, { approval }) => {
+    const { params, body } = change(input);
+    const path = `/agents/${encodeURIComponent(params.agentId)}/root-ceiling`;
+    return (await api.call('PUT', path, body, { approval })).data;
+  },
+};
+```
+
+The console then files an approval of exactly that operation (`POST /approvals`,
+`src/server/approvals.ts`), keeps the action for the person and their browser as it keeps a challenged
+one, until a minute past the approval's end, and answers
+`{ "kind": "approve", "id": …, "name": …, "url": …, "expiresAt": … }`. `url` is QAuth's approval page;
+an address that is not on the realm's origin is never handed on. The page shows it and posts `resume`
+every three seconds, and each `resume` reads the approval:
+
+- pending, or not readable at the moment: `approve` again.
+- approved: the action is no longer kept, and runs once with the approval. The person is not asked to
+  confirm it: their passkey was their word on it. When the API or the console asks for a sign-in
+  first, the approval is kept with the action, and serves the run after the sign-in if it still
+  lasts.
+- declined: `refused` with `403 approval_declined`. Expired, withdrawn or unknown:
+  `410 approval_expired`. Used by another request: `409 approval_used`. Nothing ran.
+
+`cancel` drops the action and withdraws the approval (`DELETE /approvals/{approvalId}`); it answers
+`cancelled` whether or not the account API took the withdrawal. A run with an approval that is
+answered `approval_required` again, because what it changes has changed since, is refused with that
+code, never sent round again. An approval that cannot be filed is refused with the API's code:
+`passkey_required` when the account has no passkey that can approve yet, `account_not_verified` when
+nobody confirmed whose it is. With no usable answer it is `502 approval_unavailable`, which is logged:
+nothing was changed.
+
 An action that sends the person to a set-up on the realm (`setUp`: `passkeys.add`,
 `linkedAccounts.add` and `wallets.add`) changes nothing itself: the console keeps its result as below
 and answers `{ "kind": "setUpPasskey", "url": … }`, or `link` for a link, the console's sign-in with
@@ -533,15 +581,20 @@ resumed action answers it. The browser is not sent to the realm's end-session en
 ended its own session with the account.
 
 A kept action holds its input, the passwords of a password change among them, in the console's
-memory while its sign-in is on its way: past its ten minutes it is cleared within a minute, whether
-or not anything else is kept or run.
+memory while its sign-in, or its approval, is on its way: past its time it is cleared within a minute,
+whether or not anything else is kept or run.
 
 It answers `done` with the action's name and the API's data, `signedOut` when the account API no
 longer takes the session's token (any other `401`), `refused` with `502 account_api_unavailable`
 when the API cannot be reached (logged), and `refused` with the API's status, code, trace id and,
 for `weak_password`, its `reasons` otherwise, with the action's `name`. A
 body that is not a JSON object is refused `400` before its check value is read.
-`useAccountAction` is the browser side.
+`useAccountAction` is the browser side. While an approval is waited for, its state is still `running`,
+with the approval in it, and `run` resolves with the answer that ends the wait: a section whose action
+declares an approval renders `<ActionApproval state={state} />` beside its outcome, which shows what
+waits, the link to the approval page (opened in a new tab, never by itself) and the cancel button. The
+shell does the same for a resumed action. A page that is left stops asking: the action then never
+runs, and is cleared with its approval's end.
 
 In the browser, a refusal the shell's resume reads goes to the page whose form started the action
 when that page claims it (`useResumedRefusal`): the password change says a wrong or refused password

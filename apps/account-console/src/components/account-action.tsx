@@ -1,4 +1,4 @@
-import { Alert, Button, Heading, Text } from '@qauth-labs/ui';
+import { Alert, Button, Heading, Link, Text } from '@qauth-labs/ui';
 import { type Translator, useTranslator } from '@qauth-labs/ui/i18n';
 import {
   createContext,
@@ -13,6 +13,11 @@ import {
 } from 'react';
 
 import type { ActionResult } from '../server/account-actions';
+import {
+  ApprovalPanel,
+  type AwaitedApproval,
+  useApprovalRound,
+} from './approval-round';
 
 /**
  * THE ACTIONS IN THE BROWSER (#684, ACC-02): a section that changes something
@@ -46,6 +51,11 @@ import type { ActionResult } from '../server/account-actions';
  * account at another provider (#1507) `link`: the page follows the console's
  * sign-in that asks the realm for it at once, and comes back with
  * `?renewed=<id>`, as after a renewal.
+ *
+ * A change that needs the person's passkey for it alone (#1665) answers
+ * `approve`: the page stays, shows where to approve it ({@link ActionApproval})
+ * and asks again until it is answered (`approval-round.tsx`). To its caller the
+ * action is running all the while, and its answer is the one that ends it.
  */
 
 /** The action route. */
@@ -143,7 +153,11 @@ function leavesThePage(result: ActionResult): result is Extract<
 /** Where an action of the page stands. */
 export type ActionState =
   | { readonly kind: 'idle' }
-  | { readonly kind: 'running' }
+  | {
+      readonly kind: 'running';
+      /** The approval it waits for (#1665), which the page shows with {@link ActionApproval}. */
+      readonly approval?: AwaitedApproval;
+    }
   | { readonly kind: 'finished'; readonly result: ActionResult };
 
 /**
@@ -156,6 +170,8 @@ export function useAccountAction(
   options: {
     readonly post?: ActionPost;
     readonly navigate?: (url: string) => void;
+    /** How often it asks whether an approval is given, in milliseconds. */
+    readonly askEveryMs?: number;
   } = {}
 ): {
   readonly state: ActionState;
@@ -166,19 +182,27 @@ export function useAccountAction(
   const post = options.post ?? postAction;
   const navigate =
     options.navigate ?? ((url: string) => window.location.assign(url));
+  const waitForApproval = useApprovalRound(options.askEveryMs);
   const run = useCallback(
     async (name: string, input?: unknown) => {
       if (running.current) return { kind: 'closed' } as const;
       running.current = true;
       setState({ kind: 'running' });
+      const ask = (body: Record<string, unknown>) =>
+        post({ csrf, returnTo: currentPath(), ...body }).catch(
+          () => UNREACHABLE
+        );
       try {
-        const result = await post({
-          csrf,
-          returnTo: currentPath(),
+        let result = await ask({
           action: 'run',
           name,
           ...(input === undefined ? {} : { input }),
-        }).catch(() => UNREACHABLE);
+        });
+        if (result.kind === 'approve') {
+          result = await waitForApproval(result, ask, (approval) =>
+            setState({ kind: 'running', approval })
+          );
+        }
         setState({ kind: 'finished', result });
         if (leavesThePage(result)) navigate(result.url);
         return result;
@@ -186,7 +210,7 @@ export function useAccountAction(
         running.current = false;
       }
     },
-    [csrf, post, navigate]
+    [csrf, post, navigate, waitForApproval]
   );
   return { state, run };
 }
@@ -330,6 +354,48 @@ function ConfirmAction({
   );
 }
 
+/**
+ * What a page shows while its action waits for the person's passkey approval
+ * (#1665), and nothing at any other time. A section whose action declares an
+ * approval puts it where it says how the action went, in the dialog when it has one.
+ */
+export function ActionApproval({ state }: { readonly state: ActionState }) {
+  const { t } = useTranslator();
+  return state.kind === 'running' && state.approval !== undefined ? (
+    <ApprovalPanel
+      approval={state.approval}
+      what={whatItDoes(t, state.approval.asked.name)}
+    />
+  ) : null;
+}
+
+/** What a refusal about an approval says (#1665), or `undefined` for any other code. */
+function approvalRefusal(t: Translator['t'], code: string): ReactNode {
+  switch (code) {
+    case 'approval_declined':
+      return t('account.action.approve.declined');
+    case 'approval_expired':
+      return t('account.action.approve.expired');
+    case 'approval_used':
+      return t('account.action.approve.used');
+    case 'approval_required':
+      return t('account.action.approve.required');
+    case 'passkey_required':
+      return (
+        <p>
+          {t('account.action.approve.passkey-required')}{' '}
+          <Link href="/security/passkeys">
+            {t('account.action.approve.passkey-required-link')}
+          </Link>
+        </p>
+      );
+    case 'account_not_verified':
+      return t('account.action.approve.not-verified');
+    default:
+      return undefined;
+  }
+}
+
 /** What a finished action's page says. */
 export function ActionOutcome({ result }: { readonly result: ActionResult }) {
   const { t } = useTranslator();
@@ -378,6 +444,9 @@ export function ActionOutcome({ result }: { readonly result: ActionResult }) {
     case 'confirm':
       // The shell asks ({@link ConfirmAction}): only a resume is answered so.
       return null;
+    case 'approve':
+      // Not finished: {@link ActionApproval} shows it while it waits.
+      return null;
     case 'signInAgain':
       return (
         <Alert variant="warning">
@@ -394,7 +463,8 @@ export function ActionOutcome({ result }: { readonly result: ActionResult }) {
         </Alert>
       ) : (
         <Alert variant="error">
-          {t('account.action.refused', { errorCode: result.code })}
+          {approvalRefusal(t, result.code) ??
+            t('account.action.refused', { errorCode: result.code })}
         </Alert>
       );
   }
@@ -485,17 +555,21 @@ type ResumeBody =
  * After a renewal (`?renewed=<id>`) the change was made already: a result
  * that is gone says to check the page, never that the change was not made.
  * A refusal that the page under it claims ({@link useResumedRefusal}) is the
- * page's to say.
+ * page's to say. A change that then needs the person's passkey (#1665) waits
+ * here for its approval, and the answer that ends the wait is said as any other.
  */
 export function ResumedAction({
   csrf,
   post = postAction,
   navigate = (url: string) => window.location.assign(url),
+  askEveryMs,
   children,
 }: {
   readonly csrf: string;
   readonly post?: ActionPost;
   readonly navigate?: (url: string) => void;
+  /** How often it asks whether an approval is given, in milliseconds. */
+  readonly askEveryMs?: number;
   /** The page, which can read a refusal of its own action. */
   readonly children?: ReactNode;
 }) {
@@ -516,18 +590,25 @@ export function ResumedAction({
   const result = state.kind === 'finished' ? state.result : undefined;
   const resumed = useMemo(() => ({ result, claim }), [result, claim]);
 
+  const waitForApproval = useApprovalRound(askEveryMs);
   const send = useCallback(
-    (body: ResumeBody) => {
+    async (body: ResumeBody) => {
       setState({ kind: 'running' });
-      post({ csrf, returnTo: currentPath(), ...body })
-        .then((answered) => {
-          setState({ kind: 'finished', result: answered });
-          if (leavesThePage(answered) && answered.kind !== 'signInAgain')
-            navigate(answered.url);
-        })
-        .catch(() => setState({ kind: 'finished', result: UNREACHABLE }));
+      const ask = (sent: ResumeBody) =>
+        post({ csrf, returnTo: currentPath(), ...sent }).catch(
+          () => UNREACHABLE
+        );
+      let answered = await ask(body);
+      if (answered.kind === 'approve') {
+        answered = await waitForApproval(answered, ask, (approval) =>
+          setState({ kind: 'running', approval })
+        );
+      }
+      setState({ kind: 'finished', result: answered });
+      if (leavesThePage(answered) && answered.kind !== 'signInAgain')
+        navigate(answered.url);
     },
-    [csrf, post, navigate]
+    [csrf, post, navigate, waitForApproval]
   );
 
   useEffect(() => {
@@ -545,7 +626,7 @@ export function ResumedAction({
       `${url.pathname}${url.search}${url.hash}`
     );
     setAfterRenewal(renewed !== null);
-    send({ action: 'resume', id });
+    void send({ action: 'resume', id });
   }, [send]);
 
   const claimed = claimedBy(claims, result);
@@ -561,7 +642,9 @@ export function ResumedAction({
     <ResumedContext.Provider value={resumed}>
       {state.kind === 'idle' || claimed ? null : (
         <div data-resumed-action="">
-          {state.kind === 'running' ? (
+          {state.kind === 'running' && state.approval !== undefined ? (
+            <ActionApproval state={state} />
+          ) : state.kind === 'running' ? (
             <Alert variant="info">{t('account.action.resuming')}</Alert>
           ) : unshownPage !== undefined ? (
             <ActionOutcome result={{ kind: 'openPage', url: unshownPage }} />
@@ -569,9 +652,9 @@ export function ResumedAction({
             <ConfirmAction
               asked={state.result}
               onConfirm={() =>
-                send({ action: 'resume', id: confirmId, confirmed: true })
+                void send({ action: 'resume', id: confirmId, confirmed: true })
               }
-              onCancel={() => send({ action: 'cancel', id: confirmId })}
+              onCancel={() => void send({ action: 'cancel', id: confirmId })}
             />
           ) : state.result.kind === 'closed' && afterRenewal ? (
             // The change ran before the renewed sign-in: a result gone by then

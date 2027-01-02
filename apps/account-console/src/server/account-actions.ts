@@ -7,6 +7,12 @@ import {
   AccountApiError,
   type FieldError,
 } from './account-api';
+import {
+  type ApprovalOperation,
+  fileApproval,
+  readApproval,
+  withdrawApproval,
+} from './approvals';
 import { LOGIN_PATH, type RealmSetUp, setUpLoginPath } from './console-auth';
 
 /**
@@ -98,6 +104,28 @@ import { LOGIN_PATH, type RealmSetUp, setUpLoginPath } from './console-auth';
  * ({@link AccountAction.endsSignIn}): once it is done the runner answers
  * `ended` with that page, the action route drops the console's session and its
  * cookie with the same answer (`handler.ts`), and the page follows it.
+ *
+ * An operation that needs the person's passkey for that one change (#1665)
+ * answers `403 approval_required` and changes nothing. An action that calls one
+ * declares the operation it calls ({@link AccountAction.approval}). Then:
+ *
+ * 1. The runner files an approval of exactly that operation, keeps the action
+ *    as it keeps a challenged one, and answers `approve`, with the address of
+ *    the realm's approval page. That page shows the person the operation and
+ *    takes their passkey, in any browser they are signed in to.
+ * 2. The page posts `resume` with the id every few seconds, and the runner asks
+ *    the account API where the approval stands: `approve` again while it is
+ *    pending.
+ * 3. Once it is given, the runner stops keeping the action and runs it once,
+ *    naming the approval ({@link ActionContext.approval}). Nobody is asked
+ *    again: the passkey was the person's word on this change.
+ * 4. Declined or expired, the action is dropped and refused. `cancel` drops it
+ *    too, and takes the approval back.
+ *
+ * A run with an approval that is refused `approval_required` again is refused,
+ * never sent round again. One that is asked for a recent sign-in keeps the
+ * approval with the action: it is not used yet, and serves the run after the
+ * sign-in while it lasts.
  */
 
 /** How long an action waits for its sign-in: the realm's sign-in pages take minutes, not hours. */
@@ -142,6 +170,12 @@ export const RENEWED_PARAMETER = 'renewed';
 const SWEEP_INTERVAL_MS = 60_000;
 
 /**
+ * How long an action is kept past the end of its approval (#1665): long enough
+ * for the page's last question to be answered with what became of it.
+ */
+const APPROVAL_GRACE_MS = 60_000;
+
+/**
  * What the console knows of the session's sign-in: its ID token's
  * `auth_time` (in seconds) and `amr`, each absent when the token named none.
  */
@@ -154,6 +188,11 @@ export interface SignInFacts {
 export interface ActionContext {
   /** The sign-in of the session the action runs for. */
   readonly signIn: SignInFacts;
+  /**
+   * The approval the person gave for this run (#1665), for the action to name
+   * in its call (`AccountApiCallOptions.approval`). Absent on every other run.
+   */
+  readonly approval?: string;
 }
 
 /** One action a section registers: what it does with the account API, given its input. */
@@ -166,7 +205,7 @@ export interface AccountAction {
   /**
    * The largest input it takes, as JSON, in bytes: {@link MAX_ACTION_INPUT_BYTES}
    * by default. A larger one is for an action the account API never
-   * challenges, whose input is not kept (#698).
+   * challenges, nor asks an approval for, whose input is not kept (#698).
    */
   readonly maxInputBytes?: number;
   /** Do it. What it returns is the page's, as JSON. */
@@ -213,6 +252,14 @@ export interface AccountAction {
    * its answer. A path with no query.
    */
   readonly page?: string;
+  /**
+   * The account operation it calls, from its input, exactly as `run` sends it,
+   * when that operation needs the person's passkey (#1665): the runner files an
+   * approval of it when the API asks for one, and runs the action again with
+   * the approval in its context. An action takes both from one function, so
+   * that what is approved and what is sent cannot differ.
+   */
+  readonly approval?: (input: unknown) => ApprovalOperation;
 }
 
 /**
@@ -366,6 +413,21 @@ export type ActionResult =
       readonly url: string;
     }
   | {
+      /**
+       * Kept, and waiting for the person's passkey on the realm's approval page
+       * (#1665): the page shows its address and resumes the action until the
+       * answer is another one. Nothing changed yet.
+       */
+      readonly kind: 'approve';
+      readonly id: string;
+      /** The action, as the page named it. */
+      readonly name: string;
+      /** The realm's approval page. */
+      readonly url: string;
+      /** When the approval lapses, in ISO 8601. */
+      readonly expiresAt: string;
+    }
+  | {
       /** Dropped at the person's word: nothing was changed. */
       readonly kind: 'cancelled';
     }
@@ -452,7 +514,16 @@ export interface ActionOwner {
   readonly session: string;
 }
 
-type Pending = {
+/** The approval an action is kept with (#1665). */
+interface KeptApproval {
+  readonly id: string;
+  readonly url: string;
+  readonly expiresAt: number;
+  /** Whether the person gave it: the action then waits for a sign-in, and names it when it runs. */
+  readonly given: boolean;
+}
+
+type Kept = {
   /** The person who started it. */
   readonly subject: string;
   /**
@@ -471,6 +542,7 @@ type Pending = {
       readonly input: unknown;
       /** Whether a challenge kept it: it runs only once the person who signed in confirms it. */
       readonly asks?: true;
+      readonly approval?: KeptApproval;
     }
   | {
       readonly kind: 'result';
@@ -479,6 +551,8 @@ type Pending = {
       readonly setUpReturn?: string;
     }
 );
+
+type Pending = Kept & { readonly keptAt: number };
 
 /** The runner of one process: the kept actions live in its memory. */
 export interface ActionRunner {
@@ -514,6 +588,93 @@ export interface ActionRunnerOptions {
   readonly now?: () => number;
   /** The kept action's id; random by default. */
   readonly newId?: () => string;
+  /**
+   * The realm's origin, which an approval's page must be on (#1665). Without
+   * it, no approval is asked of anyone.
+   */
+  readonly realmOrigin?: string;
+}
+
+/** What the page shows of the action `name`, kept under `id` until its approval is given. */
+const awaiting = (
+  id: string,
+  name: string,
+  { url, expiresAt }: KeptApproval
+): ActionResult => ({
+  kind: 'approve',
+  id,
+  name,
+  url,
+  expiresAt: new Date(expiresAt).toISOString(),
+});
+
+/** The refusal of an action whose approval can no longer be given (#1665). */
+const lapsed = (name: string): ActionResult => ({
+  kind: 'refused',
+  status: 410,
+  code: 'approval_expired',
+  name,
+});
+
+/**
+ * What an approval's state makes of the action `name` that waits for it:
+ * `waits` or `given`, or the refusal that ends the wait.
+ *
+ * A read that failed for a moment (no answer, a `5xx`, too many reads) says
+ * nothing about the approval, so the action goes on waiting: it ends at the
+ * approval's own end at the latest.
+ */
+async function approvalStateOf(
+  api: AccountApi,
+  name: string,
+  approval: KeptApproval,
+  now: () => number
+): Promise<'waits' | 'given' | ActionResult> {
+  let status: Awaited<ReturnType<typeof readApproval>> | 'unread';
+  try {
+    status = await readApproval(api, approval.id);
+  } catch (error) {
+    if (error instanceof SessionError) return { kind: 'signedOut' };
+    const refused = error instanceof AccountApiError ? error : undefined;
+    if (refused?.status === 401) return { kind: 'signedOut' };
+    if (refused?.status === 404) return lapsed(name);
+    if (
+      refused !== undefined &&
+      refused.status < 500 &&
+      refused.status !== 429
+    ) {
+      return {
+        kind: 'refused',
+        status: refused.status,
+        code: refused.code ?? 'approval_unavailable',
+        ...(refused.traceId === undefined ? {} : { traceId: refused.traceId }),
+        name,
+      };
+    }
+    status = 'unread';
+  }
+  switch (status) {
+    case 'approved':
+      return 'given';
+    case 'pending':
+    case 'unread':
+      return approval.expiresAt <= now() ? lapsed(name) : 'waits';
+    case 'declined':
+      return { kind: 'refused', status: 403, code: 'approval_declined', name };
+    case 'used':
+      // Not by this run: what it was used for, this page cannot say.
+      return { kind: 'refused', status: 409, code: 'approval_used', name };
+    case 'expired':
+    case 'withdrawn':
+      return lapsed(name);
+    case undefined:
+      return {
+        kind: 'refused',
+        status: 502,
+        code: 'approval_unavailable',
+        name,
+      };
+  }
 }
 
 export function createActionRunner(options: ActionRunnerOptions): ActionRunner {
@@ -534,7 +695,7 @@ export function createActionRunner(options: ActionRunnerOptions): ActionRunner {
     }
   }
 
-  function keep(entry: Pending, id = newId()): string {
+  function keep(entry: Kept, id = newId()): string {
     sweep();
     // One person's kept actions are bounded: the oldest of theirs goes first.
     const theirs = [...pending].filter(
@@ -546,7 +707,7 @@ export function createActionRunner(options: ActionRunnerOptions): ActionRunner {
     )) {
       pending.delete(old);
     }
-    pending.set(id, entry);
+    pending.set(id, { ...entry, keptAt: now() });
     if (pending.size > MAX_PENDING) {
       const oldest = pending.keys().next().value;
       if (oldest !== undefined) pending.delete(oldest);
@@ -560,9 +721,54 @@ export function createActionRunner(options: ActionRunnerOptions): ActionRunner {
     return id;
   }
 
+  /** When an action kept with an approval is cleared: it is no use past the approval's end. */
+  const approvalUntil = (expiresAt: number): number =>
+    Math.min(expiresAt + APPROVAL_GRACE_MS, now() + PENDING_LIFETIME_MS);
+
+  /**
+   * File an approval of `operation`, and keep the action `name` until the
+   * person gives it. Nothing has changed, whatever goes wrong here, so a fault
+   * is a refusal of its own and never leaves it open whether the change was made.
+   */
+  async function askApproval(
+    api: AccountApi,
+    owner: ActionOwner,
+    name: string,
+    input: unknown,
+    operation: ApprovalOperation
+  ): Promise<ActionResult> {
+    let filed: Awaited<ReturnType<typeof fileApproval>>;
+    try {
+      filed = await fileApproval(api, operation, options.realmOrigin);
+    } catch (error) {
+      // The session's end, a challenge or a refusal with its reason is read as any call's.
+      if (
+        error instanceof SessionError ||
+        (error instanceof AccountApiError &&
+          (error.code !== undefined || error.status === 401))
+      ) {
+        throw error;
+      }
+    }
+    if (filed === undefined)
+      throw new ActionRefused(502, 'approval_unavailable');
+    const approval: KeptApproval = { ...filed, given: false };
+    const id = keep({
+      kind: 'action',
+      subject: owner.subject,
+      session: owner.session,
+      name,
+      input,
+      approval,
+      until: approvalUntil(approval.expiresAt),
+    });
+    return awaiting(id, name, approval);
+  }
+
   /**
    * Run `name` once, and read what the account API answered. `resumed` says
-   * it comes back from a sign-in it waited for.
+   * it comes back from a sign-in it waited for; `approval` is the one the
+   * person gave for this run.
    */
   async function attempt(
     api: AccountApi,
@@ -571,7 +777,10 @@ export function createActionRunner(options: ActionRunnerOptions): ActionRunner {
     input: unknown,
     returnTo: string,
     signIn: SignInFacts,
-    resumed = false
+    {
+      resumed = false,
+      approval,
+    }: { readonly resumed?: boolean; readonly approval?: KeptApproval } = {}
   ): Promise<ActionResult> {
     const action = Object.hasOwn(actions, name) ? actions[name] : undefined;
     if (action === undefined)
@@ -581,9 +790,43 @@ export function createActionRunner(options: ActionRunnerOptions): ActionRunner {
       action.page === undefined || isPage(returnTo, action.page)
         ? returnTo
         : action.page;
+    // How an action that waits for a sign-in is kept, with the approval it holds.
+    const waiting = {
+      kind: 'action',
+      subject: owner.subject,
+      session: owner.session,
+      name,
+      input,
+      ...(approval === undefined ? {} : { approval }),
+      until:
+        approval === undefined
+          ? now() + PENDING_LIFETIME_MS
+          : approvalUntil(approval.expiresAt),
+    } as const;
     let data: unknown;
     try {
-      data = await action.run(api, input, { signIn });
+      try {
+        data = await action.run(api, input, {
+          signIn,
+          ...(approval === undefined ? {} : { approval: approval.id }),
+        });
+      } catch (error) {
+        // Once: a run that had an approval does not ask for another.
+        if (
+          approval !== undefined ||
+          action.approval === undefined ||
+          !(error instanceof AccountApiError && error.isApprovalRequired)
+        ) {
+          throw error;
+        }
+        return await askApproval(
+          api,
+          owner,
+          name,
+          input,
+          action.approval(input)
+        );
+      }
     } catch (error) {
       if (error instanceof SessionError) return { kind: 'signedOut' };
       if (error instanceof ActionRefused) {
@@ -604,14 +847,7 @@ export function createActionRunner(options: ActionRunnerOptions): ActionRunner {
             name,
           };
         // Nothing changed: the action waits for the sign-in that renews the token.
-        const id = keep({
-          kind: 'action',
-          subject: owner.subject,
-          session: owner.session,
-          name,
-          input,
-          until: now() + PENDING_LIFETIME_MS,
-        });
+        const id = keep(waiting);
         return {
           kind: 'renewSignIn',
           url: `${LOGIN_PATH}?returnTo=${encodeURIComponent(resumePath(back, id))}`,
@@ -636,15 +872,7 @@ export function createActionRunner(options: ActionRunnerOptions): ActionRunner {
       if (challenge !== undefined) {
         // Nothing changed: the action waits for the sign-in the API, or the
         // console, asks for.
-        const id = keep({
-          kind: 'action',
-          subject: owner.subject,
-          session: owner.session,
-          name,
-          asks: true,
-          input,
-          until: now() + PENDING_LIFETIME_MS,
-        });
+        const id = keep({ ...waiting, asks: true });
         return {
           kind: 'signInAgain',
           url: `${LOGIN_PATH}?maxAge=${challenge}&returnTo=${encodeURIComponent(resumePath(back, id))}`,
@@ -749,6 +977,10 @@ export function createActionRunner(options: ActionRunnerOptions): ActionRunner {
         // A kept result is a change that was made: there is nothing to call off.
         if (entry.kind === 'result') return { kind: 'closed' };
         pending.delete(input.id);
+        if (entry.approval !== undefined) {
+          // Best effort: nothing runs with it any more, and it lapses by itself.
+          await withdrawApproval(api, entry.approval.id).catch(() => undefined);
+        }
         return { kind: 'cancelled' };
       }
       // An answer shown once is shown by the action's own page: any other leads
@@ -757,12 +989,35 @@ export function createActionRunner(options: ActionRunnerOptions): ActionRunner {
         entry.kind === 'action' ? actions[entry.name]?.page : undefined;
       if (page !== undefined && !isPage(returnTo, page))
         return { kind: 'openPage', url: resumePath(page, input.id) };
+      if (entry.kind === 'action' && entry.approval?.given === false) {
+        const { name, approval } = entry;
+        const state = await approvalStateOf(api, name, approval, now);
+        // While the API answered, another resume may have run it, the person
+        // called it off, or their new sign-in taken it over.
+        if (pending.get(input.id)?.session !== owner.session)
+          return { kind: 'closed' };
+        if (state === 'waits') return awaiting(input.id, name, approval);
+        // Once: no longer kept before it runs, so a second resume finds nothing.
+        pending.delete(input.id);
+        if (state !== 'given') return state;
+        return attempt(api, owner, name, entry.input, returnTo, signIn, {
+          approval: { ...approval, given: true },
+        });
+      }
+      if (
+        entry.kind === 'action' &&
+        entry.approval !== undefined &&
+        entry.approval.expiresAt <= now()
+      ) {
+        // The sign-in outlasted the approval the action was kept with.
+        pending.delete(input.id);
+        return lapsed(entry.name);
+      }
       // A kept action asks when a challenge kept it, and when the person signed
       // in after it was kept: only the realm's session of before goes on unasked.
       // A sign-in that does not say when it was may be a new one.
       const signedInSince =
-        signIn.authTime === undefined ||
-        signIn.authTime * 1000 > entry.until - PENDING_LIFETIME_MS;
+        signIn.authTime === undefined || signIn.authTime * 1000 > entry.keptAt;
       if (
         entry.kind === 'action' &&
         (entry.asks === true || signedInSince) &&
@@ -780,15 +1035,10 @@ export function createActionRunner(options: ActionRunnerOptions): ActionRunner {
       // Once: a second resume of the same id finds nothing.
       pending.delete(input.id);
       if (entry.kind === 'result') return entry.result;
-      return attempt(
-        api,
-        owner,
-        entry.name,
-        entry.input,
-        returnTo,
-        signIn,
-        true
-      );
+      return attempt(api, owner, entry.name, entry.input, returnTo, signIn, {
+        resumed: true,
+        ...(entry.approval === undefined ? {} : { approval: entry.approval }),
+      });
     },
 
     moveKept(from, to) {
