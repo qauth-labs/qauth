@@ -7,8 +7,8 @@
 #   (authority-tree.revoke-agent-as-admin): the codes nobody redeemed, every live tree by its tree_id, and one event.
 # - No token of an agent stops an agent here: one of an Authority Tree and one with an act chain are refused first. It
 #   needs no fresh sign-in, since it only takes access away and must not wait.
-# - A root that names the agent locks the agent's row, and so does this. So a tree on its way is found and ended, or its
-#   code is spent before it starts.
+# - Whatever issues a code for the agent or redeems one locks the agent's row, and so does this. So a code or a tree on
+#   its way is found and ended, or a redemption finds its code spent.
 # - The reactivation has no steps to draw (graphs/claims.yaml). It brings no session back.
 schema: delurio-graph/0
 kind: flow
@@ -164,7 +164,7 @@ states:
       the codes for it are spent, the person's token lock is taken, so a refresh under way commits before, and every live
       tree of the agent is ended by the walk of ADR-014 §6, one after the other. user.agent_authority_ended commits with
       it, which names the agent, the reason and how much ended, and no token. An end that found nothing records nothing.
-    source: apps/auth-server/src/app/helpers/agent-authority-end.ts:77
+    source: apps/auth-server/src/app/helpers/agent-authority-end.ts:80
     invoke: { action: Agent.endAuthority }
     on:
       DONE:
@@ -222,7 +222,7 @@ states:
   ended.sessions:
     type: final
     title: Answer what the end of the sessions ended
-    source: apps/auth-server/src/app/helpers/agent-authority-end.ts:49
+    source: apps/auth-server/src/app/helpers/agent-authority-end.ts:51
     response:
       status: 200
       headers:
@@ -235,7 +235,7 @@ states:
   nothing_ended:
     type: final
     title: Answer a stop that found nothing with counts of 0
-    source: apps/auth-server/src/app/helpers/agent-authority-end.ts:49
+    source: apps/auth-server/src/app/helpers/agent-authority-end.ts:51
     response:
       status: 200
       headers:

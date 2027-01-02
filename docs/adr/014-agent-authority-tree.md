@@ -610,16 +610,18 @@
 > - An authorization code for the agent that nobody redeemed is spent with them. It is an
 >   approval from before the call, and would start a tree after it.
 > - The locks go from the agent's row to the codes, the owner's token lock, those of the
->   clients the person's tokens are for, and then the trees by `tree_id`. A mint that roots
->   in the agent locks its row first. So it is found, or it is refused.
+>   clients whose trees root in the agent, and then the trees by `tree_id`. The issue of a
+>   code for the agent and its redemption lock the agent's row first. So each is found and
+>   ended, or it comes after the end and asks again whether the agent may have a tree.
 > - A tree is live while its root is not revoked and a token or a refresh token of it works.
 >   A refresh token that expired less than a minute ago counts here, since a refresh that
 >   took it may be under way.
-> - The admin role has no grant on the ledger, so the lock, the end, the count and the page
->   of ended tokens are database functions (migration 0158).
+> - The admin role has no grant on the ledger, and may not change an agent, as the role that
+>   issues the codes may not. So the lock, the end, the count and the page of ended tokens
+>   are database functions (migration 0158).
 > - `agent_tree_ends` has `user:<id>` or `admin:<id>`, with the reason `owner_revocation`,
->   `admin_revocation` or `agent_deactivated`. One event for each call,
->   `user.agent_authority_ended`, has the counts.
+>   `admin_revocation` or `agent_deactivated`. Each call that ended something is one event,
+>   `user.agent_authority_ended`, with the counts.
 > - An admin's call has used its approval once it commits, so it answers `200` whether or not
 >   the denylist took the tokens, and the repair job writes what it did not. The owner gets
 >   the `503` of ADR-015 Decision 1.

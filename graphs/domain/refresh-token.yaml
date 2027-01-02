@@ -100,7 +100,7 @@ actions:
   RefreshToken.revokeAllForUser:
     # internal: called by the account API's sign-out everywhere (helpers/account-sessions.ts), the password and address
     # changes, the password reset and the admin routes, which no flow draws as an action, with no route and no actor policy
-    source: libs/infra/db/src/lib/repositories/refresh-tokens.repository.ts:644
+    source: libs/infra/db/src/lib/repositories/refresh-tokens.repository.ts:646
     body:
       type: object
       required: [userId]
@@ -117,7 +117,7 @@ actions:
 
   RefreshToken.revokeAllForClient:
     # internal: invoked by core.registration-cimd, with no route and no actor policy
-    source: libs/infra/db/src/lib/repositories/refresh-tokens.repository.ts:861
+    source: libs/infra/db/src/lib/repositories/refresh-tokens.repository.ts:863
     body:
       type: object
       required: [oauthClientId, reason]
@@ -268,7 +268,7 @@ actions:
 
   RefreshToken.revokeFamily:
     # internal: invoked by core.token, with no route and no actor policy
-    source: libs/infra/db/src/lib/repositories/refresh-tokens.repository.ts:525
+    source: libs/infra/db/src/lib/repositories/refresh-tokens.repository.ts:527
     body:
       type: object
       required: [familyId]
@@ -291,7 +291,7 @@ actions:
 
   RefreshToken.revokeFamilyByAuthorizationCode:
     # internal: invoked by core.token, with no route and no actor policy
-    source: libs/infra/db/src/lib/repositories/refresh-tokens.repository.ts:580
+    source: libs/infra/db/src/lib/repositories/refresh-tokens.repository.ts:582
     body:
       type: object
       required: [authorizationCodeId, reason]

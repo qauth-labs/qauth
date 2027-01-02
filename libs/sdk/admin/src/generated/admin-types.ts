@@ -2403,7 +2403,7 @@ export interface AdminUserAgent {
 }
 
 export interface AdminAgentRevocation {
-  /** How many Authority Trees ended: every one that rooted in the agent and was live. */
+  /** How many Authority Trees ended: every one that rooted in the agent and was live, and one whose refresh token had only just expired or was past the longest lifetime the realm gives a sign-in, which liveSessions does not count. */
   endedSessions: number;
   /** How many nodes they had that had not ended, also where the last token of one had expired. */
   endedNodes: number;

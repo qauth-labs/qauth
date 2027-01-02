@@ -1197,7 +1197,7 @@ export const agentPatchSchema = closedObject(
 export const agentRevocationSchema = object(
   {
     endedSessions: total(
-      'How many sessions ended: every one that rooted in the agent and was live. 0 when none was.'
+      'How many sessions ended: every one that rooted in the agent and was live. 0 when none was. It may have one more than `liveSessions` said: a session whose refresh token has only just expired, or is past the longest lifetime the realm gives a sign-in, is ended too.'
     ),
     endedNodes: total(
       'How many nodes of those sessions ended, counted as in `AgentSessionEnd`.'

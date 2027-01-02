@@ -1296,7 +1296,7 @@ states:
       cancelAuthorization: the cancel has ended the interaction, its record deleted and its secret out of the flow
       cookie; the request it held is checked again as the endpoint checks it, as a finish is, so a client disabled, or
       a redirect URI removed, since the interaction started gets no redirect.
-    source: apps/auth-server/src/app/helpers/authorization-interaction.ts:1658
+    source: apps/auth-server/src/app/helpers/authorization-interaction.ts:1671
     always:
       - guard: "since == 'clientGone'"
         target: invalid_request.client_changed
@@ -1316,7 +1316,7 @@ states:
         source: apps/auth-server/src/app/helpers/client-resolution.ts:341
       - target: access_denied.cancelled
         say: 'the request still passes, or only its dpop_jkt or a resource is refused: the cancel stands'
-        source: apps/auth-server/src/app/helpers/authorization-interaction.ts:1659
+        source: apps/auth-server/src/app/helpers/authorization-interaction.ts:1672
 
   # The answer that finishes an interaction (POST /interaction/v1-rc.0/{id}/answer).
 

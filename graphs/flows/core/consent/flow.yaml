@@ -812,7 +812,7 @@ states:
         source: apps/auth-server/src/app/helpers/authorization-interaction.ts:1331
       - target: checkingAgentKind
         say: 'every QAuth API audience among the resources is one the client lists'
-        source: apps/auth-server/src/app/helpers/authorization-interaction.ts:1371
+        source: apps/auth-server/src/app/helpers/authorization-interaction.ts:1372
 
   checkingAgentKind:
     title: Check that the client, and what its tree may do, are still what the step said
@@ -821,25 +821,25 @@ states:
       did not name as one, nor see an agent line for a client that is no agent any more. Then params.agent.tree against
       the ceiling as it is now (showedCeiling, #1714), all of it but its end, and params.audience against where the tokens
       of the tree would work now: the person allowed that tree and no other.
-    source: apps/auth-server/src/app/helpers/authorization-interaction.ts:1371
+    source: apps/auth-server/src/app/helpers/authorization-interaction.ts:1372
     always:
       - guard: agentChanged and agentClient
         target: decidingAgain
         effect: [ceasedAgent]
         say: 'the step named an AI agent, and the client is no agent now; nothing is granted'
-        source: apps/auth-server/src/app/helpers/authorization-interaction.ts:1376
+        source: apps/auth-server/src/app/helpers/authorization-interaction.ts:1377
       - guard: agentChanged
         target: decidingAgain
         effect: [becameAgent]
         say: 'the step named no agent, and the client is an AI agent now; nothing is granted'
-        source: apps/auth-server/src/app/helpers/authorization-interaction.ts:1376
+        source: apps/auth-server/src/app/helpers/authorization-interaction.ts:1377
       - guard: ceilingChanged
         target: decidingAgain
         say: 'the tree may do something else by now; nothing is granted'
-        source: apps/auth-server/src/app/helpers/authorization-interaction.ts:1372
+        source: apps/auth-server/src/app/helpers/authorization-interaction.ts:1373
       - target: checkingScopes
         say: 'the client is what the step said, and its tree may do what the step showed'
-        source: apps/auth-server/src/app/helpers/authorization-interaction.ts:1409
+        source: apps/auth-server/src/app/helpers/authorization-interaction.ts:1410
 
   decidingAgain:
     title: Decide the request again for the client as it is now
@@ -847,44 +847,44 @@ states:
       decideAuthorization, as core.authorization runs it at a finish, logged at warn and with no event of its own. It
       normally asks for consent again, and a new consent interaction starts, whose step shows the client as it is now;
       its other outcomes are core.authorization's.
-    source: apps/auth-server/src/app/helpers/authorization-interaction.ts:1384
+    source: apps/auth-server/src/app/helpers/authorization-interaction.ts:1385
     always:
       - target: describingClient
         effect: [nextInteraction]
         say: 'the decision asks for consent: a new consent interaction continues the request'
-        source: apps/auth-server/src/app/helpers/authorization-interaction.ts:1391
+        source: apps/auth-server/src/app/helpers/authorization-interaction.ts:1392
 
   checkingScopes:
     title: Grant only the scopes the step showed, while the client may still have them
     description: >-
       The shown scopes, filtered by the scope rule as it is now, must be the shown set. The grant is the shown
       set, from the record: never the request's scope parameter, never a field of the answer.
-    source: apps/auth-server/src/app/helpers/authorization-interaction.ts:1418
+    source: apps/auth-server/src/app/helpers/authorization-interaction.ts:1419
     always:
       - guard: scopesNarrowed
         target: invalid_scope.consent_scope_mismatch
         say: >-
           the client may no longer have every shown scope; consent.denied { error: invalid_scope, reason:
           consent_scope_mismatch } is recorded
-        source: apps/auth-server/src/app/helpers/authorization-interaction.ts:1424
+        source: apps/auth-server/src/app/helpers/authorization-interaction.ts:1425
       - target: checkingResources
         say: 'the shown scopes are still grantable'
-        source: apps/auth-server/src/app/helpers/authorization-interaction.ts:1432
+        source: apps/auth-server/src/app/helpers/authorization-interaction.ts:1433
 
   checkingResources:
     title: Grant only the resources the step showed
     description: RFC 8707. The shown resources must be the request's.
-    source: apps/auth-server/src/app/helpers/authorization-interaction.ts:1432
+    source: apps/auth-server/src/app/helpers/authorization-interaction.ts:1433
     always:
       - guard: resourcesDiffer
         target: invalid_target.consent_resource_mismatch
         say: >-
           the shown resources are not the request's; consent.denied { error: invalid_target, reason:
           consent_resource_mismatch } is recorded
-        source: apps/auth-server/src/app/helpers/authorization-interaction.ts:1433
+        source: apps/auth-server/src/app/helpers/authorization-interaction.ts:1434
       - target: checkingStepUp
         say: "the shown resources are the request's"
-        source: apps/auth-server/src/app/helpers/authorization-interaction.ts:1439
+        source: apps/auth-server/src/app/helpers/authorization-interaction.ts:1440
 
   checkingStepUp:
     title: Ask for a fresh sign-in when the grant needs one
@@ -894,7 +894,7 @@ states:
       the realm's step-up window, the client's policy (agentStepUpEnforced) and forcesLoginPrompt(client) for a
       native_backend client. Then the client's own sign-in policy as it is now (#1511), which an admin may have
       tightened since the request was decided.
-    source: apps/auth-server/src/app/helpers/authorization-interaction.ts:1448
+    source: apps/auth-server/src/app/helpers/authorization-interaction.ts:1449
     always:
       - guard: needsFreshLogin
         target: continuingToSignIn
@@ -903,10 +903,10 @@ states:
           the sign-in is too old for what is asked, or does not meet the client's sign-in policy; step_up.required
           { reason: native_profile_login_required, client_method_not_allowed, client_mfa_required or
           fresh_authentication_required, dangerousScopes?, prompt?, maxAge? } is recorded
-        source: apps/auth-server/src/app/helpers/authorization-interaction.ts:1469
+        source: apps/auth-server/src/app/helpers/authorization-interaction.ts:1470
       - target: mintingCode
         say: "the sign-in is fresh enough and meets the client's policy"
-        source: apps/auth-server/src/app/helpers/authorization-interaction.ts:1518
+        source: apps/auth-server/src/app/helpers/authorization-interaction.ts:1519
 
   mintingCode:
     title: Mint the authorization code, in the mint transaction
@@ -920,7 +920,7 @@ states:
       while the realm sets a limit (#1714). It locks the session's row and
       refuses a session that has ended; nothing is written then, and authorization.failed { error: login_required, reason: session_ended_during_authorization }
       is recorded.
-    source: apps/auth-server/src/app/helpers/authorization-interaction.ts:1519
+    source: apps/auth-server/src/app/helpers/authorization-interaction.ts:1528
     invoke: { action: AuthorizationCode.mint }
     on:
       DONE:
@@ -928,7 +928,7 @@ states:
           target: savingConsent
           effect: [writeCode]
           say: 'the code is written, and the person asked to remember the decision'
-          source: apps/auth-server/src/app/helpers/authorization-interaction.ts:1555
+          source: apps/auth-server/src/app/helpers/authorization-interaction.ts:1564
         - target: recordingGrant
           effect: [writeCode]
           say: 'the code is written, for this request only'
@@ -937,7 +937,7 @@ states:
         target: continuingToSignIn
         effect: [forEndedSession]
         say: 'the session ended under the request; nothing is written'
-        source: apps/auth-server/src/app/helpers/authorization-interaction.ts:1554
+        source: apps/auth-server/src/app/helpers/authorization-interaction.ts:1563
       FAIL.server:
         target: server_error.store_at_finish
         say: 'the database fails, or three codes in a row collide; nothing is written'
@@ -948,7 +948,7 @@ states:
     description: >-
       oauthConsents.upsertGrant(realm, user, client, the shown scopes, the shown resources): one active oauth_consents
       row, merged with a prior grant of the client. A later request that fits it skips the step through canSkipConsent.
-    source: apps/auth-server/src/app/helpers/authorization-interaction.ts:1556
+    source: apps/auth-server/src/app/helpers/authorization-interaction.ts:1565
     invoke: { action: Consent.grant }
     on:
       DONE:
@@ -969,7 +969,7 @@ states:
       startsTree is there, and true, when the client is an AI agent and AUTHORITY_TREE_ENABLED is on: the approval
       starts an Authority Tree (ADR-014 §1), and its entry in the account's security log says so (#1688). The code,
       the grant and both events commit together.
-    source: apps/auth-server/src/app/helpers/authorization-interaction.ts:1592
+    source: apps/auth-server/src/app/helpers/authorization-interaction.ts:1601
     invoke: { external: eventStore }
     on:
       DONE:
@@ -979,7 +979,7 @@ states:
           the events are recorded and the transaction commits; an approval that starts an Authority Tree is then told
           to the account's owner by mail, after the answer, unless the realm switched the notice off or the account
           has no address, and a mail that fails changes nothing here (#1688)
-        source: apps/auth-server/src/app/helpers/authorization-interaction.ts:1603
+        source: apps/auth-server/src/app/helpers/authorization-interaction.ts:1612
       FAIL.server:
         target: server_error.store_at_finish
         effect: [rollBack]
@@ -1000,7 +1000,7 @@ states:
         - guard: "signInCause == 'freshLogin'"
           target: sign_in_continues.fresh_login
           say: 'the sign-in interaction is stored, for a step-up'
-          source: apps/auth-server/src/app/helpers/authorization-interaction.ts:1485
+          source: apps/auth-server/src/app/helpers/authorization-interaction.ts:1486
         - guard: "signInCause == 'accountDisabled'"
           target: sign_in_continues.account_disabled
           say: 'the sign-in interaction is stored, for a disabled account'
@@ -1011,7 +1011,7 @@ states:
           source: apps/auth-server/src/app/helpers/authorization-interaction.ts:1283
         - target: sign_in_continues.session_ended
           say: 'the sign-in interaction is stored, for a session that ended under the request'
-          source: apps/auth-server/src/app/helpers/authorization-interaction.ts:1615
+          source: apps/auth-server/src/app/helpers/authorization-interaction.ts:1624
       FAIL.tooLarge:
         target: invalid_request.authorization_too_large_at_finish
         say: 'the record of the next interaction is over 32 KiB'
@@ -1028,7 +1028,7 @@ states:
     title: Send the authorization code to the client
     redirect: success
     carries: [code, state, iss]
-    source: apps/auth-server/src/app/helpers/authorization-interaction.ts:1633
+    source: apps/auth-server/src/app/helpers/authorization-interaction.ts:1646
     response:
       status: '200; for a form post whose redirect_uri is on the realm origin, 303 with the same URL in Location'
       headers:

@@ -1759,7 +1759,7 @@ authorization code for the agent that nobody has redeemed is spent. The agent it
 it starts a new session once the user approves it again. To keep it from that too, deactivate it. The
 sessions of the user's other agents, and those that root in none, go on.
 
-Answers `endedSessions`, how many ended; `endedNodes`, how many nodes of them, counted as in
+Answers `endedSessions`, how many ended, which may count one that had only just expired; `endedNodes`, how many nodes of them, counted as in
 [the end of one session](#post-accountv1-rc1agent-sessionstreeidrevoke); and `lastTokenExpiresAt`,
 until when a resource server that [verifies tokens itself](/operate/token-checks/) may still take
 one, or `null` when none was still valid. Records

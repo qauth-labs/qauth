@@ -76,8 +76,8 @@ context:
     values: [live, none]
     initial: any
     say:
-      live: 'one or more live sessions root in the agent'
-      none: 'none does'
+      live: 'one or more live sessions root in the agent, or a code could still start one'
+      none: 'neither is so'
   ended: { values: [false, true], initial: false }
 
 guards:
@@ -187,8 +187,8 @@ states:
   lockingAgent:
     title: Lock the agent, and read it again
     description: >-
-      Through the function agents_lock: the admin role may read an agent and not change it. Every mint of a root that names
-      the agent locks the same row.
+      Through the function agents_lock: the admin role may read an agent and not change it. Every mint of a code or of a
+      root that names the agent locks the same row.
     source: apps/auth-server/src/app/admin/agents/routes.ts:155
     always:
       - guard: movedUnderLock
@@ -203,14 +203,14 @@ states:
     description: >-
       As for its owner, in the transaction of the call: the codes, every live tree, and user.agent_authority_ended with the
       admin as its actor. The ledger and agent_tree_ends name admin:<account id> for each tree. The audit row and
-      admin.change_applied commit with it. Nothing is recorded as changed when no session was live.
+      admin.change_applied commit with it. Nothing is recorded as changed when no session was live and no code was spent.
     source: apps/auth-server/src/app/admin/agents/routes.ts:163
     invoke: { action: Agent.endAuthority }
     on:
       DONE:
         - guard: noSession
           target: nothing_ended
-          say: 'no session was live: the audit row records the call alone'
+          say: 'no session was live and no code was spent: the audit row records the call alone'
           source: apps/auth-server/src/app/admin/agents/routes.ts:181
         - target: ended.sessions
           effect: [end]
@@ -225,7 +225,7 @@ states:
   ended.sessions:
     type: final
     title: Answer what the end of the sessions ended
-    source: apps/auth-server/src/app/helpers/agent-authority-end.ts:49
+    source: apps/auth-server/src/app/helpers/agent-authority-end.ts:51
     response:
       status: 200
       headers:
@@ -238,7 +238,7 @@ states:
   nothing_ended:
     type: final
     title: Answer a stop that found nothing with counts of 0
-    source: apps/auth-server/src/app/helpers/agent-authority-end.ts:49
+    source: apps/auth-server/src/app/helpers/agent-authority-end.ts:51
     response:
       status: 200
       headers:

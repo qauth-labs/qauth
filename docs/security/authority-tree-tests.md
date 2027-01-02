@@ -305,6 +305,8 @@ its line, nor whether an issue is still open. A review does all of that.
   deactivation, goes on or starts a tree.
   - Test: `apps/auth-server/src/app/agent-revocation.integration.test.ts`, "gives no refresh, no spawn and no narrower token in an ended tree, and nothing for a code from before"
   - Test: `apps/auth-server/src/app/agent-revocation.integration.test.ts`, "ends its live trees, and a reactivation brings none back"
+  - Test: `apps/auth-server/src/app/authority-tree-root-agent.flow.integration.test.ts`, "gives no code when it is deactivated during the answer, which waits for the row of the agent"
+  - Test: `libs/infra/db/src/lib/repositories/agent-revocation.integration.test.ts`, "waits for a code for the agent that is on its way, and spends it too"
   - Test: `apps/auth-server/src/app/agent-revocation.integration.test.ts`, "answers 503 while the denylist cannot be written, with every token inactive all the same, and 0 once it can"
 - **015-3.7** An admin ends the trees of an agent of their own realm alone, with an
   approval for that agent, and one who may only read ends none.

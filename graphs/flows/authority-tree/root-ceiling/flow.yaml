@@ -189,15 +189,15 @@ states:
     description: >-
       showedCeiling, all of it but the end, and the audience beside it. The code carries the earlier of the end the step
       showed and the session's, so that no refresh family outlives what the person read while the realm sets a limit.
-    source: apps/auth-server/src/app/helpers/authorization-interaction.ts:1372
+    source: apps/auth-server/src/app/helpers/authorization-interaction.ts:1373
     always:
       - guard: changedSince
         target: asked_again
         say: 'nothing is granted; the request is decided again and a new consent step starts'
-        source: apps/auth-server/src/app/helpers/authorization-interaction.ts:1372
+        source: apps/auth-server/src/app/helpers/authorization-interaction.ts:1373
       - target: code_issued
         say: 'the code holds the agents, the rights and the end the step showed'
-        source: apps/auth-server/src/app/helpers/authorization-interaction.ts:1536
+        source: apps/auth-server/src/app/helpers/authorization-interaction.ts:1545
 
   # Exits: the request goes on
 
@@ -227,7 +227,7 @@ states:
     title: Send the code of the tree the person allowed to the agent
     redirect: success
     carries: [code, state, iss]
-    source: apps/auth-server/src/app/helpers/authorization-interaction.ts:1634
+    source: apps/auth-server/src/app/helpers/authorization-interaction.ts:1647
     response:
       status: '200; for a form post whose redirect_uri is on the realm origin, 303 with the same URL in Location'
       headers:
@@ -288,7 +288,7 @@ assertions:
   - id: no-code-for-a-ceiling-nobody-saw
     never: "state == 'code_issued' and (not shown or changedSince)"
     say: 'No code is made for a tree whose whole ceiling, as it is now, a person was not shown'
-    source: apps/auth-server/src/app/helpers/authorization-interaction.ts:1372
+    source: apps/auth-server/src/app/helpers/authorization-interaction.ts:1373
   - id: never-shown-in-part
     never: 'shown and tooLarge'
     say: 'A ceiling the step cannot show whole is refused, and never shown in part'

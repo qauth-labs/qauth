@@ -233,7 +233,7 @@ states:
         source: apps/auth-server/src/app/helpers/authorization-interaction.ts:1274
       - target: heldByCode
         say: 'what the step showed is bound to the code'
-        source: apps/auth-server/src/app/helpers/authorization-interaction.ts:1546
+        source: apps/auth-server/src/app/helpers/authorization-interaction.ts:1555
 
   heldByCode:
     title: Hold what was approved until the code is redeemed
@@ -475,7 +475,7 @@ assertions:
   - id: no-token-says-what-nobody-saw
     never: "state in ['grantHasDetails', 'tokens_refreshed', 'sessionRecordedAlone'] and not shown"
     say: 'No token of the grant carries a right, and no ledger row a session, that a person was not shown first'
-    source: apps/auth-server/src/app/helpers/authorization-interaction.ts:1372
+    source: apps/auth-server/src/app/helpers/authorization-interaction.ts:1373
   - id: only-an-agent-type-is-shown
     never: "shown and (not treeOn or asker != 'agentType' or parameter != 'conforming')"
     say: 'A person is shown what a client asks to do only for an agent type, and only as the type allows'

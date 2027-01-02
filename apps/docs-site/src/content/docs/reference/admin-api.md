@@ -858,8 +858,8 @@ session of a program that acts for that person may root.
   [Authority Tree](/integrate/agent-authorization/#the-tree_id-claim) that roots in the agent ends
   with its refresh token, and every authorization code for the agent that nobody has redeemed is
   spent. The agent and its owner's account stay as they are, and the owner can approve the agent
-  again. `If-Match` is `*`: `428` without it, and `412` when the agent changed hands since the
-  approval was filed.
+  again. `If-Match` is `*`: `428` without it. An approval filed before the agent changed hands is good for
+  nothing: `403` `approval_required`.
 - **The answer** is `200` with how many sessions and nodes ended, and when the last of their tokens
   expires, once that has committed. The cache that QAuth's own endpoints ask is told right after. Where
   it cannot be, a job does it within seconds of its return. An agent with no live session answers
