@@ -262,7 +262,7 @@ on or not.
 - `/oauth/userinfo` takes the token of a root.
 - The client routes of the admin API, the import of a realm file and the seed command
   take `max_agent_mode`. A realm file and the seed command also take `spawn_allowlist`
-  and `registered_rights`.
+  and `registered_rights`, and `event_audiences`, the resources a client may report about.
 
 ### The settings of the tree
 
@@ -273,6 +273,7 @@ on or not.
 | `AGENT_RESOURCE_REVOCATION_WINDOWS` | The resources for which a token of a tree lives shorter than elsewhere                                                |
 | `AGENT_TREE_MAX_LIVE_NODES`         | How many live nodes one tree may have, and so what a stolen key can start in it                                       |
 | `AGENT_LEDGER_RETENTION_DAYS`       | How long the ledger keeps the row of a token that has expired                                                         |
+| `AGENT_EVENT_WINDOW`                | How old the report of an agent's action may be when it comes. No route takes one yet                                  |
 
 ### What QAuth promises about a tree
 
