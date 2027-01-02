@@ -36,7 +36,7 @@ scope:
     - 'the authentication of the client, its limits and the requests it refuses'
     - 'a refresh token of no tree, which ends its family alone, and the sign-in of a native app that it leaves with none'
     - 'whatever else ends the family of a tree, and the tree with it, in a flow of its own'
-    - 'a token that is not valid, has expired or is of another realm, which is answered as one of another client'
+    - 'a token QAuth does not know, an access token that has expired and a token of another realm, which are answered as one of another client'
     - 'a key store that cannot be read, which is answered 503 before anything is revoked'
 
 claims:
@@ -56,7 +56,7 @@ context:
     say:
       ofNode: 'a token of a node below the root, the first one of it or a later one'
       ofRoot: "a token of the root's node, its first one or one a refresh gave"
-      ofGrant: 'the refresh token of a tree, the live one or one that was used before'
+      ofGrant: 'the refresh token of a tree: the live one, or one that was used before or has expired, while its row is kept'
       outsideTree: 'a token without a tree_id'
       notInLedger: 'a token with a tree_id that the ledger has no row of'
       ofAnotherClient: 'a token that was issued to another client'

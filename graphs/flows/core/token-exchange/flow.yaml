@@ -547,8 +547,10 @@ states:
     description: >-
       The jti of the subject token and then that of the actor token. The verifier does not read the denylist, so without
       this step a revoked token would give a new one that is not revoked. Withdrawing the user's consent or revoking the
-      refresh token puts no access token on it, so a subject token stays good for an exchange until it ends. An actor
-      token that is good must also bring no chain of actors of its own while the Authority Tree is on (ADR-014 §4).
+      refresh token puts no access token on it, so a subject token stays good for an exchange until it ends. A token of an
+      Authority Tree does not: the tree ends with its refresh token, and every token of it goes on the list (ADR-015
+      Decision 1). An actor token that is good must also bring no chain of actors of its own while the Authority Tree is on
+      (ADR-014 §4).
     source: apps/auth-server/src/app/routes/oauth/token.ts:4726
     invoke: { external: accessTokenDenylist }
     on:

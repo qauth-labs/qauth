@@ -61,7 +61,8 @@ introspects takes it for as long as it keeps the answer, as for every other toke
 
 That is for a token that was ended: revoking one
 [ends its agent and every agent below it](/integrate/agent-authorization/#end-an-agent-and-everything-it-started)
-too. A withdrawn consent, a revoked refresh token and whatever else
+too. Where the approval gave the agent a refresh token, a withdrawn consent, the
+revocation of that token and whatever else
 [ends the approval](/integrate/agent-authorization/#when-the-approval-ends) end every
 token of the tree. The access tokens of an ordinary client are not reached by those
 ([what a revocation reaches](/integrate/oauth-flow/#what-revocation-reaches)): they work
