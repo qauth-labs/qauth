@@ -11662,10 +11662,10 @@ It adds migrations 0068 and 0069.
 [#1559]: https://github.com/qauth-labs/qauth/issues/1559
 [#1835]: https://github.com/qauth-labs/qauth/issues/1835
 [#1857]: https://github.com/qauth-labs/qauth/issues/1857
+[#1657]: https://github.com/qauth-labs/qauth/issues/1657
 [#1560]: https://github.com/qauth-labs/qauth/issues/1560
 [#1870]: https://github.com/qauth-labs/qauth/issues/1870
 [#1654]: https://github.com/qauth-labs/qauth/issues/1654
-[#1657]: https://github.com/qauth-labs/qauth/issues/1657
 [#1659]: https://github.com/qauth-labs/qauth/issues/1659
 [#1660]: https://github.com/qauth-labs/qauth/issues/1660
 [#753]: https://github.com/qauth-labs/qauth/issues/753
