@@ -104,7 +104,8 @@ function certificateFor(address: string): { key: string; certificate: string } {
   const made = spawnSync(
     'openssl',
     [
-      ...['req', '-x509', '-days', '1', '-noenc', '-keyout', '-'],
+      // `-nodes`, not the newer `-noenc`, which the openssl of macOS lacks.
+      ...['req', '-x509', '-days', '1', '-nodes', '-keyout', '-'],
       ...['-newkey', 'ec', '-pkeyopt', 'ec_paramgen_curve:P-256'],
       ...['-subj', '/CN=Example Host'],
       ...['-addext', `subjectAltName=IP:${address}`],

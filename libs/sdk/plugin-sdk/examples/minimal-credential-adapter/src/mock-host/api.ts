@@ -162,7 +162,7 @@ function route(host: ExampleHost, request: HostRequest): HostAnswer {
     (installation) => installation.app === app
   );
   if (call === 'GET /api/installations')
-    return installationsPage(own, Number(searchParams.get('page')));
+    return installationsPage(own, searchParams.get('after') ?? '0');
 
   const [removed] = match(/^DELETE \/api\/installations\/(\d+)$/) ?? [];
   if (removed !== undefined) {
@@ -199,17 +199,21 @@ function installationAt(
   });
 }
 
-/** One installation a page: the shortest list with a second page has two. */
+/**
+ * The installation after the one with the id `after`: with one on a page, the
+ * shortest list with a second page has two.
+ */
 function installationsPage(
   own: readonly Installation[],
-  page: number
+  after: string
 ): HostAnswer {
+  const left = own.filter(({ id }) => BigInt(id) > BigInt(after));
   return json(200, {
-    installations: own.slice(page - 1, page).map(({ id, account }) => ({
+    installations: left.slice(0, 1).map(({ id, account }) => ({
       id: numeric(id),
       account: shownAccount(account),
     })),
-    is_last: page >= own.length,
+    is_last: left.length <= 1,
   });
 }
 

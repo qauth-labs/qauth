@@ -99,6 +99,39 @@ describe('the minimal example credential adapter', () => {
     expect(host.findToken(token)).toBeUndefined();
   });
 
+  it('lists every installation that is there when one is removed meanwhile', async () => {
+    const { host, app } = createHost();
+    const others = ['globex', 'initech'].map(
+      (login) => host.install(app.id, host.addAccount(login).id).id
+    );
+    const [first] = host.installations.keys();
+    assert.isDefined(first);
+    const context = contextFor(app.id, CONFIG, async (request) => {
+      const answer = askInProcess(host, request);
+      // Once the page it is on has been answered.
+      host.installations.delete(first);
+      return answer;
+    });
+
+    const listed =
+      await credentialAdapter.ownIdentities?.listInstallations(context);
+
+    expect(listed?.map(({ id }) => id)).toEqual([first, ...others]);
+  });
+
+  it('rejects with an error of the contract for a redirect it cannot read', async () => {
+    const { app } = createHost();
+    const context = contextFor(app.id, CONFIG, async () => ({
+      status: 301,
+      headers: { location: 'https://' },
+      body: new Uint8Array(),
+    }));
+
+    await expect(
+      credentialAdapter.resolveResource(`${CONFIG.origin}/acme/one`, context)
+    ).rejects.toMatchObject({ code: 'refused' });
+  });
+
   it('names a location that only looks like one of the host no repository', async () => {
     const { host, app } = createHost();
     const asked: string[] = [];

@@ -151,11 +151,12 @@ export const credentialAdapter: CredentialAdapter<ExampleHostConfig> = {
 
     async listInstallations(context) {
       const all: z.output<typeof installationSchema>[] = [];
-      for (let page = 1; ; page += 1) {
+      let after = '';
+      for (;;) {
         const { installations, is_last } = await callAsApp(
           context,
           'GET',
-          `/api/installations?page=${page}`,
+          `/api/installations${after}`,
           z.object({
             installations: z.array(installationSchema),
             is_last: z.boolean(),
@@ -163,6 +164,12 @@ export const credentialAdapter: CredentialAdapter<ExampleHostConfig> = {
         );
         all.push(...installations);
         if (is_last) return all;
+        const last = installations.at(-1);
+        // An empty page that is not the last would be asked for without end.
+        if (last === undefined) throw unreadable();
+        // From the last one seen, not by a page's number: one that is removed
+        // meanwhile would move another to a page that was read already.
+        after = `?after=${encodeURIComponent(last.id)}`;
       }
     },
 
@@ -302,7 +309,12 @@ async function callAsApp<T>(
   let answer = await call(url);
   const moved = answer.headers['location'];
   // A former name: once more, and only where the host itself sends it.
-  if (method === 'GET' && answer.status === 301 && moved !== undefined) {
+  if (
+    method === 'GET' &&
+    answer.status === 301 &&
+    moved !== undefined &&
+    URL.canParse(moved, url)
+  ) {
     const next = new URL(moved, url);
     if (next.origin === new URL(url).origin) answer = await call(next.href);
   }

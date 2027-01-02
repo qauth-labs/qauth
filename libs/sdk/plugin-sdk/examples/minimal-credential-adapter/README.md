@@ -39,7 +39,7 @@ add a `package.json` like this one:
     "test": "npm run build && node --test dist/index.test.js"
   },
   "dependencies": {
-    "@qauth-labs/plugin-sdk": "0.4.5"
+    "@qauth-labs/plugin-sdk": "<version>"
   },
   "peerDependencies": {
     "zod": "^4.6.7"
@@ -52,6 +52,8 @@ add a `package.json` like this one:
 }
 ```
 
+Put the version of the QAuth release your adapter is for in place of `<version>`. It
+has to be one with the entry point `/credential-adapter`, which 0.4.0 does not have.
 `files` names what is published, so the mock host and the scenario are not in the
 package.
 
