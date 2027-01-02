@@ -3,12 +3,12 @@ import type { FastifyInstance, FastifyRequest } from 'fastify';
 
 import type { AgentOwner } from './account-agents';
 import {
-  denylistPerson,
-  denylistTree,
   type EndedAgents,
   type EndedNodes,
   endEveryTree,
   endTreeCounted,
+  settlePerson,
+  settleTree,
   TREE_END_TRANSACTION,
 } from './agent-tree-end';
 import { requestRealm } from './request-realm';
@@ -154,7 +154,7 @@ async function endOwn(
     }
     return end;
   }, TREE_END_TRANSACTION);
-  await denylistTree(server, { realmId, treeId });
+  await settleTree(server, { realmId, treeId });
   return ended;
 }
 
@@ -218,7 +218,7 @@ export async function endEveryOwnSession(
     }
     return end;
   }, TREE_END_TRANSACTION);
-  await denylistPerson(server, { realmId, userId });
+  await settlePerson(server, { realmId, userId });
   return ended;
 }
 

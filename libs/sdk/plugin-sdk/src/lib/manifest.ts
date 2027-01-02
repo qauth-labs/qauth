@@ -1,7 +1,8 @@
-import { z } from 'zod';
+import type { z } from 'zod';
 
 import type { AuthMethod } from './auth-method.js';
 import { configJsonSchemaProblems } from './config-json-schema.js';
+import { configSchemaDocument } from './config-schema-document.js';
 import {
   AUTH_METHOD_CONTRACT,
   AUTH_METHOD_ID_PATTERN,
@@ -174,8 +175,7 @@ export function authMethodPluginManifest(
     type,
     configSchema,
   } as AuthMethod);
-  // Zod writes a pattern's source alone.
-  const flagged = new Set<string>();
+  const config = configSchemaDocument(configSchema as z.ZodType);
   // As the file will hold it, whatever the metadata of the schema holds.
   const manifest = JSON.parse(
     JSON.stringify({
@@ -185,14 +185,7 @@ export function authMethodPluginManifest(
       id,
       type,
       displayName: display.name,
-      configSchema: z.toJSONSchema(configSchema as z.ZodType, {
-        io: 'input',
-        override: ({ zodSchema }) => {
-          for (const pattern of patternsOf(zodSchema)) {
-            if (/[imsvy]/.test(pattern.flags)) flagged.add(String(pattern));
-          }
-        },
-      }),
+      configSchema: config.document,
       secretPaths,
       secretDestinationMembers,
       clientAssertions,
@@ -200,10 +193,7 @@ export function authMethodPluginManifest(
   ) as AuthMethodPluginManifest;
   const manifestProblems = [
     ...authMethodPluginManifestProblems(manifest),
-    ...[...flagged].map(
-      (pattern) =>
-        `configSchema has the pattern ${pattern}, whose flags JSON Schema cannot carry: write it without them, such as [A-Za-z], or (?i:...) for i`
-    ),
+    ...config.problems,
   ];
   if (manifestProblems.length > 0) {
     throw new AuthMethodContractError(
@@ -212,21 +202,6 @@ export function authMethodPluginManifest(
     );
   }
   return manifest;
-}
-
-/** The regular expressions `schema` itself holds a string to. */
-function patternsOf(schema: unknown): RegExp[] {
-  type Def = {
-    readonly pattern?: unknown;
-    readonly checks?: readonly unknown[];
-  };
-  const def = (value: unknown) =>
-    (value as { _zod?: { def?: Def } } | undefined)?._zod?.def;
-  const own = def(schema);
-  return [
-    own?.pattern,
-    ...(own?.checks ?? []).map((check) => def(check)?.pattern),
-  ].filter((pattern) => pattern instanceof RegExp);
 }
 
 /**

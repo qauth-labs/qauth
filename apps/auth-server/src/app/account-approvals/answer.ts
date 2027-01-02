@@ -21,7 +21,7 @@ import { shownAccountStatus } from './status';
  * - It is approved with a passkey of the account that is not new, and with
  *   nothing else: no password, no one-time code and no recovery code.
  * - The page reads and writes as the web role's database user, through the
- *   functions of migration 0159 alone.
+ *   functions of migration 0160 alone.
  */
 
 /** Why an approval cannot be answered. The page tells the first two apart, which say something of the account alone. */

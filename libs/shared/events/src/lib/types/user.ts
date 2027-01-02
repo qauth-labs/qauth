@@ -11,6 +11,7 @@ import {
 } from '../ssf-mapping';
 import { operationApprovals } from './admin';
 import {
+  AGENTS_RELEASE,
   FIRST_RELEASE,
   identifierHmac,
   reason,
@@ -1125,9 +1126,6 @@ export const userAgentOwnershipRefused = defineEventType({
     ),
   }),
 });
-
-/** The release the events about an agent first ship in. */
-const AGENTS_RELEASE = 'v0.4.1' as const;
 
 /**
  * An agent's handle, as the realm's agents have them (`AGENT_HANDLE_PATTERN` of

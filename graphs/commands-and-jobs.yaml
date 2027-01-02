@@ -17,6 +17,10 @@ jobs: # SERVER_JOBS, apps/auth-server/src/app/jobs
     noGraph: >-
       one write, in pages, that puts the revoked tokens of an Authority Tree on the denylist again;
       authority-tree.revocation draws the request that does it first
+  agent-end-announcement:
+    noGraph: >-
+      each end in an Authority Tree that nobody was told of becomes its security events, in one transaction with its mark;
+      the request that ended something does it first, and its answer does not depend on it
   agent-ledger-purge:
     noGraph: >-
       deletes the rows of an Authority Tree's ledger whose tokens expired long ago and that no live token needs, and the

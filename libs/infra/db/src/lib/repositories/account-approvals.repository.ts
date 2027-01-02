@@ -108,7 +108,7 @@ export interface AccountApprovalsRepository {
   ): Promise<AccountApproval | undefined>;
 
   /**
-   * {@link findOwned} for the approval page, through migration 0159's function:
+   * {@link findOwned} for the approval page, through migration 0160's function:
    * the web role holds no grant on the table.
    */
   findForPage(
@@ -118,7 +118,7 @@ export interface AccountApprovalsRepository {
 
   /**
    * Approve a `pending`, unexpired approval with the person's passkey
-   * `credentialId` (its WebAuthn credential id), through migration 0159's
+   * `credentialId` (its WebAuthn credential id), through migration 0160's
    * function. `undefined` too when the passkey is no longer one the person can
    * approve with: removed, disabled, or still in its waiting time.
    */
@@ -128,7 +128,7 @@ export interface AccountApprovalsRepository {
     tx?: DbClient
   ): Promise<AccountApprovalForPage | undefined>;
 
-  /** Decline a `pending`, unexpired approval for good, through migration 0159's function. */
+  /** Decline a `pending`, unexpired approval for good, through migration 0160's function. */
   decline(
     key: AccountApprovalKey,
     now: number,
@@ -182,7 +182,7 @@ const checkedAt = (now: number) =>
 /** 32 random bytes, a fresh value on each row an `UPDATE` sets it on: the nonce of a closed approval. */
 const retiredNonce = sql`sha256(convert_to(gen_random_uuid()::text || gen_random_uuid()::text, 'UTF8'))`;
 
-/** A row of migration 0159's functions, as Postgres returns it. */
+/** A row of migration 0160's functions, as Postgres returns it. */
 type PageRow = {
   id: string;
   realm_id: string;
@@ -195,7 +195,7 @@ type PageRow = {
   expires_at: number | string;
 };
 
-/** The approval one of migration 0159's functions returned, or `undefined` for no row. */
+/** The approval one of migration 0160's functions returned, or `undefined` for no row. */
 function approvalOfPageRows(
   rows: readonly PageRow[]
 ): AccountApprovalForPage | undefined {

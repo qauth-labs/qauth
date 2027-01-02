@@ -6,6 +6,7 @@ import {
   RESERVED_AUTH_METHOD_TYPES,
   UPSTREAM_STEP_URN,
 } from '@qauth-labs/plugin-sdk';
+import { CREDENTIAL_ADAPTER_NAME_PATTERN as SDK_ADAPTER_NAME_PATTERN } from '@qauth-labs/plugin-sdk/credential-adapter';
 import {
   DISPLAY_TEXT_PATTERN,
   stepUrn,
@@ -14,6 +15,7 @@ import {
   IMPORTED_PROFILE_SOURCE,
   PROFILE_SOURCES,
 } from '@qauth-labs/shared-user-profile';
+import { CREDENTIAL_ADAPTER_NAME_PATTERN } from '@qauth-labs/shared-validation';
 import * as ts from 'typescript/ast';
 import {
   API,
@@ -54,9 +56,13 @@ const FEDERATION_SOURCE = resolve(__dirname, '..');
 /** The library's test support beside `src/`, which its suites import. */
 const FEDERATION_TEST_SUPPORT = resolve(__dirname, '../../testing');
 const SDK_SOURCE = resolve(__dirname, '../../../../sdk/plugin-sdk/src');
-const SDK_ENTRIES = ['index.ts', 'host.ts', 'testing/index.ts'].map((entry) =>
-  join(SDK_SOURCE, entry)
-);
+const SDK_ENTRIES = [
+  'index.ts',
+  'host.ts',
+  'testing/index.ts',
+  'credential-adapter/index.ts',
+  'testing/credential-adapter/index.ts',
+].map((entry) => join(SDK_SOURCE, entry));
 const FEDERATION_ENTRY = join(FEDERATION_SOURCE, 'index.ts');
 
 /** Every `.ts` module under `directory`, tests left out. */
@@ -203,6 +209,11 @@ describe('the values the SDK writes out still equal their sources', () => {
   it("holds a method's default name to the Interaction API's display rule", () => {
     expect(AUTH_METHOD_DISPLAY_NAME_PATTERN.source).toBe(DISPLAY_TEXT_PATTERN);
     expect(AUTH_METHOD_DISPLAY_NAME_PATTERN.flags).toBe('u');
+  });
+
+  // Registered rights and bindings give an adapter by this name (#1657).
+  it('names a credential adapter as an agent type gets rights by it', () => {
+    expect(SDK_ADAPTER_NAME_PATTERN).toEqual(CREDENTIAL_ADAPTER_NAME_PATTERN);
   });
 
   it('reserves every credential type QAuth writes itself', () => {

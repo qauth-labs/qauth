@@ -21,7 +21,10 @@ export const TASKS = 'https://api.example.com/tasks';
 export const WIDGETS = 'https://git.example.com/acme/widgets';
 export const GEARS = 'https://git.example.com/acme/gears';
 
-/** An agent type that may start `reviewer` and its own type. */
+/**
+ * An agent type that may start `reviewer` and its own type. It is registered for the
+ * account API and its two scopes too, which its tokens have only when a test asks.
+ */
 export const LEAD: TreeClient = {
   id: 'lead',
   redirectUri: 'http://127.0.0.1:9/wire-suite/lead-callback',
@@ -51,4 +54,15 @@ export const NOTES_API: TreeClient = {
   id: 'notes-api',
   redirectUri: 'http://127.0.0.1:9/wire-suite/notes-callback',
   scope: 'openid',
+};
+
+/**
+ * No agent: an ordinary app, whose tokens are bearer tokens. They name `lead` in
+ * their audience, so `lead` may exchange one, which starts a tree. A person calls the
+ * account API with one it gets for that API.
+ */
+export const NOTES_APP: TreeClient = {
+  id: 'notes-app',
+  redirectUri: 'http://127.0.0.1:9/wire-suite/notes-app-callback',
+  scope: 'openid read:notes',
 };

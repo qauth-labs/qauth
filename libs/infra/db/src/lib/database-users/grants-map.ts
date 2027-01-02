@@ -104,6 +104,11 @@ const S: readonly TablePrivilege[] = Object.freeze(['SELECT']);
 const SI: readonly TablePrivilege[] = Object.freeze(['SELECT', 'INSERT']);
 const SD: readonly TablePrivilege[] = Object.freeze(['SELECT', 'DELETE']);
 const SU: readonly TablePrivilege[] = Object.freeze(['SELECT', 'UPDATE']);
+const SUD: readonly TablePrivilege[] = Object.freeze([
+  'SELECT',
+  'UPDATE',
+  'DELETE',
+]);
 const SIU: readonly TablePrivilege[] = Object.freeze([
   'SELECT',
   'INSERT',
@@ -127,7 +132,7 @@ export const TABLE_GRANTS: TableGrants = Object.freeze({
   // A person's approvals of their own account operations (#1665): filed, read,
   // withdrawn and used by the account API, on `api`, whose sweep closes the
   // expired ones and deletes the old. The approval page, on `web`, reads and
-  // decides them through the functions of migration 0159 alone (FUNCTION_GRANTS
+  // decides them through the functions of migration 0160 alone (FUNCTION_GRANTS
   // below), and holds nothing here. Nor does `admin`: no admin reads one.
   account_approvals: { api: SIUD },
   // Act-chain tokens issued to admins (#523): written in the transaction of
@@ -182,8 +187,9 @@ export const TABLE_GRANTS: TableGrants = Object.freeze({
   // purge job, on `api` too, deletes the rows past the retention.
   agent_token_ledger: { api: SIUD },
   // What ended in the trees (#1702): only the function of migration 0153 writes
-  // a row, and the ledger's purge job, on `api`, deletes the old ones.
-  agent_tree_ends: { api: SD },
+  // a row. `api` marks each once it has stored its security events (#1736), and
+  // its purge job of the ledger deletes the old ones.
+  agent_tree_ends: { api: SUD },
   // The agents of a realm (#1654, ADR-014 §13): their owners create and change
   // them in the account API, on `api`, and the authorization endpoint, on
   // `web`, reads the one a request names. The deletion of an account reads
@@ -839,7 +845,7 @@ export const FUNCTION_GRANTS: FunctionGrants = Object.freeze({
   '"admin_approval_deny"(uuid, uuid, integer, bigint)': ['web'],
   '"admin_audit_append_approval_decision"(uuid, uuid, bigint, bytea, bytea, text, uuid, text, text, jsonb, jsonb, text, bigint)':
     ['web'],
-  // The approval page of a person's own account operation (migration 0159,
+  // The approval page of a person's own account operation (migration 0160,
   // #1665): the approval without its nonce, the person's approval with a
   // passkey the account holds, and their decline. Each finds the person's own
   // alone. That the passkey signed for this approval is the web process's word.

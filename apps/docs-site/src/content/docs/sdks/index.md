@@ -3,7 +3,7 @@ title: SDKs
 description: QAuth's SDK packages, what each one is for, and which one to use.
 sidebar:
   order: 0
-lastVerified: '2026-12-24'
+lastVerified: '2027-01-02'
 ---
 
 QAuth speaks standard OAuth 2.1 and OpenID Connect, so any conformant library works with it. Its
@@ -14,14 +14,15 @@ under the `@qauth-labs` scope on npm, set by
 
 ## Which one to use
 
-| You are building                                                    | Use                                                            | Guide                                                |
-| ------------------------------------------------------------------- | -------------------------------------------------------------- | ---------------------------------------------------- |
-| An API or an MCP server that accepts QAuth's access tokens          | `@qauth-labs/resource-guard`                                   | [resource-guard](/sdks/resource-guard/)              |
-| A server-side web app, or the backend for frontend of a browser app | `@qauth-labs/node`                                             | [node](/sdks/node/)                                  |
-| A script, CI job or tool that manages realms as a service account   | `@qauth-labs/admin`                                            | [admin](/sdks/admin/)                                |
-| A native app that signs users in with its own screens               | The `/first-party` subpath of `@qauth-labs/node`, experimental | [First-party sign-in](/sdks/first-party/)            |
-| Any of these in another language                                    | Your language's OAuth library, and QAuth's rules               | [Raw HTTP](/sdks/raw-http/)                          |
-| An AuthMethod plugin that adds a way to sign in                     | `@qauth-labs/plugin-sdk`                                       | [AuthMethod contract](/extend/auth-method-contract/) |
+| You are building                                                    | Use                                                            | Guide                                                               |
+| ------------------------------------------------------------------- | -------------------------------------------------------------- | ------------------------------------------------------------------- |
+| An API or an MCP server that accepts QAuth's access tokens          | `@qauth-labs/resource-guard`                                   | [resource-guard](/sdks/resource-guard/)                             |
+| A server-side web app, or the backend for frontend of a browser app | `@qauth-labs/node`                                             | [node](/sdks/node/)                                                 |
+| A script, CI job or tool that manages realms as a service account   | `@qauth-labs/admin`                                            | [admin](/sdks/admin/)                                               |
+| A native app that signs users in with its own screens               | The `/first-party` subpath of `@qauth-labs/node`, experimental | [First-party sign-in](/sdks/first-party/)                           |
+| Any of these in another language                                    | Your language's OAuth library, and QAuth's rules               | [Raw HTTP](/sdks/raw-http/)                                         |
+| An AuthMethod plugin that adds a way to sign in                     | `@qauth-labs/plugin-sdk`                                       | [AuthMethod contract](/extend/auth-method-contract/)                |
+| A credential adapter for an agent's credential on another platform  | The `/credential-adapter` subpath of `@qauth-labs/plugin-sdk`  | [Credential adapter contract](/extend/credential-adapter-contract/) |
 
 **There is no browser token SDK.** A browser app signs in through its own server, a backend for
 frontend (BFF), with `@qauth-labs/node`: the server keeps the tokens and the browser holds only a

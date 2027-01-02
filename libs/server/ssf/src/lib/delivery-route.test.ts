@@ -479,6 +479,8 @@ describe('the SETs of mapped event types (#540)', () => {
   const consentRevoked = typeOf('consent.revoked');
   const tokenFamilyRevoked = typeOf('token.family_revoked');
   const tokenRevoked = typeOf('token.revoked');
+  const agentTreeRevoked = typeOf('agent.tree_revoked');
+  const agentNodeRevoked = typeOf('agent.node_revoked');
   const clientSecretRotated = typeOf('client.secret_rotated');
   const clientSecretAdded = typeOf('client.secret_added');
   const clientSecretRetired = typeOf('client.secret_retired');
@@ -490,6 +492,8 @@ describe('the SETs of mapped event types (#540)', () => {
   const keyKekRotated = typeOf('key.kek_rotated');
   const ISSUER = 'https://auth.example.com';
   const USER = '0192a000-0000-7000-8000-0000000000b1';
+  const TREE = '0192a000-0000-4000-8000-0000000000e7';
+  const NODE_TOKEN = '0192a000-0000-4000-8000-0000000000e8';
   const TIME = '2026-10-30T09:30:00.900Z';
   const SECONDS = Math.floor(Date.parse(TIME) / 1000);
 
@@ -593,6 +597,19 @@ describe('the SETs of mapped event types (#540)', () => {
       actor: { type: 'client', id: 'receiver' },
       client: { id: 'receiver' },
       data: { typeHint: 'refresh_token' },
+    }),
+    // A person withdrew the consent of an agent, and a client ended a node (#1736).
+    [agentTreeRevoked.type]: event(agentTreeRevoked.type, {
+      data: { treeId: TREE, endedBy: 'user', reason: 'consent_revoked' },
+    }),
+    [agentNodeRevoked.type]: event(agentNodeRevoked.type, {
+      actor: { type: 'client', id: 'claude-code' },
+      data: {
+        treeId: TREE,
+        jti: NODE_TOKEN,
+        endedBy: 'client',
+        reason: 'client_revocation',
+      },
     }),
     // A client's credential events reach the client's own stream only: the
     // receiver here.
@@ -703,7 +720,7 @@ describe('the SETs of mapped event types (#540)', () => {
   });
 
   // A sign-out at the end-session endpoint ends one session and names it
-  // beside the user (SSF 1.0 §3.2, #675): a receiver ends that session alone.
+  // beside the user (SSF 1.0 §3.3, #675): a receiver ends that session alone.
   it('sends a sign-out that ended one session about the user and the session, as a complex subject', async () => {
     const SID = '0192a000-0000-7000-8000-0000000000d1';
     const { outcome, claims, hasSubject } = await signed(
@@ -731,18 +748,84 @@ describe('the SETs of mapped event types (#540)', () => {
     );
   });
 
-  it('sends nothing about a session for a realm with no issuer', async () => {
-    const { outcome } = await signed(
+  it('sends nothing about a session, a tree or a token for a realm with no issuer', async () => {
+    for (const delivered of [
       event(userSignedOut.type, {
         data: { sid: '0192a000-0000-7000-8000-0000000000d1' },
       }),
-      { issuer: null }
+      sampleOf(agentTreeRevoked.type),
+      sampleOf(agentNodeRevoked.type),
+    ]) {
+      const { outcome } = await signed(delivered, { issuer: null });
+      expect(outcome, delivered.type).toEqual({
+        ok: false,
+        errorClass: 'event_not_offered',
+        retry: false,
+      });
+    }
+  });
+
+  it('sends the end of an Authority Tree as session-revoked about the user and the tree, whose id is in the session alone (#1736)', async () => {
+    const { outcome, claims, hasSubject } = await signed(
+      sampleOf(agentTreeRevoked.type)
     );
-    expect(outcome).toEqual({
-      ok: false,
-      errorClass: 'event_not_offered',
-      retry: false,
+    expect(outcome).toEqual({ ok: true, statusCode: 202 });
+    expect(hasSubject).toHaveBeenCalledWith(STREAM, { type: 'user', id: USER });
+    expect(claims).toEqual({
+      jti: EVENT_ID,
+      iat: SECONDS,
+      aud: 'receiver',
+      sub_id: {
+        format: 'complex',
+        user: { format: 'iss_sub', iss: ISSUER, sub: USER },
+        session: { format: 'opaque', id: TREE },
+      },
+      events: {
+        [CAEP_SESSION_REVOKED]: {
+          event_timestamp: SECONDS,
+          initiating_entity: 'user',
+          reason_admin: {
+            en: 'The consent the session started from was withdrawn.',
+          },
+        },
+      },
     });
+  });
+
+  it('sends the end of a node as session-revoked about its token, matched on the user, and names no tree (#1736)', async () => {
+    const { outcome, claims, hasSubject } = await signed(
+      sampleOf(agentNodeRevoked.type)
+    );
+    expect(outcome).toEqual({ ok: true, statusCode: 202 });
+    expect(hasSubject).toHaveBeenCalledWith(STREAM, { type: 'user', id: USER });
+    expect(claims).toEqual({
+      jti: EVENT_ID,
+      iat: SECONDS,
+      aud: 'receiver',
+      sub_id: { format: 'jwt_id', iss: ISSUER, jti: NODE_TOKEN },
+      events: {
+        [CAEP_SESSION_REVOKED]: {
+          event_timestamp: SECONDS,
+          initiating_entity: 'system',
+          reason_admin: {
+            en: 'The client of a token of the agent revoked it.',
+          },
+        },
+      },
+    });
+  });
+
+  it('sends nothing about a node whose event names no token, rather than one about the whole user (#1736)', async () => {
+    const { outcome } = await signed(
+      event(agentNodeRevoked.type, {
+        data: {
+          treeId: TREE,
+          endedBy: 'client',
+          reason: 'client_revocation',
+        },
+      })
+    );
+    expect(outcome).toMatchObject({ errorClass: 'event_not_offered' });
   });
 
   it('sends an operator’s switch of an account as RISC account-disabled and account-enabled about the user (#748)', async () => {

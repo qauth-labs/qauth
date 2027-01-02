@@ -4,7 +4,7 @@ import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { readPage } from '../api-conventions/cursor';
 import type { Page } from '../api-conventions/paging';
 import { isAdminActChain } from './admin-act-chain';
-import { denylistTree, TREE_END_TRANSACTION } from './agent-tree-end';
+import { settleTrees, TREE_END_TRANSACTION } from './agent-tree-end';
 import { emitUserEvent, type UserEventOptions } from './user-events';
 
 /**
@@ -91,16 +91,40 @@ export interface ConsentRevocationCaller {
   readonly actor?: UserEventOptions['actor'];
 }
 
+/** The `revoked_reason` of what a withdrawn consent ends. */
+const CONSENT_REVOKE_REASON = 'consent_revoked';
+
+/**
+ * Who withdraws the consent of somebody else, as the record of an ended tree names
+ * them: an admin, in the admin API or with an act-chain token, or an agent with a
+ * token the person delegated to it. `undefined` where the person does it.
+ */
+function withdrawnBy({
+  actor,
+  act,
+}: ConsentRevocationCaller):
+  | `admin:${string}`
+  | `client:${string}`
+  | undefined {
+  if (typeof act?.sub === 'string')
+    return `${isAdminActChain(act) ? 'admin' : 'client'}:${act.sub}`;
+  return typeof actor === 'object' ? `admin:${actor.id}` : undefined;
+}
+
 /**
  * Revoke one consent row on behalf of `userId`, with the ownership check and
  * the event every surface owes. Every unredeemed authorization code and every
  * refresh token the user holds for that client is revoked in the same
  * transaction, and the `consent.revoked` event commits with them. So does the end
- * of each Authority Tree those tokens were the grant of (ADR-015 Decision 1, #1711).
+ * of each Authority Tree those tokens were the grant of (ADR-015 Decision 1, #1711):
+ * the database ends it as the transaction commits, and knows the person's own
+ * withdrawal by its reason. Anybody else's ends it first, so that the record names
+ * them (#1736).
  *
- * The ended tokens of a tree then go on the denylist. Where an admin revokes, in the
- * admin API's transaction or with an act-chain token, that is left to the
- * `agent-denylist-repair` job: the call is answered by what committed, and so is the
+ * The ended tokens of a tree then go on the denylist, and the receivers of its
+ * security events are told. Where an admin revokes, in the admin API's transaction or
+ * with an act-chain token, that is left to the `agent-denylist-repair` and the
+ * `agent-end-announcement` job: the call is answered by what committed, and so is the
  * outcome its audit row has.
  *
  * Throws `NotFoundError` when the row does not exist, belongs to another
@@ -167,9 +191,23 @@ export async function revokeConsentForUser(
       await fastify.repositories.refreshTokens.revokeAllForUserAndClient(
         userId,
         owned.oauthClientId,
-        'consent_revoked',
+        CONSENT_REVOKE_REASON,
         tx
       );
+    const endedBy = withdrawnBy(options);
+    if (endedBy !== undefined) {
+      for (const treeId of treeIds) {
+        await fastify.repositories.agentTokenLedger.endTree(
+          {
+            realmId,
+            treeId,
+            endedBy,
+            reason: CONSENT_REVOKE_REASON,
+          },
+          tx
+        );
+      }
+    }
 
     // In the same transaction: the event commits with the revocation, or
     // neither does.
@@ -194,8 +232,7 @@ export async function revokeConsentForUser(
   if (options.tx === undefined) {
     const treeIds = await fastify.db.transaction(revoke, TREE_END_TRANSACTION);
     if (!isAdminActChain(options.act))
-      for (const treeId of treeIds)
-        await denylistTree(fastify, { realmId, treeId });
+      await settleTrees(fastify, realmId, treeIds);
   } else {
     await revoke(options.tx);
   }

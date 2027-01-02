@@ -81,7 +81,7 @@ actions:
     sideEffects:
       - 'in one transaction, the approval becomes approved with the passkey named, and user.approval_approved is recorded'
     note: >-
-      The page's server writes through a function of migration 0159, which names the person, checks that the approval is
+      The page's server writes through a function of migration 0160, which names the person, checks that the approval is
       pending and unexpired, and takes only a live passkey of the account that is past its waiting time.
 
   AccountApproval.decline:

@@ -398,7 +398,7 @@ describe('the roles’ database users (real Postgres, #498)', () => {
     expect(await ledger.deleteEndedTrees(purge)).toBe(1);
   });
 
-  it('lets web, api and admin end a tree through the function alone, and api purge the record (#1702)', async () => {
+  it('lets web, api and admin end a tree through the function alone, and api mark and purge the record (#1702, #1736)', async () => {
     const realmId = await seedRealm();
     const tree = '0199f9a0-11aa-7b22-8c33-4d44e55f6601';
     const end = (role: DatabaseRole) =>
@@ -417,21 +417,31 @@ describe('the roles’ database users (real Postgres, #498)', () => {
 
     for (const role of DATABASE_ROLES) {
       for (const statement of [
-        'UPDATE agent_tree_ends SET announced_at = 3',
         `INSERT INTO agent_tree_ends (tree_id, realm_id, user_id, whole_tree, ended_by, reason, ended_at)
            VALUES (uuidv7(), '${realmId}', uuidv7(), true, 'system', 'client_revocation', 3)`,
         ...(role === 'api'
           ? []
-          : ['SELECT * FROM agent_tree_ends', 'DELETE FROM agent_tree_ends']),
+          : [
+              'SELECT * FROM agent_tree_ends',
+              'UPDATE agent_tree_ends SET announced_at = 3',
+              'DELETE FROM agent_tree_ends',
+            ]),
       ])
         expect(
           await sqlState(roleUser(role).query(statement)),
           `${role}: ${statement}`
         ).toBe(DENIED);
     }
-    const ledger = createAgentTokenLedgerRepository(
-      drizzle(roleUser('api')) as unknown as Database
-    );
+    const ledgerDb = drizzle(roleUser('api')) as unknown as Database;
+    const ledger = createAgentTokenLedgerRepository(ledgerDb);
+    const untold = await ledger.listUnannounced({ limit: 10 });
+    expect(untold).toHaveLength(3);
+    for (const { id } of untold)
+      expect(await ledger.markAnnounced(id, 4, ledgerDb)).toMatchObject({
+        treeId: tree,
+        wholeTree: true,
+      });
+    expect(await ledger.listUnannounced({ limit: 10 })).toEqual([]);
     expect(
       await ledger.deleteOldEnds({ expiredBefore: PUBLISH_AT, limit: 10 })
     ).toBe(3);
