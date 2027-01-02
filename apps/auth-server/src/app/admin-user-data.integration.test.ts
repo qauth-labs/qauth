@@ -1022,6 +1022,61 @@ describe('an account’s sessions, consents, linked accounts and export (#699, r
     ).toBe(404);
   });
 
+  it('names the admin in the end of an agent’s tree whose consent they revoke (#1736)', async () => {
+    const realm = await defaultRealm();
+    const userId = await passwordAccount();
+    const agent = await client(realm.id, 'Agent', true);
+    const granted = await consent(realm.id, userId, agent.id);
+    const treeId = randomUUID();
+    await app().repositories.agentTokenLedger.insert({
+      jti: randomUUID(),
+      treeId,
+      nodeId: randomUUID(),
+      realmId: realm.id,
+      userId,
+      kind: 'root',
+      clientId: agent.clientId,
+      scope: ['openid', 'profile'],
+      aud: ['https://api.example.com'],
+      depth: 0,
+      issuedAt: Date.now(),
+      expiresAt: Date.now() + 300_000,
+    });
+    await family(userId, agent.id, null, treeId);
+    const editor = await adminWith('editor', WRITE_SCOPES);
+
+    const done = await send(
+      'DELETE',
+      `${accountPath(realm.id, userId)}/consents/${granted.id}`,
+      editor.token
+    );
+
+    expect(done.statusCode, done.body).toBe(204);
+    const { rows } = await app().dbPool.query(
+      'SELECT tree_id, whole_tree, ended_by, reason FROM agent_tree_ends'
+    );
+    expect(rows).toEqual([
+      {
+        tree_id: treeId,
+        whole_tree: true,
+        ended_by: `admin:${editor.userId}`,
+        reason: 'consent_revoked',
+      },
+    ]);
+    // A job tells of it, as an admin's doing and with no account named.
+    const told = 'urn:qauth:event:agent.tree_revoked:v1-rc.0';
+    await vi.waitFor(
+      async () =>
+        expect(await eventsOf(realm.id, userId, [told])).toEqual([
+          expect.objectContaining({
+            actor_id: null,
+            data: { treeId, endedBy: 'admin', reason: 'consent_revoked' },
+          }),
+        ]),
+      { timeout: 10_000, interval: 100 }
+    );
+  });
+
   it('lists the upstream and wallet accounts alone as linked, and a reader reads every list', async () => {
     const realm = await defaultRealm();
     const userId = await passwordAccount();

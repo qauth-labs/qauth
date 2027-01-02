@@ -208,13 +208,22 @@ function subjectOf(
       if (event.subject === undefined) return undefined;
       // A user is named under the realm's issuer; a realm with none names no user.
       if (event.subject.type === 'user' && issuer === null) return undefined;
+      if (mapping.token !== undefined) {
+        // One token of the user (SSF 1.0 §3.5.1, #1736), matched on the user as
+        // a session is. Without its `jti` nothing is sent: the user alone would
+        // say that all they have ended.
+        const jti = event.data[mapping.token];
+        return issuer !== null && typeof jti === 'string'
+          ? { format: 'jwt_id', iss: issuer, jti }
+          : undefined;
+      }
       if (
         event.subject.type === 'user' &&
         mapping.session !== undefined &&
         issuer !== null
       ) {
         // A user's event that names one session sends the user and the
-        // session together (SSF 1.0 §3.2, #675); the fan-out matched it on
+        // session together (SSF 1.0 §3.3, #675); the fan-out matched it on
         // the user, so every stream that added the user receives it.
         const session = event.data[mapping.session];
         if (typeof session === 'string') {
@@ -309,7 +318,8 @@ function refusalOf(body: Buffer): string | undefined {
  *   with its members, `event_timestamp` and `initiating_entity`; `sub_id` is
  *   the subject the mapping names, a user as `iss_sub` under the realm's
  *   issuer, or, when the mapping names a session the event carries, a
- *   `complex` subject of the user and that session (#675). An event that
+ *   `complex` subject of the user and that session (#675), or the one token it
+ *   names, as `jwt_id` (#1736). An event that
  *   cannot fill it, such as one without a subject, is
  *   not sent (`event_not_offered`).
  * - **The SET.** `jti` is the event id and `iat` the event's time, so every

@@ -1,0 +1,11 @@
+-- #1736 (ADR-014 §6): the ends in the Authority Trees that nobody was told of yet.
+--
+-- Each row of agent_tree_ends becomes security events once: a job of the api role looks
+-- for the rows without announced_at every second, and marks each in the transaction that
+-- stores its events. A row stays for AGENT_LEDGER_RETENTION_DAYS, so the index holds
+-- those rows alone, oldest first, and is empty most of the time.
+--
+-- Nothing names an index, so the previous release goes on beside it. The api role now
+-- updates the table, which the per-role grants give it. Building the index reads the
+-- table once, and an end in a tree waits meanwhile. Nothing is rewritten. Forward-only.
+CREATE INDEX "idx_agent_tree_ends_unannounced" ON "agent_tree_ends" USING btree ("ended_at","id") WHERE "agent_tree_ends"."announced_at" IS NULL;

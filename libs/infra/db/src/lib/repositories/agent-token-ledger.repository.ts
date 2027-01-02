@@ -29,6 +29,10 @@ import {
 } from '../schema/agent-tree-ends';
 import type { AgentMode } from '../schema/enums';
 import { refreshTokens } from '../schema/tokens';
+import {
+  type AgentTreeAnnouncements,
+  createAgentTreeAnnouncements,
+} from './agent-tree-announcements';
 import { type AgentTreeReads, createAgentTreeReads } from './agent-tree-reads';
 import { allowLongStatement, withLongStatement } from './long-statement';
 import { returnedRow } from './returned-row';
@@ -165,9 +169,10 @@ export interface AgentLedgerPurge {
  * refresh revokes the token it replaces there ({@link revokeUnusedRefresh}). An end
  * ({@link endTree}) and the purges take the root rows' locks too, so none ends or
  * deletes under a mint. What a person reads of their own trees is in
- * `agent-tree-reads.ts`.
+ * `agent-tree-reads.ts`, and who was told of an end in `agent-tree-announcements.ts`.
  */
-export interface AgentTokenLedgerRepository extends AgentTreeReads {
+export interface AgentTokenLedgerRepository
+  extends AgentTreeReads, AgentTreeAnnouncements {
   /**
    * Record a token.
    *
@@ -425,6 +430,7 @@ export function createAgentTokenLedgerRepository(
 
   return {
     ...reads,
+    ...createAgentTreeAnnouncements(defaultDb),
 
     async insert(row, tx = defaultDb) {
       return returnedRow(

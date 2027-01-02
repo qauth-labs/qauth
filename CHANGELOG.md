@@ -117,7 +117,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   beside `agent_id` are refused until [#1705]. The picture is served at the new
   `GET /interaction/v1-rc.0/agent/{agentId}/avatar/{digest}`. In the Interaction API the
   consent step has the new member `agent.tree.principal`, which a ceremony app of your
-  own shows. Migration 0159 adds a nullable `agent_id` to `authorization_codes` and
+  own shows. Migration 0160 adds a nullable `agent_id` to `authorization_codes` and
   `refresh_tokens` ([upgrade note](https://docs.qauth.dev/operate/upgrades/#the-agent-a-grant-is-for)).
   With the switch off, its default, the parameter is ignored and nothing changes.
   [Name the person's own agent](https://docs.qauth.dev/integrate/agent-authorization/#name-the-persons-own-agent)
@@ -312,6 +312,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   end the person's agents, and so does a sign-out an admin makes while acting for them.
   With the switch off, its default, a sign-out ends every refresh token as before
   ([upgrade note](https://docs.qauth.dev/operate/upgrades/#a-person-who-signs-out-keeps-their-agents)).
+- **A receiver of shared signals hears that an agent's session ended** ([#1736], ADR-014
+  §6). Each end in an Authority Tree, whatever caused it, is a new event once, within about two
+  seconds: `agent.tree_revoked` for a whole tree, and `agent.node_revoked` for each live token
+  of an agent that ended with everything it started. The SSF transmitter sends both as CAEP
+  `session-revoked`, with who ended it and why. The subject of a tree is the person with the
+  `tree_id` as the session, and that of an agent in it is `jwt_id` with the `jti` of its token.
+  They reach each stream that asked for `session-revoked` and added the person. **A receiver
+  that takes the `session` of a subject for a `sid` meets a `tree_id` there now**
+  ([what to do with it](https://docs.qauth.dev/operate/token-checks/#signals-shorten-the-window)).
+  The new job `agent-end-announcement` looks every second for ends nobody was told of.
+  Migration 0159 adds an index; where you apply the roles' grants by hand, the `api` role
+  needs [a new one](https://docs.qauth.dev/operate/upgrades/#receivers-hear-that-an-agents-session-ended).
+  Where an admin, or an agent with the person's delegated token, withdraws the consent an
+  agent's tree grew from, `agent_tree_ends` and the account API now name them, and no longer
+  say `system`.
 - **An agent repeats a refresh whose answer was lost** ([#1729], ADR-015 Decision 2). With
   `AUTHORITY_TREE_ENABLED` on, the agent a person approved sends the same refresh token again
   within 60 seconds, under the same DPoP key, and gets a new pair. Before, that ended the
@@ -11778,6 +11793,7 @@ It adds migrations 0068 and 0069.
 [#1703]: https://github.com/qauth-labs/qauth/issues/1703
 [#1705]: https://github.com/qauth-labs/qauth/issues/1705
 [#1713]: https://github.com/qauth-labs/qauth/issues/1713
+[#1736]: https://github.com/qauth-labs/qauth/issues/1736
 [#1727]: https://github.com/qauth-labs/qauth/issues/1727
 [#1726]: https://github.com/qauth-labs/qauth/issues/1726
 [#1714]: https://github.com/qauth-labs/qauth/issues/1714

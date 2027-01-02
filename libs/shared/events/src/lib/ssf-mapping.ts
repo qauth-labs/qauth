@@ -476,6 +476,28 @@ export function validateSsfMapping(definition: EventTypeDefinition): string[] {
       problems.push(`ssf.session: data.${mapping.session} is not a string`);
     }
   }
+  if (mapping.token !== undefined) {
+    if (subject !== 'subject' || definition.subject !== 'user') {
+      // The user it is matched on.
+      problems.push(
+        'ssf.token needs ssf.subject "subject" and a type whose subject is a user'
+      );
+    }
+    if (mapping.session !== undefined) {
+      problems.push('ssf.token and ssf.session name one subject each: set one');
+    }
+    const token =
+      typeof mapping.token === 'string'
+        ? dataMember(definition, mapping.token)
+        : undefined;
+    if (token === undefined || token.optional) {
+      problems.push(
+        `ssf.token needs a required data.${String(mapping.token)}: the user alone would say that all they have ended`
+      );
+    } else if (dataKind(token.schema) !== 'string') {
+      problems.push(`ssf.token: data.${mapping.token} is not a string`);
+    }
+  }
   if (mapping.clientOnly !== undefined && mapping.clientOnly !== true) {
     problems.push('ssf.clientOnly is true or absent');
   }
@@ -501,15 +523,39 @@ export function validateSsfMapping(definition: EventTypeDefinition): string[] {
       'an event about a client goes to its own stream only: set ssf.clientOnly, since any receiver may add a client'
     );
   }
+  const initiating = mapping.initiatingEntity;
+  const initiatingValues =
+    typeof initiating === 'object'
+      ? Object.values(initiating.map)
+      : initiating === undefined
+        ? []
+        : [initiating];
   if (
-    mapping.initiatingEntity !== undefined &&
-    !(INITIATING_ENTITIES as readonly string[]).includes(
-      mapping.initiatingEntity
+    !initiatingValues.every((value) =>
+      (INITIATING_ENTITIES as readonly string[]).includes(value)
     )
   ) {
     problems.push(
       `ssf.initiatingEntity must be one of ${INITIATING_ENTITIES.join(', ')}`
     );
+  }
+  if (typeof initiating === 'object') {
+    const data = dataMember(definition, initiating.data);
+    const closed = data && !data.optional && closedValues(data.schema);
+    if (!closed) {
+      problems.push(
+        `ssf.initiatingEntity needs a required data.${initiating.data} with a closed set of values`
+      );
+    } else {
+      const missing = closed.filter(
+        (value) => !Object.hasOwn(initiating.map, value)
+      );
+      if (missing.length > 0) {
+        problems.push(
+          `ssf.initiatingEntity: the map must list every value of data.${initiating.data}: ${missing.join(', ')}`
+        );
+      }
+    }
   }
 
   const members = mapping.members ?? {};
@@ -634,7 +680,8 @@ export const INITIATING_ENTITIES_DOC =
  * only where the event does not name both accounts.
  *
  * A type whose actor acts on another account and is no admin fixes the value
- * in its mapping (`initiatingEntity`), as `user.unclaimed_ended` does.
+ * in its mapping (`initiatingEntity`), as `user.unclaimed_ended` does. One that
+ * says in its data who acted reads it from there, as `agent.tree_revoked` does.
  */
 export function initiatingEntityOf(
   event: Pick<EventEnvelope, 'actor' | 'category' | 'subject'>
@@ -676,7 +723,11 @@ export function ssfEventMembers(
     if (member.required && !Object.hasOwn(members, name)) return undefined;
   }
   members['event_timestamp'] = Math.floor(time / 1000);
-  const initiating = mapping.initiatingEntity ?? initiatingEntityOf(event);
+  const given = mapping.initiatingEntity;
+  const initiating =
+    typeof given === 'object'
+      ? memberValue(given, event.data)
+      : (given ?? initiatingEntityOf(event));
   if (initiating !== undefined) members['initiating_entity'] = initiating;
   return members;
 }

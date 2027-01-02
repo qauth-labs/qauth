@@ -226,11 +226,18 @@ Turned on, it does this so far:
   ([what does](/integrate/agent-authorization/#when-the-approval-ends)). The database does
   it as the revocation commits, or the revocation fails. Its record in `agent_tree_ends`
   has `ended_by` `system`, and as `reason` the `revoked_reason` of the refresh token, or
-  `unknown` where it has none. Only the client's own revocation and a consent the person
-  withdraws write the denylist themselves. For every other end the job does it, so a check
-  that asks Redis alone may take a token for up to ten seconds more.
+  `unknown` where it has none. Who withdraws a consent for the person is named there: an
+  admin (`admin:<id>`), or an agent (`client:<client_id>`). Only the client's own revocation
+  and a consent the person withdraws write the denylist themselves. For every other end the
+  job does it, so a check that asks Redis alone may take a token for up to ten seconds more.
 - Deleting or suspending a client ends its nodes, and a lower agent mode those above it
   ([what ends](#what-ends-the-nodes-of-a-client)).
+- Each end is told of once, whatever caused it: as the event
+  [`agent.tree_revoked`](/reference/events/#agenttree_revoked-v1-rc0) for a tree and
+  [`agent.node_revoked`](/reference/events/#agentnode_revoked-v1-rc0) for a node, within about
+  two seconds. A resource server that
+  [receives shared signals](/operate/token-checks/#signals-shorten-the-window) then stops
+  taking the tokens before they expire. `announced_at` in `agent_tree_ends` says when.
 - Grants from before the switch, and those of a client that says it is an agent
   only since the approval, stay as they are: no `tree_id`, and an audience that
   follows the client's. An agent approved in the five minutes before the switch,
