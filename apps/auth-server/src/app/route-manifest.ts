@@ -494,6 +494,7 @@ export const ROUTE_MANIFEST: readonly RouteModule[] = [
       // A passkey removal (#1108) reads whether the account holds an admin
       // grant, where the realm's MFA policy requires a second factor of admins.
       'adminGrants',
+      // What a withdrawn consent ended in an agent's tree goes on the denylist (#1711).
       // The sessions of agents that act for the person, and their end (#1713).
       'agentTokenLedger',
       // The agents the person owns (#1664), which its deletion reads as well.

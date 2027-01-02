@@ -1398,8 +1398,12 @@ An app without a `verifiedDomain` is shown as unverified. Errors: `400`, `401`, 
 
 Revoke one of the user's consents: the refresh tokens and the unredeemed authorization codes the
 user holds for that app are revoked with it, and access tokens already issued stay valid until they
-expire. A consent of another user is the same `404` as one that does not exist. **`204 No
-Content`**. Errors: `400`, `401`, `403`, `404`.
+expire. With the Authority Tree on, those of an agent that was given a refresh token do not: its
+[whole tree ends](/integrate/agent-authorization/#when-the-approval-ends). A consent of another user
+is the same `404` as one that does not exist. A `503` with `Retry-After` may come once the consent and
+the tree have ended, when Redis could not be told of the ended tokens: the server does that by itself
+then, and the same request again is `404`. **`204 No Content`**. Errors: `400`, `401`, `403`, `404`,
+`503`.
 
 ### `GET /account/v1-rc.1/linked-accounts`
 
@@ -1770,6 +1774,10 @@ node is an agent, or a process of one, that holds its tokens under a key of its 
 `startedAt` and `endedAt`; `endedBy` and `endReason` when it was ended; its 20 newest `tokens`, each
 with `jti`, `kind`, `audience`, `issuedAt` and `expiresAt`; and `tokenCount`, how many it has. An
 ID-JAG has a node to itself, which `liveNodes` does not count.
+
+When [the approval ended](/integrate/agent-authorization/#when-the-approval-ends) and the session with
+it, `endedBy` is `system`, also where the user withdrew the consent, and `endReason` says what it was:
+`consent_revoked`, `password_changed`, `replay_detected` and so on.
 
 This is the one answer that says the keys, the scopes and the rights of the agents above and below
 one another. They are for the user, so a caller writes them to no log: the schema marks them

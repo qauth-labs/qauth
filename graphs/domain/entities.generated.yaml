@@ -1480,7 +1480,7 @@ entities:
     indexes:
       idx_refresh_tokens_active: { fields: [tokenHash, expiresAt], where: "revoked = false" }
       idx_refresh_tokens_authorization_code_id: { fields: [authorizationCodeId], unique: true, where: authorization_code_id IS NOT NULL }
-      idx_refresh_tokens_tree_id: { fields: [treeId], where: tree_id IS NOT NULL }
+      idx_refresh_tokens_tree_id: { fields: [treeId], where: tree_id IS NOT NULL AND NOT revoked }
       idx_refresh_tokens_user_active: { fields: [userId, expiresAt], where: "revoked = false" }
     checks:
       refresh_tokens_amr_valid: "amr IS NULL OR (auth_time IS NOT NULL AND jsonb_typeof(amr) = 'array' AND amr <> '[]'::jsonb)"

@@ -1099,7 +1099,7 @@ export const ACCOUNT_OPERATIONS: readonly AccountOperation[] = [
     tag: 'Connected apps',
     summary: 'Disconnect an app',
     description:
-      'Revoke one consent, with every refresh token and unredeemed authorization code issued under it. A consent of another account is `not_found`, as one that does not exist. It only takes access away, so it takes an act-chain token: the event names the actor.',
+      'Revoke one consent, with every refresh token and unredeemed authorization code issued under it. The Authority Tree of an agent ends with its refresh token; that of an agent that was given none goes on until its access tokens expire. A consent of another account is `not_found`, as one that does not exist. `service_unavailable` may come after the consent was revoked, while the tokens of its tree are not on the revocation denylist yet: the server puts them there by itself, and the same request again is `not_found`. It only takes access away, so it takes an act-chain token: the event names the actor.',
     class: 'write',
     permission: 'consents.write',
     freshAuthentication: 'none',

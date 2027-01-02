@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { EventEmitter } from 'node:events';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
-import { createServer, type Server } from 'node:net';
+import { createServer, type Server, type Socket } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { TLSSocket } from 'node:tls';
@@ -69,6 +69,22 @@ describe('createDatabase logger injection (F-13)', () => {
   });
 });
 
+/** Accept the startup message on `socket`, and then each simple query, which goes to `queries`. */
+function acceptStartup(socket: Socket, queries: string[] = []): void {
+  // ReadyForQuery (idle).
+  const ready = Buffer.from([0x5a, 0, 0, 0, 5, 0x49]);
+  socket.on('data', (message: Buffer) => {
+    if (message[0] !== 0x51) return;
+    queries.push(message.subarray(5, -1).toString('utf8'));
+    // CommandComplete, `SET`.
+    socket.write(Buffer.from([0x43, 0, 0, 0, 8, 0x53, 0x45, 0x54, 0]));
+    socket.write(ready);
+  });
+  // AuthenticationOk.
+  socket.write(Buffer.from([0x52, 0, 0, 0, 8, 0, 0, 0, 0]));
+  socket.write(ready);
+}
+
 /**
  * A PostgreSQL server that speaks only as far as a pool needs to connect over
  * TLS: it answers the SSL request, runs the handshake with the groups
@@ -115,9 +131,7 @@ async function startTlsPostgres(
         });
         secure.on('error', () => undefined);
         secure.once('data', () => {
-          // AuthenticationOk, then ReadyForQuery (idle).
-          secure.write(Buffer.from([0x52, 0, 0, 0, 8, 0, 0, 0, 0]));
-          secure.write(Buffer.from([0x5a, 0, 0, 0, 5, 0x49]));
+          acceptStartup(secure);
         });
       });
     });
@@ -139,13 +153,15 @@ async function startTlsPostgres(
   }
 }
 
-/** A PostgreSQL server that keeps the parameters of each startup message and accepts it. */
+/** A PostgreSQL server that keeps the parameters of each startup message and accepts it, and each query after it. */
 async function startStartupRecorder(): Promise<{
   port: number;
   startups: Record<string, string>[];
+  queries: string[];
   close(): Promise<void>;
 }> {
   const startups: Record<string, string>[] = [];
+  const queries: string[] = [];
   const server: Server = createServer((socket) => {
     socket.on('error', () => undefined);
     socket.once('data', (message: Buffer) => {
@@ -155,9 +171,7 @@ async function startStartupRecorder(): Promise<{
       for (let i = 0; parts[i]; i += 2)
         parameters[parts[i] as string] = parts[i + 1] ?? '';
       startups.push(parameters);
-      // AuthenticationOk, then ReadyForQuery (idle).
-      socket.write(Buffer.from([0x52, 0, 0, 0, 8, 0, 0, 0, 0]));
-      socket.write(Buffer.from([0x5a, 0, 0, 0, 5, 0x49]));
+      acceptStartup(socket, queries);
     });
   });
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
@@ -167,6 +181,7 @@ async function startStartupRecorder(): Promise<{
   return {
     port: address.port,
     startups,
+    queries,
     close: () => new Promise<void>((resolve) => server.close(() => resolve())),
   };
 }
@@ -231,6 +246,24 @@ describe('createDatabase time limits (#1548)', () => {
       statement_timeout: '30000',
       lock_timeout: '1234',
     });
+  });
+
+  it('reads what is committed in each connection, whatever the server’s default, before it is used (#1711)', async () => {
+    const server = await startStartupRecorder();
+    const database = createDatabase({
+      connectionString: `postgresql://user@127.0.0.1:${server.port}/db`,
+      pool: { min: 0 },
+      logger: createSpyLogger(),
+    });
+    try {
+      (await database.pool.connect()).release();
+      expect(server.queries).toEqual([
+        "SET default_transaction_isolation TO 'read committed'",
+      ]);
+    } finally {
+      await database.close();
+      await server.close();
+    }
   });
 
   it('logs the loss of a connection in use instead of letting it throw', () => {

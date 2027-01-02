@@ -547,8 +547,10 @@ states:
     description: >-
       The jti of the subject token and then that of the actor token. The verifier does not read the denylist, so without
       this step a revoked token would give a new one that is not revoked. Withdrawing the user's consent or revoking the
-      refresh token puts no access token on it, so a subject token stays good for an exchange until it ends. An actor
-      token that is good must also bring no chain of actors of its own while the Authority Tree is on (ADR-014 §4).
+      refresh token puts no access token on it, so a subject token stays good for an exchange until it ends. A token of an
+      Authority Tree does not: the tree ends with its refresh token, and every token of it goes on the list (ADR-015
+      Decision 1). An actor token that is good must also bring no chain of actors of its own while the Authority Tree is on
+      (ADR-014 §4).
     source: apps/auth-server/src/app/routes/oauth/token.ts:4726
     invoke: { external: accessTokenDenylist }
     on:
@@ -613,7 +615,7 @@ states:
       - guard: subjectNarrowedTooOften
         target: invalid_request.subject_token_narrowed_too_often
         say: 'the agent narrowed the token eight times in a row already'
-        source: apps/auth-server/src/app/helpers/agent-token-ledger.ts:256
+        source: apps/auth-server/src/app/helpers/agent-token-ledger.ts:262
       - target: checkingSubjectUser
         say: 'the subject token is for the agent'
         source: apps/auth-server/src/app/routes/oauth/token.ts:4915
@@ -1220,7 +1222,7 @@ states:
       The event says narrowed_too_often, and the ledger has no row of it. The agent narrows the token it was started,
       renewed or refreshed with, or asks for a new one.
     code: invalid_request
-    source: apps/auth-server/src/app/helpers/agent-token-ledger.ts:94
+    source: apps/auth-server/src/app/helpers/agent-token-ledger.ts:100
     response:
       status: 400
       headers:

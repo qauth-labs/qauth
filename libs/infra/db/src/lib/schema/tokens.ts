@@ -602,9 +602,13 @@ export const refreshTokens = pgTable(
      * The Authority Tree the family belongs to (ADR-014 §1, #1672), minted at
      * its code grant. Every rotation copies it, and none adds one.
      *
-     * NULL for a family that belongs to no tree, and for a token the previous
-     * release rotated, which does not copy it: the family then goes on without
-     * a tree. The repository's insert type requires the key.
+     * NULL for a family that belongs to no tree. The tree ends once a
+     * transaction leaves it no live refresh token: the trigger
+     * `refresh_tokens_end_tree_at_commit` (migration 0155) sees to it at the
+     * commit, whoever revoked the last one. A token that an earlier release
+     * rotated does not copy the column, so that rotation ends the tree, and the
+     * trigger revokes the new token too. The repository's insert type requires
+     * the key.
      */
     treeId: uuid('tree_id'),
     /**
@@ -667,10 +671,11 @@ export const refreshTokens = pgTable(
     uniqueIndex('idx_refresh_tokens_authorization_code_id')
       .on(t.authorizationCodeId)
       .where(sql`${t.authorizationCodeId} IS NOT NULL`),
-    // The families of a tree. Most belong to none.
+    // Whether a tree has a live token, which each rotation of one asks. Without
+    // the rotated ones, which stay as long as their family lives.
     index('idx_refresh_tokens_tree_id')
       .on(t.treeId)
-      .where(sql`${t.treeId} IS NOT NULL`),
+      .where(sql`${t.treeId} IS NOT NULL AND NOT ${t.revoked}`),
     check(
       'refresh_tokens_cnf_jkt_format',
       sql`${t.cnfJkt} IS NULL OR ${t.cnfJkt} ~ '^[A-Za-z0-9_-]{43}$'`

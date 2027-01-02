@@ -41,7 +41,7 @@ samples:
   clientId: https://notes.example.com/client.json
   scope: notes:read
   app: notes.example.com (App ID https://notes.example.com/client.json)
-  errorCode: service_unavailable
+  errorCode: unknown
 
 focus:
   removed: removedStatus

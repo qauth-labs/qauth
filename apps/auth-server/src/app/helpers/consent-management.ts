@@ -3,6 +3,8 @@ import type { FastifyInstance, FastifyRequest } from 'fastify';
 
 import { readPage } from '../api-conventions/cursor';
 import type { Page } from '../api-conventions/paging';
+import { isAdminActChain } from './admin-act-chain';
+import { denylistTree, TREE_END_TRANSACTION } from './agent-tree-end';
 import { emitUserEvent, type UserEventOptions } from './user-events';
 
 /**
@@ -93,7 +95,13 @@ export interface ConsentRevocationCaller {
  * Revoke one consent row on behalf of `userId`, with the ownership check and
  * the event every surface owes. Every unredeemed authorization code and every
  * refresh token the user holds for that client is revoked in the same
- * transaction, and the `consent.revoked` event commits with them.
+ * transaction, and the `consent.revoked` event commits with them. So does the end
+ * of each Authority Tree those tokens were the grant of (ADR-015 Decision 1, #1711).
+ *
+ * The ended tokens of a tree then go on the denylist. Where an admin revokes, in the
+ * admin API's transaction or with an act-chain token, that is left to the
+ * `agent-denylist-repair` job: the call is answered by what committed, and so is the
+ * outcome its audit row has.
  *
  * Throws `NotFoundError` when the row does not exist, belongs to another
  * user OR to another realm (#489) — deliberately the same outcome, so the API
@@ -104,6 +112,9 @@ export interface ConsentRevocationCaller {
  * A row that vanishes between the ownership check and the delete (a second tab
  * revoking the same grant) is treated as idempotent success: the caller's
  * intent — "this grant should not exist" — already holds.
+ *
+ * @throws {TemporarilyUnavailableError} when the consent and its trees ended, and
+ *   the denylist could not be written
  */
 export async function revokeConsentForUser(
   fastify: FastifyInstance,
@@ -130,7 +141,7 @@ export async function revokeConsentForUser(
   // same transaction: otherwise the client keeps refreshing on a grant that no
   // longer exists, and a failure between the two steps could leave the
   // consent gone (so a retry 404s) with its refresh tokens still live.
-  const revoke = async (tx: ConsentTransaction) => {
+  const revoke = async (tx: ConsentTransaction): Promise<readonly string[]> => {
     try {
       await fastify.repositories.oauthConsents.revoke(realmId, consentId, tx);
     } catch (err) {
@@ -152,7 +163,7 @@ export async function revokeConsentForUser(
       owned.oauthClientId,
       tx
     );
-    const revokedRefreshCount =
+    const { revokedCount, treeIds } =
       await fastify.repositories.refreshTokens.revokeAllForUserAndClient(
         userId,
         owned.oauthClientId,
@@ -165,7 +176,7 @@ export async function revokeConsentForUser(
     await emitUserEvent(
       request,
       'urn:qauth:event:consent.revoked:v1-rc.0',
-      { consentId, revokedRefreshCount },
+      { consentId, revokedRefreshCount: revokedCount },
       {
         tx,
         realmId: owned.realmId,
@@ -178,9 +189,13 @@ export async function revokeConsentForUser(
         ...(options.act === undefined ? {} : { act: options.act }),
       }
     );
+    return treeIds;
   };
   if (options.tx === undefined) {
-    await fastify.db.transaction(revoke);
+    const treeIds = await fastify.db.transaction(revoke, TREE_END_TRANSACTION);
+    if (!isAdminActChain(options.act))
+      for (const treeId of treeIds)
+        await denylistTree(fastify, { realmId, treeId });
   } else {
     await revoke(options.tx);
   }

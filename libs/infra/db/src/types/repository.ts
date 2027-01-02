@@ -1431,6 +1431,17 @@ export interface RefreshFamilyRevocation {
   readonly revokedCount: number;
 }
 
+/** What ending a person's grant to one client revoked ({@link RefreshTokensRepository.revokeAllForUserAndClient}). */
+export interface ClientGrantRevocation {
+  /** How many refresh tokens this call revoked. */
+  readonly revokedCount: number;
+  /**
+   * The Authority Trees those tokens belonged to, each once. A tree ends when the
+   * transaction commits, and its tokens then belong on the denylist (#1711).
+   */
+  readonly treeIds: readonly string[];
+}
+
 /** The session a refresh family is linked to ({@link RefreshTokensRepository.findFamilySession}). */
 export interface FamilySession {
   /** The session's id, the `sid` its ID tokens carry. */
@@ -1476,6 +1487,12 @@ export interface ClientRefreshFamily {
 
 /**
  * Refresh tokens repository interface
+ *
+ * Every method that revokes ends an Authority Tree it leaves without a live
+ * refresh token (ADR-015 Decision 1, #1711): the trigger
+ * `refresh_tokens_end_tree_at_commit` walks the tree when the transaction commits,
+ * so a walk that fails shows there. No method has to ask for it. Give a tree's
+ * family no reason that `AGENT_TREE_END_REASONS` lacks.
  */
 export interface RefreshTokensRepository {
   /**
@@ -1649,15 +1666,13 @@ export interface RefreshTokensRepository {
    * Consent revocation calls this: withdrawing a grant must also end the
    * refresh tokens minted under it, or the client keeps refreshing on a grant
    * that no longer exists.
-   *
-   * @returns Count of rows revoked by this call.
    */
   revokeAllForUserAndClient(
     userId: string,
     oauthClientId: string,
     reason: string,
     tx?: DbClient
-  ): Promise<number>;
+  ): Promise<ClientGrantRevocation>;
   /**
    * Revoke every unrevoked refresh token of a user, expired ones too, whose
    * sign-in went through one upstream provider (`upstream`, its type, which

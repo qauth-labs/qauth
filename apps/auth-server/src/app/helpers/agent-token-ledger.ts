@@ -32,6 +32,12 @@ import type { EventTransaction } from './user-events';
  * and 3: an insert that holds one of those locks still needs that row for its
  * foreign key. No trigger and no database function takes 2 or 3, because it runs
  * when rows are locked already.
+ *
+ * The trigger that ends a tree with its refresh tokens (#1711) takes 5 at the commit,
+ * so after 6 in an admin's change, and for several trees in the order they were
+ * revoked in. No wait goes round: the transaction holds 4 of each tree, which every
+ * other end of it takes first, and a mint, which may hold 5 alone, takes no lock
+ * after it that such a transaction holds.
  */
 
 type Ledger = FastifyInstance['repositories']['agentTokenLedger'];

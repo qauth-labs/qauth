@@ -16,7 +16,15 @@ import {
   serializerCompiler,
   validatorCompiler,
 } from 'fastify-type-provider-zod';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  expectTypeOf,
+  it,
+  vi,
+} from 'vitest';
 
 vi.mock('../../../config/env', () => ({
   env: { NODE_ENV: 'test', AUTHORITY_TREE_ENABLED: true },
@@ -542,16 +550,33 @@ describe('one session', () => {
     });
   });
 
+  it('says that the end of the root’s grant ended it, and of which kind (#1711)', async () => {
+    const { treeId } = await family();
+    for (const row of store.rows)
+      Object.assign(row, {
+        revokedAt: Date.now(),
+        revokedBy: 'system',
+        revokeReason: 'consent_revoked',
+      });
+
+    const { session, nodes } = await read(treeId);
+
+    expect(session).toMatchObject({ state: 'ended', liveNodes: 0 });
+    for (const node of nodes)
+      expect(node).toMatchObject({
+        endedBy: { type: 'system' },
+        endReason: 'consent_revoked',
+      });
+  });
+
   it('has every reason of the ledger in the contract', () => {
-    // A reason the ledger gets is a type error here until it is named.
-    const reasons: Record<NonNullable<AgentSessionNode['endReason']>, true> = {
-      client_revocation: true,
-      node_revocation: true,
-      owner_revocation: true,
-    };
+    // A reason the ledger gets is a type error here until the contract names it.
+    expectTypeOf<
+      (typeof contract.AGENT_SESSION_END_REASONS)[number]
+    >().toEqualTypeOf<NonNullable<AgentSessionNode['endReason']>>();
     expect(contract.ACCOUNT_OPENAPI).toHaveProperty(
       'components.schemas.AgentNode.properties.endReason.x-extensible-enum',
-      Object.keys(reasons)
+      [...contract.AGENT_SESSION_END_REASONS]
     );
   });
 

@@ -22,6 +22,7 @@ import {
 import { alias } from 'drizzle-orm/pg-core';
 
 import type {
+  ClientGrantRevocation,
   ClientRefreshFamily,
   FamilySession,
   KeysetPage,
@@ -715,16 +716,14 @@ export function createRefreshTokensRepository(
     /**
      * Revoke every active refresh token a user holds for one client
      * (consent revocation). Already-revoked rows keep their original reason.
-     *
-     * @returns Count of rows revoked by this call
      */
     async revokeAllForUserAndClient(
       userId: string,
       oauthClientId: string,
       reason: string,
       tx?: DbClient
-    ): Promise<number> {
-      const run = async (invoker: DbClient): Promise<number> => {
+    ): Promise<ClientGrantRevocation> {
+      const run = async (invoker: DbClient): Promise<ClientGrantRevocation> => {
         await lockUserTokens(invoker, 'revoke', userId);
 
         const updated = await invoker
@@ -741,9 +740,12 @@ export function createRefreshTokensRepository(
               eq(refreshTokens.revoked, false)
             )
           )
-          .returning({ id: refreshTokens.id });
+          .returning({ treeId: refreshTokens.treeId });
 
-        return updated.length;
+        return {
+          revokedCount: updated.length,
+          treeIds: [...new Set(updated.flatMap(({ treeId }) => treeId ?? []))],
+        };
       };
 
       return tx ? run(tx) : defaultDb.transaction((innerTx) => run(innerTx));

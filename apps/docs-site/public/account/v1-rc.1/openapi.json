@@ -7724,7 +7724,7 @@
       "delete": {
         "operationId": "account.consents.delete",
         "summary": "Disconnect an app",
-        "description": "Revoke one consent, with every refresh token and unredeemed authorization code issued under it. A consent of another account is `not_found`, as one that does not exist. It only takes access away, so it takes an act-chain token: the event names the actor.\n\nToken: audience `urn:qauth:aud:account:v1-rc.1`; no fresh authentication; an act-chain token is accepted.",
+        "description": "Revoke one consent, with every refresh token and unredeemed authorization code issued under it. The Authority Tree of an agent ends with its refresh token; that of an agent that was given none goes on until its access tokens expire. A consent of another account is `not_found`, as one that does not exist. `service_unavailable` may come after the consent was revoked, while the tokens of its tree are not on the revocation denylist yet: the server puts them there by itself, and the same request again is `not_found`. It only takes access away, so it takes an act-chain token: the event names the actor.\n\nToken: audience `urn:qauth:aud:account:v1-rc.1`; no fresh authentication; an act-chain token is accepted.",
         "tags": [
           "Connected apps"
         ],
@@ -15148,9 +15148,37 @@
             "x-extensible-enum": [
               "client_revocation",
               "node_revocation",
-              "owner_revocation"
+              "owner_revocation",
+              "code_replay",
+              "device_code_replay",
+              "replay_detected",
+              "consent_revoked",
+              "client_access_revoked",
+              "session_ended",
+              "logout",
+              "admin_signed_out",
+              "realm_signed_out",
+              "password_changed",
+              "password_reset",
+              "identifier_changed",
+              "new_credential_removed",
+              "credentials_removed",
+              "linked_account_removed",
+              "account_disabled",
+              "user_disabled",
+              "issued_before_disablement",
+              "client_suspended",
+              "issued_before_client_suspension",
+              "cimd_client_id_mismatch",
+              "first_party_profile_removed",
+              "administrative_consent_lapsed",
+              "key_retired",
+              "family_expired",
+              "authority_tree_off",
+              "rotated",
+              "unknown"
             ],
-            "description": "Why it was ended; `null` when nothing but time ended it. `client_revocation`: a client revoked a token of its own (RFC 7009). `node_revocation`: a node of the session ended it, itself or one above it. `owner_revocation`: the person ended it through this API."
+            "description": "Why it was ended; `null` when nothing but time ended it. `client_revocation`: a client revoked a token of its own (RFC 7009). `node_revocation`: a node of the session ended it, itself or one above it. `owner_revocation`: the person ended it through this API. Any other value says what the refresh token of the session was revoked for, which ends the whole session: `consent_revoked`, for one, when access of the app was withdrawn. `endedBy` is then `system`, whoever did that."
           },
           "tokens": {
             "type": "array",

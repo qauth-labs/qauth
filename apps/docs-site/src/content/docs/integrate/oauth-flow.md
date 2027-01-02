@@ -1625,7 +1625,8 @@ have ended: the token may still be valid, so send the request again, with a new 
 assertion if it had one.
 
 Revoking a refresh token also revokes its whole rotation family, so a stolen
-descendant cannot be replayed. When it was the last live refresh token of a
+descendant cannot be replayed. That of an agent's tree ends
+[the whole tree](/integrate/agent-authorization/#end-an-agent-and-everything-it-started). When it was the last live refresh token of a
 [native app's sign-in](/integrate/first-party-login/#signing-out), the
 logout-only session that sign-in left ends with it, and the other clients on
 that session are told by back-channel logout. A browser's session stays.
@@ -1645,12 +1646,16 @@ Every way of ending a grant stops new tokens being minted from it:
 | "Sign out everywhere" (`POST /account/v1-rc.1/sessions/end-all`)                                                                                                | The user's hosted browser sessions, refresh tokens and unredeemed authorization codes at every client; no access token                                                     |
 | `/oauth/end-session` ([RP-initiated logout](#rp-initiated-logout))                                                                                              | One browser session and its unredeemed authorization codes; no refresh token                                                                                               |
 
+**With the Authority Tree on, each of these that ends a refresh token of an agent's
+approval [ends the whole tree](/integrate/agent-authorization/#when-the-approval-ends)**,
+the access tokens of the agent and of every agent it started among them.
+
 **Otherwise, access tokens already issued under the grant are not reached.**
 They are stateless JWTs and stay valid until `exp` wherever they are accepted:
 at resource servers that verify them locally, at introspection, at
 `/oauth/userinfo`, and as a token-exchange `subject_token`. Only an access token
-revoked at `/oauth/revoke`, ended with the agent it belongs to, or revoked by a replay
-of the grant it came from,
+revoked at `/oauth/revoke`, ended with the agent it belongs to or with its whole tree, or
+revoked by a replay of the grant it came from,
 is refused before then, and only where the denylist is consulted: introspection,
 userinfo, token exchange and QAuth's own bearer-protected routes, not a resource
 server that verifies the JWT locally. A replay revokes the access tokens QAuth

@@ -4774,6 +4774,37 @@ the new schema.
 
 A new event, `user.agent_session_ended`, says that a person ended a session.
 
+### An agent's tree ends with its approval
+
+An [Authority Tree](/operate/clients/#agent-clients-and-the-authority-tree) ends when the
+refresh token of the agent the person approved does, whatever revoked it: a withdrawn
+consent, a changed password, a sign-out everywhere, a suspended client, a replay, or a
+script of yours
+([#1711](https://github.com/qauth-labs/qauth/issues/1711),
+[what does](/integrate/agent-authorization/#when-the-approval-ends)). The access tokens of
+every agent in it are inactive at once. A deployment that never turned
+`AUTHORITY_TREE_ENABLED` on has no tree, and nothing changes.
+
+- **Run this release on every node before you turn the switch on.** A node of 0.4.0 or
+  earlier knows no tree and refreshes an agent's grant without its `tree_id`. That ends the
+  tree, and the person approves the agent anew.
+- **`/oauth/revoke` and `DELETE /account/v1-rc.1/consents/{consentId}` may answer `503`
+  after they did their work**, when Redis takes no entry of the denylist. The client sends
+  the revocation again until it is answered `200`. A consent is gone by then, and the same
+  request again is `404`. The account console tells the person to reload and check.
+
+Migration 0155 adds one function and one trigger on `refresh_tokens`, which a role needs
+no grant for, and builds one index of that table again. That reads the table once, and
+whatever reads or writes a refresh token waits until the migration commits. The previous
+release keeps running on the new schema, and its revocations end trees as well.
+
+Each connection of this release now sets `default_transaction_isolation` to
+`read committed`, PostgreSQL's own default, whatever the server, the database or the role
+says. A tree is not ended under a stricter level: a transaction of your own that revokes
+its refresh tokens in one fails when it commits, and nothing is revoked. A node of the
+previous release fails the same way where you set a stricter default, so remove that
+default first.
+
 ### An agent ends another by its name
 
 With `AUTHORITY_TREE_ENABLED` on, the `api` role serves two new paths,

@@ -16,9 +16,10 @@
 > (§4, #1694), the actors of `act` and what an exchange adds to them (§3, §4, #1700), the
 > `authorization_details` of a child and of a narrow with GATE 4d's rights half
 > (§4(d), §5, #1710), its scope half on the delegation branch (§4(d), #753), the
-> cascade of RFC 7009 revocation (§6, #1702), a node's own revocation by `jti` and
-> `tree_id` (§6, #1712), and the routes by which the person reads their trees and ends one
-> (§6, §7, #1713). Parts it builds on have shipped: DPoP, client
+> cascade of RFC 7009 revocation (§6, #1702), the end of a tree with its root's grant
+> (§6, #1711), a node's own revocation by `jti` and `tree_id` (§6, #1712), and the routes
+> by which the person reads their trees and ends one (§6, §7, #1713). Parts it builds on
+> have shipped: DPoP, client
 > assertions at introspection and revocation, passkeys, security-event streams
 > and `resource-guard`. Every fork takes the fail-closed option, every new
 > surface is inert until an operator provisions
@@ -515,10 +516,8 @@
 >   request fails before the walk and ends nothing.
 > - A token that carries `tree_id` and has no row goes on the denylist by itself.
 >
-> Still open: the end of a tree with its refresh family (ADR-015 Decision 1, #1711), so a
-> revoked refresh token leaves the tree's access tokens; the identifier API and the kill
-> switch; and the `session-revoked` events of a tree and a subtree (#1736). (#1712: the
-> node leg of the identifier API is built.)
+> Still open: the identifier API and the kill switch, and the `session-revoked` events of
+> a tree and a subtree (#1736). (#1712: the node leg of the identifier API is built.)
 >
 > **Amended 2027-01-02 (#1712):** the node leg of the identifier API (§6) is built, behind
 > the switch: `POST /agent/v1-rc.0/tokens/{jti}/revoke` and
@@ -565,6 +564,10 @@
 > - The ledger's reason of such an end is `owner_revocation`.
 >
 > Still open of the identifier API: the kill switch (#1727).
+>
+> **Amended 2027-01-02 (#1711):** a tree ends with its root's refresh family, as ADR-015
+> Decision 1 has it. That record says how. Here it settles that the revocation of a tree's
+> refresh token by its client ends the tree, as that of the root's access token does.
 
 ## Context
 

@@ -69,6 +69,8 @@ import { type RevokeRequest, revokeRequestSchema } from '../../schemas/oauth';
  *   whole token family is revoked (consistent with the rotation/replay model in
  *   the token endpoint) so no descendant can be exchanged. The revocation and
  *   its `token.revoked` event commit in one transaction (ADR-019 Decision 8).
+ *   A family of an Authority Tree ends the tree with it, in the same
+ *   transaction (ADR-015 Decision 1, #1711), and the denylist follows.
  *   A native app's sign-in (ADR-017) has a session only for logout, which no
  *   cookie holds: it ends with the last refresh token linked to it, so the
  *   other clients it signed in to are told by back-channel logout.
@@ -98,7 +100,7 @@ export default async function (fastify: FastifyInstance) {
       bodyLimit: OAUTH_FORM_BODY_LIMIT_BYTES,
       schema: {
         description:
-          'RFC 7009 token revocation. Send the token and the client credentials, or the client_id alone for a public client, in an application/x-www-form-urlencoded body. A client revokes only its own tokens. While the Authority Tree is on, an access token that carries tree_id ends with every token of its node and of each node below it, and a token of the root node with the whole tree and its refresh token. Revoking the last refresh token of a native app sign-in also ends its logout-only session. Always returns 200 with an empty body on success.',
+          'RFC 7009 token revocation. Send the token and the client credentials, or the client_id alone for a public client, in an application/x-www-form-urlencoded body. A client revokes only its own tokens. While the Authority Tree is on, an access token that carries tree_id ends with every token of its node and of each node below it, and a token of the root node with the whole tree and its refresh token. A refresh token of such a tree ends the whole tree too. Revoking the last refresh token of a native app sign-in also ends its logout-only session. Always returns 200 with an empty body on success.',
         tags: ['OAuth', 'Revocation'],
         'x-qauth-stability': 'stable',
         'x-qauth-errors': [400, 401, 503],
@@ -268,6 +270,13 @@ export default async function (fastify: FastifyInstance) {
           revoked.familyId
         );
       }
+      // Last, since it answers 503 with all the rest done. Also where nothing was
+      // left to end: that is a client's retry after the 503.
+      if (revoked?.treeId !== undefined)
+        await denylistTree(fastify, {
+          realmId: realm.id,
+          treeId: revoked.treeId,
+        });
 
       await ensureMinimumResponseTime(
         startTime,
@@ -289,6 +298,8 @@ interface Revoked {
   readonly recorded: boolean;
   /** The refresh family it was a token of. */
   readonly familyId?: string;
+  /** The Authority Tree something ended in, whose ended tokens belong on the denylist. */
+  readonly treeId?: string;
 }
 
 /** Record the request's `token.revoked` event about `userId`, in `tx` when given. */
@@ -305,6 +316,9 @@ type RecordRevocation = (
  * no owned token was found. A token owned by a DIFFERENT client is a no-op
  * (returns `null`) so cross-client revocation is impossible; so is a token of
  * another realm, which the realm-scoped lookup does not find (#489).
+ *
+ * The family of an Authority Tree ends the tree at the commit, by a trigger of the
+ * database (ADR-015 Decision 1, #1711): where the walk fails, the family stays.
  *
  * Re-revocation is idempotent (RFC 7009 §2.2): a family revoked already
  * revokes nothing, and its event names no user, so a receiver gets no second
@@ -337,8 +351,13 @@ async function tryRevokeRefreshToken(
     const revokedFor = revokedCount > 0 ? stored.userId : null;
     await record(revokedFor, tx);
     return revokedFor;
-  });
-  return { userId, recorded: true, familyId: stored.familyId };
+  }, TREE_END_TRANSACTION);
+  return {
+    userId,
+    recorded: true,
+    familyId: stored.familyId,
+    treeId: stored.treeId ?? undefined,
+  };
 }
 
 /**
@@ -459,11 +478,7 @@ async function tryRevokeAccessToken(
  * it, and its `jti` goes on the denylist like that of a token in no tree.
  *
  * Re-revocation is idempotent, as for a refresh family: it ends nothing, and its
- * event names no user. It still writes the denylist, which is what a client's retry
- * after a 503 is for.
- *
- * @throws {TemporarilyUnavailableError} when everything ended in the ledger and the
- *   denylist could not be written
+ * event names no user.
  */
 async function endNodeOfToken(
   fastify: FastifyInstance,
@@ -499,6 +514,5 @@ async function endNodeOfToken(
     await record(subject, tx);
     return subject;
   }, TREE_END_TRANSACTION);
-  await denylistTree(fastify, { realmId: realm.id, treeId });
-  return { userId: endedFor, recorded: true };
+  return { userId: endedFor, recorded: true, treeId };
 }

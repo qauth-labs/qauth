@@ -1194,6 +1194,45 @@ export const agentPatchSchema = closedObject(
 /** How many of a node's newest tokens the read of its session shows, and a page of them holds. */
 export const AGENT_NODE_NEWEST_TOKENS = 20;
 
+/**
+ * Why a node of a session ended, `AGENT_TREE_END_REASONS` of the auth server's database,
+ * which its tests hold this list to. But for the revocations, each is what the refresh
+ * token of the session was revoked for (#1711).
+ */
+export const AGENT_SESSION_END_REASONS = [
+  'client_revocation',
+  'node_revocation',
+  'owner_revocation',
+  'code_replay',
+  'device_code_replay',
+  'replay_detected',
+  'consent_revoked',
+  'client_access_revoked',
+  'session_ended',
+  'logout',
+  'admin_signed_out',
+  'realm_signed_out',
+  'password_changed',
+  'password_reset',
+  'identifier_changed',
+  'new_credential_removed',
+  'credentials_removed',
+  'linked_account_removed',
+  'account_disabled',
+  'user_disabled',
+  'issued_before_disablement',
+  'client_suspended',
+  'issued_before_client_suspension',
+  'cimd_client_id_mismatch',
+  'first_party_profile_removed',
+  'administrative_consent_lapsed',
+  'key_retired',
+  'family_expired',
+  'authority_tree_off',
+  'rotated',
+  'unknown',
+] as const;
+
 /** A count with no bound of its own. */
 const total = (description: string) => count(2_147_483_647, description);
 
@@ -1399,10 +1438,10 @@ export const agentNodeSchema = object(
     ),
     endReason: nullable(
       extensibleEnum(
-        ['client_revocation', 'node_revocation', 'owner_revocation'],
+        AGENT_SESSION_END_REASONS,
         '^[a-z][a-z_]*$',
         64,
-        'Why it was ended; `null` when nothing but time ended it. `client_revocation`: a client revoked a token of its own (RFC 7009). `node_revocation`: a node of the session ended it, itself or one above it. `owner_revocation`: the person ended it through this API.'
+        'Why it was ended; `null` when nothing but time ended it. `client_revocation`: a client revoked a token of its own (RFC 7009). `node_revocation`: a node of the session ended it, itself or one above it. `owner_revocation`: the person ended it through this API. Any other value says what the refresh token of the session was revoked for, which ends the whole session: `consent_revoked`, for one, when access of the app was withdrawn. `endedBy` is then `system`, whoever did that.'
       )
     ),
     tokens: array(

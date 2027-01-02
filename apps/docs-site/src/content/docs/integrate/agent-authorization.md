@@ -358,11 +358,11 @@ If you need such a resource only now and then, name your other resources with
 | verifies the token itself                                        | until it expires: at most the lifetime above                                 |
 | [introspects it](/operate/token-checks/#the-introspection-cache) | for as long as the resource keeps the answer: at most 60 seconds by our rule |
 
-The second line is for a token that was ended, by itself or
-[with the agent that started yours](#end-an-agent-and-everything-it-started). When the
-person withdraws the consent, or the refresh token is revoked, yours is not
-([what a revocation reaches](/integrate/oauth-flow/#what-revocation-reaches)): it works
-at both until it expires.
+A token is revoked by itself,
+[with the agent that started yours](#end-an-agent-and-everything-it-started), or with the
+whole tree, which ends
+[when the approval it grew from does](#when-the-approval-ends): the person withdraws the
+consent, for example, or the refresh token is revoked.
 
 ### Say what the agent is going to do
 
@@ -902,10 +902,11 @@ renewal, and every agent below it. Their tokens are inactive at introspection at
 once, and nothing is exchanged or renewed from them again. The rest of the tree goes
 on.
 
-| You revoke an access token of                               | What ends                                                           |
-| ----------------------------------------------------------- | ------------------------------------------------------------------- |
-| an agent that was started                                   | that agent, and every agent it started, and theirs                  |
-| the agent the person approved, its first or a refreshed one | the whole tree, its refresh token with it: the person approves anew |
+| You revoke                                                                     | What ends                                                           |
+| ------------------------------------------------------------------------------ | ------------------------------------------------------------------- |
+| an access token of an agent that was started                                   | that agent, and every agent it started, and theirs                  |
+| an access token of the agent the person approved, its first or a refreshed one | the whole tree, its refresh token with it: the person approves anew |
+| the refresh token of that agent, or one it used before                         | the same                                                            |
 
 **Do not revoke a token you narrowed to tidy up.** A token that an agent exchanges
 for itself under its own key, such as one for a single resource, is another token of
@@ -926,21 +927,21 @@ started an agent does not hold that one's token, so it
 tokens, such as a server it calls, can end its tree. An agent that an operator gave a
 mode always authenticates.
 
-**To end a whole tree, revoke an access token that has not expired.** An expired one
-ends nothing and is answered `200` too, as RFC 7009 has it. When yours is over, refresh
-first and revoke the new one. Revoking the _refresh_ token ends that token alone for
-now: the access tokens of the tree, and the agents it started, work on until they
-expire.
+**To end a whole tree, revoke its refresh token.** That works however long ago your
+access token expired. An agent whose approval gave no refresh token revokes an access
+token instead, and only one that has not expired: an expired one ends nothing and is
+answered `200` too, as RFC 7009 has it.
 
 **Only `200` says that it is done.** A `503` `temporarily_unavailable` or a `500` may
 come before anything has ended, or after all of it has and only QAuth's cache could not
 be told. Send the request again until it is answered `200`, after `Retry-After` where
 there is one, and with a new client assertion each time if you authenticate by one.
 
-That `200` counts only if the token had not expired when you sent the request. If it
-expires while you try, nothing may have ended: refresh, and revoke the new token. When
-the refresh is refused with `invalid_grant`, the tree cannot be renewed: it has ended
-already, or it ends with the last of its access tokens.
+For an access token that `200` counts only if the token had not expired when you sent the
+request. If it expires while you try, nothing may have ended: revoke the refresh token,
+or refresh and revoke the new one. When the refresh is refused with `invalid_grant`, the
+tree cannot be renewed: it has ended already, or it ends with the last of its access
+tokens.
 
 What an ended token still reaches:
 
@@ -951,6 +952,31 @@ What an ended token still reaches:
   expires.
 - An ID-JAG that was handed to another authorization server works there until it
   expires, and so does what that server gave for it.
+
+#### When the approval ends
+
+A tree grew from one approval of a person, and the refresh token is what that approval
+left. **Whatever revokes the refresh token ends the whole tree with it**, at the same moment
+and as above: every agent's tokens are inactive at introspection, and nothing is made from
+them again. Besides you, this ends it:
+
+- in the account console the person withdraws the consent, ends the session they approved
+  you in or signs out everywhere, or says of that sign-in that it was not them;
+- the person changes or resets the password or the sign-in address, or removes the linked
+  account or wallet they had signed in with. Removing a passkey or an authenticator app
+  does it only in the first days after it was added, seven unless
+  [`NEW_FACTOR_WINDOW_DAYS`](/operate/configuration/) says otherwise. After that the person
+  withdraws the consent or signs out everywhere to end an agent;
+- an admin takes your access away, disables the account or signs it out, signs the whole
+  realm out, retires a signing key in an emergency, or suspends the client;
+- a refresh token that was used already, or the authorization code, is sent a second time;
+- you refresh after the sign-in has reached the realm's longest lifetime.
+
+A refresh ends nothing: you have the new refresh token by then. So store it before you
+use it, and never send the old one again. An approval that gave no refresh token has
+nothing that could end before its tokens do. Its tree is over when they expire, or when
+you revoke one. And when a client or an account is deleted its refresh tokens go with it,
+unrevoked: the agents it started work on until their access tokens expire.
 
 ### End an agent by its name
 

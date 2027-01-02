@@ -755,7 +755,7 @@
         "tags": [
           "Account API"
         ],
-        "description": "Revoke one of the token's user's OAuth consents, with every refresh token and unredeemed authorization code issued under it. A consent of another user is 404, as one that does not exist.",
+        "description": "Revoke one of the token's user's OAuth consents, with every refresh token and unredeemed authorization code issued under it. The Authority Tree of an agent ends with its refresh token; that of an agent that was given none goes on until its access tokens expire. A consent of another user is 404, as one that does not exist. A 503 may come after the consent was revoked, while the tokens of its tree are not on the revocation denylist yet: the server puts them there by itself, and the same request again is then 404.",
         "parameters": [
           {
             "schema": {
@@ -847,6 +847,16 @@
           },
           "500": {
             "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
             "content": {
               "application/problem+json": {
                 "schema": {

@@ -40,7 +40,7 @@ scope:
     - "the action route's checks (flows/account/console-fresh-authentication)"
     - "the account API's own checks and what a removal does: the consent ends with every refresh token and unredeemed
       code the app holds for the account, the event is recorded, and an access token the app holds works until it runs
-      out"
+      out; the Authority Tree of an agent ends with the consent, its access tokens too (flows/authority-tree/revocation)"
     - 'how a consent is given (flows/core/consent), and the client display rules that say who an app is'
     - 'the upstream accounts and the wallets linked to the account, which are no apps and have lists of their own'
     - "the checks' build's previews of each state (?state=), which no production build has"
@@ -63,7 +63,7 @@ failures:
     from: actionRoute
     alreadyGone: [not_found]
     signedOut: [session_ended, unauthorized]
-    refused: [bad_request, forbidden, service_unavailable]
+    refused: [bad_request, forbidden]
     unanswered: [network, timeout, account_api_unavailable]
 
 # The main story: a person sees an app they no longer use, and removes its access.
@@ -136,7 +136,7 @@ states:
       POST /actions/account with the session's check value: the route takes a consent id alone, of the API's form, and
       runs account.consents.delete with the session's token. No recent sign-in is asked. The dialog cannot be closed
       while the removal is on its way.
-    source: apps/account-console/src/server/connected-apps.ts:80
+    source: apps/account-console/src/server/connected-apps.ts:84
     invoke: { external: actionRoute }
     on:
       DONE:
@@ -157,7 +157,9 @@ states:
         source: apps/account-console/src/components/connected-apps.tsx:418
       FAIL.unanswered:
         target: removalUndecided
-        say: 'nothing answered after the removal may have reached the account: the access may be gone or not'
+        say: >-
+          nothing answered after the removal may have reached the account, or the account API answered 503, as it does
+          once an agent's access has ended and its tokens could not be put on the denylist: the access may be gone or not
         source: apps/account-console/src/components/connected-apps.tsx:418
 
   # The outcome of one removal.

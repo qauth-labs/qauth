@@ -127,7 +127,9 @@ export async function setClientSuspension(
   db: OperatorDb,
   args: SuspensionArgs
 ): Promise<SuspensionResult> {
-  return db.transaction(async (tx): Promise<SuspensionResult> => {
+  const run = async (
+    tx: Parameters<Parameters<OperatorDb['transaction']>[0]>[0]
+  ): Promise<SuspensionResult> => {
     const [realm] = await tx
       .select({ id: realms.id })
       .from(realms)
@@ -219,5 +221,8 @@ export async function setClientSuspension(
       ...updated,
       revokedTokens,
     };
-  });
+  };
+  // Whatever the server's default: the Authority Trees that end with the
+  // suspension are ended under no stricter level (#1711).
+  return db.transaction(run, { isolationLevel: 'read committed' });
 }

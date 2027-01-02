@@ -16,14 +16,57 @@ import { realms } from './core';
  * whole tree ended, `refresh_tokens.revoked_reason` hold. The list is closed: a
  * rule that ends something for a new reason adds it here.
  *
- * - `client_revocation` — the client of a token revoked it (RFC 7009).
- * - `node_revocation` — a node ended itself, one below it or its tree (#1712).
- * - `owner_revocation` — the person whose tree it is ended it in the account API (#1713).
+ * A tree ends with the refresh tokens of its root, for the reason they were
+ * revoked for (ADR-015 Decision 1, #1711). So the list has every
+ * `revoked_reason` that QAuth writes, and no tree ends for a reason it lacks but
+ * by an `UPDATE` by hand.
  */
 export const AGENT_TREE_END_REASONS = [
+  // The client of a token revoked it (RFC 7009).
   'client_revocation',
+  // A node ended itself, one below it or its tree (#1712).
   'node_revocation',
+  // The person whose tree it is ended it in the account API (#1713).
   'owner_revocation',
+  // A code or a refresh token was used a second time.
+  'code_replay',
+  'device_code_replay',
+  'replay_detected',
+  // The person, or an admin for them, took the client's access away.
+  'consent_revoked',
+  'client_access_revoked',
+  // A sign-out: of one session, of all the person's, and of the whole realm.
+  'session_ended',
+  'logout',
+  'admin_signed_out',
+  'realm_signed_out',
+  // A change of what the person signs in with.
+  'password_changed',
+  'password_reset',
+  'identifier_changed',
+  'new_credential_removed',
+  'credentials_removed',
+  'linked_account_removed',
+  // The account was disabled, and what a refresh found of it after that.
+  'account_disabled',
+  'user_disabled',
+  'issued_before_disablement',
+  // The client was suspended, and what a refresh found of it after that.
+  'client_suspended',
+  'issued_before_client_suspension',
+  // The client is no longer what the grant was given to.
+  'cimd_client_id_mismatch',
+  'first_party_profile_removed',
+  'administrative_consent_lapsed',
+  // A signing key of the realm was retired in an emergency.
+  'key_retired',
+  // A refresh came after the end of its family, or while the Authority Tree was off.
+  'family_expired',
+  'authority_tree_off',
+  // A process of an earlier release rotated the token and named no tree.
+  'rotated',
+  // An `UPDATE` by hand that gave no reason.
+  'unknown',
 ] as const;
 
 export type AgentTreeEndReason = (typeof AGENT_TREE_END_REASONS)[number];
@@ -43,7 +86,9 @@ export type AgentTreeEndedBy =
 /**
  * The ends of authority in the Authority Trees (ADR-014 §6, #1702): one row for
  * each call of the function `agent_tree_end` that marked a token of the ledger,
- * written in the same transaction. Nothing else writes one.
+ * written in the same transaction. Nothing else writes one. Where the tree ended
+ * with its root's refresh tokens, `system` ended it, and the reason says for what
+ * (#1711).
  *
  * No foreign key to users, as the ledger has none. Deleting the realm deletes its
  * rows, and the ledger's purge job those past `AGENT_LEDGER_RETENTION_DAYS`.

@@ -3,6 +3,13 @@
 # and adds the examples and the internal actions: core.token rotates a token and revokes a family,
 # core.registration-cimd revokes a client's, and the repository performs a token's creation and the sweep of a user's
 # tokens, which no flow draws as an action.
+#
+# One effect is every revocation's, and is said here once: a transaction that revokes a token with a treeId, and leaves
+# the Authority Tree no token that is neither revoked nor expired, ends the whole tree as it commits, for the same reason
+# (ADR-015 Decision 1, #1711; the trigger refresh_tokens_end_tree_at_commit, libs/infra/db/drizzle/0155_agent_tree_grant_end.sql).
+# Each AgentTokenLedger row of the tree is then revoked by system, one AgentTreeEnd says so, and a token of the family that
+# an earlier release rotated without its treeId is revoked too. Where that fails, the revocation does as well.
+# flows/authority-tree/revocation draws it for the client's own revocation.
 schema: delurio-graph/0
 kind: domain
 id: qauth
@@ -93,7 +100,7 @@ actions:
   RefreshToken.revokeAllForUser:
     # internal: called by the account API's sign-out everywhere (helpers/account-sessions.ts), the password and address
     # changes, the password reset and the admin routes, which no flow draws as an action, with no route and no actor policy
-    source: libs/infra/db/src/lib/repositories/refresh-tokens.repository.ts:588
+    source: libs/infra/db/src/lib/repositories/refresh-tokens.repository.ts:589
     body:
       type: object
       required: [userId]
@@ -110,7 +117,7 @@ actions:
 
   RefreshToken.revokeAllForClient:
     # internal: invoked by core.registration-cimd, with no route and no actor policy
-    source: libs/infra/db/src/lib/repositories/refresh-tokens.repository.ts:804
+    source: libs/infra/db/src/lib/repositories/refresh-tokens.repository.ts:806
     body:
       type: object
       required: [oauthClientId, reason]
@@ -128,7 +135,7 @@ actions:
   RefreshToken.create:
     # internal: core.token creates one inside AuthorizationCode.consume and RefreshToken.rotate, with no route and no
     # actor policy
-    source: libs/infra/db/src/lib/repositories/refresh-tokens.repository.ts:176
+    source: libs/infra/db/src/lib/repositories/refresh-tokens.repository.ts:177
     body:
       type: object
       required:
@@ -187,13 +194,13 @@ actions:
           The token was revoked between the read and this step: another refresh with it committed first, or a sign-out
           or a revocation took it. Nothing is written. core.token answers it as a replay (invalid_grant), and revokes
           the family.
-        source: libs/infra/db/src/lib/repositories/refresh-tokens.repository.ts:444
+        source: libs/infra/db/src/lib/repositories/refresh-tokens.repository.ts:445
       tree_ended:
         note: >-
           The family belongs to an Authority Tree, and the first row of the tree in the agent token ledger is revoked,
           or the ledger has none (ADR-014 §6). Nothing is written, so the presented token stays active. core.token
           answers it as a token it cannot use (invalid_grant).
-        source: apps/auth-server/src/app/helpers/agent-token-ledger.ts:157
+        source: apps/auth-server/src/app/helpers/agent-token-ledger.ts:163
     sideEffects:
       - >-
         the presented RefreshToken gets revoked = true, revokedAt = now and revokedReason = rotated, by a
@@ -207,14 +214,14 @@ actions:
         event token.issued commits with the rotation
       - >-
         in an Authority Tree, a new AgentTokenLedger row of kind refresh for the access token, in the node of the root,
-        commits with the rotation too (ADR-014 §2)
+        commits with the rotation too (ADR-014 §2); the tree has its new refresh token by then, so it goes on
     note: >-
       It holds the user's and the client's token locks in its transaction, so a revocation of the user's, the client's
       or the family's tokens either sees the new token or runs before it.
 
   RefreshToken.revokeFamily:
     # internal: invoked by core.token, with no route and no actor policy
-    source: libs/infra/db/src/lib/repositories/refresh-tokens.repository.ts:469
+    source: libs/infra/db/src/lib/repositories/refresh-tokens.repository.ts:470
     body:
       type: object
       required: [familyId]
@@ -237,7 +244,7 @@ actions:
 
   RefreshToken.revokeFamilyByAuthorizationCode:
     # internal: invoked by core.token, with no route and no actor policy
-    source: libs/infra/db/src/lib/repositories/refresh-tokens.repository.ts:524
+    source: libs/infra/db/src/lib/repositories/refresh-tokens.repository.ts:525
     body:
       type: object
       required: [authorizationCodeId, reason]

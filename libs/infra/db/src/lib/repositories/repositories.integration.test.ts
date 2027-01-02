@@ -887,12 +887,12 @@ describe('repository integration (real Postgres)', () => {
         }
       );
 
-      const revokedCount = await tokens.revokeAllForUserAndClient(
+      const revocation = await tokens.revokeAllForUserAndClient(
         user.id,
         client.id,
         'consent_revoked'
       );
-      expect(revokedCount).toBe(2);
+      expect(revocation).toEqual({ revokedCount: 2, treeIds: [] });
 
       const remaining = await tokens.findByUserId(user.id);
       expect(remaining.map((t) => t.id)).toEqual([untouched.id]);

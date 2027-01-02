@@ -22,7 +22,10 @@ vi.mock('./user-events', async (importOriginal) => {
   };
 });
 
-import { revokeConsentForUser } from './consent-management';
+import {
+  type ConsentRevocationCaller,
+  revokeConsentForUser,
+} from './consent-management';
 import { emitUserEvent } from './user-events';
 
 /**
@@ -61,20 +64,30 @@ function makeFastify() {
     invalidateForUserAndClient: vi.fn().mockResolvedValue(0),
   };
   const refreshTokens = {
-    revokeAllForUserAndClient: vi.fn().mockResolvedValue(2),
+    revokeAllForUserAndClient: vi
+      .fn()
+      .mockResolvedValue({ revokedCount: 2, treeIds: [] }),
   };
+  const agentTokenLedger = { listRevoked: vi.fn().mockResolvedValue([]) };
   const transaction = vi.fn(async (run: (tx: unknown) => Promise<unknown>) =>
     run('tx')
   );
   const fastify = {
-    repositories: { oauthConsents, authorizationCodes, refreshTokens },
+    repositories: {
+      oauthConsents,
+      authorizationCodes,
+      refreshTokens,
+      agentTokenLedger,
+    },
     db: { transaction },
+    log: { error: vi.fn() },
   } as unknown as FastifyInstance;
   return {
     fastify,
     oauthConsents,
     authorizationCodes,
     refreshTokens,
+    agentTokenLedger,
     transaction,
   };
 }
@@ -172,6 +185,96 @@ describe('revokeConsentForUser', () => {
     );
 
     expect(refreshTokens.revokeAllForUserAndClient).toHaveBeenCalledOnce();
+  });
+
+  describe('of an agent, whose Authority Trees end with its refresh tokens (#1711)', () => {
+    /** Withdraw a consent that two trees grew from. */
+    function withdraw(options?: ConsentRevocationCaller) {
+      const stub = makeFastify();
+      stub.refreshTokens.revokeAllForUserAndClient.mockResolvedValue({
+        revokedCount: 2,
+        treeIds: ['tree-1', 'tree-2'],
+      });
+      return {
+        ...stub,
+        withdrawn: () =>
+          revokeConsentForUser(
+            stub.fastify,
+            REQUEST,
+            REALM_ID,
+            'user-1',
+            CONSENT_ROW.id,
+            options
+          ),
+      };
+    }
+
+    it('puts each tree on the denylist, once the consent has gone', async () => {
+      const { withdrawn, transaction, agentTokenLedger } = withdraw();
+      let committed = false;
+      transaction.mockImplementation(async (run) => {
+        const result = await run('tx');
+        committed = true;
+        return result;
+      });
+      agentTokenLedger.listRevoked.mockImplementation(async () => {
+        expect(committed).toBe(true);
+        return [];
+      });
+
+      await withdrawn();
+
+      expect(transaction).toHaveBeenCalledWith(expect.anything(), {
+        isolationLevel: 'read committed',
+      });
+      expect(
+        agentTokenLedger.listRevoked.mock.calls.map(([page]) => page.tree)
+      ).toEqual([
+        { realmId: REALM_ID, treeId: 'tree-1' },
+        { realmId: REALM_ID, treeId: 'tree-2' },
+      ]);
+    });
+
+    it('asks to try again when the denylist cannot be written', async () => {
+      const { withdrawn, agentTokenLedger, oauthConsents } = withdraw();
+      agentTokenLedger.listRevoked.mockRejectedValue(new Error('unreachable'));
+
+      await expect(withdrawn()).rejects.toMatchObject({
+        statusCode: 503,
+        retryAfterSeconds: 5,
+      });
+
+      expect(oauthConsents.revoke).toHaveBeenCalledOnce();
+    });
+
+    it.each<[string, ConsentRevocationCaller]>([
+      [
+        'in the admin API’s transaction, which has not committed yet',
+        { tx: 'admin-tx' as unknown as ConsentRevocationCaller['tx'] },
+      ],
+      [
+        'with an act-chain token, whose audit row reads the answer',
+        {
+          act: {
+            sub: 'admin-1',
+            iss: 'https://auth.example.com',
+            client_id: 'admin-console',
+          },
+        },
+      ],
+    ])(
+      'leaves the denylist to the repair job for an admin %s',
+      async (_, options) => {
+        const { withdrawn, agentTokenLedger } = withdraw(options);
+        agentTokenLedger.listRevoked.mockRejectedValue(
+          new Error('unreachable')
+        );
+
+        await expect(withdrawn()).resolves.toBe(CONSENT_ROW);
+
+        expect(agentTokenLedger.listRevoked).not.toHaveBeenCalled();
+      }
+    );
   });
 
   it.each([
