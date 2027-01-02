@@ -162,7 +162,7 @@ states:
       every token of the session, or of the node and of each node below it, that is not marked yet, and with the whole
       session revokes its refresh token. What was marked is counted by node, and user.agent_session_ended commits with it,
       which names the session and the count and no token. An end that marked nothing records nothing.
-    source: apps/auth-server/src/app/helpers/agent-tree-end.ts:66
+    source: apps/auth-server/src/app/helpers/agent-tree-end.ts:67
     invoke: { external: agentTreeEnd }
     on:
       DONE:
@@ -210,7 +210,7 @@ states:
       FAIL.unavailable:
         target: service_unavailable.token_denylist
         say: 'the cache takes no write'
-        source: apps/auth-server/src/app/helpers/agent-tree-end.ts:170
+        source: apps/auth-server/src/app/helpers/agent-tree-end.ts:171
 
   # Exits
 
@@ -294,7 +294,7 @@ states:
     description: >-
       It has ended in the ledger: introspection has every token of it inactive. The job agent-denylist-repair writes the
       denylist within ten seconds of the cache coming back.
-    source: apps/auth-server/src/app/helpers/agent-tree-end.ts:170
+    source: apps/auth-server/src/app/helpers/agent-tree-end.ts:171
     response:
       status: 503
       headers:

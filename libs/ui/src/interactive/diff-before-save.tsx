@@ -37,6 +37,8 @@ export interface ChangePreviewData {
   readonly eligibleApprovers: number | null;
   /** Every field the save changes, in the schema's order. */
   readonly changes: readonly ChangePreviewEntryData[];
+  /** For a save that lowers what an agent client may do: how many live agents it ends (#1725). */
+  readonly endingAgentNodes?: number | undefined;
 }
 
 export interface DiffBeforeSaveProps {
@@ -106,7 +108,8 @@ export function needsStepUp(preview: ChangePreviewData): boolean {
  * current and its new value side by side, and whether the change tightens, loosens or does
  * neither, and is a security change, all as the admin API's preview says (#589). It lists only the
  * fields the preview lists, and a secret field shows "Set" or "Not set" on both sides, never a
- * value. Above the table it says what the save needs. Save calls `onSave` for a save that needs no
+ * value. Above the table it says what the save needs, and how many running agents it stops where the
+ * preview counts them. Save calls `onSave` for a save that needs no
  * approval; for one that does, it opens the `StepUpDialog`, which starts the step-up.
  *
  * **Role:** a `table` named by its caption, each changed field a row headed by its label; what the
@@ -177,6 +180,17 @@ export function DiffBeforeSave({
             {security && preview.eligibleApprovers === 0 ? (
               <p className="font-semibold">
                 {t('ui.diff-before-save.single-admin')}
+              </p>
+            ) : null}
+            {preview.endingAgentNodes !== undefined ? (
+              <p
+                className={
+                  preview.endingAgentNodes > 0 ? 'font-semibold' : undefined
+                }
+              >
+                {t('ui.diff-before-save.ending-agent-nodes', {
+                  count: preview.endingAgentNodes,
+                })}
               </p>
             ) : null}
           </Alert>

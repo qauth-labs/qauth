@@ -302,7 +302,10 @@ With the switch on, a break of any of these is a finding too:
 - One call of a person ends every tree that acts for them, and each refresh token that
   an agent has in none. No rate limit refuses it. A code that an agent got before the call
   gives it no token, and a token in no tree from before the call starts no tree.
-- A node is ended by the client its tokens were issued to, by itself, by a node above
+- What an operator takes from a client ends its nodes, in the transaction that takes it: a
+  client that is deleted or suspended ends all of them, and a lowered `max_agent_mode` or a
+  cleared `is_agent` each one that holds an `agent:` scope above what is left. A deleted account ends its trees.
+- A node is otherwise ended by the client its tokens were issued to, by itself, by a node above
   it or by the person it acts for. Anybody else who names it or sends its token ends
   nothing, and is not told whether there was something to end.
 - QAuth writes the chain of agents in `act` and in the ledger, and takes no part of
@@ -334,10 +337,12 @@ These limits are known, and a report of one is not a finding:
   root can go on as that root from any machine, under a key of their own, until the
   tree is ended.
 - A right that an operator takes away from an agent type stays on the tokens that have
-  it, and a root gets it again at each refresh until its grant ends. A lowered
-  `max_agent_mode` or a cleared `is_agent` ends no live node (#1725).
-- The deletion of a client or of an account ends its refresh tokens without the
-  walk of the tree, so its agents go on until their access tokens expire (#1725).
+  it, and a root gets it again at each refresh until its grant ends.
+- A client metadata document that stops declaring `is_agent` ends no live node. The next
+  sign-out of the person ends the trees that client is the root of.
+- A statement by hand in the database that deletes, suspends or lowers a client ends its
+  nodes but takes no lock. An exchange that is under way may still give the client one
+  access token, which works until it expires.
 - A token without `authorization_details` has no rights, and still has its scopes: an
   exchange that names none gives one. A resource server that goes by the rights must
   refuse it. `resource-guard` does not read them.

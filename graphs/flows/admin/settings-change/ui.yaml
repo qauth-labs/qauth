@@ -47,7 +47,7 @@ nodes:
       - waitingForApproval
       - stepUpFailed
       - signInAgain
-    source: libs/ui/src/interactive/diff-before-save.tsx:121
+    source: libs/ui/src/interactive/diff-before-save.tsx:124
 
   # The diff.
   writeNote:
@@ -58,7 +58,7 @@ nodes:
     text: { key: SettingsChange.write }
     when: 'not needsStepUp and not nothingChanged'
     in: [reviewing, saving, saveFailed]
-    source: libs/ui/src/interactive/diff-before-save.tsx:156
+    source: libs/ui/src/interactive/diff-before-save.tsx:159
   securityNote:
     type: status
     component: Status
@@ -77,7 +77,7 @@ nodes:
         stepUpFailed,
         signInAgain,
       ]
-    source: libs/ui/src/interactive/diff-before-save.tsx:156
+    source: libs/ui/src/interactive/diff-before-save.tsx:159
   changesCaption:
     type: text
     component: Text
@@ -92,7 +92,7 @@ nodes:
       - waitingForApproval
       - stepUpFailed
       - signInAgain
-    source: libs/ui/src/interactive/diff-before-save.tsx:187
+    source: libs/ui/src/interactive/diff-before-save.tsx:201
   changesTable:
     type: list
     component: List
@@ -108,14 +108,14 @@ nodes:
       - waitingForApproval
       - stepUpFailed
       - signInAgain
-    source: libs/ui/src/interactive/diff-before-save.tsx:183
+    source: libs/ui/src/interactive/diff-before-save.tsx:197
   nothingText:
     type: text
     component: Text
     text: { key: SettingsChange.none }
     when: nothingChanged
     in: [reviewing]
-    source: libs/ui/src/interactive/diff-before-save.tsx:153
+    source: libs/ui/src/interactive/diff-before-save.tsx:156
   saveError:
     type: alert
     component: Alert
@@ -123,7 +123,7 @@ nodes:
     tone: danger
     text: { key: SettingsChange.saveFailed }
     in: [saveFailed]
-    source: libs/ui/src/interactive/diff-before-save.tsx:268
+    source: libs/ui/src/interactive/diff-before-save.tsx:282
   cancelButton:
     type: action
     component: Button
@@ -142,7 +142,7 @@ nodes:
       - stepUpFailed
       - signInAgain
     disabledIn: [saving]
-    source: libs/ui/src/interactive/diff-before-save.tsx:279
+    source: libs/ui/src/interactive/diff-before-save.tsx:293
   saveButton:
     type: action
     component: Button
@@ -162,7 +162,7 @@ nodes:
       - signInAgain
     disabledIn: [saving]
     disabledWhen: nothingChanged
-    source: libs/ui/src/interactive/diff-before-save.tsx:287
+    source: libs/ui/src/interactive/diff-before-save.tsx:301
 
   # The step-up dialog.
   stepUpDialog:

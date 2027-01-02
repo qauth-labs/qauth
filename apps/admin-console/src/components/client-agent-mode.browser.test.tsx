@@ -52,6 +52,7 @@ const MODE_REMOVED: AdminSchemas.AdminChangePreview = {
   approvalRequired: true,
   twoAdmin: 'recommended',
   eligibleApprovers: 1,
+  endingAgentNodes: 2,
   changes: [
     {
       path: 'maxAgentMode',
@@ -109,5 +110,13 @@ describe('an agent client’s empty mode', () => {
         )
       )
       .toEqual(['readonly', NO_MODE, expect.any(String)]);
+    // How many running agents lose their access with it (#1725).
+    await expect
+      .element(
+        page.getByText(
+          en.t('ui.diff-before-save.ending-agent-nodes', { count: 2 })
+        )
+      )
+      .toBeVisible();
   });
 });

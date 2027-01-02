@@ -18,6 +18,7 @@ import type { FastifyInstance } from 'fastify';
 
 import type { BreakGlassOperator } from '../../helpers/break-glass';
 import { updateRealmPolicies } from '../../helpers/realm-policy-update';
+import { withNodesEnding } from '../agent-nodes-ending';
 import {
   applyPlan,
   type ApplyPlanDependencies,
@@ -911,7 +912,12 @@ export async function runSeed(
     );
     const converged = new Set(selection.converged);
     const vouched = vouchedRows.filter((row) => converged.has(row.clientId));
-    const plan = seedPlan(state, file, selection);
+    const plan = await withNodesEnding(
+      server.repositories.agentTokenLedger,
+      seedPlan(state, file, selection),
+      state.clients,
+      tx
+    );
 
     const byId = new Map(
       clients.map((entry) => [entry.client_id, entry] as const)

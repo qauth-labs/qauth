@@ -721,7 +721,7 @@ nodes:
     role: table
     name: { key: UserProfile.changesCaption }
     in: [reviewing, saving, notMade]
-    source: libs/ui/src/interactive/diff-before-save.tsx:183
+    source: libs/ui/src/interactive/diff-before-save.tsx:197
   # The console that stops answering leaves the review as it was, with the focus on the button pressed.
   saveButton:
     type: action
@@ -734,7 +734,7 @@ nodes:
     whenStays: saveButton
     in: [reviewing, saving, notMade]
     disabledIn: [saving]
-    source: libs/ui/src/interactive/diff-before-save.tsx:287
+    source: libs/ui/src/interactive/diff-before-save.tsx:301
   backButton:
     type: action
     component: Button
@@ -746,7 +746,7 @@ nodes:
     whenGone: reviewButton
     in: [reviewing, saving, notMade]
     disabledIn: [saving]
-    source: libs/ui/src/interactive/diff-before-save.tsx:279
+    source: libs/ui/src/interactive/diff-before-save.tsx:293
   # Why the change did not run.
   notMadeAlert:
     type: alert

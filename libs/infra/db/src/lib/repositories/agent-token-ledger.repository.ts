@@ -27,6 +27,7 @@ import {
   agentTreeEnds,
   REPLACED_TOKEN_REASON,
 } from '../schema/agent-tree-ends';
+import type { AgentMode } from '../schema/enums';
 import { refreshTokens } from '../schema/tokens';
 import { type AgentTreeReads, createAgentTreeReads } from './agent-tree-reads';
 import { allowLongStatement, withLongStatement } from './long-statement';
@@ -96,6 +97,16 @@ export interface AgentTreeEnding {
   readonly reason: AgentNodeEndReason;
   /** When it ends, in epoch ms; now unless it says otherwise. */
   readonly at?: number;
+}
+
+/** A client whose change would end nodes of its own (ADR-015 Decision 2, #1725), and which of them. */
+export interface AgentClientEnding {
+  readonly clientId: string;
+  /**
+   * The highest agent mode the client keeps, `'none'` when it keeps none: the nodes
+   * that hold a higher one would end. NULL when the client goes: every node would.
+   */
+  readonly keeps: AgentMode | 'none' | null;
 }
 
 /** The end of every tree of one person, by whose hand and why (ADR-014 §6, #1727). */
@@ -250,6 +261,18 @@ export interface AgentTokenLedgerRepository extends AgentTreeReads {
    *   before, or the realm has no such tree or node.
    */
   endTree(ending: AgentTreeEnding, tx: DbClient): Promise<number>;
+
+  /**
+   * How many live nodes of the realm the changes of `clients` would end together,
+   * each with what is below it (#1725): the database function `agent_nodes_ending`,
+   * which the admin role may ask, and which finds them as the triggers that end
+   * them do. ID-JAGs are left out, as in {@link countLiveNodes}.
+   */
+  countNodesEnding(
+    realmId: string,
+    clients: readonly AgentClientEnding[],
+    tx?: DbClient
+  ): Promise<number>;
 
   /**
    * {@link endTree} for every tree of a person that is live (ADR-014 §6, #1727), one
@@ -558,6 +581,16 @@ export function createAgentTokenLedgerRepository(
         ) as "marked"
       `);
       return returnedRow(rows, 'agentTokenLedger.endTree').marked;
+    },
+
+    async countNodesEnding(realmId, clients, tx = defaultDb) {
+      if (clients.length === 0) return 0;
+      const { rows } = await tx.execute<{ nodes: number }>(
+        sql`select "agent_nodes_ending"(${realmId}::uuid,
+              ${sql.param(clients.map(({ clientId }) => clientId))}::text[],
+              ${sql.param(clients.map(({ keeps }) => keeps))}::text[]) as "nodes"`
+      );
+      return returnedRow(rows, 'agentTokenLedger.countNodesEnding').nodes;
     },
 
     async endTreesOf({ realmId, userId, endedBy, reason, at }, tx) {
