@@ -5,7 +5,16 @@ import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
 import { defined } from '@qauth-labs/shared-testing/defined';
 import { flowWalks } from '@qauth-labs/shared-testing/flow-walk';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from 'vitest';
 
 import { signTestAccessToken } from '../testing/access-tokens';
 import {
@@ -45,6 +54,7 @@ import {
   resetE2eState,
   startE2eInfrastructure,
 } from '../testing/e2e-harness';
+import { before, failOnce } from '../testing/flow-faults';
 import { httpAnswer } from '../testing/http-answer';
 import {
   READ_SCOPE,
@@ -71,7 +81,8 @@ import {
  * - a deactivation ends the trees, and a reactivation brings none back;
  * - with the switch off, no route of it exists.
  *
- * It walks the graph `authority-tree.revoke-agent-as-admin`. Which trees the database takes
+ * It walks the graph `authority-tree.revoke-agent-as-admin`, with the agent that changes hands
+ * during the call and the store that fails at its last write. Which trees the database takes
  * for live is in the database library's `agent-revocation.integration.test.ts`, and every
  * answer of the owner's two calls in `routes/account/agents.test.ts`.
  *
@@ -528,6 +539,10 @@ describe('with AUTHORITY_TREE_ENABLED=true (#1704, real containers)', () => {
       admin = await admins.person({ on: world.realm });
     });
 
+    afterEach(() => {
+      vi.restoreAllMocks();
+    });
+
     const approval = (agentId = botId) =>
       admins.approved(admin, world.realm.id, {
         operation: 'agents.revoke',
@@ -665,6 +680,60 @@ describe('with AUTHORITY_TREE_ENABLED=true (#1704, real containers)', () => {
         })
         .toEqual(OF_THE_BOT);
       expect(await endEvents()).toHaveLength(1);
+    });
+
+    /** Nothing of the agent has ended, and the admin may use the approval again. */
+    async function nothingEnded(
+      tokens: Readonly<Record<string, BuiltToken>>,
+      approved: Awaited<ReturnType<typeof approval>>
+    ) {
+      expect((await standing(app, tokens)).active).toEqual(Object.keys(tokens));
+      expect(await ends(app)).toEqual([]);
+      expect(await endEvents()).toEqual([]);
+      expect(await admins.approvalStatus(approved)).toBe('approved');
+    }
+
+    it('ends nothing of an agent that another person has by the time it is locked', async () => {
+      const tokens = await forest();
+      const approved = await approval();
+      const heir = await registerPasswordAccount(app, 'heir@example.test');
+      // After the approval was checked against the owner of before.
+      before(app.repositories.agents, 'lock', () =>
+        app.dbPool.query('UPDATE agents SET owner_user_id = $1 WHERE id = $2', [
+          heir,
+          botId,
+        ])
+      );
+
+      await walked(
+        { underLock: 'moved' },
+        'precondition_failed.agent_moved',
+        () => stop(approved)
+      );
+
+      expect(
+        await app.repositories.agents.findById(world.realm.id, botId)
+      ).toMatchObject({ ownerUserId: heir });
+      await nothingEnded(tokens, approved);
+    });
+
+    it('ends nothing while the store fails, not even the trees it had ended by then', async () => {
+      const tokens = await forest();
+      const approved = await approval();
+      // The last write of the end: the trees are marked before it, in the same transaction.
+      const fault = failOnce(app.repositories.events, 'emit', {
+        when: (_tx, event) =>
+          (event as { readonly type: string }).type ===
+          'urn:qauth:event:user.agent_authority_ended:v1-rc.0',
+      });
+
+      await walked({}, 'server_error.store', () => stop(approved), [
+        'STOP',
+        'FAIL.server',
+      ]);
+
+      expect(fault.failed()).toBe(true);
+      await nothingEnded(tokens, approved);
     });
 
     it('lets one with qauth:admin:read alone list the agents of a user, and stop none', async () => {
