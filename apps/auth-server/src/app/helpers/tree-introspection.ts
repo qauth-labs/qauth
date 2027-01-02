@@ -1,6 +1,8 @@
+import type { JWTPayload } from '@qauth-labs/fastify-plugin-jwt';
 import type { FastifyInstance } from 'fastify';
 
 import type { IntrospectResponse } from '../schemas/oauth';
+import type { NodeToken } from './node-authentication';
 
 /**
  * Why the ledger has a token of an Authority Tree inactive (ADR-014 §2, §6):
@@ -10,17 +12,21 @@ export type TreeTokenRefusal =
   | 'authority_tree_token_revoked'
   | 'authority_tree_token_unknown';
 
+type Delegation = NonNullable<IntrospectResponse['qauth_delegation']>;
+
 /** What the ledger says of a token of a tree: why it is inactive, or where it stands. */
 export type TreeTokenStanding =
   | { readonly refusal: TreeTokenRefusal }
-  | {
-      readonly delegation: NonNullable<IntrospectResponse['qauth_delegation']>;
-    };
+  | { readonly delegation: Delegation };
 
 /**
- * What the ledger says of the token `jti` of a tree, for the introspection
- * endpoint (#1690). The ledger decides, whatever the Redis denylist says: a
- * revocation is written there after it is in the ledger, and may fail.
+ * What the ledger says of the token `jti` of the tree `treeId`, for the
+ * introspection endpoint (#1690). The ledger decides, whatever the Redis denylist
+ * says: a revocation is written there after it is in the ledger, and may fail.
+ *
+ * `node` is the live node that asks, when one does. One of the same tree also sees
+ * the key and the scope of each token above (ADR-014 §2, #1724). Nobody else does,
+ * a node of another tree included.
  *
  * Ask it last, for a caller that may introspect the token. Any other caller
  * must learn neither that the token is in a tree nor how long the read took.
@@ -28,7 +34,8 @@ export type TreeTokenStanding =
 export async function treeTokenStanding(
   fastify: FastifyInstance,
   realmId: string,
-  jti: string | undefined
+  { jti, treeId }: Pick<JWTPayload, 'jti' | 'treeId'>,
+  node?: NodeToken
 ): Promise<TreeTokenStanding> {
   const path =
     jti === undefined
@@ -37,18 +44,34 @@ export async function treeTokenStanding(
   if (path === undefined) return { refusal: 'authority_tree_token_unknown' };
   if (path.revokedAt !== null)
     return { refusal: 'authority_tree_token_revoked' };
+  const isOfTree = node !== undefined && node.treeId === treeId;
   return {
     delegation: {
       node_id: path.nodeId,
       ...(path.parentJti === null ? {} : { parent_jti: path.parentJti }),
       depth: path.depth,
       revoked: false,
-      chain: path.ancestors.map(({ jti, clientId, issuedAt }) => ({
-        jti,
-        client_id: clientId,
+      chain: path.ancestors.map((above) => ({
+        jti: above.jti,
+        client_id: above.clientId,
         // Whole seconds: the ledger holds the token's `iat`, in ms.
-        issued_at: issuedAt / 1000,
+        issued_at: above.issuedAt / 1000,
+        ...(isOfTree ? keyAndScopeOf(above) : {}),
       })),
     },
+  };
+}
+
+/** What only a node of the tree is told of a token above: each where the token has one. */
+function keyAndScopeOf({
+  instanceJkt,
+  scope,
+}: Pick<NodeToken, 'instanceJkt' | 'scope'>): Pick<
+  Delegation['chain'][number],
+  'jkt' | 'scope'
+> {
+  return {
+    ...(instanceJkt === null ? {} : { jkt: instanceJkt }),
+    ...(scope.length === 0 ? {} : { scope: scope.join(' ') }),
   };
 }
