@@ -264,7 +264,10 @@ describe('with AUTHORITY_TREE_ENABLED=true (#1726, real containers)', () => {
         revoked: false,
       });
 
-      await signOut(app, world, call(sessionOf(former)));
+      // A documented client holds no scope, so it has no ID token that names the
+      // session. An app the person allows in the same browser has one.
+      const ordinary = await approve(app, world, APP);
+      await signOut(app, world, call(sessionOf(ordinary)));
 
       for (const tokens of [lateNow, formerNow])
         expect(await refreshRowOf(app, tokens)).toMatchObject({
