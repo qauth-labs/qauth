@@ -20,7 +20,8 @@ test that cites a registered spec section counts as evidence for that row.
 - **Configured only through the environment** (below). The suite refuses to start without
   `QAUTH_WIRE_ALLOW_WRITES=1`, because it signs users up and uses clients on the server it
   targets.
-- **A run has one account, from hosted sign-up.** The global setup signs it up
+- **A run has one account, from hosted sign-up** (the project `authority-tree` has
+  [two](#the-server-with-the-authority-tree-on)). The global setup signs it up
   (`src/fixtures/sign-up.ts`: `prompt=create`, the code from the mail sink, a new password), and a
   test takes it from `signInAccount()` or `newBrowser()`. Do not sign up another one in a test: the
   server mails at most ten codes an hour for one address the suite connects from
@@ -42,7 +43,10 @@ test that cites a registered spec section counts as evidence for that row.
   that tags it, or a tag names no operation. CI runs it after the suite, in the
   `conformance-matrix` job (`pnpm spec-matrix` runs it last); after a local run with the JSON
   reporter (below), `pnpm wire-coverage` does the same. An `experimental` operation is exempt: a
-  default deployment does not serve it, which `suites/experimental/` checks.
+  default deployment does not serve it, which `suites/experimental/` checks. The Authority Tree's
+  own routes (`/agent/`, `/agent-sessions`, `/agent-tokens`) are experimental and need a tagged test
+  all the same, in `suites/authority-tree/`: `src/operation-coverage.test.ts` reads the titles there,
+  and refuses a test there that is turned off (`.skip`, `.todo`).
 - **`exempt-operations.json` may only shrink.** It lists the stable operations that have no wire
   test yet, each with the `operation`, a `reason` and the `issue` that ends the exemption.
   `nx run wire-suite:exempt-operations` compares it with the base branch (`NX_BASE`, or `main`)
@@ -85,9 +89,10 @@ test that cites a registered spec section counts as evidence for that row.
 
 `suites/authority-tree/` tests agents from outside, as a client in any language meets them
 ([ADR-014](../../docs/adr/014-agent-authority-tree.md) "Phasing"): how a root is granted and
-renewed, how an agent starts another, the most a child may have, who the tokens say acts, and what
-the resource of a leaf learns. Each refusal of a spawn has a case of its own, which keeps every rule
-but one.
+renewed, how an agent starts another, the most a child may have, who the tokens say acts, what the
+resource of a leaf learns, what the consent step of a root shows, what ends a tree or a part of it,
+and who may call the owner's routes. Each refusal of a spawn has a case of its own, which keeps every
+rule but one.
 
 - **The project exists only while `QAUTH_WIRE_AUTHORITY_TREE_BASE_URL` is set.** Without it the run
   says that the project is skipped. CI asks for it by name (`--project authority-tree`), which fails
@@ -95,11 +100,18 @@ but one.
 - **It refuses any other server.** Its global setup reads the metadata of the server and stops unless
   that lists `authorization_details_types_supported`, which a server does only while the switch is on.
   Most cases are refusals, and another server would refuse them too, for another reason.
-- **It has one account of its own.** The second server has a database and a Redis of its own, so the
-  setup signs an account up there.
+- **It has two accounts of its own.** The second server has a database and a Redis of its own, so the
+  setup signs them up there. Every test signs in with the first (`signInAccount()`), but for those of
+  `owner-routes.wire.test.ts`. A person who signs out everywhere, withdraws a consent or ends every
+  agent session ends what the other files hold at that moment too, so that file has the second account
+  (`ownerAccount()`) to itself. Put a test of such a call there. Each sign-up mails a code, so one
+  server takes five runs an hour.
 - **Every client signs.** `seed/authority-tree.json` holds the agent types `lead`, `reviewer` and
-  `solo` and the ordinary client `notes-api`, and no key. Each start makes new keys
-  (`scripts/authority-tree-server/keys.mjs`).
+  `solo` and the ordinary clients `notes-api`, a resource server, and `notes-app`, an app, and no key.
+  Each start makes new keys (`scripts/authority-tree-server/keys.mjs`).
+- **After an end, ask introspection** (`active()`): it reads the ledger, so no test waits for the
+  denylist. An approval within two seconds of the end of every agent session still counts as one from
+  before it, so wait those out before the next one.
 - **The contract is written out by hand** in `src/helpers/` and `src/fixtures/authority-tree.ts`: the
   JWT `typ` values, the type of `authorization_details` and the grant. A constant that is wrong on the
   server fails here.

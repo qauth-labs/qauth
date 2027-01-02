@@ -4,7 +4,7 @@
     {
       "client_id": "lead",
       "name": "Wire suite lead",
-      "description": "An agent type that starts reviewers and leads. Provisioned for the black-box wire suite (apps/wire-suite). Never seed this into a deployment that serves real users.",
+      "description": "An agent type that starts reviewers and leads. It is registered for the account API, which no agent may use: the wire suite asks for it. Provisioned for the black-box wire suite (apps/wire-suite). Never seed this into a deployment that serves real users.",
       "is_agent": true,
       "max_agent_mode": "admin",
       "spawn_allowlist": ["lead", "reviewer"],
@@ -28,14 +28,17 @@
         "read:notes",
         "write:notes",
         "agent:readonly",
-        "agent:admin"
+        "agent:admin",
+        "qauth:account:read",
+        "qauth:account:write"
       ],
       "audience": [
         "lead",
         "reviewer",
         "solo",
         "https://api.example.com/notes",
-        "https://api.example.com/tasks"
+        "https://api.example.com/tasks",
+        "urn:qauth:aud:account:v1-rc.1"
       ],
       "redirect_uris": ["http://127.0.0.1:9/wire-suite/lead-callback"],
       "require_pkce": true,
@@ -84,6 +87,27 @@
       "scopes": ["openid", "read:notes"],
       "audience": ["solo", "https://api.example.com/notes"],
       "redirect_uris": ["http://127.0.0.1:9/wire-suite/solo-callback"],
+      "require_pkce": true,
+      "token_endpoint_auth_method": "private_key_jwt"
+    },
+    {
+      "client_id": "notes-app",
+      "name": "Wire suite notes app",
+      "description": "No agent: an ordinary app the run's accounts sign in to. Its tokens name lead in their audience, so lead may exchange one and start a tree, and a token it asks for with the account API as its resource calls that API as the person. Provisioned for the black-box wire suite (apps/wire-suite). Never seed this into a deployment that serves real users.",
+      "grant_types": ["authorization_code"],
+      "response_types": ["code"],
+      "scopes": [
+        "openid",
+        "read:notes",
+        "qauth:account:read",
+        "qauth:account:write"
+      ],
+      "audience": [
+        "lead",
+        "https://api.example.com/notes",
+        "urn:qauth:aud:account:v1-rc.1"
+      ],
+      "redirect_uris": ["http://127.0.0.1:9/wire-suite/notes-app-callback"],
       "require_pkce": true,
       "token_endpoint_auth_method": "private_key_jwt"
     },
