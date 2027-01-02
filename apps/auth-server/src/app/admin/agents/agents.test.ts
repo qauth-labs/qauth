@@ -294,10 +294,20 @@ describe('the list of a user’s agents', () => {
 });
 
 describe('the read of one agent', () => {
+  const caller = (...permissions: string[]) => ({
+    targetRealm: REALM,
+    permissions: new Set(permissions),
+  });
+
   it('shows a private one too, with its owner, its public names and its live nodes', async () => {
     const { server, findById } = setup();
 
-    const read = await readAgentForAdmin(server, REALM, AGENT_ID, TX);
+    const read = await readAgentForAdmin(
+      server,
+      caller('agents.read'),
+      AGENT_ID,
+      TX
+    );
 
     expect(read).toMatchObject({
       id: AGENT_ID,
@@ -307,9 +317,21 @@ describe('the read of one agent', () => {
       platformNames: [{ platform: 'github', name: 'release-bot[bot]' }],
       liveSessions: 2,
       liveNodes: 3,
+      caller: { mayRevoke: false },
     });
     expect(adminAgentSchema.parse(read)).toEqual(read);
     expect(findById).toHaveBeenCalledWith(REALM.id, AGENT_ID, TX);
+  });
+
+  it('says that who holds agents.security may end its sessions', async () => {
+    expect(
+      await readAgentForAdmin(
+        setup().server,
+        caller('agents.read', 'agents.security'),
+        AGENT_ID,
+        TX
+      )
+    ).toMatchObject({ caller: { mayRevoke: true } });
   });
 
   it('answers the picture as base64', async () => {
@@ -327,9 +349,9 @@ describe('the read of one agent', () => {
     const missing = expect.objectContaining({ statusCode: 404 });
     const page = { limit: 20, cursor: undefined };
 
-    await expect(readAgentForAdmin(server, REALM, OWNER, TX)).rejects.toEqual(
-      missing
-    );
+    await expect(
+      readAgentForAdmin(server, caller('agents.read'), OWNER, TX)
+    ).rejects.toEqual(missing);
     await expect(
       pageAgentSessionsForAdmin(server, REALM, OWNER, page, TX)
     ).rejects.toEqual(missing);

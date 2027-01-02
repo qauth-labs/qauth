@@ -151,7 +151,12 @@ async function setup() {
   app.decorateRequest('adminOperation', null as never);
   app.addHook('preHandler', async (request) => {
     const state = {
-      authority: { targetRealm: REALM, userId: ADMIN, serviceAccount: null },
+      authority: {
+        targetRealm: REALM,
+        userId: ADMIN,
+        serviceAccount: null,
+        permissions: new Set(['agents.read']),
+      },
       transaction: tx,
       handlerStarted: true,
       committed: false,

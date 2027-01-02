@@ -107,6 +107,14 @@ export const adminAgentSchema = adminUserAgentSchema
       description:
         'How many nodes of its live Authority Trees hold a token that works.',
     }),
+    caller: z
+      .object({
+        mayRevoke: z.boolean().meta({
+          description:
+            "Whether the caller's role on the realm and their token let them run agents.revoke, which still needs its approval.",
+        }),
+      })
+      .meta({ description: 'What the caller may do to the agent.' }),
   })
   .meta({ id: 'AdminAgent' });
 
@@ -271,13 +279,19 @@ export async function pageAgentsForAdmin(
 }
 
 /**
- * One agent of the realm, with its owner and its public names.
+ * One agent of the realm of `caller`, with its owner and its public names.
  *
  * @throws NotFoundError when the realm has no such agent
  */
 export async function readAgentForAdmin(
   server: DataServer,
-  realm: Realm,
+  {
+    targetRealm: realm,
+    permissions,
+  }: {
+    readonly targetRealm: Realm;
+    readonly permissions: ReadonlySet<string>;
+  },
   agentId: string,
   tx: DataTransaction
 ): Promise<AdminAgent> {
@@ -290,6 +304,9 @@ export async function readAgentForAdmin(
     ownerUserId: agent.ownerUserId,
     platformNames: await agentBindings.listPublicNames(realm.id, agent.id, tx),
     liveNodes: live.nodes,
+    // The approval of an end shows the agent, which takes `agents.read`: the caller
+    // has it, since this is read with it.
+    caller: { mayRevoke: permissions.has('agents.security') },
   };
 }
 

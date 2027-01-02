@@ -757,6 +757,10 @@ describe('with AUTHORITY_TREE_ENABLED=true (#1704, real containers)', () => {
         platformNames: [{ platform: 'github', name: 'release-bot[bot]' }],
         liveSessions: 2,
         liveNodes: 3,
+        caller: { mayRevoke: false },
+      });
+      expect(answered(await read())).toMatchObject({
+        caller: { mayRevoke: true },
       });
       expect(answered(await read('/avatar', viewer))).toMatchObject({
         mediaType: 'image/png',

@@ -29340,7 +29340,7 @@
       "get": {
         "operationId": "agents.get",
         "summary": "Read an agent",
-        "description": "One agent of the realm (#1730): what users.agents.list shows of it, the account that owns it, its public name on each other platform that gave it one, and how many nodes of its live agent sessions hold a token that works. An agent with a private profile is shown too. Of the identity it acts as on a platform it says the public name alone. Served while AUTHORITY_TREE_ENABLED is on. 404 for an agent the realm does not have.",
+        "description": "One agent of the realm (#1730): what users.agents.list shows of it, the account that owns it, its public name on each other platform that gave it one, and how many nodes of its live agent sessions hold a token that works. caller says whether the caller may end those sessions. An agent with a private profile is shown too. Of the identity it acts as on a platform it says the public name alone. Served while AUTHORITY_TREE_ENABLED is on. 404 for an agent the realm does not have.",
         "parameters": [
           {
             "schema": {
@@ -39078,6 +39078,20 @@
             "minimum": 0,
             "maximum": 9007199254740991,
             "description": "How many nodes of its live Authority Trees hold a token that works."
+          },
+          "caller": {
+            "type": "object",
+            "properties": {
+              "mayRevoke": {
+                "type": "boolean",
+                "description": "Whether the caller's role on the realm and their token let them run agents.revoke, which still needs its approval."
+              }
+            },
+            "required": [
+              "mayRevoke"
+            ],
+            "additionalProperties": false,
+            "description": "What the caller may do to the agent."
           }
         },
         "required": [
@@ -39094,7 +39108,8 @@
           "updatedAt",
           "ownerUserId",
           "platformNames",
-          "liveNodes"
+          "liveNodes",
+          "caller"
         ],
         "additionalProperties": false
       },

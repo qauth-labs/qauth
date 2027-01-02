@@ -152,7 +152,7 @@ export async function agentRoutes(fastify: FastifyInstance): Promise<void> {
         ...common,
         summary: 'Read an agent',
         description:
-          'One agent of the realm (#1730): what users.agents.list shows of it, the account that owns it, its public name on each other platform that gave it one, and how many nodes of its live agent sessions hold a token that works. An agent with a private profile is shown too. Of the identity it acts as on a platform it says the public name alone. Served while AUTHORITY_TREE_ENABLED is on. 404 for an agent the realm does not have.',
+          'One agent of the realm (#1730): what users.agents.list shows of it, the account that owns it, its public name on each other platform that gave it one, and how many nodes of its live agent sessions hold a token that works. caller says whether the caller may end those sessions. An agent with a private profile is shown too. Of the identity it acts as on a platform it says the public name alone. Served while AUTHORITY_TREE_ENABLED is on. 404 for an agent the realm does not have.',
         'x-qauth-errors': [400, 401, 403, 404],
         params: agentParams,
         response: { 200: adminAgentSchema },
@@ -161,7 +161,7 @@ export async function agentRoutes(fastify: FastifyInstance): Promise<void> {
     async (request, reply) => {
       const agent = await readAgentForAdmin(
         request.server,
-        requestAdminCaller(request).targetRealm,
+        requestAdminCaller(request),
         request.params.agentId,
         adminTransaction(request)
       );

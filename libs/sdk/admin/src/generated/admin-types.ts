@@ -2454,6 +2454,11 @@ export interface AdminAgent {
   }>;
   /** How many nodes of its live Authority Trees hold a token that works. */
   liveNodes: number;
+  /** What the caller may do to the agent. */
+  caller: {
+    /** Whether the caller's role on the realm and their token let them run agents.revoke, which still needs its approval. */
+    mayRevoke: boolean;
+  };
 }
 
 /** The agent type that started the session: a client, named by the client display rules. */
