@@ -585,6 +585,33 @@ Table "agent_handles_retired" {
   }
 }
 
+// A person's approval of one operation on their own account, given with a passkey.
+// It holds no part of the request it approves.
+Table "account_approvals" {
+  "id" uuid [pk, default: `gen_random_uuid()`]
+  "realm_id" uuid [not null, ref: > realms.id, note: "ON DELETE CASCADE"]
+  "user_id" uuid [not null, note: "Who filed it, and who alone answers it"]
+  "operation_id" varchar(128) [not null]
+  "display" jsonb [not null, note: "What the person is shown: a title and fields"]
+  "op_hash" bytea [not null, note: "SHA-256 of the canonical request with the nonce, 32 bytes (CHECK)"]
+  "nonce" bytea [not null, note: "32 random bytes (CHECK), overwritten once the approval is closed"]
+  "status" varchar(16) [not null, default: "pending", note: "pending, approved, declined, withdrawn, used, expired (CHECK)"]
+  "credential_id" varchar(1366) [note: "The WebAuthn credential id of the passkey that approved it"]
+  "approved_at" bigint
+  "created_at" bigint [not null]
+  "expires_at" bigint [not null, note: "Five minutes after created_at. Deleted 30 days later by account-approval-sweep"]
+  "used_at" bigint [note: "Set exactly when the status is used (CHECK)"]
+
+  Indexes {
+    (user_id, realm_id) [name: "idx_account_approvals_user"]
+    realm_id [name: "idx_account_approvals_realm"]
+    expires_at [name: "idx_account_approvals_open_expiry", note: "WHERE status IN ('pending', 'approved')"]
+    expires_at [name: "idx_account_approvals_closed_expiry", note: "WHERE status IN ('declined', 'withdrawn', 'used', 'expired')"]
+  }
+}
+
+Ref "account_approvals_user_realm_fk": account_approvals.(user_id, realm_id) > users.(id, realm_id) [delete: cascade]
+
 // ============================================================================
 // FUTURE: ROLES & PERMISSIONS (Phase 5+)
 // ============================================================================

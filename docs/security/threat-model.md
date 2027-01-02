@@ -166,7 +166,7 @@ of its switch here; `apps/docs-checks` fails on one that is in neither.
 | `FIRST_PARTY_LOGIN_ENABLED`                       | `false` | The authorization challenge endpoint, `/oauth/authorize-challenge`, for first-party apps (ADR-017)                                                                 |
 | `SSF_TRANSMITTER_ENABLED`                         | `false` | The SSF transmitter, `/ssf/*` and `/.well-known/ssf-configuration`; each realm has a switch of its own too                                                         |
 | `PLUGIN_API_ENABLED`                              | `false` | Upstream sign-in plugins outside QAuth's first-party list. A first-party one needs only `AUTH_METHOD_PLUGINS`                                                      |
-| `WEBAUTHN_ENABLED`                                | `false` | Passkeys: sign-in, enrolment, and the approval of admin operations                                                                                                 |
+| `WEBAUTHN_ENABLED`                                | `false` | Passkeys: sign-in, enrolment, and the approval of admin and account operations                                                                                     |
 | `WEBAUTHN_APPLE_APP_IDS`, `WEBAUTHN_ANDROID_APPS` | empty   | The documents that say which apps share the passkeys of the host, `/.well-known/apple-app-site-association` and `/.well-known/assetlinks.json`                     |
 | `DPOP_ENABLED`                                    | `false` | DPoP-bound tokens (RFC 9449). The admin API requires it                                                                                                            |
 
@@ -240,6 +240,9 @@ answered as one that does not exist.
 | `GET /account/v1-rc.1/agent-sessions/{treeId}/nodes/{nodeId}/tokens`                                      | The person the tree acts for                                            |
 | `POST /account/v1-rc.1/agent-sessions/{treeId}/revoke`, `POST /account/v1-rc.1/agent-tokens/{jti}/revoke` | The person the tree acts for, who ends all of it or a part              |
 | `POST /account/v1-rc.1/agent-sessions/revoke-all`                                                         | A person, for every tree that acts for them                             |
+| `POST /account/v1-rc.1/approvals`                                                                         | A person with a verified account, for an operation on their own account |
+| `GET /account/v1-rc.1/approvals/{approvalId}`, `DELETE /account/v1-rc.1/approvals/{approvalId}`           | The person who filed the approval                                       |
+| `GET /approvals/account/{approvalId}`                                                                     | The same person, in a browser with a session of the realm               |
 | `POST /agent/v1-rc.0/sessions/{tree_id}/revoke`                                                           | The root of the tree                                                    |
 | `POST /agent/v1-rc.0/tokens/{jti}/revoke`                                                                 | A node, for itself or one below it                                      |
 
@@ -315,6 +318,12 @@ With the switch on, a break of any of these is a finding too:
   token.
 - A token of a tree manages nothing: the account, developer and admin APIs refuse
   it.
+- An operation of the account API whose `x-qauth-approval` is `passkey` runs only with an
+  approval of that exact call, once and within five minutes. The person who filed it gives
+  it with a passkey of their account: no other factor approves, no passkey that was bound
+  after a sign-in with the password alone does before its waiting time is over, and no
+  admin and no agent files, answers or uses one. No operation asks for one yet.
+- The body of a call that an approval is filed for is in no table and no log.
 - While the switch is off, the token and introspection endpoints answer as they did
   before the tree was built, but for the tokens that an earlier tree left.
 
@@ -333,6 +342,9 @@ These limits are known, and a report of one is not a finding:
 - That call ends no access token that an agent holds in no tree, which works until it
   expires, and refuses no ID-JAG from before it that another authorization server
   issued.
+- The page where a person approves an operation on their account recommends a device other
+  than the one an agent runs on, and cannot make the person use one. A program that controls
+  the person's own screen, and can type the PIN of a passkey there, can approve.
 - Whoever has both the key of an agent type's assertions and the refresh token of a
   root can go on as that root from any machine, under a key of their own, until the
   tree is ended.

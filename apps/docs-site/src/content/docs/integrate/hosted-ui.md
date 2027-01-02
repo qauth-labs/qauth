@@ -740,9 +740,9 @@ none of its own:
 | The end of a device's code entry, `/device/status`                                                                                                                       | `code=device_finished`, `trace_id`, `result`                                                                              |
 | An approval link that opens nothing                                                                                                                                      | `code=approval_refused`, `trace_id`, `signed_in`                                                                          |
 | The end of an approval, `/approvals/status`                                                                                                                              | `code=approval_finished`, `trace_id`, `result`                                                                            |
-| An approval link of a change a person asked for on their own account, that opens nothing                                                                                 | `code=approval_refused`, `trace_id`, `signed_in`, `operation_of=account`                                                  |
+| An approval link of a change a person asked for on their own account, `/approvals/account/{approvalId}`, that opens nothing                                              | `code=approval_refused`, `trace_id`, `signed_in`, `operation_of=account`                                                  |
 | The same link, for an account with no passkey that can approve, or one that is not verified                                                                              | `code=approval_refused`, `trace_id`, `signed_in`, `operation_of=account`, `reason=passkey_required\|account_not_verified` |
-| The end of an approval of a change a person asked for on their own account                                                                                               | `code=approval_finished`, `trace_id`, `result`, `operation_of=account`                                                    |
+| The end of an approval of a change a person asked for on their own account, `/approvals/status?…&operation_of=account`                                                   | `code=approval_finished`, `trace_id`, `result`, `operation_of=account`                                                    |
 | An admin enrolment link that opens nothing                                                                                                                               | `code=admin_enrolment_refused`, `trace_id`                                                                                |
 | The end of an admin enrolment, `/auth/admin-enrolment/status`                                                                                                            | `code=admin_enrolment_finished`, `trace_id`, `enrolled`                                                                   |
 
@@ -770,19 +770,19 @@ that copies it.
 These pages are the auth server's own, outside `/ui/`. They stand where the
 browser is between two origins, or where no interaction is left to read.
 
-| Page                                                        | When                                                                                                                            |
-| ----------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
-| The leave page                                              | A form post finished an interaction whose end is on another origin                                                              |
-| "Continuing to your sign-in provider"                       | On the way to an upstream provider                                                                                              |
-| The upstream error page                                     | A provider's callback with no interaction left                                                                                  |
-| The authorization error page                                | An error for a client the operator did not set up: the person sees where the link goes before the browser leaves QAuth          |
-| `GET /auth/pass`, when refused                              | A mailed link that is used, expired or damaged                                                                                  |
-| `GET /interaction/v1-rc.0/account/status`                   | The end of a sign-in, or of a wallet link, that no app started. Its `result` is `signed_in`, `closed`, `cancelled` or `refused` |
-| `GET /interaction/v1-rc.0/wallet/return`                    | The wallet's return to the browser ([Wallet login](/integrate/wallet-login/))                                                   |
-| `POST /interaction/v1-rc.0/wallet/link/confirm`             | The end of a wallet link, once the person confirmed the credential the return showed                                            |
-| `GET /oauth/end-session/status`, and the sign-out pages     | A sign-out with no app to go back to, or a refused one                                                                          |
-| `GET /device/status`                                        | The end of a device's code entry                                                                                                |
-| `GET /approvals/status`, `GET /auth/admin-enrolment/status` | The end of an approval, or of an admin enrolment                                                                                |
+| Page                                                        | When                                                                                                                                   |
+| ----------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| The leave page                                              | A form post finished an interaction whose end is on another origin                                                                     |
+| "Continuing to your sign-in provider"                       | On the way to an upstream provider                                                                                                     |
+| The upstream error page                                     | A provider's callback with no interaction left                                                                                         |
+| The authorization error page                                | An error for a client the operator did not set up: the person sees where the link goes before the browser leaves QAuth                 |
+| `GET /auth/pass`, when refused                              | A mailed link that is used, expired or damaged                                                                                         |
+| `GET /interaction/v1-rc.0/account/status`                   | The end of a sign-in, or of a wallet link, that no app started. Its `result` is `signed_in`, `closed`, `cancelled` or `refused`        |
+| `GET /interaction/v1-rc.0/wallet/return`                    | The wallet's return to the browser ([Wallet login](/integrate/wallet-login/))                                                          |
+| `POST /interaction/v1-rc.0/wallet/link/confirm`             | The end of a wallet link, once the person confirmed the credential the return showed                                                   |
+| `GET /oauth/end-session/status`, and the sign-out pages     | A sign-out with no app to go back to, or a refused one                                                                                 |
+| `GET /device/status`                                        | The end of a device's code entry                                                                                                       |
+| `GET /approvals/status`, `GET /auth/admin-enrolment/status` | The end of an approval, or of an admin enrolment. With `operation_of=account` the first speaks of a change to the person's own account |
 
 The status pages, the upstream error page and the refusals give way to the
 ceremony app's error page when the realm names one.

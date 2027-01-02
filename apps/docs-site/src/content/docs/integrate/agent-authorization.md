@@ -145,7 +145,10 @@ as the `user.agent_ownership_refused` event on the account, with the reason. A
 registration with no token has no owner and is not checked.
 
 The same rule decides who creates an agent of their own through the account API
-([`POST /account/v1-rc.1/agents`](/integrate/api-reference/#post-accountv1-rc1agents)).
+([`POST /account/v1-rc.1/agents`](/integrate/api-reference/#post-accountv1-rc1agents)), and who
+files and answers a [passkey approval of an operation on their
+account](/reference/api-conventions/#approvals-of-account-operations). An agent can do neither for
+the person: every route of an approval refuses its token.
 
 ### `is_agent` is self-asserted and untrusted
 

@@ -459,6 +459,44 @@ approvals it ran on, each with its credential and that account, and carries the 
 `op_hash` as its request digest. A factor that refuses an approver's answer, and an answer the
 two-admin rule refuses, write a `denied` row of `approvals.approve`.
 
+### Approvals of account operations
+
+An operation of the account API whose `x-qauth-approval` is `passkey` runs only with the person's
+own approval of that exact call (#1665). It is another kind of approval than an admin's: it has a
+table, a page and rules of its own, and its code is in
+`apps/auth-server/src/app/account-approvals/`. No operation asks for one yet, and one that does is
+registered only while `AUTHORITY_TREE_ENABLED` is on.
+
+1. The client calls the operation and gets 403 `approval_required`. Nothing ran. The other rules of
+   the operation come first: the token, its scope, an act-chain token, a fresh sign-in where it asks
+   for one, and the validation of the request.
+2. It files an approval, `POST /account/v1-rc.1/approvals`, with the operation's id, its path
+   parameters, its query and its body, and sends the person to the `approvalUrl` of the answer.
+3. The person approves with a passkey, or declines, at `/approvals/account/{approvalId}` on their
+   realm, in any browser where they are signed in. Only the person who filed it can. No password,
+   one-time code or recovery code approves, and neither does a passkey that is still in the waiting
+   time of a factor added after a sign-in with the password alone.
+4. The client reads the approval until its `status` is `approved`, and repeats the call, unchanged,
+   with the header `QAuth-Approval: <approvalId>`.
+
+Only a verified account files an approval, approves and declines
+([who is one](/integrate/agent-authorization/#an-agents-owner-is-a-verified-account)): another gets
+403 `account_not_verified`. An account with no passkey that can approve gets 409 `passkey_required`
+when it files.
+
+An approval counts for five minutes, a constant, and once. Its `op_hash` is made as an admin
+approval's is, from the operation id, the method, the path parameters, the query, the body, the
+realm, the person and the version of the resource the operation changes, with a nonce of the
+server. A call in which any of them differs answers 403 `approval_required`, and so does one that
+names another person's approval, or one that is not approved, used or expired: the answer never says
+which, and the log does. The approval is used in the transaction of the change, with the resource
+locked and read again, so a change that fails leaves it usable until it expires.
+
+It keeps `op_hash`, the nonce and what the person is shown, which QAuth's own renderer writes: no
+path parameter, no query and no body, which may be a key. A renderer that shows a part of a member
+its operation declares secret files nothing. Once the approval is closed its nonce is overwritten,
+as an admin approval's is, and the `account-approval-sweep` job deletes it 30 days after it expired.
+
 ### Issuing a family audience
 
 - A client gets a family audience only when an operator lists it in the client's `audience`. The
@@ -777,6 +815,12 @@ protocol endpoint.
 | `x-qauth-effects`    | a list of effect tags              | Why an admin operation is a security operation ("defined by effect", ADR-019 Decision 7). Present and not empty exactly on security operations. The tags form a closed list, on [Security operations](/reference/security-operations/).                                                                                                                                                      |
 | `x-qauth-two-admin`  | `recommended`                      | Set on every security operation: the admin console recommends a second admin's approval. A realm chooses where it is mandatory; that is realm policy, not part of the document.                                                                                                                                                                                                              |
 | `x-qauth-stability`  | `stable`, `experimental`           | Where the operation stands under ADR-018 §5. Required on every operation of the server, not only the families.                                                                                                                                                                                                                                                                               |
+
+An operation of the account API carries three more, which say what it asks of the person:
+`x-qauth-fresh-authentication`, `x-qauth-act-chain` and `x-qauth-approval`. The last is `none`, or
+`passkey` for one that runs only with the person's passkey approval of the exact call
+([Approvals of account operations](#approvals-of-account-operations)). The
+[account API's page](/reference/account-api/) has the rules of each.
 
 On the developer and account APIs the scope an operation needs is its family's scope of its
 `x-qauth-class`, `read` or `write` (#933): `clients.read`, `clients.apiKeys.read`,

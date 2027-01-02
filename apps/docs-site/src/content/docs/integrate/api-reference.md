@@ -291,6 +291,25 @@ none. A realm that names its ceremony app's error page
 `code=approval_refused` and `signed_in=true|false`. Every answer carries
 `Cache-Control: no-store` and `Referrer-Policy: no-referrer`.
 
+### `GET /approvals/account/{approvalId}`
+
+The `approvalUrl` of a person's [approval of an operation on their own
+account](#post-accountv1-rc1approvals) (#1665), on the origin of their realm. **Experimental**:
+it is served only while the operator has `AUTHORITY_TREE_ENABLED` on (it is off by default).
+Opened in a browser that is signed in to the realm as the person who filed the approval, on
+any device, it starts an interaction at the `approval` step with `operationOf` `account`, and
+answers `303` to the interaction's ceremony page. That page shows the operation in QAuth's
+own words and recommends a device other than the one an agent runs on. The person approves
+with a passkey of their account, or declines.
+
+A browser with no session gets a `400` HTML page that asks it to sign in. An account that is
+not verified, and one that holds no passkey that can approve, get a `400` page that says so,
+whatever the id is. Every other start gets one `400` page, the same for each: an id that is not
+a UUID, and an approval that is unknown, another person's, decided or expired. A realm that
+names its ceremony app's error page gets `303` to it instead, with `code=approval_refused`,
+`operation_of=account`, `signed_in=true|false` and, for the two that say why, `reason` as
+`account_not_verified` or `passkey_required`.
+
 ### `GET /approvals/status`
 
 The page an approval ends on, when the realm names no ceremony error page.
@@ -301,6 +320,10 @@ expires) or `refused` (nothing is decided). Any other value, or none, reads as
 `refused`. A realm that names its ceremony app's error page gets `303` to it
 instead, with `code=approval_finished` and `result`, or
 `code=approval_refused`.
+
+With `operation_of=account` the page speaks of a change the person asked for on their own
+account, and with `result=refused` it reads `reason`: `account_not_verified` or
+`passkey_required`. The error page gets both members too.
 
 ### `GET /device`
 
@@ -1848,6 +1871,46 @@ could not be told, and everything has, and then the next answer is 0. Errors: `4
 End the node that holds the token `jti`, whichever of its tokens that is, with every node below it.
 The rest of the session goes on. A token of the root ends the whole session. Answers, records and
 fails as the end of a session does. Errors: `400`, `401`, `403`, `429`, `503`.
+
+### `POST /account/v1-rc.1/approvals`
+
+File the user's approval of one call of an operation whose `x-qauth-approval` is `passkey` (#1665,
+[how the round goes](/reference/api-conventions/#approvals-of-account-operations)). Nothing runs.
+**No operation asks for an approval yet**, so every filing is `400` for now. **Experimental**: this
+operation and the two below are served only while the operator has `AUTHORITY_TREE_ENABLED` on (it
+is off by default), and are a path that does not exist otherwise.
+
+A JSON body of `operation`, the operation's id, and of the call as it will be sent: `params`, its
+path parameters, `query`, and `body`. The body of the call may hold a secret, such as a key: it is
+neither stored nor logged, and no error quotes it. **`201 Created`** with the approval: its `id`, `operation`, `status`
+(`pending`), `approvalUrl`, the [page](#get-approvalsaccountapprovalid) where the user approves or
+declines it, `createdAt`, `expiresAt`, five minutes later, and `usedAt`, `null` until then. Records
+[`user.approval_filed`](/reference/events/#userapproval_filed-v1-rc0).
+
+An operation that asks for no approval, and a call its route would refuse, are `400`; a resource that
+is not the user's is `404`. Only a [verified account](/integrate/agent-authorization/#an-agents-owner-is-a-verified-account)
+files one: another is `403` `account_not_verified`, and its refusal is the event
+[`user.agent_ownership_refused`](/reference/events/#useragent_ownership_refused-v1-rc0). An account
+with no passkey that can approve is `409` `passkey_required`: one with none, or with passkeys alone
+that were added after a sign-in with the password alone and are still in their
+[waiting time](/operate/configuration/) (`NEW_FACTOR_WINDOW_DAYS`). Needs no fresh sign-in, since the
+passkey is the proof. At most 60 an hour for each person. All three operations refuse an act-chain
+token, an admin's included, with `403` `delegated_token_refused`, and a token that carries `tree_id`
+with `401`. Errors: `400`, `401`, `403`, `404`, `409`, `429`, `503`.
+
+### `GET /account/v1-rc.1/approvals/{approvalId}`
+
+Where one of the user's approvals stands, in `status`: `pending` until the user answers it, then
+`approved` or `declined`; `used` once the operation ran on it; `withdrawn`; or `expired`. Ask every
+few seconds while the user is at the page: at most 120 calls a minute for each person. Another
+user's approval is `404`. Errors: `400`, `401`, `403`, `404`, `429`.
+
+### `DELETE /account/v1-rc.1/approvals/{approvalId}`
+
+Take back an approval that is `pending` or `approved`: the operation never runs with it. Records
+[`user.approval_withdrawn`](/reference/events/#userapproval_withdrawn-v1-rc0). One that is used,
+declined, withdrawn or expired is `409` `conflict`, and another user's is `404`. At most 30 a minute
+for each person. **`204 No Content`**. Errors: `400`, `401`, `403`, `404`, `409`, `429`.
 
 ### `GET /account/v1-rc.1/notification-preferences`
 

@@ -4928,6 +4928,49 @@ changes. Every other caller is answered as before.
 - A node of an earlier release ignores the two headers and answers without the keys and the
   scopes.
 
+### Passkey approvals of account operations
+
+With `AUTHORITY_TREE_ENABLED` on, the account API files, reads and withdraws a person's
+passkey approval of one operation on their account, and the person answers it on a page of
+QAuth's own
+([#1665](https://github.com/qauth-labs/qauth/issues/1665),
+[the operations](/integrate/api-reference/#post-accountv1-rc1approvals)). No operation asks
+for one yet. With the switch off, its default, the three paths of the API do not exist, and
+the page's path answers as an admin approval link that cannot be used.
+
+Migration 0159 adds the empty table `account_approvals` and three functions for the page. It
+rewrites no row. Its foreign keys make writes to `realms` and `users` wait until the migration
+runner commits; reads go on. The previous release keeps running on the new schema.
+
+The new job `account-approval-sweep` runs every minute on the `api` role, with the switch off
+too. A deployment whose roles connect as one database user needs nothing, nor does one whose
+migration runner grants the roles' users (`DB_USER_*`). One that applies the grants by hand
+does so after the migration and before the new version starts, by running `db:grants` or with
+these statements:
+
+```sql
+GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE "account_approvals" TO <api_role>;
+GRANT EXECUTE ON FUNCTION "account_approval_for_person"(uuid, uuid, uuid) TO <web_role>;
+GRANT EXECUTE ON FUNCTION "account_approval_approve"(uuid, uuid, uuid, text, bigint)
+  TO <web_role>;
+GRANT EXECUTE ON FUNCTION "account_approval_decline"(uuid, uuid, uuid, bigint) TO <web_role>;
+```
+
+Without the first, the job fails every minute with `permission denied` in the log. The `admin`
+role gets nothing.
+
+- The page is under `/approvals/`, which a proxy already sends to the `web` role for the
+  approvals of admins. One that lists whole paths adds `/approvals/account/`.
+- A ceremony app of your own shows the same `approval` step for it, with `operationOf` set to
+  `account`, and its error page may get `operation_of=account`: give both words that speak of
+  the person's own account
+  ([the reference](/reference/interaction-api/#approval)).
+- Run this release on every node before you turn the switch on. A node of an earlier release
+  answers the new paths as ones that do not exist.
+
+Five new events, `user.approval_filed`, `user.approval_approved`, `user.approval_declined`,
+`user.approval_withdrawn` and `user.approval_used`, say what became of an approval.
+
 ### The `admin` role needs two new grants for admin credentials
 
 Migration 0137 adds the functions `admin_enrolments_withdraw` and
