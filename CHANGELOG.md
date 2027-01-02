@@ -271,6 +271,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   off, its default.
   [End an agent by its name](https://docs.qauth.dev/integrate/agent-authorization/#end-an-agent-by-its-name)
   has the request.
+- **An agent sees the key and the scopes of each token above its own** ([#1724], ADR-014
+  §2, ADR-015 Decision 3). With `AUTHORITY_TREE_ENABLED` on, each entry of
+  `qauth_delegation.chain` at `/oauth/introspect` also has `jkt` and `scope` for an agent of
+  the same tree that proves itself, with its client assertion, one of its own access tokens
+  under `DPoP` and a proof of that token's key. Everybody else is answered without them: a
+  resource server, an agent of another tree, and a client of the same type that shows no
+  token of its own. Which tokens a caller may ask about does not change. **An agent client
+  that sends `Authorization: DPoP` or a `DPoP` header is held to both**, and is answered
+  `401` when they do not prove one of its agents; before, they were ignored. From a client
+  that is no agent they still are. With the switch off, its default, nothing changes
+  ([upgrade note](https://docs.qauth.dev/operate/upgrades/#an-agent-that-proves-itself-sees-the-keys-above-its-token)).
+  [See the key and the scopes of each token above yours](https://docs.qauth.dev/integrate/agent-authorization/#see-the-key-and-the-scopes-of-each-token-above-yours)
+  has the request.
 - **Introspection says where an agent's token comes from** ([#1690], ADR-014 §2,
   §6). With `AUTHORITY_TREE_ENABLED` on, the answer about an active token that
   carries `tree_id` has five more members: `jti`, `tree_id`, `token_use`, the
@@ -11674,6 +11687,7 @@ It adds migrations 0068 and 0069.
 [#1713]: https://github.com/qauth-labs/qauth/issues/1713
 [#1726]: https://github.com/qauth-labs/qauth/issues/1726
 [#1714]: https://github.com/qauth-labs/qauth/issues/1714
+[#1724]: https://github.com/qauth-labs/qauth/issues/1724
 [#1811]: https://github.com/qauth-labs/qauth/issues/1811
 [#1837]: https://github.com/qauth-labs/qauth/issues/1837
 [#1848]: https://github.com/qauth-labs/qauth/issues/1848

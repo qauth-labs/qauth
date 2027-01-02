@@ -696,7 +696,7 @@ describe(`${id}: who is no node`, () => {
         return {};
       },
     ],
-  ])('refuses %s', async (_, change) => {
+  ])('lets nobody in with %s', async (_, change) => {
     await walk(
       {
         given: { client: 'unproven' },

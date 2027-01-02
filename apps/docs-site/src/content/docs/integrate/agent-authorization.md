@@ -1038,6 +1038,43 @@ too. If you cannot wait, revoke your own token at
 [`/oauth/revoke`](#end-an-agent-and-everything-it-started), which has limits of its own: it
 ends you with everything below you.
 
+### See the key and the scopes of each token above yours
+
+With the Authority Tree on, [introspection](/operate/token-checks/#what-the-answer-says-of-an-agents-token)
+names the tokens that a token of a tree comes from, in `qauth_delegation.chain`. An agent
+of the same tree that proves itself is told two more things of each: `jkt`, the thumbprint
+of the DPoP key it was asked for with, and `scope`. A resource server never is, and nor is
+your client by its assertion alone: a `client_id` names a type that many machines share.
+
+Prove yourself as [when you end an agent by its name](#end-an-agent-by-its-name), in the
+request you introspect with:
+
+```http
+POST /oauth/introspect HTTP/1.1
+Host: auth.example.com
+Authorization: DPoP <an access token of the agent that asks>
+DPoP: <a proof for this method and URL, with the hash of that token in ath>
+Content-Type: application/x-www-form-urlencoded
+
+token=<the access token you ask about, which may be the same one>
+&client_assertion_type=urn%3Aietf%3Aparams%3Aoauth%3Aclient-assertion-type%3Ajwt-bearer
+&client_assertion=<a new client assertion of the type of the agent that asks>
+```
+
+- **You may ask about the same tokens as before**: one that was issued to your type, or
+  whose `aud` is all your client's. Any other is `{ "active": false }`.
+- About a token of another tree, you are answered as your type is: without `jkt` and
+  `scope`. That holds for a tree of the same person too.
+- **Once an agent sends `Authorization: DPoP` or a `DPoP` header, both have to hold.** If
+  one is missing or wrong, if your token has expired or your own agent has ended, the
+  answer is `401` and says nothing of the token you asked about. Without both headers you
+  are answered as your type. An agent without a mode is refused with `invalid_client`.
+- A `503` says nothing of your token. Ask again after `Retry-After`, with a new assertion
+  and a new proof.
+
+`jkt` is absent for a token that was asked for with no key, and `scope` for one that has
+none. Both are for audit and display, as the rest of the chain is.
+
 ### Security model (default-deny)
 
 These guarantees hold even against an attacker who has captured a user's token
