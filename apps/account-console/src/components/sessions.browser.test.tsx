@@ -85,6 +85,22 @@ describe('the sessions list', () => {
     await expect.element(end).toHaveAccessibleDescription(heading);
   });
 
+  it('says that an agent may go on after a sign-out, and where to remove its access (#1726)', async () => {
+    await renderPage();
+    await expect
+      .element(page.getByText(en.t('account.sessions.agents')))
+      .toBeVisible();
+    await expect
+      .element(
+        page.getByRole('link', { name: en.t('account.sessions.agents.link') })
+      )
+      .toHaveAttribute('href', '/connected-apps');
+    // Where the person confirms signing out everywhere, in the words of the page it names.
+    expect(en.t('account.sessions.everywhere.dialog.body')).toContain(
+      en.t('account.nav.connected-apps')
+    );
+  });
+
   it('ends one session, takes it off the list, says so and moves the focus there', async () => {
     const bodies = answering({
       kind: 'done',

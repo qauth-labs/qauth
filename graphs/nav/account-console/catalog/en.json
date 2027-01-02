@@ -8,6 +8,7 @@
   "Nav.authenticatorAppLink": "Set up an authenticator app, or Manage the authenticator app",
   "Nav.backToSecurity": "Back to sign-in and security",
   "Nav.connectedApps": "Connected apps",
+  "Nav.connectedAppsLink": "See your connected apps",
   "Nav.linkedSignIns": "Linked sign-ins",
   "Nav.linkedSignInsLink": "Link a sign-in, or Manage linked sign-ins",
   "Nav.linkSignIn": "Link an account, or Add a wallet",

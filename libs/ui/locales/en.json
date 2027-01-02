@@ -3669,7 +3669,7 @@
   },
   "account.action.done.sessions-end-others": {
     "message": "You were signed out on every other browser and device. You stay signed in here. Apps that use your account must sign in again once the access they hold runs out.",
-    "description": "What the sessions page says once the person signed out everywhere but this browser: every other browser and device was signed out, and no app can renew its access; an access an app already holds works until it runs out, as the realm's access token lifetime says."
+    "description": "What the sessions page says once the person signed out everywhere but this browser: every other browser and device was signed out, and no app can renew its access but an AI agent the person allowed, which the page says above (account.sessions.agents); an access an app already holds works until it runs out, as the realm's access token lifetime says."
   },
   "account.action.renewing": {
     "message": "Your change is saved. Signing you in again here…",
@@ -3847,6 +3847,14 @@
     "message": "Too many wrong passwords. Wait a few minutes, then try again.",
     "description": "Shown above the button when the password was entered wrong too many times and this service holds the account's password attempts back for a while."
   },
+  "account.sessions.agents": {
+    "message": "An AI agent you allowed may go on working after you sign out, here or everywhere. To stop it, remove its access.",
+    "description": "Near the top of the sessions page: ending a session and signing out everywhere do not stop the AI agents the person allowed. It says “may” since a service that does not keep an agent's work together stops it once the access it holds runs out. The link to the connected apps follows (account.sessions.agents.link)."
+  },
+  "account.sessions.agents.link": {
+    "message": "See your connected apps",
+    "description": "The link after the same note, to the page where the person removes an agent's access."
+  },
   "account.sessions.list.heading": {
     "message": "Where you're signed in",
     "description": "The heading of the list of the person's sessions on the sessions page: each browser and device where they are signed in, the most recently used first."
@@ -3916,8 +3924,8 @@
     "description": "The title of the dialog that confirms signing out of every browser and device."
   },
   "account.sessions.everywhere.dialog.body": {
-    "message": "You will be signed out on every browser and device where you're signed in. Apps that use your account must sign in again once the access they hold runs out.",
-    "description": "The text of the same dialog, above the choice to stay signed in on this browser."
+    "message": "You will be signed out on every browser and device where you're signed in. Apps that use your account must sign in again once the access they hold runs out. An AI agent you allowed may go on working until you remove its access under Connected apps.",
+    "description": "The text of the same dialog, above the choice to stay signed in on this browser. “Connected apps” is the page of that name (account.nav.connected-apps)."
   },
   "account.sessions.everywhere.dialog.keep": {
     "message": "Stay signed in on this browser",
