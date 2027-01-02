@@ -296,6 +296,8 @@ the raw type, then says when QAuth emits it. The admin API lists every type with
 | [`urn:qauth:event:user.agent_changed:v1-rc.0`](#useragent_changed-v1-rc0)                                           | user     | info     | v0.4.1  |
 | [`urn:qauth:event:user.agent_deactivated:v1-rc.0`](#useragent_deactivated-v1-rc0)                                   | user     | info     | v0.4.1  |
 | [`urn:qauth:event:user.agent_reactivated:v1-rc.0`](#useragent_reactivated-v1-rc0)                                   | user     | info     | v0.4.1  |
+| [`urn:qauth:event:user.agent_avatar_uploaded:v1-rc.0`](#useragent_avatar_uploaded-v1-rc0)                           | user     | info     | v0.4.1  |
+| [`urn:qauth:event:user.agent_avatar_removed:v1-rc.0`](#useragent_avatar_removed-v1-rc0)                             | user     | info     | v0.4.1  |
 | [`urn:qauth:event:user.agent_session_ended:v1-rc.0`](#useragent_session_ended-v1-rc0)                               | user     | info     | v0.4.1  |
 | [`urn:qauth:event:user.verified:v1-rc.0`](#userverified-v1-rc0)                                                     | admin    | warning  | v0.2.3  |
 | [`urn:qauth:event:user.imported:v1-rc.0`](#userimported-v1-rc0)                                                     | admin    | info     | v0.4.0  |
@@ -927,6 +929,36 @@ the raw type, then says when QAuth emits it. The admin API lists every type with
 | --------- | ------ | -------- | -------------------------------------------------------------------- |
 | `agentId` | UUID   | yes      | The agent’s id.                                                      |
 | `handle`  | string | yes      | The agent’s handle, its name in the realm, once the change was made. |
+
+### user.agent_avatar_uploaded v1-rc.0
+
+**Agent avatar uploaded.** The owner of an agent gave it a picture through the account API (`account.agents.avatar.upload`), in the place of the one it had, if any. What is stored is a PNG that QAuth wrote from the pixels of the upload. The subject is the owner. Emitted only while `AUTHORITY_TREE_ENABLED` is on.
+
+- Identifier: `urn:qauth:event:user.agent_avatar_uploaded:v1-rc.0`
+- Category: `user` · Severity: `info` · Since: v0.4.1
+- Subject: `user`, when known
+- Schema: [user.agent_avatar_uploaded.v1-rc.0.json](/schemas/events/user.agent_avatar_uploaded.v1-rc.0.json)
+
+| Member    | Type   | Required | Meaning                                                                                                        |
+| --------- | ------ | -------- | -------------------------------------------------------------------------------------------------------------- |
+| `agentId` | UUID   | yes      | The agent’s id.                                                                                                |
+| `handle`  | string | yes      | The agent’s handle, its name in the realm, once the change was made.                                           |
+| `sha256`  | string | yes      | The SHA-256 of the stored PNG, in lower-case hex. Never the picture, nor the digest of the file that was sent. |
+
+### user.agent_avatar_removed v1-rc.0
+
+**Agent avatar removed.** The owner of an agent removed its picture through the account API (`account.agents.avatar.delete`): the agent has none now. The subject is the owner. Emitted only while `AUTHORITY_TREE_ENABLED` is on.
+
+- Identifier: `urn:qauth:event:user.agent_avatar_removed:v1-rc.0`
+- Category: `user` · Severity: `info` · Since: v0.4.1
+- Subject: `user`, when known
+- Schema: [user.agent_avatar_removed.v1-rc.0.json](/schemas/events/user.agent_avatar_removed.v1-rc.0.json)
+
+| Member    | Type   | Required | Meaning                                                              |
+| --------- | ------ | -------- | -------------------------------------------------------------------- |
+| `agentId` | UUID   | yes      | The agent’s id.                                                      |
+| `handle`  | string | yes      | The agent’s handle, its name in the realm, once the change was made. |
+| `sha256`  | string | yes      | The SHA-256 of the PNG that was removed, in lower-case hex.          |
 
 ### user.agent_session_ended v1-rc.0
 

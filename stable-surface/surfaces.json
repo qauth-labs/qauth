@@ -777,6 +777,24 @@
       "stability": "stable"
     },
     {
+      "name": "event-user-agent-avatar-uploaded-v1",
+      "description": "The urn:qauth:event:user.agent_avatar_uploaded:v1-rc.0 event: the envelope with that type's data (ADR-018 §5, #1675).",
+      "format": "json-schema",
+      "role": "both",
+      "generator": "pnpm exec nx run shared-events:schema-export --skip-nx-cache",
+      "path": "apps/docs-site/public/schemas/events/user.agent_avatar_uploaded.v1-rc.0.json",
+      "stability": "stable"
+    },
+    {
+      "name": "event-user-agent-avatar-removed-v1",
+      "description": "The urn:qauth:event:user.agent_avatar_removed:v1-rc.0 event: the envelope with that type's data (ADR-018 §5, #1675).",
+      "format": "json-schema",
+      "role": "both",
+      "generator": "pnpm exec nx run shared-events:schema-export --skip-nx-cache",
+      "path": "apps/docs-site/public/schemas/events/user.agent_avatar_removed.v1-rc.0.json",
+      "stability": "stable"
+    },
+    {
       "name": "event-user-agent-session-ended-v1",
       "description": "The urn:qauth:event:user.agent_session_ended:v1-rc.0 event: the envelope with that type's data (ADR-018 §5, #1713).",
       "format": "json-schema",
