@@ -841,20 +841,34 @@ unlink ends a session.
 
 ### The agents of a realm
 
-| Operation                                                      | `operationId`       | What it does                                                            |
-| -------------------------------------------------------------- | ------------------- | ----------------------------------------------------------------------- |
-| `GET /admin/v1-rc.0/realms/{realmId}/users/{userId}/agents`    | `users.agents.list` | List the agents a user owns, each with the number of its live sessions. |
-| `POST /admin/v1-rc.0/realms/{realmId}/agents/{agentId}/revoke` | `agents.revoke`     | End every live session of an agent. A security operation.               |
+| Operation                                                       | `operationId`          | What it does                                                            |
+| --------------------------------------------------------------- | ---------------------- | ----------------------------------------------------------------------- |
+| `GET /admin/v1-rc.0/realms/{realmId}/users/{userId}/agents`     | `users.agents.list`    | List the agents a user owns, each with the number of its live sessions. |
+| `GET /admin/v1-rc.0/realms/{realmId}/agents/{agentId}`          | `agents.get`           | Read an agent, with its owner and its public names on other platforms.  |
+| `GET /admin/v1-rc.0/realms/{realmId}/agents/{agentId}/avatar`   | `agents.avatar.get`    | Read an agent's picture, as base64.                                     |
+| `GET /admin/v1-rc.0/realms/{realmId}/agents/{agentId}/sessions` | `agents.sessions.list` | List the live sessions of an agent.                                     |
+| `POST /admin/v1-rc.0/realms/{realmId}/agents/{agentId}/revoke`  | `agents.revoke`        | End every live session of an agent. A security operation.               |
 
-Both are experimental, and are served only while the operator has `AUTHORITY_TREE_ENABLED` on
-([#1704](https://github.com/qauth-labs/qauth/issues/1704)). An
+All are experimental, and are served only while the operator has `AUTHORITY_TREE_ENABLED` on
+([#1704](https://github.com/qauth-labs/qauth/issues/1704),
+[#1730](https://github.com/qauth-labs/qauth/issues/1730)). An
 [agent](/integrate/api-reference/#get-accountv1-rc1agents) is a record with an owner, in which a
 session of a program that acts for that person may root.
 
-- **The list** needs `agents.read`. It shows an agent whose profile is private too. Of the sessions it
-  says how many are live, and no more: what one did or holds is for its user alone.
+- **The reads** need `agents.read`. They show an agent whose profile is private too.
+- **A session** is one Authority Tree, named by its `tree_id`. The list has the live ones, newest
+  first: the agent type that started it, as the admin API shows any client, when it started, how
+  many of its nodes are live, and in `refreshFamily.endsAt` when its approval ends, unless the
+  session ends before. What a node holds or is for, its scopes, its rights, its key and its
+  `purpose`, is in none of these answers, nor is the `session_ref` the agent gave its own session:
+  the owner alone reads them, in the
+  [account API](/integrate/api-reference/#get-accountv1-rc1agent-sessions).
+- **`caller.mayRevoke`** of `agents.get` says whether your role on the realm and your token let you
+  run `agents.revoke`, so that a page offers it only to an admin who can. It grants nothing, and the
+  operation still needs its approval.
 - **Ending the sessions** needs `agents.security` under `qauth:admin:security`, and an approval filed
-  for exactly that realm and agent. Filing it shows the agent, so that needs `agents.read` too. Every live
+  for exactly that realm and agent. Filing it shows the agent, its owner and how many live sessions and
+  nodes it had, so that needs `agents.read` too. Every live
   [Authority Tree](/integrate/agent-authorization/#the-tree_id-claim) that roots in the agent ends
   with its refresh token, and every authorization code for the agent that nobody has redeemed is
   spent. The agent and its owner's account stay as they are, and the owner can approve the agent

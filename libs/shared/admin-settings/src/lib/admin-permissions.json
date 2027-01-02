@@ -157,7 +157,7 @@
       "id": "agents.read",
       "class": "read",
       "resource": "agents",
-      "description": "List the agents an account of the realm owns, those with a private profile among them, each with the number of its live sessions (#1704). An approval to end an agent's sessions shows the agent, so filing one needs this too.",
+      "description": "Read the agents the accounts of the realm own, those with a private profile among them: each one's profile, picture, public names on other platforms and live sessions, never what a session holds or is for (#1704, #1730). An approval to end an agent's sessions shows the agent, so filing one needs this too.",
       "operatorRealmOnly": false,
       "retiredIn": null
     },

@@ -291,6 +291,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   default, the new paths do not exist. Migration 0162 adds an index to the ledger and the
   functions that do it; where you apply the roles' grants by hand, apply
   [the new ones](https://docs.qauth.dev/operate/upgrades/#every-session-of-an-agent-ends-at-once).
+- **The admin console shows the agents of a user, and ends every session of one** ([#1730],
+  ADR-014 §13, ADR-020). With `AUTHORITY_TREE_ENABLED` on, an account's page has an Agents tab:
+  each agent's picture, names and state, how many live sessions it has, and whether its profile is
+  private. An agent's page adds its public names on other platforms and its live sessions, each
+  with its agent type, its start, its end and how many nodes are live. From there an admin with
+  `agents.security` ends them all, with a passkey and, where the realm asks for it, a second admin,
+  who now sees the live nodes as well. Three reads of the admin API are behind it, under
+  `agents.read`: `agents.get`, `agents.avatar.get` and `agents.sessions.list`. None says what a
+  session holds or is for. All of it is `experimental`, and with the switch off, its default, neither
+  the tab nor the reads exist. Migration 0163 adds two functions; where you apply the roles' grants
+  by hand, apply
+  [the new ones](https://docs.qauth.dev/operate/upgrades/#the-admin-console-shows-a-users-agents).
 - **An agent's tree ends with the approval it grew from** ([#1711], ADR-014 §6, ADR-015
   Decision 1). Whatever revokes the refresh token of the agent a person approved now ends
   the whole Authority Tree with it, every token of every agent in it: the client's own
@@ -11852,6 +11864,7 @@ It adds migrations 0068 and 0069.
 [#1725]: https://github.com/qauth-labs/qauth/issues/1725
 [#1724]: https://github.com/qauth-labs/qauth/issues/1724
 [#1729]: https://github.com/qauth-labs/qauth/issues/1729
+[#1730]: https://github.com/qauth-labs/qauth/issues/1730
 [#1811]: https://github.com/qauth-labs/qauth/issues/1811
 [#1837]: https://github.com/qauth-labs/qauth/issues/1837
 [#1848]: https://github.com/qauth-labs/qauth/issues/1848

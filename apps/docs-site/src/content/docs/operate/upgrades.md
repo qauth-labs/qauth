@@ -4863,6 +4863,34 @@ request names in `agent_id`, and the redemption of its code.
 A new event, `user.agent_authority_ended`, says that every session of an agent ended, how many there
 were and why: its owner, an admin, or its deactivation.
 
+### The admin console shows a user's agents
+
+With `AUTHORITY_TREE_ENABLED` on, an account's page in the admin console has an Agents tab, and each
+agent a page with its live sessions, from which an admin with `agents.security` ends them all
+([#1730](https://github.com/qauth-labs/qauth/issues/1730),
+[the reads behind it](/reference/admin-api/#the-agents-of-a-realm)). With the switch off, its
+default, the tab is not there. Every admin whose role has `agents.read` sees them, `viewer` among
+them: what an agent is called, its picture and its public names on other platforms, also where its
+owner keeps the profile private, and when its sessions began and end, but never what one holds or is
+for.
+
+Migration 0163 adds two functions and changes no table. A deployment whose roles connect as one
+database user needs nothing, nor does one whose migration runner grants the roles' users
+(`DB_USER_*`). One that applies the grants by hand does so after the migration and before the new
+version starts, by running `db:grants` or with these statements:
+
+```sql
+GRANT EXECUTE ON FUNCTION "agent_live_sessions"(uuid, uuid, bigint, bigint, bigint, uuid, integer)
+  TO <admin_role>;
+GRANT EXECUTE ON FUNCTION "agent_live_totals"(uuid, uuid, bigint, bigint) TO <admin_role>;
+GRANT SELECT ON "agent_avatars" TO <admin_role>;
+GRANT SELECT ("agent_id", "realm_id", "platform", "external_login") ON "agent_bindings"
+  TO <admin_role>;
+```
+
+Without them, and with the switch on, the admin API answers `500` to every read of an agent, to
+`users.agents.list` too, and to filing an approval of `agents.revoke`.
+
 ### An agent's tree ends with its approval
 
 An [Authority Tree](/operate/clients/#agent-clients-and-the-authority-tree) ends when the
