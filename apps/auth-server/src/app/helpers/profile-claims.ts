@@ -56,6 +56,25 @@ export function displayNameOf(
 }
 
 /**
+ * The display name of the realm's account `user` ({@link displayNameOf}), read
+ * now. The account's attributes are read only when the realm has the field.
+ *
+ * @param realm - the request's realm row, whose policies name the fields: no
+ *   query of its own
+ */
+export async function readDisplayNameOf(
+  server: Pick<FastifyInstance, 'repositories' | 'policyStore'>,
+  realm: RealmRow,
+  user: AccountNameParts & { readonly id: string }
+): Promise<string | undefined> {
+  const { fields } = server.policyStore.ofRealm(realm).policies.userProfile;
+  const rows = fields.some((field) => field.name === DISPLAY_NAME_FIELD)
+    ? await server.repositories.userAttributes.listForAccount(realm.id, user.id)
+    : [];
+  return displayNameOf(user, fields, rows);
+}
+
+/**
  * The profile claims a token or response with `grantedScopes` may carry:
  * `name` when `profile` was granted and the account has a name, nothing
  * otherwise. The name is read now, so a change is in the next ID token and
@@ -75,10 +94,6 @@ export async function resolveProfileClaimsForScopes(
   grantedScopes: Iterable<string>
 ): Promise<ProfileClaims> {
   if (![...grantedScopes].includes(PROFILE_SCOPE)) return {};
-  const { fields } = server.policyStore.ofRealm(realm).policies.userProfile;
-  const rows = fields.some((field) => field.name === DISPLAY_NAME_FIELD)
-    ? await server.repositories.userAttributes.listForAccount(realm.id, user.id)
-    : [];
-  const name = displayNameOf(user, fields, rows);
+  const name = await readDisplayNameOf(server, realm, user);
   return name === undefined ? {} : { name };
 }
