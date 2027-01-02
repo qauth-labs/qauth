@@ -339,7 +339,9 @@ console do not show or change it yet.
   reading the consent screen right then. A token that has it already keeps it, and so
   does each refresh. So does a code, unless it is for
   [an agent of the person's own](/integrate/agent-authorization/#name-the-persons-own-agent):
-  that one is checked again when it is redeemed. To end what is left, [suspend the
+  that one is checked again when it is redeemed, and
+  [`token.request_failed`](/reference/events/#tokenrequest_failed-v1-rc0) then has the
+  reason `outside_registered_rights`. To end what is left, [suspend the
   client](#suspend-enable-and-delete).
 - **Every token exchange is held to it too**, by the type of the agent that gets the
   token. An agent that is started gets no right its own type may not hold, though the one

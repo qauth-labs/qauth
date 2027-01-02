@@ -658,13 +658,15 @@
 >   request is refused, since neither adapter may give it. The consent step shows a right
 >   under the adapters that hold it in both.
 > - The ceiling's rights are asked wherever its scopes are (#1696): after the sign-in and
->   before the step, when the person answers, and when the code is redeemed. Each time both
->   bounds are read as they are then. So the code of a root that names an agent gives no
->   token for a right that left either of them since the answer. That of one that names none
+>   before the step, when the person answers, and when the code is redeemed. So the code of a
+>   root that names an agent gives no token for a right that left either bound since the
+>   answer. The ceiling is read a last time under the lock of the agent's row, and the
+>   registered rights once, as the redemption begins. The code of a root that names no agent
 >   is not asked again, as #1701 has it.
 > - The client is told `invalid_authorization_details` and not which right it was. The events
 >   `authorization.failed`, `consent.denied` and `token.request_failed` say it, with the
->   reason `outside_root_ceiling`.
+>   reason `outside_root_ceiling`, or `outside_registered_rights` where the type alone may not
+>   hold it any more.
 > - A ceiling that holds a right for other adapters than the step showed grants nothing, and
 >   the person is asked again, as #1714 has it for every change of the tree.
 > - A refresh and an exchange read no ceiling: a live tree keeps what was approved, whether
