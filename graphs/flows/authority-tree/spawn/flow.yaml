@@ -109,7 +109,7 @@ context:
       otherTarget: 'a resource or an audience the parent has and the assertion, which names some, leaves out'
       unlistedType: >-
         an agent type by name, in the request or in the assertion, that the parent has in its aud and the child's own
-        spawn_allowlist leaves out
+        spawn_allowlist, or the parent's, leaves out
   # what the request has done so far, for the assertions
   rowWritten:
     values: [true, false]
@@ -264,8 +264,8 @@ states:
       mayStart reads the list of the parent's type as it is now, and counts it only while both clients are agent types.
       Then the scopes and the targets: each must be the parent's and the assertion's. A request that names no scope gets
       all of the assertion's, and one that names no target those of the assertion, when it names any. An agent type among
-      the targets must also be one the child's own type may start, or the child's own (typesOutsideItsList). Where
-      neither names a target, the child gets the parent's without the types that its own type may not start.
+      the targets must also be one that the types of both may start, or the child's own (typesOutsideTheLists). Where
+      neither names a target, the child gets the parent's without the types that one of the two may not start.
     source: apps/auth-server/src/app/helpers/spawn-assertion.ts:129
     always:
       - guard: typeNotListed
@@ -282,7 +282,7 @@ states:
         source: apps/auth-server/src/app/routes/oauth/token.ts:5310
       - guard: unlistedType
         target: invalid_target.type_not_startable
-        say: 'the request asks for the audience of a type that the child may not start'
+        say: 'the request asks for the audience of a type that the child or its parent may not start'
         source: apps/auth-server/src/app/routes/oauth/token.ts:5341
       - target: recordingAgent
         say: 'the agent asks for no more than it may have'
@@ -318,7 +318,7 @@ states:
     description: >-
       Its jti is stored under the key that signed it, so it is good once. It comes last, in the transaction of the row: a
       request refused before has spent nothing, and one that finds it used writes nothing.
-    source: apps/auth-server/src/app/helpers/spawn-assertion.ts:185
+    source: apps/auth-server/src/app/helpers/spawn-assertion.ts:202
     invoke: { external: usedSpawnAssertions }
     on:
       DONE:
@@ -326,7 +326,7 @@ states:
           target: invalid_request.spawn_assertion_used
           effect: [rollBack]
           say: 'it started an agent before'
-          source: apps/auth-server/src/app/helpers/spawn-assertion.ts:204
+          source: apps/auth-server/src/app/helpers/spawn-assertion.ts:221
         - guard: nodeRenewed
           target: agent_started.renewed
           effect: [startAgent]
@@ -340,7 +340,7 @@ states:
         target: temporarily_unavailable.spawn_assertion_store
         effect: [rollBack]
         say: 'whether it was used before cannot be told now'
-        source: apps/auth-server/src/app/helpers/spawn-assertion.ts:199
+        source: apps/auth-server/src/app/helpers/spawn-assertion.ts:216
 
   # Exits: the agent has a token
 
@@ -466,7 +466,7 @@ states:
     title: Refuse an assertion that was used before
     description: The event says spawn_assertion_replayed. No row is left behind.
     code: invalid_request
-    source: apps/auth-server/src/app/helpers/spawn-assertion.ts:205
+    source: apps/auth-server/src/app/helpers/spawn-assertion.ts:222
     response:
       status: 400
       headers:
@@ -657,7 +657,7 @@ states:
     title: Ask to try again while used assertions cannot be told from new ones
     description: 'No refusal: no token and no row, and the same assertion works once the store is back.'
     code: temporarily_unavailable
-    source: apps/auth-server/src/app/helpers/spawn-assertion.ts:199
+    source: apps/auth-server/src/app/helpers/spawn-assertion.ts:216
     response:
       status: 503
       headers:

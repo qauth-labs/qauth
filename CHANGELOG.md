@@ -144,7 +144,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   exchanges, the approved one among them. An agent may narrow a token eight times in a
   row, and starts again once it is renewed. An `actor_token` with an `act` of its own is
   refused. The `aud` of a started agent names only the agent types on its own
-  `spawn_allowlist`. **What refuses a token with `act` refuses every token of a tree
+  `spawn_allowlist` and on that of the agent that started it ([#1787]), also where the
+  `audience` of the first agent names another. **What refuses a token with `act` refuses every token of a tree
   now**, a resource server with `allowDelegation: false` among it. With the switch off,
   its default, nothing changes
   ([upgrade note](https://docs.qauth.dev/operate/upgrades/#the-actors-of-an-agents-tokens)).
@@ -11764,6 +11765,7 @@ It adds migrations 0068 and 0069.
 [#1694]: https://github.com/qauth-labs/qauth/issues/1694
 [#1695]: https://github.com/qauth-labs/qauth/issues/1695
 [#1700]: https://github.com/qauth-labs/qauth/issues/1700
+[#1787]: https://github.com/qauth-labs/qauth/issues/1787
 [#1887]: https://github.com/qauth-labs/qauth/issues/1887
 [#1701]: https://github.com/qauth-labs/qauth/issues/1701
 [#1702]: https://github.com/qauth-labs/qauth/issues/1702

@@ -647,6 +647,15 @@
 >   stream's subjects waits until the ends of a person's trees are told of.
 >
 > No other rule changed.
+>
+> **Amended 2027-01-02 (#1787):** the types in the `aud` of a child (§4) are held to the
+> `spawn_allowlist` of the agent type that starts it too, and not to its own alone (#1700).
+> The `aud` of a root names what the operator put in the `audience` of its type, and that
+> may be an agent type that its list leaves out. The root could not start it, but an agent
+> below the root whose own list names it could. So now, as #1700 meant it, a type that is
+> started two levels down is on the list of each type above it. In the tree of an agent
+> type are then only agents that the consent step names as such (§11), unless an operator
+> adds to the list later what the `audience` named already. No other rule changed.
 
 ## Context
 
