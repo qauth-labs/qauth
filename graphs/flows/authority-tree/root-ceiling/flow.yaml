@@ -37,6 +37,7 @@ scope:
       as at the endpoint (invalid_request), as its authorization_details are (authority-tree.agent-task-request)'
     - 'a ceiling that an operator makes too large for the step between the endpoint and the start of the step, which the
       start refuses (core.consent)'
+    - "the agent of the person's own that the tree roots in, where the request names one (authority-tree.root-agent, #1696)"
     - 'a request that continues a tree the person allowed before, which no client can send yet (#1759)'
     - 'the tokens of the code (core.token): their aud and their rights are those the step showed'
 
@@ -113,12 +114,12 @@ initial: idle
 states:
   idle:
     title: Wait for a request with a qauth_binding_code
-    source: apps/auth-server/src/app/helpers/authorization-request.ts:379
+    source: apps/auth-server/src/app/helpers/authorization-request.ts:393
     on:
       ASK:
         target: readingCode
         say: 'a client sends qauth_binding_code to /oauth/authorize'
-        source: apps/auth-server/src/app/helpers/authorization-request.ts:379
+        source: apps/auth-server/src/app/helpers/authorization-request.ts:393
 
   readingCode:
     title: Read the code the person will compare
@@ -142,25 +143,25 @@ states:
         source: apps/auth-server/src/app/helpers/binding-code.ts:45
       - target: measuringCeiling
         say: 'the interaction will hold the code'
-        source: apps/auth-server/src/app/routes/oauth/authorize.ts:90
+        source: apps/auth-server/src/app/routes/oauth/authorize.ts:91
 
   measuringCeiling:
     title: Build the consent step of the tree, to see whether it can show it whole
     description: >-
       unshowableTree builds the step as the start of the consent does (requestedConsentStep), from the client and the
       request alone, so every browser gets the same answer. It runs for every agent client, with a binding code or not.
-    source: apps/auth-server/src/app/helpers/authorization-interaction.ts:655
+    source: apps/auth-server/src/app/helpers/authorization-interaction.ts:667
     always:
       - guard: tooLarge
         target: invalid_target.ceiling_not_shown
         say: >-
           the step cannot show it whole; authorization.failed { error, reason: consent_step_unshowable } is recorded, and
           no interaction starts
-        source: apps/auth-server/src/app/routes/oauth/authorize.ts:245
+        source: apps/auth-server/src/app/routes/oauth/authorize.ts:247
       - target: showingCeiling
         effect: [show]
         say: 'the request goes on to the consent step, by a sign-in where there is none yet'
-        source: apps/auth-server/src/app/helpers/authorization-interaction.ts:669
+        source: apps/auth-server/src/app/helpers/authorization-interaction.ts:683
 
   showingCeiling:
     title: Show the person all the tree may do
@@ -169,7 +170,7 @@ states:
       name, how many levels deep, when the refresh family ends where the realm sets sso_max_lifespan, the binding code,
       and each right with the credential adapters whose registered rights hold it; beside them the scopes, the resources
       and the audience of every consent step. An agent always gets the step (ADR-015 Decision 11).
-    source: apps/auth-server/src/app/helpers/tree-ceiling.ts:54
+    source: apps/auth-server/src/app/helpers/tree-ceiling.ts:57
     response:
       status: 200
       headers:
@@ -181,22 +182,22 @@ states:
       ALLOW:
         target: comparing
         say: 'the person allows it'
-        source: apps/auth-server/src/app/helpers/authorization-interaction.ts:1204
+        source: apps/auth-server/src/app/helpers/authorization-interaction.ts:1219
 
   comparing:
     title: Compare what was shown with what is true now
     description: >-
       showedCeiling, all of it but the end, and the audience beside it. The code carries the earlier of the end the step
       showed and the session's, so that no refresh family outlives what the person read while the realm sets a limit.
-    source: apps/auth-server/src/app/helpers/authorization-interaction.ts:1343
+    source: apps/auth-server/src/app/helpers/authorization-interaction.ts:1372
     always:
       - guard: changedSince
         target: asked_again
         say: 'nothing is granted; the request is decided again and a new consent step starts'
-        source: apps/auth-server/src/app/helpers/authorization-interaction.ts:1343
+        source: apps/auth-server/src/app/helpers/authorization-interaction.ts:1372
       - target: code_issued
         say: 'the code holds the agents, the rights and the end the step showed'
-        source: apps/auth-server/src/app/helpers/authorization-interaction.ts:1507
+        source: apps/auth-server/src/app/helpers/authorization-interaction.ts:1536
 
   # Exits: the request goes on
 
@@ -209,7 +210,7 @@ states:
     type: final
     title: Send the browser to a new consent step with the ceiling as it is now
     redirect: never
-    source: apps/auth-server/src/app/helpers/authorization-interaction.ts:1109
+    source: apps/auth-server/src/app/helpers/authorization-interaction.ts:1123
     response:
       status: '303 for a form post; 200 for a JSON answer'
       headers:
@@ -226,7 +227,7 @@ states:
     title: Send the code of the tree the person allowed to the agent
     redirect: success
     carries: [code, state, iss]
-    source: apps/auth-server/src/app/helpers/authorization-interaction.ts:1603
+    source: apps/auth-server/src/app/helpers/authorization-interaction.ts:1634
     response:
       status: '200; for a form post whose redirect_uri is on the realm origin, 303 with the same URL in Location'
       headers:
@@ -287,11 +288,11 @@ assertions:
   - id: no-code-for-a-ceiling-nobody-saw
     never: "state == 'code_issued' and (not shown or changedSince)"
     say: 'No code is made for a tree whose whole ceiling, as it is now, a person was not shown'
-    source: apps/auth-server/src/app/helpers/authorization-interaction.ts:1343
+    source: apps/auth-server/src/app/helpers/authorization-interaction.ts:1372
   - id: never-shown-in-part
     never: 'shown and tooLarge'
     say: 'A ceiling the step cannot show whole is refused, and never shown in part'
-    source: apps/auth-server/src/app/helpers/authorization-interaction.ts:655
+    source: apps/auth-server/src/app/helpers/authorization-interaction.ts:667
   - id: only-an-agent-type-has-a-code
     never: "shown and (not treeOn or asker != 'agentType' or bindingCode != 'good')"
     say: 'A person is shown a binding code only of an agent type, and only in its grammar'

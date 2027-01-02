@@ -1,0 +1,545 @@
+# The agent a tree roots in (agent_id), from the authorization request of an agent type to the first token of the tree,
+# while the Authority Tree is on (AUTHORITY_TREE_ENABLED, off by default; ADR-014 §1 and §13, ADR-015 Decision 8, #1696).
+#
+# - The flow draws what is the parameter's own. What a request without it does is not drawn a second time:
+#   core.authorization draws the checks around it and the sign-in, core.consent the step and every other check of its
+#   answer, authority-tree.root-ceiling the rest of what the step shows of the tree, and core.token the code grant.
+# - The endpoint reads only the form of the parameter before it knows who the person is. Which agent it names is asked once
+#   they signed in, again when they answer the step, and again when the code is redeemed, there a second time under the lock
+#   of the agent's row, which comes before the code's and the tree's (#1686).
+# - invalid_request after the sign-in has one answer for five causes, to the byte: no client learns whose agents there are.
+#   authorization.failed says which cause it was, so each has an exit of its own here.
+# - The errors of the endpoint go to the redirect_uri of a client an operator provisioned. For any other client they are
+#   shown on the issuer, as core.authorization draws for every such error.
+# - The exit in camelCase is no answer: the request goes on as core.authorization draws it.
+schema: delurio-graph/0
+kind: flow
+id: authority-tree.root-agent
+status: captured
+domain: qauth
+title: Root a tree in an agent the person owns
+summary: >-
+  An agent type names an agent in its authorization request, by handle or by id. Once the person signed in, the agent has to
+  be active, of the realm and theirs, and they have to be a verified owner. The requested scopes have to be within the
+  agent's root ceiling. The consent step then names the agent. An agent that was deactivated, or whose ceiling was lowered,
+  while the person read or before the code was redeemed gives no token. Otherwise the tree's first row in the ledger has the
+  agent, every later row copies it, and introspection returns it for each token of the tree.
+
+scope:
+  shows: >-
+    the agent_id of one authorization request, from /oauth/authorize through the consent step to the code grant
+  world: open # what is not drawn is not ruled out; only `outOfView` and `assertions` are binding
+  outOfView:
+    - 'the sign-in before the agent is asked for, whose interaction holds the parameter and shows none of it
+      (core.authorization)'
+    - 'the other answers of the consent step and the other checks of an allowed one (core.consent)'
+    - 'a request whose client is no agent type any more once the person allows it, which is refused then as at the endpoint'
+    - 'a change of the agent between the two checks of the code grant: the second one answers as the first would have'
+    - 'the later tokens of the tree (core.token, authority-tree.spawn): each row in the ledger copies the agent of the root,
+      and each refresh token that of the one before it'
+    - 'introspection, one token judged and one answer: it names the agent in qauth_delegation.agent, by its id and its handle'
+    - "the agent's picture, which the step names by a path of the realm origin: one image by its digest"
+    - 'the end of the trees of an agent that is deactivated later (#1704)'
+
+claims:
+  api:
+    - GET /oauth/authorize
+    - POST /oauth/authorize
+    - POST /oauth/token
+
+context:
+  treeOn:
+    values: [true, false]
+    initial: any
+    say:
+      true: 'AUTHORITY_TREE_ENABLED is on'
+      false: 'it is off, as it is by default'
+  asker:
+    values: [agentType, otherClient]
+    initial: any
+    say:
+      agentType: 'an agent client whose max_agent_mode an operator set'
+      otherClient: 'any other client, an agent client without a mode among them'
+  parameter:
+    values: [conforming, malformed]
+    initial: any
+    say:
+      conforming: 'one handle, or one id'
+      malformed: 'a value in neither form, or the parameter more than once'
+  withDetails:
+    values: [true, false]
+    initial: any
+    say:
+      true: 'the request says in authorization_details what the agent is going to do'
+      false: 'it does not'
+  # the agent the parameter names, when the person signed in
+  agent:
+    values: [theirs, unknown, ofAnotherRealm, notOwned, inactive]
+    initial: any
+    say:
+      theirs: 'an active agent of the realm that the person owns'
+      unknown: 'no agent of the realm has the handle, or no agent at all the id'
+      ofAnotherRealm: 'the id is that of an agent of another realm'
+      notOwned: 'the agent is another person’s'
+      inactive: 'the agent is the person’s, and deactivated'
+  ownerVerified:
+    values: [true, false]
+    initial: any
+    say:
+      true: "the person's primary identity is proved, or an operator verified the account"
+      false: 'neither: the account may own no agent (ADR-015 Decision 8)'
+  scopes:
+    values: [within, outside]
+    initial: any
+    say:
+      within: "the agent's root_ceiling.scopes holds every requested scope"
+      outside: 'it does not, or it holds no scope at all, which lets no tree root in the agent'
+  # what the owner changed while the step was shown
+  since:
+    values: [nothing, deactivated, lowered, renamed]
+    initial: any
+    say:
+      nothing: 'the agent is as it was'
+      deactivated: 'the owner deactivated it'
+      lowered: 'the owner took a requested scope out of its ceiling'
+      renamed: 'the owner gave it another name, or its handle is another agent’s of theirs by now'
+  # what the owner changed between the answer and the code grant
+  later:
+    values: [nothing, deactivated, lowered]
+    initial: any
+    say:
+      nothing: 'the agent is as it was'
+      deactivated: 'the owner deactivated it'
+      lowered: 'the owner took a granted scope out of its ceiling'
+  # what the walk has done so far, for the assertions
+  shown:
+    values: [true, false]
+    initial: false
+    say:
+      true: 'the person saw which agent it is'
+      false: 'nobody did'
+
+guards:
+  treeOff: 'not treeOn'
+  notAgentType: "asker == 'otherClient'"
+  malformed: "parameter == 'malformed'"
+  besideDetails: 'withDetails'
+  unknown: "agent == 'unknown'"
+  ofAnotherRealm: "agent == 'ofAnotherRealm'"
+  notOwned: "agent == 'notOwned'"
+  inactive: "agent == 'inactive'"
+  notVerified: 'not ownerVerified'
+  outsideCeiling: "scopes == 'outside'"
+  deactivatedSince: "since == 'deactivated'"
+  loweredSince: "since == 'lowered'"
+  renamedSince: "since == 'renamed'"
+  deactivatedLater: "later == 'deactivated'"
+  loweredLater: "later == 'lowered'"
+
+effects:
+  show: { set: { shown: true } }
+
+# The main story: a person gives the release agent access as their own agent, and its tokens are that agent's.
+main:
+  given:
+    treeOn: true
+    asker: agentType
+    parameter: conforming
+    withDetails: false
+    agent: theirs
+    ownerVerified: true
+    scopes: within
+    since: nothing
+    later: nothing
+  events: [ASK, ALLOW, REDEEM]
+
+initial: idle
+states:
+  idle:
+    title: Wait for a request with an agent_id
+    source: apps/auth-server/src/app/helpers/authorization-request.ts:416
+    on:
+      ASK:
+        target: readingParameter
+        say: 'a client sends agent_id to /oauth/authorize'
+        source: apps/auth-server/src/app/helpers/authorization-request.ts:416
+
+  readingParameter:
+    title: Read how the request names an agent
+    description: >-
+      After the client, its redirect URI, its dpop_jkt and its qauth_binding_code are checked, and before anything about the
+      user. A handle never reads as a UUID, so a value is a handle or an id and never both.
+    source: apps/auth-server/src/app/helpers/root-agent.ts:77
+    always:
+      - guard: treeOff
+        target: requestGoesOn
+        say: 'the parameter is ignored, whatever it holds and whoever sends it'
+        source: apps/auth-server/src/app/helpers/root-agent.ts:77
+      - guard: notAgentType
+        target: invalid_request.agent_id_not_agent_type
+        say: 'the client is no agent type; authorization.failed { reason: agent_id_not_agent_type } is recorded'
+        source: apps/auth-server/src/app/helpers/root-agent.ts:79
+      - guard: malformed
+        target: invalid_request.agent_id_malformed
+        say: 'the value is in neither form, or there are two; authorization.failed { reason: agent_id_malformed } is recorded'
+        source: apps/auth-server/src/app/helpers/root-agent.ts:91
+      - guard: besideDetails
+        target: invalid_authorization_details.beside_agent_id
+        say: >-
+          nothing holds the rights of a request to the agent's ceiling yet (#1705); authorization.failed { reason:
+          authorization_details_with_agent_id } is recorded
+        source: apps/auth-server/src/app/helpers/authorization-request.ts:447
+      - target: askingWhoseAgent
+        say: 'the request goes on to this question, by a sign-in where there is none yet'
+        source: apps/auth-server/src/app/routes/oauth/authorize.ts:92
+
+  askingWhoseAgent:
+    title: Ask whether the person may root a tree in the agent
+    description: >-
+      decideAuthorization asks it of the person who signed in, before the step-up gate and the consent (findRootAgent). An
+      owner who is not verified is recorded as user.agent_ownership_refused { action: agent_root } too.
+    source: apps/auth-server/src/app/helpers/authorization-request.ts:762
+    always:
+      - guard: unknown
+        target: invalid_request.agent_unknown
+        say: 'authorization.failed { reason: agent_unknown } is recorded'
+        source: apps/auth-server/src/app/helpers/root-agent.ts:117
+      - guard: ofAnotherRealm
+        target: invalid_request.agent_of_another_realm
+        say: 'authorization.failed { reason: agent_of_another_realm } is recorded'
+        source: apps/auth-server/src/app/helpers/root-agent.ts:164
+      - guard: notOwned
+        target: invalid_request.agent_not_owned
+        say: 'authorization.failed { reason: agent_not_owned } is recorded'
+        source: apps/auth-server/src/app/helpers/root-agent.ts:118
+      - guard: inactive
+        target: invalid_request.agent_inactive
+        say: 'authorization.failed { reason: agent_inactive } is recorded'
+        source: apps/auth-server/src/app/helpers/root-agent.ts:119
+      - guard: notVerified
+        target: invalid_request.agent_owner_not_verified
+        say: 'authorization.failed { reason: agent_owner_not_verified } is recorded'
+        source: apps/auth-server/src/app/helpers/root-agent.ts:172
+      - guard: outsideCeiling
+        target: invalid_scope.outside_root_ceiling
+        say: 'authorization.failed { error: invalid_scope, reason: outside_root_ceiling } is recorded'
+        source: apps/auth-server/src/app/helpers/root-agent.ts:175
+      - target: showingAgent
+        effect: [show]
+        say: 'the consent step names the agent; an agent client always gets the step (ADR-015 Decision 11)'
+        source: apps/auth-server/src/app/helpers/authorization-request.ts:990
+
+  showingAgent:
+    title: Show the person which agent it is
+    description: >-
+      The consent step's params.agent.tree.principal (shownRootAgent): the agent's id, its handle, its name as plain text and,
+      where it has one, its picture at a path of the realm origin. The screen says "Release bot, owned by you", since only the
+      owner gets here. A consent stored for the client, for this agent or another, never stands in for the step.
+    source: apps/auth-server/src/app/helpers/tree-ceiling.ts:70
+    response:
+      status: 200
+      headers:
+        Content-Type: application/json; charset=utf-8
+        Cache-Control: no-store
+      body:
+        step: 'urn:qauth:ia:consent:v1-rc.0'
+    on:
+      ALLOW:
+        target: askingAgain
+        say: 'the person allows it'
+        source: apps/auth-server/src/app/helpers/authorization-interaction.ts:1219
+
+  askingAgain:
+    title: Ask the same of the agent as it is now
+    description: >-
+      findRootAgent again, then the agent the step named against the one the request names now (showedCeiling).
+    source: apps/auth-server/src/app/helpers/authorization-interaction.ts:1340
+    always:
+      - guard: deactivatedSince
+        target: invalid_request.deactivated_since
+        say: 'nothing is granted; consent.denied { error: invalid_request, reason: agent_inactive } is recorded'
+        source: apps/auth-server/src/app/helpers/authorization-interaction.ts:1347
+      - guard: loweredSince
+        target: invalid_scope.lowered_since
+        say: 'nothing is granted; consent.denied { error: invalid_scope, reason: outside_root_ceiling } is recorded'
+        source: apps/auth-server/src/app/helpers/authorization-interaction.ts:1347
+      - guard: renamedSince
+        target: asked_again
+        say: 'nothing is granted; the request is decided again and a new consent step starts'
+        source: apps/auth-server/src/app/helpers/authorization-interaction.ts:1372
+      - target: heldByCode
+        say: 'the agent the step named is bound to the code'
+        source: apps/auth-server/src/app/helpers/authorization-interaction.ts:1548
+
+  heldByCode:
+    title: Hold the agent until the code is redeemed
+    description: 'authorization_codes.agent_id.'
+    source: apps/auth-server/src/app/helpers/authorization-code.ts:508
+    on:
+      REDEEM:
+        - guard: deactivatedLater
+          target: invalid_grant.agent_inactive
+          say: 'the code is spent; token.request_failed { error: invalid_grant, reason: agent_inactive } is recorded'
+          source: apps/auth-server/src/app/routes/oauth/token.ts:2068
+        - guard: loweredLater
+          target: invalid_scope.lowered_later
+          say: 'the code is spent; token.request_failed { error: invalid_scope, reason: outside_root_ceiling } is recorded'
+          source: apps/auth-server/src/app/routes/oauth/token.ts:2068
+        - target: tree_rooted
+          say: >-
+            in one transaction, the agent's row is locked and asked a last time, the code is spent, and the refresh token and
+            the root row of the ledger are written with the agent
+          source: apps/auth-server/src/app/routes/oauth/token.ts:2430
+
+  # Exits: the request goes on
+
+  requestGoesOn:
+    type: final
+    title: Go on as a request without the parameter
+    source: apps/auth-server/src/app/helpers/root-agent.ts:78
+
+  asked_again:
+    type: final
+    title: Send the browser to a new consent step that names the agent as it is now
+    redirect: never
+    source: apps/auth-server/src/app/helpers/authorization-interaction.ts:1123
+    response:
+      status: '303 for a form post; 200 for a JSON answer'
+      headers:
+        Location: >-
+          for a form post, the ceremony page of the new interaction on the realm's issuer: <issuer>/ui/interaction/<the
+          interaction id>
+        Cache-Control: no-store
+      body: 'for a JSON answer, { result: redirect, location: the same URL }'
+
+  # Exits: success
+
+  tree_rooted:
+    type: final
+    title: Answer the code with the first token of the agent's tree
+    source: apps/auth-server/src/app/routes/oauth/token.ts:2493
+    response:
+      status: 200
+      headers:
+        Content-Type: application/json; charset=utf-8
+        Cache-Control: no-store
+        Pragma: no-cache
+      body:
+        access_token: a JWT that says nothing of the agent; act.sub is the client_id of the agent type
+        token_type: DPoP # the key an agent type proves (authority-tree.agent-type-request)
+
+  # Exits: refused at the authorization endpoint, at the client's redirect_uri
+
+  invalid_request.agent_id_not_agent_type:
+    type: final
+    title: Refuse an agent_id of a client that is no agent type
+    redirect: error
+    code: invalid_request
+    source: apps/auth-server/src/app/helpers/authorization-error.ts:132
+    response:
+      status: 302
+      headers:
+        Location: >-
+          redirect_uri with error=invalid_request, error_description=agent_id is taken only from an agent type of this server,
+          state when the request had one, and iss
+        Cache-Control: no-store
+
+  invalid_request.agent_id_malformed:
+    type: final
+    title: Refuse an agent_id that is no handle and no id, or given twice
+    redirect: error
+    code: invalid_request
+    source: apps/auth-server/src/app/helpers/authorization-error.ts:132
+    response:
+      status: 302
+      headers:
+        Location: >-
+          redirect_uri with error=invalid_request, error_description=agent_id must be given once, as the handle or the id of an
+          agent, state when the request had one, and iss
+        Cache-Control: no-store
+
+  invalid_authorization_details.beside_agent_id:
+    type: final
+    title: Refuse authorization_details beside an agent_id
+    redirect: error
+    code: invalid_authorization_details
+    source: apps/auth-server/src/app/helpers/authorization-error.ts:132
+    response:
+      status: 302
+      headers:
+        Location: >-
+          redirect_uri with error=invalid_authorization_details, error_description=authorization_details is not taken beside
+          agent_id yet, state when the request had one, and iss
+        Cache-Control: no-store
+
+  invalid_request.agent_unknown:
+    type: final
+    title: Refuse an agent the realm does not have
+    redirect: error
+    code: invalid_request
+    source: apps/auth-server/src/app/helpers/authorization-error.ts:132
+    response:
+      status: 302
+      headers:
+        Location: >-
+          redirect_uri with error=invalid_request, error_description=agent_id names no agent that this person can give access
+          to, state when the request had one, and iss
+        Cache-Control: no-store
+
+  invalid_request.agent_of_another_realm:
+    type: final
+    title: Refuse an agent of another realm
+    redirect: error
+    code: invalid_request
+    source: apps/auth-server/src/app/helpers/authorization-error.ts:132
+    response:
+      status: 302
+      headers:
+        Location: >-
+          redirect_uri with error=invalid_request, error_description=agent_id names no agent that this person can give access
+          to, state when the request had one, and iss
+        Cache-Control: no-store
+
+  invalid_request.agent_not_owned:
+    type: final
+    title: Refuse another person's agent
+    redirect: error
+    code: invalid_request
+    source: apps/auth-server/src/app/helpers/authorization-error.ts:132
+    response:
+      status: 302
+      headers:
+        Location: >-
+          redirect_uri with error=invalid_request, error_description=agent_id names no agent that this person can give access
+          to, state when the request had one, and iss
+        Cache-Control: no-store
+
+  invalid_request.agent_inactive:
+    type: final
+    title: Refuse an agent that is deactivated
+    redirect: error
+    code: invalid_request
+    source: apps/auth-server/src/app/helpers/authorization-error.ts:132
+    response:
+      status: 302
+      headers:
+        Location: >-
+          redirect_uri with error=invalid_request, error_description=agent_id names no agent that this person can give access
+          to, state when the request had one, and iss
+        Cache-Control: no-store
+
+  invalid_request.agent_owner_not_verified:
+    type: final
+    title: Refuse an owner whose account is not verified
+    redirect: error
+    code: invalid_request
+    source: apps/auth-server/src/app/helpers/authorization-error.ts:132
+    response:
+      status: 302
+      headers:
+        Location: >-
+          redirect_uri with error=invalid_request, error_description=agent_id names no agent that this person can give access
+          to, state when the request had one, and iss
+        Cache-Control: no-store
+
+  invalid_scope.outside_root_ceiling:
+    type: final
+    title: Refuse a scope the agent's root ceiling does not hold
+    redirect: error
+    code: invalid_scope
+    source: apps/auth-server/src/app/helpers/authorization-error.ts:132
+    response:
+      status: 302
+      headers:
+        Location: >-
+          redirect_uri with error=invalid_scope, error_description=the agent may not ask for every requested scope, state when
+          the request had one, and iss
+        Cache-Control: no-store
+
+  # Exits: refused when the person allowed it
+
+  invalid_request.deactivated_since:
+    type: final
+    title: Refuse an agent that was deactivated while the person read
+    redirect: error
+    code: invalid_request
+    source: apps/auth-server/src/app/helpers/authorization-interaction.ts:1310
+    response:
+      status: '200; for a form post whose redirect_uri is on the realm origin, 303 with the same URL in Location'
+      headers:
+        Content-Type: 'for a form post, text/html; charset=utf-8; for a JSON answer, application/json; charset=utf-8'
+        Cache-Control: no-store
+      body: >-
+        for a form post, the leave page (#619), whose refresh and link lead to redirect_uri with error=invalid_request,
+        error_description=agent_id names no agent that this person can give access to, state when the request had one, and
+        iss; for a JSON answer, { result: redirect, location: the same URL }
+
+  invalid_scope.lowered_since:
+    type: final
+    title: Refuse a scope the owner took out of the ceiling while the person read
+    redirect: error
+    code: invalid_scope
+    source: apps/auth-server/src/app/helpers/authorization-interaction.ts:1310
+    response:
+      status: '200; for a form post whose redirect_uri is on the realm origin, 303 with the same URL in Location'
+      headers:
+        Content-Type: 'for a form post, text/html; charset=utf-8; for a JSON answer, application/json; charset=utf-8'
+        Cache-Control: no-store
+      body: >-
+        for a form post, the leave page (#619), whose refresh and link lead to redirect_uri with error=invalid_scope,
+        error_description=the agent may not ask for every requested scope, state when the request had one, and iss; for a JSON
+        answer, { result: redirect, location: the same URL }
+
+  # Exits: refused at the token endpoint, and the code is spent
+
+  invalid_grant.agent_inactive:
+    type: final
+    title: Refuse the code of an agent that was deactivated since the answer
+    code: invalid_grant
+    source: apps/auth-server/src/app/routes/oauth/token.ts:2060
+    response:
+      status: 400
+      headers:
+        Content-Type: application/json; charset=utf-8
+        Cache-Control: no-store
+        Pragma: no-cache
+      body:
+        error: invalid_grant
+        error_description: Invalid or expired authorization code
+
+  invalid_scope.lowered_later:
+    type: final
+    title: Refuse the code of a scope that left the ceiling since the answer
+    code: invalid_scope
+    source: apps/auth-server/src/app/routes/oauth/token.ts:2059
+    response:
+      status: 400
+      headers:
+        Content-Type: application/json; charset=utf-8
+        Cache-Control: no-store
+        Pragma: no-cache
+      body:
+        error: invalid_scope
+        error_description: the agent may not ask for every requested scope
+
+assertions:
+  - id: only-the-owner-roots-a-tree-in-an-agent
+    never: "(shown or state == 'tree_rooted') and (agent != 'theirs' or not ownerVerified)"
+    say: 'A tree roots in an agent only for its verified owner, and nobody else is shown one'
+    source: apps/auth-server/src/app/helpers/root-agent.ts:118
+  - id: no-tree-of-an-agent-nobody-saw
+    never: "state in ['heldByCode', 'tree_rooted'] and (not shown or since != 'nothing')"
+    say: 'No code is made for an agent that the consent step did not name as it is'
+    source: apps/auth-server/src/app/helpers/authorization-interaction.ts:1372
+  - id: no-token-of-a-deactivated-agent
+    never: "state == 'tree_rooted' and (agent == 'inactive' or since == 'deactivated' or later == 'deactivated')"
+    say: 'An agent that is deactivated before the code is redeemed gets no token'
+    source: apps/auth-server/src/app/routes/oauth/token.ts:2430
+  - id: no-scope-beyond-the-ceiling
+    never: "state == 'tree_rooted' and (scopes == 'outside' or since == 'lowered' or later == 'lowered')"
+    say: "No tree starts with a scope that the agent's root ceiling does not hold then"
+    source: apps/auth-server/src/app/routes/oauth/token.ts:2430
+  - id: only-an-agent-type-names-an-agent
+    never: "shown and (not treeOn or asker != 'agentType' or parameter != 'conforming' or withDetails)"
+    say: 'Only an agent type names an agent, once and beside no authorization_details'
+    source: apps/auth-server/src/app/helpers/root-agent.ts:79

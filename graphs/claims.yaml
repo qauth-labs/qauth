@@ -73,6 +73,7 @@ claims:
             core.authorization,
             authority-tree.agent-task-request,
             authority-tree.root-ceiling,
+            authority-tree.root-agent,
             core.registration-cimd,
             account.passkey-set-up,
             account.wallet-set-up,
@@ -86,6 +87,7 @@ claims:
             core.authorization,
             authority-tree.agent-task-request,
             authority-tree.root-ceiling,
+            authority-tree.root-agent,
             core.registration-cimd,
             account.passkey-set-up,
             account.wallet-set-up,
@@ -109,6 +111,7 @@ claims:
             core.device-grant,
             authority-tree.agent-type-request,
             authority-tree.agent-task-request,
+            authority-tree.root-agent,
             authority-tree.spawn,
             authority-tree.agent-task-part,
           ],
@@ -248,6 +251,10 @@ claims:
       { pending: { issue: 558, until: 2027-03-31 } }
     GET /interaction/v1-rc.0/authorization-error/{errorId}:
       { flows: [core.authorization, core.consent] }
+    GET /interaction/v1-rc.0/agent/{agentId}/avatar/{digest}:
+      {
+        stateless: 'the picture of one agent by its digest, the same for whoever asks',
+      }
     GET /interaction/v1-rc.0/brand/logo/{digest}: { flows: [admin.brand-logo] }
     GET /interaction/v1-rc.0/client/{clientId}/logo/{digest}:
       { flows: [admin.client-logo] }

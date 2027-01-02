@@ -257,7 +257,7 @@ states:
     description: >-
       The account's primary identity, the provider that vouches for it when it is an upstream one, and an operator's
       verification (ADR-015 Decision 8). The database alone decides, so every process gives the same answer.
-    source: apps/auth-server/src/app/helpers/verified-owner.ts:136
+    source: apps/auth-server/src/app/helpers/verified-owner.ts:139
     invoke: { action: UserCredential.findPrimaryByUserId }
     on:
       DONE:
@@ -269,15 +269,15 @@ states:
 
   decidingOwner:
     title: Refuse an account that is not verified
-    source: apps/auth-server/src/app/helpers/verified-owner.ts:137
+    source: apps/auth-server/src/app/helpers/verified-owner.ts:140
     always:
       - guard: unverified
         target: forbidden.unverified_owner
         say: 'nothing proves the identity the account was created with'
-        source: apps/auth-server/src/app/helpers/verified-owner.ts:144
+        source: apps/auth-server/src/app/helpers/verified-owner.ts:147
       - target: creating
         say: 'a verified owner'
-        source: apps/auth-server/src/app/helpers/verified-owner.ts:137
+        source: apps/auth-server/src/app/helpers/verified-owner.ts:140
 
   creating:
     title: Create the agent and record it
