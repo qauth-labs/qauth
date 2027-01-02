@@ -69,6 +69,8 @@ import type { FastifyPluginAsync } from 'fastify';
  * - `breachedPasswords`: `fastify.breachedPasswords`, the breach list new and
  *   presented passwords are checked against (#635): the local list, loaded
  *   once per process, and the range lookup through the egress client.
+ * - `credentialService`: `fastify.credentialService`, the credential adapters of
+ *   the deployment and the rules of a request for a credential (ADR-014 §9, #1716).
  */
 export const ROLE_PLUGINS = [
   'dpop',
@@ -83,6 +85,7 @@ export const ROLE_PLUGINS = [
   'egress',
   'failureLadder',
   'breachedPasswords',
+  'credentialService',
 ] as const;
 
 /** One of {@link ROLE_PLUGINS}. */
@@ -631,6 +634,25 @@ export const ROUTE_MANIFEST: readonly RouteModule[] = [
       'users',
     ],
     load: () => import('./routes/clients'),
+  },
+  {
+    // The credential service (ADR-014 §9, #1716): registers nothing while
+    // AUTHORITY_TREE_ENABLED is off.
+    module: 'credentials',
+    prefix: '/credentials/v1-rc.0',
+    roles: ['api'],
+    plugins: ['credentialService', 'dpop', 'egress', 'jwt'],
+    repositories: [
+      'adminGrants',
+      'agentTokenLedger',
+      'credentialVends',
+      'events',
+      'oauthClients',
+      'protectedResources',
+      'refreshTokens',
+      'users',
+    ],
+    load: () => import('./routes/credentials'),
   },
   {
     module: 'developer',

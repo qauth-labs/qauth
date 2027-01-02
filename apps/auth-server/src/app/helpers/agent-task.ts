@@ -64,7 +64,7 @@ export type AgentTaskReading =
  * What an event records of a list the agent wrote: an event that held a value
  * shaped like a token would be refused, and the request would fail unrecorded.
  */
-const recorded = (entries: readonly string[] = []): string[] =>
+export const recorded = (entries: readonly string[] = []): string[] =>
   entries.map((entry) =>
     isSecretShaped(entry) ? ADMIN_DIFF_SECRET_MARKER : entry
   );

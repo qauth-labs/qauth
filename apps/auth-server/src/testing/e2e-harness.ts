@@ -531,6 +531,11 @@ export interface BootAuthServerOptions {
    */
   readonly authMethodPlugins?: AppOptions['authMethodPlugins'];
   /**
+   * Serve a credential adapter's package from memory, and the identity it gets
+   * credentials from (#1716). The app refuses it outside NODE_ENV=test.
+   */
+  readonly credentialService?: AppOptions['credentialService'];
+  /**
    * The MFA policy the sign-in engines read (#653) while none is stored. The
    * app refuses it outside NODE_ENV=test.
    */
@@ -672,6 +677,7 @@ export async function bootAuthServer(
       key.startsWith('INTERNAL_') ||
       // The plugin runtime (#600): a boot that lists no plugin loads none.
       key === 'AUTH_METHOD_PLUGINS' ||
+      key === 'AGENT_CREDENTIAL_ADAPTERS' ||
       key === 'PLUGIN_API_ENABLED' ||
       // The node list (#499): a boot that names no release is none, and one
       // that leaves out the rollout switch has it off.
@@ -845,6 +851,9 @@ export async function bootAuthServer(
     ...(options.authMethodPlugins === undefined
       ? {}
       : { authMethodPlugins: options.authMethodPlugins }),
+    ...(options.credentialService === undefined
+      ? {}
+      : { credentialService: options.credentialService }),
     ...(options.mfaPolicy === undefined
       ? {}
       : { mfaPolicy: options.mfaPolicy }),

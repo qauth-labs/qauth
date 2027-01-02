@@ -739,20 +739,20 @@ states:
     description: >-
       A form or JSON, of 1 MiB at most. text/plain is read too, by the parser Fastify brings, and the schema refuses
       the string it gives.
-    source: apps/auth-server/src/app/app.ts:1739
+    source: apps/auth-server/src/app/app.ts:1767
     always:
       - guard: mediaUnsupported
         target: invalid_request.unsupported_media_type
         say: 'the server has no parser for the media type of the body'
-        source: apps/auth-server/src/app/plugins/error-handler.ts:480
+        source: apps/auth-server/src/app/plugins/error-handler.ts:482
       - guard: bodyTooLarge
         target: invalid_request.body_too_large
         say: 'the body is over 1 MiB'
-        source: apps/auth-server/src/app/plugins/error-handler.ts:480
+        source: apps/auth-server/src/app/plugins/error-handler.ts:482
       - guard: bodyMalformed
         target: invalid_request.malformed_body
         say: 'the body says it is JSON, and is not'
-        source: apps/auth-server/src/app/plugins/error-handler.ts:480
+        source: apps/auth-server/src/app/plugins/error-handler.ts:482
       - target: readingGrantType
         say: 'the body is read'
         source: apps/auth-server/src/app/routes/oauth/token.ts:447
@@ -1920,7 +1920,7 @@ states:
     type: final
     title: Refuse a body of a media type the server does not read
     code: invalid_request
-    source: apps/auth-server/src/app/plugins/error-handler.ts:480
+    source: apps/auth-server/src/app/plugins/error-handler.ts:482
     response:
       status: 415
       headers:
@@ -1934,7 +1934,7 @@ states:
     type: final
     title: Refuse a body over 1 MiB
     code: invalid_request
-    source: apps/auth-server/src/app/plugins/error-handler.ts:480
+    source: apps/auth-server/src/app/plugins/error-handler.ts:482
     response:
       status: 413
       headers:
@@ -1948,7 +1948,7 @@ states:
     type: final
     title: Refuse a JSON body that does not parse
     code: invalid_request
-    source: apps/auth-server/src/app/plugins/error-handler.ts:480
+    source: apps/auth-server/src/app/plugins/error-handler.ts:482
     response:
       status: 400
       headers:
@@ -1977,7 +1977,7 @@ states:
     type: final
     title: Refuse parameters the schema does not accept
     code: invalid_request
-    source: apps/auth-server/src/app/plugins/error-handler.ts:477
+    source: apps/auth-server/src/app/plugins/error-handler.ts:479
     response:
       status: 400
       headers:
@@ -3453,7 +3453,7 @@ states:
     type: final
     title: Fail when the tokens cannot be signed
     code: server_error
-    source: apps/auth-server/src/app/plugins/error-handler.ts:759
+    source: apps/auth-server/src/app/plugins/error-handler.ts:761
     response:
       status: 500
       headers:
@@ -3467,7 +3467,7 @@ states:
     type: final
     title: Fail when the database fails
     code: server_error
-    source: apps/auth-server/src/app/plugins/error-handler.ts:759
+    source: apps/auth-server/src/app/plugins/error-handler.ts:761
     response:
       status: 500
       headers:

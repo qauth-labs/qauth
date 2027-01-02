@@ -48,6 +48,8 @@ describe('apiFamilyOf', () => {
     '/administrators/v1-rc.0',
     // The API of a tree's nodes is versioned, and of no family (#1712).
     '/agent/v1-rc.0/tokens/:jti/revoke',
+    // And so is the credential service (#1716).
+    '/credentials/v1-rc.0/:adapter',
   ])('leaves %s outside the families', (path) => {
     expect(apiFamilyOf(path)).toBeUndefined();
   });

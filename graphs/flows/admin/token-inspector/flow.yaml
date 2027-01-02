@@ -322,11 +322,11 @@ states:
       - guard: bodyNotJson
         target: bad_request.not_json
         say: 'the body cannot be read as JSON, so the schema never sees it'
-        source: apps/auth-server/src/app/plugins/error-handler.ts:324
+        source: apps/auth-server/src/app/plugins/error-handler.ts:326
       - guard: bodyMalformed
         target: validation_error.body
         say: 'the schema refuses the path or the body'
-        source: apps/auth-server/src/app/plugins/error-handler.ts:127
+        source: apps/auth-server/src/app/plugins/error-handler.ts:128
       - target: authorizing
         say: 'the schema takes them'
 
@@ -732,7 +732,7 @@ states:
   invalid_token.no_token:
     type: final
     title: Refuse a call that carries no token
-    source: apps/auth-server/src/app/plugins/error-handler.ts:698
+    source: apps/auth-server/src/app/plugins/error-handler.ts:700
     response:
       status: 401
       headers:
@@ -746,7 +746,7 @@ states:
   invalid_token.refused:
     type: final
     title: Refuse a token the admin API does not take
-    source: apps/auth-server/src/app/plugins/error-handler.ts:709
+    source: apps/auth-server/src/app/plugins/error-handler.ts:711
     response:
       status: 401
       headers:
@@ -762,7 +762,7 @@ states:
   invalid_token.expired:
     type: final
     title: Refuse an expired token
-    source: apps/auth-server/src/app/plugins/error-handler.ts:709
+    source: apps/auth-server/src/app/plugins/error-handler.ts:711
     response:
       status: 401
       headers:
@@ -778,7 +778,7 @@ states:
   invalid_dpop_proof.refused:
     type: final
     title: Refuse a call whose DPoP proof does not hold
-    source: apps/auth-server/src/app/plugins/error-handler.ts:725
+    source: apps/auth-server/src/app/plugins/error-handler.ts:727
     response:
       status: 401
       headers:
@@ -804,7 +804,7 @@ states:
   bad_request.not_json:
     type: final
     title: Refuse a body that is no JSON
-    source: apps/auth-server/src/app/plugins/error-handler.ts:324
+    source: apps/auth-server/src/app/plugins/error-handler.ts:326
     response:
       status: 400
       body:
@@ -816,7 +816,7 @@ states:
   validation_error.body:
     type: final
     title: Refuse a path or a body the schema does not take
-    source: apps/auth-server/src/app/plugins/error-handler.ts:127
+    source: apps/auth-server/src/app/plugins/error-handler.ts:128
     response:
       status: 400
       body:

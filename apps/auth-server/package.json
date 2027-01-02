@@ -21,6 +21,7 @@
     "@qauth-labs/core-crypto": "workspace:*",
     "@qauth-labs/fastify-plugin-backchannel-logout": "workspace:*",
     "@qauth-labs/fastify-plugin-cache": "workspace:*",
+    "@qauth-labs/fastify-plugin-credential-service": "workspace:*",
     "@qauth-labs/fastify-plugin-db": "workspace:*",
     "@qauth-labs/fastify-plugin-dpop": "workspace:*",
     "@qauth-labs/fastify-plugin-egress": "workspace:*",

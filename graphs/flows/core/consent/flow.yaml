@@ -523,10 +523,10 @@ states:
         - guard: atFinish
           target: server_error.interaction_store_at_finish
           say: 'the interaction store fails, at the finish of an interaction'
-          source: apps/auth-server/src/app/plugins/error-handler.ts:781
+          source: apps/auth-server/src/app/plugins/error-handler.ts:783
         - target: server_error.interaction_store
           say: 'the interaction store fails'
-          source: apps/auth-server/src/app/plugins/error-handler.ts:759
+          source: apps/auth-server/src/app/plugins/error-handler.ts:761
 
   atConsentCeremony:
     title: Send the browser to the ceremony page of the consent interaction
@@ -956,7 +956,7 @@ states:
         target: server_error.store_at_finish
         effect: [rollBack]
         say: 'the database fails; the transaction rolls back and no code is left'
-        source: apps/auth-server/src/app/plugins/error-handler.ts:781
+        source: apps/auth-server/src/app/plugins/error-handler.ts:783
 
   recordingGrant:
     title: Record the grant, in the same transaction, and commit
@@ -981,7 +981,7 @@ states:
         target: server_error.store_at_finish
         effect: [rollBack]
         say: 'the event store fails; the transaction rolls back and neither the code nor the grant is left'
-        source: apps/auth-server/src/app/plugins/error-handler.ts:781
+        source: apps/auth-server/src/app/plugins/error-handler.ts:783
 
   continuingToSignIn:
     title: Continue the request in a new sign-in interaction
@@ -1016,7 +1016,7 @@ states:
       FAIL.server:
         target: server_error.interaction_store_at_finish
         say: 'the interaction store fails'
-        source: apps/auth-server/src/app/plugins/error-handler.ts:781
+        source: apps/auth-server/src/app/plugins/error-handler.ts:783
 
   # Exits: success
 
@@ -1412,7 +1412,7 @@ states:
     title: Refuse a redirect URI the consent step cannot describe, at /oauth/authorize
     redirect: never
     code: invalid_request
-    source: apps/auth-server/src/app/plugins/error-handler.ts:759
+    source: apps/auth-server/src/app/plugins/error-handler.ts:761
     response:
       status: 400
       headers:
@@ -1427,7 +1427,7 @@ states:
     title: Refuse a redirect URI the consent step cannot describe, at the finish of an interaction
     redirect: never
     code: invalid_request
-    source: apps/auth-server/src/app/plugins/error-handler.ts:781
+    source: apps/auth-server/src/app/plugins/error-handler.ts:783
     response:
       status: 400
       headers:
@@ -1444,7 +1444,7 @@ states:
     title: Refuse a request too large to hold in an interaction, at /oauth/authorize
     redirect: never
     code: invalid_request
-    source: apps/auth-server/src/app/plugins/error-handler.ts:759
+    source: apps/auth-server/src/app/plugins/error-handler.ts:761
     response:
       status: 400
       headers:
@@ -1459,7 +1459,7 @@ states:
     title: Refuse a next interaction too large to hold
     redirect: never
     code: invalid_request
-    source: apps/auth-server/src/app/plugins/error-handler.ts:781
+    source: apps/auth-server/src/app/plugins/error-handler.ts:783
     response:
       status: 400
       headers:
@@ -1476,7 +1476,7 @@ states:
     title: Fail the request when the interaction store fails, at /oauth/authorize
     redirect: never
     code: server_error
-    source: apps/auth-server/src/app/plugins/error-handler.ts:759
+    source: apps/auth-server/src/app/plugins/error-handler.ts:761
     response:
       status: 500
       headers:
@@ -1568,7 +1568,7 @@ states:
       redirect URIs are what was refused.
     redirect: never
     code: invalid_request
-    source: apps/auth-server/src/app/api-conventions/error-classes.ts:455
+    source: apps/auth-server/src/app/api-conventions/error-classes.ts:463
     response:
       status: 400
       headers:
@@ -1622,7 +1622,7 @@ states:
     title: Fail the answer when the interaction store fails
     redirect: never
     code: server_error
-    source: apps/auth-server/src/app/plugins/error-handler.ts:781
+    source: apps/auth-server/src/app/plugins/error-handler.ts:783
     response:
       status: 500
       headers:
@@ -1640,7 +1640,7 @@ states:
     description: 'The transaction rolls back: no code, no grant and no event of the grant is left.'
     redirect: never
     code: server_error
-    source: apps/auth-server/src/app/plugins/error-handler.ts:781
+    source: apps/auth-server/src/app/plugins/error-handler.ts:783
     response:
       status: 500
       headers:

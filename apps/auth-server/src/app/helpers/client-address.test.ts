@@ -228,6 +228,12 @@ describe('rate-limit key functions in the app', () => {
     'clientAndTreeRateLimitKey',
   ]);
 
+  // The credential service (#1716) counts by the same two, and fails closed.
+  const CREDENTIAL_KEY_FUNCTIONS = new Set([
+    'credentialAddressRateLimitKey',
+    'credentialHolderRateLimitKey',
+  ]);
+
   it('derive every key from realmRateLimitKey, or on the admin listener from its own key functions', () => {
     const appDir = resolveAppDir();
     const files = readdirSync(appDir, {
@@ -265,7 +271,10 @@ describe('rate-limit key functions in the app', () => {
                               ? AGENT_KEY_FUNCTIONS
                               : file === join('routes', 'agent', 'index.ts')
                                 ? NODE_KEY_FUNCTIONS
-                                : PUBLIC_KEY_FUNCTIONS;
+                                : file ===
+                                    join('helpers', 'credential-limits.ts')
+                                  ? CREDENTIAL_KEY_FUNCTIONS
+                                  : PUBLIC_KEY_FUNCTIONS;
       for (const match of source.matchAll(/keyGenerator\s*:\s*([^,\n}]+)/g)) {
         keyGenerators += 1;
         if (!allowed.has(defined(match[1]).trim()))

@@ -279,8 +279,9 @@ export const CORE_REPOSITORIES: readonly RepositoryName[] = [
 /**
  * The plugins another plugin needs: the JWT plugin reads `fastify.dpop`, the
  * failure ladder's hard action tells the owner through the mail service
- * (`fastify.emailService`, #637), and the breach list's range lookup goes
- * through the egress client (`fastify.egress`, #635).
+ * (`fastify.emailService`, #637), and the breach list's range lookup (#635) and
+ * the calls of a credential adapter (#1716) go through the egress client
+ * (`fastify.egress`).
  */
 const PLUGIN_DEPENDENCIES: Readonly<
   Partial<Record<RolePlugin, readonly RolePlugin[]>>
@@ -288,6 +289,7 @@ const PLUGIN_DEPENDENCIES: Readonly<
   jwt: ['dpop'],
   failureLadder: ['email'],
   breachedPasswords: ['egress'],
+  credentialService: ['egress'],
 };
 
 /** The repositories a plugin reads through `fastify.repositories`. */

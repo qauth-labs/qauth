@@ -333,7 +333,7 @@ states:
     type: final
     title: Fail when the ledger fails
     code: server_error
-    source: apps/auth-server/src/app/plugins/error-handler.ts:759
+    source: apps/auth-server/src/app/plugins/error-handler.ts:761
     response:
       status: 500
       headers:
@@ -347,7 +347,7 @@ states:
     title: Fail when the denylist cannot be written for a token by itself
     description: Nothing is revoked, and no event says it was.
     code: server_error
-    source: apps/auth-server/src/app/plugins/error-handler.ts:759
+    source: apps/auth-server/src/app/plugins/error-handler.ts:761
     response:
       status: 500
       headers:

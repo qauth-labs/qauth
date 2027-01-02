@@ -27,6 +27,7 @@ export const EXPERIMENTAL_OPERATIONS: readonly string[] = [
   'POST /account/v1-rc.1/agents/{agentId}/reactivate',
   'POST /agent/v1-rc.0/sessions/{tree_id}/revoke',
   'POST /agent/v1-rc.0/tokens/{jti}/revoke',
+  'POST /credentials/v1-rc.0/{adapter}',
   'GET /interaction/v1-rc.0/wallet/link',
   'POST /interaction/v1-rc.0/wallet/link/confirm',
   'GET /interaction/v1-rc.0/wallet/return',

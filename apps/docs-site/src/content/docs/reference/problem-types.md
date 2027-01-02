@@ -16,7 +16,7 @@ https://docs.qauth.dev/reference/problem-types/#validation-error
 
 Each type has one `code` and one `title`, and each code is sent with the status listed under it,
 except two: `bad_request` is also sent with any other 4xx status that has no code of its own (such
-as 406), and `internal_error` with any other 5xx (such as 502 or 504). A client branches on `code`
+as 406), and `internal_error` with any other 5xx (such as 504). A client branches on `code`
 and the status, never on `type`, `title` or `detail`. The codes and the slugs are inside the 1.0
 promise ([ADR-018 §5](/reference/records/adr/018-1-0-scope-and-stability/)): each keeps its meaning
 within a major version, and a minor release may add types. A client treats a code it does not know
@@ -217,6 +217,48 @@ The token is an act-chain token (RFC 8693 `act`), and the operation changes a cr
 
 The realm’s policy does not let a person do this themselves, such as deleting the account or changing the sign-in address. An admin can.
 
+## `resource-outside-ceiling`
+
+**Code** `resource_outside_ceiling` · **Status** 403 · **Title** Resource outside ceiling
+
+The access token does not reach a resource a credential was asked for: no object of its `authorization_details` has all of the `resources` in its `locations` (ADR-014 §9).
+
+## `permission-outside-ceiling`
+
+**Code** `permission_outside_ceiling` · **Status** 403 · **Title** Permission outside ceiling
+
+The access token does not hold a permission a credential was asked for: no object of its `authorization_details` that reaches the `resources` has all of the `permissions` in its `actions` (ADR-014 §9).
+
+## `outside-registered-rights`
+
+**Code** `outside_registered_rights` · **Status** 403 · **Title** Outside registered rights
+
+The agent type is not registered for what a credential was asked for, or is not any more. Only an operator changes that.
+
+## `no-identity`
+
+**Code** `no_identity` · **Status** 403 · **Title** No identity
+
+The server has no identity on the platform to get a credential from for this agent.
+
+## `binding-not-assigned`
+
+**Code** `binding_not_assigned` · **Status** 403 · **Title** Binding not assigned
+
+The agent’s identity on the platform is not assigned to the agent’s present owner (ADR-014 §13).
+
+## `account-not-listed`
+
+**Code** `account_not_listed` · **Status** 403 · **Title** Account not listed
+
+The resource is on an account of the platform that the agent’s owner did not list (ADR-016 §2).
+
+## `approval-only`
+
+**Code** `approval_only` · **Status** 403 · **Title** Approval only
+
+The agent’s owner keeps the resource closed to agents until they approve a request for it (ADR-016 §3).
+
 ## `not-found`
 
 **Code** `not_found` · **Status** 404 · **Title** Not found
@@ -378,6 +420,12 @@ The request headers are larger than the server accepts.
 **Code** `internal_error` · **Status** 500 · **Title** Internal error
 
 The server failed. `trace_id` finds the failure in the server log. Also sent with any other 5xx status that has no code of its own.
+
+## `upstream-unavailable`
+
+**Code** `upstream_unavailable` · **Status** 502 · **Title** Upstream unavailable
+
+The platform gave no credential that can be handed out: it did not answer, does not know the resource, takes no more calls for now or refused. No credential works because of this request.
 
 ## `service-unavailable`
 

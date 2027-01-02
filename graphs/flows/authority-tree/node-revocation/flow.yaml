@@ -203,10 +203,10 @@ states:
       - guard: unproven
         target: invalid_client.node
         say: 'it does not prove that it is one'
-        source: apps/auth-server/src/app/helpers/node-authentication.ts:193
+        source: apps/auth-server/src/app/helpers/node-authentication.ts:198
       - target: spendingAssertion
         say: 'the assertion is strict, and signed by a key of the type'
-        source: apps/auth-server/src/app/helpers/node-authentication.ts:194
+        source: apps/auth-server/src/app/helpers/node-authentication.ts:199
 
   spendingAssertion:
     title: Use the assertion up
@@ -216,7 +216,7 @@ states:
       DONE:
         target: checkingToken
         say: 'the caller is the agent type it says'
-        source: apps/auth-server/src/app/helpers/node-authentication.ts:163
+        source: apps/auth-server/src/app/helpers/node-authentication.ts:167
       FAIL.unavailable:
         target: temporarily_unavailable.assertion_store
         say: 'whether the assertion was used before cannot be told now'
@@ -227,7 +227,7 @@ states:
     description: >-
       As for every access token: the signature, the issuer, the expiry and the denylist. Then the scheme, since a token
       that anybody may send who has it names no node.
-    source: apps/auth-server/src/app/helpers/node-authentication.ts:163
+    source: apps/auth-server/src/app/helpers/node-authentication.ts:167
     always:
       - guard: noToken
         target: unauthorized.no_token
@@ -236,17 +236,17 @@ states:
       - guard: bearer
         target: invalid_access_token.bearer
         say: 'the token comes without the word of its holder'
-        source: libs/fastify/plugins/jwt/src/lib/fastify-plugin-jwt.ts:1406
+        source: libs/fastify/plugins/jwt/src/lib/fastify-plugin-jwt.ts:1408
       - target: checkingProof
         say: 'the token is valid and comes with the scheme DPoP'
-        source: libs/fastify/plugins/jwt/src/lib/fastify-plugin-jwt.ts:1416
+        source: libs/fastify/plugins/jwt/src/lib/fastify-plugin-jwt.ts:1418
 
   checkingProof:
     title: Check the DPoP proof
     description: >-
       RFC 9449 §7.1: for the method and the whole URL, so for this id alone, for this token, and under the key the token
       is bound to. The reason of a refusal goes to the log and to the event.
-    source: apps/auth-server/src/app/helpers/node-authentication.ts:166
+    source: apps/auth-server/src/app/helpers/node-authentication.ts:171
     always:
       - guard: proofRefused
         target: invalid_dpop_proof.refused
@@ -495,7 +495,7 @@ states:
     title: Refuse a caller that is not proved to be an agent type
     description: >-
       One answer for every cause. The reason goes to the log alone.
-    source: apps/auth-server/src/app/helpers/node-authentication.ts:193
+    source: apps/auth-server/src/app/helpers/node-authentication.ts:198
     response:
       status: 401
       headers:
@@ -526,7 +526,7 @@ states:
   invalid_access_token.bearer:
     type: final
     title: Refuse a token under the scheme Bearer
-    source: libs/fastify/plugins/jwt/src/lib/fastify-plugin-jwt.ts:1406
+    source: libs/fastify/plugins/jwt/src/lib/fastify-plugin-jwt.ts:1408
     response:
       status: 401
       headers:

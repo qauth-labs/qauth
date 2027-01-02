@@ -233,6 +233,7 @@ describe('route surface classes of the assembled app (#486)', () => {
       '/account/v1-rc.1/agents',
       '/agent/v1-rc.0/tokens/:jti/revoke',
       '/agent/v1-rc.0/sessions/:tree_id/revoke',
+      '/credentials/v1-rc.0/:adapter',
       '*',
     ]) {
       expect(urls, url).toContain(url);
@@ -274,6 +275,7 @@ describe('request bodies of the assembled app', () => {
     'POST /oauth/introspect',
     'POST /oauth/token',
     'POST /oauth/revoke',
+    'POST /credentials/v1-rc.0/:adapter',
     'POST /interaction/v1-rc.0/:interactionId/answer',
     'POST /interaction/v1-rc.0/:interactionId/cancel',
     'POST /interaction/v1-rc.0/:interactionId/locale',

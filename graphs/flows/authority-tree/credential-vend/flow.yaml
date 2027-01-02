@@ -1,0 +1,1026 @@
+# How a node of an Authority Tree exchanges one of its tokens for a short-lived credential of an outside platform, while the
+# tree is on (AUTHORITY_TREE_ENABLED, off by default; ADR-014 §9, ADR-016 §3, ADR-015 Decision 6, #1716):
+# POST /credentials/v1-rc.0/{adapter}.
+#
+# - The token is one that only its holder can use, and the credential works for whoever has it. So the token is for this
+#   service alone, and nothing but the scheme DPoP with a proof of its key is taken.
+# - What the credential may do is decided from the token before the platform is asked. `asks` has the first rule a request
+#   breaks: they are checked in the order of its values.
+# - `credential_vends` has one row for each request whose token and proof check out and which is under the limits. The row of
+#   a grant is there before the credential is answered.
+# - Until an operator can configure one (#1731), no deployment has an identity on a platform, and every request that the
+#   token allows ends in no_identity. An agent's own (#1746), and the owner's rules for a resource (#1756), add
+#   binding_not_assigned, account_not_listed and approval_only.
+# - A named guard of delurio-graph/0 is a bare expression and cannot carry `source:`, so each guard's anchor is the
+#   `source:` of the transition it decides: the line of the check.
+schema: delurio-graph/0
+kind: flow
+id: authority-tree.credential-vend
+status: captured
+domain: qauth
+title: Exchange a token of a tree for a credential of a platform
+summary: >-
+  An agent shows a token that is for the credential service alone, with a proof of its key, and names resources and
+  permissions of a platform. Within its token, and within what its type is registered for now, it gets a credential there
+  that can do that and no more. Anything else is a refusal that says what stands in the way. Each request is on record
+  before it is answered, and a credential that is not handed out is deleted.
+
+scope:
+  shows: 'one request, from the address it comes from to the answer'
+  world: open # what is not drawn is not ruled out; only `outOfView` and `assertions` are binding
+  outOfView:
+    - 'with AUTHORITY_TREE_ENABLED off, its default, the path answers 404 as one that does not exist'
+    - 'with RATE_LIMIT_ENABLED=false neither limit is applied'
+    - 'the realm of the host (421), and a body the schema refuses (400), which is not on record'
+    - 'which check of a proof fails, but for its key and its first use'
+    - 'a token that has expired: a 401 with the code access_token_expired'
+    - 'a signing key of the token that cannot be checked now: a 503, as for the store of used proofs'
+    - 'which answer of the platform, or of its adapter, makes it unavailable: the log has it'
+    - 'how an agent gets the token: it narrows its own (authority-tree.agent-task-part)'
+
+claims:
+  api:
+    - POST /credentials/v1-rc.0/{adapter}
+
+context:
+  address:
+    values: [within, over]
+    initial: any
+    say:
+      within: 'the address has requests left in this minute'
+      over: 'it has made 120, whoever made them'
+  adapter:
+    values: [loaded, unknown]
+    initial: any
+    say:
+      loaded: 'the path names an adapter of this deployment'
+      unknown: 'no adapter of that name is loaded'
+  token:
+    values: [ofLiveNode, missing, bearer, notTaken]
+    initial: any
+    say:
+      ofLiveNode: 'an access token of a live node for this service alone, under the scheme DPoP'
+      missing: 'none'
+      bearer: 'one under the scheme Bearer'
+      notTaken: >-
+        a valid one, but for another audience too, one the ledger has no row of with that key, one whose row is revoked,
+        or one whose person or client no longer stands behind it
+  proof:
+    values: [good, refused, otherKey, used]
+    initial: any
+    say:
+      good: "a DPoP proof for this request and this token, under the token's key"
+      refused: 'none, or one for another request, without the hash of the token (ath), malformed or too old'
+      otherKey: 'one for this request and this token, under another key'
+      used: 'one that checks out and was used before'
+  tree:
+    values: [within, over]
+    initial: any
+    say:
+      within: 'the nodes of this client have requests left in this tree in this minute'
+      over: 'they have made 60'
+  asks:
+    values: [within, nothing, otherResource, otherPermission, lostRight]
+    initial: any
+    say:
+      within: 'for what one object of the token holds and the type is registered for'
+      nothing: 'with a list that is empty'
+      otherResource: 'for a resource that no object of the token has'
+      otherPermission: 'for a permission that no object with those resources has'
+      lostRight: 'for what the token holds and its type is not registered for at this adapter, or not any more'
+  platform:
+    values: [gives, noIdentity, severalInstallations, givesMore]
+    initial: any
+    say:
+      gives: 'the platform gives what it is asked for'
+      noIdentity: 'the server has no identity there for this agent'
+      severalInstallations: 'the resources are of two installations of the identity'
+      givesMore: 'it gives a credential that can do more, or one that nobody could use'
+  endedMeanwhile:
+    values: [false, true]
+    initial: any
+    say:
+      false: 'the node is live when the platform has answered'
+      true: 'it ended while the platform answered'
+  # what the request has done so far, for the assertions
+  refusal:
+    values:
+      [none, token, asked, identity, installations, unavailable, more, ended]
+    initial: none
+    say:
+      none: 'nothing stands in the way'
+      token: 'the token is not taken'
+      asked: 'it asks for what the token does not give'
+      identity: 'there is nobody to get the credential from'
+      installations: 'no one credential reaches it'
+      unavailable: 'the platform gave none'
+      more: 'the platform gave one that is not handed out'
+      ended: 'the node is not live any more'
+  credential:
+    values: [none, held, deleted, left]
+    initial: none
+    say:
+      none: 'there is none'
+      held: 'the platform gave one, and the server has it'
+      deleted: 'the server had one and deleted it there'
+      left: 'the server had one and could not delete it: it works until it expires, and nobody has it'
+  onRecord:
+    values: [none, granted, refused]
+    initial: none
+    say:
+      none: 'the request is not on record'
+      granted: 'as granted'
+      refused: 'as refused, with the reason'
+  failed:
+    values: [false, true]
+    initial: false
+    say:
+      false: 'every store answered'
+      true: 'the record or the ledger did not, once there was a credential'
+
+guards:
+  addressOver: "address == 'over'"
+  adapterUnknown: "adapter == 'unknown'"
+  noToken: "token == 'missing'"
+  bearer: "token == 'bearer'"
+  notTaken: "token == 'notTaken'"
+  proofRefused: "proof == 'refused'"
+  proofOfOtherKey: "proof == 'otherKey'"
+  proofUsed: "proof == 'used'"
+  treeOver: "tree == 'over'"
+  asksNothing: "asks == 'nothing'"
+  asksOtherResource: "asks == 'otherResource'"
+  asksOtherPermission: "asks == 'otherPermission'"
+  asksLostRight: "asks == 'lostRight'"
+  noIdentity: "platform == 'noIdentity'"
+  severalInstallations: "platform == 'severalInstallations'"
+  givesMore: "platform == 'givesMore'"
+  ended: 'endedMeanwhile'
+  hasFailed: 'failed'
+  forToken: "refusal == 'token'"
+  forNothing: "refusal == 'asked' and asks == 'nothing'"
+  forResource: "refusal == 'asked' and asks == 'otherResource'"
+  forPermission: "refusal == 'asked' and asks == 'otherPermission'"
+  forRight: "refusal == 'asked' and asks == 'lostRight'"
+  forIdentity: "refusal == 'identity'"
+  forInstallations: "refusal == 'installations'"
+  forMore: "refusal == 'more'"
+  forEnd: "refusal == 'ended'"
+
+effects:
+  refuseToken: { set: { refusal: token } }
+  refuseAsked: { set: { refusal: asked } }
+  refuseIdentity: { set: { refusal: identity } }
+  refuseInstallations: { set: { refusal: installations } }
+  refusePlatform: { set: { refusal: unavailable } }
+  refuseMore: { set: { refusal: more } }
+  refuseEnded: { set: { refusal: ended } }
+  hold: { set: { credential: held } }
+  delete: { set: { credential: deleted } }
+  leave: { set: { credential: left } }
+  fail: { set: { failed: true } }
+  recordGrant: { set: { onRecord: granted } }
+  recordRefusal: { set: { onRecord: refused } }
+
+failures:
+  countingAddress:
+    { from: requestCounts, unavailable: [temporarily_unavailable] }
+  spendingProof: { from: usedProofs, unavailable: [temporarily_unavailable] }
+  countingTree: { from: requestCounts, unavailable: [temporarily_unavailable] }
+  readingHolder: { from: agentTokenLedger, server: [server_error] }
+  resolvingResources:
+    { from: outsidePlatform, unavailable: [upstream_unavailable] }
+  makingCredential:
+    { from: outsidePlatform, unavailable: [upstream_unavailable] }
+  readingAgain: { from: agentTokenLedger, server: [server_error] }
+  recordingGrant: { from: credentialVends, server: [server_error] }
+  deletingCredential:
+    { from: outsidePlatform, unavailable: [upstream_unavailable] }
+  recordingRefusal: { from: credentialVends, server: [server_error] }
+
+# The main story: an agent asks for a credential within its token, and gets it.
+main:
+  given:
+    address: within
+    adapter: loaded
+    token: ofLiveNode
+    proof: good
+    tree: within
+    asks: within
+    platform: gives
+    endedMeanwhile: false
+  events: [ASK, DONE, DONE, DONE, DONE, DONE, DONE, DONE, DONE]
+
+initial: idle
+states:
+  idle:
+    title: Wait for an agent that needs a credential
+    source: apps/auth-server/src/app/routes/credentials/index.ts:143
+    on:
+      ASK:
+        target: countingAddress
+        say: 'a request comes in'
+        source: apps/auth-server/src/app/routes/credentials/index.ts:125
+
+  countingAddress:
+    title: Count the address
+    description: >-
+      Before anything of the request is read: 120 requests in a minute, for each realm and address.
+    source: apps/auth-server/src/app/routes/credentials/index.ts:125
+    invoke: { external: requestCounts }
+    on:
+      DONE:
+        - guard: addressOver
+          target: too_many_requests.address
+          say: 'the address is past its limit'
+          source: apps/auth-server/src/app/helpers/credential-limits.ts:102
+        - target: findingAdapter
+          say: 'the address has requests left'
+          source: apps/auth-server/src/app/routes/credentials/index.ts:143
+      FAIL.unavailable:
+        target: temporarily_unavailable.address_count
+        say: 'nobody can say how many it has made'
+        source: apps/auth-server/src/app/helpers/credential-limits.ts:96
+
+  findingAdapter:
+    title: Find the adapter the path names
+    description: >-
+      Before the token, as for any path that does not exist. Which adapters there are is no secret.
+    source: apps/auth-server/src/app/routes/credentials/index.ts:147
+    always:
+      - guard: adapterUnknown
+        target: not_found.adapter
+        say: 'none of that name is loaded'
+        source: apps/auth-server/src/app/routes/credentials/index.ts:148
+      - target: checkingToken
+        say: 'it is loaded'
+        source: apps/auth-server/src/app/routes/credentials/index.ts:149
+
+  checkingToken:
+    title: Check the access token
+    description: >-
+      The signature, the issuer, the expiry and the scheme. Whether it was revoked is asked once its holder is
+      known to ask, so that the record has who tried.
+    source: apps/auth-server/src/app/helpers/node-authentication.ts:167
+    always:
+      - guard: noToken
+        target: unauthorized.no_token
+        say: 'it sends none'
+        source: libs/fastify/plugins/jwt/src/lib/fastify-plugin-jwt.ts:1356
+      - guard: bearer
+        target: invalid_access_token.bearer
+        say: 'the token comes without the word of its holder'
+        source: libs/fastify/plugins/jwt/src/lib/fastify-plugin-jwt.ts:1408
+      - target: checkingProof
+        say: 'the token is valid and comes with the scheme DPoP'
+        source: libs/fastify/plugins/jwt/src/lib/fastify-plugin-jwt.ts:1413
+
+  checkingProof:
+    title: Check the DPoP proof
+    description: >-
+      RFC 9449 §7.1: for the method and the whole URL, so for this adapter alone, for this token, and under the
+      key the token is bound to.
+    source: apps/auth-server/src/app/helpers/node-authentication.ts:171
+    always:
+      - guard: proofRefused
+        target: invalid_dpop_proof.refused
+        say: 'there is none, or it is not for this request'
+        source: apps/auth-server/src/app/helpers/dpop-resource.ts:81
+      - guard: proofOfOtherKey
+        target: invalid_access_token.other_key
+        say: 'another key made it'
+        source: apps/auth-server/src/app/helpers/dpop-resource.ts:79
+      - target: spendingProof
+        say: 'it checks out'
+        source: libs/server/dpop/src/lib/verifier.ts:428
+
+  spendingProof:
+    title: Use the proof up
+    source: libs/server/dpop/src/lib/verifier.ts:428
+    invoke: { external: usedProofs }
+    on:
+      DONE:
+        - guard: proofUsed
+          target: invalid_dpop_proof.used
+          say: 'it was used before'
+          source: libs/server/dpop/src/lib/verifier.ts:433
+        - target: countingTree
+          say: 'the holder of the key asks'
+          source: apps/auth-server/src/app/routes/credentials/index.ts:150
+      FAIL.unavailable:
+        target: temporarily_unavailable.proof_store
+        say: 'whether the proof was used before cannot be told now'
+        source: apps/auth-server/src/app/helpers/dpop-resource.ts:69
+
+  countingTree:
+    title: Count the client in its tree
+    description: >-
+      60 requests in a minute for the nodes of one client in one tree, from whatever address. Before anything is
+      recorded, so nobody fills the record faster.
+    source: apps/auth-server/src/app/routes/credentials/index.ts:150
+    invoke: { external: requestCounts }
+    on:
+      DONE:
+        - guard: treeOver
+          target: too_many_requests.client_and_tree
+          say: 'the nodes of this client are past their limit in this tree'
+          source: apps/auth-server/src/app/helpers/credential-limits.ts:102
+        - target: readingHolder
+          say: 'they have requests left'
+          source: apps/auth-server/src/app/routes/credentials/index.ts:229
+      FAIL.unavailable:
+        target: temporarily_unavailable.tree_count
+        say: 'nobody can say how many they have made'
+        source: apps/auth-server/src/app/helpers/credential-limits.ts:96
+
+  readingHolder:
+    title: Find whose token it is
+    description: >-
+      The audience is this service and nothing else. The ledger has a row of the token that is not revoked and
+      names the key, and the person and the client still stand behind it.
+    source: apps/auth-server/src/app/helpers/credential-caller.ts:94
+    invoke: { external: agentTokenLedger }
+    on:
+      DONE:
+        - guard: notTaken
+          target: recordingRefusal
+          effect: [refuseToken]
+          say: 'the token gets nothing here'
+          source: apps/auth-server/src/app/routes/credentials/index.ts:230
+        - target: comparing
+          say: 'it is one of a live node'
+          source: apps/auth-server/src/app/routes/credentials/index.ts:237
+      FAIL.server:
+        target: server_error.holder
+        say: 'the ledger cannot be read'
+        source: apps/auth-server/src/app/routes/credentials/index.ts:229
+
+  comparing:
+    title: Compare what it asks for with what it may
+    description: >-
+      As the same strings. One object of the token holds all of it, and the type is registered for it at this
+      adapter now.
+    source: libs/server/credential-service/src/lib/vend.ts:112
+    always:
+      - guard: asksNothing
+        target: recordingRefusal
+        effect: [refuseAsked]
+        say: 'a list is empty, which a platform may read as everything'
+        source: libs/server/credential-service/src/lib/vend.ts:171
+      - guard: asksOtherResource
+        target: recordingRefusal
+        effect: [refuseAsked]
+        say: 'no object of the token reaches every resource'
+        source: libs/server/credential-service/src/lib/ceiling.ts:36
+      - guard: asksOtherPermission
+        target: recordingRefusal
+        effect: [refuseAsked]
+        say: 'none of those that do holds every permission'
+        source: libs/server/credential-service/src/lib/ceiling.ts:39
+      - guard: asksLostRight
+        target: recordingRefusal
+        effect: [refuseAsked]
+        say: 'the type is not registered for it'
+        source: libs/server/credential-service/src/lib/ceiling.ts:57
+      - guard: noIdentity
+        target: recordingRefusal
+        effect: [refuseIdentity]
+        say: 'there is no identity to get it from'
+        source: libs/server/credential-service/src/lib/vend.ts:123
+      - target: resolvingResources
+        say: 'it may have it'
+        source: libs/server/credential-service/src/lib/vend.ts:132
+
+  resolvingResources:
+    title: Ask the platform what each resource is
+    description: >-
+      By the id the platform gives it, so that another spelling or a former name is the same resource.
+    source: libs/server/credential-service/src/lib/platform.ts:158
+    invoke: { external: outsidePlatform }
+    on:
+      DONE:
+        - guard: severalInstallations
+          target: recordingRefusal
+          effect: [refuseInstallations]
+          say: 'they are of more than one installation'
+          source: libs/server/credential-service/src/lib/platform.ts:163
+        - target: makingCredential
+          say: 'they are all of one'
+          source: libs/server/credential-service/src/lib/platform.ts:164
+      FAIL.unavailable:
+        target: recordingRefusal
+        effect: [refusePlatform]
+        say: 'a read fails, is not found or is limited, and is never taken for a yes'
+        source: libs/server/credential-service/src/lib/platform.ts:196
+
+  makingCredential:
+    title: Ask the platform for the credential
+    description: >-
+      With the list of resources and the list of permissions, always.
+    source: libs/server/credential-service/src/lib/platform.ts:164
+    invoke: { external: outsidePlatform }
+    on:
+      DONE:
+        - guard: givesMore
+          target: deletingCredential
+          effect: [hold, refuseMore]
+          say: 'it can do more than was asked for, or nobody could use it'
+          source: libs/server/credential-service/src/lib/platform.ts:184
+        - target: readingAgain
+          effect: [hold]
+          say: 'it is what was asked for'
+          source: libs/server/credential-service/src/lib/vend.ts:144
+      FAIL.unavailable:
+        target: recordingRefusal
+        effect: [refusePlatform]
+        say: 'the platform gives none'
+        source: libs/server/credential-service/src/lib/platform.ts:196
+
+  readingAgain:
+    title: See whether the node is still live
+    description: >-
+      The platform took its time. Whoever ended the node meanwhile was told that it gets nothing any more.
+    source: libs/server/credential-service/src/lib/vend.ts:149
+    invoke: { external: agentTokenLedger }
+    on:
+      DONE:
+        - guard: ended
+          target: deletingCredential
+          effect: [refuseEnded]
+          say: 'it has ended'
+          source: libs/server/credential-service/src/lib/vend.ts:161
+        - target: recordingGrant
+          say: 'it is live'
+          source: libs/server/credential-service/src/lib/vend.ts:150
+      FAIL.server:
+        target: deletingCredential
+        effect: [fail]
+        say: 'the ledger cannot be read'
+        source: libs/server/credential-service/src/lib/vend.ts:152
+
+  recordingGrant:
+    title: Record the grant
+    description: >-
+      With an id of the credential, and never the credential.
+    source: apps/auth-server/src/app/routes/credentials/index.ts:197
+    invoke: { external: credentialVends }
+    on:
+      DONE:
+        target: granted
+        effect: [recordGrant]
+        say: 'the record has it'
+        source: libs/server/credential-service/src/lib/vend.ts:150
+      FAIL.server:
+        target: deletingCredential
+        effect: [fail]
+        say: 'the record cannot be written'
+        source: libs/server/credential-service/src/lib/vend.ts:152
+
+  deletingCredential:
+    title: Delete the credential at the platform
+    description: >-
+      Nobody gets it. Where the platform has no call for that, or does not answer, it works until it expires,
+      and the log says so.
+    source: libs/server/credential-service/src/lib/platform.ts:95
+    invoke: { external: outsidePlatform }
+    on:
+      DONE:
+        - guard: hasFailed
+          target: server_error.credential
+          effect: [delete]
+          say: 'a store had failed, and that is the answer'
+          source: libs/server/credential-service/src/lib/vend.ts:153
+        - target: recordingRefusal
+          effect: [delete]
+          say: 'it is gone'
+          source: libs/server/credential-service/src/lib/vend.ts:142
+      FAIL.unavailable:
+        - guard: hasFailed
+          target: server_error.credential
+          effect: [leave]
+          say: 'a store had failed, and that is the answer'
+          source: libs/server/credential-service/src/lib/vend.ts:153
+        - target: recordingRefusal
+          effect: [leave]
+          say: 'it is still there'
+          source: libs/server/credential-service/src/lib/platform.ts:99
+
+  recordingRefusal:
+    title: Record the refusal with its reason
+    source: apps/auth-server/src/app/routes/credentials/index.ts:197
+    invoke: { external: credentialVends }
+    on:
+      DONE:
+        - guard: forToken
+          target: invalid_access_token.not_taken
+          effect: [recordRefusal]
+          say: 'it was for the token'
+          source: apps/auth-server/src/app/routes/credentials/index.ts:277
+        - guard: forNothing
+          target: unprocessable_content.empty_list
+          effect: [recordRefusal]
+          say: 'it was for an empty list'
+          source: apps/auth-server/src/app/routes/credentials/index.ts:258
+        - guard: forResource
+          target: resource_outside_ceiling
+          effect: [recordRefusal]
+          say: 'it was for a resource'
+          source: apps/auth-server/src/app/routes/credentials/index.ts:256
+        - guard: forPermission
+          target: permission_outside_ceiling
+          effect: [recordRefusal]
+          say: 'it was for a permission'
+          source: apps/auth-server/src/app/routes/credentials/index.ts:256
+        - guard: forRight
+          target: outside_registered_rights
+          effect: [recordRefusal]
+          say: 'it was for what the type is registered for'
+          source: apps/auth-server/src/app/routes/credentials/index.ts:256
+        - guard: forIdentity
+          target: no_identity
+          effect: [recordRefusal]
+          say: 'it was for want of an identity'
+          source: apps/auth-server/src/app/routes/credentials/index.ts:256
+        - guard: forInstallations
+          target: unprocessable_content.several_installations
+          effect: [recordRefusal]
+          say: 'it was for resources of several installations'
+          source: apps/auth-server/src/app/routes/credentials/index.ts:266
+        - guard: forMore
+          target: upstream_unavailable.withheld
+          effect: [recordRefusal]
+          say: 'it was for a credential that is not handed out'
+          source: apps/auth-server/src/app/routes/credentials/index.ts:256
+        - guard: forEnd
+          target: invalid_access_token.ended_meanwhile
+          effect: [recordRefusal]
+          say: 'it was for a node that has ended'
+          source: apps/auth-server/src/app/routes/credentials/index.ts:277
+        - target: upstream_unavailable.no_credential
+          effect: [recordRefusal]
+          say: 'the platform gave none'
+          source: apps/auth-server/src/app/routes/credentials/index.ts:256
+      FAIL.server:
+        target: server_error.refusal
+        say: 'the record cannot be written'
+        source: apps/auth-server/src/app/routes/credentials/index.ts:197
+
+  # Exit: the credential
+
+  granted:
+    type: final
+    title: Answer the credential
+    description: >-
+      The record has it. How it is used and deleted is the platform’s, here that of the example adapter.
+    source: apps/auth-server/src/app/routes/credentials/index.ts:161
+    response:
+      status: 200
+      headers:
+        Content-Type: application/json; charset=utf-8
+        Cache-Control: no-store
+      body:
+        credential: the credential of the platform
+        expiresAt: the time the platform stops taking it
+        credentialId: the id the record has of it
+        upstreamGrantId: the id of the installation it came from
+        usage:
+          gitUsername: app-token
+          deletion:
+            method: DELETE
+            url: https://code.example/api/token
+
+  # Exits: a limit, a path
+
+  too_many_requests.address:
+    type: final
+    title: Refuse an address past its limit
+    description: >-
+      Nothing is read and nothing is recorded. It is no refusal: the same request works once the minute is over,
+      with a new proof.
+    source: apps/auth-server/src/app/helpers/credential-limits.ts:102
+    response:
+      status: 429
+      headers:
+        Content-Type: application/problem+json; charset=utf-8
+        Cache-Control: no-store
+        Retry-After: 'the seconds until the window ends, such as 60'
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#too-many-requests
+        status: 429
+        code: too_many_requests
+        trace_id: the request id
+
+  too_many_requests.client_and_tree:
+    type: final
+    title: Refuse the nodes of a client past their limit in a tree
+    description: >-
+      Nothing is recorded, and the platform hears nothing.
+    source: apps/auth-server/src/app/helpers/credential-limits.ts:102
+    response:
+      status: 429
+      headers:
+        Content-Type: application/problem+json; charset=utf-8
+        Cache-Control: no-store
+        Retry-After: 'the seconds until the window ends, such as 60'
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#too-many-requests
+        status: 429
+        code: too_many_requests
+        trace_id: the request id
+
+  not_found.adapter:
+    type: final
+    title: Answer that there is no such adapter
+    source: apps/auth-server/src/app/routes/credentials/index.ts:148
+    response:
+      status: 404
+      headers:
+        Content-Type: application/problem+json; charset=utf-8
+        Cache-Control: no-store
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#not-found
+        status: 404
+        code: not_found
+        trace_id: the request id
+
+  # Exits: nobody knows who asks, and nothing is recorded
+
+  unauthorized.no_token:
+    type: final
+    title: Refuse a request without an access token
+    source: libs/fastify/plugins/jwt/src/lib/fastify-plugin-jwt.ts:1356
+    response:
+      status: 401
+      headers:
+        Content-Type: application/problem+json; charset=utf-8
+        Cache-Control: no-store
+        WWW-Authenticate: DPoP with the proof algorithms the server takes
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#unauthorized
+        status: 401
+        code: unauthorized
+        trace_id: the request id
+
+  invalid_access_token.bearer:
+    type: final
+    title: Refuse a token under the scheme Bearer
+    source: libs/fastify/plugins/jwt/src/lib/fastify-plugin-jwt.ts:1408
+    response:
+      status: 401
+      headers:
+        Content-Type: application/problem+json; charset=utf-8
+        Cache-Control: no-store
+        WWW-Authenticate: DPoP with the error invalid_token and the proof algorithms the server takes
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#invalid-access-token
+        status: 401
+        code: invalid_access_token
+        trace_id: the request id
+
+  invalid_access_token.other_key:
+    type: final
+    title: Refuse a proof that another key made
+    source: apps/auth-server/src/app/helpers/dpop-resource.ts:79
+    response:
+      status: 401
+      headers:
+        Content-Type: application/problem+json; charset=utf-8
+        Cache-Control: no-store
+        WWW-Authenticate: DPoP with the error invalid_token and the proof algorithms the server takes
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#invalid-access-token
+        status: 401
+        code: invalid_access_token
+        trace_id: the request id
+
+  invalid_dpop_proof.refused:
+    type: final
+    title: Refuse a proof that is missing or for something else
+    source: apps/auth-server/src/app/helpers/dpop-resource.ts:81
+    response:
+      status: 401
+      headers:
+        Content-Type: application/problem+json; charset=utf-8
+        Cache-Control: no-store
+        WWW-Authenticate: DPoP with the error invalid_dpop_proof and the proof algorithms the server takes
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#invalid-dpop-proof
+        status: 401
+        code: invalid_dpop_proof
+        trace_id: the request id
+
+  invalid_dpop_proof.used:
+    type: final
+    title: Refuse a proof that was used before
+    source: libs/server/dpop/src/lib/verifier.ts:433
+    response:
+      status: 401
+      headers:
+        Content-Type: application/problem+json; charset=utf-8
+        Cache-Control: no-store
+        WWW-Authenticate: DPoP with the error invalid_dpop_proof and the proof algorithms the server takes
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#invalid-dpop-proof
+        status: 401
+        code: invalid_dpop_proof
+        trace_id: the request id
+
+  # Exits: a refusal that is on record
+
+  invalid_access_token.not_taken:
+    type: final
+    title: Refuse a token that gets nothing here
+    description: >-
+      One answer for every cause. The record has the reason: token_for_another_audience, token_unknown,
+      token_revoked, token_of_another_key or token_holder_refused.
+    source: apps/auth-server/src/app/routes/credentials/index.ts:277
+    response:
+      status: 401
+      headers:
+        Content-Type: application/problem+json; charset=utf-8
+        Cache-Control: no-store
+        WWW-Authenticate: DPoP with the error invalid_token and the proof algorithms the server takes
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#invalid-access-token
+        status: 401
+        code: invalid_access_token
+        trace_id: the request id
+
+  invalid_access_token.ended_meanwhile:
+    type: final
+    title: Refuse a node that ended while the platform answered
+    description: >-
+      The credential the platform gave is deleted.
+    source: apps/auth-server/src/app/routes/credentials/index.ts:277
+    response:
+      status: 401
+      headers:
+        Content-Type: application/problem+json; charset=utf-8
+        Cache-Control: no-store
+        WWW-Authenticate: DPoP with the error invalid_token and the proof algorithms the server takes
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#invalid-access-token
+        status: 401
+        code: invalid_access_token
+        trace_id: the request id
+
+  unprocessable_content.empty_list:
+    type: final
+    title: Refuse a list that is empty
+    source: apps/auth-server/src/app/routes/credentials/index.ts:258
+    response:
+      status: 422
+      headers:
+        Content-Type: application/problem+json; charset=utf-8
+        Cache-Control: no-store
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#unprocessable-content
+        status: 422
+        code: unprocessable_content
+        trace_id: the request id
+        errors:
+          - pointer: /resources
+            message: the words that say that it must name one
+          - pointer: /permissions
+            message: the words that say that it must name one
+
+  unprocessable_content.several_installations:
+    type: final
+    title: Refuse resources no one credential reaches
+    source: apps/auth-server/src/app/routes/credentials/index.ts:266
+    response:
+      status: 422
+      headers:
+        Content-Type: application/problem+json; charset=utf-8
+        Cache-Control: no-store
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#unprocessable-content
+        status: 422
+        code: unprocessable_content
+        trace_id: the request id
+        errors:
+          - pointer: /resources
+            message: the words that say that all are of one installation
+
+  resource_outside_ceiling:
+    type: final
+    title: Refuse a resource the token does not reach
+    source: apps/auth-server/src/app/routes/credentials/index.ts:256
+    response:
+      status: 403
+      headers:
+        Content-Type: application/problem+json; charset=utf-8
+        Cache-Control: no-store
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#resource-outside-ceiling
+        status: 403
+        code: resource_outside_ceiling
+        trace_id: the request id
+
+  permission_outside_ceiling:
+    type: final
+    title: Refuse a permission the token does not hold
+    source: apps/auth-server/src/app/routes/credentials/index.ts:256
+    response:
+      status: 403
+      headers:
+        Content-Type: application/problem+json; charset=utf-8
+        Cache-Control: no-store
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#permission-outside-ceiling
+        status: 403
+        code: permission_outside_ceiling
+        trace_id: the request id
+
+  outside_registered_rights:
+    type: final
+    title: Refuse what the type is not registered for
+    source: apps/auth-server/src/app/routes/credentials/index.ts:256
+    response:
+      status: 403
+      headers:
+        Content-Type: application/problem+json; charset=utf-8
+        Cache-Control: no-store
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#outside-registered-rights
+        status: 403
+        code: outside_registered_rights
+        trace_id: the request id
+
+  no_identity:
+    type: final
+    title: Refuse where there is no identity on the platform
+    source: apps/auth-server/src/app/routes/credentials/index.ts:256
+    response:
+      status: 403
+      headers:
+        Content-Type: application/problem+json; charset=utf-8
+        Cache-Control: no-store
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#no-identity
+        status: 403
+        code: no_identity
+        trace_id: the request id
+
+  upstream_unavailable.no_credential:
+    type: final
+    title: Answer that the platform gave no credential
+    description: >-
+      Also for a resource that the platform does not know: a read that fails is never taken for a yes.
+    source: apps/auth-server/src/app/routes/credentials/index.ts:256
+    response:
+      status: 502
+      headers:
+        Content-Type: application/problem+json; charset=utf-8
+        Cache-Control: no-store
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#upstream-unavailable
+        status: 502
+        code: upstream_unavailable
+        trace_id: the request id
+
+  upstream_unavailable.withheld:
+    type: final
+    title: Answer the same when it gave one that is not handed out
+    description: >-
+      The record has the id of the credential, and when it was deleted.
+    source: apps/auth-server/src/app/routes/credentials/index.ts:256
+    response:
+      status: 502
+      headers:
+        Content-Type: application/problem+json; charset=utf-8
+        Cache-Control: no-store
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#upstream-unavailable
+        status: 502
+        code: upstream_unavailable
+        trace_id: the request id
+
+  # Exits: a store that does not answer now, which says nothing of the request
+
+  temporarily_unavailable.address_count:
+    type: final
+    title: Ask to try again while requests cannot be counted
+    description: >-
+      Nothing is recorded.
+    source: apps/auth-server/src/app/helpers/credential-limits.ts:96
+    response:
+      status: 503
+      headers:
+        Content-Type: application/problem+json; charset=utf-8
+        Cache-Control: no-store
+        Retry-After: '5'
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#service-unavailable
+        status: 503
+        code: service_unavailable
+        trace_id: the request id
+
+  temporarily_unavailable.tree_count:
+    type: final
+    title: Ask to try again while those of a tree cannot be counted
+    description: >-
+      Nothing is recorded.
+    source: apps/auth-server/src/app/helpers/credential-limits.ts:96
+    response:
+      status: 503
+      headers:
+        Content-Type: application/problem+json; charset=utf-8
+        Cache-Control: no-store
+        Retry-After: '5'
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#service-unavailable
+        status: 503
+        code: service_unavailable
+        trace_id: the request id
+
+  temporarily_unavailable.proof_store:
+    type: final
+    title: Ask to try again while used proofs cannot be read
+    description: >-
+      It is no refusal of the token. Nothing is recorded, and the next request needs a new proof.
+    source: apps/auth-server/src/app/helpers/dpop-resource.ts:69
+    response:
+      status: 503
+      headers:
+        Content-Type: application/problem+json; charset=utf-8
+        Cache-Control: no-store
+        Retry-After: '5'
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#service-unavailable
+        status: 503
+        code: service_unavailable
+        trace_id: the request id
+
+  server_error.holder:
+    type: final
+    title: Fail when the ledger cannot be read
+    description: >-
+      The platform hears nothing.
+    source: apps/auth-server/src/app/routes/credentials/index.ts:229
+    response:
+      status: 500
+      headers:
+        Content-Type: application/problem+json; charset=utf-8
+        Cache-Control: no-store
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#internal-error
+        status: 500
+        code: internal_error
+        trace_id: the request id
+
+  server_error.refusal:
+    type: final
+    title: Fail when a refusal cannot be recorded
+    description: >-
+      Nobody gets a credential.
+    source: apps/auth-server/src/app/routes/credentials/index.ts:197
+    response:
+      status: 500
+      headers:
+        Content-Type: application/problem+json; charset=utf-8
+        Cache-Control: no-store
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#internal-error
+        status: 500
+        code: internal_error
+        trace_id: the request id
+
+  server_error.credential:
+    type: final
+    title: Fail without the credential
+    description: >-
+      The platform had given one. It is deleted, and the answer has nothing of it.
+    source: libs/server/credential-service/src/lib/vend.ts:153
+    response:
+      status: 500
+      headers:
+        Content-Type: application/problem+json; charset=utf-8
+        Cache-Control: no-store
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#internal-error
+        status: 500
+        code: internal_error
+        trace_id: the request id
+
+assertions:
+  - id: nobody-gets-a-credential-that-is-not-on-record
+    never: "state == 'granted' and onRecord != 'granted'"
+    say: 'A credential is answered only once the record has it'
+    source: libs/server/credential-service/src/lib/vend.ts:150
+  - id: nobody-gets-more-than-the-token
+    never: "state == 'granted' and not (token == 'ofLiveNode' and proof == 'good' and asks == 'within')"
+    say: 'Only the holder of a live token gets a credential, and only within it'
+    source: libs/server/credential-service/src/lib/vend.ts:112
+  - id: nothing-is-held-at-the-end-but-what-is-answered
+    never: "credential == 'held' and onRecord == 'refused'"
+    say: 'A credential that is not handed out is deleted before the refusal is recorded'
+    source: libs/server/credential-service/src/lib/vend.ts:142
+  - id: only-a-proved-holder-is-on-record
+    never: "onRecord != 'none' and (token in ['missing', 'bearer'] or proof != 'good')"
+    say: 'Nobody writes to the record without a token of the realm and the proof of its key'
+    source: apps/auth-server/src/app/routes/credentials/index.ts:150
+  - id: a-limit-records-nothing
+    never: "onRecord != 'none' and (address == 'over' or tree == 'over')"
+    say: 'A 429 has recorded nothing and asked nobody'
+    source: apps/auth-server/src/app/routes/credentials/index.ts:150

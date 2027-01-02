@@ -204,6 +204,13 @@
               "approval_required",
               "delegated_token_refused",
               "disabled_by_realm",
+              "resource_outside_ceiling",
+              "permission_outside_ceiling",
+              "outside_registered_rights",
+              "no_identity",
+              "binding_not_assigned",
+              "account_not_listed",
+              "approval_only",
               "not_found",
               "method_not_allowed",
               "conflict",
@@ -231,6 +238,7 @@
               "too_many_requests",
               "request_header_fields_too_large",
               "internal_error",
+              "upstream_unavailable",
               "service_unavailable"
             ]
           },
@@ -13648,6 +13656,255 @@
           },
           "500": {
             "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/credentials/v1-rc.0/{adapter}": {
+      "post": {
+        "tags": [
+          "Agent"
+        ],
+        "description": "Exchange an access token of an Authority Tree for a short-lived credential of an outside platform. The token is a DPoP-bound one whose only audience is `urn:qauth:aud:credentials:v1-rc.0`, sent under `Authorization: DPoP` with a proof for this request; an agent gets one by narrowing its own. The credential can do what was asked for and no more, which has to be within one object of the token’s `authorization_details` and within what its agent type is registered for at this adapter now. Every request with a valid token and proof is recorded. 403 and 502 say in `code` what stands in the way. 503 says nothing of the token: send the request again after `Retry-After`, with a new proof. 404 when no adapter of this name is loaded.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "resources": {
+                    "maxItems": 32,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "pattern": "^[!-~]{1,512}$"
+                    },
+                    "description": "Where the credential is to work: 1 to 32 places, each as an object of the token’s `authorization_details` has it in `locations`. All of one installation of the server’s identity on the platform."
+                  },
+                  "permissions": {
+                    "maxItems": 32,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "pattern": "^[!-~]{1,128}$"
+                    },
+                    "description": "What it is to do there: 1 to 32 permissions, each as the same object has it in `actions`."
+                  }
+                },
+                "required": [
+                  "resources",
+                  "permissions"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "path",
+            "name": "adapter",
+            "required": true,
+            "description": "The name of the credential adapter, as the rights of an agent type have it."
+          }
+        ],
+        "security": [
+          {
+            "dpopAuth": []
+          }
+        ],
+        "x-qauth-stability": "experimental",
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "credential": {
+                      "type": "string",
+                      "description": "The credential of the platform. Whoever has it can use it: keep it in memory, and out of logs."
+                    },
+                    "expiresAt": {
+                      "type": "string",
+                      "format": "date-time",
+                      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+                      "description": "When the platform stops taking it."
+                    },
+                    "credentialId": {
+                      "type": "string",
+                      "format": "uuid",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                      "description": "The id under which the server’s record has the credential. It confers nothing."
+                    },
+                    "upstreamGrantId": {
+                      "type": "string",
+                      "description": "The platform’s id of the grant the credential came from, such as the installation of an app."
+                    },
+                    "usage": {
+                      "type": "object",
+                      "properties": {
+                        "gitUsername": {
+                          "description": "The user name that goes with the credential as the password for `git` over https; `null` for a platform without git.",
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "deletion": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "properties": {
+                                "method": {
+                                  "type": "string",
+                                  "enum": [
+                                    "DELETE",
+                                    "POST"
+                                  ]
+                                },
+                                "url": {
+                                  "type": "string",
+                                  "format": "uri"
+                                }
+                              },
+                              "required": [
+                                "method",
+                                "url"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "description": "The call that deletes the credential, sent with the credential as `Authorization: Bearer`. `null` where the platform has none: the credential then works until it expires, whatever is revoked here."
+                        }
+                      },
+                      "required": [
+                        "gitUsername",
+                        "deletion"
+                      ],
+                      "additionalProperties": false,
+                      "description": "How its holder uses it."
+                    }
+                  },
+                  "required": [
+                    "credential",
+                    "expiresAt",
+                    "credentialId",
+                    "upstreamGrantId",
+                    "usage"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "421": {
+            "description": "Misdirected Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Bad Gateway",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
             "content": {
               "application/problem+json": {
                 "schema": {

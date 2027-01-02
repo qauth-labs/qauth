@@ -301,20 +301,20 @@ states:
       JSON, or a form, of 1 MiB at most, Fastify's own limit. text/plain is read too, by the parser Fastify brings, and
       the schema refuses the string it gives, as it refuses a request with no body. These refusals come before RFC
       7591's own, so they are the invalid_request of any OAuth endpoint.
-    source: apps/auth-server/src/app/app.ts:1739
+    source: apps/auth-server/src/app/app.ts:1767
     always:
       - guard: "gate == 'unsupportedMedia'"
         target: invalid_request.unsupported_media_type
         say: 'the server has no parser for the media type of the body'
-        source: apps/auth-server/src/app/plugins/error-handler.ts:438
+        source: apps/auth-server/src/app/plugins/error-handler.ts:440
       - guard: "gate == 'bodyTooLarge'"
         target: invalid_request.body_too_large
         say: 'the body is over 1 MiB'
-        source: apps/auth-server/src/app/plugins/error-handler.ts:438
+        source: apps/auth-server/src/app/plugins/error-handler.ts:440
       - guard: "gate == 'bodyMalformed'"
         target: invalid_request.malformed_body
         say: 'the body says it is JSON, and is not'
-        source: apps/auth-server/src/app/plugins/error-handler.ts:438
+        source: apps/auth-server/src/app/plugins/error-handler.ts:440
       - target: validatingSchema
         say: 'the request has its metadata'
         source: apps/auth-server/src/app/routes/oauth/register.ts:92
@@ -378,14 +378,14 @@ states:
       - guard: "caller == 'revokedToken'"
         target: invalid_token.revoked
         say: 'the token is on the revocation denylist'
-        source: libs/fastify/plugins/jwt/src/lib/fastify-plugin-jwt.ts:1399
+        source: libs/fastify/plugins/jwt/src/lib/fastify-plugin-jwt.ts:1401
       - guard: "caller == 'dpopBoundToken'"
         target: invalid_token.dpop_bound
         say: 'the token is bound to a DPoP key'
-        source: libs/fastify/plugins/jwt/src/lib/fastify-plugin-jwt.ts:1428
+        source: libs/fastify/plugins/jwt/src/lib/fastify-plugin-jwt.ts:1430
       - target: checkingManagementToken
         say: 'the token verifies'
-        source: libs/fastify/plugins/jwt/src/lib/fastify-plugin-jwt.ts:1431
+        source: libs/fastify/plugins/jwt/src/lib/fastify-plugin-jwt.ts:1433
 
   checkingManagementToken:
     title: Accept only a management token of an active developer
@@ -593,7 +593,7 @@ states:
       FAIL.server:
         target: server_error.primary
         say: 'the database fails; nothing is written'
-        source: apps/auth-server/src/app/plugins/error-handler.ts:759
+        source: apps/auth-server/src/app/plugins/error-handler.ts:761
 
   decidingOwner:
     title: Ask the proof of the primary identity's kind
@@ -644,7 +644,7 @@ states:
       FAIL.server:
         target: server_error.provider
         say: 'the database fails; nothing is written'
-        source: apps/auth-server/src/app/plugins/error-handler.ts:759
+        source: apps/auth-server/src/app/plugins/error-handler.ts:761
 
   decidingProvider:
     title: Count an upstream identity only while its provider vouches for it
@@ -719,7 +719,7 @@ states:
       FAIL.server:
         target: server_error.client_store
         say: 'the database fails'
-        source: apps/auth-server/src/app/plugins/error-handler.ts:759
+        source: apps/auth-server/src/app/plugins/error-handler.ts:761
 
   recordingCreated:
     title: Record the registration
@@ -740,7 +740,7 @@ states:
       FAIL.server:
         target: server_error.event
         say: 'the event store fails'
-        source: apps/auth-server/src/app/plugins/error-handler.ts:759
+        source: apps/auth-server/src/app/plugins/error-handler.ts:761
 
   # Exits
 
@@ -820,7 +820,7 @@ states:
   invalid_request.unsupported_media_type:
     type: final
     title: Refuse a body of a media type the server does not read
-    source: apps/auth-server/src/app/plugins/error-handler.ts:480
+    source: apps/auth-server/src/app/plugins/error-handler.ts:482
     response:
       status: 415
       headers:
@@ -832,7 +832,7 @@ states:
   invalid_request.body_too_large:
     type: final
     title: Refuse a body over 1 MiB
-    source: apps/auth-server/src/app/plugins/error-handler.ts:480
+    source: apps/auth-server/src/app/plugins/error-handler.ts:482
     response:
       status: 413
       headers:
@@ -844,7 +844,7 @@ states:
   invalid_request.malformed_body:
     type: final
     title: Refuse a JSON body that does not parse
-    source: apps/auth-server/src/app/plugins/error-handler.ts:480
+    source: apps/auth-server/src/app/plugins/error-handler.ts:482
     response:
       status: 400
       headers:
@@ -921,7 +921,7 @@ states:
   invalid_token.revoked:
     type: final
     title: Refuse a revoked token
-    source: libs/fastify/plugins/jwt/src/lib/fastify-plugin-jwt.ts:1399
+    source: libs/fastify/plugins/jwt/src/lib/fastify-plugin-jwt.ts:1401
     response:
       status: 401
       headers:
