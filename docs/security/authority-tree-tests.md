@@ -237,6 +237,8 @@ its line, nor whether an issue is still open. A review does all of that.
 - **015-1.2** No token of the tree outlives its end in a race with it.
   - Test: `apps/auth-server/src/app/authority-tree-revocation.integration.test.ts`, "leaves no live descendant when a spawn races the walk"
   - Test: `apps/auth-server/src/app/authority-tree-revocation.integration.test.ts`, "leaves no live refresh token when a refresh races %s, and neither ends in a deadlock"
+  - Test: `apps/auth-server/src/app/agent-revocation.integration.test.ts`, "finds or refuses each root, refresh and spawn on its way, and neither side deadlocks"
+  - Test: `apps/auth-server/src/app/agent-revocation.integration.test.ts`, "waits for a root that holds the agent, and ends its tree"
 - **015-1.3** The deletion of a client or of an account ends its trees.
   - Issue: #1725, with the trees of a deleted client and of a deleted account.
 - **015-1.4** A person who signs out of a browser keeps their trees, and not a
@@ -283,6 +285,8 @@ its line, nor whether an issue is still open. A review does all of that.
 - **015-3.2** Each route of the owner touches the rows of that person alone.
   - Test: `apps/auth-server/src/app/account-agent-sessions.integration.test.ts`, "is 404 to a read of another person, whose end of it counts 0 like one of an unknown and of an ended id"
   - Test: `apps/auth-server/src/app/account-agents.integration.test.ts`, "are 404 to anybody else on every route, and stay as they are"
+  - Test: `apps/auth-server/src/app/agent-revocation.integration.test.ts`, "ends both trees of the agent, and leaves those of another agent and of none"
+  - Test: `apps/auth-server/src/app/agent-revocation.integration.test.ts`, "refuses a token of a tree, and is 404 to a person who does not own the agent"
 - **015-3.3** A node's routes refuse the person. A node ends itself and what is
   below it, and nothing above it, beside it or in another tree.
   - Test: `apps/auth-server/src/app/authority-tree-node-revocation.integration.test.ts`, "refuses the person's own account API token with 401, as Bearer and bound to a key"
@@ -297,7 +301,17 @@ its line, nor whether an issue is still open. A review does all of that.
   - Issue: #1723, the raise of an agent's root ceiling.
   - Issue: #1746, the bindings of an agent.
   - Issue: #1762, the requests, windows, mutes and blocks of remote approval.
-- **015-3.6** Residual risk: a stolen session of the account console is the owner,
+- **015-3.6** Nothing from before the end of every session of an agent, or before its
+  deactivation, goes on or starts a tree.
+  - Test: `apps/auth-server/src/app/agent-revocation.integration.test.ts`, "gives no refresh, no spawn and no narrower token in an ended tree, and nothing for a code from before"
+  - Test: `apps/auth-server/src/app/agent-revocation.integration.test.ts`, "ends its live trees, and a reactivation brings none back"
+  - Test: `apps/auth-server/src/app/agent-revocation.integration.test.ts`, "answers 503 while the denylist cannot be written, with every token inactive all the same, and 0 once it can"
+- **015-3.7** An admin ends the trees of an agent of their own realm alone, with an
+  approval for that agent, and one who may only read ends none.
+  - Test: `apps/auth-server/src/app/agent-revocation.integration.test.ts`, "needs an approval of this agent, and then ends its trees in their name"
+  - Test: `apps/auth-server/src/app/agent-revocation.integration.test.ts`, "lets one with qauth:admin:read alone list the agents of a user, and stop none"
+  - Test: `apps/auth-server/src/app/agent-revocation.integration.test.ts`, "stops no agent of another realm than the one of the grant"
+- **015-3.8** Residual risk: a stolen session of the account console is the owner,
   as it was before the tree.
 
 ### ADR-015 Decision 4: Agent types authenticate by a strict client assertion

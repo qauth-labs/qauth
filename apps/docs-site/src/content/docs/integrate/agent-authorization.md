@@ -520,6 +520,7 @@ first one, each refresh, and those of every agent yours starts. Introspection na
 | While the person was reading, they deactivated the agent, took a requested scope out of its root ceiling, or changed the handle you sent. | The same error as above, and no code.                                                                            |
 | While the person was reading, the agent got another name or picture, or its handle became another agent's.                                | Nothing at once: the person is asked again on a new screen, and a code comes once they allow that one.           |
 | After the person allowed it and before you redeemed the code, they deactivated the agent or took a granted scope out of its root ceiling. | `invalid_grant`, or `invalid_scope` for the root ceiling, from the token endpoint. The code is spent: ask again. |
+| After the person allowed it and before you redeemed the code, they or an admin ended every session of the agent.                          | `invalid_grant` from the token endpoint: the code is spent with the sessions. Ask again.                         |
 
 ### What the person sees of your agent
 
@@ -1001,9 +1002,11 @@ node by itself, and ends alone with what was made from it.
 
 **The person ends it too**, whenever they want and with no word to the agent: through
 the [account API](/integrate/api-reference/#get-accountv1-rc1agent-sessions) they see every
-session that acts for them and end one, or a part of it. Expect an `invalid_grant` at a
-refresh, or an `invalid_request` at an exchange, at any time, and do not start over
-without the person.
+session that acts for them and end one, or a part of it. They also end every session of
+[an agent of their own](#name-the-persons-own-agent) at once, or
+[deactivate it](/integrate/api-reference/#post-accountv1-rc1agentsagentidrevoke), and an
+admin of the realm can do the first. Expect an `invalid_grant` at a refresh, or an
+`invalid_request` at an exchange, at any time, and do not start over without the person.
 
 At `/oauth/revoke`, only the client a token was issued to revokes it. The program that
 started an agent does not hold that one's token, so it

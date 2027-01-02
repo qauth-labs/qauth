@@ -10,7 +10,8 @@
 > behind that switch, the refresh rule of Decision 2 (#1679) has shipped, and
 > Decision 4 at the endpoints that exist (#1673). _Amended 2027-01-02:_ so have a node's
 > routes of Decision 3, with Decision 4 at them and the limits of Decision 6 (#1712), the
-> owner's session routes of Decision 3 (#1713), and Decision 1 for a refresh family that
+> owner's session routes of Decision 3 (#1713), its revoke-by-agent with the admin's of
+> question 10 (#1704), and Decision 1 for a refresh family that
 > is revoked (#1711), and not yet for a client or an account that is deleted, whose
 > refresh tokens a foreign key deletes, and the repeated refresh of Decision 2 (#1729).
 > Nothing else has shipped.
@@ -385,6 +386,9 @@ it. A 429 mints, grants and revokes nothing.**
   count with the other calls of the person's sign-in at the account API, 100 an hour by
   default, and never by address alone. So an owner who used them up waits, or signs in
   anew, to end one session; revoke-all (#1727) stays exempt.
+- _Amended 2027-01-02 (#1704):_ the owner's revoke-by-agent has counts of its own, as the
+  other routes of an agent do: 30 a minute for each person, and 1000 for an address. No other
+  call of the person uses them up.
 - A 429 is not a refusal (decision 2), an approval or a revocation. The
   broker honours `Retry-After`; a revocation answered 429 is retried, within
   ADR-014's one-lifetime window.
@@ -819,6 +823,9 @@ question below.
     ADR-019. Revoke-by-agent and disabling a
     transmitter need `qauth:admin:security` and a passkey approval per operation.
     The view the public profile withholds needs `qauth:admin:read`.
+    _Amended 2027-01-02 (#1704):_ revoke-by-agent is the operation `agents.revoke`, with a
+    permission of its own, `agents.security`. The view is `users.agents.list`, with
+    `users.read`.
 11. **Sign-out and an agent client's family with no `tree_id` yet.** Options:
     end it, as ADR-014 decision 1's text does; spare it, as "agents survive
     the browser logout" reads. **Default:** end it; the option would change

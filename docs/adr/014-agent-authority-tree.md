@@ -18,7 +18,8 @@
 > (§4(d), §5, #1710), its scope half on the delegation branch (§4(d), #753), the
 > cascade of RFC 7009 revocation (§6, #1702), the end of a tree with its root's grant
 > (§6, #1711), a node's own revocation by `jti` and `tree_id` (§6, #1712), and the routes
-> by which the person reads their trees and ends one (§6, §7, #1713). Parts it builds on
+> by which the person reads their trees and ends one (§6, §7, #1713), and the end of every
+> tree of one agent, by its owner or an admin (§13, #1704). Parts it builds on
 > have shipped: DPoP, client
 > assertions at introspection and revocation, passkeys, security-event streams
 > and `resource-guard`. Every fork takes the fail-closed option, every new
@@ -595,6 +596,35 @@
 > - The agent's id, handle and name are in the step's `params`, which whoever holds the
 >   interaction's id can read: a page without script names the agent too.
 > - An agent deactivated later starts no new tree, and its live ones go on until #1704.
+>
+> **Amended 2027-01-02 (#1704):** every live tree of one agent ends with one call (§13),
+> behind the switch. What the record left open:
+>
+> - §13's `POST /api/agents/{id}/revoke` is two routes, since each API has one kind of
+>   caller: `POST /account/v1-rc.1/agents/{agentId}/revoke` for the owner, and the security
+>   operation `agents.revoke` of the admin API for an admin of the realm, as question 10 of
+>   ADR-015 decided. Both, and the deactivation of an agent, run one function,
+>   `endAgentAuthority`. Whatever else comes to give an agent access is ended there.
+> - Deactivating an agent ends its live trees as well: "roots no new tree" alone would leave
+>   it at work. A reactivation brings none back.
+> - An authorization code for the agent that nobody redeemed is spent with them. It is an
+>   approval from before the call, and would start a tree after it.
+> - The locks go from the agent's row to the codes, the owner's token lock, those of the
+>   clients the person's tokens are for, and then the trees by `tree_id`. A mint that roots
+>   in the agent locks its row first. So it is found, or it is refused.
+> - A tree is live while its root is not revoked and a token or a refresh token of it works.
+>   A refresh token that expired less than a minute ago counts here, since a refresh that
+>   took it may be under way.
+> - The admin role has no grant on the ledger, so the lock, the end, the count and the page
+>   of ended tokens are database functions (migration 0158).
+> - `agent_tree_ends` has `user:<id>` or `admin:<id>`, with the reason `owner_revocation`,
+>   `admin_revocation` or `agent_deactivated`. One event for each call,
+>   `user.agent_authority_ended`, has the counts.
+> - An admin's call has used its approval once it commits, so it answers `200` whether or not
+>   the denylist took the tokens, and the repair job writes what it did not. The owner gets
+>   the `503` of ADR-015 Decision 1.
+> - The approval binds the agent and its owner, and not what else about the agent changes
+>   while it waits. An admin sees how many live trees an agent has, and nothing of them.
 
 ## Context
 
