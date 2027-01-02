@@ -121,6 +121,34 @@ export function isShownText(
   return length <= maxLength;
 }
 
+/**
+ * A display string of an approval as the Interaction API and the account API
+ * show it: as the approval stored it, which shows every character the rules
+ * above may not show as it is escaped and a backslash doubled, with the
+ * characters the contracts' display rule also refuses escaped the same way: a
+ * markup bracket, and a space at either end.
+ */
+export function interactionDisplayText(stored: string): string {
+  const shown = Array.from(stored, (codePoint) =>
+    codePoint === '<' || codePoint === '>' ? escaped(codePoint) : codePoint
+  );
+  for (
+    let index = 0;
+    index < shown.length && shown[index] === ' ';
+    index += 1
+  ) {
+    shown[index] = escaped(' ');
+  }
+  for (
+    let index = shown.length - 1;
+    index >= 0 && shown[index] === ' ';
+    index -= 1
+  ) {
+    shown[index] = escaped(' ');
+  }
+  return shown.join('');
+}
+
 /** Text the requester wrote, shown as a quotation and never as the operation. */
 export interface QuotedText {
   readonly type: 'quote';

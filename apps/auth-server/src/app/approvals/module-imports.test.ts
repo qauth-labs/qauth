@@ -67,6 +67,18 @@ describe('the shared approval module (#1655)', () => {
     );
   });
 
+  it('is joined by the approvals of account operations, which know no rule of the admin API (#1665)', () => {
+    const directory = join(APP_DIR, 'account-approvals');
+    const { reached, found } = adminImports(
+      readdirSync(directory)
+        .filter((name) => name.endsWith('.ts') && !name.endsWith('.test.ts'))
+        .map((name) => join(directory, name))
+    );
+    // Every event of the server names the approvals an admin operation ran on.
+    expect(found).toEqual(['helpers/user-events.ts -> admin/applied-change']);
+    expect(reached).toContain(join(__dirname, 'op-hash.ts'));
+  });
+
   it('would be caught importing it, directly or through another module', () => {
     expect(
       adminImports([join(APP_DIR, 'helpers', 'approval-page.ts')]).found

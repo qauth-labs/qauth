@@ -55,6 +55,8 @@ interface Row {
   externalSub: string;
   credentialData: Record<string, unknown>;
   disabledAt: Date | null;
+  /** Until when the passkey is new: bound after a sign-in with the password alone (#1064). */
+  newUntil?: number | null;
 }
 
 function approval(
@@ -165,13 +167,13 @@ function setup(
   };
   const log = { warn: vi.fn(), info: vi.fn() };
   const challenges = memoryChallenges();
-  const factorFor = (purpose: ApprovalPurpose) =>
+  const factorFor = (purpose: ApprovalPurpose, settledOnly = false) =>
     createWebAuthnApprovalFactor(
       { repositories, log } as unknown as Pick<
         FastifyInstance,
         'repositories' | 'log'
       >,
-      { challenges, purpose }
+      { challenges, purpose, settledOnly }
     );
   const factor = factorFor(PURPOSE);
   const passkeyOf = (account: Approver): SoftPasskey => {
@@ -402,6 +404,46 @@ describe('the passkey factor of an approval (#623)', () => {
       /holds no passkey/
     );
     expect(await factor.credentialsOf(alice)).toEqual([]);
+  });
+
+  it('takes no passkey that is new where only a settled one counts, and takes it once its window is over (#1665)', async () => {
+    const { factor, factorFor, rows, passkeyOf, answer } = setup([alice]);
+    const settled = factorFor(PURPOSE, true);
+    const target = approval();
+    const [row] = rows;
+    if (row === undefined) throw new Error('no passkey');
+    row.newUntil = Date.now() + 60_000;
+    expect(await settled.credentialsOf(alice)).toEqual([]);
+    expect(await refusalOf(settled.createChallenge(target, alice))).toContain(
+      'holds no passkey'
+    );
+    // The admin's factor leaves that to the two-admin rule.
+    expect(await factor.credentialsOf(alice)).toEqual([row.externalSub]);
+
+    // A passkey that turns new between the challenge and its answer.
+    row.newUntil = null;
+    const challenge = await settled.createChallenge(target, alice);
+    row.newUntil = Date.now() + 60_000;
+    expect(
+      await refusalOf(
+        settled.verify({
+          approval: target,
+          approver: alice,
+          response: answer(challenge, passkeyOf(alice)),
+        })
+      )
+    ).toContain('new-credential');
+
+    row.newUntil = Date.now() - 1;
+    expect(await settled.credentialsOf(alice)).toEqual([row.externalSub]);
+    const again = await settled.createChallenge(target, alice);
+    await expect(
+      settled.verify({
+        approval: target,
+        approver: alice,
+        response: answer(again, passkeyOf(alice)),
+      })
+    ).resolves.toBe(row.externalSub);
   });
 
   it('makes no challenge for an account with no passkey of its realm', async () => {
