@@ -1579,11 +1579,11 @@ export const approvalRequestSchema = closedObject(
     ),
     params: urlMembers('Its path parameters, by name.'),
     query: urlMembers('Its query, by name.'),
-    body: openObject(
-      {},
-      [],
-      'Its body, exactly as it will be sent. It may hold a secret, such as a key: it is neither stored nor logged.'
-    ),
+    // Of any shape: the operation's own schema is what it has to pass.
+    body: {
+      description:
+        'Its body, exactly as it will be sent. It may hold a secret, such as a key: it is neither stored nor logged.',
+    },
   },
   ['operation'],
   'The call an approval is for.'

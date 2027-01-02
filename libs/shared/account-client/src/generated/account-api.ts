@@ -797,7 +797,7 @@ export interface ApprovalRequest {
     [key: string]: string;
   };
   /** Its body, exactly as it will be sent. It may hold a secret, such as a key: it is neither stored nor logged. */
-  body?: Record<string, never>;
+  body?: unknown;
 }
 
 /** A person’s approval of one call of an operation. */

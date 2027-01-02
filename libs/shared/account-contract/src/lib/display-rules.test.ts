@@ -56,12 +56,14 @@ const FORBIDDEN_SAMPLES = [
   `line${String.fromCodePoint(0x2028)}separator`,
 ];
 
+/** The only object that may carry members it does not declare: the problem document (RFC 9457 §3.2). */
+const OPEN_OBJECTS = ['Problem'];
+
 /**
- * The only objects that may carry members they do not declare: the problem
- * document (RFC 9457 §3.2), and the body of the call an approval is for, which the
- * schema of that operation describes (#1665).
+ * The only value of any shape: the body of the call an approval is for, which the
+ * schema of that operation describes (#1665). It is no part of any answer.
  */
-const OPEN_OBJECTS = ['Problem', 'ApprovalRequest.body'];
+const UNTYPED = ['ApprovalRequest.body'];
 
 /** The longest bounded string the API carries. */
 const MAX_LENGTH_CAP = 2048;
@@ -321,7 +323,7 @@ describe('the display rule (ADR-019 Decision 6)', () => {
       expect(purpose.test(sample), JSON.stringify(sample)).toBe(false);
   });
 
-  it('gives every schema a type, and closes every object but the problem document and an approved body', () => {
+  it('gives every schema a type but an approved body, and closes every object but the problem document', () => {
     const typed = ['type', 'const', 'enum', '$ref', 'oneOf', 'not'];
     const problems: string[] = [];
     const seen = new Set<string>();
@@ -335,7 +337,7 @@ describe('the display rule (ADR-019 Decision 6)', () => {
         visit(schemas[name] ?? {}, name);
         return;
       }
-      if (!typed.some((keyword) => keyword in schema))
+      if (!typed.some((keyword) => keyword in schema) && !UNTYPED.includes(at))
         problems.push(`${at} has no type`);
       if (schema['type'] === 'object') {
         objects++;

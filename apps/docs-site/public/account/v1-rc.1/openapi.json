@@ -16691,9 +16691,7 @@
             "maxProperties": 32
           },
           "body": {
-            "type": "object",
-            "description": "Its body, exactly as it will be sent. It may hold a secret, such as a key: it is neither stored nor logged.",
-            "properties": {}
+            "description": "Its body, exactly as it will be sent. It may hold a secret, such as a key: it is neither stored nor logged."
           }
         },
         "required": [
