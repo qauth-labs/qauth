@@ -571,7 +571,12 @@ describe('rewriteRecordLink — the real docs/adr and docs/security corpus, enum
     //
     // 731 → 732 with the 2027-01-01 amendment to ADR-008 (#1703): one → ROUTE
     // (ADR-008 → ADR-014).
-    expect(extractAllLinks()).toHaveLength(732);
+    //
+    // 732 → 745 with docs/security/authority-tree-tests.md (#1738): one anchor and
+    // four → ROUTE in the new record (ADR-014, ADR-015, ADR-016 and the threat
+    // model), and four anchors and four → ROUTE in the threat model (the three ADRs
+    // and the new record).
+    expect(extractAllLinks()).toHaveLength(745);
   });
 
   it('every link falls into exactly one of the four outcomes, with none left unresolved', () => {
@@ -729,7 +734,8 @@ describe('rewriteRecordLink — the real docs/adr and docs/security corpus, enum
     // ADR-014's watch-list amendment (#1661): 394 → 396 external and 40 → 43
     // anchors.
     // ADR-014's act rules (#1662): 396 → 395 external.
-    expect(untouchedExternalOrAnchor).toBe(395 + 43);
+    // The tests of the Authority Tree (#1738): 43 → 48 anchors.
+    expect(untouchedExternalOrAnchor).toBe(395 + 48);
     //
     // The 2026-10-11 decisions on ADR-011: 228 → 229 route (net +1, see the total
     // above). External, anchors, blob and unresolved unchanged.
@@ -761,7 +767,8 @@ describe('rewriteRecordLink — the real docs/adr and docs/security corpus, enum
     // ADR-022, ADR-022 → ADR-005).
     // The internal review before v0.4.0 (#1508): 262 → 264 route.
     // The lifetimes of a tree's tokens (#1703): 264 → 265 route (ADR-008 → ADR-014).
-    expect(rewrittenToRoute).toBe(265);
+    // The tests of the Authority Tree (#1738): 265 → 273 route (see the total above).
+    expect(rewrittenToRoute).toBe(273);
     //
     // The 2026-12-03 amendment to ADR-005: 24 → 25 blob (the spec pin log).
     // External, anchors, route and unresolved unchanged.
