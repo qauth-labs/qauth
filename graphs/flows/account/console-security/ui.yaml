@@ -647,7 +647,7 @@ nodes:
     tone: warning
     text: { key: Security.change.signedOut }
     in: [signedOut]
-    source: apps/account-console/src/components/account-action.tsx:389
+    source: apps/account-console/src/components/account-action.tsx:458
   notChangedAlert:
     type: alert
     component: Alert
@@ -655,7 +655,7 @@ nodes:
     tone: danger
     text: { key: Security.change.notChanged, params: { errorCode: errorCode } }
     in: [notChanged]
-    source: apps/account-console/src/components/account-action.tsx:396
+    source: apps/account-console/src/components/account-action.tsx:465
   undecidedAlert:
     type: alert
     component: Alert
@@ -663,7 +663,7 @@ nodes:
     tone: warning
     text: { key: Security.change.undecided, params: { errorCode: errorCode } }
     in: [changeUndecided]
-    source: apps/account-console/src/components/account-action.tsx:392
+    source: apps/account-console/src/components/account-action.tsx:461
   signInAgainAlert:
     type: alert
     component: Alert
@@ -671,7 +671,7 @@ nodes:
     tone: warning
     text: { key: Security.change.signInAgain }
     in: [signInAgain]
-    source: apps/account-console/src/components/account-action.tsx:383
+    source: apps/account-console/src/components/account-action.tsx:452
   changedStatus:
     type: status
     component: Status
@@ -679,7 +679,7 @@ nodes:
     tone: success
     text: { key: Security.change.changed }
     in: [passwordChanged]
-    source: apps/account-console/src/components/account-action.tsx:338
+    source: apps/account-console/src/components/account-action.tsx:404
   submitButton:
     type: action
     component: Button

@@ -654,12 +654,12 @@ states:
       READ:
         target: showingStep
         say: 'the ceremony page reads the step by the interaction id'
-        source: apps/auth-server/src/app/routes/interaction-api.ts:1439
+        source: apps/auth-server/src/app/routes/interaction-api.ts:1440
 
   showingStep:
     title: Return the confirm step
     description: The step read needs the interaction id only and holds no personal data.
-    source: apps/auth-server/src/app/routes/interaction-api.ts:1446
+    source: apps/auth-server/src/app/routes/interaction-api.ts:1447
     response:
       status: 200
       headers:
@@ -677,7 +677,7 @@ states:
       READ_PERSONAL:
         target: showingPersonal
         say: 'the ceremony page reads the personal data, with the flow cookie'
-        source: apps/auth-server/src/app/routes/interaction-api.ts:1465
+        source: apps/auth-server/src/app/routes/interaction-api.ts:1466
       ANSWER:
         target: checkingAnswer
         say: 'the person answers, with the CSRF value of this view; the answer takes the turn'
@@ -685,12 +685,12 @@ states:
       CANCEL:
         target: takingCancel
         say: 'the person cancels, with the CSRF value of this view'
-        source: apps/auth-server/src/app/routes/interaction-api.ts:2032
+        source: apps/auth-server/src/app/routes/interaction-api.ts:2033
 
   showingPersonal:
     title: Return the confirm step's personal data
     description: Only to the browser whose flow cookie binds the interaction, and never from another origin.
-    source: apps/auth-server/src/app/routes/interaction-api.ts:1482
+    source: apps/auth-server/src/app/routes/interaction-api.ts:1483
     response:
       status: 200
       headers:
@@ -703,7 +703,7 @@ states:
       READ:
         target: showingStep
         say: 'the ceremony page reads the step again'
-        source: apps/auth-server/src/app/routes/interaction-api.ts:1439
+        source: apps/auth-server/src/app/routes/interaction-api.ts:1440
       ANSWER:
         target: checkingAnswer
         say: 'the person answers, with the CSRF value of the step view'
@@ -711,22 +711,22 @@ states:
       CANCEL:
         target: takingCancel
         say: 'the person cancels, with the CSRF value of the step view'
-        source: apps/auth-server/src/app/routes/interaction-api.ts:2032
+        source: apps/auth-server/src/app/routes/interaction-api.ts:2033
 
   checkingAnswer:
     title: Check the answer against the step's grammar
     description: >-
       { type: urn:qauth:ia:logout_confirm:v1-rc.0, csrf, decision: logout | logout_all | stay }, nothing else. A refusal
       gives the turn back; the step and its CSRF value stay.
-    source: apps/auth-server/src/app/routes/interaction-api.ts:831
+    source: apps/auth-server/src/app/routes/interaction-api.ts:832
     always:
       - guard: "decision == 'malformed'"
         target: invalid_answer.grammar
         say: 'the answer does not pass the step grammar'
-        source: apps/auth-server/src/app/routes/interaction-api.ts:787
+        source: apps/auth-server/src/app/routes/interaction-api.ts:788
       - target: takingFinish
         say: 'the answer passes the grammar'
-        source: apps/auth-server/src/app/routes/interaction-api.ts:832
+        source: apps/auth-server/src/app/routes/interaction-api.ts:833
 
   takingFinish:
     title: End the interaction before anything is decided
@@ -1169,7 +1169,7 @@ states:
     title: Send the browser back to the app after the person signed out
     redirect: success
     carries: [state]
-    source: apps/auth-server/src/app/routes/interaction-api.ts:1892
+    source: apps/auth-server/src/app/routes/interaction-api.ts:1893
     response:
       status: '200; for a form post whose return URI is on the realm origin, 303 with the same URL in Location'
       headers:
@@ -1241,7 +1241,7 @@ states:
     title: Send the browser back to the app; its session had already ended
     redirect: success
     carries: [state]
-    source: apps/auth-server/src/app/routes/interaction-api.ts:1892
+    source: apps/auth-server/src/app/routes/interaction-api.ts:1893
     response:
       status: '200; for a form post whose return URI is on the realm origin, 303 with the same URL in Location'
       headers:
@@ -1288,7 +1288,7 @@ states:
       QAuth, so the app gets its browser back with state and nothing ended here.
     redirect: success
     carries: [state]
-    source: apps/auth-server/src/app/routes/interaction-api.ts:1892
+    source: apps/auth-server/src/app/routes/interaction-api.ts:1893
     response:
       status: '200; for a form post whose return URI is on the realm origin, 303 with the same URL in Location'
       headers:
@@ -1465,7 +1465,7 @@ states:
     title: Refuse an answer the step grammar does not accept
     description: The turn is given back; the step and its CSRF value stay.
     redirect: never
-    source: apps/auth-server/src/app/routes/interaction-api.ts:787
+    source: apps/auth-server/src/app/routes/interaction-api.ts:788
     response:
       status: 400
       headers:

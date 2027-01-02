@@ -1,0 +1,461 @@
+# Filing a passkey approval of one account operation (#1665; ADR-014 Decisions 15 and 17, ADR-015 Decision 8, ADR-019
+# Decision 7): POST /account/v1-rc.1/approvals, registered only while AUTHORITY_TREE_ENABLED is on.
+#
+# - The person names the operation with the path parameters, the query and the body they will call it with. Nothing of
+#   the operation runs. The answer's approvalUrl is the page core.account-approval draws, where they approve it; the call
+#   that uses it is authority-tree.approved-operation.
+# - The approval is the person's proof, so filing one asks for no fresh sign-in. No act-chain token files one, and no
+#   token of an Authority Tree: neither an admin who acts for the person nor an agent asks in their name.
+# - What the account lacks is refused before the row is read: an identity nobody proved, and a passkey that approves. A
+#   passkey bound after a sign-in with the password alone approves once its waiting time is over (#1064).
+# - No refusal quotes the request: its body may be a key.
+# - Each exit is a final state named <error>.<cause>, one per distinct cause, with the response the caller gets.
+schema: delurio-graph/0
+kind: flow
+id: authority-tree.file-approval
+status: captured
+domain: qauth
+title: File a passkey approval of an account operation
+summary: >-
+  A person files an approval for one call of an operation that asks for a passkey. The account API refuses a token of an
+  agent, counts the person's calls, and reads the call as the operation's own route would. The account must be a verified
+  owner and hold a passkey that can approve. The approval keeps a hash of the call and the text QAuth's renderer makes of
+  it, counts for five minutes, and is recorded in the same transaction. The answer says where the person approves it.
+
+scope:
+  shows: the filing, from the request with a token of the account API to the response
+  world: open # what is not drawn is not ruled out; only `outOfView` and `assertions` are binding
+  outOfView:
+    - 'with AUTHORITY_TREE_ENABLED off, its default, the path answers as one that does not exist'
+    - 'the count by address, which runs before the token is read and answers 429 as the count by person does'
+    - "the account API's token guard, which answers a missing, invalid or foreign token and a missing scope"
+    - 'with RATE_LIMIT_ENABLED=false neither count is applied'
+    - 'a renderer that shows a part of a secret member of the body: a fault of the server, which files nothing'
+    - 'a failure to record user.agent_ownership_refused, which answers 500 and files nothing'
+    - 'the read and the withdrawal of an approval, which have no steps'
+
+claims:
+  api:
+    - POST /account/v1-rc.1/approvals
+
+context:
+  token:
+    values: [own, ofTree, delegated]
+    initial: any
+    say:
+      own: "the person's own token"
+      ofTree: 'a token of an Authority Tree (tree_id)'
+      delegated: 'a token with an act chain (RFC 8693) and no tree_id: somebody acting for the person, such as an admin'
+  calls:
+    values: [within, over]
+    initial: any
+    say:
+      within: 'the person has filings left in this hour'
+      over: 'they have made as many as the route allows, those its rules refused included'
+  request:
+    values: [fits, refused]
+    initial: any
+    say:
+      fits: 'an operation, with path parameters, a query and a body or without'
+      refused: 'a member is missing, unknown or breaks its rule'
+  operation:
+    values: [asks, asksNone]
+    initial: any
+    say:
+      asks: 'its x-qauth-approval is passkey'
+      asksNone: 'it asks for no approval, or there is none of that name'
+  call:
+    values: [valid, invalid, noForm]
+    initial: any
+    say:
+      valid: "its parts pass the schemas of the operation's route"
+      invalid: 'a part does not, or the operation takes no body'
+      noForm: 'they pass, and hold a text RFC 8785 has no form for, such as half a surrogate pair'
+  owner:
+    values: [verified, unverified]
+    initial: any
+    say:
+      verified: "the account's primary identity is proved, or an operator verified the account"
+      unverified: 'neither holds'
+  passkey:
+    values: [settled, none]
+    initial: any
+    say:
+      settled: 'the account holds a passkey that can approve'
+      none: 'it holds none, or only new ones, or passkeys are off (WEBAUTHN_ENABLED)'
+  row:
+    values: [own, absent]
+    initial: any
+    say:
+      own: 'the row the call changes is there, and the person may change it'
+      absent: "there is none, or it is another person's: one answer"
+  filed: { values: [false, true], initial: false }
+
+guards:
+  ofTree: "token == 'ofTree'"
+  overLimit: "calls == 'over' and token != 'delegated'"
+  delegated: "token == 'delegated'"
+  requestRefused: "request == 'refused'"
+  asksNone: "operation == 'asksNone'"
+  callInvalid: "call == 'invalid'"
+  unverified: "owner == 'unverified'"
+  noPasskey: "passkey == 'none'"
+  rowAbsent: "row == 'absent'"
+  noForm: "call == 'noForm'"
+
+effects:
+  file: { set: { filed: true } }
+
+failures:
+  readingOwner: { from: UserCredential.findPrimaryByUserId, server: [5xx] }
+  readingPasskeys: { from: approvalFactor, server: [server_error] }
+  readingRow: { from: operationRow, server: [server_error] }
+  filing: { from: AccountApproval.file, server: [5xx] }
+
+# The main story: a verified person with a passkey files an approval for a call on a row of theirs.
+main:
+  given:
+    token: own
+    calls: within
+    request: fits
+    operation: asks
+    call: valid
+    owner: verified
+    passkey: settled
+    row: own
+  events: [FILE, DONE, DONE, DONE, DONE]
+
+initial: idle
+states:
+  idle:
+    title: Wait for a request to file an approval
+    source: apps/auth-server/src/app/routes/account/approvals.ts:159
+    on:
+      FILE:
+        target: checkingTree
+        say: 'POST /account/v1-rc.1/approvals with a token of the account API'
+        source: apps/auth-server/src/app/routes/account/approvals.ts:159
+
+  checkingTree:
+    title: Refuse a token of an Authority Tree
+    source: apps/auth-server/src/app/helpers/family-token.ts:161
+    always:
+      - guard: ofTree
+        target: invalid_access_token.of_tree
+        say: 'the token carries tree_id'
+      - target: countingCall
+        say: "the token is in no tree, its subject is an active user of the realm, and it holds the family's write scope"
+
+  countingCall:
+    title: Count the person's call of this route
+    description: >-
+      Once the token is accepted and before every rule of the filing, so a call they refuse counts too. An act-chain
+      token, which is refused next, spends none of the count.
+    source: apps/auth-server/src/app/helpers/account-agent-limits.ts:92
+    always:
+      - guard: overLimit
+        target: too_many_requests.person
+        say: 'the person is past the limit of the route'
+        source: apps/auth-server/src/app/helpers/account-agent-limits.ts:95
+      - target: checkingToken
+        say: 'within it, or an act-chain token'
+
+  checkingToken:
+    title: Refuse an act-chain token
+    source: apps/auth-server/src/app/helpers/account-operation-guard.ts:426
+    always:
+      - guard: delegated
+        target: delegated_token_refused.act_chain
+        say: 'a token with an act chain'
+      - target: checkingRequest
+        say: "the person's own token, whenever they signed in"
+
+  checkingRequest:
+    title: Check the request
+    source: apps/auth-server/src/app/routes/account/approvals.ts:77
+    always:
+      - guard: requestRefused
+        target: validation_error.request
+        say: 'a member is missing, unknown or breaks its rule'
+      - target: findingOperation
+        say: 'the request fits'
+
+  findingOperation:
+    title: Find the operation among those that ask for an approval
+    description: >-
+      The routes of the account API whose contract says x-qauth-approval passkey, as they registered
+      (account-approvals/operations.ts).
+    source: apps/auth-server/src/app/account-approvals/filing.ts:93
+    always:
+      - guard: asksNone
+        target: bad_request.no_approval
+        say: 'the operation takes no approval'
+        source: apps/auth-server/src/app/account-approvals/filing.ts:95
+      - target: checkingCall
+        say: 'it asks for one'
+
+  checkingCall:
+    title: Read the call as its own route would
+    description: >-
+      With the schemas of the operation's route, so that what is approved is what the call will hold once it was parsed.
+      The refusal names the part and quotes none of it.
+    source: apps/auth-server/src/app/account-approvals/filing.ts:96
+    always:
+      - guard: callInvalid
+        target: bad_request.call
+        say: 'the path parameters, the query or the body do not pass'
+        source: apps/auth-server/src/app/account-approvals/filing.ts:47
+      - target: readingOwner
+        say: 'the route would take the call'
+
+  readingOwner:
+    title: Read whether the account is a verified owner
+    source: apps/auth-server/src/app/account-approvals/filing.ts:100
+    invoke: { action: UserCredential.findPrimaryByUserId }
+    on:
+      DONE:
+        - guard: unverified
+          target: account_not_verified.owner
+          say: 'nothing proves the identity the account was created with'
+          source: apps/auth-server/src/app/helpers/verified-owner.ts:160
+        - target: readingPasskeys
+          say: 'a verified owner'
+      FAIL.server:
+        target: server_error.owner
+        say: 'the database fails: nothing is written'
+
+  readingPasskeys:
+    title: Read whether a passkey of the account can approve
+    description: No other factor of the account counts, whatever it holds.
+    source: apps/auth-server/src/app/account-approvals/filing.ts:105
+    invoke: { external: approvalFactor }
+    on:
+      DONE:
+        - guard: noPasskey
+          target: passkey_required.none
+          say: 'none at all, only new ones, or passkeys are off'
+          source: apps/auth-server/src/app/account-approvals/filing.ts:109
+        - target: readingRow
+          say: 'one that approves'
+      FAIL.server:
+        target: server_error.passkeys
+        say: 'the database fails: nothing is written'
+
+  readingRow:
+    title: Read the row the call changes, as the person may see it
+    source: apps/auth-server/src/app/account-approvals/filing.ts:111
+    invoke: { external: operationRow }
+    on:
+      DONE:
+        - guard: rowAbsent
+          target: not_found.row
+          say: "no such row, or another person's"
+        - guard: noForm
+          target: bad_request.no_form
+          say: 'the call has no canonical form to hash'
+          source: apps/auth-server/src/app/account-approvals/filing.ts:127
+        - target: filing
+          say: 'the row, at the version the approval is bound to'
+      FAIL.server:
+        target: server_error.row
+        say: 'the database fails: nothing is written'
+
+  filing:
+    title: File the approval and record it
+    description: >-
+      The hash of the operation, its method, path parameters, query and body, the realm, the person and the row's
+      version, with a nonce of the server; and the text QAuth's renderer makes of the call, under the display rules of
+      every approval. Nothing else of the call is kept.
+    source: apps/auth-server/src/app/account-approvals/filing.ts:135
+    invoke: { action: AccountApproval.file }
+    on:
+      DONE:
+        target: filed
+        effect: [file]
+        say: 'the approval waits for the person'
+      FAIL.server:
+        target: server_error.store
+        say: 'the database fails: nothing is filed'
+
+  # Exits
+
+  filed:
+    type: final
+    title: Answer where the person approves it
+    description: The answer shows nothing of the call. The page does, to the person alone.
+    source: apps/auth-server/src/app/routes/account/approvals.ts:177
+    response:
+      status: 201
+      body:
+        id: the approval's id, which the call names in QAuth-Approval
+        operation: the operation's id
+        status: pending
+        approvalUrl: the page on the realm where the person approves or declines it
+        createdAt: when it was filed
+        expiresAt: five minutes later
+        usedAt: null
+
+  invalid_access_token.of_tree:
+    type: final
+    title: Refuse a token of an Authority Tree
+    response:
+      status: 401
+      headers:
+        WWW-Authenticate: the challenge of an invalid token
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#invalid-access-token
+        status: 401
+        code: invalid_access_token
+        trace_id: the request id
+
+  too_many_requests.person:
+    type: final
+    title: Refuse a call past the person's limit
+    response:
+      status: 429
+      headers:
+        Retry-After: the seconds to wait
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#too-many-requests
+        status: 429
+        code: too_many_requests
+        trace_id: the request id
+
+  delegated_token_refused.act_chain:
+    type: final
+    title: Refuse an act-chain token
+    description: request.account_operation_refused is recorded with the reason delegated_token.
+    response:
+      status: 403
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#delegated-token-refused
+        status: 403
+        code: delegated_token_refused
+        trace_id: the request id
+
+  validation_error.request:
+    type: final
+    title: Answer a request that breaks a rule
+    response:
+      status: 400
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#validation-error
+        status: 400
+        code: validation_error
+        errors: each refused member and why
+        trace_id: the request id
+
+  bad_request.no_approval:
+    type: final
+    title: Refuse an operation that takes no approval
+    response:
+      status: 400
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#bad-request
+        status: 400
+        code: bad_request
+        trace_id: the request id
+
+  bad_request.call:
+    type: final
+    title: Refuse a call the operation would refuse
+    response:
+      status: 400
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#bad-request
+        status: 400
+        code: bad_request
+        trace_id: the request id
+
+  bad_request.no_form:
+    type: final
+    title: Refuse a call that has no canonical form
+    response:
+      status: 400
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#bad-request
+        status: 400
+        code: bad_request
+        trace_id: the request id
+
+  account_not_verified.owner:
+    type: final
+    title: Refuse an account that is not verified
+    description: >-
+      user.agent_ownership_refused is recorded once, with the action operation_approval, the reason and the kind of the
+      primary identity.
+    response:
+      status: 403
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#account-not-verified
+        status: 403
+        code: account_not_verified
+        trace_id: the request id
+
+  passkey_required.none:
+    type: final
+    title: Ask for a passkey that can approve
+    response:
+      status: 409
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#passkey-required
+        status: 409
+        code: passkey_required
+        trace_id: the request id
+
+  not_found.row:
+    type: final
+    title: Answer that there is no such row
+    response:
+      status: 404
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#not-found
+        status: 404
+        code: not_found
+        trace_id: the request id
+
+  server_error.owner:
+    type: final
+    title: Fail on a database error while the owner is read
+    response:
+      status: 500
+      body: the error handler's problem document, with the trace id
+
+  server_error.passkeys:
+    type: final
+    title: Fail on a database error while the passkeys are read
+    response:
+      status: 500
+      body: the error handler's problem document, with the trace id
+
+  server_error.row:
+    type: final
+    title: Fail on a database error while the row is read
+    response:
+      status: 500
+      body: the error handler's problem document, with the trace id
+
+  server_error.store:
+    type: final
+    title: Fail on a database error
+    response:
+      status: 500
+      body: the error handler's problem document, with the trace id
+
+assertions:
+  - id: nobody-files-for-the-person
+    never: "filed and token != 'own'"
+    say: 'Neither a token of a tree nor one with an act chain files an approval'
+    source: apps/auth-server/src/app/helpers/family-token.ts:161
+  - id: no-approval-without-a-verified-owner
+    never: 'filed and unverified'
+    say: 'An account whose identity nobody proved files no approval'
+    source: apps/auth-server/src/app/account-approvals/filing.ts:100
+  - id: no-approval-nobody-could-give
+    never: 'filed and noPasskey'
+    say: 'Nothing is filed for an account that holds no passkey to approve it with'
+    source: apps/auth-server/src/app/account-approvals/filing.ts:109
+  - id: no-approval-of-anothers-row
+    never: 'filed and rowAbsent'
+    say: "An approval is filed only for a row the person may change, and the answer for another person's row says it is not there"
+    source: apps/auth-server/src/app/account-approvals/filing.ts:111

@@ -549,10 +549,10 @@ states:
         - guard: agentClient
           target: showingStepForAgent
           say: 'the ceremony page reads the step by the interaction id, for an agent client'
-          source: apps/auth-server/src/app/routes/interaction-api.ts:1439
+          source: apps/auth-server/src/app/routes/interaction-api.ts:1440
         - target: showingStep
           say: 'the ceremony page reads the step by the interaction id'
-          source: apps/auth-server/src/app/routes/interaction-api.ts:1439
+          source: apps/auth-server/src/app/routes/interaction-api.ts:1440
 
   # The reads (GET /interaction/v1-rc.0/{id} and GET /interaction/v1-rc.0/{id}/personal)
 
@@ -563,7 +563,7 @@ states:
       the answer will grant is the one listed here, and nothing in it is HTML or a URL the client supplied. The params
       also hold audience, the token's aud from the client's configured audience, only when the request named no resource
       and the tokens are not for the client itself, and for an agent that may start others those agents.
-    source: apps/auth-server/src/app/routes/interaction-api.ts:1446
+    source: apps/auth-server/src/app/routes/interaction-api.ts:1447
     response:
       status: 200
       headers:
@@ -592,7 +592,7 @@ states:
       READ_PERSONAL:
         target: showingPersonal
         say: 'the ceremony page reads the personal data, with the flow cookie'
-        source: apps/auth-server/src/app/routes/interaction-api.ts:1465
+        source: apps/auth-server/src/app/routes/interaction-api.ts:1466
       ANSWER:
         target: checkingAnswer
         say: 'the person allows or denies, with the CSRF value of this view; the answer takes the turn'
@@ -625,7 +625,7 @@ states:
       READ_PERSONAL:
         target: showingPersonal
         say: 'the ceremony page reads the personal data, with the flow cookie'
-        source: apps/auth-server/src/app/routes/interaction-api.ts:1465
+        source: apps/auth-server/src/app/routes/interaction-api.ts:1466
       ANSWER:
         target: checkingAnswer
         say: 'the person allows or denies, with the CSRF value of this view; the answer takes the turn'
@@ -634,7 +634,7 @@ states:
   showingPersonal:
     title: Return the consent step's personal data
     description: Only to the browser whose flow cookie binds the interaction, and never from another origin.
-    source: apps/auth-server/src/app/routes/interaction-api.ts:1482
+    source: apps/auth-server/src/app/routes/interaction-api.ts:1483
     response:
       status: 200
       headers:
@@ -648,10 +648,10 @@ states:
         - guard: agentClient
           target: showingStepForAgent
           say: 'the ceremony page reads the step again'
-          source: apps/auth-server/src/app/routes/interaction-api.ts:1439
+          source: apps/auth-server/src/app/routes/interaction-api.ts:1440
         - target: showingStep
           say: 'the ceremony page reads the step again'
-          source: apps/auth-server/src/app/routes/interaction-api.ts:1439
+          source: apps/auth-server/src/app/routes/interaction-api.ts:1440
       ANSWER:
         target: checkingAnswer
         say: 'the person allows or denies, with the CSRF value of the step view; the answer takes the turn'
@@ -665,15 +665,15 @@ states:
       { type: urn:qauth:ia:consent:v1-rc.0, csrf, decision: allow | deny, remember?: boolean, default false }, nothing
       else: a member the grammar does not declare is refused, so no answer field can add a scope or a resource. A
       refusal gives the turn back; the step and its CSRF value stay.
-    source: apps/auth-server/src/app/routes/interaction-api.ts:808
+    source: apps/auth-server/src/app/routes/interaction-api.ts:809
     always:
       - guard: malformedAnswer
         target: invalid_answer.grammar
         say: 'the answer does not pass the step grammar'
-        source: apps/auth-server/src/app/routes/interaction-api.ts:787
+        source: apps/auth-server/src/app/routes/interaction-api.ts:788
       - target: takingFinish
         say: 'the answer passes the grammar'
-        source: apps/auth-server/src/app/routes/interaction-api.ts:814
+        source: apps/auth-server/src/app/routes/interaction-api.ts:815
 
   takingFinish:
     title: End the interaction before anything is decided
@@ -1493,7 +1493,7 @@ states:
     description: The interaction stays at the step, with its CSRF value; nothing is finished or granted.
     redirect: never
     code: invalid_answer
-    source: apps/auth-server/src/app/routes/interaction-api.ts:787
+    source: apps/auth-server/src/app/routes/interaction-api.ts:788
     response:
       status: 400
       headers:
@@ -1568,7 +1568,7 @@ states:
       redirect URIs are what was refused.
     redirect: never
     code: invalid_request
-    source: apps/auth-server/src/app/api-conventions/error-classes.ts:455
+    source: apps/auth-server/src/app/api-conventions/error-classes.ts:457
     response:
       status: 400
       headers:

@@ -124,15 +124,15 @@ states:
 
   checkingToken:
     title: Refuse an act-chain token
-    source: apps/auth-server/src/app/helpers/account-operation-guard.ts:409
+    source: apps/auth-server/src/app/helpers/account-operation-guard.ts:421
     always:
       - guard: delegated
         target: delegated_token_refused.act_chain
         say: 'a token with an act chain'
-        source: apps/auth-server/src/app/helpers/account-operation-guard.ts:410
+        source: apps/auth-server/src/app/helpers/account-operation-guard.ts:422
       - target: readingLedger
         say: "the person's own token: the end asks for no fresh sign-in"
-        source: apps/auth-server/src/app/helpers/account-operation-guard.ts:420
+        source: apps/auth-server/src/app/helpers/account-operation-guard.ts:432
 
   readingLedger:
     title: Ask the ledger whose the session is

@@ -169,33 +169,33 @@ states:
       Once the token is accepted and before the operation's own rules, so a call they refuse counts too. The count is the
       person's alone, whatever client or sign-in the token came through, and no other route spends it (ADR-015 Decision
       6). An act-chain token, which is refused next, spends none of it, so nobody who holds one keeps the person out.
-    source: apps/auth-server/src/app/helpers/account-agent-limits.ts:77
+    source: apps/auth-server/src/app/helpers/account-agent-limits.ts:92
     always:
       - guard: overLimit
         target: too_many_requests.person
         say: 'the person is past the limit of the route'
-        source: apps/auth-server/src/app/helpers/account-agent-limits.ts:80
+        source: apps/auth-server/src/app/helpers/account-agent-limits.ts:95
       - target: checkingToken
         say: 'within it, or an act-chain token'
 
   checkingToken:
     title: Refuse an act-chain token and a stale sign-in
-    source: apps/auth-server/src/app/helpers/account-operation-guard.ts:409
+    source: apps/auth-server/src/app/helpers/account-operation-guard.ts:421
     always:
       - guard: delegated
         target: delegated_token_refused.act_chain
         say: 'a token with an act chain'
-        source: apps/auth-server/src/app/helpers/account-operation-guard.ts:410
+        source: apps/auth-server/src/app/helpers/account-operation-guard.ts:422
       - guard: stale
         target: insufficient_user_authentication.too_old
         say: 'a sign-in older than five minutes'
-        source: apps/auth-server/src/app/helpers/account-operation-guard.ts:423
+        source: apps/auth-server/src/app/helpers/account-operation-guard.ts:435
       - target: readingSession
         say: 'a fresh sign-in'
 
   readingSession:
     title: Read the browser session behind the token
-    source: apps/auth-server/src/app/helpers/account-operation-guard.ts:441
+    source: apps/auth-server/src/app/helpers/account-operation-guard.ts:453
     invoke: { external: sessionStore }
     on:
       DONE:
@@ -204,22 +204,22 @@ states:
       FAIL.unavailable:
         target: service_unavailable.factors
         say: 'the database cannot answer'
-        source: apps/auth-server/src/app/helpers/account-operation-guard.ts:453
+        source: apps/auth-server/src/app/helpers/account-operation-guard.ts:465
 
   checkingSession:
     title: Refuse a token whose session has ended
-    source: apps/auth-server/src/app/helpers/account-operation-guard.ts:456
+    source: apps/auth-server/src/app/helpers/account-operation-guard.ts:468
     always:
       - guard: sessionEnded
         target: insufficient_user_authentication.session_ended
         say: 'the session ended since the sign-in, or the token names none'
-        source: apps/auth-server/src/app/helpers/account-operation-guard.ts:456
+        source: apps/auth-server/src/app/helpers/account-operation-guard.ts:468
       - target: readingFactors
         say: 'the session is live'
 
   readingFactors:
     title: Read the account's bound factors
-    source: apps/auth-server/src/app/helpers/account-operation-guard.ts:468
+    source: apps/auth-server/src/app/helpers/account-operation-guard.ts:480
     invoke: { action: UserCredential.findAllByUserId }
     on:
       DONE:
@@ -228,16 +228,16 @@ states:
       FAIL.unavailable:
         target: service_unavailable.factors
         say: 'the database cannot answer'
-        source: apps/auth-server/src/app/helpers/account-operation-guard.ts:475
+        source: apps/auth-server/src/app/helpers/account-operation-guard.ts:487
 
   checkingFactor:
     title: Ask for the account's strongest factor
-    source: apps/auth-server/src/app/helpers/account-operation-guard.ts:492
+    source: apps/auth-server/src/app/helpers/account-operation-guard.ts:504
     always:
       - guard: weakerFactor
         target: insufficient_user_authentication.strongest_factor
         say: "the sign-in did not use the account's strongest factor"
-        source: apps/auth-server/src/app/helpers/account-operation-guard.ts:536
+        source: apps/auth-server/src/app/helpers/account-operation-guard.ts:548
       - target: checkingBody
         say: 'the guard lets the request through'
 
@@ -257,7 +257,7 @@ states:
     description: >-
       The account's primary identity, the provider that vouches for it when it is an upstream one, and an operator's
       verification (ADR-015 Decision 8). The database alone decides, so every process gives the same answer.
-    source: apps/auth-server/src/app/helpers/verified-owner.ts:136
+    source: apps/auth-server/src/app/helpers/verified-owner.ts:169
     invoke: { action: UserCredential.findPrimaryByUserId }
     on:
       DONE:
@@ -269,15 +269,15 @@ states:
 
   decidingOwner:
     title: Refuse an account that is not verified
-    source: apps/auth-server/src/app/helpers/verified-owner.ts:137
+    source: apps/auth-server/src/app/helpers/verified-owner.ts:170
     always:
       - guard: unverified
         target: forbidden.unverified_owner
         say: 'nothing proves the identity the account was created with'
-        source: apps/auth-server/src/app/helpers/verified-owner.ts:144
+        source: apps/auth-server/src/app/helpers/verified-owner.ts:142
       - target: creating
         say: 'a verified owner'
-        source: apps/auth-server/src/app/helpers/verified-owner.ts:137
+        source: apps/auth-server/src/app/helpers/verified-owner.ts:170
 
   creating:
     title: Create the agent and record it
@@ -521,7 +521,7 @@ assertions:
   - id: no-agent-on-a-stale-sign-in
     never: 'created and (stale or sessionEnded or weakerFactor)'
     say: "Only a fresh sign-in with the account's strongest factor, whose session is live, creates one"
-    source: apps/auth-server/src/app/helpers/account-operation-guard.ts:423
+    source: apps/auth-server/src/app/helpers/account-operation-guard.ts:435
   - id: a-taken-handle-is-given-to-nobody
     never: "created and handle == 'taken'"
     say: 'No two agents of a realm have one handle, and the last one of an agent that is gone goes to no other'

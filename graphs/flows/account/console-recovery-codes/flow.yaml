@@ -180,7 +180,7 @@ states:
         say: >-
           the account API asks for a recent sign-in with the strongest factor: nothing changed, and the route keeps the
           new set's request for the new sign-in
-        source: apps/account-console/src/server/account-actions.ts:639
+        source: apps/account-console/src/server/account-actions.ts:875
       FAIL.conflict:
         target: conflictRefused
         say: 'the account has no passkey and no authenticator app, or a recently added one that this sign-in did not use'
@@ -272,7 +272,7 @@ states:
       comes back to /security/recovery-codes, whatever address was posted. There the shell asks the person to confirm
       and resumes the request, and the page shows the new set once. A resume on any other page makes nothing, and leads
       here first (flows/account/console-fresh-authentication).
-    source: apps/account-console/src/server/account-actions.ts:648
+    source: apps/account-console/src/server/account-actions.ts:876
     response:
       body:
         outcome: 'regenerationSignsInAgain: the browser leaves for the sign-in; back on this page, and once confirmed, the new set is shown'

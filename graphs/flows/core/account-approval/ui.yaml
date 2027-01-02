@@ -1,0 +1,440 @@
+# The approval screens of a change to one's own account (#1665; ADR-014 Decision 15, ADR-015 Decision 10, ADR-019 Decisions 6
+# and 7): the approval step of this flow and the pages an approval ends on, as the reference ceremony app draws them. They
+# are the screens of core.approval, apps/ceremony-app/src/screens/approval and the error page, where the step says
+# operationOf: account; its ui.yaml says what the page's scripts do. What differs:
+#
+# - The words speak of the person's account, and never of an admin. Nobody else asked and nobody adds a note, so neither is
+#   drawn, and the page counts no approvals: one is all there is.
+# - It recommends a device other than the one an agent runs on (ADR-015 Decision 10). The page cannot know where one runs,
+#   so it says so every time, and refuses nothing for it.
+# - A refusal tells the person what their account lacks, a passkey that approves or a proved identity. Every other refusal
+#   is one page, so no approval id can be probed.
+# - Not drawn, as in core.approval: the states of the ceremony button, the notice of an expired page, a value that is empty,
+#   the language picker, the button that copies the trace id, and the auth server's own pages of a realm with no error page.
+schema: delurio-graph/0
+kind: ui
+id: core.account-approval
+flow: core.account-approval
+status: proposed
+title: The approval screens of a change to one's own account
+catalog: catalog/en.json
+locales: [en]
+kit: ../../../kits/libs-ui
+samples:
+  approvalId: 5b0d6a7e-3c1f-4e92-8a54-7f2e9d1c6b30
+  id: account.agents.rootCeiling.raise
+  headline: Raise what Release bot may do
+  label: Scopes
+  value: openid, widgets:write
+  before: openid
+  operation.fields:
+    - { label: Scopes, value: 'openid, widgets:write', before: openid }
+    - {
+        label: Code host,
+        value: 'contents:read, contents:write',
+        before: 'contents:read',
+      }
+  when: in 5 minutes
+  traceId: 7f3a9c1e-2b4d-4e6f-8a0b-1c2d3e4f5a6b
+task: { key: Approval.task }
+changes: { key: Approval.changes }
+
+nodes:
+  approvalPage:
+    type: page
+    component: Page
+    in: [showingStep, showingPersonal]
+    frame: never
+    source: apps/ceremony-app/src/screens/approval/approval-screen.tsx
+  heading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: Approval.heading }
+    in: [showingStep, showingPersonal]
+    source: apps/ceremony-app/src/screens/approval/approval-screen.tsx
+  lead:
+    type: text
+    component: Text
+    text: { key: Approval.lead }
+    in: [showingStep, showingPersonal]
+    source: apps/ceremony-app/src/screens/approval/approval-screen.tsx
+  # Shown once the script has read the operation: the request is always the reader's own.
+  own:
+    type: text
+    component: Text
+    text: { key: Approval.own }
+    in: [showingPersonal]
+    source: apps/ceremony-app/src/screens/approval/approval-screen.tsx
+  assertionError:
+    type: alert
+    component: Alert
+    role: alert
+    text: { key: Approval.error }
+    in: [showingStep, showingPersonal]
+    when: "giving == 'notVerified'"
+    source: apps/ceremony-app/src/screens/approval/approval-screen.tsx
+  # In place of the operation, until the script has it; without JavaScript it stays.
+  pendingNote:
+    type: text
+    component: Text
+    text: { key: Approval.pending }
+    in: [showingStep]
+    source: apps/ceremony-app/src/screens/approval/approval-screen.tsx
+  operationHeading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: Approval.operation.heading }
+    in: [showingPersonal]
+    source: apps/ceremony-app/src/screens/approval/approval-screen.tsx
+  operationHeadline:
+    type: text
+    component: Text
+    text: { key: Approval.headline, params: { headline: headline } }
+    in: [showingPersonal]
+    source: apps/ceremony-app/src/screens/approval/approval-screen.tsx
+  fieldLabel:
+    type: text
+    component: Text
+    text: { key: Approval.field.label, params: { label: label } }
+    repeat: operation.fields
+    in: [showingPersonal]
+    source: apps/ceremony-app/src/enhance/approval.js
+  fieldValue:
+    type: text
+    component: Text
+    text: { key: Approval.field.value, params: { value: value } }
+    repeat: operation.fields
+    in: [showingPersonal]
+    source: apps/ceremony-app/src/enhance/approval.js
+  fieldBefore:
+    type: text
+    component: Text
+    text: { key: Approval.field.before, params: { value: before } }
+    repeat: operation.fields
+    in: [showingPersonal]
+    source: apps/ceremony-app/src/screens/approval/approval-screen.tsx
+  operationName:
+    type: text
+    component: Text
+    text: { key: Approval.operation.id, params: { id: id } }
+    in: [showingPersonal]
+    source: apps/ceremony-app/src/screens/approval/approval-screen.tsx
+  expiresLine:
+    type: text
+    component: Text
+    text: { key: Approval.expires, params: { when: when } }
+    in: [showingStep, showingPersonal]
+    source: apps/ceremony-app/src/screens/approval/approval-screen.tsx
+  # ADR-015 Decision 10: a program on the same machine could type the PIN of a passkey there.
+  deviceTitle:
+    type: text
+    component: Text
+    text: { key: Approval.device.title }
+    in: [showingStep, showingPersonal]
+    source: apps/ceremony-app/src/screens/approval/approval-screen.tsx
+  deviceDescription:
+    type: text
+    component: Text
+    text: { key: Approval.device.description }
+    in: [showingStep, showingPersonal]
+    source: apps/ceremony-app/src/screens/approval/approval-screen.tsx
+  # Disabled until the operation is on the page.
+  approveButton:
+    type: action
+    component: Button
+    role: button
+    intent: confirm
+    name: { key: Approval.approve }
+    text: { key: Approval.approve }
+    emits: ANSWER
+    in: [showingStep, showingPersonal]
+    disabledIn: [showingStep]
+    source: apps/ceremony-app/src/screens/approval/approval-screen.tsx
+  declineButton:
+    type: action
+    component: Button
+    role: button
+    intent: dismiss
+    name: { key: Approval.decline }
+    text: { key: Approval.decline }
+    emits: ANSWER
+    in: [showingStep, showingPersonal]
+    source: apps/ceremony-app/src/screens/approval/approval-screen.tsx
+  declineHint:
+    type: text
+    component: Text
+    text: { key: Approval.decline.hint }
+    in: [showingStep, showingPersonal]
+    source: apps/ceremony-app/src/screens/approval/approval-screen.tsx
+  laterButton:
+    type: action
+    component: Button
+    role: button
+    intent: secondary
+    name: { key: Approval.later }
+    text: { key: Approval.later }
+    emits: CANCEL
+    in: [showingStep, showingPersonal]
+    source: apps/ceremony-app/src/screens/approval/approval-screen.tsx
+  laterHint:
+    type: text
+    component: Text
+    text: { key: Approval.later.hint }
+    in: [showingStep, showingPersonal]
+    source: apps/ceremony-app/src/screens/approval/approval-screen.tsx
+
+  # The error page, one page for every ending below.
+  endPage:
+    type: page
+    component: Page
+    in:
+      - approval_finished.approved
+      - status.error_page_approved
+      - approval_finished.denied
+      - status.error_page_denied
+      - approval_finished.cancelled
+      - status.error_page_cancelled
+      - approval_refused.at_start
+      - approval_refused.at_answer
+      - status.error_page_refused
+      - approval_refused.no_session
+      - status.error_page_refused_signed_out
+      - approval_refused.no_passkey
+      - approval_refused.no_passkey_at_answer
+      - status.error_page_no_passkey
+      - approval_refused.not_verified
+      - approval_refused.not_verified_at_answer
+      - status.error_page_not_verified
+    script: optional
+    frame: never
+    source: apps/ceremony-app/src/routes/error.tsx
+  approvedHeading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: Approval.approved.title }
+    in: [approval_finished.approved, status.error_page_approved]
+    source: apps/ceremony-app/src/components/ceremony-error.tsx
+  approvedDescription:
+    type: text
+    component: Text
+    text: { key: Approval.approved.description }
+    in: [approval_finished.approved, status.error_page_approved]
+    source: apps/ceremony-app/src/components/ceremony-error.tsx
+  approvedAction:
+    type: text
+    component: Text
+    text: { key: Approval.approved.action }
+    in: [approval_finished.approved, status.error_page_approved]
+    source: apps/ceremony-app/src/components/ceremony-error.tsx
+  declinedHeading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: Approval.declined.title }
+    in: [approval_finished.denied, status.error_page_denied]
+    source: apps/ceremony-app/src/components/ceremony-error.tsx
+  declinedDescription:
+    type: text
+    component: Text
+    text: { key: Approval.declined.description }
+    in: [approval_finished.denied, status.error_page_denied]
+    source: apps/ceremony-app/src/components/ceremony-error.tsx
+  declinedAction:
+    type: text
+    component: Text
+    text: { key: Approval.declined.action }
+    in: [approval_finished.denied, status.error_page_denied]
+    source: apps/ceremony-app/src/components/ceremony-error.tsx
+  cancelledHeading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: Approval.cancelled.title }
+    in: [approval_finished.cancelled, status.error_page_cancelled]
+    source: apps/ceremony-app/src/components/ceremony-error.tsx
+  cancelledDescription:
+    type: text
+    component: Text
+    text: { key: Approval.cancelled.description }
+    in: [approval_finished.cancelled, status.error_page_cancelled]
+    source: apps/ceremony-app/src/components/ceremony-error.tsx
+  cancelledAction:
+    type: text
+    component: Text
+    text: { key: Approval.cancelled.action }
+    in: [approval_finished.cancelled, status.error_page_cancelled]
+    source: apps/ceremony-app/src/components/ceremony-error.tsx
+  refusedHeading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: Approval.refused.title }
+    in:
+      [
+        approval_refused.at_start,
+        approval_refused.at_answer,
+        status.error_page_refused,
+      ]
+    source: apps/ceremony-app/src/components/ceremony-error.tsx
+  refusedDescription:
+    type: text
+    component: Text
+    text: { key: Approval.refused.description }
+    in:
+      [
+        approval_refused.at_start,
+        approval_refused.at_answer,
+        status.error_page_refused,
+      ]
+    source: apps/ceremony-app/src/components/ceremony-error.tsx
+  refusedAction:
+    type: text
+    component: Text
+    text: { key: Approval.refused.action }
+    in:
+      [
+        approval_refused.at_start,
+        approval_refused.at_answer,
+        status.error_page_refused,
+      ]
+    source: apps/ceremony-app/src/components/ceremony-error.tsx
+  signInHeading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: Approval.signIn.title }
+    in: [approval_refused.no_session, status.error_page_refused_signed_out]
+    source: apps/ceremony-app/src/components/ceremony-error.tsx
+  signInDescription:
+    type: text
+    component: Text
+    text: { key: Approval.signIn.description }
+    in: [approval_refused.no_session, status.error_page_refused_signed_out]
+    source: apps/ceremony-app/src/components/ceremony-error.tsx
+  signInAction:
+    type: text
+    component: Text
+    text: { key: Approval.signIn.action }
+    in: [approval_refused.no_session, status.error_page_refused_signed_out]
+    source: apps/ceremony-app/src/components/ceremony-error.tsx
+  noPasskeyHeading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: Approval.noPasskey.title }
+    in:
+      [
+        approval_refused.no_passkey,
+        approval_refused.no_passkey_at_answer,
+        status.error_page_no_passkey,
+      ]
+    source: apps/ceremony-app/src/components/ceremony-error.tsx
+  noPasskeyDescription:
+    type: text
+    component: Text
+    text: { key: Approval.noPasskey.description }
+    in:
+      [
+        approval_refused.no_passkey,
+        approval_refused.no_passkey_at_answer,
+        status.error_page_no_passkey,
+      ]
+    source: apps/ceremony-app/src/components/ceremony-error.tsx
+  noPasskeyAction:
+    type: text
+    component: Text
+    text: { key: Approval.noPasskey.action }
+    in:
+      [
+        approval_refused.no_passkey,
+        approval_refused.no_passkey_at_answer,
+        status.error_page_no_passkey,
+      ]
+    source: apps/ceremony-app/src/components/ceremony-error.tsx
+  notVerifiedHeading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: Approval.notVerified.title }
+    in:
+      [
+        approval_refused.not_verified,
+        approval_refused.not_verified_at_answer,
+        status.error_page_not_verified,
+      ]
+    source: apps/ceremony-app/src/components/ceremony-error.tsx
+  notVerifiedDescription:
+    type: text
+    component: Text
+    text: { key: Approval.notVerified.description }
+    in:
+      [
+        approval_refused.not_verified,
+        approval_refused.not_verified_at_answer,
+        status.error_page_not_verified,
+      ]
+    source: apps/ceremony-app/src/components/ceremony-error.tsx
+  notVerifiedAction:
+    type: text
+    component: Text
+    text: { key: Approval.notVerified.action }
+    in:
+      [
+        approval_refused.not_verified,
+        approval_refused.not_verified_at_answer,
+        status.error_page_not_verified,
+      ]
+    source: apps/ceremony-app/src/components/ceremony-error.tsx
+  traceLine:
+    type: text
+    component: Text
+    text: { key: Approval.traceId, params: { traceId: traceId } }
+    in:
+      - approval_finished.approved
+      - status.error_page_approved
+      - approval_finished.denied
+      - status.error_page_denied
+      - approval_finished.cancelled
+      - status.error_page_cancelled
+      - approval_refused.at_start
+      - approval_refused.at_answer
+      - status.error_page_refused
+      - approval_refused.no_session
+      - status.error_page_refused_signed_out
+      - approval_refused.no_passkey
+      - approval_refused.no_passkey_at_answer
+      - status.error_page_no_passkey
+      - approval_refused.not_verified
+      - approval_refused.not_verified_at_answer
+      - status.error_page_not_verified
+    source: libs/ui/src/primitives/error-page.tsx
+
+edges:
+  - { triggers: [approveButton, readingSessionAtAnswer] }
+  - { triggers: [declineButton, readingSessionAtAnswer] }
+  - { triggers: [laterButton, cancelled] }
+
+rules:
+  - id: never-an-admins-words
+    rule: >-
+      No text of the step or of a page it ends on says admin, or that somebody else asked: the person asked, for their own
+      account.
+  - id: show-before-approve
+    rule: >-
+      "Approve with a passkey" is disabled until the operation is on the page, and a press before then approves nothing
+      (ADR-019 Decision 7). Every string of it is set as text, never as markup.
+  - id: recommend-another-device
+    rule: >-
+      The page recommends a device other than the one an agent runs on, beside the approve button and before it is pressed
+      (ADR-015 Decision 10). It is a recommendation: nothing is refused for it.
+  - id: refusals-tell-of-the-account-alone
+    rule: >-
+      A refused link says what the account lacks, a passkey or a proved identity, and nothing of the approval: unknown,
+      another person's, decided and expired are one page.
+  - id: nothing-navigational-from-the-query
+    rule: >-
+      The error page builds no link, form or redirect from its query, and a result it does not know reads as the page that
+      claims nothing was decided.

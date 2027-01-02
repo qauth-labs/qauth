@@ -329,7 +329,7 @@ states:
       (core.consent), then the code.
     redirect: success
     carries: [code, state, iss]
-    source: apps/auth-server/src/app/routes/interaction-api.ts:1991
+    source: apps/auth-server/src/app/routes/interaction-api.ts:1992
     response:
       status: '200; for a form post whose redirect_uri is on the realm origin, 303 with the same URL in Location'
       headers:
@@ -346,7 +346,7 @@ states:
     title: Send the code with nothing linked, as another account holds the credential
     redirect: success
     carries: [code, state, iss]
-    source: apps/auth-server/src/app/routes/interaction-api.ts:1991
+    source: apps/auth-server/src/app/routes/interaction-api.ts:1992
     response:
       status: '200; for a form post whose redirect_uri is on the realm origin, 303 with the same URL in Location'
       headers:
@@ -363,7 +363,7 @@ states:
     title: Send the code with nothing linked, as the realm takes no wallet now
     redirect: success
     carries: [code, state, iss]
-    source: apps/auth-server/src/app/routes/interaction-api.ts:1991
+    source: apps/auth-server/src/app/routes/interaction-api.ts:1992
     response:
       status: '200; for a form post whose redirect_uri is on the realm origin, 303 with the same URL in Location'
       headers:
