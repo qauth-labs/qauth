@@ -582,8 +582,9 @@
 >   token it asks about. An agent client without a mode is refused too. From a client that
 >   is no agent, which has no node, the two headers mean nothing: a resource server's proxy
 >   may pass on those of the request it asks about.
-> - Which tokens a caller may introspect stays a matter of its client. So a node learns of
->   its ancestors from its own token, and not from one of another type.
+> - Which tokens a caller may introspect stays a matter of its client: those issued to its
+>   type, and those whose whole `aud` is its client's. About any of them that is of its tree,
+>   a node sees the keys and the scopes, whether the token is its own or not.
 > - `jkt` is the row's `instance_jkt`, the key the request proved, also where the token
 >   carries no `cnf`. It is absent where there was none, and `scope` where the token has none.
 >

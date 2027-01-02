@@ -369,8 +369,11 @@ describe('with AUTHORITY_TREE_ENABLED=true (#1690, real containers)', () => {
     });
 
     beforeEach(async () => {
-      for (const type of [lead, reviewer])
-        await registerAgentType(app, world, type, [lead.id, reviewer.id, API]);
+      // The `aud` of a token of `lead` is the API and both types, and that of one of
+      // `reviewer` the API and `reviewer`. So `lead` may ask about both, and `reviewer`
+      // about its own alone.
+      await registerAgentType(app, world, lead, [reviewer.id, API]);
+      await registerAgentType(app, world, reviewer, [API]);
     });
 
     /** A root, two children of its type with fewer scopes, and a child of the first that is of another. */
@@ -421,7 +424,12 @@ describe('with AUTHORITY_TREE_ENABLED=true (#1690, real containers)', () => {
       expect(chainOf(await introspectAsNode(app, second, first))).toEqual([
         inChainOfNode(root),
       ]);
-      // A token of another type that is not for its own stays inactive.
+      // One of another type, whose `aud` its own type is authoritative for.
+      expect(chainOf(await introspectAsNode(app, second, grandchild))).toEqual([
+        inChainOfNode(root),
+        inChainOfNode(first),
+      ]);
+      // One whose `aud` its type is not authoritative for stays inactive.
       const other = await introspectAsNode(app, grandchild, first);
       expect(other.statusCode).toBe(200);
       expect(other.body).toBe(INACTIVE);
