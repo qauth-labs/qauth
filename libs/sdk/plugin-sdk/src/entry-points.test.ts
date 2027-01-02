@@ -7,11 +7,12 @@ import { API } from 'typescript/sync';
 import { afterAll, describe, expect, it } from 'vitest';
 
 /**
- * The package's three entry points (#1009). The main one and `/host` are what
- * the server runs, so neither reaches the test kit, which replaces the global
- * `fetch` while it runs; `/testing` is where the kit lives. None imports
- * another QAuth package: a plugin installs this one alone, beside the Zod its
- * server runs (a peer dependency).
+ * The package's entry points (#1009, #1657). The main one, `/host` and
+ * `/credential-adapter` are what the server runs, so none reaches a test kit,
+ * which replaces the global `fetch` while it runs; `/testing` and
+ * `/testing/credential-adapter` are where the kits live. None imports another
+ * QAuth package: a plugin installs this one alone, beside the Zod its server
+ * runs (a peer dependency).
  */
 
 /** The TypeScript compiler, a process of its own: it parses the sources below. */
@@ -87,13 +88,19 @@ const ENTRIES = {
   main: join(LIBRARY_ROOT, 'src/index.ts'),
   host: join(LIBRARY_ROOT, 'src/host.ts'),
   testing: join(LIBRARY_ROOT, 'src/testing/index.ts'),
+  credentialAdapter: join(LIBRARY_ROOT, 'src/credential-adapter/index.ts'),
+  testingCredentialAdapter: join(
+    LIBRARY_ROOT,
+    'src/testing/credential-adapter/index.ts'
+  ),
 };
 
 describe('the entry points', () => {
   it.each([
     ['main', ENTRIES.main],
     ['/host', ENTRIES.host],
-  ])('%s reaches no module of the test kit', (_name, entry) => {
+    ['/credential-adapter', ENTRIES.credentialAdapter],
+  ])('%s reaches no module of a test kit', (_name, entry) => {
     const { files } = reachable(entry);
 
     expect(files.length).toBeGreaterThan(1);
@@ -105,6 +112,15 @@ describe('the entry points', () => {
       expect.arrayContaining([
         'src/testing/contract-kit.ts',
         'src/testing/fetch-guard.ts',
+      ])
+    );
+  });
+
+  it('/testing/credential-adapter holds its kit and its network guard', () => {
+    expect(reachable(ENTRIES.testingCredentialAdapter).files).toEqual(
+      expect.arrayContaining([
+        'src/testing/credential-adapter/kit.ts',
+        'src/testing/credential-adapter/network-guard.ts',
       ])
     );
   });
@@ -131,9 +147,16 @@ describe('the package manifest', () => {
     peerDependenciesMeta?: Record<string, { optional?: boolean }>;
   };
 
-  it('has the main, /host and /testing entry points', () => {
+  it('has the entry points of both contracts', () => {
     expect(Object.keys(manifest.exports ?? {}).sort()).toEqual(
-      ['.', './host', './package.json', './testing'].sort()
+      [
+        '.',
+        './credential-adapter',
+        './host',
+        './package.json',
+        './testing',
+        './testing/credential-adapter',
+      ].sort()
     );
   });
 

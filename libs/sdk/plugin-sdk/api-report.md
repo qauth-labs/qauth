@@ -5,11 +5,13 @@ list with the entry points and fails when they differ, so a change to the
 plugin API always changes this file in the same pull request. A name marked
 `(type)` exists only for TypeScript.
 
-The package is the AuthMethod contract, `qauth-auth-method/1-rc.1`, and it is
-experimental (ADR-018 §4). A breaking change to any name below, or to what it
-means, raises `AUTH_METHOD_CONTRACT_VERSION`: the server refuses a plugin
-written against another version, so a plugin built for the old one fails the
-boot instead of running against a contract it does not know.
+The package holds two contracts, both experimental (ADR-018 §4). The first
+three entry points are the AuthMethod contract, `qauth-auth-method/1-rc.1`. A
+breaking change to any of their names, or to what it means, raises
+`AUTH_METHOD_CONTRACT_VERSION`: the server refuses a plugin written against
+another version, so a plugin built for the old one fails the boot instead of
+running against a contract it does not know. The two `credential-adapter` entry
+points are the other contract, with a version of its own.
 
 ## `@qauth-labs/plugin-sdk`
 
@@ -192,3 +194,61 @@ the server.
 - `checkUpstreamOidcPreset`
 - `UpstreamOidcPresetKitReport` (type)
 - `UpstreamOidcPresetKitScenario` (type)
+
+## `@qauth-labs/plugin-sdk/credential-adapter`
+
+The credential adapter contract, `qauth-credential-adapter/1-rc.0` (#1657,
+`src/credential-adapter/index.ts`), which has a version of its own: the
+`CredentialAdapter` interface and the types it uses, the contract's constants,
+its errors, the static checks and the package's manifest. A breaking change to
+a name below, or to what it means, raises `CREDENTIAL_ADAPTER_CONTRACT_VERSION`.
+
+- `AppAssertionRequest` (type)
+- `CREDENTIAL_ADAPTER_CONTRACT`
+- `CREDENTIAL_ADAPTER_CONTRACT_NAME`
+- `CREDENTIAL_ADAPTER_CONTRACT_VERSION`
+- `CREDENTIAL_ADAPTER_ERROR_CODES`
+- `CREDENTIAL_ADAPTER_EXPORT`
+- `CREDENTIAL_ADAPTER_MANIFEST_FILE`
+- `CREDENTIAL_ADAPTER_NAME_PATTERN`
+- `CredentialAdapter` (type)
+- `CredentialAdapterAccount` (type)
+- `CredentialAdapterAccountQuery` (type)
+- `CredentialAdapterContext` (type)
+- `CredentialAdapterContractError`
+- `CredentialAdapterEgress` (type)
+- `CredentialAdapterEgressRequest` (type)
+- `CredentialAdapterEgressResponse` (type)
+- `CredentialAdapterError`
+- `credentialAdapterErrorCode`
+- `CredentialAdapterErrorCode` (type)
+- `CredentialAdapterIdentified` (type)
+- `CredentialAdapterIdentity` (type)
+- `CredentialAdapterInstallation` (type)
+- `CredentialAdapterInstallationNotice` (type)
+- `CredentialAdapterLogger` (type)
+- `credentialAdapterManifest`
+- `CredentialAdapterManifest` (type)
+- `credentialAdapterManifestProblems`
+- `CredentialAdapterOwnIdentities` (type)
+- `credentialAdapterProblems`
+- `CredentialAdapterResource` (type)
+- `CredentialAdapterVendRequest` (type)
+- `CredentialAttribution` (type)
+- `CredentialDeletion` (type)
+- `CredentialUsage` (type)
+- `MAX_APP_ASSERTION_LIFETIME_SECONDS`
+- `MAX_CREDENTIAL_ADAPTER_PROOF_BYTES`
+- `VendedCredential` (type)
+
+## `@qauth-labs/plugin-sdk/testing/credential-adapter`
+
+The contract test kit of credential adapters
+(`src/testing/credential-adapter/index.ts`), for an adapter's own tests. It
+refuses the network to the adapter while it runs.
+
+- `checkCredentialAdapter`
+- `CredentialAdapterKitAnswerOptions` (type)
+- `CredentialAdapterKitCredentialRequest` (type)
+- `CredentialAdapterKitReport` (type)
+- `CredentialAdapterKitScenario` (type)

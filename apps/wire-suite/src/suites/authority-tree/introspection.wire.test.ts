@@ -1,15 +1,12 @@
-import { createHash } from 'node:crypto';
-
 import { beforeAll, describe, expect, it } from 'vitest';
 
-import { authorityTreeConfig } from '../../config';
 import {
   grantedToken,
-  keyOfClient,
   narrow,
   newChild,
   newRoot,
   postAs,
+  postAsHolder,
   type TreeToken,
 } from '../../fixtures/authority-tree';
 import {
@@ -18,11 +15,8 @@ import {
   REVIEWER,
   TASKS,
 } from '../../fixtures/authority-tree-clients';
-import { clientAssertion } from '../../helpers/client-assertion';
-import { dpopProof } from '../../helpers/dpop';
 import { expectOAuthError } from '../../helpers/error-shape';
-import { call, operationUrl } from '../../helpers/operations';
-import { newSigningKey } from '../../helpers/signing-key';
+import { newSigningKey, type SigningKey } from '../../helpers/signing-key';
 
 /**
  * What the resource of a leaf learns when it introspects the token it was given
@@ -44,35 +38,14 @@ async function introspected({ tokens }: TreeToken): Promise<{
   return { text, answer: JSON.parse(text) as Record<string, unknown> };
 }
 
-/**
- * What `agent` is answered about its own token when it proves that it is the one that
- * holds it: with the token under the `DPoP` scheme and a proof under `key` (RFC 9449 §7.1).
- */
-async function askedByAgent(
-  { client, tokens, key: own }: TreeToken,
-  key = own
-): Promise<Response> {
-  const operation = 'POST /oauth/introspect';
-  const { baseUrl } = authorityTreeConfig();
-  const { access_token } = tokens;
-  const proof = await dpopProof(
-    key,
-    { method: 'POST', url: operationUrl(operation, undefined, baseUrl) },
-    { ath: createHash('sha256').update(access_token).digest('base64url') }
+/** What `agent` is answered about its own token when it shows it under `key` (RFC 9449 §7.1). */
+const askedByAgent = (agent: TreeToken, key?: SigningKey): Promise<Response> =>
+  postAsHolder(
+    agent,
+    'POST /oauth/introspect',
+    { token: agent.tokens.access_token },
+    key
   );
-  return call(operation, {
-    baseUrl,
-    headers: { authorization: `DPoP ${access_token}`, dpop: proof },
-    form: {
-      token: access_token,
-      ...(await clientAssertion({
-        clientId: client.id,
-        key: await keyOfClient(client),
-        issuer: baseUrl,
-      })),
-    },
-  });
-}
 
 /** The entry of the chain for a token above another. */
 const inChain = ({ claims }: TreeToken) => ({

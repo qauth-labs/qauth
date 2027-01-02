@@ -4,19 +4,28 @@ import { fileURLToPath } from 'node:url';
 
 import { describe, expect, it } from 'vitest';
 
+import {
+  CREDENTIAL_ADAPTER_CONTRACT,
+  CREDENTIAL_ADAPTER_CONTRACT_VERSION,
+} from './credential-adapter/index';
 import { AUTH_METHOD_CONTRACT, AUTH_METHOD_CONTRACT_VERSION } from './index';
 
 /**
- * The contract is experimental (ADR-018 §4): every exported declaration of
+ * Both contracts are experimental (ADR-018 §4): every exported declaration of
  * this package carries `@experimental` in its TSDoc, which editors and API
- * extractors show, and its version is a release candidate until QAuth 1.0.0
- * (ADR-018 §5). The server ties the contract to the experimental-feature
+ * extractors show, and each version is a release candidate until QAuth 1.0.0
+ * (ADR-018 §5). The server ties the AuthMethod contract to the experimental-feature
  * registry's item `plugin-api` (`AUTH_METHOD_STABILITY` in
  * `@qauth-labs/server-federation`); this package imports no other QAuth
  * package, so it cannot.
  */
 const SOURCE = fileURLToPath(new URL('.', import.meta.url));
-const MODULE_DIRECTORIES = [join(SOURCE, 'lib'), join(SOURCE, 'testing')];
+const MODULE_DIRECTORIES = [
+  'lib',
+  'credential-adapter',
+  'testing',
+  'testing/credential-adapter',
+].map((directory) => join(SOURCE, directory));
 
 /** Each exported declaration of a module, with the doc comment right above it. */
 function exportedDeclarations(source: string): { name: string; doc: string }[] {
@@ -41,7 +50,7 @@ function exportedDeclarations(source: string): { name: string; doc: string }[] {
   return found;
 }
 
-describe('the AuthMethod contract is marked experimental', () => {
+describe('the contracts are marked experimental', () => {
   const files = MODULE_DIRECTORIES.flatMap((directory) =>
     readdirSync(directory)
       .filter(
@@ -57,8 +66,15 @@ describe('the AuthMethod contract is marked experimental', () => {
     expect(
       files.map((file) => file.slice(file.lastIndexOf('src'))).sort()
     ).toEqual([
+      'src/credential-adapter/adapter.ts',
+      'src/credential-adapter/answers.ts',
+      'src/credential-adapter/contract.ts',
+      'src/credential-adapter/errors.ts',
+      'src/credential-adapter/manifest.ts',
+      'src/credential-adapter/validate.ts',
       'src/lib/auth-method.ts',
       'src/lib/config-json-schema.ts',
+      'src/lib/config-schema-document.ts',
       'src/lib/context.ts',
       'src/lib/contract.ts',
       'src/lib/credential-provider.ts',
@@ -70,6 +86,13 @@ describe('the AuthMethod contract is marked experimental', () => {
       'src/lib/upstream-oidc-preset.ts',
       'src/lib/validate.ts',
       'src/testing/contract-kit.ts',
+      'src/testing/credential-adapter/checks.ts',
+      'src/testing/credential-adapter/kit.ts',
+      'src/testing/credential-adapter/network-guard.ts',
+      'src/testing/credential-adapter/outcome.ts',
+      'src/testing/credential-adapter/own-identity-checks.ts',
+      'src/testing/credential-adapter/run.ts',
+      'src/testing/credential-adapter/scenario.ts',
       'src/testing/fetch-guard.ts',
       'src/testing/preset-kit.ts',
     ]);
@@ -90,10 +113,14 @@ describe('the AuthMethod contract is marked experimental', () => {
     expect(unmarked).toEqual([]);
   });
 
-  it('in its version: a release candidate until QAuth 1.0.0', () => {
+  it('in their versions: release candidates until QAuth 1.0.0', () => {
     expect(AUTH_METHOD_CONTRACT_VERSION).toMatch(/^1-rc\.\d+$/);
     expect(AUTH_METHOD_CONTRACT).toBe(
       `qauth-auth-method/${AUTH_METHOD_CONTRACT_VERSION}`
+    );
+    expect(CREDENTIAL_ADAPTER_CONTRACT_VERSION).toMatch(/^1-rc\.\d+$/);
+    expect(CREDENTIAL_ADAPTER_CONTRACT).toBe(
+      `qauth-credential-adapter/${CREDENTIAL_ADAPTER_CONTRACT_VERSION}`
     );
   });
 });

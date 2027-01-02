@@ -480,6 +480,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   unreadable, the log said nothing until the certificate in use had expired. It now
   says so once, after three failed reads in a row, and names the setting. It says
   once more when the files are back.
+- **A published contract for credential adapters** ([#1657], ADR-014 §9, ADR-018
+  §3 and §4). A credential adapter teaches QAuth one outside platform, such as a
+  code host, so that an agent gets a short-lived credential there that can do only
+  what the agent may. It lives in a repository of its own.
+  `@qauth-labs/plugin-sdk` has two new entry points for it: `/credential-adapter`,
+  the contract `qauth-credential-adapter/1-rc.0`, and
+  `/testing/credential-adapter`, a kit that runs an adapter on a platform you bring
+  and names each rule it breaks. The entry points for sign-in plugins are as they
+  were. It is experimental, as the plugin API is, and no server loads an adapter
+  yet.
+  [The credential adapter contract](https://docs.qauth.dev/extend/credential-adapter-contract/)
+  is the guide.
 
 ### Changed
 
@@ -11737,6 +11749,7 @@ It adds migrations 0068 and 0069.
 [#1559]: https://github.com/qauth-labs/qauth/issues/1559
 [#1835]: https://github.com/qauth-labs/qauth/issues/1835
 [#1857]: https://github.com/qauth-labs/qauth/issues/1857
+[#1657]: https://github.com/qauth-labs/qauth/issues/1657
 [#1560]: https://github.com/qauth-labs/qauth/issues/1560
 [#1870]: https://github.com/qauth-labs/qauth/issues/1870
 [#1654]: https://github.com/qauth-labs/qauth/issues/1654

@@ -1,11 +1,12 @@
 {
   "name": "@qauth-labs/plugin-sdk",
   "version": "0.0.0",
-  "description": "SDK for QAuth sign-in method plugins: the experimental AuthMethod contract (qauth-auth-method/1-rc.1), its types, constants and errors, and the contract test kit, so a plugin can be written, tested and released in its own repository.",
+  "description": "SDK for QAuth plugins: the experimental AuthMethod contract (qauth-auth-method/1-rc.1) for sign-in methods and the experimental credential adapter contract (qauth-credential-adapter/1-rc.0) for agents' credentials on other platforms, each with its types, constants, errors and contract test kit, so a plugin can be written, tested and released in its own repository.",
   "keywords": [
     "qauth",
     "plugin",
     "auth-method",
+    "credential-adapter",
     "oauth",
     "oidc",
     "identity-provider",
@@ -31,6 +32,8 @@
     ".": "./src/index.ts",
     "./host": "./src/host.ts",
     "./testing": "./src/testing/index.ts",
+    "./credential-adapter": "./src/credential-adapter/index.ts",
+    "./testing/credential-adapter": "./src/testing/credential-adapter/index.ts",
     "./package.json": "./package.json"
   },
   "files": [
@@ -54,6 +57,14 @@
       "./testing": {
         "types": "./dist/testing/index.d.ts",
         "import": "./dist/testing/index.js"
+      },
+      "./credential-adapter": {
+        "types": "./dist/credential-adapter/index.d.ts",
+        "import": "./dist/credential-adapter/index.js"
+      },
+      "./testing/credential-adapter": {
+        "types": "./dist/testing/credential-adapter/index.d.ts",
+        "import": "./dist/testing/credential-adapter/index.js"
       },
       "./package.json": "./package.json"
     }
