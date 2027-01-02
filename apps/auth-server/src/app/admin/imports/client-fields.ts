@@ -56,8 +56,9 @@ import {
  *   (#1511) are `clients.serviceAccountRoles.assign`'s and `.remove`'s: a
  *   security change needing `roles.security`. A member no admin operation writes
  *   yet (the audience, the agent types an agent type may start and the rights
- *   it may hold, the ID-JAG targets, the passkey origins, the hosted flows, the
- *   registration challenge, the management API's allowlist) fails closed: every
+ *   it may hold, the resources a client may report about, the ID-JAG targets, the
+ *   passkey origins, the hosted flows, the registration challenge, the management
+ *   API's allowlist) fails closed: every
  *   change of it is a security change with the effect `token-content`, needing
  *   `clients.security`.
  * - **Which way it moves.** The directions of #518's table: a list tightens
@@ -486,6 +487,15 @@ export const IMPORT_CLIENT_FIELDS = Object.freeze({
     // No admin operation writes it yet (#1741), so every change fails closed.
     stored: (entry) => storedAgentRights(entry.registered_rights),
     direction: agentRightsDirection,
+  },
+  event_audiences: {
+    // No admin operation writes it yet (#1741), so every change fails closed. An
+    // empty list or none: the client reports nothing.
+    stored: (entry) =>
+      entry.event_audiences === undefined || entry.event_audiences.length === 0
+        ? null
+        : sortedSet(entry.event_audiences),
+    direction: entriesDirection,
   },
   id_jag_targets: {
     stored: (entry) => listOrEmpty(entry.id_jag_targets),

@@ -76,6 +76,27 @@ describe('authorityTreeEnvSchema', () => {
     }
   );
 
+  it('takes a report of an action up to 300 seconds old by default, and whole seconds from a minute to an hour', () => {
+    const seconds = (env: Record<string, string>) =>
+      authorityTreeEnvSchema.parse(env).AGENT_EVENT_WINDOW;
+    expect(seconds({})).toBe(300);
+    expect(seconds({ AGENT_EVENT_WINDOW: '60' })).toBe(60);
+    expect(seconds({ AGENT_EVENT_WINDOW: '3600' })).toBe(3600);
+  });
+
+  it.each(['59', '3601', '90.5', '-60', 'a minute', ''])(
+    'refuses a window of "%s" seconds for a report',
+    (value) => {
+      const result = authorityTreeEnvSchema.safeParse({
+        AGENT_EVENT_WINDOW: value,
+      });
+      expect(result.success).toBe(false);
+      expect(result.error?.issues.map((issue) => issue.path)).toEqual([
+        ['AGENT_EVENT_WINDOW'],
+      ]);
+    }
+  );
+
   const resources = (value: string) =>
     authorityTreeEnvSchema.parse({ AGENT_BEARER_LEAF_RESOURCES: value })
       .AGENT_BEARER_LEAF_RESOURCES;

@@ -10,9 +10,10 @@ import pg from 'pg';
  * - check a stored API key against its plaintext. No release has a route that
  *   authenticates with an API key, so this reads the row the server's own
  *   `authenticateApiKey` reads and runs the same argon2id verification;
- * - read which agent types each client may start and the most it may hold,
- *   which no API answers (`oauth_clients.spawn_allowlist`, #1687, and
- *   `.registered_rights`, #1701). Only the new build has the columns, so only
+ * - read which agent types each client may start, the most it may hold and the
+ *   resources it may report about, which no API answers
+ *   (`oauth_clients.spawn_allowlist`, #1687, `.registered_rights`, #1701, and
+ *   `.event_audiences`, #1678). Only the new build has the columns, so only
  *   the verify step asks.
  *
  * Every other column named here is one every release since the first baseline
@@ -101,11 +102,12 @@ export async function storedApiKey(
   });
 }
 
-/** What an operator gave a client as an agent type. */
+/** What an operator gave a client as an agent type, or to report on agents. */
 export interface StoredAgentTypeSettings {
   readonly client_id: string;
   readonly spawn_allowlist: unknown;
   readonly registered_rights: unknown;
+  readonly event_audiences: unknown;
 }
 
 /** The settings of every client, once the database is migrated. */
@@ -114,7 +116,7 @@ export async function storedAgentTypeSettings(
 ): Promise<StoredAgentTypeSettings[]> {
   return withClient(databaseUrl, async (client) => {
     const { rows } = await client.query<StoredAgentTypeSettings>(
-      'SELECT client_id, spawn_allowlist, registered_rights FROM oauth_clients'
+      'SELECT client_id, spawn_allowlist, registered_rights, event_audiences FROM oauth_clients'
     );
     return rows;
   });

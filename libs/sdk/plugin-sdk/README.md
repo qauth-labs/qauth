@@ -209,6 +209,10 @@ export const credentialAdapter: CredentialAdapter<
 };
 ```
 
+[`examples/minimal-credential-adapter`](./examples/minimal-credential-adapter) is a
+complete adapter for a code host that does not exist, with a mock of that host and
+its test.
+
 `checkCredentialAdapter(credentialAdapter, scenario)` runs it on a platform you
 bring and names each rule it breaks. The guide is
 [docs.qauth.dev/extend/credential-adapter-contract](https://docs.qauth.dev/extend/credential-adapter-contract/).

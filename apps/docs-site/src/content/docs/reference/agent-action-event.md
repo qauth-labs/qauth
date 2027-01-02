@@ -17,6 +17,10 @@ have a case for each of them.
 
 The [SSF events](/reference/ssf-events/) go the other way: QAuth sends those.
 
+A resource server is to report only about the tokens that were meant for it. The operator says which
+resources those are, in [`event_audiences`](/operate/clients/#who-may-report-what-an-agent-did) of its
+client.
+
 ## The type
 
 ```text
@@ -100,6 +104,9 @@ tool it calls, its reason, how much it pushes. An agent must not be able to hide
 - Percent-encode what `resource` may not hold. Take out a user name and password, as in
   `https://name:token@git.example.com/`, and every secret of the query.
 - Put no secret in `reason`. People read it.
+- Give each event a `jti` of its own, across all instances that send under your `client_id`, such as
+  a random UUID. Send the same event again with the same `jti`. An event under a `jti` that came
+  before is taken for a repeat and dropped, and you are not told.
 
 ## What is only a claim
 
