@@ -64,7 +64,7 @@ describe('[GET /oauth/authorize] [POST /oauth/token] RFC 9396 §7 — what the c
       },
     ],
   ])(
-    'are the same agent types, places, actions, audience and purpose, for a request that %s (§7, §9.1)',
+    'are the same scopes, agent types, places, actions, audience and purpose, for a request that %s (§7, §9.1)',
     async (_what, asks, where) => {
       const key = await newSigningKey();
 
@@ -80,6 +80,10 @@ describe('[GET /oauth/authorize] [POST /oauth/token] RFC 9396 §7 — what the c
       );
 
       const step = consentStep(approval);
+      const scopes = step['scopes'] as readonly { readonly scope: string }[];
+      const asked = LEAD.scope.split(' ').sort();
+      expect(scopes.map(({ scope }) => scope).sort()).toEqual(asked);
+      expect(tokens.scope?.split(' ').sort()).toEqual(asked);
       const { tree } = step['agent'] as { tree: Record<string, unknown> };
       expect(tree['purpose']).toBe(PURPOSE);
       expect(tree['rights']).toEqual([
