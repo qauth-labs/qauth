@@ -42,6 +42,7 @@ import errorHandler from '../plugins/error-handler';
 import { requestIdPlugin } from '../plugins/request-id';
 import { securityHeadersPlugin } from '../plugins/security-headers';
 import { administrationRoutes } from './administration/routes';
+import { agentRoutes } from './agents/routes';
 import { approvalRoutes } from './approvals/routes';
 import { cimdRoutes } from './cimd/routes';
 import { clientLogoRoutes } from './clients/logo-routes';
@@ -117,8 +118,8 @@ export const ADMIN_OPENAPI_PATH = familyDocumentPath('admin');
  * subscription routes (#537), the event read (#539), the realm lifecycle
  * routes (#694), the administration of admins (#1320), the server info
  * (#677), the CIMD validator (#604), the search box and token inspector
- * (#607), and the routes of a realm's keys and of its sessions (#1510), whose
- * operations `ADMIN_OPERATIONS` holds.
+ * (#607), the routes of a realm's keys and of its sessions (#1510), and those of
+ * a user's agents (#1704), whose operations `ADMIN_OPERATIONS` holds.
  */
 export const ADMIN_ROUTE_MODULES: readonly FastifyPluginAsync[] = Object.freeze(
   [
@@ -150,6 +151,7 @@ export const ADMIN_ROUTE_MODULES: readonly FastifyPluginAsync[] = Object.freeze(
     serverInfoRoutes,
     realmKeyRoutes,
     realmSessionRoutes,
+    agentRoutes,
   ]
 );
 

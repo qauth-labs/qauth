@@ -349,6 +349,7 @@ describe('effectivePermissions (#507)', () => {
       'plugins.security',
       'users.security',
       'users.delete',
+      'agents.security',
       'admins.security',
       'adminRoles.security',
       'serviceAccounts.security',

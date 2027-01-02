@@ -24,6 +24,7 @@
     "users.write",
     "users.security",
     "users.delete",
+    "agents.security",
     "admins.read",
     "admins.security",
     "adminRoles.read",
@@ -315,6 +316,20 @@
       }
     },
     "users.delete": {
+      "type": "object",
+      "required": [
+        "class"
+      ],
+      "properties": {
+        "class": {
+          "type": "string",
+          "enum": [
+            "security"
+          ]
+        }
+      }
+    },
+    "agents.security": {
       "type": "object",
       "required": [
         "class"

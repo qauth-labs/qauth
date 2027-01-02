@@ -124,6 +124,7 @@
           "users.write",
           "users.security",
           "users.delete",
+          "agents.security",
           "admins.read",
           "admins.security",
           "adminRoles.read",
@@ -1619,6 +1620,7 @@
           "users.write",
           "users.security",
           "users.delete",
+          "agents.security",
           "admins.read",
           "admins.security",
           "adminRoles.read",
@@ -29172,6 +29174,337 @@
           }
         }
       }
+    },
+    "/admin/v1-rc.0/realms/{realmId}/users/{userId}/agents": {
+      "get": {
+        "operationId": "users.agents.list",
+        "summary": "List a user's agents",
+        "description": "The agents the user owns (#1704), active or not, newest first, one page at a time: each one's handle, display name and description, whether its profile is public, the root ceiling its owner set, and how many live agent sessions it has. An agent with a private profile is shown too. What a session did or holds is its user's alone to read. Served while AUTHORITY_TREE_ENABLED is on. 404 for an account the realm does not hold.",
+        "parameters": [
+          {
+            "schema": {
+              "default": 50,
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 200
+            },
+            "in": "query",
+            "name": "limit",
+            "required": false
+          },
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 512
+            },
+            "in": "query",
+            "name": "cursor",
+            "required": false
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "in": "path",
+            "name": "realmId",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "in": "path",
+            "name": "userId",
+            "required": true
+          }
+        ],
+        "security": [
+          {
+            "dpopAuth": []
+          }
+        ],
+        "x-qauth-class": "read",
+        "x-qauth-permission": "users.read",
+        "x-qauth-stability": "experimental",
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/AdminUserAgent"
+                      }
+                    },
+                    "nextCursor": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "items",
+                    "nextCursor"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "421": {
+            "description": "Misdirected Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/v1-rc.0/realms/{realmId}/agents/{agentId}/revoke": {
+      "post": {
+        "operationId": "agents.revoke",
+        "summary": "End every session of an agent",
+        "description": "Ends every live Authority Tree that roots in the agent (#1704), as its owner can: every token of each is revoked, its refresh token with it, and an unredeemed authorization code for the agent is spent, in one transaction. From then on introspection has each of the tokens inactive, and no refresh and no exchange goes on from one. The agent and its owner stay as they are, and the owner may approve it again. The owner's list of agent sessions says that an admin ended them, and not which. Recorded as user.agent_authority_ended with the reason admin_revocation. An agent with no live session answers counts of 0, and nothing is recorded as changed. A security operation with the effect authority-tree-power (ADR-019 Decision 7): it needs agents.security and an approval, filed with approvals.create for this realm and this agent; where the realm's mandatory set lists the operation, two admins approve. If-Match is * (428 without it; 412 when the agent changed hands since). The list of revoked tokens is written after the answer's commit; while it cannot be, a job writes it once it can. Served while AUTHORITY_TREE_ENABLED is on. 404 for an agent the realm does not have. It takes no body, or an empty object.",
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdminAgentRevocationRequestInput"
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "in": "path",
+            "name": "realmId",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "in": "path",
+            "name": "agentId",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "header",
+            "name": "if-match",
+            "required": true,
+            "description": "Send *. The call and its approval are about the agent the path names while it has the owner it had when the approval was filed, whatever else about it changed."
+          }
+        ],
+        "security": [
+          {
+            "dpopAuth": []
+          }
+        ],
+        "x-qauth-class": "security",
+        "x-qauth-permission": "agents.security",
+        "x-qauth-effects": [
+          "authority-tree-power"
+        ],
+        "x-qauth-two-admin": "recommended",
+        "x-qauth-stability": "experimental",
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminAgentRevocation"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "412": {
+            "description": "Precondition Failed",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "421": {
+            "description": "Misdirected Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "428": {
+            "description": "Precondition Required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -30332,6 +30665,19 @@
           "client_id"
         ],
         "additionalProperties": false
+      },
+      "AdminAgentRevocationRequestInput": {
+        "description": "No body, or an empty object.",
+        "anyOf": [
+          {
+            "type": "object",
+            "properties": {},
+            "additionalProperties": false
+          },
+          {
+            "type": "null"
+          }
+        ]
       },
       "AdminBrandLogoUploadInput": {
         "type": "object",
@@ -31554,7 +31900,7 @@
               },
               {
                 "minItems": 1,
-                "maxItems": 102,
+                "maxItems": 103,
                 "type": "array",
                 "items": {
                   "type": "string",
@@ -31627,7 +31973,7 @@
                   },
                   {
                     "minItems": 1,
-                    "maxItems": 102,
+                    "maxItems": 103,
                     "type": "array",
                     "items": {
                       "type": "string",
@@ -37643,6 +37989,535 @@
         ],
         "additionalProperties": false
       },
+      "AdminUserClient": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "cimd",
+              "admin_registered",
+              "federation",
+              "unverified"
+            ]
+          },
+          "verifiedDomain": {
+            "type": "object",
+            "properties": {
+              "host": {
+                "type": "string"
+              },
+              "registrableDomain": {
+                "type": "string"
+              },
+              "sharedHosting": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "host",
+              "registrableDomain",
+              "sharedHosting"
+            ],
+            "additionalProperties": false
+          },
+          "declaredName": {
+            "type": "string"
+          },
+          "newClient": {
+            "type": "boolean"
+          },
+          "client_id": {
+            "type": "string",
+            "description": "The client's public OAuth client_id: a URL for a client whose metadata document the server fetched."
+          }
+        },
+        "required": [
+          "kind",
+          "newClient",
+          "client_id"
+        ],
+        "additionalProperties": false,
+        "description": "A client, named by the client display rules: what the server verified comes first (kind, and the verifiedDomain of a cimd or admin_registered client); declaredName is only what the client says of itself, stripped and capped, and is never shown as its identity."
+      },
+      "AdminUserSessionClient": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "cimd",
+              "admin_registered",
+              "federation",
+              "unverified"
+            ]
+          },
+          "verifiedDomain": {
+            "type": "object",
+            "properties": {
+              "host": {
+                "type": "string"
+              },
+              "registrableDomain": {
+                "type": "string"
+              },
+              "sharedHosting": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "host",
+              "registrableDomain",
+              "sharedHosting"
+            ],
+            "additionalProperties": false
+          },
+          "declaredName": {
+            "type": "string"
+          },
+          "newClient": {
+            "type": "boolean"
+          },
+          "client_id": {
+            "type": "string",
+            "description": "The client's public OAuth client_id: a URL for a client whose metadata document the server fetched."
+          },
+          "firstSeenAt": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+            "description": "When the session first signed the account in to the client."
+          }
+        },
+        "required": [
+          "kind",
+          "newClient",
+          "client_id",
+          "firstSeenAt"
+        ],
+        "additionalProperties": false
+      },
+      "AdminUserSession": {
+        "type": "object",
+        "properties": {
+          "sessionId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "description": "The session: the sid its ID tokens carry."
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "browser",
+              "registration",
+              "reset",
+              "app_sign_in"
+            ],
+            "description": "browser: a browser's sign-in, held by its session cookie. registration and reset: the logout-only session a registration or a password reset left, which no browser holds and which signs nothing in; it exists so its clients can be told by back-channel logout when it ends. app_sign_in: the logout-only session of a sign-in at the authorization challenge endpoint, where a native app's backend signed the account in; no browser holds it either, and it signs nothing else in. It exists for the same logout, and a refresh family its code started ends with it."
+          },
+          "signedInAt": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+            "description": "When the account authenticated (auth_time)."
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+          },
+          "lastSeenAt": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+            "description": "When the session was last used, as stored: a use is written at most once per SESSION_LAST_SEEN_INTERVAL."
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+            "description": "When the session ends at the latest."
+          },
+          "methods": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "How the account authenticated: the amr its ID tokens carry."
+          },
+          "assuranceLevel": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "substantial",
+                  "high"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The assurance level the sign-in reached; null when none was asked for."
+          },
+          "ipAddress": {
+            "description": "The client address of the sign-in.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "userAgent": {
+            "description": "The User-Agent of the sign-in.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "clients": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AdminUserSessionClient"
+            },
+            "description": "The clients the session signed the account in to, oldest first."
+          }
+        },
+        "required": [
+          "sessionId",
+          "kind",
+          "signedInAt",
+          "createdAt",
+          "lastSeenAt",
+          "expiresAt",
+          "methods",
+          "assuranceLevel",
+          "ipAddress",
+          "userAgent",
+          "clients"
+        ],
+        "additionalProperties": false
+      },
+      "AdminUserConsent": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "client": {
+            "$ref": "#/components/schemas/AdminUserClient"
+          },
+          "scopes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The scopes the account granted the client."
+          },
+          "resourceScopes": {
+            "type": "object",
+            "propertyNames": {
+              "type": "string"
+            },
+            "additionalProperties": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "description": "The scopes granted for each resource (RFC 8707) the consent named, by resource URI."
+          },
+          "grantedAt": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+            "description": "When the consent was last given: a new grant to the same client moves it, and keeps its place in the list."
+          }
+        },
+        "required": [
+          "id",
+          "client",
+          "scopes",
+          "resourceScopes",
+          "grantedAt"
+        ],
+        "additionalProperties": false
+      },
+      "AdminUserLinkedAccount": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "description": "The credential of the link, which users.linkedAccounts.delete names."
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "upstream",
+              "wallet"
+            ],
+            "description": "upstream: an identity at an upstream OpenID Connect provider or an AuthMethod plugin. wallet: a wallet binding."
+          },
+          "provider": {
+            "type": "string",
+            "description": "The provider's type, such as oidc_example."
+          },
+          "providerName": {
+            "description": "The provider's name, as the sign-in page shows it; null for a wallet, and for a provider the realm no longer holds.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "primary": {
+            "type": "boolean",
+            "description": "Whether it is the account's primary identity: the one that created it."
+          },
+          "disabled": {
+            "type": "boolean"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+            "description": "When the account was linked."
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "provider",
+          "providerName",
+          "primary",
+          "disabled",
+          "createdAt"
+        ],
+        "additionalProperties": false
+      },
+      "AdminUserSessionsRevocation": {
+        "type": "object",
+        "properties": {
+          "endedSessions": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991,
+            "description": "How many sessions it ended. Every refresh token and unredeemed authorization code of the account was revoked with them."
+          }
+        },
+        "required": [
+          "endedSessions"
+        ],
+        "additionalProperties": false
+      },
+      "AdminUserExport": {
+        "type": "object",
+        "properties": {
+          "format": {
+            "type": "string",
+            "const": "qauth-user-export/1-rc.0",
+            "description": "The format of this document, a release candidate until QAuth 1.0.0."
+          },
+          "exportedAt": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+          },
+          "realmId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "account": {
+            "$ref": "#/components/schemas/AdminUserDetail"
+          },
+          "consents": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AdminUserConsent"
+            },
+            "description": "Newest first."
+          },
+          "linkedAccounts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AdminUserLinkedAccount"
+            },
+            "description": "By id."
+          }
+        },
+        "required": [
+          "format",
+          "exportedAt",
+          "realmId",
+          "account",
+          "consents",
+          "linkedAccounts"
+        ],
+        "additionalProperties": false,
+        "description": "One account's data: its profile and attributes, its credentials, its invitation and its recovery codes as users.get shows them, its active consents and its linked accounts. It holds no secret value: no password hash, no one-time password secret, no key, no recovery code and no link."
+      },
+      "AdminUserAgent": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "description": "What agents.revoke names."
+          },
+          "handle": {
+            "type": "string",
+            "description": "The agent's name in the realm."
+          },
+          "displayName": {
+            "type": "string",
+            "description": "The name its owner gave it, as display text."
+          },
+          "description": {
+            "description": "What its owner says it does, as display text; null for none.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "profileVisibility": {
+            "type": "string",
+            "enum": [
+              "public",
+              "private"
+            ],
+            "description": "Who may see its profile. An admin sees the agent either way."
+          },
+          "active": {
+            "type": "boolean",
+            "description": "Whether a new Authority Tree may root in it."
+          },
+          "rootCeiling": {
+            "type": "object",
+            "properties": {
+              "scopes": {
+                "maxItems": 64,
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "maxLength": 128,
+                  "pattern": "^[!#$%&'()*+,\\-./0-9:;=?@A-Z[\\]^_`a-z{|}~]+$"
+                }
+              },
+              "rights": {
+                "type": "object",
+                "propertyNames": {
+                  "type": "string",
+                  "pattern": "^[a-z0-9][a-z0-9-]{0,31}$"
+                },
+                "additionalProperties": {
+                  "type": "object",
+                  "properties": {
+                    "locations": {
+                      "maxItems": 64,
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "maxLength": 512,
+                        "pattern": "^[!-;=?-~]+$"
+                      }
+                    },
+                    "actions": {
+                      "maxItems": 64,
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "maxLength": 128,
+                        "pattern": "^[!-;=?-~]+$"
+                      }
+                    }
+                  },
+                  "required": [
+                    "locations",
+                    "actions"
+                  ],
+                  "additionalProperties": false
+                },
+                "maxProperties": 16
+              }
+            },
+            "required": [
+              "scopes",
+              "rights"
+            ],
+            "additionalProperties": false
+          },
+          "liveSessions": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991,
+            "description": "How many live Authority Trees root in it."
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+          }
+        },
+        "required": [
+          "id",
+          "handle",
+          "displayName",
+          "description",
+          "profileVisibility",
+          "active",
+          "rootCeiling",
+          "liveSessions",
+          "createdAt",
+          "updatedAt"
+        ],
+        "additionalProperties": false
+      },
+      "AdminAgentRevocation": {
+        "type": "object",
+        "properties": {
+          "endedSessions": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991,
+            "description": "How many Authority Trees ended: every one that rooted in the agent and was live."
+          },
+          "endedNodes": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991,
+            "description": "How many nodes they had that had not ended, also where the last token of one had expired."
+          },
+          "lastTokenExpiresAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Until when a resource server that checks a token by its signature alone may take one that ended; null when none of them was still valid."
+          }
+        },
+        "required": [
+          "endedSessions",
+          "endedNodes",
+          "lastTokenExpiresAt"
+        ],
+        "additionalProperties": false
+      },
       "AdminBrandLogo": {
         "type": "object",
         "properties": {
@@ -38810,377 +39685,6 @@
           "createdClientSecrets"
         ],
         "additionalProperties": false
-      },
-      "AdminUserClient": {
-        "type": "object",
-        "properties": {
-          "kind": {
-            "type": "string",
-            "enum": [
-              "cimd",
-              "admin_registered",
-              "federation",
-              "unverified"
-            ]
-          },
-          "verifiedDomain": {
-            "type": "object",
-            "properties": {
-              "host": {
-                "type": "string"
-              },
-              "registrableDomain": {
-                "type": "string"
-              },
-              "sharedHosting": {
-                "type": "boolean"
-              }
-            },
-            "required": [
-              "host",
-              "registrableDomain",
-              "sharedHosting"
-            ],
-            "additionalProperties": false
-          },
-          "declaredName": {
-            "type": "string"
-          },
-          "newClient": {
-            "type": "boolean"
-          },
-          "client_id": {
-            "type": "string",
-            "description": "The client's public OAuth client_id: a URL for a client whose metadata document the server fetched."
-          }
-        },
-        "required": [
-          "kind",
-          "newClient",
-          "client_id"
-        ],
-        "additionalProperties": false,
-        "description": "A client, named by the client display rules: what the server verified comes first (kind, and the verifiedDomain of a cimd or admin_registered client); declaredName is only what the client says of itself, stripped and capped, and is never shown as its identity."
-      },
-      "AdminUserSessionClient": {
-        "type": "object",
-        "properties": {
-          "kind": {
-            "type": "string",
-            "enum": [
-              "cimd",
-              "admin_registered",
-              "federation",
-              "unverified"
-            ]
-          },
-          "verifiedDomain": {
-            "type": "object",
-            "properties": {
-              "host": {
-                "type": "string"
-              },
-              "registrableDomain": {
-                "type": "string"
-              },
-              "sharedHosting": {
-                "type": "boolean"
-              }
-            },
-            "required": [
-              "host",
-              "registrableDomain",
-              "sharedHosting"
-            ],
-            "additionalProperties": false
-          },
-          "declaredName": {
-            "type": "string"
-          },
-          "newClient": {
-            "type": "boolean"
-          },
-          "client_id": {
-            "type": "string",
-            "description": "The client's public OAuth client_id: a URL for a client whose metadata document the server fetched."
-          },
-          "firstSeenAt": {
-            "type": "string",
-            "format": "date-time",
-            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
-            "description": "When the session first signed the account in to the client."
-          }
-        },
-        "required": [
-          "kind",
-          "newClient",
-          "client_id",
-          "firstSeenAt"
-        ],
-        "additionalProperties": false
-      },
-      "AdminUserSession": {
-        "type": "object",
-        "properties": {
-          "sessionId": {
-            "type": "string",
-            "format": "uuid",
-            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
-            "description": "The session: the sid its ID tokens carry."
-          },
-          "kind": {
-            "type": "string",
-            "enum": [
-              "browser",
-              "registration",
-              "reset",
-              "app_sign_in"
-            ],
-            "description": "browser: a browser's sign-in, held by its session cookie. registration and reset: the logout-only session a registration or a password reset left, which no browser holds and which signs nothing in; it exists so its clients can be told by back-channel logout when it ends. app_sign_in: the logout-only session of a sign-in at the authorization challenge endpoint, where a native app's backend signed the account in; no browser holds it either, and it signs nothing else in. It exists for the same logout, and a refresh family its code started ends with it."
-          },
-          "signedInAt": {
-            "type": "string",
-            "format": "date-time",
-            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
-            "description": "When the account authenticated (auth_time)."
-          },
-          "createdAt": {
-            "type": "string",
-            "format": "date-time",
-            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
-          },
-          "lastSeenAt": {
-            "type": "string",
-            "format": "date-time",
-            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
-            "description": "When the session was last used, as stored: a use is written at most once per SESSION_LAST_SEEN_INTERVAL."
-          },
-          "expiresAt": {
-            "type": "string",
-            "format": "date-time",
-            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
-            "description": "When the session ends at the latest."
-          },
-          "methods": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            },
-            "description": "How the account authenticated: the amr its ID tokens carry."
-          },
-          "assuranceLevel": {
-            "anyOf": [
-              {
-                "type": "string",
-                "enum": [
-                  "substantial",
-                  "high"
-                ]
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "The assurance level the sign-in reached; null when none was asked for."
-          },
-          "ipAddress": {
-            "description": "The client address of the sign-in.",
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "userAgent": {
-            "description": "The User-Agent of the sign-in.",
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "clients": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/AdminUserSessionClient"
-            },
-            "description": "The clients the session signed the account in to, oldest first."
-          }
-        },
-        "required": [
-          "sessionId",
-          "kind",
-          "signedInAt",
-          "createdAt",
-          "lastSeenAt",
-          "expiresAt",
-          "methods",
-          "assuranceLevel",
-          "ipAddress",
-          "userAgent",
-          "clients"
-        ],
-        "additionalProperties": false
-      },
-      "AdminUserConsent": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string",
-            "format": "uuid",
-            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
-          },
-          "client": {
-            "$ref": "#/components/schemas/AdminUserClient"
-          },
-          "scopes": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            },
-            "description": "The scopes the account granted the client."
-          },
-          "resourceScopes": {
-            "type": "object",
-            "propertyNames": {
-              "type": "string"
-            },
-            "additionalProperties": {
-              "type": "array",
-              "items": {
-                "type": "string"
-              }
-            },
-            "description": "The scopes granted for each resource (RFC 8707) the consent named, by resource URI."
-          },
-          "grantedAt": {
-            "type": "string",
-            "format": "date-time",
-            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
-            "description": "When the consent was last given: a new grant to the same client moves it, and keeps its place in the list."
-          }
-        },
-        "required": [
-          "id",
-          "client",
-          "scopes",
-          "resourceScopes",
-          "grantedAt"
-        ],
-        "additionalProperties": false
-      },
-      "AdminUserLinkedAccount": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string",
-            "format": "uuid",
-            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
-            "description": "The credential of the link, which users.linkedAccounts.delete names."
-          },
-          "kind": {
-            "type": "string",
-            "enum": [
-              "upstream",
-              "wallet"
-            ],
-            "description": "upstream: an identity at an upstream OpenID Connect provider or an AuthMethod plugin. wallet: a wallet binding."
-          },
-          "provider": {
-            "type": "string",
-            "description": "The provider's type, such as oidc_example."
-          },
-          "providerName": {
-            "description": "The provider's name, as the sign-in page shows it; null for a wallet, and for a provider the realm no longer holds.",
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "primary": {
-            "type": "boolean",
-            "description": "Whether it is the account's primary identity: the one that created it."
-          },
-          "disabled": {
-            "type": "boolean"
-          },
-          "createdAt": {
-            "type": "string",
-            "format": "date-time",
-            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
-            "description": "When the account was linked."
-          }
-        },
-        "required": [
-          "id",
-          "kind",
-          "provider",
-          "providerName",
-          "primary",
-          "disabled",
-          "createdAt"
-        ],
-        "additionalProperties": false
-      },
-      "AdminUserSessionsRevocation": {
-        "type": "object",
-        "properties": {
-          "endedSessions": {
-            "type": "integer",
-            "minimum": 0,
-            "maximum": 9007199254740991,
-            "description": "How many sessions it ended. Every refresh token and unredeemed authorization code of the account was revoked with them."
-          }
-        },
-        "required": [
-          "endedSessions"
-        ],
-        "additionalProperties": false
-      },
-      "AdminUserExport": {
-        "type": "object",
-        "properties": {
-          "format": {
-            "type": "string",
-            "const": "qauth-user-export/1-rc.0",
-            "description": "The format of this document, a release candidate until QAuth 1.0.0."
-          },
-          "exportedAt": {
-            "type": "string",
-            "format": "date-time",
-            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
-          },
-          "realmId": {
-            "type": "string",
-            "format": "uuid",
-            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
-          },
-          "account": {
-            "$ref": "#/components/schemas/AdminUserDetail"
-          },
-          "consents": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/AdminUserConsent"
-            },
-            "description": "Newest first."
-          },
-          "linkedAccounts": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/AdminUserLinkedAccount"
-            },
-            "description": "By id."
-          }
-        },
-        "required": [
-          "format",
-          "exportedAt",
-          "realmId",
-          "account",
-          "consents",
-          "linkedAccounts"
-        ],
-        "additionalProperties": false,
-        "description": "One account's data: its profile and attributes, its credentials, its invitation and its recovery codes as users.get shows them, its active consents and its linked accounts. It holds no secret value: no password hash, no one-time password secret, no key, no recovery code and no link."
       },
       "AdminRequiredActionName": {
         "type": "string",

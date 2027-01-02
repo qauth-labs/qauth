@@ -1432,7 +1432,7 @@ export const RESERVED_OPERATIONS: readonly ReservedOperation[] = Object.freeze([
   reserve(
     'agents.revoke',
     ['authority-tree-power'],
-    `${ADR_019}, ADR-014`,
+    `${ADR_019}, ADR-014, #1704`,
     "Revoke by agent: end every grant and token of an agent's authority tree."
   ),
   reserve(

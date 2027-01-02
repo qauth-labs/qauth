@@ -24,6 +24,8 @@ import type {
   AdminAccountVerification,
   AdminAccountVerificationRequestInput,
   AdminAddedClientSecret,
+  AdminAgentRevocation,
+  AdminAgentRevocationRequestInput,
   AdminBrandLogo,
   AdminBrandLogoDeleteRequestInput,
   AdminBrandLogoImage,
@@ -162,6 +164,7 @@ import type {
   AdminUpstreamProviderTest,
   AdminUpstreamProviderTestRequestInput,
   AdminUser,
+  AdminUserAgent,
   AdminUserConsent,
   AdminUserConsentDeleteRequestInput,
   AdminUserCreateRequestInput,
@@ -2423,6 +2426,28 @@ export interface AdminOperations {
     request: { path: { realmId: string; revocationId: string } };
     data: AdminRealmSessionRevocation;
     security: false;
+  };
+  /** List a user's agents */
+  'users.agents.list': {
+    request: {
+      path: { realmId: string; userId: string };
+      query?: { limit?: number; cursor?: string };
+    };
+    data: {
+      items: AdminUserAgent[];
+      nextCursor: string | null;
+    };
+    security: false;
+  };
+  /** End every session of an agent */
+  'agents.revoke': {
+    request: {
+      path: { realmId: string; agentId: string };
+      headers: { 'if-match': string };
+      body?: AdminAgentRevocationRequestInput;
+    };
+    data: AdminAgentRevocation;
+    security: true;
   };
 }
 
@@ -5483,6 +5508,42 @@ export const OPERATIONS = {
     success: [200],
     empty: [],
   },
+  'users.agents.list': {
+    method: 'GET',
+    path: '/admin/v1-rc.0/realms/{realmId}/users/{userId}/agents',
+    pathParameters: ['realmId', 'userId'],
+    pathPatterns: {
+      realmId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+      userId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+    },
+    query: ['limit', 'cursor'],
+    headers: [],
+    bodyMediaType: undefined,
+    security: false,
+    deprecated: false,
+    success: [200],
+    empty: [],
+  },
+  'agents.revoke': {
+    method: 'POST',
+    path: '/admin/v1-rc.0/realms/{realmId}/agents/{agentId}/revoke',
+    pathParameters: ['realmId', 'agentId'],
+    pathPatterns: {
+      realmId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+      agentId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+    },
+    query: [],
+    headers: ['if-match'],
+    bodyMediaType: 'application/json',
+    security: true,
+    deprecated: false,
+    success: [200],
+    empty: [],
+  },
 } as const;
 
 /** The list operations whose pages are a stream's: their `nextCursor` is never `null`, so their pages have no last one. */
@@ -6061,6 +6122,15 @@ export function operationFunctions(call: OperationCaller) {
           request: AdminOperations['users.roles.remove']['request'],
           init?: SecurityCallInit
         ) => call('users.roles.remove', request, init),
+      },
+      agents: {
+        /**
+         * List a user's agents: `users.agents.list`.
+         */
+        list: (
+          request: AdminOperations['users.agents.list']['request'],
+          init?: CallInit
+        ) => call('users.agents.list', request, init),
       },
     },
     idJagSubjects: {
@@ -6998,6 +7068,17 @@ export function operationFunctions(call: OperationCaller) {
         request: AdminOperations['keys.retire']['request'],
         init?: SecurityCallInit
       ) => call('keys.retire', request, init),
+    },
+    agents: {
+      /**
+       * End every session of an agent: `agents.revoke`.
+       *
+       * A security operation: when the API answers that it waits for a human approval, the call resolves to a `pendingApproval` result.
+       */
+      revoke: (
+        request: AdminOperations['agents.revoke']['request'],
+        init?: SecurityCallInit
+      ) => call('agents.revoke', request, init),
     },
   };
 }

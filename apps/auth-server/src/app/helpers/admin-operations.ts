@@ -87,6 +87,7 @@ import {
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 
 import { ADMINISTRATION_OPERATION_DEFINITIONS } from '../admin/administration/operations';
+import { AGENT_OPERATION_DEFINITIONS } from '../admin/agents/operations';
 import { approvalOperationDefinitions } from '../admin/approvals/operations';
 import { CIMD_OPERATION_DEFINITIONS } from '../admin/cimd/operations';
 import { CLIENT_LOGO_OPERATION_DEFINITIONS } from '../admin/clients/logo-operations';
@@ -1457,7 +1458,8 @@ export function createAdminOperationRegistry(
  * lifecycle, its hosts and its sandbox pairing (#694), and the
  * administration of admins: admin accounts and their grants, custom admin
  * roles and service accounts (#1320), the server info (#677), the CIMD
- * validator (#604), and a realm's keys and sessions (#1510).
+ * validator (#604), a realm's keys and sessions (#1510), and a user's agents
+ * (#1704).
  */
 export const ADMIN_OPERATIONS: readonly AdminOperation[] = Object.freeze(
   [
@@ -1492,6 +1494,7 @@ export const ADMIN_OPERATIONS: readonly AdminOperation[] = Object.freeze(
     ...SERVER_INFO_OPERATION_DEFINITIONS,
     ...KEY_OPERATION_DEFINITIONS,
     ...REALM_SESSION_OPERATION_DEFINITIONS,
+    ...AGENT_OPERATION_DEFINITIONS,
   ].map((operation) => defineOperation(operation))
 );
 

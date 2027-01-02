@@ -132,6 +132,9 @@ export const ROUTE_MANIFEST: readonly RouteModule[] = [
       'adminAuditLog',
       'adminGrants',
       'adminRoles',
+      // The state of an agent whose sessions an admin ends (#1704), which the
+      // approval keeps: nothing here reads the ledger for it.
+      'agentTokenLedger',
       // Whether an account to delete owns an agent (#1664).
       'agents',
       'events',
@@ -259,6 +262,8 @@ export const ROUTE_MANIFEST: readonly RouteModule[] = [
       'adminRoles',
       // The picture of the agent a tree roots in (#1696).
       'agentAvatars',
+      // As on the approval page (#1704).
+      'agentTokenLedger',
       // An approval of an account's deletion reads whether it owns an agent (#1664).
       'agents',
       'authorizationCodes',
