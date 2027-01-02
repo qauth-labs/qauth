@@ -14,6 +14,7 @@ import {
   OPERATION_REGISTRY,
 } from '../../helpers/admin-operations';
 import { RESERVED_OPERATIONS } from '../../helpers/admin-operations-reserved';
+import { renderOperation } from '../approvals/display';
 import type { AdminRateLimitCheck } from '../pipeline';
 import {
   CLIENT_HEADER_LINES,
@@ -2252,6 +2253,20 @@ describe('what an operator gives an agent type, and who may report on agents (#1
       expect(problems.map((problem) => problem.pointer)).toEqual([pointer]);
       expect(JSON.stringify(problems)).not.toContain('s3cret');
     }
+    // A creation reads no state to be checked against, so its body is refused
+    // before an approval that would show the password is filed.
+    const { error } = clientCreateBodySchema().safeParse({
+      name: 'Lead',
+      tokenEndpointAuthMethod: 'private_key_jwt',
+      grantTypes: ['authorization_code'],
+      registeredRights: { tracker: { actions: ['a'], locations: [url] } },
+      eventAudiences: [NOTES, url],
+    });
+    expect(error?.issues.map((issue) => issue.path)).toEqual([
+      ['registeredRights', 'tracker', 'locations', 0],
+      ['eventAudiences', 1],
+    ]);
+    expect(JSON.stringify(error)).not.toContain('s3cret');
   });
 
   it('shows an approver each type with its name, and each action and place, added and removed', () => {
@@ -2330,28 +2345,40 @@ describe('what an operator gives an agent type, and who may report on agents (#1
       isAgent: true,
       maxAgentMode: 'exec',
       spawnAllowlist: ['reviewer'],
-      registeredRights: { github: { actions: ['a', 'b'], locations: [] } },
+      registeredRights: { tracker: { actions: ['a', 'b'], locations: [] } },
     };
     expect(
       clientCreateLines(create, CREATE_HEADER_LINES).fields.slice(-5)
     ).toEqual([
       { label: 'maxAgentMode', value: 'exec' },
       { label: 'spawnAllowlist', value: 'reviewer' },
-      {
-        label: 'registeredRights github',
-        before: 'no right of this adapter',
-        value: 'no place',
-      },
-      { label: 'registeredRights github action added', value: 'a' },
-      { label: 'registeredRights github action added', value: 'b' },
+      { label: 'registeredRights tracker', value: 'no place' },
+      { label: 'registeredRights tracker action added', value: 'a' },
+      { label: 'registeredRights tracker action added', value: 'b' },
     ]);
+    // As the approval is filed: it takes no `before` of an operation that reads no state.
+    expect(
+      renderOperation(
+        {
+          operationId: CLIENT_OPERATION_IDS.create,
+          request: {
+            method: 'POST',
+            params: { realmId: REALM },
+            query: {},
+            body: create,
+          },
+          reason: null,
+        },
+        OPERATION_REGISTRY
+      ).fields
+    ).toContainEqual({ label: 'registeredRights tracker', value: 'no place' });
     const body = clientCreateBodySchema();
     expect(body.safeParse(create).success).toBe(true);
     expect(
       body.safeParse({
         ...create,
         registeredRights: {
-          github: {
+          tracker: {
             actions: Array.from({ length: LINES_MAX }, (_, i) => `a:${i}`),
           },
         },

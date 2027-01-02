@@ -243,6 +243,30 @@ export async function listedAgentTypes(
   return Object.fromEntries(names);
 }
 
+/** The members of a client that an operator writes resources in by their URL (#1741). */
+type ResourceMember = 'registeredRights' | 'eventAudiences';
+
+/**
+ * Each URL with a user name or password among the places of an agent type's
+ * rights and the resources a client may report about. They are secrets, which an
+ * approval would show to all who read it, and a realm file refuses such a URL,
+ * so the realm could not be exported. No message repeats the URL.
+ */
+export function urlCredentialProblems(
+  settings: Partial<Record<ResourceMember, unknown>>
+): {
+  readonly path: readonly [ResourceMember, ...(string | number)[]];
+  readonly message: string;
+}[] {
+  return (['registeredRights', 'eventAudiences'] as const).flatMap((member) =>
+    urlCredentialPaths(settings[member]).map((path) => ({
+      path: [member, ...path] as const,
+      message:
+        'carries a user name or password, which are secrets: write the URL without them',
+    }))
+  );
+}
+
 /** The context of the checks, for the realm `realm` of the request. */
 export async function clientCheckContext(
   request: FastifyRequest,
@@ -535,15 +559,8 @@ export function clientSettingsProblems(
     const problem = eventAudiencesProblem(client);
     if (problem !== undefined) refuse('/eventAudiences', problem);
   }
-  // A realm file refuses such a URL, and the realm could not be exported.
-  for (const member of ['registeredRights', 'eventAudiences'] as const) {
-    if (!named(member)) continue;
-    for (const path of urlCredentialPaths(client[member])) {
-      refuse(
-        [`/${member}`, ...path].join('/'),
-        'carries a user name or password, which are secrets: write the URL without them'
-      );
-    }
+  for (const { path, message } of urlCredentialProblems(client)) {
+    if (named(path[0])) refuse(`/${path.join('/')}`, message);
   }
 
   // ADR-019 Decision 6 (#593): only an operator-provisioned client takes one.

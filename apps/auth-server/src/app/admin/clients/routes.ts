@@ -86,6 +86,7 @@ import {
   refuseAdminClientChange,
   refuseDocumentClient,
   refuseServiceAccountClient,
+  urlCredentialProblems,
 } from './operations';
 import { previewClientPatch } from './preview';
 import {
@@ -228,7 +229,7 @@ export function clientCreateBodySchema(): z.ZodType {
   }
   // A registration is a security operation: its approver is shown every
   // setting whole (`./approval-lines.ts`), so one that would not fit is
-  // refused here, before it is filed.
+  // refused here, before it is filed, and so is a URL with a password.
   return z
     .strictObject(shape)
     .superRefine((body, context) => {
@@ -239,6 +240,9 @@ export function clientCreateBodySchema(): z.ZodType {
           message: problem.message,
           path: problem.pointer === '' ? [] : [problem.pointer.slice(1)],
         });
+      }
+      for (const { path, message } of urlCredentialProblems(body)) {
+        context.addIssue({ code: 'custom', message, path: [...path] });
       }
     })
     .meta({ id: 'AdminClientCreateRequest' });

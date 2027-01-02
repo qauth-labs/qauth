@@ -382,7 +382,10 @@ export function clientCreateLines(
     if (!Object.hasOwn(named, name)) continue;
     const value = named[name];
     if (name === 'registeredRights') {
-      for (const line of rightsLines({}, value)) lines.add(name, line);
+      // A creation replaces nothing, and its approval is bound to no state: a
+      // line with a `before` is one no approval could be filed with (#902).
+      for (const { before: _none, ...line } of rightsLines({}, value))
+        lines.add(name, line);
       continue;
     }
     if ((LIST_FIELDS.has(name) || name === 'jwks') && value !== null) {
