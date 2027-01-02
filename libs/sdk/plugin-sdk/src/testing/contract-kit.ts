@@ -845,8 +845,10 @@ function configStrings(config: unknown): string[] {
  * The forms a secret can take in a log line: itself, base64 and base64url,
  * percent-encoded, and the HTTP Basic credentials it makes with any other
  * string of the config (`client_secret_basic`, RFC 6749 §2.3.1).
+ *
+ * @experimental
  */
-function secretForms(
+export function secretForms(
   secrets: readonly string[],
   strings: readonly string[]
 ): string[] {
@@ -871,7 +873,12 @@ function secretForms(
   return [...forms].filter((form) => form.length > 0);
 }
 
-function kitLogger(lines: string[]) {
+/**
+ * A logger that writes each line, its fields among it, to `lines`.
+ *
+ * @experimental
+ */
+export function kitLogger(lines: string[]) {
   const write = (fields: Record<string, unknown>, message: string): void => {
     lines.push(`${String(message)} ${serialised(fields)}`);
   };
@@ -916,7 +923,12 @@ function serialised(value: unknown): string {
   }
 }
 
-function describe(error: unknown): string {
+/**
+ * What a thrown value says.
+ *
+ * @experimental
+ */
+export function describe(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
