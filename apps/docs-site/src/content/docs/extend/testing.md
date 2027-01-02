@@ -386,7 +386,8 @@ Four rules keep it honest:
   `apps/wire-suite/exempt-operations.json` lists with a reason and an issue; that list may only
   shrink, and CI fails a pull request that adds to it. Before any server runs, a unit test,
   `apps/wire-suite/src/operation-coverage.test.ts`, fails when an `/oauth/*` or `/.well-known/*`
-  operation has no `call('METHOD /path', …)` in any wire test.
+  operation has no `call('METHOD /path', …)` in any wire test, and when one of the Authority Tree's
+  own routes, which are experimental, has no tagged test in `suites/authority-tree/`.
 
 What it cannot catch: anything a client cannot observe. It sees responses, not the database or
 the logs, so a write that should not have happened, or a secret in a log line, is outside it.
