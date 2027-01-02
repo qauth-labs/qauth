@@ -420,7 +420,9 @@ its line, nor whether an issue is still open. A review does all of that.
 
 ## Decisions of ADR-016
 
-Nothing of this record is built.
+Two parts of this record are built: the public profile of an agent, which names its
+platform identities, and the name `handle@issuer-host`. Every line below that names an
+issue and no test is still to come.
 
 ### ADR-016 Decision 1: A public platform identity per agent
 

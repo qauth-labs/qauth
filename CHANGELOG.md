@@ -116,9 +116,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   or whose owner's account is disabled, is `404`, as a handle nobody has, and no cache keeps
   a page for more than a minute. Both
   routes are experimental, take 300 calls a minute from an address each, and are `404` with
-  the switch off, its default. **Upgrading with the switch on:** an agent is public unless
-  its owner said otherwise, so the agents your people have already get their page, with
-  their owner's name, when this release starts
+  the switch off, its default. An agent is public, with its owner's name, unless the owner
+  sets its `profileVisibility` to `private`, when they create it or later
   ([upgrade note](https://docs.qauth.dev/operate/upgrades/#an-agent-has-a-public-page)).
 - **Every token of an Authority Tree is in the ledger, or it is not handed out**
   ([#1686], ADR-014 §2, §6). With `AUTHORITY_TREE_ENABLED` on, each code grant,

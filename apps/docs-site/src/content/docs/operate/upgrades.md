@@ -4843,11 +4843,11 @@ With `AUTHORITY_TREE_ENABLED` on, the `api` role serves two new paths to anybody
 [what they show](/integrate/agent-authorization/#the-public-page-of-an-agent)). There is no
 migration and no new grant, and with the switch off, its default, both answer `404`.
 
-- **The agents your people have already are public, unless their owner said otherwise.**
-  Such an agent gets its page when this release starts, and the page shows the name in its
-  owner's profile. To keep one private, its owner sets `profileVisibility` to `private`
-  through the [account API](/integrate/api-reference/#patch-accountv1-rc1agentsagentid). The
-  previous release takes that change too, so tell them before you upgrade.
+- **An agent is public unless its owner says otherwise**, and its page shows the name in the
+  owner's profile. An owner who wants no page sets `profileVisibility` to `private` through the
+  account API, when they [create the agent](/integrate/api-reference/#post-accountv1-rc1agents)
+  or [later](/integrate/api-reference/#patch-accountv1-rc1agentsagentid). No release before this
+  one has agents, so the upgrade itself opens no page.
 - To take a page down yourself, disable the account of the agent's owner. Its agents have no
   page until you enable it again.
 - **A reverse proxy that sends paths to each role by a list needs `/agents/`** for the `api`
