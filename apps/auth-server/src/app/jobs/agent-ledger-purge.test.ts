@@ -18,17 +18,25 @@ function setup(
     trees = [],
     rows = [],
     ends = [],
-  }: { trees?: number[]; rows?: number[]; ends?: number[] } = {},
+    actions = [],
+  }: {
+    trees?: number[];
+    rows?: number[];
+    ends?: number[];
+    actions?: number[];
+  } = {},
   retentionDays = 90,
   signal = new AbortController().signal
 ) {
   const deleteEndedTrees = vi.fn(async () => trees.shift() ?? 0);
   const deleteOldRows = vi.fn(async () => rows.shift() ?? 0);
   const deleteOldEnds = vi.fn(async () => ends.shift() ?? 0);
+  const deleteOld = vi.fn(async () => actions.shift() ?? 0);
   const info = vi.fn();
   const job = createAgentLedgerPurgeJob(
     {
       agentTokenLedger: { deleteEndedTrees, deleteOldRows, deleteOldEnds },
+      agentActions: { deleteOld },
     } as unknown as AgentLedgerPurgeRepositories,
     retentionDays
   );
@@ -38,7 +46,15 @@ function setup(
       now: () => NOW,
       log: { info } as unknown as FastifyBaseLogger,
     });
-  return { job, run, deleteEndedTrees, deleteOldRows, deleteOldEnds, info };
+  return {
+    job,
+    run,
+    deleteEndedTrees,
+    deleteOldRows,
+    deleteOldEnds,
+    deleteOldActions: deleteOld,
+    info,
+  };
 }
 
 // Which rows go is SQL, proved against Postgres in the repository's
@@ -51,9 +67,21 @@ describe('agent-ledger-purge (#1672)', () => {
     expect(job.intervalMs).toBe(60 * 60_000);
   });
 
-  it('deletes the ended trees, then the old rows and the old records of an end, each in batches until none is left', async () => {
-    const { run, deleteEndedTrees, deleteOldRows, deleteOldEnds, info } = setup(
-      { trees: [250, 3], rows: [1000, 1], ends: [1000, 2] },
+  it('deletes the old actions, the ended trees, then the old rows and the old records of an end, each in batches until none is left', async () => {
+    const {
+      run,
+      deleteEndedTrees,
+      deleteOldRows,
+      deleteOldEnds,
+      deleteOldActions,
+      info,
+    } = setup(
+      {
+        trees: [250, 3],
+        rows: [1000, 1],
+        ends: [1000, 2],
+        actions: [1000, 3],
+      },
       7
     );
 
@@ -71,12 +99,28 @@ describe('agent-ledger-purge (#1672)', () => {
         { expiredBefore: past.expiredBefore, limit: AGENT_LEDGER_PURGE_ROWS },
       ])
     );
+    expect(deleteOldActions.mock.calls).toEqual(
+      Array(3).fill([
+        { receivedBefore: past.expiredBefore, limit: AGENT_LEDGER_PURGE_ROWS },
+      ])
+    );
+    // So that few are left to go with their tree, in its one statement.
+    expect(deleteOldActions.mock.invocationCallOrder[2]).toBeLessThan(
+      deleteEndedTrees.mock.invocationCallOrder[0] ?? 0
+    );
     // An old row of a tree that ended goes with its tree.
     expect(deleteEndedTrees.mock.invocationCallOrder[2]).toBeLessThan(
       deleteOldRows.mock.invocationCallOrder[0] ?? 0
     );
     expect(info).toHaveBeenCalledExactlyOnceWith(
-      { deleted: { endedTrees: 253, oldRows: 1001, oldEnds: 1002 } },
+      {
+        deleted: {
+          oldActions: 1003,
+          endedTrees: 253,
+          oldRows: 1001,
+          oldEnds: 1002,
+        },
+      },
       'agent ledger purged'
     );
   });

@@ -866,6 +866,20 @@ export const oauthClients = pgTable(
       .default(JSONB_EMPTY_OBJECT)
       .$type<AgentRights>(),
     /**
+     * The resources this client may report the actions of agents for (ADR-014 §7,
+     * issue #1678), each as a token's `aud` names it, and no address of the client.
+     * A report about a token is taken only when the token's `aud` holds one of them,
+     * so a resource server reports on what was meant for it alone. NULL (the default)
+     * lets it report nothing.
+     *
+     * OPERATOR-SET, NOT SELF-ASSERTED, exactly like `max_agent_mode`: only the seed
+     * manifest writes it, and refuses it on a public client. An admin may make a client
+     * public later, and its list stays: who reads it asks that too. Dynamic registration,
+     * `POST /api/clients` and CIMD materialisation pin it to NULL, and
+     * `UpdateOAuthClient` excludes it.
+     */
+    eventAudiences: jsonb('event_audiences').$type<string[] | null>(),
+    /**
      * The client's declared deployment environment / policy profile
      * (ADR-008 §2, issue #196). Selects a coordinated bundle of security and
      * operational defaults (static API keys, localhost redirects, PKCE, token
@@ -1262,6 +1276,11 @@ export const oauthClients = pgTable(
     check(
       'oauth_clients_registered_rights_is_object',
       sql`jsonb_typeof(${t.registeredRights}) = 'object'`
+    ),
+    // #1678: NULL, or a list of strings.
+    check(
+      'oauth_clients_event_audiences_is_list',
+      sql`${t.eventAudiences} IS NULL OR ${isListOfStrings(t.eventAudiences)}`
     ),
     // #891: NULL, or a list. The token endpoint also re-checks the members.
     check(

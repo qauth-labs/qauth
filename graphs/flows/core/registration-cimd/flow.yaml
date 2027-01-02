@@ -223,36 +223,36 @@ states:
     description: >-
       Before the cache is read, so a document another realm took never passes in a realm that does not trust its host.
       The URL is checked once more here, for a client an earlier release stored under a URL this one does not take.
-    source: apps/auth-server/src/app/helpers/cimd.ts:735
+    source: apps/auth-server/src/app/helpers/cimd.ts:742
     always:
       - guard: "gate == 'notDocumentUrl'"
         target: invalid_client.not_a_document_url
         say: 'the realm has a client made from a document at this URL, and the URL is no document URL today'
-        source: apps/auth-server/src/app/helpers/cimd.ts:744
+        source: apps/auth-server/src/app/helpers/cimd.ts:751
       - guard: "gate == 'hostDenied'"
         target: invalid_client.host_denied
         say: 'the deny list names the host, whatever else the policy says (#696)'
-        source: apps/auth-server/src/app/helpers/cimd.ts:408
+        source: apps/auth-server/src/app/helpers/cimd.ts:414
       - guard: "gate == 'hostNotTrusted'"
         target: invalid_client.host_not_trusted
         say: 'the policy is allowlist, and the list does not name the host'
-        source: apps/auth-server/src/app/helpers/cimd.ts:411
+        source: apps/auth-server/src/app/helpers/cimd.ts:417
       - target: readingCopy
         say: 'the realm trusts the host: any https host does, unless its policy is allowlist'
-        source: apps/auth-server/src/app/helpers/cimd.ts:752
+        source: apps/auth-server/src/app/helpers/cimd.ts:759
 
   readingCopy:
     title: Look for a copy whose lifetime is not over
-    source: apps/auth-server/src/app/helpers/cimd.ts:752
+    source: apps/auth-server/src/app/helpers/cimd.ts:759
     always:
       - guard: "copy == 'fresh'"
         target: checkingOwedRevocation
         effect: [useCopy]
         say: 'the cache holds one: nothing is fetched'
-        source: apps/auth-server/src/app/helpers/cimd.ts:753
+        source: apps/auth-server/src/app/helpers/cimd.ts:760
       - target: fetchingDocument
         say: 'it holds none'
-        source: apps/auth-server/src/app/helpers/cimd.ts:784
+        source: apps/auth-server/src/app/helpers/cimd.ts:791
 
   fetchingDocument:
     title: Fetch the document
@@ -260,63 +260,63 @@ states:
       A GET through the egress client (ADR-019 Decision 8): https with a verified certificate, to a public address
       alone, the address that was checked and no other, no redirect followed, at most CIMD_MAX_DOCUMENT_BYTES and
       CIMD_FETCH_TIMEOUT_MS.
-    source: apps/auth-server/src/app/helpers/cimd.ts:786
+    source: apps/auth-server/src/app/helpers/cimd.ts:793
     always:
       - guard: "answer == 'unreachable'"
         target: readingLastValid
         effect: [fetch]
         say: 'the host cannot be reached now, which may pass'
-        source: apps/auth-server/src/app/helpers/cimd.ts:794
+        source: apps/auth-server/src/app/helpers/cimd.ts:801
       - guard: "answer == 'refusedAddress'"
         target: invalid_client.fetch_blocked
         effect: [fetch]
         say: 'the egress client refuses the address or the redirect'
-        source: apps/auth-server/src/app/helpers/cimd.ts:812
+        source: apps/auth-server/src/app/helpers/cimd.ts:819
       - guard: "answer == 'tooLarge'"
         target: invalid_client.document_too_large
         effect: [fetch]
         say: 'the answer is longer than a document may be'
-        source: apps/auth-server/src/app/helpers/cimd.ts:814
+        source: apps/auth-server/src/app/helpers/cimd.ts:821
       - target: checkingStatus
         effect: [fetch]
         say: 'the host answers'
-        source: apps/auth-server/src/app/helpers/cimd.ts:819
+        source: apps/auth-server/src/app/helpers/cimd.ts:826
 
   checkingStatus:
     title: Take a 200 alone
-    source: apps/auth-server/src/app/helpers/cimd.ts:819
+    source: apps/auth-server/src/app/helpers/cimd.ts:826
     always:
       - guard: "answer == 'unavailable'"
         target: readingLastValid
         say: 'a 429 or a 5xx, which may pass'
-        source: apps/auth-server/src/app/helpers/cimd.ts:820
+        source: apps/auth-server/src/app/helpers/cimd.ts:827
       - guard: "answer == 'otherStatus'"
         target: invalid_client.document_status
         say: 'any other status'
-        source: apps/auth-server/src/app/helpers/cimd.ts:823
+        source: apps/auth-server/src/app/helpers/cimd.ts:830
       - target: checkingDocument
         say: 'a 200'
-        source: apps/auth-server/src/app/helpers/cimd.ts:828
+        source: apps/auth-server/src/app/helpers/cimd.ts:835
 
   readingLastValid:
     title: Fall back to the last valid copy
     description: >-
       A copy outlives its lifetime by CIMD_CACHE_MAX_TTL, for this alone (§6.1 of the draft). A document sent with
       no-store leaves none.
-    source: apps/auth-server/src/app/helpers/cimd.ts:714
+    source: apps/auth-server/src/app/helpers/cimd.ts:721
     always:
       - guard: "copy == 'lastValid'"
         target: checkingOwedRevocation
         effect: [useCopy]
         say: 'the cache holds one, and it answers for the document'
-        source: apps/auth-server/src/app/helpers/cimd.ts:768
+        source: apps/auth-server/src/app/helpers/cimd.ts:775
       - guard: "answer == 'unreachable'"
         target: temporarily_unavailable.document_unreachable
         say: 'it holds none, and the host cannot be reached'
-        source: apps/auth-server/src/app/helpers/cimd.ts:723
+        source: apps/auth-server/src/app/helpers/cimd.ts:730
       - target: temporarily_unavailable.document_status
         say: 'it holds none, and the host answers 429 or a 5xx'
-        source: apps/auth-server/src/app/helpers/cimd.ts:723
+        source: apps/auth-server/src/app/helpers/cimd.ts:730
 
   checkingDocument:
     title: Check what the document says
@@ -325,12 +325,12 @@ states:
       client must end the tokens of this one. Then its form, then the rules its client must pass: its
       redirect URIs by the rule of the dynamic registration, its grant and response types, and its authentication
       method.
-    source: apps/auth-server/src/app/helpers/cimd.ts:828
+    source: apps/auth-server/src/app/helpers/cimd.ts:835
     always:
       - guard: "answer == 'notJson'"
         target: invalid_client.document_not_json
         say: 'the body does not parse'
-        source: apps/auth-server/src/app/helpers/cimd.ts:832
+        source: apps/auth-server/src/app/helpers/cimd.ts:839
       - guard: "answer == 'otherClientId' and stored == 'document'"
         target: revokingTokens
         say: 'it names another client_id, and the realm has a client made from it: that client has lost its document'
@@ -338,18 +338,18 @@ states:
       - guard: "answer == 'otherClientId'"
         target: invalid_client.client_id_mismatch
         say: 'it names another client_id'
-        source: apps/auth-server/src/app/helpers/cimd.ts:843
+        source: apps/auth-server/src/app/helpers/cimd.ts:850
       - guard: "answer == 'missingFields'"
         target: invalid_client.document_missing_fields
         say: 'it does not have the form of a document'
-        source: apps/auth-server/src/app/helpers/cimd.ts:846
+        source: apps/auth-server/src/app/helpers/cimd.ts:853
       - guard: "answer == 'brokenRule'"
         target: invalid_client.document_rule
         say: 'it breaks a rule of the client metadata'
-        source: apps/auth-server/src/app/helpers/cimd.ts:863
+        source: apps/auth-server/src/app/helpers/cimd.ts:870
       - target: checkingOwedRevocation
         say: 'it passes, and is kept in the cache for the lifetime its headers give'
-        source: apps/auth-server/src/app/helpers/cimd.ts:803
+        source: apps/auth-server/src/app/helpers/cimd.ts:810
 
   revokingTokens:
     title: Revoke the refresh tokens of the client that lost its document
@@ -407,7 +407,7 @@ states:
       - guard: 'fromCopy and copyBreaksRule'
         target: invalid_client.cached_document_rule
         say: 'the copy breaks one today'
-        source: apps/auth-server/src/app/helpers/cimd.ts:524
+        source: apps/auth-server/src/app/helpers/cimd.ts:530
       - target: comparingRow
         say: 'the document passes'
         source: apps/auth-server/src/app/helpers/client-resolution.ts:489
@@ -565,7 +565,7 @@ states:
       Only a client that an earlier release stored gets here: for any other, such a URL is an unknown client.
     redirect: never
     code: invalid_client
-    source: apps/auth-server/src/app/helpers/cimd.ts:745
+    source: apps/auth-server/src/app/helpers/cimd.ts:752
     response:
       status: 400
       headers:
@@ -579,7 +579,7 @@ states:
     title: Refuse a host the realm denies
     redirect: never
     code: invalid_client
-    source: apps/auth-server/src/app/helpers/cimd.ts:409
+    source: apps/auth-server/src/app/helpers/cimd.ts:415
     response:
       status: 400
       headers:
@@ -593,7 +593,7 @@ states:
     title: Refuse a host the realm does not trust
     redirect: never
     code: invalid_client
-    source: apps/auth-server/src/app/helpers/cimd.ts:412
+    source: apps/auth-server/src/app/helpers/cimd.ts:418
     response:
       status: 400
       headers:
@@ -609,7 +609,7 @@ states:
       The refusal that keeps a client_id from reaching the server's own network. Every cached copy is forgotten.
     redirect: never
     code: invalid_client
-    source: apps/auth-server/src/app/helpers/cimd.ts:810
+    source: apps/auth-server/src/app/helpers/cimd.ts:817
     response:
       status: 400
       headers:
@@ -623,7 +623,7 @@ states:
     title: Refuse a document that is too large
     redirect: never
     code: invalid_client
-    source: apps/auth-server/src/app/helpers/cimd.ts:810
+    source: apps/auth-server/src/app/helpers/cimd.ts:817
     response:
       status: 400
       headers:
@@ -637,7 +637,7 @@ states:
     title: Refuse an answer that is no 200
     redirect: never
     code: invalid_client
-    source: apps/auth-server/src/app/helpers/cimd.ts:823
+    source: apps/auth-server/src/app/helpers/cimd.ts:830
     response:
       status: 400
       headers:
@@ -651,7 +651,7 @@ states:
     title: Refuse a document that is no JSON
     redirect: never
     code: invalid_client
-    source: apps/auth-server/src/app/helpers/cimd.ts:832
+    source: apps/auth-server/src/app/helpers/cimd.ts:839
     response:
       status: 400
       headers:
@@ -667,7 +667,7 @@ states:
       What stops the document at one address from standing for the client of another.
     redirect: never
     code: invalid_client
-    source: apps/auth-server/src/app/helpers/cimd.ts:844
+    source: apps/auth-server/src/app/helpers/cimd.ts:851
     response:
       status: 400
       headers:
@@ -683,7 +683,7 @@ states:
       A private or a symmetric key in its jwks is refused here too: a key set is published for all to read.
     redirect: never
     code: invalid_client
-    source: apps/auth-server/src/app/helpers/cimd.ts:847
+    source: apps/auth-server/src/app/helpers/cimd.ts:854
     response:
       status: 400
       headers:
@@ -697,7 +697,7 @@ states:
     title: Refuse a document that breaks a rule
     redirect: never
     code: invalid_client
-    source: apps/auth-server/src/app/helpers/cimd.ts:863
+    source: apps/auth-server/src/app/helpers/cimd.ts:870
     response:
       status: 400
       headers:
@@ -805,7 +805,7 @@ assertions:
   - id: nothing-is-fetched-past-a-refusal
     never: "fetched and gate != 'open'"
     say: 'No document is fetched for a name that is no document URL, is reserved, or whose host is not trusted'
-    source: apps/auth-server/src/app/helpers/cimd.ts:749
+    source: apps/auth-server/src/app/helpers/cimd.ts:756
   - id: a-registered-client-is-never-fetched
     never: "stored == 'registered' and (fetched or written or revoked)"
     say: 'A client the realm holds from no document is never fetched, written or revoked over'
@@ -817,8 +817,8 @@ assertions:
   - id: no-refused-document-is-stored
     never: "written and fetched and answer != 'usable' and copy != 'lastValid'"
     say: 'A client is stored only from a document that passed every check'
-    source: apps/auth-server/src/app/helpers/cimd.ts:861
+    source: apps/auth-server/src/app/helpers/cimd.ts:868
   - id: a-copy-is-held-to-the-rules-of-today
     never: 'written and fromCopy and copyBreaksRule'
     say: 'A cached copy that breaks a rule today never becomes or refreshes a client'
-    source: apps/auth-server/src/app/helpers/cimd.ts:524
+    source: apps/auth-server/src/app/helpers/cimd.ts:530

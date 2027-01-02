@@ -49,7 +49,8 @@ const OPERATION_LITERAL =
 
 /**
  * The paths of an Authority Tree's own routes: of its nodes, and of the person it acts
- * for. Not `/agents`, the agents a person keeps (#1664), which no tree names.
+ * for. Not `/agents`, the agents a person keeps (#1664): a tree may root in one (#1696),
+ * and none of those routes shows or ends a tree.
  */
 const AUTHORITY_TREE_PATH = /^\/agent\/|\/agent-(?:sessions|tokens)(?:\/|$)/;
 
