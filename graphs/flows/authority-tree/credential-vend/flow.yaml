@@ -36,6 +36,8 @@ scope:
     - 'a token that has expired: a 401 with the code access_token_expired'
     - 'a signing key of the token that cannot be checked now: a 503, as for the store of used proofs'
     - 'which answer of the platform, or of its adapter, makes it unavailable: the log has it'
+    - 'the 9th request of a tree that finds 8 under way in the process: a 429 as past the limit, to ask again in a second'
+    - 'a denylist that does not answer when the token is checked again: a 503, and the credential is deleted'
     - 'how an agent gets the token: it narrows its own (authority-tree.agent-task-part)'
 
 claims:
@@ -95,7 +97,7 @@ context:
       gives: 'the platform gives what it is asked for'
       noIdentity: 'the server has no identity there for this agent'
       severalInstallations: 'the resources are of two installations of the identity'
-      givesMore: 'it gives a credential that can do more, or one that nobody could use'
+      givesMore: 'it gives a credential that can do more, or one that nobody could use, such as in an answer that cannot be read'
   endedMeanwhile:
     values: [false, true]
     initial: any
@@ -238,14 +240,14 @@ states:
         - guard: addressOver
           target: too_many_requests.address
           say: 'the address is past its limit'
-          source: apps/auth-server/src/app/helpers/credential-limits.ts:102
+          source: apps/auth-server/src/app/helpers/credential-limits.ts:111
         - target: findingAdapter
           say: 'the address has requests left'
           source: apps/auth-server/src/app/routes/credentials/index.ts:143
       FAIL.unavailable:
         target: temporarily_unavailable.address_count
         say: 'nobody can say how many it has made'
-        source: apps/auth-server/src/app/helpers/credential-limits.ts:96
+        source: apps/auth-server/src/app/helpers/credential-limits.ts:143
 
   findingAdapter:
     title: Find the adapter the path names
@@ -321,7 +323,7 @@ states:
     title: Count the client in its tree
     description: >-
       60 requests in a minute for the nodes of one client in one tree, from whatever address. Before anything is
-      recorded, so nobody fills the record faster.
+      recorded, so nobody fills the record faster. They also take turns, with at most 8 under way in a process.
     source: apps/auth-server/src/app/routes/credentials/index.ts:150
     invoke: { external: requestCounts }
     on:
@@ -329,21 +331,21 @@ states:
         - guard: treeOver
           target: too_many_requests.client_and_tree
           say: 'the nodes of this client are past their limit in this tree'
-          source: apps/auth-server/src/app/helpers/credential-limits.ts:102
+          source: apps/auth-server/src/app/helpers/credential-limits.ts:111
         - target: readingHolder
           say: 'they have requests left'
-          source: apps/auth-server/src/app/routes/credentials/index.ts:229
+          source: apps/auth-server/src/app/routes/credentials/index.ts:240
       FAIL.unavailable:
         target: temporarily_unavailable.tree_count
         say: 'nobody can say how many they have made'
-        source: apps/auth-server/src/app/helpers/credential-limits.ts:96
+        source: apps/auth-server/src/app/helpers/credential-limits.ts:143
 
   readingHolder:
     title: Find whose token it is
     description: >-
       The audience is this service and nothing else. The ledger has a row of the token that is not revoked and
       names the key, the denylist does not have it, and the person and the client still stand behind it.
-    source: apps/auth-server/src/app/helpers/credential-caller.ts:102
+    source: apps/auth-server/src/app/helpers/credential-caller.ts:103
     invoke: { external: agentTokenLedger }
     on:
       DONE:
@@ -351,31 +353,31 @@ states:
           target: recordingRefusal
           effect: [refuseToken]
           say: 'the token gets nothing here'
-          source: apps/auth-server/src/app/routes/credentials/index.ts:230
+          source: apps/auth-server/src/app/routes/credentials/index.ts:241
         - target: comparing
           say: 'it is one of a live node'
-          source: apps/auth-server/src/app/routes/credentials/index.ts:237
+          source: apps/auth-server/src/app/routes/credentials/index.ts:249
       FAIL.unavailable:
         target: temporarily_unavailable.token_denylist
         say: 'the denylist cannot be asked now'
-        source: apps/auth-server/src/app/helpers/credential-caller.ts:152
+        source: apps/auth-server/src/app/helpers/credential-caller.ts:155
       FAIL.server:
         target: server_error.holder
         say: 'the ledger cannot be read'
-        source: apps/auth-server/src/app/routes/credentials/index.ts:229
+        source: apps/auth-server/src/app/routes/credentials/index.ts:240
 
   comparing:
     title: Compare what it asks for with what it may
     description: >-
       As the same strings. One object of the token holds all of it, and the type is registered for it at this
       adapter now.
-    source: libs/server/credential-service/src/lib/vend.ts:112
+    source: libs/server/credential-service/src/lib/vend.ts:121
     always:
       - guard: asksNothing
         target: recordingRefusal
         effect: [refuseAsked]
         say: 'a list is empty, which a platform may read as everything'
-        source: libs/server/credential-service/src/lib/vend.ts:171
+        source: libs/server/credential-service/src/lib/vend.ts:196
       - guard: asksOtherResource
         target: recordingRefusal
         effect: [refuseAsked]
@@ -395,16 +397,16 @@ states:
         target: recordingRefusal
         effect: [refuseIdentity]
         say: 'there is no identity to get it from'
-        source: libs/server/credential-service/src/lib/vend.ts:123
+        source: libs/server/credential-service/src/lib/vend.ts:132
       - target: resolvingResources
         say: 'it may have it'
-        source: libs/server/credential-service/src/lib/vend.ts:132
+        source: libs/server/credential-service/src/lib/vend.ts:148
 
   resolvingResources:
     title: Ask the platform what each resource is
     description: >-
       By the id the platform gives it, so that another spelling or a former name is the same resource.
-    source: libs/server/credential-service/src/lib/platform.ts:158
+    source: libs/server/credential-service/src/lib/platform.ts:183
     invoke: { external: outsidePlatform }
     on:
       DONE:
@@ -412,21 +414,21 @@ states:
           target: recordingRefusal
           effect: [refuseInstallations]
           say: 'they are of more than one installation'
-          source: libs/server/credential-service/src/lib/platform.ts:163
+          source: libs/server/credential-service/src/lib/platform.ts:188
         - target: makingCredential
           say: 'they are all of one'
-          source: libs/server/credential-service/src/lib/platform.ts:164
+          source: libs/server/credential-service/src/lib/platform.ts:189
       FAIL.unavailable:
         target: recordingRefusal
         effect: [refusePlatform]
         say: 'a read fails, is not found or is limited, and is never taken for a yes'
-        source: libs/server/credential-service/src/lib/platform.ts:196
+        source: libs/server/credential-service/src/lib/platform.ts:233
 
   makingCredential:
     title: Ask the platform for the credential
     description: >-
       With the list of resources and the list of permissions, always.
-    source: libs/server/credential-service/src/lib/platform.ts:164
+    source: libs/server/credential-service/src/lib/platform.ts:189
     invoke: { external: outsidePlatform }
     on:
       DONE:
@@ -434,22 +436,23 @@ states:
           target: deletingCredential
           effect: [hold, refuseMore]
           say: 'it can do more than was asked for, or nobody could use it'
-          source: libs/server/credential-service/src/lib/platform.ts:184
+          source: libs/server/credential-service/src/lib/platform.ts:221
         - target: readingAgain
           effect: [hold]
           say: 'it is what was asked for'
-          source: libs/server/credential-service/src/lib/vend.ts:144
+          source: libs/server/credential-service/src/lib/platform.ts:222
       FAIL.unavailable:
         target: recordingRefusal
         effect: [refusePlatform]
         say: 'the platform gives none'
-        source: libs/server/credential-service/src/lib/platform.ts:196
+        source: libs/server/credential-service/src/lib/platform.ts:233
 
   readingAgain:
     title: See whether the node is still live
     description: >-
-      The platform took its time. Whoever ended the node meanwhile was told that it gets nothing any more.
-    source: libs/server/credential-service/src/lib/vend.ts:149
+      The platform took its time. Everything the token was held to is asked again: whoever ended the node
+      meanwhile, or switched off its person or its client, was told that it gets nothing any more.
+    source: libs/server/credential-service/src/lib/vend.ts:173
     invoke: { external: agentTokenLedger }
     on:
       DONE:
@@ -457,40 +460,40 @@ states:
           target: deletingCredential
           effect: [refuseEnded]
           say: 'it has ended'
-          source: libs/server/credential-service/src/lib/vend.ts:161
+          source: libs/server/credential-service/src/lib/vend.ts:186
         - target: recordingGrant
           say: 'it is live'
-          source: libs/server/credential-service/src/lib/vend.ts:150
+          source: libs/server/credential-service/src/lib/vend.ts:175
       FAIL.server:
         target: deletingCredential
         effect: [fail]
         say: 'the ledger cannot be read'
-        source: libs/server/credential-service/src/lib/vend.ts:152
+        source: libs/server/credential-service/src/lib/vend.ts:177
 
   recordingGrant:
     title: Record the grant
     description: >-
       With an id of the credential, and never the credential.
-    source: apps/auth-server/src/app/routes/credentials/index.ts:197
+    source: apps/auth-server/src/app/routes/credentials/index.ts:208
     invoke: { external: credentialVends }
     on:
       DONE:
         target: granted
         effect: [recordGrant]
         say: 'the record has it'
-        source: libs/server/credential-service/src/lib/vend.ts:150
+        source: libs/server/credential-service/src/lib/vend.ts:175
       FAIL.server:
         target: deletingCredential
         effect: [fail]
         say: 'the record cannot be written'
-        source: libs/server/credential-service/src/lib/vend.ts:152
+        source: libs/server/credential-service/src/lib/vend.ts:177
 
   deletingCredential:
     title: Delete the credential at the platform
     description: >-
       Nobody gets it. Where the platform has no call for that, or does not answer, it works until it expires,
       and the log says so.
-    source: libs/server/credential-service/src/lib/platform.ts:95
+    source: libs/server/credential-service/src/lib/platform.ts:114
     invoke: { external: outsidePlatform }
     on:
       DONE:
@@ -498,25 +501,25 @@ states:
           target: server_error.credential
           effect: [delete]
           say: 'a store had failed, and that is the answer'
-          source: libs/server/credential-service/src/lib/vend.ts:153
+          source: libs/server/credential-service/src/lib/vend.ts:178
         - target: recordingRefusal
           effect: [delete]
           say: 'it is gone'
-          source: libs/server/credential-service/src/lib/vend.ts:142
+          source: libs/server/credential-service/src/lib/vend.ts:146
       FAIL.unavailable:
         - guard: hasFailed
           target: server_error.credential
           effect: [leave]
           say: 'a store had failed, and that is the answer'
-          source: libs/server/credential-service/src/lib/vend.ts:153
+          source: libs/server/credential-service/src/lib/vend.ts:178
         - target: recordingRefusal
           effect: [leave]
           say: 'it is still there'
-          source: libs/server/credential-service/src/lib/platform.ts:99
+          source: libs/server/credential-service/src/lib/platform.ts:118
 
   recordingRefusal:
     title: Record the refusal with its reason
-    source: apps/auth-server/src/app/routes/credentials/index.ts:197
+    source: apps/auth-server/src/app/routes/credentials/index.ts:208
     invoke: { external: credentialVends }
     on:
       DONE:
@@ -524,55 +527,55 @@ states:
           target: invalid_access_token.not_taken
           effect: [recordRefusal]
           say: 'it was for the token'
-          source: apps/auth-server/src/app/routes/credentials/index.ts:277
+          source: apps/auth-server/src/app/routes/credentials/index.ts:286
         - guard: forNothing
           target: unprocessable_content.empty_list
           effect: [recordRefusal]
           say: 'it was for an empty list'
-          source: apps/auth-server/src/app/routes/credentials/index.ts:258
+          source: apps/auth-server/src/app/routes/credentials/index.ts:267
         - guard: forResource
           target: resource_outside_ceiling
           effect: [recordRefusal]
           say: 'it was for a resource'
-          source: apps/auth-server/src/app/routes/credentials/index.ts:256
+          source: apps/auth-server/src/app/routes/credentials/index.ts:265
         - guard: forPermission
           target: permission_outside_ceiling
           effect: [recordRefusal]
           say: 'it was for a permission'
-          source: apps/auth-server/src/app/routes/credentials/index.ts:256
+          source: apps/auth-server/src/app/routes/credentials/index.ts:265
         - guard: forRight
           target: outside_registered_rights
           effect: [recordRefusal]
           say: 'it was for what the type is registered for'
-          source: apps/auth-server/src/app/routes/credentials/index.ts:256
+          source: apps/auth-server/src/app/routes/credentials/index.ts:265
         - guard: forIdentity
           target: no_identity
           effect: [recordRefusal]
           say: 'it was for want of an identity'
-          source: apps/auth-server/src/app/routes/credentials/index.ts:256
+          source: apps/auth-server/src/app/routes/credentials/index.ts:265
         - guard: forInstallations
           target: unprocessable_content.several_installations
           effect: [recordRefusal]
           say: 'it was for resources of several installations'
-          source: apps/auth-server/src/app/routes/credentials/index.ts:266
+          source: apps/auth-server/src/app/routes/credentials/index.ts:275
         - guard: forMore
           target: upstream_unavailable.withheld
           effect: [recordRefusal]
           say: 'it was for a credential that is not handed out'
-          source: apps/auth-server/src/app/routes/credentials/index.ts:256
+          source: apps/auth-server/src/app/routes/credentials/index.ts:265
         - guard: forEnd
           target: invalid_access_token.ended_meanwhile
           effect: [recordRefusal]
           say: 'it was for a node that has ended'
-          source: apps/auth-server/src/app/routes/credentials/index.ts:277
+          source: apps/auth-server/src/app/routes/credentials/index.ts:286
         - target: upstream_unavailable.no_credential
           effect: [recordRefusal]
           say: 'the platform gave none'
-          source: apps/auth-server/src/app/routes/credentials/index.ts:256
+          source: apps/auth-server/src/app/routes/credentials/index.ts:265
       FAIL.server:
         target: server_error.refusal
         say: 'the record cannot be written'
-        source: apps/auth-server/src/app/routes/credentials/index.ts:197
+        source: apps/auth-server/src/app/routes/credentials/index.ts:208
 
   # Exit: the credential
 
@@ -581,7 +584,7 @@ states:
     title: Answer the credential
     description: >-
       The record has it. How it is used and deleted is the platform’s, here that of the example adapter.
-    source: apps/auth-server/src/app/routes/credentials/index.ts:161
+    source: apps/auth-server/src/app/routes/credentials/index.ts:163
     response:
       status: 200
       headers:
@@ -606,7 +609,7 @@ states:
     description: >-
       Nothing is read and nothing is recorded. It is no refusal: the same request works once the minute is over,
       with a new proof.
-    source: apps/auth-server/src/app/helpers/credential-limits.ts:102
+    source: apps/auth-server/src/app/helpers/credential-limits.ts:111
     response:
       status: 429
       headers:
@@ -624,7 +627,7 @@ states:
     title: Refuse the nodes of a client past their limit in a tree
     description: >-
       Nothing is recorded, and the platform hears nothing.
-    source: apps/auth-server/src/app/helpers/credential-limits.ts:102
+    source: apps/auth-server/src/app/helpers/credential-limits.ts:111
     response:
       status: 429
       headers:
@@ -742,7 +745,7 @@ states:
     description: >-
       One answer for every cause. The record has the reason: token_for_another_audience, token_unknown,
       token_revoked, token_of_another_key or token_holder_refused.
-    source: apps/auth-server/src/app/routes/credentials/index.ts:277
+    source: apps/auth-server/src/app/routes/credentials/index.ts:286
     response:
       status: 401
       headers:
@@ -760,7 +763,7 @@ states:
     title: Refuse a node that ended while the platform answered
     description: >-
       The credential the platform gave is deleted.
-    source: apps/auth-server/src/app/routes/credentials/index.ts:277
+    source: apps/auth-server/src/app/routes/credentials/index.ts:286
     response:
       status: 401
       headers:
@@ -776,7 +779,7 @@ states:
   unprocessable_content.empty_list:
     type: final
     title: Refuse a list that is empty
-    source: apps/auth-server/src/app/routes/credentials/index.ts:258
+    source: apps/auth-server/src/app/routes/credentials/index.ts:267
     response:
       status: 422
       headers:
@@ -796,7 +799,7 @@ states:
   unprocessable_content.several_installations:
     type: final
     title: Refuse resources no one credential reaches
-    source: apps/auth-server/src/app/routes/credentials/index.ts:266
+    source: apps/auth-server/src/app/routes/credentials/index.ts:275
     response:
       status: 422
       headers:
@@ -814,7 +817,7 @@ states:
   resource_outside_ceiling:
     type: final
     title: Refuse a resource the token does not reach
-    source: apps/auth-server/src/app/routes/credentials/index.ts:256
+    source: apps/auth-server/src/app/routes/credentials/index.ts:265
     response:
       status: 403
       headers:
@@ -829,7 +832,7 @@ states:
   permission_outside_ceiling:
     type: final
     title: Refuse a permission the token does not hold
-    source: apps/auth-server/src/app/routes/credentials/index.ts:256
+    source: apps/auth-server/src/app/routes/credentials/index.ts:265
     response:
       status: 403
       headers:
@@ -844,7 +847,7 @@ states:
   outside_registered_rights:
     type: final
     title: Refuse what the type is not registered for
-    source: apps/auth-server/src/app/routes/credentials/index.ts:256
+    source: apps/auth-server/src/app/routes/credentials/index.ts:265
     response:
       status: 403
       headers:
@@ -859,7 +862,7 @@ states:
   no_identity:
     type: final
     title: Refuse where there is no identity on the platform
-    source: apps/auth-server/src/app/routes/credentials/index.ts:256
+    source: apps/auth-server/src/app/routes/credentials/index.ts:265
     response:
       status: 403
       headers:
@@ -876,7 +879,7 @@ states:
     title: Answer that the platform gave no credential
     description: >-
       Also for a resource that the platform does not know: a read that fails is never taken for a yes.
-    source: apps/auth-server/src/app/routes/credentials/index.ts:256
+    source: apps/auth-server/src/app/routes/credentials/index.ts:265
     response:
       status: 502
       headers:
@@ -893,7 +896,7 @@ states:
     title: Answer the same when it gave one that is not handed out
     description: >-
       The record has the id of the credential, and when it was deleted.
-    source: apps/auth-server/src/app/routes/credentials/index.ts:256
+    source: apps/auth-server/src/app/routes/credentials/index.ts:265
     response:
       status: 502
       headers:
@@ -912,7 +915,7 @@ states:
     title: Ask to try again while requests cannot be counted
     description: >-
       Nothing is recorded.
-    source: apps/auth-server/src/app/helpers/credential-limits.ts:96
+    source: apps/auth-server/src/app/helpers/credential-limits.ts:143
     response:
       status: 503
       headers:
@@ -930,7 +933,7 @@ states:
     title: Ask to try again while those of a tree cannot be counted
     description: >-
       Nothing is recorded.
-    source: apps/auth-server/src/app/helpers/credential-limits.ts:96
+    source: apps/auth-server/src/app/helpers/credential-limits.ts:143
     response:
       status: 503
       headers:
@@ -966,7 +969,7 @@ states:
     title: Ask to try again while the denylist cannot be asked
     description: >-
       Nothing is recorded.
-    source: apps/auth-server/src/app/helpers/credential-caller.ts:152
+    source: apps/auth-server/src/app/helpers/credential-caller.ts:155
     response:
       status: 503
       headers:
@@ -984,7 +987,7 @@ states:
     title: Fail when the ledger cannot be read
     description: >-
       The platform hears nothing.
-    source: apps/auth-server/src/app/routes/credentials/index.ts:229
+    source: apps/auth-server/src/app/routes/credentials/index.ts:240
     response:
       status: 500
       headers:
@@ -1001,7 +1004,7 @@ states:
     title: Fail when a refusal cannot be recorded
     description: >-
       Nobody gets a credential.
-    source: apps/auth-server/src/app/routes/credentials/index.ts:197
+    source: apps/auth-server/src/app/routes/credentials/index.ts:208
     response:
       status: 500
       headers:
@@ -1017,8 +1020,8 @@ states:
     type: final
     title: Fail without the credential
     description: >-
-      The platform had given one. It is deleted, and the answer has nothing of it.
-    source: libs/server/credential-service/src/lib/vend.ts:153
+      The platform had given one. It is deleted where the platform does that, and the answer has nothing of it.
+    source: libs/server/credential-service/src/lib/vend.ts:178
     response:
       status: 500
       headers:
@@ -1034,15 +1037,15 @@ assertions:
   - id: nobody-gets-a-credential-that-is-not-on-record
     never: "state == 'granted' and onRecord != 'granted'"
     say: 'A credential is answered only once the record has it'
-    source: libs/server/credential-service/src/lib/vend.ts:150
+    source: libs/server/credential-service/src/lib/vend.ts:175
   - id: nobody-gets-more-than-the-token
     never: "state == 'granted' and not (token == 'ofLiveNode' and proof == 'good' and asks == 'within')"
     say: 'Only the holder of a live token gets a credential, and only within it'
-    source: libs/server/credential-service/src/lib/vend.ts:112
+    source: libs/server/credential-service/src/lib/vend.ts:121
   - id: nothing-is-held-at-the-end-but-what-is-answered
     never: "credential == 'held' and onRecord == 'refused'"
     say: 'A credential that is not handed out is deleted before the refusal is recorded'
-    source: libs/server/credential-service/src/lib/vend.ts:142
+    source: libs/server/credential-service/src/lib/vend.ts:146
   - id: only-a-proved-holder-is-on-record
     never: "onRecord != 'none' and (token in ['missing', 'bearer'] or proof != 'good')"
     say: 'Nobody writes to the record without a token of the realm and the proof of its key'

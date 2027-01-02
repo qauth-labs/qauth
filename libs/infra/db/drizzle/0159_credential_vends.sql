@@ -29,8 +29,8 @@ CREATE TABLE "credential_vends" (
 	"issued_at" bigint NOT NULL,
 	"expires_at" bigint,
 	"deleted_at" bigint,
-	CONSTRAINT "credential_vends_decision" CHECK (("credential_vends"."decision" = 'granted' AND "credential_vends"."reason" IS NULL AND "credential_vends"."credential_id" IS NOT NULL AND "credential_vends"."tree_id" IS NOT NULL AND "credential_vends"."deleted_at" IS NULL) OR ("credential_vends"."decision" = 'refused' AND "credential_vends"."reason" IS NOT NULL)),
-	CONSTRAINT "credential_vends_credential" CHECK (("credential_vends"."credential_id" IS NULL) = ("credential_vends"."upstream_grant_id" IS NULL) AND ("credential_vends"."credential_id" IS NULL) = ("credential_vends"."expires_at" IS NULL) AND ("credential_vends"."deleted_at" IS NULL OR "credential_vends"."credential_id" IS NOT NULL)),
+	CONSTRAINT "credential_vends_decision" CHECK (("credential_vends"."decision" = 'granted' AND "credential_vends"."reason" IS NULL AND "credential_vends"."credential_id" IS NOT NULL AND "credential_vends"."expires_at" IS NOT NULL AND "credential_vends"."tree_id" IS NOT NULL AND "credential_vends"."deleted_at" IS NULL) OR ("credential_vends"."decision" = 'refused' AND "credential_vends"."reason" IS NOT NULL)),
+	CONSTRAINT "credential_vends_credential" CHECK (("credential_vends"."credential_id" IS NULL) = ("credential_vends"."upstream_grant_id" IS NULL) AND ("credential_vends"."expires_at" IS NULL OR "credential_vends"."credential_id" IS NOT NULL) AND ("credential_vends"."deleted_at" IS NULL OR "credential_vends"."credential_id" IS NOT NULL)),
 	CONSTRAINT "credential_vends_jkt_format" CHECK ("credential_vends"."jkt" ~ '^[A-Za-z0-9_-]{43}$'),
 	CONSTRAINT "credential_vends_asked_are_lists" CHECK ((jsonb_typeof("credential_vends"."resources") = 'array' AND NOT jsonb_path_exists("credential_vends"."resources", 'strict $[*] ? (@.type() != "string")')) AND (jsonb_typeof("credential_vends"."permissions") = 'array' AND NOT jsonb_path_exists("credential_vends"."permissions", 'strict $[*] ? (@.type() != "string")')))
 );

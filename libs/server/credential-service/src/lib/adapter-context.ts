@@ -52,8 +52,10 @@ export interface AdapterContext {
   readonly context: CredentialAdapterContext;
   /** The origins the adapter may call. */
   readonly origins: ReadonlySet<string>;
-  /** `text` for a log line: without what this context signed and what looks like a secret. */
+  /** `text` for a log line: without what is kept out of it, and what looks like a secret. */
   censored(text: string): string;
+  /** Keep `secret` out of every later log line, the adapter's own among them. */
+  keepOut(secret: string): void;
 }
 
 /** What the adapter of an identity cannot work with, in words that hold no value of it. */
@@ -68,11 +70,11 @@ export function createAdapterContext(
 ): AdapterContext {
   const config = configOf(adapter, identity.config);
   const origins = originsOf(adapter, config);
-  const assertions = new Set<string>();
+  /** What this context signed, and what {@link AdapterContext.keepOut} was told. */
+  const secrets = new Set<string>();
 
   const censored = (text: string): string =>
-    isSecretShaped(text) ||
-    [...assertions].some((assertion) => text.includes(assertion))
+    isSecretShaped(text) || [...secrets].some((secret) => text.includes(secret))
       ? LOG_CENSOR
       : text;
   const line =
@@ -86,6 +88,7 @@ export function createAdapterContext(
   return {
     origins,
     censored,
+    keepOut: (secret) => void (secret === '' || secrets.add(secret)),
     context: Object.freeze({
       config,
       egress: Object.freeze({
@@ -100,7 +103,7 @@ export function createAdapterContext(
           iat,
           exp: iat + lifetimeSeconds,
         });
-        assertions.add(assertion);
+        secrets.add(assertion);
         return assertion;
       },
       log: Object.freeze({

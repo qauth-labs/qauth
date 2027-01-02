@@ -566,7 +566,7 @@ export const PROBLEM_CODES = {
     type: 'upstream-unavailable',
     title: 'Upstream unavailable',
     description:
-      'The platform gave no credential that can be handed out: it did not answer, does not know the resource, takes no more calls for now or refused. No credential works because of this request.',
+      'The platform gave no credential that can be handed out: it did not answer, does not know the resource, takes no more calls for now or refused. The answer holds no credential.',
   },
   service_unavailable: {
     status: 503,

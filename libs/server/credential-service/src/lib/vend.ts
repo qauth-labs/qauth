@@ -17,7 +17,7 @@ import {
   outsideCeiling,
   outsideRegisteredRights,
 } from './ceiling';
-import { openPlatform } from './platform';
+import { type HeldCredential, openPlatform } from './platform';
 import type { FindUpstreamIdentity } from './upstream-identity';
 
 /**
@@ -53,16 +53,25 @@ export interface CredentialOnRecord {
   readonly expiresAt: number;
 }
 
+/** A credential the platform gave and nobody got. */
+export interface WithheldCredential extends Omit<
+  CredentialOnRecord,
+  'expiresAt'
+> {
+  /** `null` when the platform's answer could not be read. */
+  readonly expiresAt: number | null;
+  /** When the service deleted it at the platform; `null` when it did not. */
+  readonly deletedAt: number | null;
+}
+
 /** What became of a request. */
 export type CredentialDecision =
   | ({ readonly decision: 'granted' } & CredentialOnRecord)
   | {
       readonly decision: 'refused';
       readonly reason: CredentialRefusalReason;
-      /** A credential the platform gave all the same, and when it was deleted there; `null` when it was not. */
-      readonly withheld?: CredentialOnRecord & {
-        readonly deletedAt: number | null;
-      };
+      /** A credential the platform gave all the same. */
+      readonly withheld?: WithheldCredential;
     };
 
 /** What the request is answered. */
@@ -79,8 +88,8 @@ export interface CredentialServicePorts {
   readonly egress: Pick<EgressClient, 'request'>;
   readonly log: CredentialAdapterLogger;
   readonly findIdentity: FindUpstreamIdentity;
-  /** Whether the token's row still is not revoked, read from the ledger. */
-  isTokenLive(): Promise<boolean>;
+  /** Why the token gets nothing any more, or `undefined`: everything it was held to before. */
+  refusalNow(): Promise<CredentialRefusalReason | undefined>;
   /** Write the one record of the request. */
   record(decision: CredentialDecision): Promise<void>;
   /** Epoch milliseconds; the system's clock unless a test sets it. */
@@ -90,8 +99,8 @@ export interface CredentialServicePorts {
 /**
  * Answer `request`.
  *
- * @throws what `record` threw: then nothing is handed out, and a credential that was
- *   made is deleted
+ * @throws what `refusalNow` or `record` threw: then nothing is handed out, and a
+ *   credential that was made is deleted
  */
 export async function vendCredential(
   request: CredentialRequest,
@@ -99,7 +108,7 @@ export async function vendCredential(
 ): Promise<CredentialAnswer> {
   const refuse = async (
     reason: CredentialRefusalReason,
-    withheld?: CredentialOnRecord & { readonly deletedAt: number | null }
+    withheld?: WithheldCredential
   ): Promise<CredentialAnswer> => {
     await ports.record({
       decision: 'refused',
@@ -129,36 +138,52 @@ export async function vendCredential(
     now: ports.now ?? Date.now,
   });
   if (platform === undefined) return refuse('upstream_unavailable');
+  const withhold = async (
+    { credential, ...held }: HeldCredential,
+    credentialId: string = randomUUID()
+  ): Promise<WithheldCredential> => {
+    const which = { credentialId, ...held };
+    return { ...which, deletedAt: await platform.delete(credential, which) };
+  };
   const made = await platform.make();
-  if ('refused' in made) return refuse(made.refused);
+  if ('refused' in made)
+    return refuse(
+      made.refused,
+      made.held === undefined ? undefined : await withhold(made.held)
+    );
 
   const onRecord: CredentialOnRecord = {
     credentialId: randomUUID(),
     upstreamGrantId: made.upstreamGrantId,
     expiresAt: made.credential.expiresAt,
   };
-  const withhold = async () => ({
-    ...onRecord,
-    deletedAt: await platform.delete(made.credential.credential, onRecord),
-  });
-  if (!made.asAsked) return refuse('upstream_unavailable', await withhold());
-  let isLive: boolean;
+  const withholdMade = () =>
+    withhold(
+      {
+        credential: made.credential.credential,
+        upstreamGrantId: made.upstreamGrantId,
+        expiresAt: made.credential.expiresAt,
+      },
+      onRecord.credentialId
+    );
+  let refusal: CredentialRefusalReason | undefined;
   try {
-    // The platform took its time, and the node may have ended meanwhile: whoever ended
-    // it was told that it gets nothing any more.
-    isLive = await ports.isTokenLive();
-    if (isLive) await ports.record({ decision: 'granted', ...onRecord });
+    // The platform took its time. Whoever ended the node meanwhile, or switched off its
+    // person or its client, was told that it gets nothing any more.
+    refusal = await ports.refusalNow();
+    if (refusal === undefined)
+      await ports.record({ decision: 'granted', ...onRecord });
   } catch (error) {
-    await withhold();
+    await withholdMade();
     throw error;
   }
-  return isLive
+  return refusal === undefined
     ? {
         decision: 'granted',
         granted: onRecord,
         credential: made.credential,
       }
-    : refuse('token_revoked', await withhold());
+    : refuse(refusal, await withholdMade());
 }
 
 /** Why the token does not give what was asked for, or `undefined`. */

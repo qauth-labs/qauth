@@ -771,6 +771,60 @@ describe(`${id}: a credential nobody gets`, () => {
     );
   });
 
+  it('is deleted when its person or its client was switched off while the platform answered', async () => {
+    for (const switchOff of [
+      () => void (user = { id: USER, enabled: false }),
+      () => void (client = { ...client, enabled: false }),
+    ]) {
+      const by = await leaf();
+      const real = example.ask;
+      const asking = vi
+        .spyOn(example, 'ask')
+        .mockImplementation((on, request) => {
+          switchOff();
+          return real(on, request);
+        });
+      const answer = await ask(by);
+      asking.mockRestore();
+      user = { id: USER, enabled: true };
+      client = { ...client, enabled: true };
+
+      expect(answer).toMatchObject({
+        status: 401,
+        body: { code: 'invalid_access_token' },
+      });
+      expect(host.findToken(defined(made.at(-1)))).toBeUndefined();
+      expect(vends.at(-1)).toMatchObject({
+        reason: 'token_holder_refused',
+        deletedAt: expect.any(Number),
+      });
+      expectNoTrace(answer);
+    }
+    expect(made).toHaveLength(2);
+  });
+
+  it('is deleted when the denylist cannot be asked any more, and the agent is to try again', async () => {
+    const by = await leaf();
+    const real = example.ask;
+    vi.spyOn(example, 'ask').mockImplementation((on, request) => {
+      if (made.length === 0 && request.method === 'POST')
+        failOnce(
+          redis as unknown as { exists(key: string): Promise<number> },
+          'exists'
+        );
+      return real(on, request);
+    });
+    const answer = await ask(by);
+    expect(answer).toMatchObject({
+      status: 503,
+      headers: { 'Retry-After': '5' },
+    });
+    expect(made).toHaveLength(1);
+    expect(host.findToken(defined(made[0]))).toBeUndefined();
+    expect(vends).toEqual([]);
+    expectNoTrace(answer);
+  });
+
   it('is deleted when nobody can say whether the node ended', async () => {
     await walk(
       {
@@ -860,6 +914,14 @@ describe(`${id}: a token that gets nothing`, () => {
       },
     ],
     [
+      'of a client that its owner switched off',
+      'token_holder_refused',
+      async () => {
+        client = { ...client, enabled: false };
+        return leaf();
+      },
+    ],
+    [
       'of a client that is gone',
       'token_holder_refused',
       async () => {
@@ -886,11 +948,16 @@ describe(`${id}: a token that gets nothing`, () => {
         const by = await make();
         const answer = await ask(by);
         expect(asked).toEqual([]);
+        // Any client has a token for something else, so what it asks for fills nothing.
+        const isForeign = ['token_for_another_audience', 'token_unknown'];
         expect(vends).toEqual([
           expect.objectContaining({
             jti: by.row.jti,
             decision: 'refused',
             reason,
+            ...(isForeign.includes(reason)
+              ? { resources: [], permissions: [] }
+              : WITHIN),
           }),
         ]);
         expect(JSON.stringify(answer.body)).not.toContain(reason);
@@ -1051,6 +1118,45 @@ describe(`${id}: the limits`, () => {
     expect(
       (await ask(await leaf({ treeId: other }, { treeId: other }))).status
     ).toBe(200);
+  });
+});
+
+describe(`${id}: many requests at once`, () => {
+  it('let a tree wait for itself and for no other, with 8 under way', async () => {
+    let open = () => undefined as void;
+    const gate = new Promise<void>((resolve) => (open = resolve));
+    const slow = await leaf();
+    const real = app.egress.request.bind(app.egress);
+    const held: string[] = [];
+    vi.spyOn(app.egress, 'request').mockImplementation(async (request) => {
+      const url = String(request.url);
+      if (url.includes('/one/')) {
+        held.push(url);
+        await gate;
+      }
+      return real(request);
+    });
+
+    const nine = Array.from({ length: 9 }, () => ask(slow));
+    // The first of them waits for the host, and seven for it: one alone is answered.
+    expect(await Promise.race(nine)).toMatchObject({
+      status: 429,
+      headers: { 'Retry-After': '1' },
+    });
+    await vi.waitFor(() => expect(held).toHaveLength(1));
+    const other = randomUUID();
+    const body = { ...WITHIN, resources: [TWO] };
+    expect(
+      (await ask(await leaf({ treeId: other }, { treeId: other }), { body }))
+        .status
+    ).toBe(200);
+    expect(held).toHaveLength(1);
+
+    open();
+    const statuses = (await Promise.all(nine)).map(({ status }) => status);
+    expect(statuses.sort()).toEqual([...Array(8).fill(200), 429]);
+    // Nothing is left of the turns: the next request has one at once.
+    expect((await ask(slow)).status).toBe(200);
   });
 });
 

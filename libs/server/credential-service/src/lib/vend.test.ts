@@ -40,7 +40,7 @@ async function ask(
   request: Partial<CredentialRequest> = {},
   {
     record = async () => undefined,
-    isTokenLive = async () => true,
+    refusalNow = async () => undefined,
     findIdentity = vi.fn(async () => ({
       upstreamId: '4711',
       config: {},
@@ -48,7 +48,7 @@ async function ask(
     })),
   }: {
     readonly record?: (decision: CredentialDecision) => Promise<void>;
-    readonly isTokenLive?: () => Promise<boolean>;
+    readonly refusalNow?: Parameters<typeof vendCredential>[1]['refusalNow'];
     readonly findIdentity?: Parameters<
       typeof vendCredential
     >[1]['findIdentity'];
@@ -79,7 +79,7 @@ async function ask(
       egress: { request: vi.fn() },
       log,
       findIdentity,
-      isTokenLive,
+      refusalNow,
       record: async (decision) => {
         await record(decision);
         recorded.push(decision);
@@ -306,6 +306,51 @@ describe('a platform that does not give what was asked for', () => {
     expect(adapter.vend).not.toHaveBeenCalled();
   });
 
+  it('asks about 32 resources two at a time, as the egress client refuses a crowd', async () => {
+    let running = 0;
+    let most = 0;
+    const adapter = fakeAdapter({
+      resolveResource: async (location) => {
+        most = Math.max(most, ++running);
+        await new Promise((done) => setImmediate(done));
+        running -= 1;
+        return placeOf(location);
+      },
+    });
+    const resources = Array.from(
+      { length: 32 },
+      (_, n) => `${ORIGIN}/acme/r${n}`
+    );
+    const { answer } = await ask({
+      adapter,
+      resources,
+      ceiling: [detail(resources, ['contents:read'])],
+    });
+    expect(answer).toMatchObject({
+      decision: 'granted',
+      credential: { resourceIds: resources.map((one) => placeOf(one).id) },
+    });
+    expect(most).toBe(2);
+  });
+
+  it('is on record, and quotes nothing, when the adapter throws before it is asked', async () => {
+    const { answer, recorded, log } = await ask({
+      adapter: fakeAdapter({
+        origins: () => {
+          throw new TypeError('no origin in {"origin":"secret-of-the-config"}');
+        },
+      }),
+    });
+    expect(answer).toEqual({
+      decision: 'refused',
+      reason: 'upstream_unavailable',
+    });
+    expect(recorded).toEqual([answer]);
+    expect(log.error.mock.calls).toEqual([
+      [{ adapter: 'fake-host', problem: 'TypeError' }, expect.any(String)],
+    ]);
+  });
+
   it('gives none while its config is not one the adapter takes', async () => {
     const { answer, log, adapter } = await ask(
       {},
@@ -397,13 +442,27 @@ describe('a platform that does not give what was asked for', () => {
       vend: async (asked) =>
         ({ ...grantOf(asked), expiresAt: 'tomorrow' }) as never,
     });
-    const { answer, log } = await ask({ adapter });
+    const { answer, recorded, log } = await ask({ adapter });
     expect(answer).toMatchObject({ reason: 'upstream_unavailable' });
     expect(adapter.deleteCredential).toHaveBeenCalledExactlyOnceWith(
       'cred-1',
       expect.anything()
     );
-    expect(JSON.stringify(log.error.mock.calls)).not.toContain('cred-1');
+    expect(recorded).toEqual([
+      {
+        decision: 'refused',
+        reason: 'upstream_unavailable',
+        withheld: {
+          credentialId: expect.any(String),
+          upstreamGrantId: '77',
+          expiresAt: null,
+          deletedAt: NOW,
+        },
+      },
+    ]);
+    expect(JSON.stringify([recorded, log.error.mock.calls])).not.toContain(
+      'cred-1'
+    );
   });
 });
 
@@ -428,7 +487,7 @@ describe('a credential that may not be handed out after all', () => {
   it('is deleted when the node ended while the platform answered', async () => {
     const { answer, recorded, adapter } = await ask(
       {},
-      { isTokenLive: async () => false }
+      { refusalNow: async () => 'token_revoked' }
     );
     expect(answer).toEqual({ decision: 'refused', reason: 'token_revoked' });
     expect(adapter.deleteCredential).toHaveBeenCalledOnce();
@@ -442,7 +501,7 @@ describe('a credential that may not be handed out after all', () => {
     const { answer, recorded, adapter } = await ask(
       {},
       {
-        isTokenLive: async () => {
+        refusalNow: async () => {
           throw down;
         },
       }
@@ -463,7 +522,7 @@ describe('a credential that may not be handed out after all', () => {
     });
     const { recorded, log } = await ask(
       { adapter },
-      { isTokenLive: async () => false }
+      { refusalNow: async () => 'token_revoked' }
     );
     expect(recorded).toMatchObject([{ withheld: { deletedAt: null } }]);
     expect(log.error).toHaveBeenCalledExactlyOnceWith(
@@ -479,6 +538,24 @@ describe('a credential that may not be handed out after all', () => {
     );
   });
 
+  it('is in no log line, whatever the adapter says of it', async () => {
+    const adapter = fakeAdapter({
+      deleteCredential: async (credential, { log }) => {
+        log.warn({ of: credential }, `deleting ${credential}`);
+        throw new CredentialAdapterError('refused', `no ${credential} here`);
+      },
+    });
+    const { log } = await ask(
+      { adapter },
+      { refusalNow: async () => 'token_revoked' }
+    );
+    expect(log.warn).toHaveBeenCalledOnce();
+    expect(log.error).toHaveBeenCalledOnce();
+    expect(
+      JSON.stringify([log.warn.mock.calls, log.error.mock.calls])
+    ).not.toContain('cred-1');
+  });
+
   it('is never sent to a deletion the adapter says there is none of', async () => {
     const adapter = fakeAdapter({
       deletable: false,
@@ -487,7 +564,7 @@ describe('a credential that may not be handed out after all', () => {
     });
     const { recorded, log } = await ask(
       { adapter },
-      { isTokenLive: async () => false }
+      { refusalNow: async () => 'token_revoked' }
     );
     expect(adapter.deleteCredential).not.toHaveBeenCalled();
     expect(recorded).toMatchObject([{ withheld: { deletedAt: null } }]);

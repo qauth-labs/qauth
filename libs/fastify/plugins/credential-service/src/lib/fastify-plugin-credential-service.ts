@@ -22,7 +22,7 @@ export interface CredentialService {
   /** Decide and record one request, and get its credential; see `vendCredential`. */
   vend(
     request: CredentialRequest,
-    call: Pick<CredentialServicePorts, 'log' | 'isTokenLive' | 'record'>
+    call: Pick<CredentialServicePorts, 'log' | 'refusalNow' | 'record'>
   ): Promise<CredentialAnswer>;
 }
 

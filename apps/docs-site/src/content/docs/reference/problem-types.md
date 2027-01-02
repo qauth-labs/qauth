@@ -425,7 +425,7 @@ The server failed. `trace_id` finds the failure in the server log. Also sent wit
 
 **Code** `upstream_unavailable` · **Status** 502 · **Title** Upstream unavailable
 
-The platform gave no credential that can be handed out: it did not answer, does not know the resource, takes no more calls for now or refused. No credential works because of this request.
+The platform gave no credential that can be handed out: it did not answer, does not know the resource, takes no more calls for now or refused. The answer holds no credential.
 
 ## `service-unavailable`
 

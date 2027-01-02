@@ -19,6 +19,7 @@ import {
 import { grantedAgentTask } from './agent-task';
 import { isTreeAgentType } from './agent-type';
 import { REPLAY_STORE_RETRY_AFTER_SECONDS } from './client-assertion';
+import { isClientUsable } from './client-status';
 import { tokenClientRefusal } from './client-validity';
 import { verifyNodeToken } from './node-authentication';
 import type { RealmRow } from './request-realm';
@@ -119,6 +120,8 @@ export async function findCredentialHolder(
   ]);
   const isHeld =
     client !== undefined &&
+    // No client authentication comes before this, which would have asked.
+    isClientUsable(client) &&
     isTreeAgentType(client) &&
     user !== undefined &&
     accountCredentialRefusal(user, accessTokenIssuedAt(claims)) === null &&

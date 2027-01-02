@@ -631,12 +631,14 @@ describe('with an adapter loaded (#1716, real containers)', () => {
 
   it('takes 60 requests from the nodes of a client in a tree in a minute, from whatever address, and then 429', async () => {
     const { leaf } = await agent();
-    const before = await Promise.all(
-      Array.from({ length: 60 }, (_, call) =>
-        ask(leaf, { resources: [], address: `192.0.2.${call + 1}` })
-      )
-    );
-    for (const { statusCode } of before) expect(statusCode).toBe(422);
+    // One after the other: a tree has at most 8 under way.
+    for (let call = 1; call <= 60; call++) {
+      const { statusCode } = await ask(leaf, {
+        resources: [],
+        address: `192.0.2.${call}`,
+      });
+      expect(statusCode).toBe(422);
+    }
 
     const calls = await receivedDuring(async () =>
       expectProblem(
@@ -704,14 +706,16 @@ describe('with an adapter loaded (#1716, real containers)', () => {
   );
 });
 
-/** What a path answers that no route serves, without the id of the request. */
+/** What `url` answers as a path that no route serves, but for the path and the id of the request. */
 async function unknownPathOf(app: FastifyInstance, url: string) {
   const answer = await app.inject({
     method: 'POST',
     url,
     payload: { resources: ['x'], permissions: ['y'] },
   });
-  const { trace_id: _, ...problem } = answer.json<Record<string, unknown>>();
+  const { trace_id: _, ...problem } = JSON.parse(
+    answer.body.replaceAll(url, '<the path>')
+  ) as Record<string, unknown>;
   return { status: answer.statusCode, problem };
 }
 

@@ -4413,11 +4413,11 @@
       "checkConstraints": {
         "credential_vends_decision": {
           "name": "credential_vends_decision",
-          "value": "(\"credential_vends\".\"decision\" = 'granted' AND \"credential_vends\".\"reason\" IS NULL AND \"credential_vends\".\"credential_id\" IS NOT NULL AND \"credential_vends\".\"tree_id\" IS NOT NULL AND \"credential_vends\".\"deleted_at\" IS NULL) OR (\"credential_vends\".\"decision\" = 'refused' AND \"credential_vends\".\"reason\" IS NOT NULL)"
+          "value": "(\"credential_vends\".\"decision\" = 'granted' AND \"credential_vends\".\"reason\" IS NULL AND \"credential_vends\".\"credential_id\" IS NOT NULL AND \"credential_vends\".\"expires_at\" IS NOT NULL AND \"credential_vends\".\"tree_id\" IS NOT NULL AND \"credential_vends\".\"deleted_at\" IS NULL) OR (\"credential_vends\".\"decision\" = 'refused' AND \"credential_vends\".\"reason\" IS NOT NULL)"
         },
         "credential_vends_credential": {
           "name": "credential_vends_credential",
-          "value": "(\"credential_vends\".\"credential_id\" IS NULL) = (\"credential_vends\".\"upstream_grant_id\" IS NULL) AND (\"credential_vends\".\"credential_id\" IS NULL) = (\"credential_vends\".\"expires_at\" IS NULL) AND (\"credential_vends\".\"deleted_at\" IS NULL OR \"credential_vends\".\"credential_id\" IS NOT NULL)"
+          "value": "(\"credential_vends\".\"credential_id\" IS NULL) = (\"credential_vends\".\"upstream_grant_id\" IS NULL) AND (\"credential_vends\".\"expires_at\" IS NULL OR \"credential_vends\".\"credential_id\" IS NOT NULL) AND (\"credential_vends\".\"deleted_at\" IS NULL OR \"credential_vends\".\"credential_id\" IS NOT NULL)"
         },
         "credential_vends_jkt_format": {
           "name": "credential_vends_jkt_format",

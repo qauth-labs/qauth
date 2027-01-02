@@ -12,7 +12,7 @@ import {
   AdapterSetupError,
   createAdapterContext,
 } from './adapter-context';
-import type { CredentialOnRecord, CredentialRequest } from './vend';
+import type { CredentialRequest, WithheldCredential } from './vend';
 
 /**
  * THE PLATFORM OF ONE REQUEST, through its adapter (#1657, #1716). Nothing an adapter
@@ -20,26 +20,43 @@ import type { CredentialOnRecord, CredentialRequest } from './vend';
  * asked for. Whatever goes wrong there is a refusal, and never a credential.
  */
 
-/** A credential the platform gave. */
-export interface MadeCredential {
-  readonly credential: VendedCredential;
+/** A credential the platform gave that is not handed out. */
+export interface HeldCredential {
+  readonly credential: string;
   readonly upstreamGrantId: string;
-  /** Whether it is what was asked for and no more, in a form its holder can use. */
-  readonly asAsked: boolean;
+  /** `null` when it came in an answer that cannot be read. */
+  readonly expiresAt: number | null;
 }
+
+/** What became of a request at the platform. */
+export type Made =
+  | {
+      /** What was asked for and no more, in a form its holder can use. */
+      readonly credential: VendedCredential;
+      readonly upstreamGrantId: string;
+    }
+  | {
+      readonly refused: CredentialRefusalReason;
+      /** What the platform gave all the same. The caller deletes it. */
+      readonly held?: HeldCredential;
+    };
+
+/**
+ * How many resources are asked about at once: what the egress client lets run for one
+ * host. It refuses calls that find too many waiting, and the contract allows 32.
+ */
+const READS_AT_ONCE = 2;
 
 export interface Platform {
   /** Get the credential the request asks for. It rejects for nothing the platform does. */
-  make(): Promise<
-    MadeCredential | { readonly refused: CredentialRefusalReason }
-  >;
+  make(): Promise<Made>;
   /**
    * Delete a credential that is not handed out; when it was deleted, or `null` when it
    * was not. `which` names it for the log.
    */
   delete(
     credential: string,
-    which: Partial<CredentialOnRecord>
+    which: Omit<WithheldCredential, 'deletedAt'>
   ): Promise<number | null>;
 }
 
@@ -58,9 +75,13 @@ export function openPlatform(
       realmName: request.realm.name,
     });
   } catch (error) {
-    if (!(error instanceof AdapterSetupError)) throw error;
     log.error(
-      { adapter: adapter.name, problem: error.message },
+      {
+        adapter: adapter.name,
+        // Any other error is of the adapter's own code, and may quote the config.
+        problem:
+          error instanceof AdapterSetupError ? error.message : nameOf(error),
+      },
       'the credential adapter cannot work with the identity of the realm'
     );
     return undefined;
@@ -77,9 +98,7 @@ export function openPlatform(
       error:
         code !== undefined && error instanceof Error
           ? opened.censored(error.message)
-          : error instanceof Error
-            ? error.name
-            : typeof error,
+          : nameOf(error),
     };
   };
 
@@ -107,14 +126,20 @@ export function openPlatform(
   const placesOf = async (
     locations: readonly string[]
   ): Promise<CredentialAdapterResource[]> => {
-    const places = await Promise.all(
-      [...new Set(locations)].map(async (location) => {
-        const answer = await adapter.resolveResource(location, context);
-        const read = readCredentialAdapterAnswer('resolveResource', answer);
-        if ('problems' in read) throw new UnreadableAnswerError();
-        return read.answer;
-      })
-    );
+    const placeOf = async (location: string) => {
+      const answer = await adapter.resolveResource(location, context);
+      const read = readCredentialAdapterAnswer('resolveResource', answer);
+      if ('problems' in read) throw new UnreadableAnswerError();
+      return read.answer;
+    };
+    const asked = [...new Set(locations)];
+    const places: CredentialAdapterResource[] = [];
+    for (let next = 0; next < asked.length; next += READS_AT_ONCE)
+      places.push(
+        ...(await Promise.all(
+          asked.slice(next, next + READS_AT_ONCE).map(placeOf)
+        ))
+      );
     return [...new Map(places.map((place) => [place.id, place])).values()];
   };
 
@@ -177,20 +202,32 @@ export function openPlatform(
           );
           const held = (answer as { credential?: unknown } | null | undefined)
             ?.credential;
-          if (typeof held === 'string')
-            await deleteCredential(held, { upstreamGrantId: installationId });
-          return { refused: 'upstream_unavailable' };
+          if (typeof held === 'string') opened.keepOut(held);
+          return {
+            refused: 'upstream_unavailable',
+            ...(typeof held === 'string'
+              ? {
+                  held: {
+                    credential: held,
+                    upstreamGrantId: installationId,
+                    expiresAt: null,
+                  },
+                }
+              : {}),
+          };
         }
+        opened.keepOut(read.answer.credential);
+        const made = { upstreamGrantId: installationId };
         const problems = problemsOf(read.answer, places);
-        if (problems.length > 0)
-          log.error(
-            { adapter: adapter.name, problems },
-            'the platform gave a credential that is not handed out'
-          );
+        if (problems.length === 0) return { ...made, credential: read.answer };
+        log.error(
+          { adapter: adapter.name, problems },
+          'the platform gave a credential that is not handed out'
+        );
+        const { credential, expiresAt } = read.answer;
         return {
-          credential: read.answer,
-          upstreamGrantId: installationId,
-          asAsked: problems.length === 0,
+          refused: 'upstream_unavailable',
+          held: { ...made, credential, expiresAt },
         };
       } catch (error) {
         log.warn(failure(error), 'the platform gave no credential');
@@ -204,6 +241,10 @@ export function openPlatform(
 class UnreadableAnswerError extends Error {
   override readonly name = 'UnreadableAnswerError';
 }
+
+/** What a log may have of an error whose words may quote anything. */
+const nameOf = (error: unknown): string =>
+  error instanceof Error ? error.name : typeof error;
 
 const isWithin = (
   granted: readonly string[] | 'all',

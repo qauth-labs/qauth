@@ -125,7 +125,7 @@ const credentialRoutes: FastifyPluginAsync = async (fastify) => {
       onRequest: limits.byAddress,
       schema: {
         description:
-          'Exchange an access token of an Authority Tree for a short-lived credential of an outside platform. The token is a DPoP-bound one whose only audience is `urn:qauth:aud:credentials:v1-rc.0`, sent under `Authorization: DPoP` with a proof for this request; an agent gets one by narrowing its own. The credential can do what was asked for and no more, which has to be within one object of the token’s `authorization_details` and within what its agent type is registered for at this adapter now. Every request with a valid token and proof is recorded. 403 and 502 say in `code` what stands in the way. 503 says nothing of the token: send the request again after `Retry-After`, with a new proof. 404 when no adapter of this name is loaded.',
+          'Exchange an access token of an Authority Tree for a short-lived credential of an outside platform. The token is a DPoP-bound one whose only audience is `urn:qauth:aud:credentials:v1-rc.0`, sent under `Authorization: DPoP` with a proof for this request; an agent gets one by narrowing its own. The credential can do what was asked for and no more, which has to be within one object of the token’s `authorization_details` and within what its agent type is registered for at this adapter now. Every request with a valid token and proof that is granted or refused is recorded, and none that is answered 429, 500 or 503. 403 and 502 say in `code` what stands in the way. 503 says nothing of the token: send the request again after `Retry-After`, with a new proof. 404 when no adapter of this name is loaded.',
         tags: ['Agent'],
         security: [{ dpopAuth: [] }],
         'x-qauth-stability': 'experimental',
@@ -149,11 +149,13 @@ const credentialRoutes: FastifyPluginAsync = async (fastify) => {
       const token = await readShownToken(fastify, request);
       await limits.byClientAndTree(request, reply, token);
 
-      const answer = await answerCredentialRequest(fastify, request, {
-        token,
-        adapter: loaded.adapter,
-        asked: request.body,
-      });
+      const answer = await limits.inTurn(request, reply, () =>
+        answerCredentialRequest(fastify, request, {
+          token,
+          adapter: loaded.adapter,
+          asked: request.body,
+        })
+      );
       if (answer.decision === 'refused') throw refusalError(answer.reason);
       const { credential, granted } = answer;
       reply.header('Cache-Control', 'no-store').header('Pragma', 'no-cache');
@@ -168,6 +170,15 @@ const credentialRoutes: FastifyPluginAsync = async (fastify) => {
   );
 };
 export default credentialRoutes;
+
+/**
+ * Why a token is refused that any client of the realm can show, whether it is an agent or
+ * not. What such a request asked for is left out of the record, which it could fill.
+ */
+const NOT_OF_THIS_SERVICE: ReadonlySet<CredentialRefusalReason> = new Set([
+  'token_for_another_audience',
+  'token_unknown',
+]);
 
 type CredentialServiceOf = FastifyInstance['credentialService'];
 
@@ -189,7 +200,7 @@ async function answerCredentialRequest(
   const { jti, treeId, clientId, jkt } = token;
   const log = request.log.child({ adapter: adapter.name, jti, treeId });
   const recordFor =
-    (agentId: string | null) =>
+    (agentId: string | null, { resources, permissions } = asked) =>
     async (decision: CredentialDecision): Promise<void> => {
       const made =
         decision.decision === 'granted' ? decision : decision.withheld;
@@ -203,8 +214,8 @@ async function answerCredentialRequest(
         agentId,
         adapter: adapter.name,
         // An agent wrote them: a place it names may hold a credential of its own.
-        resources: recorded(asked.resources),
-        permissions: recorded(asked.permissions),
+        resources: recorded(resources),
+        permissions: recorded(permissions),
         decision: decision.decision,
         reason,
         credentialId: made?.credentialId ?? null,
@@ -228,22 +239,20 @@ async function answerCredentialRequest(
 
   const holder = await findCredentialHolder(fastify, realm, token);
   if ('refused' in holder) {
-    await recordFor(holder.agentId)({
-      decision: 'refused',
-      reason: holder.refused,
-    });
-    return { decision: 'refused', reason: holder.refused };
+    const { refused, agentId } = holder;
+    const record = NOT_OF_THIS_SERVICE.has(refused)
+      ? recordFor(agentId, { resources: [], permissions: [] })
+      : recordFor(agentId);
+    await record({ decision: 'refused', reason: refused });
+    return { decision: 'refused', reason: refused };
   }
   return fastify.credentialService.vend(
     { ...holder, ...asked, adapter, realm },
     {
       log,
-      isTokenLive: async () => {
-        const row = await fastify.repositories.agentTokenLedger.findByJti(
-          realm.id,
-          jti
-        );
-        return row !== undefined && row.revokedAt === null;
+      refusalNow: async () => {
+        const now = await findCredentialHolder(fastify, realm, token);
+        return 'refused' in now ? now.refused : undefined;
       },
       record: recordFor(holder.agentId),
     }

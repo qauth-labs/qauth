@@ -13672,7 +13672,7 @@
         "tags": [
           "Agent"
         ],
-        "description": "Exchange an access token of an Authority Tree for a short-lived credential of an outside platform. The token is a DPoP-bound one whose only audience is `urn:qauth:aud:credentials:v1-rc.0`, sent under `Authorization: DPoP` with a proof for this request; an agent gets one by narrowing its own. The credential can do what was asked for and no more, which has to be within one object of the token’s `authorization_details` and within what its agent type is registered for at this adapter now. Every request with a valid token and proof is recorded. 403 and 502 say in `code` what stands in the way. 503 says nothing of the token: send the request again after `Retry-After`, with a new proof. 404 when no adapter of this name is loaded.",
+        "description": "Exchange an access token of an Authority Tree for a short-lived credential of an outside platform. The token is a DPoP-bound one whose only audience is `urn:qauth:aud:credentials:v1-rc.0`, sent under `Authorization: DPoP` with a proof for this request; an agent gets one by narrowing its own. The credential can do what was asked for and no more, which has to be within one object of the token’s `authorization_details` and within what its agent type is registered for at this adapter now. Every request with a valid token and proof that is granted or refused is recorded, and none that is answered 429, 500 or 503. 403 and 502 say in `code` what stands in the way. 503 says nothing of the token: send the request again after `Retry-After`, with a new proof. 404 when no adapter of this name is loaded.",
         "requestBody": {
           "required": true,
           "content": {

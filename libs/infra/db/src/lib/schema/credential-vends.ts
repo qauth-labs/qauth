@@ -45,7 +45,10 @@ export const credentialVends = pgTable(
     agentId: uuid('agent_id'),
     /** The name of the credential adapter. */
     adapter: text('adapter').notNull(),
-    /** What was asked for, as it was sent. An entry that looks like a secret is left out. */
+    /**
+     * What was asked for, as it was sent, but for an entry that looks like a secret. Empty
+     * for a token that is not for the service alone or that the ledger does not know.
+     */
     resources: jsonb('resources').notNull().$type<string[]>(),
     permissions: jsonb('permissions').notNull().$type<string[]>(),
     decision: text('decision').notNull().$type<'granted' | 'refused'>(),
@@ -60,7 +63,10 @@ export const credentialVends = pgTable(
     upstreamGrantId: text('upstream_grant_id'),
     /** When the request was decided, in epoch ms. */
     issuedAt: bigint('issued_at', { mode: 'number' }).notNull(),
-    /** When the platform stops taking the credential, in epoch ms; NULL without one. */
+    /**
+     * When the platform stops taking the credential, in epoch ms. NULL without one, and for
+     * one that came in an answer which cannot be read.
+     */
     expiresAt: bigint('expires_at', { mode: 'number' }),
     /**
      * When the service deleted the credential at the platform, in epoch ms. NULL when
@@ -77,11 +83,11 @@ export const credentialVends = pgTable(
     ),
     check(
       'credential_vends_decision',
-      sql`(${t.decision} = 'granted' AND ${t.reason} IS NULL AND ${t.credentialId} IS NOT NULL AND ${t.treeId} IS NOT NULL AND ${t.deletedAt} IS NULL) OR (${t.decision} = 'refused' AND ${t.reason} IS NOT NULL)`
+      sql`(${t.decision} = 'granted' AND ${t.reason} IS NULL AND ${t.credentialId} IS NOT NULL AND ${t.expiresAt} IS NOT NULL AND ${t.treeId} IS NOT NULL AND ${t.deletedAt} IS NULL) OR (${t.decision} = 'refused' AND ${t.reason} IS NOT NULL)`
     ),
     check(
       'credential_vends_credential',
-      sql`(${t.credentialId} IS NULL) = (${t.upstreamGrantId} IS NULL) AND (${t.credentialId} IS NULL) = (${t.expiresAt} IS NULL) AND (${t.deletedAt} IS NULL OR ${t.credentialId} IS NOT NULL)`
+      sql`(${t.credentialId} IS NULL) = (${t.upstreamGrantId} IS NULL) AND (${t.expiresAt} IS NULL OR ${t.credentialId} IS NOT NULL) AND (${t.deletedAt} IS NULL OR ${t.credentialId} IS NOT NULL)`
     ),
     check('credential_vends_jkt_format', sql`${t.jkt} ~ '^[A-Za-z0-9_-]{43}$'`),
     check(

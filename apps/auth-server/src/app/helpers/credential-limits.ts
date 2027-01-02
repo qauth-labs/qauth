@@ -15,6 +15,10 @@ import { requestRealm } from './request-realm';
  * once the token and its proof are checked and before anything is recorded. So nobody
  * fills the record faster than that.
  *
+ * The requests of a tree's client also take turns in each process, as the egress client
+ * lets few calls run for one platform: a tree that asks for much waits for itself, and
+ * not every other tree of the deployment for it.
+ *
  * Both fail closed. While the store that counts does not answer, the caller is told to
  * try again (`503`): it runs unattended, and reads another answer as final.
  */
@@ -27,6 +31,15 @@ export const CREDENTIAL_ADDRESS_LIMIT = 120;
 /** How many requests the nodes of one client in one tree may make in a minute. */
 export const CREDENTIAL_CLIENT_AND_TREE_LIMIT = 60;
 
+/**
+ * How many requests the nodes of one client in one tree may have under way at once in a
+ * process, the ones that wait for their turn among them.
+ */
+export const CREDENTIAL_UNDER_WAY_LIMIT = 8;
+
+/** When to ask again after a request that found too many under way. */
+const UNDER_WAY_RETRY_AFTER_SECONDS = 1;
+
 /** Count one request; past the limit it is refused, and nothing else happens. */
 type Count<Of extends readonly unknown[]> = (
   request: FastifyRequest,
@@ -37,6 +50,15 @@ type Count<Of extends readonly unknown[]> = (
 export interface CredentialLimits {
   readonly byAddress: Count<[]>;
   readonly byClientAndTree: Count<[token: ShownToken]>;
+  /**
+   * Run `work` once every earlier request of the same client and tree is answered. The
+   * request was counted {@link byClientAndTree}.
+   */
+  inTurn<T>(
+    request: FastifyRequest,
+    reply: FastifyReply,
+    work: () => Promise<T>
+  ): Promise<T>;
 }
 
 /** Whose token each request showed, for {@link credentialHolderRateLimitKey}. */
@@ -73,6 +95,31 @@ export function createCredentialLimits(
       shownTokens.set(request, token);
       await byClientAndTree(request, reply);
     },
+    inTurn: createTurns(credentialHolderRateLimitKey),
+  };
+}
+
+function createTurns(
+  keyOf: (request: FastifyRequest) => string
+): CredentialLimits['inTurn'] {
+  const lanes = new Map<string, { underWay: number; last: Promise<unknown> }>();
+  return async (request, reply, work) => {
+    const key = keyOf(request);
+    const lane = lanes.get(key) ?? { underWay: 0, last: Promise.resolve() };
+    if (lane.underWay >= CREDENTIAL_UNDER_WAY_LIMIT) {
+      reply.header('Retry-After', String(UNDER_WAY_RETRY_AFTER_SECONDS));
+      throw new TooManyRequestsError();
+    }
+    lanes.set(key, lane);
+    lane.underWay += 1;
+    const turn = lane.last.then(work);
+    lane.last = turn.catch(() => undefined);
+    try {
+      return await turn;
+    } finally {
+      lane.underWay -= 1;
+      if (lane.underWay === 0) lanes.delete(key);
+    }
   };
 }
 

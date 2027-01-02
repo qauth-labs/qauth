@@ -99,6 +99,12 @@ describe('the record of the credential service (real Postgres, #1716)', () => {
         reason: 'upstream_unavailable',
         deletedAt: NOW,
       }),
+      // It came in an answer that cannot be read.
+      granted({
+        decision: 'refused',
+        reason: 'upstream_unavailable',
+        expiresAt: null,
+      }),
     ];
     for (const row of written) await vends.insert(row);
     expect(await rows()).toMatchObject(written);
@@ -115,7 +121,21 @@ describe('the record of the credential service (real Postgres, #1716)', () => {
     ['a grant that was deleted', { deletedAt: NOW }, 'decision'],
     ['a refusal without a reason', { decision: 'refused' }, 'decision'],
     ['another decision', { decision: 'asked' as never }, 'decision'],
-    ['a credential without its end', { expiresAt: null }, 'credential'],
+    [
+      'a grant without the end of its credential',
+      { expiresAt: null },
+      'decision',
+    ],
+    [
+      'an end without a credential',
+      {
+        decision: 'refused',
+        reason: 'no_identity',
+        credentialId: null,
+        upstreamGrantId: null,
+      },
+      'credential',
+    ],
     ['a credential without its grant', { upstreamGrantId: null }, 'credential'],
     ['a malformed key', { jkt: 'short' }, 'jkt_format'],
     ['a list that is none', { resources: {} as never }, 'asked_are_lists'],
