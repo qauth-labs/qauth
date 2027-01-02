@@ -3808,6 +3808,11 @@ export interface EmitOptions {
    * checked against the chain as it is after the repository's own insert.
    */
   readonly write?: (tx: DbTransaction, row: EventRowToWrite) => Promise<void>;
+  /**
+   * When it happened, in epoch ms, for an event that is stored later than that;
+   * now unless it says otherwise. The envelope's `time` and its id have it.
+   */
+  readonly at?: number;
 }
 
 /** An event read back from the store, with its place in the realm's stream. */

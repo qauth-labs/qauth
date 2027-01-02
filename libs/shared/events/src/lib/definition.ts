@@ -95,7 +95,7 @@ export type InitiatingEntity = (typeof INITIATING_ENTITIES)[number];
  *
  * Every SET of a mapped type carries `event_timestamp`, the event's `time` in
  * seconds, and `initiating_entity` (CAEP 1.0 §2): `initiatingEntity` when the
- * mapping fixes it, otherwise read from the actor and the subject (a person is
+ * mapping gives it, otherwise read from the actor and the subject (a person is
  * `user` on their own account and `admin` on another person's; an operator on
  * the server host is `admin`; QAuth itself is `system`; a client names none).
  */
@@ -110,21 +110,38 @@ export interface SsfEventMapping {
   /**
    * The data member holding the browser session a user's event is about, a
    * `sessions` row id (the `sid` ID tokens carry, #549). When the event
-   * carries it, `sub_id` is a complex subject (SSF 1.0 §3.2): `user` as
+   * carries it, `sub_id` is a complex subject (SSF 1.0 §3.3): `user` as
    * `iss_sub` under the realm's issuer and `session` as `opaque` with its
    * value, so a receiver can end that session alone. Without it the subject
    * is the user alone. Streams that added the user receive the event either
-   * way: a complex subject matches through its `user` member.
+   * way: a complex subject matches through its `user` member. An Authority
+   * Tree is named so too, by its `tree_id` (#1736).
    */
   readonly session?: string;
+  /**
+   * The data member holding the `jti` of the one token a user's event is about
+   * (#1736). `sub_id` is then `jwt_id` (SSF 1.0 §3.5.1): that token under the
+   * realm's issuer. Streams that added the user receive the event, as for
+   * {@link session}. The type requires the member, since the user alone would
+   * say more than happened: that all they have ended.
+   */
+  readonly token?: string;
   /**
    * Send it only to the stream of the event's own client (the envelope's
    * `client`), never to another receiver that added the same subject: the
    * event tells of the user's dealings with that one client.
    */
   readonly clientOnly?: true;
-  /** `initiating_entity`, when it does not follow from the actor and the subject. */
-  readonly initiatingEntity?: InitiatingEntity;
+  /**
+   * `initiating_entity`, when it does not follow from the actor and the subject:
+   * one value, or the one `map` has for a required data member.
+   */
+  readonly initiatingEntity?:
+    | InitiatingEntity
+    | {
+        readonly data: string;
+        readonly map: Readonly<Record<string, InitiatingEntity>>;
+      };
   /** The event's own members, such as `credential_type` and `change_type`. */
   readonly members?: Readonly<Record<string, SsfMemberSource>>;
 }

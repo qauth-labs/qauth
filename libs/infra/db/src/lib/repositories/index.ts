@@ -12,6 +12,7 @@ export * from './agent-actions.repository';
 export * from './agent-avatars.repository';
 export * from './agent-bindings.repository';
 export * from './agent-token-ledger.repository';
+export * from './agent-tree-announcements';
 export * from './agent-tree-reads';
 export * from './agents.repository';
 export * from './api-keys.repository';

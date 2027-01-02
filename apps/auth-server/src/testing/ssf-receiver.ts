@@ -93,10 +93,11 @@ export function askSsf(
 export async function newPollStream(
   app: FastifyInstance,
   who: PollReceiver,
-  delivery?: Record<string, unknown>
+  delivery?: Record<string, unknown>,
+  events: readonly string[] = [SSF_VERIFICATION]
 ): Promise<string> {
   const response = await askSsf(app, who, 'POST', '/ssf/stream', {
-    events_requested: [SSF_VERIFICATION],
+    events_requested: events,
     ...(delivery === undefined ? {} : { delivery }),
   });
   expect(response.statusCode, response.body).toBe(201);

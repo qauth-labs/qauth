@@ -104,6 +104,11 @@ const S: readonly TablePrivilege[] = Object.freeze(['SELECT']);
 const SI: readonly TablePrivilege[] = Object.freeze(['SELECT', 'INSERT']);
 const SD: readonly TablePrivilege[] = Object.freeze(['SELECT', 'DELETE']);
 const SU: readonly TablePrivilege[] = Object.freeze(['SELECT', 'UPDATE']);
+const SUD: readonly TablePrivilege[] = Object.freeze([
+  'SELECT',
+  'UPDATE',
+  'DELETE',
+]);
 const SIU: readonly TablePrivilege[] = Object.freeze([
   'SELECT',
   'INSERT',
@@ -180,8 +185,9 @@ export const TABLE_GRANTS: TableGrants = Object.freeze({
   // purge job, on `api` too, deletes the rows past the retention.
   agent_token_ledger: { api: SIUD },
   // What ended in the trees (#1702): only the function of migration 0153 writes
-  // a row, and the ledger's purge job, on `api`, deletes the old ones.
-  agent_tree_ends: { api: SD },
+  // a row. `api` marks each once it has stored its security events (#1736), and
+  // its purge job of the ledger deletes the old ones.
+  agent_tree_ends: { api: SUD },
   // The agents of a realm (#1654, ADR-014 §13): their owners create and change
   // them in the account API, on `api`, and the authorization endpoint, on
   // `web`, reads the one a request names. The deletion of an account reads

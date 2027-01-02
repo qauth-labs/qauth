@@ -13,6 +13,7 @@ import type {
   SsfStreamKey,
   SsfStreamsRepository,
 } from '../../types';
+import { agentTreeEnds } from '../schema/agent-tree-ends';
 import { oauthConsents } from '../schema/consents';
 import { oauthClients, realms, users } from '../schema/core';
 import { eventDeliveries } from '../schema/event-deliveries';
@@ -425,6 +426,14 @@ export function createSsfStreamsRepository(db: Database): SsfStreamsRepository {
       );
       const ofUserStream = sql`${ssfStreamSubjects.streamId} = ${ssfStreams.id}
           and ${ssfStreamSubjects.eventSubjectType} = 'user'`;
+      // The end of an Authority Tree commits with what ended the relation, and its
+      // events a moment later (#1736). Until they are stored the next look waits.
+      const endAnnounced = sql`not exists (
+            select 1 from ${agentTreeEnds}
+            where ${agentTreeEnds.announcedAt} is null
+              and ${agentTreeEnds.realmId} = ${ssfStreams.realmId}
+              and ${agentTreeEnds.userId} = ${userId}
+          )`;
       const remove = sql`
         delete from ${ssfStreamSubjects}
         using ${ssfStreams}
@@ -438,6 +447,7 @@ export function createSsfStreamsRepository(db: Database): SsfStreamsRepository {
           -- as its owner, so the role that sweeps holds no SELECT on it
           -- (#498).
           and not ssf_subject_events_pending(${ssfStreams.id}, ${ssfStreamSubjects.eventSubjectId})
+          and ${endAnnounced}
       `;
       // The rest wait for a delivery, for as long as the receiver keeps its
       // stream paused or its endpoint failing. They end now, so nothing new is
@@ -450,6 +460,7 @@ export function createSsfStreamsRepository(db: Database): SsfStreamsRepository {
           and ${ssfStreamSubjects.endedAt} is null
           and not ${related}
           and not ssf_subject_fan_out_pending(${ssfStreams.id}, ${ssfStreamSubjects.eventSubjectId})
+          and ${endAnnounced}
       `;
       return withLongStatement(db, undefined, async (tx) => {
         const removed = await tx.execute(remove);

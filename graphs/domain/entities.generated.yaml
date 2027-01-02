@@ -449,6 +449,8 @@ entities:
       announcedAt: { type: [integer, "null"], column: { name: announced_at, type: bigint } }
     refs:
       realm: { fields: [realmId], target: Realm, cardinality: many-to-one, onDelete: cascade }
+    indexes:
+      idx_agent_tree_ends_unannounced: { fields: [endedAt, id], where: announced_at IS NULL }
     source: libs/infra/db/src/lib/schema/agent-tree-ends.ts
   ApiKey:
     table: api_keys

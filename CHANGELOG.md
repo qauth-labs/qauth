@@ -293,6 +293,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   end the person's agents, and so does a sign-out an admin makes while acting for them.
   With the switch off, its default, a sign-out ends every refresh token as before
   ([upgrade note](https://docs.qauth.dev/operate/upgrades/#a-person-who-signs-out-keeps-their-agents)).
+- **A receiver of shared signals hears that an agent's session ended** ([#1736], ADR-014
+  §6). Each end in an Authority Tree, whatever caused it, is a new event once, within about two
+  seconds: `agent.tree_revoked` for a whole tree, and `agent.node_revoked` for each live token
+  of an agent that ended with everything it started. The SSF transmitter sends both as CAEP
+  `session-revoked`, with who ended it and why. The subject of a tree is the person with the
+  `tree_id` as the session, and that of an agent in it is `jwt_id` with the `jti` of its token.
+  They reach each stream that asked for `session-revoked` and added the person. **A receiver
+  that takes the `session` of a subject for a `sid` meets a `tree_id` there now**
+  ([what to do with it](https://docs.qauth.dev/operate/token-checks/#signals-shorten-the-window)).
+  The new job `agent-end-announcement` looks every second for ends nobody was told of.
+  Migration 0159 adds an index; where you apply the roles' grants by hand, the `api` role
+  needs [a new one](https://docs.qauth.dev/operate/upgrades/#receivers-hear-that-an-agents-session-ended).
+  Where an admin, or an agent with the person's delegated token, withdraws the consent an
+  agent's tree grew from, `agent_tree_ends` and the account API now name them, and no longer
+  say `system`.
 - **An agent repeats a refresh whose answer was lost** ([#1729], ADR-015 Decision 2). With
   `AUTHORITY_TREE_ENABLED` on, the agent a person approved sends the same refresh token again
   within 60 seconds, under the same DPoP key, and gets a new pair. Before, that ended the
@@ -381,7 +396,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   document, the developer API and an import through the admin API cannot set it.
   `AGENT_EVENT_WINDOW`, 300 seconds by default and from 60 to 3600, will be how old such an
   event may be. The hourly `agent-ledger-purge` deletes the actions of a tree with the tree,
-  and the others `AGENT_LEDGER_RETENTION_DAYS` after they came. Migration 0159 adds the
+  and the others `AGENT_LEDGER_RETENTION_DAYS` after they came. Migration 0160 adds the
   table and the column, and where you apply the roles' grants by hand, the `api` role needs
   a new one, or that job fails
   ([upgrade note](https://docs.qauth.dev/operate/upgrades/#what-agents-did-as-others-report-it)).
@@ -475,6 +490,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   unreadable, the log said nothing until the certificate in use had expired. It now
   says so once, after three failed reads in a row, and names the setting. It says
   once more when the files are back.
+- **A published contract for credential adapters** ([#1657], ADR-014 §9, ADR-018
+  §3 and §4). A credential adapter teaches QAuth one outside platform, such as a
+  code host, so that an agent gets a short-lived credential there that can do only
+  what the agent may. It lives in a repository of its own.
+  `@qauth-labs/plugin-sdk` has two new entry points for it: `/credential-adapter`,
+  the contract `qauth-credential-adapter/1-rc.0`, and
+  `/testing/credential-adapter`, a kit that runs an adapter on a platform you bring
+  and names each rule it breaks. The entry points for sign-in plugins are as they
+  were. It is experimental, as the plugin API is, and no server loads an adapter
+  yet.
+  [The credential adapter contract](https://docs.qauth.dev/extend/credential-adapter-contract/)
+  is the guide.
 
 ### Changed
 
@@ -11732,6 +11759,7 @@ It adds migrations 0068 and 0069.
 [#1559]: https://github.com/qauth-labs/qauth/issues/1559
 [#1835]: https://github.com/qauth-labs/qauth/issues/1835
 [#1857]: https://github.com/qauth-labs/qauth/issues/1857
+[#1657]: https://github.com/qauth-labs/qauth/issues/1657
 [#1560]: https://github.com/qauth-labs/qauth/issues/1560
 [#1870]: https://github.com/qauth-labs/qauth/issues/1870
 [#1654]: https://github.com/qauth-labs/qauth/issues/1654
@@ -11760,6 +11788,7 @@ It adds migrations 0068 and 0069.
 [#1703]: https://github.com/qauth-labs/qauth/issues/1703
 [#1708]: https://github.com/qauth-labs/qauth/issues/1708
 [#1713]: https://github.com/qauth-labs/qauth/issues/1713
+[#1736]: https://github.com/qauth-labs/qauth/issues/1736
 [#1727]: https://github.com/qauth-labs/qauth/issues/1727
 [#1726]: https://github.com/qauth-labs/qauth/issues/1726
 [#1714]: https://github.com/qauth-labs/qauth/issues/1714
