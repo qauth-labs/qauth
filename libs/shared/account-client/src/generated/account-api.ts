@@ -524,7 +524,7 @@ export interface Agent {
   description: string | null;
   /** Who may see the agent’s profile: everybody, or, when `private`, nobody but its owner. */
   profileVisibility: 'public' | 'private';
-  /** Whether a new Authority Tree may root in it. An agent is never deleted: it is deactivated. */
+  /** Whether a new Authority Tree may root in it. An agent is never deleted by itself: it is deactivated, and goes only with the account that owns it. Its handle stays taken then. */
   active: boolean;
   rootCeiling: AgentRootCeiling;
   /** How many live agent sessions root in it: those `account.agentSessions.list` shows as `live` with this agent. The `ETag` leaves it out, so a session that starts or ends never stands in the way of a change. */

@@ -1119,7 +1119,7 @@ export const agentSchema = object(
     description: agentDescription,
     profileVisibility: agentProfileVisibility,
     active: boolean(
-      'Whether a new Authority Tree may root in it. An agent is never deleted: it is deactivated.'
+      'Whether a new Authority Tree may root in it. An agent is never deleted by itself: it is deactivated, and goes only with the account that owns it. Its handle stays taken then.'
     ),
     rootCeiling: ref('AgentRootCeiling'),
     liveSessions: total(

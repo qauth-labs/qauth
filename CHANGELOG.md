@@ -575,7 +575,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   is gone stays taken in its realm, with nothing kept of the person. All of it holds
   whatever `AUTHORITY_TREE_ENABLED` says. Migration 0163 replaces the two functions that
   delete an account; where you apply the roles' grants by hand, `api` and `admin` need
-  that of `agents_lock` for every deletion
+  that of `agents_lock` for every deletion, and `admin` that of `agent_trees_end`,
+  with the switch off too
   ([upgrade note](https://docs.qauth.dev/operate/upgrades/#an-account-is-deleted-with-its-agents)).
 - **An SSF stream created or replaced without `delivery` is a poll stream**
   ([#1659]), as SSF 1.0 says. Such a request was refused before. A `PUT` that

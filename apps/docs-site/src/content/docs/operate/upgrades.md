@@ -169,8 +169,9 @@ more:
   roles' grants by hand, and a look at the agents that call one of QAuth's own APIs,
   where `AUTHORITY_TREE_ENABLED` is on
   ([The tables of a realm's agents](#the-tables-of-a-realms-agents));
-- to 0.4.5, the grant of `agents_lock` to the `api` and `admin` roles, where you apply the
-  roles' grants by hand: without it no account is deleted, with the switch off too
+- to 0.4.5, the grants of `agents_lock` to the `api` and `admin` roles and of
+  `agent_trees_end` to `admin`, where you apply the roles' grants by hand: without them
+  the deletion of an account fails, with the switch off too
   ([An account is deleted with its agents](#an-account-is-deleted-with-its-agents));
 - to 0.4.2 too, the signer nodes before the others, where the `signer` role runs
   on nodes of its own
@@ -4884,10 +4885,12 @@ The handle of an agent that is gone stays taken in its realm.
   nothing after it, since what it binds now has the number of agents. File it again.
 
 Migration 0163 adds a function that no role calls, and replaces `users_delete_own_account` and
-`users_delete_account`, which keep their grants. No role needs a new grant, but **`api` and `admin`
-need that of `agents_lock`** ([above](#every-session-of-an-agent-ends-at-once)) **with the switch off
-too**: every deletion of an account locks the agents it owns. Where you apply the grants by hand and
-that one is missing, each deletion fails with `permission denied` in the log, and nothing is deleted.
+`users_delete_account`, which keep their grants. No role needs a new grant, but two of
+those [above](#every-session-of-an-agent-ends-at-once) **are needed with the switch off too**:
+`agents_lock` by `api` and `admin`, since every deletion of an account locks the agents it owns, and
+`agent_trees_end` by `admin`, which ends the trees of the active ones. Where you apply the grants by
+hand and one is missing, the deletion fails with `permission denied` in the log, and nothing is
+deleted.
 
 During a rolling upgrade, a node of the previous release still answers `409` for an account that
 owns an agent.
