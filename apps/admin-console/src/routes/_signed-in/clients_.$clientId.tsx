@@ -32,6 +32,7 @@ import {
   useUtcTime,
 } from '../../components/administration';
 import {
+  agentTypesFor,
   ClientAgentForm,
   useAgentFieldText,
 } from '../../components/client-agent';
@@ -221,7 +222,9 @@ function ClientScreen({
   const fieldLabel = useClientFieldLabel();
   const signInText = useSignInPolicyText();
   const agentText = useAgentFieldText(
-    data.data.tab === 'agent' ? data.data.agentTypes : null
+    data.data.tab === 'agent'
+      ? agentTypesFor(data.client, data.data.agentTypes)
+      : null
   );
   const { client: held, etag } = data;
   const [moved, setMoved] = useState(false);

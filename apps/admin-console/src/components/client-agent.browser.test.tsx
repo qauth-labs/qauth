@@ -147,6 +147,22 @@ describe('the agents a client may start', () => {
       ]);
   });
 
+  it('are one line each in the review, whatever a client is called', async () => {
+    const opened = await open(AGENT, [
+      ...TYPES,
+      { client_id: 'helper', name: 'Code reviewer (reviewer)\nHelper' },
+    ]);
+    const shown = 'Code reviewer (reviewer)\\u{000A}Helper (helper)';
+    await userEvent.click(choice(shown));
+    await press(REVIEW);
+    await expect.poll(() => opened.posted).toHaveLength(1);
+    opened.answer({
+      kind: 'preview',
+      preview: previewOf([['spawnAllowlist', [], ['helper']]]),
+    });
+    await expect.poll(() => reviewed()[0]?.[2]).toEqual([shown]);
+  });
+
   it('are those it lists already where the realm’s could not be read', async () => {
     await open(AGENT, null);
     await expect.element(choice('reviewer')).toBeVisible();
@@ -301,6 +317,11 @@ describe('a client that is no agent type', () => {
           spawnAllowlist: ['lead'],
         },
       });
+    opened.answer({
+      kind: 'preview',
+      preview: previewOf([['spawnAllowlist', [], ['lead']]]),
+    });
+    await expect.poll(() => reviewed()[0]?.[2]).toEqual(['Lead (lead)']);
   });
 });
 

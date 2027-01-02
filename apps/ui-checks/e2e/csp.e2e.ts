@@ -4654,13 +4654,13 @@ test.describe('the admin console’s client screens', () => {
       `${origin}/clients/${ACME_AGENT}?realm=${ACME_REALM_ID}&tab=agent`,
       { waitUntil: 'networkidle' }
     );
-    const stored = form.getByRole('button', { name: 'Remove github' });
+    const stored = form.getByRole('button', { name: 'Remove tracker' });
     if ((await stored.count()) > 0) await stored.click();
     else {
       await form.getByRole('button', { name: 'Add an adapter' }).click();
       await form
         .getByRole('textbox', { name: 'Credential adapter' })
-        .fill('github');
+        .fill('tracker');
       await form
         .getByRole('textbox', { name: 'Actions, one on each line' })
         .fill('contents:read');
@@ -4672,9 +4672,9 @@ test.describe('the admin console’s client screens', () => {
     await form.getByRole('button', { name: 'Review the change' }).click();
     await expect(types).toContainText('Acme tester (acme-tester)');
     await expect(types).toHaveAttribute('data-class', 'security');
-    await expect(rights).toContainText('github: contents:read');
+    await expect(rights).toContainText('tracker: contents:read');
     await expect(rights).toContainText(
-      'github: at https://git.example.com/acme/widgets'
+      'tracker: at https://git.example.com/acme/widgets'
     );
     await expect(rights).toHaveAttribute('data-class', 'security');
     await saveAndContinue(page);

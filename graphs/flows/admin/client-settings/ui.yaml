@@ -74,7 +74,7 @@ nodes:
         clientNotFound,
       ]
     frame: never
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:141
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:142
   # The way back to the list.
   backLink:
     type: action
@@ -97,20 +97,20 @@ nodes:
         updated,
         clientNotFound,
       ]
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:143
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:144
   notFoundHeading:
     type: text
     component: Heading
     role: heading
     text: { key: ClientSettings.notFoundHeading }
     in: [clientNotFound]
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:156
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:157
   notFoundBody:
     type: text
     component: Text
     text: { key: ClientSettings.notFoundBody, params: { realm: realm } }
     in: [clientNotFound]
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:157
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:158
   clientHeading:
     type: text
     component: Heading
@@ -129,7 +129,7 @@ nodes:
         clientMoved,
         updated,
       ]
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:345
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:348
   clientBody:
     type: text
     component: Text
@@ -147,7 +147,7 @@ nodes:
         clientMoved,
         updated,
       ]
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:346
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:349
   # What the change before this page load did: a success alert that takes the focus.
   doneNotice:
     type: status
@@ -156,7 +156,7 @@ nodes:
     tone: success
     text: { key: ClientSettings.doneUpdated }
     in: [updated]
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:1242
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:1245
   # A client registered from its metadata document: read-only, with a link to its document when it is https.
   cimdNotice:
     type: status
@@ -185,7 +185,7 @@ nodes:
     text: { key: ClientSettings.stale }
     when: "version == 'none'"
     in: [clientShown]
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:364
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:367
   # The client changed since the page loaded: a preview read another version, or a save was refused (412).
   movedNotice:
     type: alert
@@ -195,7 +195,7 @@ nodes:
     text: { key: ClientSettings.moved }
     when: wasMoved
     in: [reviewing, saving, steppingUp, notMade, clientMoved]
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:351
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:354
   reloadLink:
     type: action
     component: LinkButton
@@ -205,7 +205,7 @@ nodes:
     emits: RELOAD
     when: wasMoved
     in: [notMade, clientMoved]
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:353
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:356
   # Why the preview could not be had.
   previewAlert:
     type: alert
@@ -222,7 +222,7 @@ nodes:
           ],
       }
     in: [previewFailed]
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:366
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:369
   factsHeading:
     type: text
     component: Heading
@@ -241,7 +241,7 @@ nodes:
         clientMoved,
         updated,
       ]
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:384
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:387
   # The tabs: a navigation landmark of links, the current one marked.
   tabs:
     type: list
@@ -261,7 +261,7 @@ nodes:
         clientMoved,
         updated,
       ]
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:447
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:450
 
   # The tab's form, of which the Settings tab has two: disabled while a preview or a review is open, while the page holds no current version, and for a
   # client registered from its document.
@@ -501,7 +501,7 @@ nodes:
         clientMoved,
         updated,
       ]
-    source: apps/admin-console/src/components/client-agent.tsx:381
+    source: apps/admin-console/src/components/client-agent.tsx:398
   agentModeSelect:
     type: field
     component: Select
@@ -525,7 +525,7 @@ nodes:
     disabledIn:
       [previewing, reviewing, saving, steppingUp, notMade, clientMoved]
     disabledWhen: "cimd or version == 'none'"
-    source: apps/admin-console/src/components/client-agent.tsx:416
+    source: apps/admin-console/src/components/client-agent.tsx:433
   # One choice for each agent type of the realm, by its name and client ID.
   spawnChoice:
     type: field
@@ -554,7 +554,7 @@ nodes:
     disabledIn:
       [previewing, reviewing, saving, steppingUp, notMade, clientMoved]
     disabledWhen: "cimd or version == 'none'"
-    source: apps/admin-console/src/components/client-agent.tsx:444
+    source: apps/admin-console/src/components/client-agent.tsx:461
   # One group of fields for each credential adapter: its name, its actions, and its locations where it has a bound.
   adapterNameField:
     type: field
@@ -579,7 +579,7 @@ nodes:
     disabledIn:
       [previewing, reviewing, saving, steppingUp, notMade, clientMoved]
     disabledWhen: "cimd or version == 'none'"
-    source: apps/admin-console/src/components/client-agent.tsx:258
+    source: apps/admin-console/src/components/client-agent.tsx:282
   adapterActionsField:
     type: field
     component: TextField
@@ -603,7 +603,7 @@ nodes:
     disabledIn:
       [previewing, reviewing, saving, steppingUp, notMade, clientMoved]
     disabledWhen: "cimd or version == 'none'"
-    source: apps/admin-console/src/components/client-agent.tsx:274
+    source: apps/admin-console/src/components/client-agent.tsx:298
   authMethodSelect:
     type: field
     component: Select

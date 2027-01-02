@@ -238,50 +238,50 @@ pages:
     title: Nav.client
     kind: screen
     frame: shell
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:116
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:117
   clientAccess:
     route: /clients/{clientId}?tab=access
     title: Nav.clientAccess
     kind: screen
     frame: shell
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:504
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:507
   clientAgent:
     route: /clients/{clientId}?tab=agent
     title: Nav.clientAgent
     kind: screen
     frame: shell
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:516
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:519
   clientCredentials:
     route: /clients/{clientId}?tab=credentials
     title: Nav.clientCredentials
     kind: screen
     frame: shell
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:512
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:515
   clientSessions:
     route: /clients/{clientId}?tab=sessions
     title: Nav.clientSessions
     kind: screen
     frame: shell
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:531
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:534
   clientRoles:
     route: /clients/{clientId}?tab=roles
     title: Nav.clientRoles
     kind: screen
     frame: shell
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:543
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:546
   # The Mappers tab (#704).
   clientMappers:
     route: /clients/{clientId}?tab=mappers
     title: Nav.clientMappers
     kind: screen
     frame: shell
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:555
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:558
   clientDanger:
     route: /clients/{clientId}?tab=danger
     title: Nav.clientDanger
     kind: screen
     frame: shell
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:568
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:571
   # The realm's scope catalog (#702), and the page of each scope, with its Mappers tab (#704).
   scopes:
     route: /scopes
@@ -1309,7 +1309,7 @@ entries:
     to: clients
     how: link
     label: Nav.backToClients
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:143
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:144
   # The tabs of a client's page.
   - from:
       [
@@ -1324,7 +1324,7 @@ entries:
     to: client
     how: link
     label: Nav.settingsTab
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:452
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:455
   - from:
       [
         client,
@@ -1338,7 +1338,7 @@ entries:
     to: clientAccess
     how: link
     label: Nav.accessTab
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:452
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:455
   - from:
       [
         client,
@@ -1352,7 +1352,7 @@ entries:
     to: clientAgent
     how: link
     label: Nav.agentTab
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:452
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:455
   - from:
       [
         client,
@@ -1366,7 +1366,7 @@ entries:
     to: clientCredentials
     how: link
     label: Nav.clientCredentialsTab
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:452
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:455
   - from:
       [
         client,
@@ -1380,7 +1380,7 @@ entries:
     to: clientSessions
     how: link
     label: Nav.clientSessionsTab
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:452
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:455
   - from:
       [
         client,
@@ -1394,7 +1394,7 @@ entries:
     to: clientRoles
     how: link
     label: Nav.clientRolesTab
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:452
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:455
   - from:
       [
         client,
@@ -1408,7 +1408,7 @@ entries:
     to: clientMappers
     how: link
     label: Nav.mappersTab
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:452
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:455
   - from:
       [
         client,
@@ -1422,14 +1422,14 @@ entries:
     to: clientDanger
     how: link
     label: Nav.dangerTab
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:452
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:455
   # A client role's page: each role of a client's Roles tab opens it.
   - from: clientRoles
     to: role
     how: link
     label: Nav.openRole
     data: true
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:988
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:991
   # A scope's page: each scope of the catalog opens it.
   - from: scopes
     to: scope

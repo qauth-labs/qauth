@@ -16,6 +16,7 @@ import {
   useClientFieldLabel,
   useProblemText,
 } from './clients';
+import { plainText } from './user-data';
 
 /**
  * THE AGENT TAB OF A CLIENT (#1741, ADR-014 §1, §5 and §11): whether the client
@@ -167,7 +168,27 @@ export function agentPatchOf(
   return { patch };
 }
 
-/** An agent type as the tab and the review name it: its name, and the client_id the list holds. */
+/**
+ * The agent types the client's own list may hold: the realm's, and the client
+ * itself, which is one as soon as a save makes it one. `null` when the realm's
+ * could not be read.
+ */
+export function agentTypesFor(
+  client: Pick<AdminClient, 'client_id' | 'name'>,
+  agentTypes: readonly AgentTypeChoice[] | null
+): readonly AgentTypeChoice[] | null {
+  if (agentTypes === null) return null;
+  const { client_id, name } = client;
+  return agentTypes.some((type) => type.client_id === client_id)
+    ? agentTypes
+    : [...agentTypes, { client_id, name }];
+}
+
+/**
+ * An agent type as the tab and the review name it: its name, and the client_id
+ * the list holds. The review shows one on each line, so a line break in a name,
+ * which the owner of a client may choose, is written out: it starts no line.
+ */
 function useAgentTypeName(
   types: readonly AgentTypeChoice[] | null
 ): (clientId: string) => string {
@@ -175,7 +196,10 @@ function useAgentTypeName(
   return (clientId) => {
     const type = types?.find((entry) => entry.client_id === clientId);
     if (type !== undefined)
-      return t('admin.clients.spawn.type', { name: type.name, clientId });
+      return t('admin.clients.spawn.type', {
+        name: plainText(type.name),
+        clientId,
+      });
     return types === null
       ? clientId
       : t('admin.clients.spawn.gone', { clientId });
@@ -359,20 +383,13 @@ export function ClientAgentForm({
   const set = <K extends keyof AgentDraft>(key: K, value: AgentDraft[K]) =>
     setDraft((current) => ({ ...current, [key]: value }));
 
-  // The client is a choice of its own list as soon as it is an agent type, which a save makes it.
-  const known = new Map(
-    (agentTypes ?? []).map((type) => [type.client_id, type] as const)
-  );
-  known.set(client.client_id, {
-    client_id: client.client_id,
-    name: client.name,
-  });
-  const types = agentTypes === null ? null : [...known.values()];
+  const types = agentTypesFor(client, agentTypes);
   const typeName = useAgentTypeName(types);
+  const known = new Set((types ?? [client]).map((type) => type.client_id));
   const choices = [
     // What is listed and is no agent type any more stays a choice, so it can be taken off.
     ...client.spawnAllowlist.filter((clientId) => !known.has(clientId)),
-    ...known.keys(),
+    ...known,
   ];
 
   return (
