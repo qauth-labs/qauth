@@ -43,9 +43,9 @@ import { tokenSessionIdOf, tokenUserIdOf } from './token-subject';
  * one the token came through, by its `sid`. A session of another user, or
  * one that has ended, is 404, as one that does not exist.
  *
- * Neither end stops the agents the person allowed (ADR-014 decision 1, #1726),
- * unless an admin acting for the person makes the call
- * (`helpers/sign-out-trees.ts`).
+ * Neither end stops the agents the person allowed (ADR-014 decision 1, #1726)
+ * while their client is an agent, unless an admin acting for the person makes
+ * the call (`helpers/sign-out-trees.ts`).
  *
  * Each listed session carries its approximate location (#688): the country
  * and region the offline location database the device code-entry page reads
@@ -229,7 +229,7 @@ export function registerAccountSessionRoutes(fastify: FastifyInstance): void {
     preValidation: end.guard,
     schema: {
       description:
-        "End one of the token's user's sessions: its cookie stops working, its refresh-token families end, and every app it signed in to with a back-channel logout URI is sent a logout token. While `AUTHORITY_TREE_ENABLED` is on, the sessions of agents the person allowed in it go on, and `account.agentSessions.revoke` ends one; they end with it only when an admin acting for the person makes the call. Needs no fresh sign-in and takes an act-chain token: ending a session only takes access away. A session of another user, or one that has ended, is 404.",
+        "End one of the token's user's sessions: its cookie stops working, its refresh-token families end, and every app it signed in to with a back-channel logout URI is sent a logout token. While `AUTHORITY_TREE_ENABLED` is on, the sessions of agents the person allowed in it go on, and `account.agentSessions.revoke` ends one; one whose client no longer declares that it is an agent ends with it, and every one of them does when an admin acting for the person makes the call. Needs no fresh sign-in and takes an act-chain token: ending a session only takes access away. A session of another user, or one that has ended, is 404.",
       tags,
       security: familyTokenSecurity(),
       'x-qauth-stability': 'stable',
@@ -261,7 +261,7 @@ export function registerAccountSessionRoutes(fastify: FastifyInstance): void {
     preValidation: endAll.guard,
     schema: {
       description:
-        "Sign out everywhere: every session of the token's user ends, each app a session signed in to with a back-channel logout URI is sent a logout token, and every unredeemed code and refresh-token family of the user is revoked. While `AUTHORITY_TREE_ENABLED` is on, the sessions of agents the person allowed go on, and `account.agentSessions.revoke` ends one; they end too only when an admin acting for the person makes the call. The session the token came through stays only when `keepCurrent` is true and the token names it in `sid`, which a refreshed token does not. Needs no fresh sign-in and takes an act-chain token.",
+        "Sign out everywhere: every session of the token's user ends, each app a session signed in to with a back-channel logout URI is sent a logout token, and every unredeemed code and refresh-token family of the user is revoked. While `AUTHORITY_TREE_ENABLED` is on, the sessions of agents the person allowed go on, and `account.agentSessions.revoke` ends one; one whose client no longer declares that it is an agent ends too, and every one of them does when an admin acting for the person makes the call. The session the token came through stays only when `keepCurrent` is true and the token names it in `sid`, which a refreshed token does not. Needs no fresh sign-in and takes an act-chain token.",
       tags,
       security: familyTokenSecurity(),
       'x-qauth-stability': 'stable',

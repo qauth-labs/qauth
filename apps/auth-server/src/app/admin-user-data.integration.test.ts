@@ -110,6 +110,7 @@ beforeAll(async () => {
 
 afterAll(async () => {
   await infra?.teardown();
+  delete process.env['AUTHORITY_TREE_ENABLED'];
 });
 
 interface EventRow {
@@ -126,7 +127,12 @@ describe('an account’s sessions, consents, linked accounts and export (#699, r
   beforeAll(async () => {
     if (!dockerUp || !infra || !jwt) return;
     booted = await bootAuthServer(
-      { ...baseEnvironment(infra, jwt), ...ADMIN_LISTENER_ENVIRONMENT },
+      {
+        ...baseEnvironment(infra, jwt),
+        ...ADMIN_LISTENER_ENVIRONMENT,
+        // On, a person's own sign-out spares their agents, and an admin's must not (#1726).
+        AUTHORITY_TREE_ENABLED: 'true',
+      },
       // The server's own operation registry and admin routes.
       { adminListener: async () => ({}) }
     );

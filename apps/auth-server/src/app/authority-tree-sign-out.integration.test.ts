@@ -250,6 +250,11 @@ describe('with AUTHORITY_TREE_ENABLED=true (#1726, real containers)', () => {
       // The server reads a document at each request of its client.
       const lateNow = await tokensOf(app, LATE_AGENT, refreshForm(late));
       const formerNow = await tokensOf(app, FORMER_AGENT, refreshForm(former));
+      const isAgentNow = async ({ id }: TreeClient) =>
+        (await app.repositories.oauthClients.findByClientId(world.realm.id, id))
+          ?.isAgent;
+      expect(await isAgentNow(LATE_AGENT)).toBe(true);
+      expect(await isAgentNow(FORMER_AGENT)).toBe(false);
       expect(await refreshRowOf(app, lateNow)).toMatchObject({
         tree_id: null,
         revoked: false,
