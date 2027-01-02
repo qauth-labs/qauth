@@ -133,6 +133,7 @@ describe('the agent token ledger (real Postgres, #1672)', () => {
       treeId,
       grantedAud: ['https://api.example.com'],
       authorizationDetails: null,
+      agentId: null,
       ...state,
     });
   }
@@ -348,7 +349,9 @@ describe('the agent token ledger (real Postgres, #1672)', () => {
       issuedAt: NOW - 8 * HOUR,
       expiresAt: OLD,
     });
-    const child = { nodeId: randomUUID(), depth: 1, clientId: 'aide' };
+    // The agent the tree roots in, as its row has it (#1696).
+    const agentId = randomUUID();
+    const child = { nodeId: randomUUID(), depth: 1, clientId: 'aide', agentId };
     const spawned = await mint(tree, 'spawn', {
       ...child,
       parentJti: refreshed,
@@ -385,6 +388,7 @@ describe('the agent token ledger (real Postgres, #1672)', () => {
       parentJti: null,
       depth: 0,
       revokedAt: null,
+      agentId: null,
       ancestors: [],
       nodeIds: [nodeId],
       narrows: 0,
@@ -394,6 +398,7 @@ describe('the agent token ledger (real Postgres, #1672)', () => {
       parentJti: refreshed,
       depth: 1,
       revokedAt: NOW,
+      agentId,
       ancestors: above.slice(0, 1),
       nodeIds: [nodeId, child.nodeId],
       narrows: 0,
@@ -403,6 +408,7 @@ describe('the agent token ledger (real Postgres, #1672)', () => {
       parentJti: spawned,
       depth: 1,
       revokedAt: null,
+      agentId,
       ancestors: above,
       // The narrow stays in its node, which is named once.
       nodeIds: [nodeId, child.nodeId],

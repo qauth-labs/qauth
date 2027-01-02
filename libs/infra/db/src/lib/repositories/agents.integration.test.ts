@@ -183,6 +183,14 @@ describe('the agents of a realm (real Postgres, #1654)', () => {
       expect(
         (await agents().findByHandle(otherRealmId, 'release-bot'))?.ownerUserId
       ).toBe(otherOwnerId);
+      // An id is one of another realm wherever it is not the agent's own (#1696).
+      expect(await agents().isOfAnotherRealm(realmId, other.id)).toBe(true);
+      expect(await agents().isOfAnotherRealm(otherRealmId, other.id)).toBe(
+        false
+      );
+      expect(await agents().isOfAnotherRealm(realmId, randomUUID())).toBe(
+        false
+      );
     });
 
     it.each([

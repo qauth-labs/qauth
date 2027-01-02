@@ -157,6 +157,7 @@ http://localhost:3000/oauth/authorize
 | `qauth_link`            | no          | An upstream provider's type; links an account of it. See below.                                                                                                                                                                                           |
 | `authorization_details` | no          | What an agent type asks to do (RFC 9396), while the Authority Tree is on; ignored otherwise. See [Agent Authorization](/integrate/agent-authorization/#say-what-the-agent-is-going-to-do).                                                                |
 | `qauth_binding_code`    | no          | 1 to 8 characters of `A-Z` and `0-9` that an agent type's session shows too, for the person to compare, while the Authority Tree is on; ignored otherwise. See [Agent Authorization](/integrate/agent-authorization/#what-the-person-sees-of-your-agent). |
+| `agent_id`              | no          | The handle or the id of an agent of the person's own, which an agent type's grant is then for, while the Authority Tree is on; ignored otherwise. See [Agent Authorization](/integrate/agent-authorization/#name-the-persons-own-agent).                  |
 | `qauth_action`          | no          | `setup_passkey` asks the person to add a passkey, `link_wallet` to link a wallet. See below.                                                                                                                                                              |
 
 #### Several accounts on one browser

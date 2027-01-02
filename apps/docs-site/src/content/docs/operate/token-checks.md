@@ -210,7 +210,11 @@ its `jti`, its `act`, and `qauth_delegation` with its node, its depth and the
 tokens above it
 ([API reference](/integrate/api-reference/#introspection-response-post-oauthintrospect-200-ok)
 has every member). Write them to your audit log, and you can later say which
-agent did something, in which tree, and through which agents it got there.
+agent did something, in which tree, and through which agents it got there. When the
+person gave access to
+[an agent of their own](/integrate/agent-authorization/#name-the-persons-own-agent),
+`qauth_delegation.agent` names it, by its `id` and its handle. Log the `id`: the owner
+can change the handle.
 
 - **`chain` and `act` are for audit and display, never for an access decision.**
   Decide by the token's `scope`, `aud` and `sub`.

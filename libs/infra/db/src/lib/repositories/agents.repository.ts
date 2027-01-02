@@ -6,7 +6,16 @@ import {
   type AgentRootCeiling,
   agentRootCeilingSchema,
 } from '@qauth-labs/shared-validation';
-import { and, desc, eq, type InferSelectModel, lt, or, sql } from 'drizzle-orm';
+import {
+  and,
+  desc,
+  eq,
+  type InferSelectModel,
+  lt,
+  ne,
+  or,
+  sql,
+} from 'drizzle-orm';
 
 import type { DbClient } from '../../types';
 import type { KeysetPage } from '../../types/repository';
@@ -73,6 +82,15 @@ export interface AgentsRepository {
     handle: string,
     tx?: DbClient
   ): Promise<AgentRecord | undefined>;
+  /**
+   * Whether `id` is an agent of another realm than `realmId`. For the record of
+   * a refusal alone (#1696): what asks for it is answered as for an unknown id.
+   */
+  isOfAnotherRealm(
+    realmId: string,
+    id: string,
+    tx?: DbClient
+  ): Promise<boolean>;
   /** The agents of the realm that the user owns, newest first. */
   listByOwner(
     realmId: string,
@@ -209,6 +227,16 @@ export function createAgentsRepository(defaultDb: DbClient): AgentsRepository {
         .where(and(eq(agents.realmId, realmId), eq(agents.handle, handle)))
         .limit(1);
       return row;
+    },
+
+    async isOfAnotherRealm(realmId, id, tx) {
+      if (!isUuid(realmId) || !isUuid(id)) return false;
+      const rows = await (tx ?? defaultDb)
+        .select({ id: agents.id })
+        .from(agents)
+        .where(and(ne(agents.realmId, realmId), eq(agents.id, id)))
+        .limit(1);
+      return rows.length > 0;
     },
 
     async listByOwner(realmId, ownerUserId, tx) {

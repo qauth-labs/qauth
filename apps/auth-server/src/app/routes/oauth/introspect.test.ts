@@ -2480,11 +2480,18 @@ describe('POST /oauth/introspect — a token of an Authority Tree (ADR-014 §2, 
     iss: TOKEN.iss,
     token_type: 'Bearer',
   };
+  const BOT = {
+    id: '019b2d4e-6f7a-7b8c-9d0e-1f2a3b4c5d6e',
+    handle: 'release-bot',
+    displayName: 'Release bot',
+    ownerUserId: TOKEN.sub,
+  };
   const PATH = {
     nodeId: NODE,
     parentJti: null,
     depth: 0,
     revokedAt: null,
+    agentId: null as string | null,
     ancestors: [],
   };
 
@@ -2558,6 +2565,30 @@ describe('POST /oauth/introspect — a token of an Authority Tree (ADR-014 §2, 
       },
     });
     expect(findPath.mock.calls).toEqual([[REALM.id, JTI]]);
+  });
+
+  it('names the agent the tree roots in by its id and its handle now, whatever the depth (#1696)', async () => {
+    const { fastify, introspect } = await setup({
+      path: { ...PATH, depth: 2, parentJti: CHILD, agentId: BOT.id },
+    });
+    const findById = vi.fn().mockResolvedValue(BOT);
+    Object.assign(fastify.repositories, { agents: { findById } });
+
+    expect(await introspect()).toMatchObject({
+      qauth_delegation: {
+        depth: 2,
+        agent: { id: BOT.id, handle: 'release-bot' },
+      },
+    });
+    expect(findById.mock.calls).toEqual([[REALM.id, BOT.id]]);
+    // Nothing else of the agent: whoever introspects a token is not its owner.
+    const answer = (await introspect()) as {
+      qauth_delegation: { agent: object };
+    };
+    expect(Object.keys(answer.qauth_delegation.agent)).toEqual([
+      'id',
+      'handle',
+    ]);
   });
 
   it('answers what the person approved the agent for, as the token carries it (RFC 9396 §9.2, #1695)', async () => {
@@ -2793,6 +2824,7 @@ describe('POST /oauth/introspect — asked by a node of an Authority Tree (ADR-0
       parentJti: CHILD,
       depth: 1,
       revokedAt: null,
+      agentId: null,
       ancestors: [
         {
           jti: ROOT,

@@ -4605,6 +4605,30 @@ With `AUTHORITY_TREE_ENABLED` on, the account API, the developer API and the adm
 an access token that carries `tree_id`, whatever scopes it holds. Look for an agent that calls one
 of them: it is answered `401` from this release on.
 
+### The agent a grant is for
+
+With `AUTHORITY_TREE_ENABLED` on, an agent type may name an agent of the person's own in
+its authorization request, in `agent_id`
+([#1696](https://github.com/qauth-labs/qauth/issues/1696),
+[how](/integrate/agent-authorization/#name-the-persons-own-agent)). Migration 0161 adds
+the nullable column `agent_id` to `authorization_codes` and to `refresh_tokens`. It
+reads no row, so it is done at once. The previous release keeps running on the new
+schema, and no role needs a new grant beside those of
+[the tables of a realm's agents](#the-tables-of-a-realms-agents): `web` reads the agent
+and its picture, `api` locks the agent. With the switch off, its default, the parameter
+is ignored and nothing changes.
+
+- **Run this release on every node, the ceremony app among them, before an agent type
+  sends `agent_id`.** An authorization endpoint of an earlier release ignores it, and the
+  person is not shown which agent it is for. A token endpoint of an earlier release that
+  redeems such a code does not check the agent and leaves it out of the ledger, and a
+  refresh there loses it for good.
+- **A consent page of your own** shows the new member `agent.tree.principal`: the agent's
+  name, its handle and its picture ([Interaction API](/reference/interaction-api/)). Say
+  that the person owns it.
+- **A proxy that lists the paths of the `web` role** needs nothing new where it passes
+  on all of `/interaction/`, as the reference proxy does.
+
 ### The agents an agent may start
 
 An operator may say which agent types an agent type starts, in the new member

@@ -171,6 +171,8 @@ actions:
         grantedAud: { type: [array, 'null'], items: { type: string } }
         # #1695: what the person approved the agent for, from the code; null where it said nothing of it
         authorizationDetails: { type: [array, 'null'], items: { type: object } }
+        # #1696: the agent of the person's own that the tree roots in, from the code; null where the request named none
+        agentId: { type: [string, 'null'], format: uuid }
     result: { returns: RefreshToken }
     sideEffects:
       - >-
@@ -180,7 +182,7 @@ actions:
   RefreshToken.rotate:
     # internal: invoked by core.token, with no route and no actor policy. It is one transaction of the token endpoint:
     # the presented token is revoked and its successor stored, or neither is
-    source: apps/auth-server/src/app/routes/oauth/token.ts:4268
+    source: apps/auth-server/src/app/routes/oauth/token.ts:4317
     body:
       type: object
       required: [id, tokenHash, expiresAt, scopes, resource]
@@ -204,15 +206,15 @@ actions:
           The family belongs to an Authority Tree, and the first row of the tree in the agent token ledger is revoked,
           or the ledger has none (ADR-014 §6). Nothing is written, so the presented token stays active. core.token
           answers it as a token it cannot use (invalid_grant).
-        source: apps/auth-server/src/app/helpers/agent-token-ledger.ts:230
+        source: apps/auth-server/src/app/helpers/agent-token-ledger.ts:232
     sideEffects:
       - >-
         the presented RefreshToken gets revoked = true, revokedAt = now and revokedReason = rotated, by a
         compare-and-set on revoked = false, so of two concurrent refreshes one alone succeeds
       - >-
         a new active RefreshToken of the same family, with the presented token's hash as previousTokenHash and the
-        family's familyCreatedAt, familySessionExpiresAt, consentBasis, sign-in, treeId, grantedAud and
-        authorizationDetails unchanged
+        family's familyCreatedAt, familySessionExpiresAt, consentBasis, sign-in, treeId, grantedAud,
+        authorizationDetails and agentId unchanged
       - >-
         the access token is recorded against the family, best effort, so a replay can put it on the denylist; the
         event token.issued commits with the rotation
@@ -227,7 +229,7 @@ actions:
   RefreshToken.repeat:
     # internal: invoked by core.token, with no route and no actor policy. ADR-015 Decision 2 (#1729): a client that lost
     # the answer of a refresh sends the same token again. One transaction of the token endpoint, as rotate is
-    source: apps/auth-server/src/app/routes/oauth/token.ts:3835
+    source: apps/auth-server/src/app/routes/oauth/token.ts:3884
     body:
       type: object
       required: [id, tokenHash, expiresAt, scopes, resource]
@@ -249,7 +251,7 @@ actions:
       tree_ended:
         note: >-
           As for rotate. Nothing is written.
-        source: apps/auth-server/src/app/helpers/agent-token-ledger.ts:230
+        source: apps/auth-server/src/app/helpers/agent-token-ledger.ts:232
     sideEffects:
       - >-
         the live RefreshToken of the family gets revoked = true, revokedAt = now and revokedReason = rotated; the

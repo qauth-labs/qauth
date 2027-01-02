@@ -20,6 +20,8 @@
   "Consent.newClient.noRedirect": "This service first saw it a short while ago. Continue only if you know this app.",
   "Consent.account": "Signed in as {identifier}",
   "Consent.agent": "This app is an AI agent.",
+  "Consent.agent.named": "{agent}, owned by you",
+  "Consent.agent.handle": "{handle}",
   "Consent.agent.untilRevoked": "It may keep working until you revoke it.",
   "Consent.agent.lifespan": "It may keep working until you revoke it, or until {duration} after you signed in, whichever comes first.",
   "Consent.agent.remembered.untilRevoked": "With “Remember this decision” ticked, it may keep working until you revoke it.",

@@ -293,6 +293,7 @@ describe('the account API’s sign-in methods and password change (#1107, real c
       treeId: null,
       grantedAud: null,
       authorizationDetails: null,
+      agentId: null,
       scopes: ['openid'],
       expiresAt: Date.now() + 600_000,
     });

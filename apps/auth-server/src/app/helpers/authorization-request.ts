@@ -17,6 +17,7 @@ import {
   RESOURCE_NOT_LISTED_REASON,
   unlistedAlgorithmResources,
 } from './access-token-algorithm';
+import type { AgentRecord } from './account-agents';
 import { readAgentTask } from './agent-task';
 import { mintAuthorizationCode } from './authorization-code';
 import type { AuthorizationErrorParams } from './authorization-error';
@@ -76,6 +77,7 @@ import {
 } from './protected-resources';
 import { realmIssuer } from './realm-url';
 import { type RealmRow, requestRealm } from './request-realm';
+import { findRootAgent, readAgentName } from './root-agent';
 import { scopeCatalogOf, withCatalogCeiling } from './scope-catalog';
 import { stepUpWindowMs } from './sign-in-policy';
 import {
@@ -93,16 +95,18 @@ import { emitUserEvent, type UserEventOptions } from './user-events';
  *
  * 1. {@link checkAuthorizationRequest}: the client, its redirect URI, the
  *    environment policy, the grant and response type, then `dpop_jkt`, then
- *    `qauth_binding_code` (#1714), then `authorization_details` (#1695), then
- *    whether the `resource` values take one access-token algorithm (#1177).
- *    These need no user. A failure of the first four is a `400` that never
- *    redirects (a `503` for a CIMD document that could not be fetched now,
- *    #1178); each of the last four is an error for the client's `redirect_uri`.
+ *    `qauth_binding_code` (#1714), then `agent_id` (#1696), then
+ *    `authorization_details` (#1695), then whether the `resource` values take one
+ *    access-token algorithm (#1177). These need no user. A failure of the first
+ *    four is a `400` that never redirects (a `503` for a CIMD document that could
+ *    not be fetched now, #1178); each of the last five is an error for the
+ *    client's `redirect_uri`.
  * 2. {@link decideAuthorization}, for the browser session the request comes
  *    with (or none): `prompt=none` without a session, the agent scope cap, the
- *    scope allowlist, the QAuth API audiences, the consent, the step-up gate,
- *    `prompt=none` again, and, when nothing is left for the person to do, the
- *    authorization code, minted in one transaction with the consent re-read.
+ *    scope allowlist, the QAuth API audiences, the stored consent, the step-up
+ *    gate, `prompt=none` again, the agent the request names (#1696), the consent,
+ *    and, when nothing is left for the person to do, the authorization code,
+ *    minted in one transaction with the consent re-read.
  *
  * Neither writes the reply: each returns what the request comes to, and the
  * caller answers it. Where the person must act ({@link AuthorizationOutcome}
@@ -110,6 +114,14 @@ import { emitUserEvent, type UserEventOptions } from './user-events';
  * (`authorization-interaction.ts`); the Interaction API starts the next one.
  * Every event the endpoint has written is written here, unchanged.
  */
+
+/** Why a request that names an agent may not say what the agent is going to do yet (#1705). */
+const TASK_OF_NAMED_AGENT = {
+  refused: {
+    reason: 'authorization_details_with_agent_id',
+    problem: 'authorization_details is not taken beside agent_id yet',
+  },
+} as const;
 
 /** A `snake_case` code, the form an event's `reason` takes. */
 const REASON_CODE = /^[a-z][a-z0-9_]{0,63}$/;
@@ -145,6 +157,8 @@ export interface AuthorizationTarget {
   readonly agentTask: AgentTaskRequest | null;
   /** What the person compares with the agent's session (#1714), or `null` when none was sent. */
   readonly bindingCode: string | null;
+  /** The agent the request names, by handle or by id (#1696), or `null` when it names none. */
+  readonly agentName: string | null;
   /** Who the events name until a user is known: the requesting client. */
   readonly clientEvent: UserEventOptions;
 }
@@ -162,7 +176,7 @@ export type CheckedAuthorizationRequest =
 /** What {@link checkAuthorizationClient} established: the client may be answered at its redirect URI. */
 export type AuthorizationClientTarget = Omit<
   AuthorizationTarget,
-  'dpopJkt' | 'agentTask' | 'bindingCode'
+  'dpopJkt' | 'agentTask' | 'bindingCode' | 'agentName'
 >;
 
 /** An authorization request as the endpoint read it, or as an interaction holds it. */
@@ -333,9 +347,9 @@ export async function checkAuthorizationClient(
 /**
  * The checks of an authorization request that need no user, in the
  * endpoint's order: those of {@link checkAuthorizationClient}, then
- * `dpop_jkt`, then `qauth_binding_code` (#1714), then `authorization_details`
- * (#1695), then whether the `resource` values take one access-token algorithm
- * (#1177). Each refusal is audited
+ * `dpop_jkt`, then `qauth_binding_code` (#1714), then `agent_id` (#1696), then
+ * `authorization_details` (#1695), then whether the `resource` values take one
+ * access-token algorithm (#1177). Each refusal is audited
  * (`authorization.failed`).
  *
  * @throws every refusal {@link checkAuthorizationClient} throws, marked as it
@@ -397,12 +411,41 @@ export async function checkAuthorizationRequest(
     };
   }
 
+  // ADR-014 §13 (#1696): the agent the tree would root in. Which one it names is
+  // read here, and whether the person may root a tree in it once they signed in.
+  const agentName = readAgentName(query, client);
+  if ('refused' in agentName) {
+    const { problem, reason } = agentName.refused;
+    await emitUserEvent(
+      request,
+      'urn:qauth:event:authorization.failed:v1-rc.0',
+      { error: 'invalid_request', reason },
+      clientEvent
+    );
+    return {
+      kind: 'refused',
+      client,
+      params: {
+        error: 'invalid_request',
+        error_description: problem,
+        state: query.state ?? undefined,
+        iss,
+      },
+    };
+  }
+
   // ADR-014 §5 (#1695): what an agent asks to do. One that QAuth does not know,
   // or that is beyond what an operator registered the agent type for (#1701), is
   // refused before anyone signs in, never dropped (rfc9396@rfc9396 §5): the
   // person would approve less than the agent asked for, or more. The client is
   // not told which right was beyond it; the event is.
-  const agentTask = readAgentTask(query, client);
+  const readTask = readAgentTask(query, client);
+  // An agent's root ceiling bounds its rights too (ADR-014 §13), and nothing holds
+  // a request to that yet (#1705): it may not name an agent until then.
+  const agentTask =
+    agentName.name !== null && 'task' in readTask && readTask.task !== null
+      ? TASK_OF_NAMED_AGENT
+      : readTask;
   if ('refused' in agentTask) {
     const { problem, ...why } = agentTask.refused;
     await emitUserEvent(
@@ -487,6 +530,7 @@ export async function checkAuthorizationRequest(
       dpopJkt: dpopJkt.kind === 'bound' ? dpopJkt.jkt : null,
       agentTask: agentTask.task,
       bindingCode: bindingCode.code,
+      agentName: agentName.name,
       clientEvent,
     },
   };
@@ -621,6 +665,8 @@ export type AuthorizationOutcome =
       readonly kind: 'consent';
       readonly scopes: readonly string[];
       readonly resources: readonly string[];
+      /** The agent the tree roots in, which the person may root one in (#1696); `null` when none is named. */
+      readonly agent: AgentRecord | null;
     }
   /** A code was issued: the redirect to the client, with `code`, `state` and `iss`. */
   | { readonly kind: 'code'; readonly location: string };
@@ -634,7 +680,7 @@ export type AuthorizationOutcome =
  * The checks run in the endpoint's order and each event is the endpoint's: the
  * agent scope cap, the scope allowlist, the QAuth API audiences, the stored or
  * administrative consent, the step-up gate, the client's own sign-in policy
- * (#1511), `prompt=none`, then the code,
+ * (#1511), `prompt=none`, the agent the request names (#1696), then the code,
  * minted under the consent and the session, both re-read in its transaction.
  * A request with `prompt=none` never comes to `sign_in` or `consent`: it gets
  * the matching OpenID Connect error instead.
@@ -884,6 +930,36 @@ export async function decideAuthorization(
     return { kind: 'sign_in' };
   }
 
+  // ADR-014 §13 (#1696): whether the person may root a tree in the agent the
+  // request names, for what it asks for. Before the consent, which would name it,
+  // and only once nothing above is left to ask: a request that asks for a new
+  // sign-in is about who signs in then, and one that may show no page is told the
+  // same of every agent, so that no client asks unseen whose an agent is.
+  const named = await findRootAgent(request, target.agentName, {
+    realmId: realm.id,
+    userId,
+    scopes: scopesOfParameter(query.scope),
+  });
+  if (named.refused !== undefined) {
+    const { error, reason, problem } = named.refused;
+    await emitUserEvent(
+      request,
+      'urn:qauth:event:authorization.failed:v1-rc.0',
+      { error, reason },
+      userEvent
+    );
+    return {
+      kind: 'error',
+      params: {
+        error,
+        error_description: problem,
+        state: state ?? undefined,
+        iss,
+      },
+    };
+  }
+  const { agent } = named;
+
   // Re-consent when the request elevates scope or explicitly asks for it,
   // even if a prior grant would otherwise let us skip the screen — a
   // wider scope set must be explicitly re-affirmed, never auto-widened.
@@ -913,7 +989,7 @@ export async function decideAuthorization(
         userEvent
       );
     }
-    return { kind: 'consent', scopes, resources };
+    return { kind: 'consent', scopes, resources, agent };
   }
 
   // Every path that reaches this point skipped the consent screen on the
@@ -988,8 +1064,10 @@ export async function decideAuthorization(
         // an agent's code: `canSkipConsent` refuses every agent client.
         remembered: true,
         agentClient: isAgentClient(client),
-        // None here, for the same reason: what an agent asks for is always shown.
+        // None here, for the same reason: what an agent asks for is always shown,
+        // and so is the agent its tree roots in (#1696).
         agentTask: target.agentTask,
+        agentId: agent?.id ?? null,
         // #958: the waiver, when it is what let the code through, which
         // `canSkipConsent` tries before any stored consent. /oauth/token then
         // starts a refresh family for the code under the administrative
@@ -1080,7 +1158,7 @@ export async function decideAuthorization(
         },
       };
     }
-    return { kind: 'consent', scopes, resources };
+    return { kind: 'consent', scopes, resources, agent };
   }
 
   return {

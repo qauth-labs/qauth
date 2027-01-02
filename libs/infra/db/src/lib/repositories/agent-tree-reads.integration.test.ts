@@ -145,6 +145,7 @@ describe('what a person reads of their Authority Trees (real Postgres, #1713)', 
       treeId,
       grantedAud: ['https://api.example.com'],
       authorizationDetails: null,
+      agentId: null,
       expiresAt: NOW + DAY,
       ...row,
     });

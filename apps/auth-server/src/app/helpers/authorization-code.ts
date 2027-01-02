@@ -179,6 +179,12 @@ interface AuthorizationCodeBinding {
    */
   readonly agentTask: AgentTaskRequest | null;
   /**
+   * The agent the person roots the tree in (ADR-014 §13, #1696): its id, which
+   * `/oauth/token` checks again before the tree starts. Null for a request that
+   * names none. Required, so no mint site can drop the agent the person saw.
+   */
+  readonly agentId: string | null;
+  /**
    * The agents the consent step showed beside the resources (#1687,
    * `spawnAudienceOf`): the only ones `/oauth/token` may add to the token's
    * `aud`. Null where no step showed any. Required, so no mint site can leave
@@ -499,6 +505,7 @@ async function mintIn(
       consentBasis: grant.consentBasis,
       authorizationDetails: grant.agentTask?.details ?? null,
       sessionRef: grant.agentTask?.sessionRef ?? null,
+      agentId: grant.agentId,
       spawnAudience:
         grant.spawnAudience === null ? null : [...grant.spawnAudience],
       expiresAt,

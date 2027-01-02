@@ -124,7 +124,8 @@ function maximalEnvironment(): Record<string, string> {
  * start of an upstream provider (#639), which reads the flow cookie, and the
  * page an account ceremony ends on (#709). The icon of a provider's button
  * (#714) reads no cookie, and only the sign-in page shows it; the logo an admin
- * gave a client (#1511) is served beside it. No route is under `/ui/`.
+ * gave a client (#1511) and the picture of an agent (#1696) are served beside it.
+ * No route is under `/ui/`.
  */
 function isBrowserSessionRoute(route: RouteOptions): boolean {
   const { url } = route;
@@ -134,6 +135,7 @@ function isBrowserSessionRoute(route: RouteOptions): boolean {
     url.startsWith('/interaction/v1-rc.0/upstream/') ||
     url.startsWith('/interaction/v1-rc.0/client/') ||
     url.startsWith('/interaction/v1-rc.0/brand/') ||
+    url.startsWith('/interaction/v1-rc.0/agent/') ||
     url === '/interaction/v1-rc.0/account/status' ||
     url.startsWith('/interaction/v1-rc.0/authorization-error/') ||
     url === '/oauth/authorize' ||

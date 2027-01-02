@@ -317,9 +317,10 @@ describe('recordTreeToken (ADR-014 §2, #1686)', () => {
   });
 
   it("locks the root, then the parent, and copies the root's agent", async () => {
-    const { rows, asked, mint, from } = setup();
-    const root = await mint({ kind: 'root' });
-    (rows[0] as Row).agentId = AGENT_ID;
+    const { asked, mint, from } = setup();
+    // The agent the grant names (#1696).
+    const root = await mint({ kind: 'root', agentId: AGENT_ID });
+    expect(root.agentId).toBe(AGENT_ID);
 
     const child = await mint(from(root), { proofKey: KEY });
     const refreshed = await mint({ kind: 'refresh' });

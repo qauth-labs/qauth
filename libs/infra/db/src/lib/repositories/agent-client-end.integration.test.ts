@@ -168,6 +168,7 @@ describe('the end of a client’s and an account’s nodes (real Postgres, #1725
       treeId,
       grantedAud: ['https://api.example.com'],
       authorizationDetails: null,
+      agentId: null,
       scopes: refreshScope ?? root.scope ?? ['read'],
       expiresAt: Date.now() + HOUR,
     });

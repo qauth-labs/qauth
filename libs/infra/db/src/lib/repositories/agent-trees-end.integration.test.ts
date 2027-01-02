@@ -121,6 +121,7 @@ describe('the end of everything a person’s agents hold (real Postgres, #1727)'
       treeId,
       grantedAud: treeId === null ? null : ['https://api.example.com'],
       authorizationDetails: null,
+      agentId: null,
       expiresAt,
     });
 

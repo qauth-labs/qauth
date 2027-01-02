@@ -4213,6 +4213,181 @@ describe('POST /oauth/token route — authorization_code grant', () => {
       ]);
     });
 
+    describe('that roots in an agent of the person (ADR-014 §13, #1696)', () => {
+      const BOT = '019b2d4e-6f7a-7b8c-9d0e-1f2a3b4c5d6e';
+      type Agent = {
+        id: string;
+        ownerUserId: string;
+        active: boolean;
+        rootCeiling: { scopes: string[]; rights: object };
+      };
+      const agentWith = (agent: Partial<Agent> = {}): Agent => ({
+        id: BOT,
+        ownerUserId: 'user-uuid-1',
+        active: true,
+        rootCeiling: { scopes: ['openid', 'read:foo'], rights: {} },
+        ...agent,
+      });
+
+      /**
+       * The stub of a code whose approval named the agent, which is `agent` when the
+       * code is read and `locked` once its row is locked.
+       */
+      function namedStub(
+        agent: Partial<Agent> = {},
+        locked: Partial<Agent> = agent,
+        verified = true
+      ) {
+        const stub = treeStub({ agentId: BOT });
+        const findById = vi.fn(async () => agentWith(agent));
+        const lockOwned = vi.fn(async (..._args: unknown[]) =>
+          agentWith(locked)
+        );
+        Object.assign(stub.fastify.repositories, {
+          agents: { findById, lockOwned },
+          userCredentials: {
+            ...stub.fastify.repositories.userCredentials,
+            findPrimaryByUserId: vi.fn(async () => ({
+              providerType: 'password',
+              credentialData: {
+                password_hash: '$argon2id$h',
+                email_verified: verified,
+              },
+            })),
+          },
+        });
+        return { ...stub, findById, lockOwned };
+      }
+      const redeemNamed = (stub: ReturnType<typeof namedStub>) =>
+        redeem(stub, { ...baseRequest(), server: stub.fastify });
+
+      it('has it on the root row and on the refresh token, and on no token', async () => {
+        const stub = namedStub();
+
+        const answer = await redeemNamed(stub);
+
+        expect(ledgerTokens()).toEqual([
+          expect.objectContaining({ mint: { kind: 'root', agentId: BOT } }),
+        ]);
+        expect(storedTokens(stub.fastify)).toEqual([
+          expect.objectContaining({ agentId: BOT }),
+        ]);
+        expect(
+          JSON.stringify([answer, signedAccessTokens(stub.fastify)])
+        ).not.toContain(BOT);
+      });
+
+      it('locks the agent before the code, then the person’s tokens, and all before the rows of the tree', async () => {
+        const stub = namedStub();
+        const markUsed = stub.fastify.repositories.authorizationCodes
+          .markUsed as unknown as Mock;
+        const lockForIssue = stub.fastify.repositories.refreshTokens
+          .lockForIssue as unknown as Mock;
+
+        await redeemNamed(stub);
+
+        expect(stub.lockOwned.mock.calls).toEqual([
+          [REALM.id, 'user-uuid-1', BOT, issuedEventTransaction()],
+        ]);
+        expect(stub.lockOwned).toHaveBeenCalledBefore(markUsed);
+        expect(markUsed).toHaveBeenCalledBefore(lockForIssue);
+        expect(lockForIssue).toHaveBeenCalledBefore(
+          stub.fastify.repositories.refreshTokens.create as unknown as Mock
+        );
+      });
+
+      const lower = { rootCeiling: { scopes: ['openid'], rights: {} } };
+      it.each<
+        [string, Partial<Agent>, Partial<Agent>, boolean, string, string]
+      >([
+        [
+          'inactive when the code is read',
+          { active: false },
+          {},
+          true,
+          'invalid_grant',
+          'agent_inactive',
+        ],
+        [
+          'inactive once it is locked',
+          {},
+          { active: false },
+          true,
+          'invalid_grant',
+          'agent_inactive',
+        ],
+        [
+          'another person’s',
+          { ownerUserId: 'user-uuid-2' },
+          {},
+          true,
+          'invalid_grant',
+          'agent_not_owned',
+        ],
+        [
+          'of a person who is no verified owner any more',
+          {},
+          {},
+          false,
+          'invalid_grant',
+          'agent_owner_not_verified',
+        ],
+        [
+          'of a lower ceiling when the code is read',
+          lower,
+          {},
+          true,
+          'invalid_scope',
+          'outside_root_ceiling',
+        ],
+        [
+          'of a lower ceiling once it is locked',
+          {},
+          lower,
+          true,
+          'invalid_scope',
+          'outside_root_ceiling',
+        ],
+      ])(
+        'gives no token for one that is %s, and spends the code',
+        async (_what, agent, locked, verified, error, reason) => {
+          const stub = namedStub(agent, locked, verified);
+
+          await expect(redeemNamed(stub)).rejects.toThrow(
+            error === 'invalid_grant' ? InvalidGrantError : InvalidScopeError
+          );
+
+          expect(
+            stub.fastify.repositories.authorizationCodes.markUsed
+          ).toHaveBeenCalledOnce();
+          expect(ledgerTokens()).toEqual([]);
+          expect(storedTokens(stub.fastify)).toEqual([]);
+          expect(emittedData(TOKEN_ISSUED)).toEqual([]);
+          expect(emittedData(TOKEN_REQUEST_FAILED)).toEqual([
+            { grantType: 'authorization_code', error, reason },
+          ]);
+        }
+      );
+
+      it('reads no agent for a code that names none, and for one redeemed once the tree is off', async () => {
+        const none = treeStub();
+        await redeem(none);
+        expect(storedTokens(none.fastify)).toEqual([
+          expect.objectContaining({ agentId: null }),
+        ]);
+
+        recordTreeTokenMock.mockClear();
+        const off = namedStub({ active: false });
+        mockEnv['AUTHORITY_TREE_ENABLED'] = false;
+        expect(await redeemNamed(off)).toHaveProperty('access_token');
+        expect(off.findById).not.toHaveBeenCalled();
+        expect(off.lockOwned).not.toHaveBeenCalled();
+        expect(storedTokens(off.fastify)).toEqual([
+          expect.objectContaining({ treeId: null, agentId: null }),
+        ]);
+      });
+    });
+
     it('refuses a code whose client may hold no tree any more, and revokes nothing (#1725)', async () => {
       const stub = treeStub();
       recordTreeTokenMock.mockRejectedValueOnce(new TreeEndedError());
@@ -7791,6 +7966,14 @@ describe('POST /oauth/token route — refresh_token grant', () => {
       expect(issued(none.fastify).row).toMatchObject({
         authorizationDetails: null,
       });
+    });
+
+    it('goes on with the agent the tree roots in (#1696)', async () => {
+      for (const agentId of ['019b2d4e-6f7a-7b8c-9d0e-1f2a3b4c5d6e', null]) {
+        const stub = treeStub({ agentId });
+        await refresh(stub);
+        expect(issued(stub.fastify).row).toMatchObject({ agentId });
+      }
     });
 
     it('takes no authorization_details with the refresh token, and ends nothing for it (#1695)', async () => {

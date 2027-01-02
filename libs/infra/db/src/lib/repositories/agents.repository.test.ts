@@ -117,6 +117,23 @@ describe('agents (#1654)', () => {
       expect(query.values).toEqual([REALM_ID, OWNER_ID, AGENT_ID, 1]);
   });
 
+  it('asks whether an id is an agent of another realm than the one named, and reads nothing of it (#1696)', async () => {
+    const { db, queries } = createRecordingDb();
+
+    expect(
+      await createAgentsRepository(db).isOfAnotherRealm(REALM_ID, AGENT_ID)
+    ).toBe(false);
+
+    expect(queries.map(({ text, values }) => ({ text, values }))).toEqual([
+      {
+        text: expect.stringMatching(
+          /^select "id" from "agents" where \(.*"realm_id" <> \$1 and .*"id" = \$2\) limit \$3$/
+        ),
+        values: [REALM_ID, AGENT_ID, 1],
+      },
+    ]);
+  });
+
   it('reads a page of an owner’s agents after the last one of the page before (#1664)', async () => {
     const { db, queries } = createRecordingDb();
     const agents = createAgentsRepository(db);
@@ -261,6 +278,7 @@ describe('what is no id (#1654)', () => {
     const bindings = createAgentBindingsRepository(db);
 
     expect(await agents.findById(realmId, agentId)).toBeUndefined();
+    expect(await agents.isOfAnotherRealm(realmId, agentId)).toBe(false);
     expect(await agents.listByOwner(realmId, agentId)).toEqual([]);
     expect(await agents.pageByOwner(realmId, agentId, { limit: 1 })).toEqual(
       []

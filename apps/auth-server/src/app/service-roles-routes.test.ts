@@ -219,6 +219,8 @@ const ROUTES_ADDED_SINCE: readonly string[] = [
   // the Interaction API's prefix (#709), and the callbacks of the realm's
   // OpenID Connect providers.
   'GET /interaction/v1-rc.0/upstream/:type/start',
+  // The picture of the agent a tree roots in (#1696).
+  'GET /interaction/v1-rc.0/agent/:agentId/avatar/:digest',
   // The logos of the realm's brand (#1599).
   'GET /interaction/v1-rc.0/brand/logo/:digest',
   // The logo an admin gave a client (#1511).

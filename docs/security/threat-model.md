@@ -93,23 +93,23 @@ Every HTTP route takes untrusted input. The routes live in
 `apps/auth-server/src/app/routes/`, those of the admin API in
 `apps/auth-server/src/app/admin/`:
 
-| Area                | Routes                                                                                                                                                                                                                                                                                                  |
-| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Discovery           | `GET /.well-known/oauth-authorization-server`, `GET /.well-known/openid-configuration`, `GET /.well-known/jwks.json`, `GET /.well-known/ssf-configuration`, the app association files, `GET /pqc/signature`                                                                                             |
-| OAuth / OIDC        | `GET`/`POST /oauth/authorize`, `POST /oauth/token`, `POST /oauth/introspect`, `POST /oauth/revoke`, `POST /oauth/register`, `GET`/`POST /oauth/userinfo`, `GET`/`POST /oauth/end-session`                                                                                                               |
-| Interaction API     | `GET /interaction/v1-rc.0/:id` and its reads, `POST …/answer`, `…/cancel`, `…/locale`, `GET /interaction/v1-rc.0/upstream/:type/start`, `GET /interaction/v1-rc.0/upstream/:type/icon/:digest`, `GET /interaction/v1-rc.0/client/:clientId/logo/:digest`, `GET /interaction/v1-rc.0/brand/logo/:digest` |
-| Browser pages       | `GET /auth/pass`, `GET /auth/security-log`, `GET /auth/agents`, `POST /auth/admin-enrolment`, `GET /device`, the callbacks of the upstream providers under `/upstream/:type/`                                                                                                                           |
-| Ceremony app        | `GET /ui/interaction/:id`, `GET /ui/error`, `GET /ui/admin-enrolment`                                                                                                                                                                                                                                   |
-| Wallet response leg | `GET /oid4vp/request/:handle`, `POST /oid4vp/response`, `GET /interaction/v1-rc.0/wallet/return`, `GET /interaction/v1-rc.0/wallet/link`, `POST /interaction/v1-rc.0/wallet/link/confirm`                                                                                                               |
-| Management API      | `/api/clients` (list, create, read, update, delete, regenerate secret), `/api/clients/:clientId/api-keys`                                                                                                                                                                                               |
-| Challenge endpoint  | `POST /oauth/authorize-challenge`, while `FIRST_PARTY_LOGIN_ENABLED` is on                                                                                                                                                                                                                              |
-| Device flow         | `POST /oauth/device_authorization`, the code-entry page `GET /device`, and the device grant at the token endpoint                                                                                                                                                                                       |
-| Account API         | `/account/v1-rc.1/*`: the signed-in person, for their own account, and for their agents while `AUTHORITY_TREE_ENABLED` is on                                                                                                                                                                            |
-| Authority Tree API  | `/agent/v1-rc.0/*`: a node of a tree, for itself and what is below it, while `AUTHORITY_TREE_ENABLED` is on ([each route](#the-routes-of-the-tree))                                                                                                                                                     |
-| Developer API       | `/developer/v1-rc.1/*`: a developer, for the clients and resource servers they own                                                                                                                                                                                                                      |
-| Admin API           | `/admin/v1-rc.0/*`, on its own listener, while `ADMIN_API_ENABLED` is on                                                                                                                                                                                                                                |
-| SSF transmitter     | `/ssf/*`: a receiver client that holds `ssf:stream`, which may hold a poll open for 20 seconds (`POST /ssf/poll/:stream_id`), and `GET /ssf/jwks.json` for anyone, while `SSF_TRANSMITTER_ENABLED` is on                                                                                                |
-| Operations          | `GET /health`, `GET /ready`, `GET /`. The metrics are on the internal listener only (`GET /internal/metrics`)                                                                                                                                                                                           |
+| Area                | Routes                                                                                                                                                                                                                                                                                                                                                            |
+| ------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Discovery           | `GET /.well-known/oauth-authorization-server`, `GET /.well-known/openid-configuration`, `GET /.well-known/jwks.json`, `GET /.well-known/ssf-configuration`, the app association files, `GET /pqc/signature`                                                                                                                                                       |
+| OAuth / OIDC        | `GET`/`POST /oauth/authorize`, `POST /oauth/token`, `POST /oauth/introspect`, `POST /oauth/revoke`, `POST /oauth/register`, `GET`/`POST /oauth/userinfo`, `GET`/`POST /oauth/end-session`                                                                                                                                                                         |
+| Interaction API     | `GET /interaction/v1-rc.0/:id` and its reads, `POST …/answer`, `…/cancel`, `…/locale`, `GET /interaction/v1-rc.0/upstream/:type/start`, `GET /interaction/v1-rc.0/upstream/:type/icon/:digest`, `GET /interaction/v1-rc.0/client/:clientId/logo/:digest`, `GET /interaction/v1-rc.0/agent/:agentId/avatar/:digest`, `GET /interaction/v1-rc.0/brand/logo/:digest` |
+| Browser pages       | `GET /auth/pass`, `GET /auth/security-log`, `GET /auth/agents`, `POST /auth/admin-enrolment`, `GET /device`, the callbacks of the upstream providers under `/upstream/:type/`                                                                                                                                                                                     |
+| Ceremony app        | `GET /ui/interaction/:id`, `GET /ui/error`, `GET /ui/admin-enrolment`                                                                                                                                                                                                                                                                                             |
+| Wallet response leg | `GET /oid4vp/request/:handle`, `POST /oid4vp/response`, `GET /interaction/v1-rc.0/wallet/return`, `GET /interaction/v1-rc.0/wallet/link`, `POST /interaction/v1-rc.0/wallet/link/confirm`                                                                                                                                                                         |
+| Management API      | `/api/clients` (list, create, read, update, delete, regenerate secret), `/api/clients/:clientId/api-keys`                                                                                                                                                                                                                                                         |
+| Challenge endpoint  | `POST /oauth/authorize-challenge`, while `FIRST_PARTY_LOGIN_ENABLED` is on                                                                                                                                                                                                                                                                                        |
+| Device flow         | `POST /oauth/device_authorization`, the code-entry page `GET /device`, and the device grant at the token endpoint                                                                                                                                                                                                                                                 |
+| Account API         | `/account/v1-rc.1/*`: the signed-in person, for their own account, and for their agents while `AUTHORITY_TREE_ENABLED` is on                                                                                                                                                                                                                                      |
+| Authority Tree API  | `/agent/v1-rc.0/*`: a node of a tree, for itself and what is below it, while `AUTHORITY_TREE_ENABLED` is on ([each route](#the-routes-of-the-tree))                                                                                                                                                                                                               |
+| Developer API       | `/developer/v1-rc.1/*`: a developer, for the clients and resource servers they own                                                                                                                                                                                                                                                                                |
+| Admin API           | `/admin/v1-rc.0/*`, on its own listener, while `ADMIN_API_ENABLED` is on                                                                                                                                                                                                                                                                                          |
+| SSF transmitter     | `/ssf/*`: a receiver client that holds `ssf:stream`, which may hold a poll open for 20 seconds (`POST /ssf/poll/:stream_id`), and `GET /ssf/jwks.json` for anyone, while `SSF_TRANSMITTER_ENABLED` is on                                                                                                                                                          |
+| Operations          | `GET /health`, `GET /ready`, `GET /`. The metrics are on the internal listener only (`GET /internal/metrics`)                                                                                                                                                                                                                                                     |
 
 `POST /oauth/token` carries the most logic. It serves `authorization_code`,
 `refresh_token`, `client_credentials`, RFC 8693 token exchange, and the
@@ -232,17 +232,18 @@ anything about those.
 Each of these is there only while the switch is on. A path with the switch off is
 answered as one that does not exist.
 
-| Route                                                                                                     | Who calls it                                                            |
-| --------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------- |
-| `GET /account/v1-rc.1/agents`, `POST /account/v1-rc.1/agents`                                             | A person, for the agents they own. A verified account alone creates one |
-| `GET /account/v1-rc.1/agents/{agentId}`, `PATCH /account/v1-rc.1/agents/{agentId}`                        | The owner of the agent                                                  |
-| `POST /account/v1-rc.1/agents/{agentId}/deactivate`, `POST /account/v1-rc.1/agents/{agentId}/reactivate`  | The owner of the agent                                                  |
-| `GET /account/v1-rc.1/agent-sessions`, `GET /account/v1-rc.1/agent-sessions/{treeId}`                     | The person a tree acts for                                              |
-| `GET /account/v1-rc.1/agent-sessions/{treeId}/nodes/{nodeId}/tokens`                                      | The person the tree acts for                                            |
-| `POST /account/v1-rc.1/agent-sessions/{treeId}/revoke`, `POST /account/v1-rc.1/agent-tokens/{jti}/revoke` | The person the tree acts for, who ends all of it or a part              |
-| `POST /account/v1-rc.1/agent-sessions/revoke-all`                                                         | A person, for every tree that acts for them                             |
-| `POST /agent/v1-rc.0/sessions/{tree_id}/revoke`                                                           | The root of the tree                                                    |
-| `POST /agent/v1-rc.0/tokens/{jti}/revoke`                                                                 | A node, for itself or one below it                                      |
+| Route                                                                                                     | Who calls it                                                                                      |
+| --------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
+| `GET /account/v1-rc.1/agents`, `POST /account/v1-rc.1/agents`                                             | A person, for the agents they own. A verified account alone creates one                           |
+| `GET /account/v1-rc.1/agents/{agentId}`, `PATCH /account/v1-rc.1/agents/{agentId}`                        | The owner of the agent                                                                            |
+| `POST /account/v1-rc.1/agents/{agentId}/deactivate`, `POST /account/v1-rc.1/agents/{agentId}/reactivate`  | The owner of the agent                                                                            |
+| `GET /account/v1-rc.1/agent-sessions`, `GET /account/v1-rc.1/agent-sessions/{treeId}`                     | The person a tree acts for                                                                        |
+| `GET /account/v1-rc.1/agent-sessions/{treeId}/nodes/{nodeId}/tokens`                                      | The person the tree acts for                                                                      |
+| `POST /account/v1-rc.1/agent-sessions/{treeId}/revoke`, `POST /account/v1-rc.1/agent-tokens/{jti}/revoke` | The person the tree acts for, who ends all of it or a part                                        |
+| `POST /account/v1-rc.1/agent-sessions/revoke-all`                                                         | A person, for every tree that acts for them                                                       |
+| `POST /agent/v1-rc.0/sessions/{tree_id}/revoke`                                                           | The root of the tree                                                                              |
+| `POST /agent/v1-rc.0/tokens/{jti}/revoke`                                                                 | A node, for itself or one below it                                                                |
+| `GET /interaction/v1-rc.0/agent/{agentId}/avatar/{digest}`                                                | Anybody who knows the id of an agent and the SHA-256 of its picture, which the consent step gives |
 
 `apps/docs-checks` holds the table to the API document: it fails on a route of the
 tree that is not in it. Input that enters elsewhere is added to the list below by hand.
@@ -253,8 +254,9 @@ fields that make an agent type are the exception: an operator sets them whether 
 on or not.
 
 - `/oauth/authorize` reads `authorization_details`, what an agent asks to do and
-  where, and `qauth_binding_code`, which the person compares with the session of
-  the agent. Both are shown on the consent screen.
+  where, `qauth_binding_code`, which the person compares with the session of
+  the agent, and `agent_id`, the agent of the person's own that the tree roots in.
+  All three are shown on the consent screen.
 - `POST /interaction/v1-rc.0/:id/answer` takes the person's answer to that screen,
   which starts the tree.
 - `/oauth/token` reads `spawn_assertion`, the statement by which an agent starts
@@ -284,6 +286,10 @@ With the switch on, a break of any of these is a finding too:
 
 - An agent that a person approves gets a tree only through the consent screen, each
   time, whatever consent is stored. The screen shows all that the tree may ever do.
+- A tree roots in an agent only when the agent's owner, a verified account, allows it
+  on that screen, while the agent is active and for scopes of its root ceiling alone.
+  All of it still holds when the code is redeemed. A client whose request is refused is
+  not told whether there is such an agent, or whose it is.
 - A node never gets more than the one that started it has: no scope, audience or right
   beyond it, and no longer life. Nor does it get, when it is started or narrows its
   token, what its type is not registered for at that moment. A refresh of the root adds

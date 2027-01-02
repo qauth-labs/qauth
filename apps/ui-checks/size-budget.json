@@ -78,7 +78,7 @@
     "ceremony-app/consent/agent-continued": {
       "transferBytes": 128000,
       "scriptBytes": 2960,
-      "requests": 9
+      "requests": 10
     },
     "ceremony-app/consent/agent-many-rights": {
       "transferBytes": 128000,
@@ -88,12 +88,12 @@
     "ceremony-app/consent/agent-tree": {
       "transferBytes": 128000,
       "scriptBytes": 2960,
-      "requests": 9
+      "requests": 10
     },
     "ceremony-app/consent/agent-tree-pseudo-locale": {
       "transferBytes": 163840,
       "scriptBytes": 2960,
-      "requests": 10
+      "requests": 11
     },
     "ceremony-app/consent/federation": {
       "transferBytes": 128000,

@@ -4563,14 +4563,21 @@ describe('/oauth/authorize — authorization_details says what an agent asks to 
       signedIn = true,
       method = 'GET',
       query = {},
+      repositories = {},
+      authTime = Date.now(),
     }: {
       readonly client?: typeof CLIENT;
       readonly signedIn?: boolean;
       readonly method?: 'GET' | 'POST';
       readonly query?: Readonly<Record<string, unknown>>;
+      /** What the realm holds beside what every case needs. */
+      readonly repositories?: Readonly<Record<string, unknown>>;
+      /** When the person of the browser's session signed in. */
+      readonly authTime?: number;
     } = {}
   ) {
     const { fastify, ctx, sessions } = makeFastify();
+    Object.assign(fastify.repositories, repositories);
     await authorizeRoute(fastify);
     (
       fastify.repositories.oauthClients.findByClientId as unknown as Mock
@@ -4579,6 +4586,7 @@ describe('/oauth/authorize — authorization_details says what an agent asks to 
       sid: 'sid-agent-task',
       realmId: REALM.id,
       userId: 'user-1',
+      authTime,
     });
     const { reply, state } = createReply();
     const parameters = {
@@ -4602,6 +4610,7 @@ describe('/oauth/authorize — authorization_details says what an agent asks to 
         headers: signedIn ? { cookie } : {},
         ip: '127.0.0.1',
         log: { info, warn: vi.fn(), debug: vi.fn(), error: vi.fn() },
+        server: fastify,
       },
       reply
     );
@@ -4895,6 +4904,316 @@ describe('/oauth/authorize — authorization_details says what an agent asks to 
           );
           expect(request).not.toHaveProperty('qauth_binding_code');
         }
+    });
+  });
+
+  describe('with an agent_id (ADR-014 §13, #1696)', () => {
+    const BOT = {
+      id: '019b2d4e-6f7a-7b8c-9d0e-1f2a3b4c5d6e',
+      realmId: REALM.id,
+      handle: 'release-bot',
+      displayName: 'Release <b>bot</b>',
+      ownerUserId: 'user-1',
+      active: true,
+      rootCeiling: { scopes: ['openid', 'email'], rights: {} },
+    };
+    const AVATAR = { width: 64, height: 64, size: 9, sha256: 'ab'.repeat(32) };
+    const FAILED = 'urn:qauth:event:authorization.failed:v1-rc.0';
+
+    /** Ask for a tree that roots in `agent_id`, where the realm has {@link BOT} as `agent` says. */
+    const askNaming = (
+      agent_id: unknown,
+      {
+        agent = {},
+        verified = true,
+        details,
+        ...options
+      }: NonNullable<Parameters<typeof ask>[1]> & {
+        readonly agent?: Partial<typeof BOT>;
+        readonly verified?: boolean;
+        readonly details?: unknown;
+      } = {}
+    ) => {
+      const held = { ...BOT, ...agent };
+      return ask(details, {
+        ...options,
+        query: { scope: 'openid', agent_id, ...options.query },
+        repositories: {
+          agents: {
+            findById: async (_realmId: string, id: string) =>
+              id === held.id ? held : undefined,
+            findByHandle: async (_realmId: string, handle: string) =>
+              handle === held.handle ? held : undefined,
+            isOfAnotherRealm: async (_realmId: string, id: string) =>
+              id.endsWith('ffff'),
+          },
+          agentAvatars: { find: async () => AVATAR },
+          userCredentials: {
+            findPrimaryByUserId: async () => ({
+              providerType: 'password',
+              credentialData: {
+                password_hash: '$argon2id$h',
+                email_verified: verified,
+              },
+            }),
+          },
+        },
+      });
+    };
+
+    it.each([
+      ['GET', 'release-bot'],
+      ['POST', BOT.id],
+    ] as const)(
+      'names the agent on the consent step, and the interaction holds how the request named it (%s, %s)',
+      async (method, name) => {
+        const { state } = await askNaming(name, { method });
+
+        expectConsent(state);
+        const { step, request } = startedInteraction();
+        expect(step.params['agent']).toMatchObject({
+          tree: {
+            principal: {
+              id: BOT.id,
+              handle: 'release-bot',
+              name: 'Release bbot/b',
+              avatar: {
+                url: `/interaction/v1-rc.0/agent/${BOT.id}/avatar/${AVATAR.sha256}`,
+                width: 64,
+                height: 64,
+              },
+            },
+          },
+        });
+        expect(request).toMatchObject({ agent_id: name });
+      }
+    );
+
+    it('asks nothing of the agent before anyone signed in, and holds its name through the sign-in', async () => {
+      for (const name of ['release-bot', 'another-bot']) {
+        const { state } = await askNaming(name, { signedIn: false });
+        expectSignIn(state);
+        expect(startedInteraction().request).toMatchObject({ agent_id: name });
+      }
+      expect(emitUserEventMock).not.toHaveBeenCalled();
+    });
+
+    it('answers every agent the person can root no tree in alike, to the byte, and says in the event which it was', async () => {
+      const answers: (string | undefined)[] = [];
+      const reasons: unknown[] = [];
+      for (const [name, options] of [
+        ['another-bot', {}],
+        ['019b2d4e-6f7a-7b8c-9d0e-1f2a3b4cffff', {}],
+        ['release-bot', { agent: { ownerUserId: 'user-2' } }],
+        ['release-bot', { agent: { active: false } }],
+        ['release-bot', { verified: false }],
+      ] as const) {
+        emitUserEventMock.mockClear();
+        const { state } = await askNaming(name, options);
+        expect(refusedAtRedirectUri(state)).toMatchObject({
+          error: 'invalid_request',
+        });
+        answers.push(state.redirected);
+        const failed = emitUserEventMock.mock.calls.filter(
+          ([, type]) => type === FAILED
+        );
+        expect(failed).toHaveLength(1);
+        const [, , data, event] = defined(failed[0]);
+        reasons.push((data as { reason: string }).reason);
+        // The person is known by now.
+        expect(event).toMatchObject({
+          userId: 'user-1',
+          actor: 'user',
+        });
+      }
+      expect(new Set(answers).size).toBe(1);
+      expect(reasons).toEqual([
+        'agent_unknown',
+        'agent_of_another_realm',
+        'agent_not_owned',
+        'agent_inactive',
+        'agent_owner_not_verified',
+      ]);
+    });
+
+    it('records a person who is not a verified owner as one, for the action agent_root', async () => {
+      await askNaming('release-bot', { verified: false });
+      expect(
+        emitUserEventMock.mock.calls.map(([, type, data]) => [type, data])
+      ).toEqual([
+        [
+          'urn:qauth:event:user.agent_ownership_refused:v1-rc.0',
+          {
+            action: 'agent_root',
+            reason: 'account_not_verified',
+            primaryIdentity: 'password',
+          },
+        ],
+        [
+          FAILED,
+          { error: 'invalid_request', reason: 'agent_owner_not_verified' },
+        ],
+      ]);
+    });
+
+    it('refuses a scope outside the agent’s root ceiling with invalid_scope, before the consent step', async () => {
+      const { state } = await askNaming('release-bot', {
+        agent: { rootCeiling: { scopes: ['openid'], rights: {} } },
+        query: { scope: 'openid email' },
+      });
+      expect(refusedAtRedirectUri(state)).toEqual({
+        error: 'invalid_scope',
+        error_description: 'the agent may not ask for every requested scope',
+      });
+      expect(emitUserEventMock.mock.calls.map(([, , data]) => data)).toEqual([
+        { error: 'invalid_scope', reason: 'outside_root_ceiling' },
+      ]);
+    });
+
+    /** Each agent the person can root no tree in, and one whose ceiling is lower than the request. */
+    const NOT_ALLOWED: readonly [
+      string,
+      NonNullable<Parameters<typeof askNaming>[1]>,
+    ][] = [
+      ['another-bot', {}],
+      ['release-bot', { agent: { ownerUserId: 'user-2' } }],
+      ['release-bot', { agent: { active: false } }],
+      ['release-bot', { verified: false }],
+      [
+        'release-bot',
+        { agent: { rootCeiling: { scopes: ['email'], rights: {} } } },
+      ],
+    ];
+
+    it('answers prompt=none with consent_required for every agent alike, and asks nothing of it', async () => {
+      const answers = new Set<string | undefined>();
+      for (const [name, options] of [
+        ['release-bot', {}] as const,
+        ...NOT_ALLOWED,
+      ]) {
+        emitUserEventMock.mockClear();
+        const { state } = await askNaming(name, {
+          ...options,
+          query: { prompt: 'none' },
+        });
+        expect(refusedAtRedirectUri(state)).toMatchObject({
+          error: 'consent_required',
+        });
+        answers.add(state.redirected);
+        expect(
+          emitUserEventMock.mock.calls.map(([, type]) => type)
+        ).not.toContain(FAILED);
+      }
+      expect(answers.size).toBe(1);
+    });
+
+    it.each([
+      ['prompt=login', { prompt: 'login' }],
+      ['max_age', { max_age: 60 }],
+    ])(
+      'gives the sign-in that %s asks for before it asks whose the agent is',
+      async (_how, query) => {
+        // The session may be another person's, and the agent's owner signs in next.
+        for (const [name, options] of NOT_ALLOWED) {
+          emitUserEventMock.mockClear();
+          const { state } = await askNaming(name, {
+            ...options,
+            query,
+            authTime: Date.now() - 600_000,
+          });
+          expectSignIn(state);
+          expect(startedInteraction().request).toMatchObject({
+            agent_id: name,
+          });
+          expect(
+            emitUserEventMock.mock.calls.map(([, type]) => type)
+          ).not.toContain(FAILED);
+        }
+      }
+    );
+
+    it.each([
+      ['in neither form', 'Release Bot', AGENT_TYPE, 'malformed'],
+      ['given twice', ['release-bot', BOT.id], AGENT_TYPE, 'malformed'],
+      ['of an ordinary client', 'release-bot', CLIENT, 'not_agent_type'],
+      [
+        'of an agent client without a mode',
+        'release-bot',
+        { ...AGENT_TYPE, maxAgentMode: null } as unknown as typeof CLIENT,
+        'not_agent_type',
+      ],
+    ])(
+      'refuses one %s with invalid_request, before anyone signs in',
+      async (_what, name, client, reason) => {
+        for (const signedIn of [true, false]) {
+          emitUserEventMock.mockClear();
+          const { state } = await askNaming(name, { client, signedIn });
+          expect(refusedAtRedirectUri(state)).toEqual({
+            error: 'invalid_request',
+            error_description: expect.stringMatching(/^agent_id /),
+          });
+          expect(
+            emitUserEventMock.mock.calls.map(([, , data]) => data)
+          ).toEqual([
+            { error: 'invalid_request', reason: `agent_id_${reason}` },
+          ]);
+        }
+      }
+    );
+
+    it('takes no authorization_details beside it, whatever they ask for (#1705)', async () => {
+      for (const details of [
+        [{ type, ...RIGHTS }],
+        [{ type, purpose: 'Look' }],
+      ])
+        for (const signedIn of [true, false]) {
+          emitUserEventMock.mockClear();
+          const { state } = await askNaming('release-bot', {
+            details,
+            signedIn,
+          });
+          expect(refusedAtRedirectUri(state)).toEqual({
+            error: 'invalid_authorization_details',
+            error_description:
+              'authorization_details is not taken beside agent_id yet',
+          });
+          expect(
+            emitUserEventMock.mock.calls.map(([, , data]) => data)
+          ).toEqual([
+            {
+              error: 'invalid_authorization_details',
+              reason: 'authorization_details_with_agent_id',
+            },
+          ]);
+        }
+    });
+
+    it.each(['', undefined])(
+      'goes on as a request that names no agent for %j',
+      async (name) => {
+        const { state } = await askNaming(name);
+        expectConsent(state);
+        const { step, request } = startedInteraction();
+        expect(step.params['agent']).not.toHaveProperty('tree.principal');
+        expect(request).not.toHaveProperty('agent_id');
+      }
+    );
+
+    it('ignores it while the Authority Tree is off, and holds none of it', async () => {
+      settings.AUTHORITY_TREE_ENABLED = false;
+      for (const client of [CLIENT, AGENT_TYPE])
+        for (const name of ['release-bot', 'Not A Handle', ['a1', 'a1']]) {
+          const { state } = await askNaming(name, { client });
+          expectConsent(state);
+          const { step, request } = startedInteraction();
+          expect(step.params['agent']).toEqual(
+            client === CLIENT ? undefined : {}
+          );
+          expect(request).not.toHaveProperty('agent_id');
+        }
+      expect(
+        emitUserEventMock.mock.calls.map(([, type]) => type)
+      ).not.toContain(FAILED);
     });
   });
 

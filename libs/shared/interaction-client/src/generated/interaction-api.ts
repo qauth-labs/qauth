@@ -740,6 +740,24 @@ export interface ConsentParams {
     max_lifespan?: number;
     /** What the grant allows as a whole (ADR-014 §11), to this agent and to every agent that works for it: none of them gets more. The screen shows each item of it, and no count in place of one. Present only while the server has the Authority Tree on. `purpose`, `task`, `session_ref`, `binding_code` and `rights` come from the client, as its authorization request said them: the screen shows each string as text. */
     tree?: {
+      /** The agent of the person’s own that the tree roots in (`agent_id`, ADR-014 §13). The screen names it, says that the person owns it, and shows its picture. Present only when the request names an agent. The server checked that it is active and that this person owns it, and checks both again when the person answers and when the code is redeemed. */
+      principal?: {
+        /** The agent’s id, which the ledger and introspection name it by. */
+        id: string;
+        /** Its handle, unique in the realm: what tells two agents of one name apart. */
+        handle: string;
+        /** The name its owner gave it, who is the person the screen asks, stripped of what no screen may show. The handle where nothing is left of it. */
+        name: string;
+        /** Its picture, a PNG that the server encoded itself, for a private agent too. Absent when it has none. */
+        avatar?: {
+          /** Where the realm origin serves the picture. */
+          url: string;
+          /** Its width in pixels. */
+          width: number;
+          /** Its height in pixels. */
+          height: number;
+        };
+      };
       /** The agents the client may start, in the operator’s order, itself among them when it may start another of its own kind. Empty when it may start none. Each is in `audience` or `resources` too: a screen names it here, and not a second time as a place where the token works. */
       agents: Array<{
         /** The agent’s `client_id`. */

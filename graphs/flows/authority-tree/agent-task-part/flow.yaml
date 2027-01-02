@@ -135,28 +135,28 @@ initial: idle
 states:
   idle:
     title: Wait for an exchange of an agent's token
-    source: apps/auth-server/src/app/routes/oauth/token.ts:680
+    source: apps/auth-server/src/app/routes/oauth/token.ts:685
     on:
       EXCHANGE_TOKEN:
         target: readingRequest
         say: 'an agent sends a token, its own or that of the one that starts it'
-        source: apps/auth-server/src/app/routes/oauth/token.ts:680
+        source: apps/auth-server/src/app/routes/oauth/token.ts:685
 
   readingRequest:
     title: Find what the new token is to have
     description: >-
       A child's are in the assertion alone: its parent signs them, and the child asks for no others. Whatever the agent
       names elsewhere is refused and not ignored, since it would take its token for narrower than it is.
-    source: apps/auth-server/src/app/routes/oauth/token.ts:5011
+    source: apps/auth-server/src/app/routes/oauth/token.ts:5062
     always:
       - guard: treeOff
         target: exchangeGoesOn
         say: 'nothing of it is read, whatever it holds and whoever sends it'
-        source: apps/auth-server/src/app/routes/oauth/token.ts:5008
+        source: apps/auth-server/src/app/routes/oauth/token.ts:5059
       - guard: forIdJag
         target: invalid_request.authorization_details_not_taken
         say: 'an identity assertion carries none'
-        source: apps/auth-server/src/app/routes/oauth/token.ts:680
+        source: apps/auth-server/src/app/routes/oauth/token.ts:685
       - guard: namedTwice
         target: invalid_request.spawn_assertion_with_authorization_details
         say: 'the assertion says what the child is to have'
@@ -164,23 +164,23 @@ states:
       - guard: namedNowhere
         target: token_without_details
         say: 'nothing was named, and nothing is given'
-        source: apps/auth-server/src/app/routes/oauth/token.ts:4613
+        source: apps/auth-server/src/app/routes/oauth/token.ts:4664
       - target: readingToken
         say: 'the exchange names what the new token is to have'
-        source: apps/auth-server/src/app/routes/oauth/token.ts:4618
+        source: apps/auth-server/src/app/routes/oauth/token.ts:4669
 
   readingToken:
     title: Read what the token holds
     description: >-
       From its row in the ledger and not from the token. Nothing changes that member of a row, so it is the same once the
       locks of the tree are taken to record the new token. A subject token in no tree has no row, and holds nothing.
-    source: apps/auth-server/src/app/routes/oauth/token.ts:4618
+    source: apps/auth-server/src/app/routes/oauth/token.ts:4669
     invoke: { external: agentTokenLedger }
     on:
       DONE:
         target: checkingObjects
         say: 'the row says what the token holds'
-        source: apps/auth-server/src/app/routes/oauth/token.ts:4621
+        source: apps/auth-server/src/app/routes/oauth/token.ts:4672
       FAIL.server:
         target: server_error.ledger
         say: 'the ledger cannot be read'
@@ -228,7 +228,7 @@ states:
   exchangeGoesOn:
     type: final
     title: Go on as an exchange that names nothing
-    source: apps/auth-server/src/app/routes/oauth/token.ts:5008
+    source: apps/auth-server/src/app/routes/oauth/token.ts:5059
 
   # Exits: tokens
 
@@ -236,7 +236,7 @@ states:
     type: final
     title: Answer a child with what it is for and what it may do
     description: 'The row of its token keeps the objects, and beside them what the parent signed (spawn_receipt).'
-    source: apps/auth-server/src/app/routes/oauth/token.ts:5657
+    source: apps/auth-server/src/app/routes/oauth/token.ts:5708
     response:
       status: 200
       headers:
@@ -254,7 +254,7 @@ states:
   token_narrowed:
     type: final
     title: Answer with a narrower token that has what was named
-    source: apps/auth-server/src/app/routes/oauth/token.ts:5657
+    source: apps/auth-server/src/app/routes/oauth/token.ts:5708
     response:
       status: 200
       headers:
@@ -270,7 +270,7 @@ states:
   token_without_details:
     type: final
     title: Answer with a token that says nothing of what its agent may do
-    source: apps/auth-server/src/app/routes/oauth/token.ts:5657
+    source: apps/auth-server/src/app/routes/oauth/token.ts:5708
     response:
       status: 200
       headers:
@@ -287,7 +287,7 @@ states:
     type: final
     title: Refuse authorization_details for an identity assertion
     code: invalid_request
-    source: apps/auth-server/src/app/routes/oauth/token.ts:696
+    source: apps/auth-server/src/app/routes/oauth/token.ts:701
     response:
       status: 400
       headers:
@@ -319,7 +319,7 @@ states:
     type: final
     title: Refuse a client that is no agent type
     code: invalid_authorization_details
-    source: apps/auth-server/src/app/routes/oauth/token.ts:4633
+    source: apps/auth-server/src/app/routes/oauth/token.ts:4684
     response:
       status: 400
       headers:
@@ -334,7 +334,7 @@ states:
     type: final
     title: Refuse an object that is not what the type allows
     code: invalid_authorization_details
-    source: apps/auth-server/src/app/routes/oauth/token.ts:4633
+    source: apps/auth-server/src/app/routes/oauth/token.ts:4684
     response:
       status: 400
       headers:
@@ -349,7 +349,7 @@ states:
     type: final
     title: Refuse more than one object of the token holds
     code: invalid_authorization_details
-    source: apps/auth-server/src/app/routes/oauth/token.ts:4633
+    source: apps/auth-server/src/app/routes/oauth/token.ts:4684
     response:
       status: 400
       headers:
@@ -364,7 +364,7 @@ states:
     type: final
     title: Refuse what an agent names of the token of another
     code: invalid_authorization_details
-    source: apps/auth-server/src/app/routes/oauth/token.ts:4633
+    source: apps/auth-server/src/app/routes/oauth/token.ts:4684
     response:
       status: 400
       headers:
@@ -380,7 +380,7 @@ states:
     title: Refuse a right the agent type is not registered for
     description: The agent is not told which one it was.
     code: invalid_authorization_details
-    source: apps/auth-server/src/app/routes/oauth/token.ts:4633
+    source: apps/auth-server/src/app/routes/oauth/token.ts:4684
     response:
       status: 400
       headers:
@@ -427,4 +427,4 @@ assertions:
   - id: nothing-named-is-nothing-given
     never: "granted and named != 'once'"
     say: 'No token has authorization_details that its exchange did not name, each in the one place they belong'
-    source: apps/auth-server/src/app/routes/oauth/token.ts:4613
+    source: apps/auth-server/src/app/routes/oauth/token.ts:4664

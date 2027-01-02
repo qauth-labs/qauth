@@ -211,6 +211,7 @@ describe('the account API’s addresses and their change (#690, real containers)
       treeId: null,
       grantedAud: null,
       authorizationDetails: null,
+      agentId: null,
       scopes: ['openid'],
       expiresAt: Date.now() + 600_000,
     });

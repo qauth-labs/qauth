@@ -1,6 +1,6 @@
 {
   "page": "ceremony-app/consent",
-  "description": "An agent's whole tree allowed with JavaScript off (#1714): the consent shows the code to compare with the agent's session, the agents it may start, how deep and until when, and each right under the system that gives it, and the agent's own words, markup included, as plain text in a box below them. Allow posts its form with \"Remember this decision\" checked.",
+  "description": "An agent's whole tree allowed with JavaScript off (#1714): the consent shows the code to compare with the agent's session, the person's own agent it roots in (#1696), the agents it may start, how deep and until when, and each right under the system that gives it, and the agent's own words, markup included, as plain text in a box below them. Allow posts its form with \"Remember this decision\" checked.",
   "steps": [
     { "goto": "/ui/interaction/Y29uc2VudC1hZ2VudC10cmVlLWludGVyYWN0aW9uLTM" },
     {
@@ -9,6 +9,7 @@
         "text": "January 31, 2099 at 9:30 AM UTC"
       }
     },
+    { "expect": { "text": "Release bot, owned by you" } },
     { "expect": { "heading": "Compare this code", "text": "K7PX29QD" } },
     {
       "expect": {

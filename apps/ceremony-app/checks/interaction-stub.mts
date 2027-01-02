@@ -39,7 +39,7 @@
  *   `CONSENT_AGENT_ID`, an AI agent an admin registered, whose code goes to
  *   this device, with a lifespan, as while the Authority Tree is off;
  *   `CONSENT_TREE_ID`, the same agent with the whole ceiling of its tree (#1714):
- *   the agents it may start, its depth and its end, a binding code, rights of two
+ *   the person's own agent it roots in (#1696), the agents it may start, its depth and its end, a binding code, rights of two
  *   systems, and its own words, markup among them (#1695);
  *   `CONSENT_RIGHTS_ID`, one with as many rights as a request holds;
  *   `CONSENT_RESUMED_ID`, one that continues a tree the person allowed before;
@@ -1116,9 +1116,23 @@ function consentRead(
 /** The ceiling of a tree of which an operator and a request say the least. */
 const SMALL_TREE = { agents: [], max_depth: 4, continues: false, rights: [] };
 
+/** Where the stub serves the picture of the agent that {@link TREE} roots in (#1696). */
+const AGENT_AVATAR_PATH = `/interaction/v1-rc.0/agent/019b2d4e-6f7a-7b8c-9d0e-1f2a3b4c5d6e/avatar/${'ab'.repeat(32)}`;
+/** That picture: a PNG of one pixel. */
+const AGENT_AVATAR = Buffer.from(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
+  'base64'
+);
+
 /** A ceiling with every member the consent step has. */
 const TREE = {
   ...SMALL_TREE,
+  principal: {
+    id: '019b2d4e-6f7a-7b8c-9d0e-1f2a3b4c5d6e',
+    handle: 'release-bot',
+    name: 'Release bot',
+    avatar: { url: AGENT_AVATAR_PATH, width: 1, height: 1 },
+  },
   agents: [
     { client_id: 'release-agent', name: 'Example Agent' },
     { client_id: 'https://reviewer.example.com/oauth/client.json' },
@@ -3562,6 +3576,15 @@ export function createInteractionStub(): Server {
         'x-content-type-options': 'nosniff',
       });
       response.end(image);
+      return;
+    }
+    if (request.method === 'GET' && url === AGENT_AVATAR_PATH) {
+      response.writeHead(200, {
+        'content-type': 'image/png',
+        'cache-control': 'private, max-age=86400, immutable',
+        'x-content-type-options': 'nosniff',
+      });
+      response.end(AGENT_AVATAR);
       return;
     }
     const [id = '', operation] = url.startsWith(PREFIX)

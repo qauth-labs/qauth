@@ -122,6 +122,14 @@ export function uriMatching(
     .meta({ format: 'uri', description });
 }
 
+/** A path on the realm origin (the contract's `sameOriginPath`): never `//…`, and no `.` or `..` segment. */
+export function sameOriginPath(description: string) {
+  return matching(
+    z.string().min(2).max(255, STOP_AT_MAX),
+    '^(?:/[A-Za-z0-9_~-][A-Za-z0-9._~-]*)+$'
+  ).meta({ description });
+}
+
 /** Mark a value that a client or a device declared (the contract's `declared`). */
 export function declared<T extends z.ZodType>(schema: T): T {
   return schema.meta({ 'x-qauth-declared': true });

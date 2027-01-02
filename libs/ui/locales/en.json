@@ -2811,6 +2811,10 @@
     "message": "This app is an AI agent.",
     "description": "A notice on the page when the app is an AI agent: a program that acts on the person's behalf."
   },
+  "ceremony.consent.agent.named": {
+    "message": "<name></name>, owned by you",
+    "description": "Under that notice, when the app works as one agent that the person set up: the name they gave it, and that it is theirs. The page puts the name between the <name> tags; keep the tags, with nothing between them."
+  },
   "ceremony.consent.agent.until-revoked": {
     "message": "It may keep working until you revoke it.",
     "description": "Under that notice: how long the agent may keep acting once allowed, when the service sets no limit."

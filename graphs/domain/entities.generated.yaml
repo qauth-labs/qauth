@@ -553,6 +553,7 @@ entities:
       consentBasis: { type: string, enum: [user, administrative], default: user, column: { name: consent_basis, type: consent_basis } }
       authorizationDetails: { column: { name: authorization_details, type: jsonb } }
       sessionRef: { type: [string, "null"], column: { name: session_ref, type: text } }
+      agentId: { type: [string, "null"], format: uuid, column: { name: agent_id, type: uuid } }
       spawnAudience: { column: { name: spawn_audience, type: jsonb } }
       expiresAt: { type: integer, column: { name: expires_at, type: bigint } }
       used: { type: boolean, default: false, column: { name: used, type: boolean } }
@@ -565,6 +566,7 @@ entities:
     indexes:
       idx_authorization_codes_active: { fields: [code, expiresAt], where: "used = false" }
     checks:
+      authorization_codes_agent_id_of_agent: agent_client OR agent_id IS NULL
       authorization_codes_agent_task_of_agent: agent_client OR (authorization_details IS NULL AND session_ref IS NULL)
       authorization_codes_amr_valid: "amr IS NULL OR (auth_time IS NOT NULL AND jsonb_typeof(amr) = 'array' AND amr <> '[]'::jsonb)"
       authorization_codes_assurance_level_valid: "assurance_level IS NULL OR assurance_level IN ('substantial', 'high')"
@@ -1520,6 +1522,7 @@ entities:
       treeId: { type: [string, "null"], format: uuid, column: { name: tree_id, type: uuid } }
       grantedAud: { column: { name: granted_aud, type: jsonb } }
       authorizationDetails: { column: { name: authorization_details, type: jsonb } }
+      agentId: { type: [string, "null"], format: uuid, column: { name: agent_id, type: uuid } }
       accessTokenJti: { type: [string, "null"], format: uuid, column: { name: access_token_jti, type: uuid } }
       authorizationCodeId:
         type: [string, "null"]
@@ -1538,6 +1541,7 @@ entities:
       idx_refresh_tokens_tree_id: { fields: [treeId], where: tree_id IS NOT NULL AND NOT revoked }
       idx_refresh_tokens_user_active: { fields: [userId, expiresAt], where: "revoked = false" }
     checks:
+      refresh_tokens_agent_id_of_tree: agent_id IS NULL OR tree_id IS NOT NULL
       refresh_tokens_amr_valid: "amr IS NULL OR (auth_time IS NOT NULL AND jsonb_typeof(amr) = 'array' AND amr <> '[]'::jsonb)"
       refresh_tokens_auth_time_positive: "auth_time IS NULL OR auth_time > 0"
       refresh_tokens_authorization_details_of_tree: "authorization_details IS NULL OR (tree_id IS NOT NULL AND (jsonb_typeof(authorization_details) = 'array' AND authorization_details <> '[]'::jsonb))"

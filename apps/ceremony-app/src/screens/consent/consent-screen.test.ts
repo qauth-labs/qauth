@@ -631,6 +631,86 @@ describe('the consent screen', () => {
       ]);
     });
 
+    describe('that roots in an agent of the person (#1696)', () => {
+      const PRINCIPAL = {
+        id: '019b2d4e-6f7a-7b8c-9d0e-1f2a3b4c5d6e',
+        handle: 'release-bot',
+        name: 'Release bot',
+        avatar: {
+          url: '/interaction/v1-rc.0/agent/019b2d4e-6f7a-7b8c-9d0e-1f2a3b4c5d6e/avatar/abc',
+          width: 256,
+          height: 128,
+        },
+      };
+      const pictures = (html: string) =>
+        [...walk(only(html, 'data-named-agent'))].filter(
+          (node): node is Element => isElement(node) && node.tagName === 'img'
+        );
+
+      it('names it first in the note, as the person’s own, with its handle and its picture', async () => {
+        const html = await withTree({ ...TREE, principal: PRINCIPAL });
+
+        expect(wordsIn(html, 'data-named-agent')).toEqual([
+          'Release bot , owned by you release-bot',
+        ]);
+        expect(wordsOf(only(html, 'data-agent'))).toMatch(
+          /^This app is an AI agent\. Release bot , owned by you release-bot With/
+        );
+        const [picture] = pictures(html);
+        expect(picture && attribute(picture, 'src')).toBe(PRINCIPAL.avatar.url);
+        // The name beside it says the same.
+        expect(picture && attribute(picture, 'alt')).toBe('');
+      });
+
+      it('names it without a picture where it has none, or one of another origin', async () => {
+        const { avatar, ...named } = PRINCIPAL;
+        for (const url of [
+          undefined,
+          'https://pictures.example.com/a.png',
+          '//pictures.example.com/a.png',
+          'data:image/png;base64,AAAA',
+        ]) {
+          const html = await withTree({
+            ...LEAST,
+            principal: {
+              ...named,
+              ...(url === undefined ? {} : { avatar: { ...avatar, url } }),
+            },
+          });
+          expect(wordsIn(html, 'data-named-agent')).toEqual([
+            'Release bot , owned by you release-bot',
+          ]);
+          expect(pictures(html), url).toEqual([]);
+        }
+      });
+
+      it('draws a name with markup or bidi characters as plain text', async () => {
+        const html = await withTree({
+          ...LEAST,
+          principal: {
+            ...PRINCIPAL,
+            avatar: undefined,
+            name: '<b>Release</b>\u202E\u2066 bot',
+          },
+        });
+        expect(wordsIn(html, 'data-named-agent')).toEqual([
+          '<b>Release</b>\\u{202E}\\u{2066} bot , owned by you release-bot',
+        ]);
+        expect(html).not.toContain('<b>');
+        expect(html).not.toMatch(/[\u202E\u2066]/);
+      });
+
+      it('says nothing of one where the request names none', async () => {
+        for (const html of [
+          await withTree(TREE),
+          await page(read({ params: { agent: {} } })),
+        ]) {
+          expect(elementsWith(html, 'data-named-agent')).toEqual([]);
+          expect(html).not.toContain('owned by you');
+        }
+      });
+    });
+
     it('says in QAuth’s words how long it may work, for both answers, and how far it may pass the access on', async () => {
       expect(wordsIn(await withTree(TREE), 'data-agent')).toEqual([
         [

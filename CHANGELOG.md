@@ -103,6 +103,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   deactivation and reactivation is an event. The six operations are marked
   `experimental` in the contract, which now names the stability of each operation.
   While the switch is off, its default, they answer as a path that does not exist.
+- **A person gives a program access as an agent of their own** ([#1696], ADR-014 §1,
+  §13, ADR-015 Decision 8). With `AUTHORITY_TREE_ENABLED` on, an agent type names an
+  agent in its authorization request with the new `agent_id`, by handle or by id. The
+  consent screen says which one it is, such as "Release bot, owned by you", with its
+  picture, and introspection returns it in `qauth_delegation.agent` for every token of
+  the tree. Only the agent's owner can allow it, with a verified account, while the
+  agent is active, and only for scopes of its root ceiling. All of that is checked again
+  when the person answers and when the code is redeemed. **A client is not told why an
+  agent is none the person can give access to**: an unknown, a foreign and an inactive
+  one are the same `invalid_request`, and the event `authorization.failed` has the
+  reason. A scope beyond the ceiling is `invalid_scope`, and `authorization_details`
+  beside `agent_id` are refused until [#1705]. The picture is served at the new
+  `GET /interaction/v1-rc.0/agent/{agentId}/avatar/{digest}`. In the Interaction API the
+  consent step has the new member `agent.tree.principal`, which a ceremony app of your
+  own shows. Migration 0161 adds a nullable `agent_id` to `authorization_codes` and
+  `refresh_tokens` ([upgrade note](https://docs.qauth.dev/operate/upgrades/#the-agent-a-grant-is-for)).
+  With the switch off, its default, the parameter is ignored and nothing changes.
+  [Name the person's own agent](https://docs.qauth.dev/integrate/agent-authorization/#name-the-persons-own-agent)
+  has the details.
 - **Every token of an Authority Tree is in the ledger, or it is not handed out**
   ([#1686], ADR-014 §2, §6). With `AUTHORITY_TREE_ENABLED` on, each code grant,
   refresh and exchange in a tree writes one row in the transaction that issues the
@@ -11785,6 +11804,7 @@ It adds migrations 0068 and 0069.
 [#1691]: https://github.com/qauth-labs/qauth/issues/1691
 [#1694]: https://github.com/qauth-labs/qauth/issues/1694
 [#1695]: https://github.com/qauth-labs/qauth/issues/1695
+[#1696]: https://github.com/qauth-labs/qauth/issues/1696
 [#1700]: https://github.com/qauth-labs/qauth/issues/1700
 [#1887]: https://github.com/qauth-labs/qauth/issues/1887
 [#1701]: https://github.com/qauth-labs/qauth/issues/1701
@@ -11793,6 +11813,7 @@ It adds migrations 0068 and 0069.
 [#1711]: https://github.com/qauth-labs/qauth/issues/1711
 [#1712]: https://github.com/qauth-labs/qauth/issues/1712
 [#1703]: https://github.com/qauth-labs/qauth/issues/1703
+[#1705]: https://github.com/qauth-labs/qauth/issues/1705
 [#1708]: https://github.com/qauth-labs/qauth/issues/1708
 [#1713]: https://github.com/qauth-labs/qauth/issues/1713
 [#1736]: https://github.com/qauth-labs/qauth/issues/1736

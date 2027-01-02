@@ -52,6 +52,17 @@ const INTERACTION = {
       resources: [],
       agent: {
         tree: {
+          // The longest name and handle an agent may have (#1696).
+          principal: {
+            id: '019b2d4e-6f7a-7b8c-9d0e-1f2a3b4c5d6e',
+            name: 'N'.repeat(100),
+            handle: 'h'.repeat(63),
+            avatar: {
+              url: '/interaction/v1-rc.0/agent/a/avatar/b',
+              width: 1024,
+              height: 1024,
+            },
+          },
           agents: Array.from({ length: 16 }, (_, n) => ({
             client_id: `${n}-${'c'.repeat(200)}`,
             name: 'n'.repeat(64),

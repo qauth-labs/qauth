@@ -17,6 +17,7 @@ import {
   integerEnum,
   matching,
   object,
+  sameOriginPath,
   verbatim,
 } from '../zod-kit';
 import { accountIdentifier, identifierPersonal } from './shared';
@@ -39,6 +40,38 @@ const USER_CODE_PATTERN =
 /** The ceiling of an Authority Tree (ADR-014 §11, #1695, #1714). */
 const agentTree = object(
   {
+    principal: object(
+      {
+        id: matching(
+          z.string().max(36),
+          '^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$'
+        ).meta({
+          description:
+            'The agent’s id, which the ledger and introspection name it by.',
+        }),
+        handle: matching(
+          z.string().min(2).max(63),
+          '^[a-z0-9][a-z0-9-]*$'
+        ).meta({
+          description:
+            'Its handle, unique in the realm: what tells two agents of one name apart.',
+        }),
+        name: displayText(
+          'declared',
+          100,
+          'The name its owner gave it, who is the person the screen asks, stripped of what no screen may show. The handle where nothing is left of it.'
+        ),
+        avatar: object(
+          {
+            url: sameOriginPath('Where the realm origin serves the picture.'),
+            width: integer(1, 1024, 'Its width in pixels.'),
+            height: integer(1, 1024, 'Its height in pixels.'),
+          },
+          'Its picture, a PNG that the server encoded itself, for a private agent too. Absent when it has none.'
+        ).optional(),
+      },
+      'The agent of the person’s own that the tree roots in (`agent_id`, ADR-014 §13). The screen names it, says that the person owns it, and shows its picture. Present only when the request names an agent. The server checked that it is active and that this person owns it, and checks both again when the person answers and when the code is redeemed.'
+    ).optional(),
     agents: array(
       object({
         client_id: displayText('realm', 256, 'The agent’s `client_id`.'),

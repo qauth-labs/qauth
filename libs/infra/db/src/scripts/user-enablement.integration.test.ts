@@ -277,6 +277,7 @@ describe('setUserEnabled (real Postgres)', () => {
         treeId: null,
         grantedAud: null,
         authorizationDetails: null,
+        agentId: null,
         scopes: ['openid'],
         expiresAt: Date.now() + HOUR,
       });

@@ -396,6 +396,7 @@ describe('the display rule (ADR-019 Decision 6)', () => {
         'ClientDisplay.declaredName',
         'ConsentParams.agent.tree.agents.items.name',
         'ConsentParams.agent.tree.binding_code',
+        'ConsentParams.agent.tree.principal.name',
         'ConsentParams.agent.tree.purpose',
         'ConsentParams.agent.tree.rights.items.actions.items',
         'ConsentParams.agent.tree.rights.items.locations.items',

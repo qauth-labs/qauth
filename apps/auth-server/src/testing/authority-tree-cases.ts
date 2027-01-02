@@ -132,12 +132,13 @@ const AUTHORIZATION_DETAILS = JSON.stringify([
 ]);
 /**
  * What the tree adds to a request, each in a form it takes or refuses while it is on: the
- * parameters (#1695, #1714, #1694), and the headers a node asks introspection with (#1724).
+ * parameters (#1695, #1714, #1696, #1694), and the headers a node asks introspection with (#1724).
  */
 const TREE_PARAMETERS = {
   authorize: {
     authorization_details: AUTHORIZATION_DETAILS,
     qauth_binding_code: 'K7PX29QD',
+    agent_id: 'release-bot',
   },
   token: {
     authorization_details: AUTHORIZATION_DETAILS,

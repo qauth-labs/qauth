@@ -9504,6 +9504,70 @@
                 "type": "object",
                 "description": "What the grant allows as a whole (ADR-014 §11), to this agent and to every agent that works for it: none of them gets more. The screen shows each item of it, and no count in place of one. Present only while the server has the Authority Tree on. `purpose`, `task`, `session_ref`, `binding_code` and `rights` come from the client, as its authorization request said them: the screen shows each string as text.",
                 "properties": {
+                  "principal": {
+                    "type": "object",
+                    "description": "The agent of the person’s own that the tree roots in (`agent_id`, ADR-014 §13). The screen names it, says that the person owns it, and shows its picture. Present only when the request names an agent. The server checked that it is active and that this person owns it, and checks both again when the person answers and when the code is redeemed.",
+                    "properties": {
+                      "id": {
+                        "type": "string",
+                        "maxLength": 36,
+                        "pattern": "^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$",
+                        "description": "The agent’s id, which the ledger and introspection name it by."
+                      },
+                      "handle": {
+                        "type": "string",
+                        "minLength": 2,
+                        "maxLength": 63,
+                        "pattern": "^[a-z0-9][a-z0-9-]*$",
+                        "description": "Its handle, unique in the realm: what tells two agents of one name apart."
+                      },
+                      "name": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 100,
+                        "pattern": "^[^<>\\p{C}\\p{Z}\\u115F\\u1160\\u3164\\uFFA0](?:[^<>\\p{C}\\p{Zl}\\p{Zp}\\u115F\\u1160\\u3164\\uFFA0]*[^<>\\p{C}\\p{Z}\\u115F\\u1160\\u3164\\uFFA0])?$",
+                        "x-qauth-display": "declared",
+                        "description": "The name its owner gave it, who is the person the screen asks, stripped of what no screen may show. The handle where nothing is left of it."
+                      },
+                      "avatar": {
+                        "type": "object",
+                        "description": "Its picture, a PNG that the server encoded itself, for a private agent too. Absent when it has none.",
+                        "properties": {
+                          "url": {
+                            "type": "string",
+                            "minLength": 2,
+                            "maxLength": 255,
+                            "pattern": "^(?:/[A-Za-z0-9_~-][A-Za-z0-9._~-]*)+$",
+                            "description": "Where the realm origin serves the picture."
+                          },
+                          "width": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 1024,
+                            "description": "Its width in pixels."
+                          },
+                          "height": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 1024,
+                            "description": "Its height in pixels."
+                          }
+                        },
+                        "required": [
+                          "url",
+                          "width",
+                          "height"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "handle",
+                      "name"
+                    ],
+                    "additionalProperties": false
+                  },
                   "agents": {
                     "type": "array",
                     "description": "The agents the client may start, in the operator’s order, itself among them when it may start another of its own kind. Empty when it may start none. Each is in `audience` or `resources` too: a screen names it here, and not a second time as a place where the token works.",

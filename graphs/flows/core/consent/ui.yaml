@@ -16,7 +16,8 @@
 # - Drawn per item of the step's data (repeat), each where the data holds it: a scope's sensitive and dangerous
 #   marks, the note under a list that holds a dangerous scope, the resources the request named, then the audience the
 #   operator configured where the request named none, or else the line that only the app, or only the app and the
-#   agents it may start, can use the access, the binding code, and the line for a list with no scope. So are
+#   agents it may start, can use the access, the binding code, and the line for a list with no scope. So is
+#   the person's own agent the tree roots in, where the request names one, with its picture where it has one, and so are
 #   the parts of an agent's tree: the code, the agents, the rights and the agent's words, each with its heading. The declared name is drawn only when the
 #   client declared one.
 # - Not drawn, because this flow has no state or variable that says when the read offers them: "Not you? Sign out"
@@ -55,6 +56,8 @@ samples:
   code: K7PX29QD
   agent: release-reviewer
   agentName: Release reviewer
+  ownAgent: Release bot
+  handle: release-bot
   system: github
   action: contents:read
   place: https://git.example.com/acme/widgets
@@ -202,6 +205,22 @@ nodes:
       }
     in: [showingStepForAgent, showingPersonal]
     when: agentClient
+    source: apps/ceremony-app/src/screens/consent/consent-screen.tsx
+  # First in that note, where the request names one (#1696): the person's own agent that the tree roots in, which the server
+  # checked. Its picture, from the realm's own origin alone, stands beside the two and says nothing they do not.
+  agentNamed:
+    type: text
+    component: Text
+    text: { key: Consent.agent.named, params: { agent: ownAgent } }
+    in: [showingStepForAgent, showingPersonal]
+    when: treeShown
+    source: apps/ceremony-app/src/screens/consent/consent-screen.tsx
+  agentHandle:
+    type: text
+    component: Text
+    text: { key: Consent.agent.handle, params: { handle: handle } }
+    in: [showingStepForAgent, showingPersonal]
+    when: treeShown
     source: apps/ceremony-app/src/screens/consent/consent-screen.tsx
   # The rest of that note for an agent whose approval starts a tree (#1714): how long without "Remember this decision",
   # and how far it may pass the access on.
@@ -456,6 +475,10 @@ rules:
       Every agent the tree may start, every right of it, how deep it goes and when it ends is drawn, one item a line, and
       no count stands for one. What a read holds and the page cannot draw is no state of this screen: the auth server
       refuses the request first (ADR-014 §11, #1714).
+  - id: names-the-persons-own-agent
+    rule: >-
+      Where the request names an agent, the screen says which one and that the person owns it, with its handle, before what
+      the grant allows: two agents may have one name (ADR-014 §11, #1696).
   - id: agent-words-stand-for-no-right
     rule: >-
       Every right an agent asks for is drawn in full, before what the agent says of itself. Its purpose, its task and its

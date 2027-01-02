@@ -46,6 +46,8 @@ policies:
     source: apps/auth-server/src/app/routes/account/agents.ts:271
 
 actions:
+  # A tree that roots in an agent reads and locks its row and changes nothing of it, so it is no action here (#1696):
+  # authority-tree.root-agent draws it.
   Agent.create:
     source: apps/auth-server/src/app/helpers/account-agents.ts:229
     body:

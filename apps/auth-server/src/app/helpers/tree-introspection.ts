@@ -44,6 +44,12 @@ export async function treeTokenStanding(
   if (path === undefined) return { refusal: 'authority_tree_token_unknown' };
   if (path.revokedAt !== null)
     return { refusal: 'authority_tree_token_revoked' };
+  // The ledger outlives the agents it names. An agent goes only with its owner's
+  // account, and then no token of the account is active any more.
+  const agent =
+    path.agentId === null
+      ? undefined
+      : await fastify.repositories.agents.findById(realmId, path.agentId);
   const isOfTree = node !== undefined && node.treeId === treeId;
   return {
     delegation: {
@@ -51,6 +57,9 @@ export async function treeTokenStanding(
       ...(path.parentJti === null ? {} : { parent_jti: path.parentJti }),
       depth: path.depth,
       revoked: false,
+      ...(agent === undefined
+        ? {}
+        : { agent: { id: agent.id, handle: agent.handle } }),
       chain: path.ancestors.map((above) => ({
         jti: above.jti,
         client_id: above.clientId,

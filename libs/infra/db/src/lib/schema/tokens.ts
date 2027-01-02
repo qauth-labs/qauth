@@ -334,6 +334,14 @@ export const authorizationCodes = pgTable(
      */
     sessionRef: text('session_ref'),
     /**
+     * The agent the person roots the tree in (ADR-014 §13, #1696): an
+     * `agents.id`, which the exchange of the code checks again before it writes
+     * the tree's first row. A plain id with no foreign key, as `tree_id` and the
+     * ledger's `agent_id` are. NULL when the request names none, and on every
+     * code of a client that was no agent at the approval.
+     */
+    agentId: uuid('agent_id'),
+    /**
      * The agents the consent step showed beside the resources (issue #1687,
      * ADR-014 §11): the client itself and the agent types of its
      * `oauth_clients.spawn_allowlist`. `/oauth/token` puts one in the token's
@@ -436,6 +444,11 @@ export const authorizationCodes = pgTable(
     check(
       'authorization_codes_agent_task_of_agent',
       sql`${t.agentClient} OR (${t.authorizationDetails} IS NULL AND ${t.sessionRef} IS NULL)`
+    ),
+    /** So is the agent its tree roots in. */
+    check(
+      'authorization_codes_agent_id_of_agent',
+      sql`${t.agentClient} OR ${t.agentId} IS NULL`
     ),
     check(
       'authorization_codes_authorization_details_is_list',
@@ -631,6 +644,15 @@ export const refreshTokens = pgTable(
       AgentTaskDetail[]
     >(),
     /**
+     * The agent a tree's family roots in (ADR-014 §1, §13, #1696): the
+     * authorization code's, which every rotation copies. The root row of the
+     * ledger decides what each token's row says, and this names the families of
+     * an agent. NULL when the grant names none, and for a token that an earlier
+     * release rotated. Only beside a `tree_id`. The repository's insert type
+     * requires the key.
+     */
+    agentId: uuid('agent_id'),
+    /**
      * The `jti` of the access token a rotation in an Authority Tree issued with
      * this token (ADR-015 Decision 2, #1729): its row in `agent_token_ledger`. A
      * client that lost the answer sends the rotated token again, and this says
@@ -713,6 +735,11 @@ export const refreshTokens = pgTable(
     check(
       'refresh_tokens_authorization_details_of_tree',
       sql`${t.authorizationDetails} IS NULL OR (${t.treeId} IS NOT NULL AND ${isFilledList(t.authorizationDetails)})`
+    ),
+    /** An agent is what a tree roots in. */
+    check(
+      'refresh_tokens_agent_id_of_tree',
+      sql`${t.agentId} IS NULL OR ${t.treeId} IS NOT NULL`
     ),
   ]
 );

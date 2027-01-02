@@ -876,6 +876,7 @@ describe('the account API’s security log and “this wasn’t me” (#689, rea
       treeId: null,
       grantedAud: null,
       authorizationDetails: null,
+      agentId: null,
       scopes: ['openid'],
       expiresAt: Date.now() + 600_000,
     });
@@ -985,6 +986,7 @@ describe('the account API’s security log and “this wasn’t me” (#689, rea
       treeId: null,
       grantedAud: null,
       authorizationDetails: null,
+      agentId: null,
       scopes: ['openid'],
       expiresAt: Date.now() + 600_000,
     });
