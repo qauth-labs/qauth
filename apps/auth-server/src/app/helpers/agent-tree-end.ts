@@ -12,7 +12,8 @@ import type { EventTransaction } from './user-events';
  *
  * What starts from the root's grant needs no call (ADR-015 Decision 1, #1711):
  * whoever revokes the last live refresh token of a tree ends the tree as that
- * commits, by a trigger of the database. Only a client's revocation and a withdrawn
+ * commits, by a trigger of the database. Nor does what is taken from a client or an
+ * account (#1725): their triggers run as the row is written. Only a client's revocation and a withdrawn
  * consent then call {@link denylistTree}. Every other path has an answer of its own,
  * and the repair job writes the denylist for it.
  *

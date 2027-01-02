@@ -1056,8 +1056,17 @@ Your authorization code ends too, when you have not redeemed it yet.
 A refresh ends nothing: you have the new refresh token by then. So store it before you
 use it, and send the old one again only when no answer came. An approval that gave no refresh token has
 nothing that could end before its tokens do. Its tree is over when they expire, or when
-you revoke one. And when a client or an account is deleted its refresh tokens go with it,
-unrevoked: the agents it started work on until their access tokens expire.
+you revoke one.
+
+#### When an operator takes something from your client
+
+An agent also ends, with everything it started, for what happens to its own client, in
+whoever's tree it is: when the client is deleted or suspended, and when its agent mode is
+lowered below an `agent:` scope the agent holds. The whole tree ends where that agent is the
+one the person approved, and when the person's account is deleted. Nothing tells you but the
+next answer: a refused exchange or refresh, or `{ "active": false }`.
+[What ends the nodes of a client](/operate/clients/#what-ends-the-nodes-of-a-client) has the
+operator's side.
 
 ### End an agent by its name
 

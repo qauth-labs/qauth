@@ -15,6 +15,7 @@ import {
   generateJwtPem,
   startE2eInfrastructure,
 } from '../testing/e2e-harness';
+import { plantTree } from '../testing/planted-trees';
 
 /**
  * THE SEED SCRIPT ON THE REALM FILE (issue #533), against a real Postgres:
@@ -27,6 +28,8 @@ import {
  * - `--sync` writes the fields and leaves the secret hash as it was.
  * - `--dry-run` prints the plan and changes nothing but its audit row.
  * - A file's `policies` are applied, through the policy store.
+ * - A client `--sync` gives a lower agent mode loses the agents above it, and
+ *   the run and its dry run say how many (#1725).
  * - Each run writes one admin audit row, actor kind `host_operator`, with
  *   the operating-system user and the host; a run that fails, a `failed`
  *   row of its own.
@@ -505,6 +508,45 @@ describe('db:seed-oauth-clients on the realm file (#533)', () => {
       operation_id: 'realms.imports.plan',
       operation_class: 'read',
     });
+  });
+
+  it('--sync ends the agents of a client the file gives a lower mode, and says how many (#1725)', async () => {
+    const id = clientId('lowered');
+    const file = (max_agent_mode: string) => ({
+      realm: E2E_REALM_NAME,
+      clients: [
+        {
+          client_id: id,
+          name: id,
+          is_agent: true,
+          max_agent_mode,
+          token_endpoint_auth_method: 'private_key_jwt',
+          jwks_uri: `https://${id}.example.com/jwks.json`,
+          grant_types: ['authorization_code', 'refresh_token'],
+          redirect_uris: [`https://${id}.example.com/callback`],
+        },
+      ],
+    });
+    const created = await seed(file('exec'));
+    expect(created.code, created.stderr).toBe(0);
+    const tree = await plantTree(app(), realmId, {
+      root: { client: 'another' },
+      lowered: { client: id, under: 'root', scope: ['agent:exec'] },
+      'below lowered': { client: 'another', under: 'lowered' },
+      within: { client: id, under: 'root' },
+    });
+    const warning = 'the import ends 2 live agent nodes at once';
+
+    const planned = await seed(file('readonly'), '--sync', '--dry-run');
+    expect(planned.code, planned.stderr).toBe(0);
+    expect(planned.stdout).toContain(warning);
+    expect(await tree.left()).toHaveLength(4);
+
+    const applied = await seed(file('readonly'), '--sync');
+    expect(applied.code, applied.stderr).toBe(0);
+    expect(applied.stderr).toContain(warning);
+    expect(await tree.left()).toEqual(['root', 'within']);
+    expect(await tree.reasons()).toEqual(['agent_mode_lowered']);
   });
 
   it('applies the policies a file holds', async () => {

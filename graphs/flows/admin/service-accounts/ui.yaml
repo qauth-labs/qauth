@@ -229,7 +229,7 @@ nodes:
     role: table
     name: { key: ServiceAccounts.changesCaption }
     in: [reviewing, steppingUp, notMade]
-    source: libs/ui/src/interactive/diff-before-save.tsx:183
+    source: libs/ui/src/interactive/diff-before-save.tsx:197
 
   saveButton:
     type: action
@@ -241,7 +241,7 @@ nodes:
     emits: SAVE
     in: [reviewing, steppingUp, notMade]
     disabledIn: [steppingUp]
-    source: libs/ui/src/interactive/diff-before-save.tsx:287
+    source: libs/ui/src/interactive/diff-before-save.tsx:301
 
   # Several buttons open the review, and Back to editing gives the focus to the one that was pressed (graphs/README.md,
   # "UI rules"), or to the page's heading after a form, which is gone by then.
@@ -255,7 +255,7 @@ nodes:
     emits: CANCEL
     in: [reviewing, steppingUp, notMade]
     disabledIn: [steppingUp]
-    source: libs/ui/src/interactive/diff-before-save.tsx:279
+    source: libs/ui/src/interactive/diff-before-save.tsx:293
 
   notMadeAlert:
     type: alert

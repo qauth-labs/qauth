@@ -66,7 +66,7 @@ import { returnedRow } from './returned-row';
  *
  * @param userId - Owner of the tokens: a user id, or a subquery resolving one
  */
-async function lockUserTokens(
+export async function lockUserTokens(
   invoker: DbClient,
   mode: 'rotate' | 'revoke',
   userId: string | SQL
@@ -104,7 +104,7 @@ async function lockUserTokens(
  *
  * @param clientId - The client row's id, or a subquery resolving one
  */
-async function lockClientTokens(
+export async function lockClientTokens(
   invoker: DbClient,
   mode: 'issue' | 'revoke',
   clientId: string | SQL

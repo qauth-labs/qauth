@@ -498,7 +498,7 @@ states:
         say: >-
           the admin presses Save changes: a write, as the preview says of every change of the profile fields, saves at
           once, with no passkey
-        source: libs/ui/src/interactive/diff-before-save.tsx:138
+        source: libs/ui/src/interactive/diff-before-save.tsx:141
       CANCEL:
         target: editing
         say: 'the admin presses Back to editing: nothing is sent, and the list stays as edited'
@@ -535,7 +535,7 @@ states:
       SAVE:
         target: saving
         say: 'the admin presses Save changes again'
-        source: libs/ui/src/interactive/diff-before-save.tsx:287
+        source: libs/ui/src/interactive/diff-before-save.tsx:301
       CANCEL:
         target: editing
         say: 'the admin goes back to editing'
@@ -604,7 +604,7 @@ assertions:
     say: >-
       A change of the profile fields is saved at once only on a preview that calls it a write, as the admin API calls
       every change of userProfile.fields: it never asks for a passkey
-    source: libs/ui/src/interactive/diff-before-save.tsx:136
+    source: libs/ui/src/interactive/diff-before-save.tsx:139
   - id: field-with-values-never-removed-unasked
     never: "removed == 'atOnce' and target != 'unsaved' and target != 'savedEmpty'"
     say: >-

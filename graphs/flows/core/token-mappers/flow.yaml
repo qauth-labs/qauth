@@ -150,7 +150,7 @@ states:
         - guard: asItself
           target: readingClientRoles
           say: 'the client credentials grant decided its own claims'
-          source: apps/auth-server/src/app/routes/oauth/token.ts:3290
+          source: apps/auth-server/src/app/routes/oauth/token.ts:3302
         - target: listingMappers
           say: 'a grant decided its own claims, or userinfo verified its token'
           source: apps/auth-server/src/app/routes/oauth/token.ts:2212
@@ -278,7 +278,7 @@ states:
       - guard: "grant in ['exchange', 'jwtBearer', 'userinfo']"
         target: nothing_added
         say: 'this grant adds no audience'
-        source: apps/auth-server/src/app/routes/oauth/token.ts:5349
+        source: apps/auth-server/src/app/routes/oauth/token.ts:5361
       - guard: "resourceFit == 'resourceNamed'"
         target: nothing_added
         say: 'the token is for the resources its request named, which the consent named too'

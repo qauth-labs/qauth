@@ -7,6 +7,7 @@ import {
   UnprocessableContentError,
   type UnprocessableField,
 } from '../../helpers/api-request-errors';
+import { withNodesEnding } from '../agent-nodes-ending';
 import { withBoundAgentTypes } from './client-fields';
 import { FILE_SOURCE, type ImportPlan, planImport, withheldFile } from './plan';
 import {
@@ -379,9 +380,29 @@ export async function planOfRequest(
   options: PlanOfRequestOptions
 ): Promise<RequestPlan> {
   const prune = body.prune ?? false;
-  if (body.source !== undefined) {
-    return promotionPlanOf(request, realm, body.source, prune, options);
-  }
+  const planned =
+    body.source === undefined
+      ? await filePlanOf(request, realm, body, prune, options)
+      : await promotionPlanOf(request, realm, body.source, prune, options);
+  return {
+    ...planned,
+    plan: await withNodesEnding(
+      request.server.repositories.agentTokenLedger,
+      planned.plan,
+      planned.state.clients,
+      options.tx
+    ),
+  };
+}
+
+/** The plan of importing the realm file `body` carries into `realm`. */
+async function filePlanOf(
+  request: FastifyRequest,
+  realm: ImportRealm,
+  body: ImportRequestBody,
+  prune: boolean,
+  options: PlanOfRequestOptions
+): Promise<RequestPlan> {
   const file = await plannedFileOf(body);
   // The realm's fault, not the file's: the pointer names the whole request.
   const state = await stateOf(

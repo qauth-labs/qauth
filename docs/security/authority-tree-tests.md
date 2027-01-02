@@ -239,8 +239,12 @@ its line, nor whether an issue is still open. A review does all of that.
 - **015-1.2** No token of the tree outlives its end in a race with it.
   - Test: `apps/auth-server/src/app/authority-tree-revocation.integration.test.ts`, "leaves no live descendant when a spawn races the walk"
   - Test: `apps/auth-server/src/app/authority-tree-revocation.integration.test.ts`, "leaves no live refresh token when a refresh races %s, and neither ends in a deadlock"
+  - Test: `apps/auth-server/src/app/authority-tree-client-end.integration.test.ts`, "leaves no live token when a refresh of a root races %s, and neither ends in a deadlock"
+  - Test: `apps/auth-server/src/app/authority-tree-client-end.integration.test.ts`, "gives no node to a type that is %s while its exchange is under way"
 - **015-1.3** The deletion of a client or of an account ends its trees.
-  - Issue: #1725, with the trees of a deleted client and of a deleted account.
+  - Test: `apps/auth-server/src/app/authority-tree-client-end.integration.test.ts`, "ends the tree the deleted type is the root of, and in another its node with what is below it"
+  - Test: `apps/auth-server/src/app/authority-tree-client-end.integration.test.ts`, "has every tree of a deleted account inactive, and says why it ended"
+  - Test: `libs/infra/db/src/lib/repositories/agent-client-end.integration.test.ts`, "keeps the client, its mode and the account when the walk fails"
 - **015-1.4** A person who signs out of a browser keeps their trees, and not a
   family that is in no tree or whose client is no agent any more.
   - Test: `apps/auth-server/src/app/authority-tree-sign-out.integration.test.ts`, "leaves the tree of an agent alone and ends an app of the same sign-in: %s"
@@ -270,15 +274,19 @@ its line, nor whether an issue is still open. A review does all of that.
   - Test: `apps/auth-server/src/app/spawn-allowlist.integration.test.ts`, "gives the next refresh no type added to the list since the consent, and none taken off it"
 - **015-2.2** A lowered `max_agent_mode`, or a cleared `is_agent`, ends each live
   node above the new cap.
-  - Issue: #1725, whichever way the operator lowers it.
+  - Test: `libs/infra/db/src/lib/repositories/agent-client-end.integration.test.ts`, "ends the node above the new one, and leaves the one within it, for the write of the %s"
+  - Test: `libs/infra/db/src/lib/repositories/agent-client-end.integration.test.ts`, "ends every node that holds a mode once the client is no agent, or keeps no mode"
+  - Test: `apps/auth-server/src/app/admin-realm-import-apply.integration.test.ts`, "ends the agent nodes of the clients it deletes and lowers, and its plan says how many (#1725)"
 - **015-2.3** A refused renewal ends the node. The broker never asks again for
   less.
   - Issue: #1698, the renewals of the broker.
 - **015-2.4** An answer to a refresh that was lost on the way is no theft.
   - Issue: #1729, which takes the refresh token of a root once more within a minute.
-- **015-2.5** Residual risk: a cap that is set in the database by hand waits for
-  the next token. A right that an operator takes away stays on the tokens that have
-  it, and a root keeps what was approved until its grant ends.
+- **015-2.5** Residual risk: a cap that is lowered in the database by hand ends the
+  nodes above it too, but takes no lock, so an exchange that is under way may still give
+  such a node a token. A metadata document that stops declaring `is_agent` ends nothing
+  until the person signs out. A right that an operator takes away stays on the tokens
+  that have it, and a root keeps what was approved until its grant ends.
 
 ### ADR-015 Decision 3: Owner routes run the management guard
 

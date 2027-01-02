@@ -277,6 +277,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   ([upgrade note](https://docs.qauth.dev/operate/upgrades/#an-agents-tree-ends-with-its-approval)).
   [When the approval ends](https://docs.qauth.dev/integrate/agent-authorization/#when-the-approval-ends)
   lists what does it.
+- **A client that is deleted, suspended or given a lower agent mode loses its agents at
+  once** ([#1725], ADR-014 §6, ADR-015 Decisions 1 and 2). Deleting or suspending a client
+  ends every live node it has in an Authority Tree, in the trees of other clients too, each
+  with everything it started, and the whole tree where the client is its root. Lowering
+  `max_agent_mode`, or clearing `is_agent`, ends the nodes that hold an `agent:` scope above
+  the mode that is left; a node within it goes on, and a higher mode ends nothing. Deleting
+  an account ends every tree of that person. The database does it in the transaction of the
+  write, whoever makes it: the admin API, a realm-file import, the seed, the developer API,
+  `db:suspend-oauth-client` or a statement by hand. Where it cannot, nothing is written. A
+  suspension that is lifted brings none back. `agent_tree_ends` has the new reasons
+  `client_deleted`, `agent_mode_lowered` and `account_deleted`, which the account API
+  gives as `endReason`. The preview of a client's change has the new member
+  `endingAgentNodes`, the plan of an import says the number in a warning, and the admin
+  console shows both. A refresh at the same moment no longer makes the deletion or the
+  suspension of a client, or the deletion of an account, fail with a deadlock, and a code or
+  an exchange at that moment gives the client no new node. Migration 0158 adds the triggers,
+  an index and one function the `admin` role needs a grant for, and the `web` and `api` roles
+  need one for `users_lock_for_change`
+  ([upgrade note](https://docs.qauth.dev/operate/upgrades/#a-client-that-is-deleted-suspended-or-lowered-loses-its-agents)).
+  A Client ID Metadata Document that stops declaring `is_agent` ends nothing until the
+  person signs out. A deployment that never turned `AUTHORITY_TREE_ENABLED` on has no tree,
+  and nothing else changes.
 - **A person who signs out keeps their agents** ([#1726], ADR-014 decision 1, ADR-015
   Question 1). With `AUTHORITY_TREE_ENABLED` on, ending one session, signing out
   everywhere and the end-session endpoint leave an agent's Authority Tree alone, and its
@@ -11733,6 +11755,7 @@ It adds migrations 0068 and 0069.
 [#1727]: https://github.com/qauth-labs/qauth/issues/1727
 [#1726]: https://github.com/qauth-labs/qauth/issues/1726
 [#1714]: https://github.com/qauth-labs/qauth/issues/1714
+[#1725]: https://github.com/qauth-labs/qauth/issues/1725
 [#1724]: https://github.com/qauth-labs/qauth/issues/1724
 [#1729]: https://github.com/qauth-labs/qauth/issues/1729
 [#1811]: https://github.com/qauth-labs/qauth/issues/1811
