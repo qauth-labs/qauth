@@ -326,7 +326,7 @@ states:
       four grant types and the three client authentication methods a client may register for itself. It drops a field
       it does not know, such as jwks or environment, as RFC 7591 §2 asks. It runs before the token of the request is
       read.
-    source: apps/auth-server/src/app/schemas/oauth.ts:1229
+    source: apps/auth-server/src/app/schemas/oauth.ts:1237
     always:
       - guard: "gate == 'redirectUrisSchemaRefused'"
         target: invalid_redirect_uri.schema

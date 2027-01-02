@@ -27,6 +27,7 @@ import {
 } from 'vitest';
 
 import {
+  CLIENT_AUTHENTICATION_TYP,
   clientAssertionFields,
   type ClientAssertionKey,
   clientAssertionKey,
@@ -2620,14 +2621,27 @@ describe('POST /oauth/introspect — a token of an Authority Tree (ADR-014 §2, 
         depth: 2,
         parentJti: CHILD,
         ancestors: [
-          { jti: ROOT, clientId: 'agent', issuedAt: 1_799_999_000_000 },
-          { jti: CHILD, clientId: 'agent', issuedAt: 1_799_999_500_000 },
+          {
+            jti: ROOT,
+            clientId: 'agent',
+            instanceJkt: 'r'.repeat(43),
+            scope: ['read', 'write'],
+            issuedAt: 1_799_999_000_000,
+          },
+          {
+            jti: CHILD,
+            clientId: 'agent',
+            instanceJkt: null,
+            scope: [],
+            issuedAt: 1_799_999_500_000,
+          },
         ],
       },
     });
 
     const answer = await introspect();
 
+    // No key and no scope of theirs: the caller is no node of the tree.
     expect(answer).toMatchObject({
       act,
       qauth_delegation: {
@@ -2726,5 +2740,334 @@ describe('POST /oauth/introspect — a token of an Authority Tree (ADR-014 §2, 
     findPath.mockRejectedValue(new Error('the database is down'));
 
     await expect(introspect()).rejects.toThrow('the database is down');
+  });
+});
+
+describe('POST /oauth/introspect — asked by a node of an Authority Tree (ADR-014 §2, ADR-015 Decision 3, #1724)', () => {
+  const USER = '019dbc24-7a2d-724d-bf26-1923f21f2234';
+  const TREE = '6f1c2a7e-3b4d-4e5f-9a6b-7c8d9e0f1a2b';
+  const OTHER_TREE = '7f1c2a7e-3b4d-4e5f-9a6b-7c8d9e0f1a2b';
+  const ROOT = '0192f1c4-7777-7000-8000-000000000002';
+  const CHILD = '0192f1c4-7777-7000-8000-000000000003';
+  const JTI = '0192f1c4-7777-7000-8000-000000000004';
+  const OWN_JTI = '0192f1c4-7777-7000-8000-000000000005';
+  const KEY = 'n'.repeat(43);
+  const ISSUER_ID = realmIssuer(REALM);
+  /** The headers a node proves itself with. Each test says what the guard makes of them. */
+  const PROOF = { authorization: 'DPoP own-token', dpop: 'a-proof' };
+  const AGENT_TYPE = 'agent-type';
+  /** An agent client that no operator gave a mode. */
+  const PLAIN_AGENT = 'plain-agent';
+  const GATEWAY = 'gateway';
+
+  let key: ClientAssertionKey;
+  beforeAll(async () => {
+    key = await clientAssertionKey();
+  });
+
+  const settings = env as { AUTHORITY_TREE_ENABLED?: boolean };
+  beforeEach(() => {
+    settings.AUTHORITY_TREE_ENABLED = true;
+    vi.mocked(ensureMinimumResponseTime).mockClear();
+  });
+  afterEach(() => {
+    delete settings.AUTHORITY_TREE_ENABLED;
+  });
+
+  const BARE = [
+    { jti: ROOT, client_id: 'lead', issued_at: 1_799_999_000 },
+    { jti: CHILD, client_id: AGENT_TYPE, issued_at: 1_799_999_500 },
+  ];
+  /** As {@link BARE}, for a node: the one above without a key and a scope has neither. */
+  const FULL = [
+    { ...BARE[0], jkt: 'r'.repeat(43), scope: 'read write' },
+    BARE[1],
+  ];
+
+  /** The row of the token the node proves itself with. */
+  const ROW = {
+    jti: OWN_JTI,
+    realmId: REALM.id,
+    treeId: TREE,
+    nodeId: '0192f1c4-7777-7000-8000-000000000001',
+    userId: USER,
+    clientId: AGENT_TYPE,
+    instanceJkt: KEY,
+    revokedAt: null,
+  };
+  const CLAIMS = {
+    sub: USER,
+    clientId: AGENT_TYPE,
+    jti: OWN_JTI,
+    treeId: TREE,
+    iat: 1_800_000_000,
+    cnf: { jkt: KEY },
+  };
+
+  /**
+   * The route, asked about a token of {@link TREE} that is for the gateway too. The
+   * guard takes the access token in the request's header as `own` says, and the ledger
+   * has `row` of it.
+   */
+  async function setup({
+    own = async () => CLAIMS,
+    row = ROW,
+  }: {
+    readonly own?: () => Promise<unknown>;
+    readonly row?: unknown;
+  } = {}) {
+    const { fastify, ctx } = createFastifyStub();
+    const verifyRequestAccessToken = vi.fn(own);
+    const findByJti = vi.fn(async () => row ?? undefined);
+    const findPath = vi.fn(async () => ({
+      nodeId: ROW.nodeId,
+      parentJti: CHILD,
+      depth: 1,
+      revokedAt: null,
+      agentId: null,
+      ancestors: [
+        {
+          jti: ROOT,
+          clientId: 'lead',
+          instanceJkt: 'r'.repeat(43),
+          scope: ['read', 'write'],
+          issuedAt: 1_799_999_000_000,
+        },
+        {
+          jti: CHILD,
+          clientId: AGENT_TYPE,
+          instanceJkt: null,
+          scope: [],
+          issuedAt: 1_799_999_500_000,
+        },
+      ],
+    }));
+    Object.assign(fastify, { verifyRequestAccessToken });
+    Object.assign(fastify.repositories, {
+      agentTokenLedger: { findByJti, findPath },
+    });
+    await introspectRoute(fastify);
+    const client = {
+      clientSecretHash: 'hashed-secret',
+      enabled: true,
+      audience: null,
+    };
+    const clients: Record<string, object> = {
+      [AGENT_TYPE]: {
+        ...client,
+        id: 'row-agent-type',
+        clientId: AGENT_TYPE,
+        isAgent: true,
+        maxAgentMode: 'exec',
+        tokenEndpointAuthMethod: 'private_key_jwt',
+        jwks: clientJwks(key),
+      },
+      [PLAIN_AGENT]: {
+        ...client,
+        id: 'row-plain-agent',
+        clientId: PLAIN_AGENT,
+        isAgent: true,
+        maxAgentMode: null,
+        audience: ['https://api.example.com'],
+      },
+      [GATEWAY]: {
+        ...client,
+        id: 'row-gateway',
+        clientId: GATEWAY,
+        isAgent: false,
+        audience: ['https://api.example.com'],
+      },
+    };
+    (
+      fastify.repositories.oauthClients.findByClientId as unknown as Mock
+    ).mockImplementation(
+      async (_realmId: string, clientId: string) => clients[clientId]
+    );
+    (
+      fastify.passwordHasher.verifyPassword as unknown as Mock
+    ).mockResolvedValue(true);
+    const verifyOwnAccessToken = fastify.jwtUtils
+      .verifyOwnAccessToken as unknown as Mock;
+    verifyOwnAccessToken.mockResolvedValue({
+      sub: USER,
+      clientId: AGENT_TYPE,
+      aud: 'https://api.example.com',
+      jti: JTI,
+      exp: 1_800_000_900,
+      iat: 1_800_000_000,
+      iss: ISSUER_ID,
+      token_use: 'access',
+      treeId: TREE,
+    });
+    const introspect = async (
+      headers: Readonly<Record<string, string>> = {},
+      caller = AGENT_TYPE
+    ) =>
+      (await defined(ctx.handler)(
+        {
+          id: 'req-1',
+          body: {
+            token: 'asked-token',
+            ...(caller === AGENT_TYPE
+              ? await clientAssertionFields(key, AGENT_TYPE, ISSUER_ID, {
+                  typ: CLIENT_AUTHENTICATION_TYP,
+                })
+              : { client_id: caller, client_secret: 'secret' }),
+          },
+          ip: '127.0.0.1',
+          headers: { 'user-agent': 'vitest', ...headers },
+        },
+        { send: (body: unknown) => body, header: vi.fn() }
+      )) as Record<string, unknown>;
+    return {
+      introspect,
+      findByJti,
+      findPath,
+      verifyOwnAccessToken,
+      verifyRequestAccessToken,
+    };
+  }
+
+  const chainOf = (answer: Record<string, unknown>) =>
+    (answer['qauth_delegation'] as { chain: unknown }).chain;
+
+  it('tells a node of the tree the key and the scope of each token above, where it has one', async () => {
+    const { introspect } = await setup();
+
+    const answer = await introspect(PROOF);
+
+    expect(chainOf(answer)).toStrictEqual(FULL);
+    expect(introspectResponseSchema.parse(answer)).toEqual(answer);
+  });
+
+  it('tells a node of another tree of the same type and person neither', async () => {
+    const { introspect, findByJti } = await setup({
+      own: async () => ({ ...CLAIMS, treeId: OTHER_TREE }),
+      row: { ...ROW, treeId: OTHER_TREE },
+    });
+
+    expect(chainOf(await introspect(PROOF))).toStrictEqual(BARE);
+    expect(findByJti.mock.calls).toEqual([[REALM.id, OWN_JTI]]);
+  });
+
+  it('tells its agent type alone neither, and reads no token of it', async () => {
+    const { introspect, verifyRequestAccessToken } = await setup();
+
+    expect(chainOf(await introspect())).toStrictEqual(BARE);
+    expect(verifyRequestAccessToken).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['both', PROOF],
+    ['the token', { authorization: PROOF.authorization }],
+    ['the proof', { dpop: PROOF.dpop }],
+  ])(
+    'answers a client that is no agent as before when it passes on %s of somebody else',
+    async (_, headers) => {
+      const { introspect, verifyRequestAccessToken } = await setup();
+
+      expect(chainOf(await introspect(headers, GATEWAY))).toStrictEqual(BARE);
+      expect(verifyRequestAccessToken).not.toHaveBeenCalled();
+    }
+  );
+
+  it.each([
+    ['a token and a proof', PROOF],
+    ['a token without a proof', { authorization: PROOF.authorization }],
+    ['a token under the scheme in lower case', { authorization: 'dpop own' }],
+    ['the scheme without a token', { authorization: 'DPoP' }],
+    ['a proof without a token', { dpop: PROOF.dpop }],
+    ['a proof with a Bearer token', { ...PROOF, authorization: 'Bearer own' }],
+    ['an empty proof', { dpop: '' }],
+  ])(
+    'refuses an agent that sends %s and is not let in, before it reads the token that is asked about',
+    async (_, headers) => {
+      const refusal = new JWTInvalidError('Invalid DPoP key binding');
+      const { introspect, findPath, verifyOwnAccessToken } = await setup({
+        own: () => Promise.reject(refusal),
+      });
+
+      await expect(introspect(headers)).rejects.toBe(refusal);
+
+      expect(verifyOwnAccessToken).not.toHaveBeenCalled();
+      expect(findPath).not.toHaveBeenCalled();
+      // The agent type did authenticate: the event names it, and no person.
+      expect(emitUserEventMock.mock.calls).toEqual([
+        [
+          expect.anything(),
+          'urn:qauth:event:token.introspection_failed:v1-rc.0',
+          { error: 'invalid_token' },
+          { realmId: REALM.id, clientId: AGENT_TYPE, actor: 'client' },
+        ],
+      ]);
+      expect(ensureMinimumResponseTime).toHaveBeenCalledWith(
+        expect.any(Number),
+        MIN_RESPONSE_TIME_MS.INTROSPECT
+      );
+    }
+  );
+
+  it.each([
+    [
+      'whose row is revoked',
+      { row: { ...ROW, revokedAt: 1_800_000_000_000 } },
+      'authority_tree_token_revoked',
+    ],
+    ['the ledger has no row of', { row: null }, 'authority_tree_token_unknown'],
+    [
+      'whose row names another key',
+      { row: { ...ROW, instanceJkt: 'x'.repeat(43) } },
+      'authority_tree_key_mismatch',
+    ],
+    [
+      'of another agent type',
+      { own: async () => ({ ...CLAIMS, clientId: 'lead' }) },
+      'token_of_another_client',
+    ],
+  ])(
+    'refuses a node that proves a token %s, and says why in the event alone',
+    async (_, by, reason) => {
+      const { introspect, findPath, verifyOwnAccessToken } = await setup(by);
+
+      const refused = await introspect(PROOF).catch((error: unknown) => error);
+
+      expect(refused).toBeInstanceOf(JWTInvalidError);
+      expect((refused as Error).message).not.toContain(reason);
+      expect(verifyOwnAccessToken).not.toHaveBeenCalled();
+      expect(findPath).not.toHaveBeenCalled();
+      expect(emitUserEventMock.mock.calls.map(([, , data]) => data)).toEqual([
+        { error: 'invalid_token', reason },
+      ]);
+    }
+  );
+
+  it('refuses an agent client without a mode that asks as a node, and answers it as before when it does not', async () => {
+    const { introspect, verifyOwnAccessToken, verifyRequestAccessToken } =
+      await setup();
+
+    await expect(introspect(PROOF, PLAIN_AGENT)).rejects.toBeInstanceOf(
+      InvalidClientError
+    );
+    expect(verifyRequestAccessToken).not.toHaveBeenCalled();
+    expect(verifyOwnAccessToken).not.toHaveBeenCalled();
+    expect(emitUserEventMock.mock.calls.map(([, , data]) => data)).toEqual([
+      { error: 'invalid_client', reason: 'client_authentication_failed' },
+    ]);
+
+    expect(chainOf(await introspect({}, PLAIN_AGENT))).toStrictEqual(BARE);
+  });
+
+  it('reads neither header while the switch is off', async () => {
+    settings.AUTHORITY_TREE_ENABLED = false;
+    const { introspect, verifyRequestAccessToken } = await setup({
+      own: () => Promise.reject(new JWTInvalidError('refused')),
+    });
+
+    const answer = await introspect(PROOF);
+
+    expect(answer).toEqual(await introspect());
+    expect(answer).toMatchObject({ active: true });
+    expect(answer).not.toHaveProperty('qauth_delegation');
+    expect(verifyRequestAccessToken).not.toHaveBeenCalled();
   });
 });

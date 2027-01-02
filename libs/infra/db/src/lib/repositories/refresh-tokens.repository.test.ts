@@ -3,6 +3,7 @@ import { drizzle } from 'drizzle-orm/node-postgres';
 import type { Pool } from 'pg';
 import { describe, expect, it } from 'vitest';
 
+import type { TreeRule } from '../../types';
 import type { DbClient } from '../db';
 import { createRefreshTokensRepository } from './refresh-tokens.repository';
 
@@ -106,7 +107,7 @@ describe('refresh-token rotation lock', () => {
     [
       'revokeAllForUser',
       (repo: ReturnType<typeof createRefreshTokensRepository>) =>
-        repo.revokeAllForUser(USER_ID, 'logout'),
+        repo.revokeAllForUser(USER_ID, 'logout', { trees: 'end' }),
     ],
     [
       'revokeAllForUserAndClient',
@@ -211,7 +212,7 @@ describe('refresh-token rotation lock', () => {
     const repo = createRefreshTokensRepository(db);
 
     await repo.revokeIfActive('token-1', 'rotated', db);
-    await repo.revokeAllForUser(USER_ID, 'logout');
+    await repo.revokeAllForUser(USER_ID, 'logout', { trees: 'end' });
 
     // Both hash the id as a uuid rendered to text, so an id string spelled
     // differently (upper case) cannot land on a different lock. (Rotation
@@ -610,6 +611,7 @@ describe('the refresh families of a logout-only session (#1144)', () => {
       USER_ID,
       SESSION_ID,
       'session_ended',
+      { trees: 'end' },
       db
     );
 
@@ -621,6 +623,58 @@ describe('the refresh families of a logout-only session (#1144)', () => {
       '"refresh_tokens"."family_id" in (select "family_id" from "session_refresh_families" where "session_refresh_families"."session_id" = $'
     );
   });
+});
+
+// ADR-014 decision 1 (#1726): a person who signs out keeps their agents.
+describe('the trees a sweep of a person’s tokens spares', () => {
+  const SPARED =
+    '("refresh_tokens"."tree_id" is null or not exists (select 1 from "oauth_clients" where ("oauth_clients"."id" = "refresh_tokens"."oauth_client_id" and "oauth_clients"."is_agent" = $';
+  type Repository = ReturnType<typeof createRefreshTokensRepository>;
+
+  it.each([
+    [
+      'revokeAllForUser',
+      (repo: Repository, rule: TreeRule) =>
+        repo.revokeAllForUser(USER_ID, 'logout', rule),
+    ],
+    [
+      'revokeFamiliesOfSignIns',
+      (repo: Repository, rule: TreeRule) =>
+        repo.revokeFamiliesOfSignIns(
+          USER_ID,
+          [1_700_000_000_000],
+          'session_ended',
+          rule
+        ),
+    ],
+    [
+      'revokeFamiliesOfSession',
+      (repo: Repository, rule: TreeRule) =>
+        repo.revokeFamiliesOfSession(
+          USER_ID,
+          '0192f1c4-5555-7000-8000-000000000005',
+          'session_ended',
+          rule
+        ),
+    ],
+  ] as const)(
+    '%s leaves out the tokens of an agent’s tree, and with `end` none',
+    async (_name, revoke) => {
+      const updateUnder = async (rule: TreeRule) => {
+        const { db, queries } = createRecordingDb();
+        await revoke(createRefreshTokensRepository(db), rule);
+        return texts(queries).find((t) =>
+          t.startsWith('update "refresh_tokens"')
+        );
+      };
+
+      expect(await updateUnder({ trees: 'spare' })).toContain(SPARED);
+      const ending = await updateUnder({ trees: 'end' });
+      expect(ending).toContain('"refresh_tokens"."user_id" = $');
+      expect(ending).not.toContain('oauth_clients');
+      expect(ending).not.toContain('tree_id');
+    }
+  );
 });
 
 describe("a client's refresh families (#625)", () => {

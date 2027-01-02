@@ -401,7 +401,7 @@ describe('repository integration (real Postgres)', () => {
         const revoke = {
           logout: async () => {
             await codes.invalidateForUser(user.id);
-            await tokens.revokeAllForUser(user.id, 'logout');
+            await tokens.revokeAllForUser(user.id, 'logout', { trees: 'end' });
           },
           'consent revocation': () =>
             db().database.db.transaction(async (tx) => {
@@ -766,7 +766,7 @@ describe('repository integration (real Postgres)', () => {
         familyId: undefined,
       });
 
-      await tokens.revokeAllForUser(userA.id, 'logout');
+      await tokens.revokeAllForUser(userA.id, 'logout', { trees: 'end' });
 
       expect(await tokens.findByUserId(userA.id)).toHaveLength(0);
       expect(await tokens.findByUserId(userB.id)).toHaveLength(1);
@@ -788,7 +788,7 @@ describe('repository integration (real Postgres)', () => {
         }
       );
 
-      await tokens.revokeAllForUser(user.id, 'logout');
+      await tokens.revokeAllForUser(user.id, 'logout', { trees: 'end' });
 
       // The rotation of the request that read it finds nothing to spend.
       const rotated = await db().database.db.transaction((tx) =>
@@ -981,7 +981,7 @@ describe('repository integration (real Postgres)', () => {
       [
         'revokeAllForUser',
         (tokens: RefreshTokensRepository, parent: RefreshToken) =>
-          tokens.revokeAllForUser(parent.userId, 'logout'),
+          tokens.revokeAllForUser(parent.userId, 'logout', { trees: 'end' }),
       ],
       [
         'revokeAllForClient',
@@ -1633,7 +1633,8 @@ describe('repository integration (real Postgres)', () => {
           user.id,
           // More times than one statement takes parameters for.
           [...Array.from({ length: 70_000 }, (_, n) => n + 1), openedAt],
-          'new_credential_removed'
+          'new_credential_removed',
+          { trees: 'end' }
         )
       ).toBe(3);
       const rows = await db()
@@ -1655,11 +1656,15 @@ describe('repository integration (real Postgres)', () => {
       }
       // A second sweep finds nothing more, and keeps the first reason.
       expect(
-        await tokens.revokeFamiliesOfSignIns(user.id, [openedAt], 'reset')
+        await tokens.revokeFamiliesOfSignIns(user.id, [openedAt], 'reset', {
+          trees: 'end',
+        })
       ).toBe(0);
-      expect(await tokens.revokeFamiliesOfSignIns(user.id, [], 'reset')).toBe(
-        0
-      );
+      expect(
+        await tokens.revokeFamiliesOfSignIns(user.id, [], 'reset', {
+          trees: 'end',
+        })
+      ).toBe(0);
       const [first] = await db()
         .database.db.select({ revokedReason: refreshTokens.revokedReason })
         .from(refreshTokens)

@@ -246,6 +246,11 @@ entries:
     label: Nav.backToProfile
     source: apps/account-console/src/components/address-change.tsx:599
   # The sign-in and security section's ways to each method's page, and back (#685).
+  - from: sessions # after the note that an AI agent the person allowed may go on once they sign out (#1726)
+    to: connectedApps
+    how: link
+    label: Nav.connectedAppsLink
+    source: apps/account-console/src/components/sessions.tsx:447
   - from: security # "Add a passkey" with none where the realm offers them, "Manage passkeys" with some
     to: passkeys
     how: link

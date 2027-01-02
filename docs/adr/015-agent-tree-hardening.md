@@ -9,8 +9,10 @@
 > shipped, and do not wait for `AUTHORITY_TREE_ENABLED`. _Amended 2027-01-01:_
 > behind that switch, the refresh rule of Decision 2 (#1679) has shipped, and
 > Decision 4 at the endpoints that exist (#1673). _Amended 2027-01-02:_ so have a node's
-> routes of Decision 3, with Decision 4 at them and the limits of Decision 6 (#1712), the
-> owner's session routes of Decision 3 (#1713), and Decision 1 for a refresh family that
+> routes of Decision 3, with Decision 4 at them and the limits of Decision 6 (#1712), what
+> introspection returns only to a node (Decision 3, #1724), the
+> owner's session routes of Decision 3 (#1713), what sign-out ends at the edge of a tree
+> (Decision 1, Question 1; #1726), and Decision 1 for a refresh family that
 > is revoked (#1711), and not yet for a client or an account that is deleted, whose
 > refresh tokens a foreign key deletes, and the repeated refresh of Decision 2 (#1729).
 > Nothing else has shipped.

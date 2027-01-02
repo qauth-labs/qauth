@@ -358,7 +358,7 @@ describe('tokenEndpointResponseSchema', () => {
 describe('introspectResponseSchema — a token of an Authority Tree (ADR-014 §2, #1690)', () => {
   const above = { jti: 'above', client_id: 'agent', issued_at: 1_800_000_000 };
 
-  it("keeps the agent and a member added to qauth_delegation, and drops all but three of a token's above", () => {
+  it("keeps the agent and a member added to qauth_delegation, and drops what it does not know of a token's above", () => {
     const answer = (entry: object) => ({
       active: true,
       qauth_delegation: {
@@ -371,11 +371,14 @@ describe('introspectResponseSchema — a token of an Authority Tree (ADR-014 §2
       },
     });
 
-    expect(
-      introspectResponseSchema.parse(
-        answer({ ...above, jkt: 'k'.repeat(43), scope: 'read' })
-      )
-    ).toEqual(answer(above));
+    // What a node of the tree is told too (#1724).
+    const keyed = { ...above, jkt: 'k'.repeat(43), scope: 'read' };
+    for (const entry of [above, keyed])
+      expect(
+        introspectResponseSchema.parse(
+          answer({ ...entry, aud: ['https://api.example.com'] })
+        )
+      ).toEqual(answer(entry));
   });
 
   it('asks for none of the members', () => {

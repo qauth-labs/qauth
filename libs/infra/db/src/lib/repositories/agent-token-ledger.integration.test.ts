@@ -357,6 +357,7 @@ describe('the agent token ledger (real Postgres, #1672)', () => {
       parentJti: refreshed,
       issuedAt: NOW - 7 * HOUR,
       instanceJkt: KEY,
+      scope: ['read', 'write'],
       revokedAt: NOW,
     });
     const narrowed = await mint(tree, 'narrow', {
@@ -367,8 +368,20 @@ describe('the agent token ledger (real Postgres, #1672)', () => {
     await mint(tree, 'spawn', { parentJti: refreshed, depth: 1 });
 
     const above = [
-      { jti: refreshed, clientId: 'agent', issuedAt: NOW - 8 * HOUR },
-      { jti: spawned, clientId: 'aide', issuedAt: NOW - 7 * HOUR },
+      {
+        jti: refreshed,
+        clientId: 'agent',
+        instanceJkt: null,
+        scope: ['read'],
+        issuedAt: NOW - 8 * HOUR,
+      },
+      {
+        jti: spawned,
+        clientId: 'aide',
+        instanceJkt: KEY,
+        scope: ['read', 'write'],
+        issuedAt: NOW - 7 * HOUR,
+      },
     ];
     expect(await ledger.findPath(realmId, refreshed)).toEqual({
       nodeId,
@@ -380,7 +393,6 @@ describe('the agent token ledger (real Postgres, #1672)', () => {
       nodeIds: [nodeId],
       narrows: 0,
     });
-    // `toEqual`: an ancestor is its id, its client and its time, and no key.
     expect(await ledger.findPath(realmId, spawned)).toEqual({
       nodeId: child.nodeId,
       parentJti: refreshed,

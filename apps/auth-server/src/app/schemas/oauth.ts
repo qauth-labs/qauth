@@ -1024,9 +1024,9 @@ export type RevokeRequest = z.infer<typeof revokeRequestSchema>;
 /**
  * Where a token stands in its Authority Tree (ADR-014 §2, #1690): a member of
  * QAuth's own (RFC 7662 §2.2), which is not the registered JWT claim
- * `delegation`. Open: members are added to it. An entry of `chain` is closed,
- * so that no other member of a token above, such as its key or its scope, gets
- * into an answer by mistake.
+ * `delegation`. Open: members are added to it. An entry of `chain` is closed, so
+ * that no other member of a token above gets into an answer by mistake. Its `jkt`
+ * and `scope` are for a node of the same tree alone (#1724).
  */
 const qauthDelegationSchema = z.looseObject({
   node_id: z.string().meta({
@@ -1065,11 +1065,19 @@ const qauthDelegationSchema = z.looseObject({
         issued_at: z.number().meta({
           description: 'When the token was issued, in seconds, as `iat` is.',
         }),
+        jkt: z.string().optional().meta({
+          description:
+            'The thumbprint (RFC 7638) of the DPoP key the token was asked for with. Answered only to a node of the same tree, and absent when there was no key.',
+        }),
+        scope: z.string().optional().meta({
+          description:
+            'The scopes of the token, space-separated. Answered only to a node of the same tree, and absent when the token has none.',
+        }),
       })
     )
     .meta({
       description:
-        'The tokens this one comes from, root first and without the token itself. It has an entry for each token and `act` names actors, so the two do not match by position. For audit and display, never for an access decision.',
+        'The tokens this one comes from, root first and without the token itself. It has an entry for each token and `act` names actors, so the two do not match by position. An agent of the same tree that proves itself also gets the `jkt` and the `scope` of each. For audit and display, never for an access decision.',
     }),
 });
 

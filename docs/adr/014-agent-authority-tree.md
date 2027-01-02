@@ -7,7 +7,8 @@
 > **Proposed 2026-09-21, accepted 2026-10-11.** Of what this record adds, these
 > exist: the switch and its readiness report for operators (#1660) and, behind
 > the switch, `tree_id` (§1, #1679), the ledger's rows (§2, #1686), what
-> introspection says of them (§2, §6, #1690), the `authorization_details` of a
+> introspection says of them (§2, §6, #1690) and what it tells a node of the tree alone
+> (§2, #1724), the `authorization_details` of a
 > root (§5, §11, #1695) within its type's `registered_rights` (§5, #1701), an
 > agent type's strict assertion and its grants (§1, §4(e), #1673), the DPoP key
 > its tokens are bound to, with the leaf that is not
@@ -17,8 +18,10 @@
 > `authorization_details` of a child and of a narrow with GATE 4d's rights half
 > (§4(d), §5, #1710), its scope half on the delegation branch (§4(d), #753), the
 > cascade of RFC 7009 revocation (§6, #1702), the end of a tree with its root's grant
-> (§6, #1711), a node's own revocation by `jti` and `tree_id` (§6, #1712), and the routes
-> by which the person reads their trees and ends one (§6, §7, #1713). Parts it builds on
+> (§6, #1711), a node's own revocation by `jti` and `tree_id` (§6, #1712), the routes
+> by which the person reads their trees and ends one (§6, §7, #1713), a sign-out that
+> leaves them alone (decision 1, #1726), and the agent of the person's own that a tree
+> roots in (§1, §11, §13, #1696). Parts it builds on
 > have shipped: DPoP, client
 > assertions at introspection and revocation, passkeys, security-event streams
 > and `resource-guard`. Every fork takes the fail-closed option, every new
@@ -295,7 +298,7 @@
 > `qauth_delegation` and what a node is told of its ancestors come with their own
 > parts. A token with a `tree_id` and no row is inactive, as one whose row carries
 > `revoked_at` is (§6), for every caller: §2 said so of the answer to a node
-> alone. No other rule changed.
+> alone. No other rule changed. (#1724: what a node is told of its ancestors is built.)
 >
 > **Amended 2027-01-01 (#1695):** the `authorization_details` of a root (§5), behind
 > the switch, from an agent type alone. The type's limits are complete here:
@@ -568,6 +571,34 @@
 > **Amended 2027-01-02 (#1711):** a tree ends with its root's refresh family, as ADR-015
 > Decision 1 has it. That record says how. Here it settles that the revocation of a tree's
 > refresh token by its client ends the tree, as that of the root's access token does.
+>
+> **Amended 2027-01-02 (#1724):** a live node of the introspected token's tree sees the
+> `jkt` and the `scope` of each entry of `chain` (§2), behind the switch. What the record
+> left open:
+>
+> - It proves itself as at the node leg of §6: its agent type's strict assertion, one of its
+>   access tokens and a proof under that token's key, here in the request to
+>   `POST /oauth/introspect`.
+> - An agent asks as a node once it sends an access token under the `DPoP` scheme or a
+>   `DPoP` proof. It is refused when the two do not hold, before anything is read of the
+>   token it asks about. An agent client without a mode is refused too. From a client that
+>   is no agent, which has no node, the two headers mean nothing: a resource server's proxy
+>   may pass on those of the request it asks about.
+> - Which tokens a caller may introspect stays a matter of its client: those issued to its
+>   type, and those whose whole `aud` is its client's. About any of them that is of its tree,
+>   a node sees the keys and the scopes, whether the token is its own or not.
+> - `jkt` is the row's `instance_jkt`, the key the request proved, also where the token
+>   carries no `cnf`. It is absent where there was none, and `scope` where the token has none.
+>
+> No other rule changed.
+>
+> **Amended 2027-01-02 (#1726):** sign-out spares a tree, as decision 1 has it, at the
+> account API's two sign-outs and at the end-session endpoint. What the decision left open:
+>
+> - Whether a client is an agent is what its row says at the sign-out. A CIMD client's row
+>   says what its document did when QAuth last read it, and a sign-out fetches none.
+> - A sign-out that an admin makes while acting for the person (ADR-019 Decision 7) is not
+>   the person's own, and ends the trees.
 >
 > **Amended 2027-01-02 (#1696):** a tree roots in an agent that its owner gives access
 > (§1, §11, §13), behind the switch. What the record left open:

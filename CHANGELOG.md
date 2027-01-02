@@ -252,8 +252,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Decision 1). Whatever revokes the refresh token of the agent a person approved now ends
   the whole Authority Tree with it, every token of every agent in it: the client's own
   revocation, a withdrawn consent, a replayed refresh token or code, a changed or reset
-  password, a removed linked account or new passkey, "this wasn't me", a sign-out
-  everywhere, a disabled account, a suspended client, a retired key and an `UPDATE` by
+  password, a removed linked account or new passkey, "this wasn't me", an admin's
+  sign-out, a disabled account, a suspended client, a retired key and an `UPDATE` by
   hand. The database does it as the revocation commits, and where it cannot, nothing is
   revoked. `agent_tree_ends` says why. A refresh ends nothing. **A node of 0.4.0 or earlier that refreshes such an agent ends
   its tree**, since it knows none. `/oauth/revoke` and the withdrawal of a consent at the
@@ -265,6 +265,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   ([upgrade note](https://docs.qauth.dev/operate/upgrades/#an-agents-tree-ends-with-its-approval)).
   [When the approval ends](https://docs.qauth.dev/integrate/agent-authorization/#when-the-approval-ends)
   lists what does it.
+- **A person who signs out keeps their agents** ([#1726], ADR-014 decision 1, ADR-015
+  Question 1). With `AUTHORITY_TREE_ENABLED` on, ending one session, signing out
+  everywhere and the end-session endpoint leave an agent's Authority Tree alone, and its
+  next refresh works. An ordinary app's refresh token ends as before, and so do an agent's
+  that belongs to no tree and the tree of a client whose metadata document no longer says
+  `is_agent`. The account console says so beside both sign-outs, and where to remove an
+  agent's access. An admin's sign-out, one of the whole realm and "this wasn't me" still
+  end the person's agents, and so does a sign-out an admin makes while acting for them.
+  With the switch off, its default, a sign-out ends every refresh token as before
+  ([upgrade note](https://docs.qauth.dev/operate/upgrades/#a-person-who-signs-out-keeps-their-agents)).
 - **An agent repeats a refresh whose answer was lost** ([#1729], ADR-015 Decision 2). With
   `AUTHORITY_TREE_ENABLED` on, the agent a person approved sends the same refresh token again
   within 60 seconds, under the same DPoP key, and gets a new pair. Before, that ended the
@@ -292,6 +302,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   from the agents of one type in one tree. Both are experimental, and `404` with the switch
   off, its default.
   [End an agent by its name](https://docs.qauth.dev/integrate/agent-authorization/#end-an-agent-by-its-name)
+  has the request.
+- **An agent sees the key and the scopes of each token above its own** ([#1724], ADR-014
+  §2, ADR-015 Decision 3). With `AUTHORITY_TREE_ENABLED` on, each entry of
+  `qauth_delegation.chain` at `/oauth/introspect` also has `jkt` and `scope` for an agent of
+  the same tree that proves itself, with its client assertion, one of its own access tokens
+  under `DPoP` and a proof of that token's key. Everybody else is answered without them: a
+  resource server, an agent of another tree, and a client of the same type that shows no
+  token of its own. Which tokens a caller may ask about does not change. **An agent client
+  that sends `Authorization: DPoP` or a `DPoP` header is held to both**, and is answered
+  `401` when they do not prove one of its agents; before, they were ignored. From a client
+  that is no agent they still are. With the switch off, its default, nothing changes
+  ([upgrade note](https://docs.qauth.dev/operate/upgrades/#an-agent-that-proves-itself-sees-the-keys-above-its-token)).
+  [See the key and the scopes of each token above yours](https://docs.qauth.dev/integrate/agent-authorization/#see-the-key-and-the-scopes-of-each-token-above-yours)
   has the request.
 - **Introspection says where an agent's token comes from** ([#1690], ADR-014 §2,
   §6). With `AUTHORITY_TREE_ENABLED` on, the answer about an active token that
@@ -11696,7 +11719,9 @@ It adds migrations 0068 and 0069.
 [#1703]: https://github.com/qauth-labs/qauth/issues/1703
 [#1705]: https://github.com/qauth-labs/qauth/issues/1705
 [#1713]: https://github.com/qauth-labs/qauth/issues/1713
+[#1726]: https://github.com/qauth-labs/qauth/issues/1726
 [#1714]: https://github.com/qauth-labs/qauth/issues/1714
+[#1724]: https://github.com/qauth-labs/qauth/issues/1724
 [#1729]: https://github.com/qauth-labs/qauth/issues/1729
 [#1811]: https://github.com/qauth-labs/qauth/issues/1811
 [#1837]: https://github.com/qauth-labs/qauth/issues/1837

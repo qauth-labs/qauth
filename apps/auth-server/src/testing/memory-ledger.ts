@@ -249,11 +249,15 @@ export function memoryLedger(
             depth: token.depth,
             revokedAt: token.revokedAt,
             agentId: token.agentId ?? null,
-            ancestors: above.map(({ jti, clientId, issuedAt }) => ({
-              jti,
-              clientId,
-              issuedAt,
-            })),
+            ancestors: above.map(
+              ({ jti, clientId, instanceJkt, scope, issuedAt }) => ({
+                jti,
+                clientId,
+                instanceJkt: instanceJkt ?? null,
+                scope,
+                issuedAt,
+              })
+            ),
             nodeIds: [...new Set(path.map(({ nodeId }) => nodeId))],
             narrows: path.length - 1 - started,
           }

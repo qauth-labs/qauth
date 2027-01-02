@@ -1,5 +1,10 @@
 import { createHash } from 'node:crypto';
 
+import type { ActClaim } from '@qauth-labs/fastify-plugin-jwt';
+import {
+  ACCOUNT_API_AUDIENCE,
+  ACCOUNT_API_PREFIX,
+} from '@qauth-labs/shared-account-contract';
 import { stepUrn } from '@qauth-labs/shared-interaction-contract';
 import { defined } from '@qauth-labs/shared-testing/defined';
 import type { AgentRights } from '@qauth-labs/shared-validation';
@@ -7,6 +12,7 @@ import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
 import { expect, onTestFinished, vi } from 'vitest';
 
 import { isJtiRevoked } from '../app/helpers/token-revocation';
+import { signTestAccessToken } from './access-tokens';
 import { dpopProof, type DpopTestKey, sendWithDpopNonce } from './admin-dpop';
 import {
   CLIENT_AUTHENTICATION_TYP,
@@ -26,6 +32,7 @@ import {
   pkcePair,
   registerPasswordAccount,
   REQUIRED_TEST_ENVIRONMENT,
+  signedInSession,
   signInWithPassword,
 } from './e2e-harness';
 import { spawnAssertion, type SpawnAssertionParts } from './spawn-assertion';
@@ -207,6 +214,54 @@ export async function setAudience(
     [AGENT.id, JSON.stringify(audience)]
   );
   if (rowCount !== 1) throw new Error(`no client ${AGENT.id}`);
+}
+
+/**
+ * A call to the account API by the person, from a sign-in of its own a moment ago:
+ * ready to be sent, so that a race can hold it back. With an `act` someone else
+ * makes it for them.
+ */
+export async function ownerCall(
+  app: FastifyInstance,
+  { realm, userId }: Pick<TreeWorld, 'realm' | 'userId'>,
+  method: 'GET' | 'POST' | 'DELETE',
+  path: string,
+  {
+    payload,
+    act,
+  }: {
+    readonly payload?: Record<string, unknown>;
+    readonly act?: ActClaim;
+  } = {}
+): Promise<() => Promise<LightMyRequestResponse>> {
+  const signIn = {
+    authTime: Math.floor(Date.now() / 1000) * 1000 - 5000,
+    amr: ['pwd'],
+  };
+  // The code exchange's claims of the sign-in, its session among them.
+  const claims = {
+    ...signIn,
+    sid: await signedInSession(app, realm.id, userId, signIn),
+  };
+  const token = await signTestAccessToken(
+    app,
+    { id: realm.id },
+    {
+      sub: userId,
+      clientId: 'account-console',
+      aud: ACCOUNT_API_AUDIENCE,
+      scope: 'qauth:account:read qauth:account:write',
+      ...claims,
+      ...(act === undefined ? {} : { act }),
+    }
+  );
+  return () =>
+    app.inject({
+      method,
+      url: `${ACCOUNT_API_PREFIX}${path}`,
+      headers: { authorization: `Bearer ${token}` },
+      ...(payload === undefined ? {} : { payload }),
+    });
 }
 
 type Form = Readonly<Record<string, string>>;

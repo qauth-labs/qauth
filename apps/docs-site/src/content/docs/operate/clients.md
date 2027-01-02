@@ -208,6 +208,8 @@ Turned on, it does this so far:
   has no row, is answered `{ "active": false }`. The answer about an active one
   says which tree and node it belongs to and which tokens it comes from
   ([what a resource server sees](/operate/token-checks/#what-the-answer-says-of-an-agents-token)).
+  The keys and the scopes of those tokens are only for an agent of the same tree
+  [that proves itself](/integrate/agent-authorization/#see-the-key-and-the-scopes-of-each-token-above-yours).
 - A client that revokes an access token of a tree ends its node with every node below
   it, and with the root's node the whole tree and its refresh token
   ([what ends](/integrate/agent-authorization/#end-an-agent-and-everything-it-started)).
