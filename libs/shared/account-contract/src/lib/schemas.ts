@@ -1001,6 +1001,8 @@ export const AGENT_LIMITS = Object.freeze({
   ceilingLocationMaxLength: 512,
   ceilingActionMaxLength: 128,
   ceilingBytes: 16_384,
+  avatarBytes: 524_288,
+  avatarDimension: 1024,
 });
 
 /**
@@ -1185,6 +1187,56 @@ export const agentPatchSchema = closedObject(
   },
   [],
   'A JSON Merge Patch (RFC 7396) of an agent.'
+);
+
+/** The base64 of `AGENT_LIMITS.avatarBytes`: four characters for every three bytes, padded. */
+const AGENT_AVATAR_BASE64_MAX_LENGTH =
+  Math.ceil(AGENT_LIMITS.avatarBytes / 3) * 4;
+
+export const agentAvatarUploadSchema = closedObject(
+  {
+    image: {
+      type: 'string',
+      contentEncoding: 'base64',
+      minLength: 4,
+      maxLength: AGENT_AVATAR_BASE64_MAX_LENGTH,
+      pattern:
+        '^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$',
+      description: `The picture, as base64: a PNG of at most ${AGENT_LIMITS.avatarBytes} bytes, each side 1 to ${AGENT_LIMITS.avatarDimension} pixels.`,
+    },
+  },
+  ['image'],
+  'A picture for an agent.'
+);
+
+const avatarSide = (description: string): JsonSchema => ({
+  type: 'integer',
+  minimum: 1,
+  maximum: AGENT_LIMITS.avatarDimension,
+  description,
+});
+
+export const agentAvatarSchema = object(
+  {
+    width: avatarSide('Its width, in pixels.'),
+    height: avatarSide('Its height, in pixels.'),
+    size: {
+      type: 'integer',
+      minimum: 1,
+      maximum: AGENT_LIMITS.avatarBytes,
+      description: 'The length of the stored PNG, in bytes.',
+    },
+    sha256: {
+      type: 'string',
+      minLength: 64,
+      maxLength: 64,
+      pattern: '^[0-9a-f]{64}$',
+      description: 'The SHA-256 of the stored PNG, in lower-case hex.',
+    },
+    updatedAt: dateTime('When it was stored.'),
+  },
+  ['width', 'height', 'size', 'sha256', 'updatedAt'],
+  'The picture people know an agent by (ADR-014 §13), as the server stores it: a PNG it wrote itself from the pixels of the upload, so its size and its SHA-256 are not those of the file that was sent.'
 );
 
 // ---------------------------------------------------------------------------
