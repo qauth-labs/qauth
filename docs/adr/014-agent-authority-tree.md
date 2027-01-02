@@ -641,9 +641,11 @@
 >   long as the ledger. What was asked for is left out for a token that is not for the
 >   service or that the ledger does not know, since any client of the realm can show one.
 > - The service checks the token once more when the platform has answered, its ledger row,
->   its person and its client, since one of them may have ended meanwhile. It deletes each credential that it does not hand out: that
->   one, one that can do more than was asked for, and one whose row cannot be written. A
->   credential that it handed out is its holder's to delete, which for a node is the broker.
+>   its expiry, its person, its client and what its type is registered for, since one of
+>   them may have ended meanwhile. It deletes each credential that it does not hand out:
+>   that one, one that can do more than was asked for, one whose row cannot be written, and
+>   one whose caller hung up before it was ready. A credential that it handed out is its
+>   holder's to delete, which for a node is the broker.
 > - It asks the platform for nothing that would reach two installations of one identity. An
 >   agent asks for a credential for each.
 >

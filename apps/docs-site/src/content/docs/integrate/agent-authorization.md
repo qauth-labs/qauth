@@ -1183,6 +1183,10 @@ Content-Type: application/json
   is for another resource too.
 - `gitUsername` goes with the credential as the password, for `git` over https. It is
   `null` for a platform without git.
+- **Wait for the answer.** The platform can take its time, and your request can wait for
+  others of your tree. When you hang up before the answer is ready, QAuth deletes what the
+  platform gave. It does the same when your token expires first, so ask with one that has
+  some life left.
 
 :::caution[The credential is a bearer secret]
 Whoever has it can use it, until it expires. Keep it in memory and out of logs. Delete it
@@ -1196,7 +1200,7 @@ Nothing but `200` has a credential. The other answers say in `code` what stands 
 
 | The answer                         | What it means                                                                                                                                     |
 | ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `401`                              | The token or its proof is not taken: wrong scheme, key or audience, a proof that was used before, or a node that has ended                        |
+| `401`                              | The token or its proof is not taken: wrong scheme, key or audience, a token that expired, a proof that was used before, or a node that has ended  |
 | `403` `resource_outside_ceiling`   | No object of your token has these `resources`                                                                                                     |
 | `403` `permission_outside_ceiling` | No object with these `resources` has these `permissions`                                                                                          |
 | `403` `outside_registered_rights`  | Your type is not registered for it, or not any more                                                                                               |

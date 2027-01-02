@@ -42,16 +42,19 @@ export type CredentialRefusalCode = (typeof CREDENTIAL_REFUSAL_CODES)[number];
  *
  * - `empty_list`, `several_installations`: the request cannot be made so (`422`).
  * - the others: the access token is not taken (`401`). It is for another audience;
- *   the ledger has no row of it; its row is revoked, or names another key; or the
- *   person or the client no longer stands behind it.
+ *   the ledger has no row of it; its row is revoked, or names another key; it expired
+ *   while the request waited; or the person or the client no longer stands behind it.
+ * - `caller_gone`: whoever asked hung up, and nobody reads an answer.
  */
 export const CREDENTIAL_REFUSAL_REASONS = [
   ...CREDENTIAL_REFUSAL_CODES,
   'empty_list',
   'several_installations',
+  'caller_gone',
   'token_for_another_audience',
   'token_unknown',
   'token_revoked',
+  'token_expired',
   'token_of_another_key',
   'token_holder_refused',
 ] as const;

@@ -88,8 +88,13 @@ export interface CredentialServicePorts {
   readonly egress: Pick<EgressClient, 'request'>;
   readonly log: CredentialAdapterLogger;
   readonly findIdentity: FindUpstreamIdentity;
-  /** Why the token gets nothing any more, or `undefined`: everything it was held to before. */
-  refusalNow(): Promise<CredentialRefusalReason | undefined>;
+  /** What the token may get now, or why it gets nothing any more. */
+  holderNow(): Promise<
+    | Pick<CredentialRequest, 'ceiling' | 'registeredRights'>
+    | { readonly refused: CredentialRefusalReason }
+  >;
+  /** Whether whoever asked hung up: nobody would have the credential, or delete it. */
+  isCallerGone(): boolean;
   /** Write the one record of the request. */
   record(decision: CredentialDecision): Promise<void>;
   /** Epoch milliseconds; the system's clock unless a test sets it. */
@@ -99,7 +104,7 @@ export interface CredentialServicePorts {
 /**
  * Answer `request`.
  *
- * @throws what `refusalNow` or `record` threw: then nothing is handed out, and a
+ * @throws what `holderNow` or `record` threw: then nothing is handed out, and a
  *   credential that was made is deleted
  */
 export async function vendCredential(
@@ -130,6 +135,8 @@ export async function vendCredential(
         })
       : undefined;
   if (identity === undefined) return refuse('no_identity');
+  // It may have waited for its turn for longer than its caller did.
+  if (ports.isCallerGone()) return refuse('caller_gone');
 
   const platform = openPlatform(request, {
     identity,
@@ -168,9 +175,13 @@ export async function vendCredential(
     );
   let refusal: CredentialRefusalReason | undefined;
   try {
-    // The platform took its time. Whoever ended the node meanwhile, or switched off its
-    // person or its client, was told that it gets nothing any more.
-    refusal = await ports.refusalNow();
+    // The platform took its time. Whoever ended the node meanwhile, switched off its
+    // person or its client, or took a right from its type, was told that it gets nothing
+    // any more.
+    const now = await ports.holderNow();
+    refusal =
+      'refused' in now ? now.refused : beyondToken({ ...request, ...now });
+    if (refusal === undefined && ports.isCallerGone()) refusal = 'caller_gone';
     if (refusal === undefined)
       await ports.record({ decision: 'granted', ...onRecord });
   } catch (error) {

@@ -112,6 +112,8 @@ export async function findCredentialHolder(
   });
   if (row.revokedAt !== null || (await isOnDenylist(fastify, jti)))
     return refused('token_revoked');
+  // It was valid as it was shown, but may have waited for its turn or for the platform.
+  if (row.expiresAt <= Date.now()) return refused('token_expired');
   if (row.instanceJkt !== jkt) return refused('token_of_another_key');
 
   const [client, user] = await Promise.all([

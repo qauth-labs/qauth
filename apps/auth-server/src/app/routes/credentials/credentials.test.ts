@@ -1,4 +1,6 @@
 import { generateKeyPairSync, randomUUID } from 'node:crypto';
+import { once } from 'node:events';
+import { request as httpRequest } from 'node:http';
 
 import rateLimit from '@fastify/rate-limit';
 import { credentialServicePlugin } from '@qauth-labs/fastify-plugin-credential-service';
@@ -803,6 +805,87 @@ describe(`${id}: a credential nobody gets`, () => {
     expect(made).toHaveLength(2);
   });
 
+  it('is deleted when the token expired while the platform answered', async () => {
+    const by = await leaf();
+    const real = example.ask;
+    vi.spyOn(example, 'ask').mockImplementation((on, request) => {
+      by.row.expiresAt = Date.now();
+      return real(on, request);
+    });
+    const answer = await ask(by);
+    expect(answer).toMatchObject({
+      status: 401,
+      body: { code: 'access_token_expired' },
+    });
+    expect(made).toHaveLength(1);
+    expect(host.findToken(defined(made[0]))).toBeUndefined();
+    expect(vends).toMatchObject([
+      { reason: 'token_expired', deletedAt: expect.any(Number) },
+    ]);
+    expectNoTrace(answer);
+  });
+
+  it('is deleted when its type lost the right to it while the platform answered', async () => {
+    const by = await leaf();
+    const real = example.ask;
+    vi.spyOn(example, 'ask').mockImplementation((on, request) => {
+      client = { ...client, registeredRights: {} };
+      return real(on, request);
+    });
+    const answer = await ask(by);
+    expect(answer).toMatchObject({
+      status: 403,
+      body: { code: 'outside_registered_rights' },
+    });
+    expect(host.findToken(defined(made[0]))).toBeUndefined();
+    expect(vends).toMatchObject([
+      { reason: 'outside_registered_rights', deletedAt: expect.any(Number) },
+    ]);
+    expectNoTrace(answer);
+  });
+
+  // Over a socket, which alone shows that the server sees its end.
+  it('is deleted when the agent hung up before it was there', async () => {
+    const by = await leaf();
+    const origin = await app.listen({ port: 0, host: '127.0.0.1' });
+    const closed = once(app.server, 'connection').then(([socket]) =>
+      once(socket, 'close')
+    );
+    const calling = httpRequest(`${origin}${PATH}`, {
+      method: 'POST',
+      headers: {
+        authorization: `DPoP ${by.token}`,
+        dpop: await proofOf(by),
+        'content-type': 'application/json',
+      },
+    });
+    // The one it hangs up with.
+    calling.on('error', () => undefined);
+    const real = app.egress.request.bind(app.egress);
+    vi.spyOn(app.egress, 'request').mockImplementation(async (call) => {
+      const answer = await real(call);
+      if (String(call.url).endsWith('/tokens')) {
+        calling.destroy();
+        await closed;
+      }
+      return answer;
+    });
+
+    calling.end(JSON.stringify(WITHIN));
+    await vi.waitFor(() => expect(vends).toHaveLength(1));
+
+    expect(made).toHaveLength(1);
+    expect(host.findToken(defined(made[0]))).toBeUndefined();
+    expect(vends).toMatchObject([
+      {
+        decision: 'refused',
+        reason: 'caller_gone',
+        deletedAt: expect.any(Number),
+      },
+    ]);
+    expectNoTrace({ body: undefined });
+  });
+
   it('is deleted when the denylist cannot be asked any more, and the agent is to try again', async () => {
     const by = await leaf();
     const real = example.ask;
@@ -964,6 +1047,20 @@ describe(`${id}: a token that gets nothing`, () => {
         return answer;
       }
     );
+  });
+});
+
+describe(`${id}: a token that expired while its request waited`, () => {
+  it('gets nothing, is told so, and the platform hears nothing', async () => {
+    const by = await leaf({}, { expiresAt: Date.now() });
+    expect(await ask(by)).toMatchObject({
+      status: 401,
+      body: { code: 'access_token_expired' },
+    });
+    expect(asked).toEqual([]);
+    expect(vends).toMatchObject([
+      { decision: 'refused', reason: 'token_expired', ...WITHIN },
+    ]);
   });
 });
 

@@ -2,7 +2,12 @@ import type {
   CredentialAnswer,
   CredentialDecision,
 } from '@qauth-labs/fastify-plugin-credential-service';
-import { JWTInvalidError, NotFoundError } from '@qauth-labs/shared-errors';
+import {
+  JWTExpiredError,
+  JWTInvalidError,
+  NotFoundError,
+  TemporarilyUnavailableError,
+} from '@qauth-labs/shared-errors';
 import {
   boundedArray,
   type CredentialRefusalReason,
@@ -12,6 +17,7 @@ import {
 import type {
   FastifyInstance,
   FastifyPluginAsync,
+  FastifyReply,
   FastifyRequest,
 } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
@@ -150,7 +156,7 @@ const credentialRoutes: FastifyPluginAsync = async (fastify) => {
       await limits.byClientAndTree(request, reply, token);
 
       const answer = await limits.inTurn(request, reply, () =>
-        answerCredentialRequest(fastify, request, {
+        answerCredentialRequest(fastify, request, reply, {
           token,
           adapter: loaded.adapter,
           asked: request.body,
@@ -186,6 +192,7 @@ type CredentialServiceOf = FastifyInstance['credentialService'];
 async function answerCredentialRequest(
   fastify: FastifyInstance,
   request: FastifyRequest,
+  reply: FastifyReply,
   {
     token,
     adapter,
@@ -250,10 +257,9 @@ async function answerCredentialRequest(
     { ...holder, ...asked, adapter, realm },
     {
       log,
-      refusalNow: async () => {
-        const now = await findCredentialHolder(fastify, realm, token);
-        return 'refused' in now ? now.refused : undefined;
-      },
+      holderNow: () => findCredentialHolder(fastify, realm, token),
+      // Not the request: one with a body closes once its body is read.
+      isCallerGone: () => reply.raw.destroyed,
       record: recordFor(holder.agentId),
     }
   );
@@ -282,6 +288,11 @@ function refusalError(reason: CredentialRefusalReason): Error {
         ],
         'One credential reaches the resources of one installation. Ask for one for each.'
       );
+    case 'token_expired':
+      return new JWTExpiredError();
+    case 'caller_gone':
+      // For the log alone, as nobody is there to read it.
+      return new TemporarilyUnavailableError(1, { reason });
     default:
       return new JWTInvalidError(NOT_TAKEN);
   }

@@ -40,7 +40,8 @@ async function ask(
   request: Partial<CredentialRequest> = {},
   {
     record = async () => undefined,
-    refusalNow = async () => undefined,
+    holderNow,
+    isCallerGone = () => false,
     findIdentity = vi.fn(async () => ({
       upstreamId: '4711',
       config: {},
@@ -48,7 +49,8 @@ async function ask(
     })),
   }: {
     readonly record?: (decision: CredentialDecision) => Promise<void>;
-    readonly refusalNow?: Parameters<typeof vendCredential>[1]['refusalNow'];
+    readonly holderNow?: Parameters<typeof vendCredential>[1]['holderNow'];
+    readonly isCallerGone?: () => boolean;
     readonly findIdentity?: Parameters<
       typeof vendCredential
     >[1]['findIdentity'];
@@ -62,31 +64,30 @@ async function ask(
     warn: vi.fn(),
     error: vi.fn(),
   };
-  const answer = await vendCredential(
-    {
-      realm: { id: 'realm', name: 'main' },
-      agentId: null,
-      resources: [ONE],
-      permissions: ['contents:read'],
-      ceiling: [detail([ONE, TWO], ['contents:read', 'issues:write'])],
-      registeredRights: {
-        'fake-host': { actions: ['contents:read', 'issues:write'] },
-      },
-      ...request,
-      adapter,
+  const whole: CredentialRequest = {
+    realm: { id: 'realm', name: 'main' },
+    agentId: null,
+    resources: [ONE],
+    permissions: ['contents:read'],
+    ceiling: [detail([ONE, TWO], ['contents:read', 'issues:write'])],
+    registeredRights: {
+      'fake-host': { actions: ['contents:read', 'issues:write'] },
     },
-    {
-      egress: { request: vi.fn() },
-      log,
-      findIdentity,
-      refusalNow,
-      record: async (decision) => {
-        await record(decision);
-        recorded.push(decision);
-      },
-      now: () => NOW,
-    }
-  ).catch((error: unknown) => ({ threw: error }));
+    ...request,
+    adapter,
+  };
+  const answer = await vendCredential(whole, {
+    egress: { request: vi.fn() },
+    log,
+    findIdentity,
+    holderNow: holderNow ?? (async () => whole),
+    isCallerGone,
+    record: async (decision) => {
+      await record(decision);
+      recorded.push(decision);
+    },
+    now: () => NOW,
+  }).catch((error: unknown) => ({ threw: error }));
   return { answer, recorded, log, adapter, findIdentity };
 }
 
@@ -487,7 +488,7 @@ describe('a credential that may not be handed out after all', () => {
   it('is deleted when the node ended while the platform answered', async () => {
     const { answer, recorded, adapter } = await ask(
       {},
-      { refusalNow: async () => 'token_revoked' }
+      { holderNow: async () => ({ refused: 'token_revoked' }) }
     );
     expect(answer).toEqual({ decision: 'refused', reason: 'token_revoked' });
     expect(adapter.deleteCredential).toHaveBeenCalledOnce();
@@ -496,12 +497,49 @@ describe('a credential that may not be handed out after all', () => {
     ]);
   });
 
+  it('is deleted when its type lost the right to it while the platform answered', async () => {
+    const { answer, recorded, adapter } = await ask(
+      {},
+      {
+        holderNow: async () => ({
+          ceiling: [detail([ONE], ['contents:read'])],
+          registeredRights: { 'fake-host': { actions: ['issues:write'] } },
+        }),
+      }
+    );
+    expect(answer).toEqual({
+      decision: 'refused',
+      reason: 'outside_registered_rights',
+    });
+    expect(adapter.deleteCredential).toHaveBeenCalledOnce();
+    expect(recorded).toMatchObject([
+      { reason: 'outside_registered_rights', withheld: { deletedAt: NOW } },
+    ]);
+  });
+
+  it('is deleted when whoever asked hung up while the platform answered', async () => {
+    const adapter = fakeAdapter();
+    const { answer, recorded } = await ask(
+      { adapter },
+      { isCallerGone: () => adapter.vend.mock.calls.length > 0 }
+    );
+    expect(answer).toEqual({ decision: 'refused', reason: 'caller_gone' });
+    expect(adapter.deleteCredential).toHaveBeenCalledOnce();
+    expect(recorded).toMatchObject([
+      { reason: 'caller_gone', withheld: { deletedAt: NOW } },
+    ]);
+  });
+
+  it('is not made when whoever asked hung up while the request waited', async () => {
+    expectUnasked(await ask({}, { isCallerGone: () => true }), 'caller_gone');
+  });
+
   it('is deleted when nobody can say whether the node ended', async () => {
     const down = new Error('the database is down');
     const { answer, recorded, adapter } = await ask(
       {},
       {
-        refusalNow: async () => {
+        holderNow: async () => {
           throw down;
         },
       }
@@ -522,7 +560,7 @@ describe('a credential that may not be handed out after all', () => {
     });
     const { recorded, log } = await ask(
       { adapter },
-      { refusalNow: async () => 'token_revoked' }
+      { holderNow: async () => ({ refused: 'token_revoked' }) }
     );
     expect(recorded).toMatchObject([{ withheld: { deletedAt: null } }]);
     expect(log.error).toHaveBeenCalledExactlyOnceWith(
@@ -538,7 +576,7 @@ describe('a credential that may not be handed out after all', () => {
     );
   });
 
-  it('is in no log line, whatever the adapter says of it', async () => {
+  it('is in no log line of its deletion, whatever the adapter says of it', async () => {
     const adapter = fakeAdapter({
       deleteCredential: async (credential, { log }) => {
         log.warn({ of: credential }, `deleting ${credential}`);
@@ -547,7 +585,7 @@ describe('a credential that may not be handed out after all', () => {
     });
     const { log } = await ask(
       { adapter },
-      { refusalNow: async () => 'token_revoked' }
+      { holderNow: async () => ({ refused: 'token_revoked' }) }
     );
     expect(log.warn).toHaveBeenCalledOnce();
     expect(log.error).toHaveBeenCalledOnce();
@@ -564,7 +602,7 @@ describe('a credential that may not be handed out after all', () => {
     });
     const { recorded, log } = await ask(
       { adapter },
-      { refusalNow: async () => 'token_revoked' }
+      { holderNow: async () => ({ refused: 'token_revoked' }) }
     );
     expect(adapter.deleteCredential).not.toHaveBeenCalled();
     expect(recorded).toMatchObject([{ withheld: { deletedAt: null } }]);
