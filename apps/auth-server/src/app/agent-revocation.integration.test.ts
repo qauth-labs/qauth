@@ -81,15 +81,15 @@ import {
  * - a deactivation ends the trees, and a reactivation brings none back;
  * - with the switch off, no route of it exists.
  *
- * And what the admin console reads before and after an admin does it (#1730): the agent, a
- * private one too, with its picture and its public names, and its live sessions, without
- * what a node of them holds. Any admin of the realm may read it, as often as the admin
- * API answers one admin, and nobody an agent of another realm.
- *
  * It walks the graph `authority-tree.revoke-agent-as-admin`, with the agent that changes hands
  * during the call and the store that fails at its last write. Which trees the database takes
  * for live is in the database library's `agent-revocation.integration.test.ts`, and every
  * answer of the owner's two calls in `routes/account/agents.test.ts`.
+ *
+ * It also proves what the admin console reads before and after an admin's stop (#1730): the
+ * agent, a private one too, with its picture and its public names, and its live sessions,
+ * without what a node of them holds. Any admin of the realm may read it, as often as the
+ * admin API answers one admin, and nobody an agent of another realm.
  *
  * Locally the suite skips when no Docker daemon is reachable; on CI it fails
  * (`requireDockerOrSkip`).
