@@ -11001,6 +11001,133 @@
         }
       }
     },
+    "/account/v1-rc.1/agent-sessions/revoke-all": {
+      "post": {
+        "operationId": "account.agentSessions.revokeAll",
+        "tags": [
+          "Account API"
+        ],
+        "description": "End every agent session of the token's user at once: every node of each and its refresh token, and every refresh token of an agent that is in no session. Introspection has each token of a session inactive from then on. An agent's authorization code or device code from before is refused at the token endpoint with `invalid_grant`, and the exchange of a token from before that is in no session with `invalid_request`. The user approves an agent anew. Answers how many sessions and nodes ended and when the last of their tokens expires. An access token of an agent in no session is not ended: it works until it expires, and is not counted. Needs no fresh sign-in, and no rate limit counts or refuses a user's call; one without a token this takes counts. An act-chain token is refused. 503 with `Retry-After` while the denylist cannot be read or written: send the same call again until it answers 200, with counts of 0 when all had ended and only the denylist could not be written. Calls of one user that come together share one end and its answer.",
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "dpopAuth": []
+          }
+        ],
+        "x-qauth-stability": "experimental",
+        "x-qauth-class": "write",
+        "x-qauth-permission": "agentSessions.write",
+        "x-qauth-fresh-authentication": "none",
+        "x-qauth-act-chain": "refused",
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "endedSessions": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991,
+                      "description": "How many sessions ended: every one that was live."
+                    },
+                    "endedNodes": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991,
+                      "description": "How many nodes ended: every one that had not been ended, also where its last token had expired."
+                    },
+                    "lastTokenExpiresAt": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "format": "date-time",
+                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "description": "Until when a resource server that checks a token by its signature alone may take one that ended; `null` when none of them was still valid."
+                    }
+                  },
+                  "required": [
+                    "endedSessions",
+                    "endedNodes",
+                    "lastTokenExpiresAt"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "421": {
+            "description": "Misdirected Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/account/v1-rc.1/agent-tokens/{jti}/revoke": {
       "post": {
         "operationId": "account.agentTokens.revoke",

@@ -1634,6 +1634,23 @@ export interface RefreshTokensRepository {
    */
   lockForRevocation(userId: string, tx: DbClient): Promise<void>;
   /**
+   * Take the user's token lock shared until `tx` ends, as a rotation does: a
+   * revocation that holds it ({@link lockForRevocation}) has committed, and the next
+   * one waits, and then finds what `tx` wrote. For a grant that starts what such a
+   * revocation has to find, such as an Authority Tree (ADR-014 §6, #1727). Take it
+   * after the row of the grant's code, before every other lock, and read what the
+   * revocation wrote only after it.
+   */
+  lockForIssue(userId: string, tx: DbClient): Promise<void>;
+  /**
+   * Take the token lock, shared, of each client the user has an unrevoked refresh
+   * token of, and of its realm, until `tx` ends. For an end of several families at
+   * once (#1727), after {@link lockForRevocation}: a revocation of every token of such
+   * a client or of the realm locks the same rows in an order of its own, and without
+   * this the two could deadlock.
+   */
+  lockClientsForRevocation(userId: string, tx: DbClient): Promise<void>;
+  /**
    * Revoke all tokens in a refresh-token family.
    *
    * Triggered when a revoked token is replayed: the whole family (every
@@ -1720,6 +1737,19 @@ export interface RefreshTokensRepository {
     reason: string,
     tx?: DbClient
   ): Promise<ClientGrantRevocation>;
+  /**
+   * Revoke every unrevoked refresh token, expired ones too, that a user's agents hold
+   * outside every Authority Tree (ADR-015 Decision 1, #1727): of a client that says
+   * it is an agent, with no `tree_id`. No end of a tree reaches such a family, and
+   * its tokens could start one.
+   *
+   * @returns How many families had a token that worked.
+   */
+  revokeAgentFamiliesOutsideTrees(
+    userId: string,
+    reason: string,
+    tx?: DbClient
+  ): Promise<number>;
   /**
    * Revoke every unrevoked refresh token of a user, expired ones too, whose
    * sign-in went through one upstream provider (`upstream`, its type, which
