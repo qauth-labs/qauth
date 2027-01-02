@@ -268,6 +268,20 @@ describe('emit', () => {
   });
 });
 
+describe('an event that is stored later than it happened (#1736)', () => {
+  it('has the time it happened at, in its envelope and in its id', async () => {
+    const { db, queries } = createRecordingDb();
+    const repo = createEventsRepository(db, { now: () => NOW });
+    const at = NOW - 90_000;
+
+    const id = await repo.emit(asTransaction(db), SIGNED_IN, { at });
+
+    expect(parseInt(id.replaceAll('-', '').slice(0, 12), 16)).toBe(at);
+    expect(insertOf(queries).values).toContain(at);
+    expect(insertOf(queries).values).not.toContain(NOW);
+  });
+});
+
 describe('emitInOwnTransaction', () => {
   it('writes one INSERT on the root database, which is a transaction of its own', async () => {
     const { db, queries } = createRecordingDb();
