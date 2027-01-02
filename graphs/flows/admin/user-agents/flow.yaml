@@ -1,0 +1,341 @@
+# A user's agents in the admin console, and the end of every session of one (#1730; ADR-014 §6 and §13, ADR-019
+# Decision 7, ADR-020 Appendix "The user's agents", ADR-021's rule that a destructive action passes through a confirm
+# state): the Agents tab of an account's page (?tab=agents) lists the agents the account owns, and an agent's page
+# (/agents/<id>) shows one, with its live sessions, and ends them.
+#
+# - Written with the console's code, so every state cites it (`source:`): the account's page
+#   (apps/admin-console/src/routes/_signed-in/users_.$userId.tsx), the tab and the list of sessions
+#   (apps/admin-console/src/components/agents.tsx), the agent's page
+#   (apps/admin-console/src/routes/_signed-in/agents.$agentId.tsx), what both load
+#   (apps/admin-console/src/server/agents.ts), the confirmation (ConfirmRemoval,
+#   apps/admin-console/src/components/user-credentials.tsx) and ChangeReview, which shows a change's diff and runs it
+#   (apps/admin-console/src/components/administration.tsx).
+# - The end is agents.revoke, which authority-tree.revoke-agent-as-admin draws on the admin API. It is a security
+#   operation: Save opens the step-up dialog, a fresh passkey and an approval, a second admin's too where the realm's
+#   two-admin rule asks for it. The request names no version but `*`: the approval binds the agent and its owner.
+# - The server serves agents only while its Authority Tree is on (AUTHORITY_TREE_ENABLED). The console learns it from
+#   the admin API's 404 for the agents of an account that exists.
+# - Of a session the page shows the agent type, the start, the end of the approval and the number of live nodes. A
+#   node's key, scopes and purpose and the agent's own session id are its owner's alone (ADR-014 §2), and no answer the
+#   console reads has one.
+# - Exits are what the page says once the change ran, or what it shows in place of an agent, named in camelCase.
+schema: delurio-graph/0
+kind: flow
+id: admin.user-agents
+status: captured
+title: See a user's agents and end every session of one, from the admin console
+summary: >-
+  An account's Agents tab lists the agents it owns, each with its picture, its handle, whether it is active, whether
+  its profile is private and how many live sessions it has. An agent's page adds its owner, its names on other
+  platforms and each live session. Revoke this agent's sessions opens an alert dialog that says what ends; confirming
+  opens the diff, and Save runs it through the step-up. The page then loads again and says that every live session has
+  ended, or that none was live, and that the owner can start a new one unless their account or the agent type is
+  disabled too, with a link to each. An admin who may only read sees no such button.
+
+scope:
+  shows: "one opening of the Agents tab or of an agent's page, and one end of its sessions"
+  world: open # what is not drawn is not ruled out; only `outOfView` and `assertions` are binding
+  outOfView:
+    - "the rest of the account's page (flows/admin/user-data and the others), and an account the realm does not hold"
+    - 'a refused or failed read of the agents, of the agent or of its sessions, which the page says in place of its
+      content, and a next page, a link to the same page with ?cursor='
+    - "an agent's picture, which the page loads from the console (GET /agents/<id>/avatar); an agent without one shows
+      the first letter of its name"
+    - 'the step-up dialog, its note, the approval page and the wait for the decision (flows/admin/settings-change,
+      flows/admin/console-step-up, flows/core/approval); here they are the answers the page reads'
+    - "the admin API's own checks and what ends (authority-tree.revoke-agent-as-admin)"
+
+claims:
+  api:
+    - GET /admin/v1-rc.0/realms/{realmId}/users/{userId}/agents
+    - GET /admin/v1-rc.0/realms/{realmId}/agents/{agentId}
+    - GET /admin/v1-rc.0/realms/{realmId}/agents/{agentId}/sessions
+    - POST /admin/v1-rc.0/realms/{realmId}/agents/{agentId}/revoke
+  admin-console:
+    - /users/{userId}
+    - /agents/{agentId}
+
+context:
+  opened:
+    values: [tab, agent]
+    initial: any
+    say:
+      tab: "the admin opens the account's page on its Agents tab"
+      agent: "they open an agent's page by its address"
+  tree:
+    values: ['on', 'off']
+    initial: any
+    say:
+      'on': 'the server serves agents'
+      'off': 'its Authority Tree is off, and it answers 404 for them'
+  agent:
+    values: [held, absent]
+    initial: any
+    say:
+      held: 'the account owns an agent, and the address names one of the realm'
+      absent: 'the account owns none, and the realm has none by the id of the address'
+  role:
+    values: [mayRevoke, mayRead]
+    initial: any
+    say:
+      mayRevoke: "the admin's role and token let them run agents.revoke"
+      mayRead: 'they may read the agent and not end its sessions, such as a viewer'
+  sessions:
+    values: [live, none]
+    initial: any
+    say:
+      live: 'a live session roots in the agent'
+      none: 'none does'
+  confirmed:
+    values: [false, true]
+    initial: false
+    say:
+      'false': 'the end is not confirmed in its dialog'
+      'true': 'it is'
+
+guards:
+  treeOff: "tree == 'off'"
+  onTab: "opened == 'tab'"
+  onTabTreeOff: "opened == 'tab' and tree == 'off'"
+  agentHeld: "agent == 'held'"
+  noAgent: "agent == 'absent'"
+  noAgentToShow: "tree == 'off' or agent == 'absent'"
+  mayEnd: "role == 'mayRevoke'"
+  mayNotEnd: "role == 'mayRead'"
+  someLive: "sessions == 'live'"
+  noneLive: "sessions == 'none'"
+
+effects:
+  confirm: { set: { confirmed: true } }
+  ask: { set: { confirmed: false } }
+
+failures:
+  steppingUp:
+    from: stepUpFunction
+    notRun:
+      [
+        denied,
+        cancelled,
+        expired,
+        consumed,
+        mismatch,
+        forbidden,
+        not_found,
+        precondition_failed,
+        bad_request,
+        conflict,
+        server_error,
+        bad_response,
+        insufficient_user_authentication,
+        session_ended,
+      ]
+
+# The main story: an operator who was told that an agent misbehaves opens its owner's agents, opens the agent, and ends
+# its sessions.
+main:
+  given:
+    opened: tab
+    tree: 'on'
+    agent: held
+    role: mayRevoke
+    sessions: live
+  events: [OPEN_AGENT, REVOKE, CONFIRM, SAVE, DONE]
+
+initial: opening
+states:
+  opening:
+    title: Open the account's Agents tab, or an agent's page
+    description: >-
+      The account's page reads the account, then its agents (users.agents.list), a page of 20 on this tab. An agent's
+      page reads the agent (agents.get), what its owner is called, and its live sessions (agents.sessions.list).
+    source: apps/admin-console/src/server/agents.ts:189
+    always:
+      - guard: onTabTreeOff
+        target: noAgentsTab
+        say: 'the admin API answers 404 for the agents of an account it holds: there is no such tab'
+        source: apps/admin-console/src/server/users.ts:517
+      - guard: onTab
+        target: agentsShown
+        say: 'the page is opened with ?tab=agents'
+        source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:514
+      - guard: noAgentToShow
+        target: agentNotFound
+        say: 'the realm has no agent with the id, or the server serves none: the admin API answers 404 to both'
+        source: apps/admin-console/src/server/agents.ts:219
+      - target: agentShown
+        say: 'the realm has the agent, one with a private profile too'
+        source: apps/admin-console/src/server/agents.ts:208
+
+  agentsShown:
+    title: Show the account's Agents tab
+    description: >-
+      The agents the account owns, newest first: each with its picture, its name and handle, whether it is active,
+      whether its profile is public or private, and how many live sessions it has. A private one is shown and marked.
+      Or that the account owns none. Nothing is changed here.
+    source: apps/admin-console/src/components/agents.tsx:103
+    on:
+      OPEN_AGENT:
+        target: agentShown
+        guard: agentHeld
+        say: "the admin follows an agent's name to its page"
+        source: apps/admin-console/src/components/agents.tsx:149
+      NAVIGATE:
+        target: left
+        say: 'the admin leaves the tab, by another tab, All users or the navigation'
+        source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:391
+
+  agentShown:
+    title: Show an agent, with its live sessions
+    description: >-
+      Its name and picture, its handle and id, its owner, linked, what the owner says it does, whether it is active and
+      who sees its profile; its names on other platforms; its live sessions, newest first, each with the agent type by
+      what the server verified, the start, the end of the approval and the number of live nodes, or that it has none.
+      Then Revoke this agent's sessions, or, for an admin who may not, that their role does not let them.
+    source: apps/admin-console/src/routes/_signed-in/agents.$agentId.tsx:127
+    on:
+      REVOKE:
+        target: confirming
+        guard: mayEnd
+        effect: [ask]
+        say: "the admin presses Revoke this agent's sessions"
+        source: apps/admin-console/src/routes/_signed-in/agents.$agentId.tsx:256
+      NAVIGATE:
+        target: left
+        say: "the admin leaves the page, by its owner's agents, its owner, an agent type or the navigation"
+        source: apps/admin-console/src/routes/_signed-in/agents.$agentId.tsx:197
+
+  confirming:
+    title: Ask the admin to confirm the end
+    description: >-
+      An alert dialog titled Revoke the sessions of <name>?, which says that every live session ends, that no token of
+      one can be renewed, that an app which does not ask QAuth may take a token until it expires, and that it cannot be
+      undone. Cancel, and Revoke sessions.
+    source: apps/admin-console/src/routes/_signed-in/agents.$agentId.tsx:266
+    on:
+      CONFIRM:
+        target: reviewing
+        effect: [confirm]
+        say: 'the admin presses Revoke sessions: the dialog closes, and nothing is sent yet'
+        source: apps/admin-console/src/routes/_signed-in/agents.$agentId.tsx:270
+      CANCEL:
+        target: agentShown
+        say: 'Cancel or Escape close the dialog: nothing is sent'
+        source: apps/admin-console/src/routes/_signed-in/agents.$agentId.tsx:269
+
+  reviewing:
+    title: Review the end before it runs
+    description: >-
+      The diff, as the console describes it, under what the end does: the live sessions, by how many they are and how
+      many live nodes they have, to none, marked tightening. It is a security operation, so the page says it needs the
+      step-up. The button that asked for it is disabled.
+    source: apps/admin-console/src/components/administration.tsx:117
+    on:
+      SAVE:
+        target: steppingUp
+        say: 'the admin presses Save changes: the step-up dialog opens, and its Continue files the approval'
+        source: apps/admin-console/src/components/administration.tsx:187
+      CANCEL:
+        target: agentShown
+        say: 'the admin presses Back to editing: nothing is sent'
+        source: apps/admin-console/src/routes/_signed-in/agents.$agentId.tsx:225
+
+  steppingUp:
+    title: Run the end through the step-up
+    description: >-
+      The page posts agents.revoke, with If-Match *, to the console's step-up function, which files its approval. The
+      approver is shown the agent, its owner and how many live sessions and nodes it has. Once it is approved, with a
+      passkey and by a second admin where the realm says so, the end runs once.
+    source: apps/admin-console/src/components/administration.tsx:163
+    invoke: { external: stepUpFunction }
+    on:
+      DONE:
+        - guard: someLive
+          target: sessionsRevoked
+          say: 'sessions ended: the console loads the page again with ?done=revoked and the agent types they were of'
+          source: apps/admin-console/src/routes/_signed-in/agents.$agentId.tsx:146
+        - target: nothingLive
+          say: 'the admin API counted none: the console loads the page again with ?done=nothing-live'
+          source: apps/admin-console/src/routes/_signed-in/agents.$agentId.tsx:146
+      FAIL.notRun:
+        target: notMade
+        say: >-
+          the approval is declined, withdrawn, expired or used, the agent has another owner since it was filed, the
+          admin API refuses the end, the sign-in is older than five minutes, or the session ended
+        source: apps/admin-console/src/components/administration.tsx:193
+
+  notMade:
+    title: Say the end did not run
+    description: >-
+      Under the diff, what the step-up answered: the approval closed, the refusal with its code and trace id, a link to
+      sign in again, or that the session ended. No session of the agent ended, and the diff stays.
+    source: apps/admin-console/src/components/administration.tsx:193
+    on:
+      SAVE:
+        target: steppingUp
+        say: 'the admin presses Save changes again'
+        source: apps/admin-console/src/components/administration.tsx:187
+      CANCEL:
+        target: agentShown
+        say: 'the admin goes back'
+        source: apps/admin-console/src/routes/_signed-in/agents.$agentId.tsx:225
+
+  # The outcomes.
+
+  sessionsRevoked:
+    type: final
+    title: Say that every live session ended, on the agent's page loaded again
+    source: apps/admin-console/src/routes/_signed-in/agents.$agentId.tsx:298
+    response:
+      body:
+        outcome: >-
+          revoked: the agent's page loads again, says that every live session of the agent has ended and lists none; it
+          says that the owner can start a new one unless their account or the agent type is disabled too, with a link to
+          the account and to each agent type the sessions were of
+
+  nothingLive:
+    type: final
+    title: Say that nothing was live, on the agent's page loaded again
+    source: apps/admin-console/src/routes/_signed-in/agents.$agentId.tsx:299
+    response:
+      body:
+        outcome: >-
+          nothing was live: the agent's page loads again and says that the agent had no live session; it says that the
+          owner can start one all the same, with a link to the account and to the realm's agent types
+
+  noAgentsTab:
+    type: final
+    title: Show the account's page without an Agents tab
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:387
+    response:
+      body:
+        outcome: "no Agents tab: the account's page shows its Overview, and no tab is named Agents"
+
+  agentNotFound:
+    type: final
+    title: Say that the realm has no such agent
+    source: apps/admin-console/src/routes/_signed-in/agents.$agentId.tsx:98
+    response:
+      body:
+        outcome: >-
+          not found: the page says that the realm has no agent with this id, or that agents are switched off on the
+          server
+
+  left:
+    type: final
+    title: Leave with nothing changed
+    response:
+      body: { outcome: 'left: every session of the agent goes on' }
+
+assertions:
+  - id: never-ends-unconfirmed
+    never: "state in ['reviewing', 'steppingUp', 'notMade', 'sessionsRevoked', 'nothingLive'] and not confirmed"
+    say: 'The end is reviewed, and run, only once the admin confirmed it in its dialog'
+    source: apps/admin-console/src/routes/_signed-in/agents.$agentId.tsx:270
+  - id: a-reader-ends-nothing
+    never: "state in ['confirming', 'reviewing', 'steppingUp', 'sessionsRevoked', 'nothingLive'] and role == 'mayRead'"
+    say: "An admin whose role does not let them end an agent's sessions is offered no way to"
+    source: apps/admin-console/src/routes/_signed-in/agents.$agentId.tsx:250
+  - id: nothing-of-agents-while-the-tree-is-off
+    never: "state in ['agentsShown', 'agentShown', 'confirming', 'reviewing', 'steppingUp'] and tree == 'off'"
+    say: 'While the Authority Tree is off the console shows no agent and no tab for them'
+    source: apps/admin-console/src/server/users.ts:517

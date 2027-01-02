@@ -171,12 +171,12 @@ states:
     description: >-
       On the account's page, users.get, then users.requiredActions.list, a page of 200, oldest first. On the group's
       page, groups.get with its members, and, when ?job= names a job, groups.requiredActionJobs.get once.
-    source: apps/admin-console/src/server/users.ts:533
+    source: apps/admin-console/src/server/users.ts:555
     always:
       - guard: onAccount
         target: tabShown
         say: 'the account page is opened with ?tab=required-actions'
-        source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:458
+        source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:464
       - target: groupShown
         say: "the group's page is opened, with ?job= or without"
         source: apps/admin-console/src/server/roles-groups.ts:558
@@ -206,7 +206,7 @@ states:
       NAVIGATE:
         target: left
         say: 'the admin leaves the tab, by another tab, All users or the navigation'
-        source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:385
+        source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:391
 
   groupShown:
     title: Show the group's page, with its job
@@ -264,7 +264,7 @@ states:
       tightening for an action required and loosening for one cleared; or the action required of every member, with
       how many members the group has when the page read them all. Each is a write, so no step-up is asked for. The
       page's other changes are disabled while the review is open.
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:416
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:422
     on:
       SAVE:
         target: sending
@@ -275,7 +275,7 @@ states:
           target: tabShown
           effect: [drop]
           say: 'the admin presses Back to editing: nothing is sent'
-          source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:420
+          source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:426
         - target: groupShown
           effect: [drop]
           say: 'the admin presses Back to editing: nothing is sent'
@@ -294,16 +294,16 @@ states:
         - guard: "adding and answer == 'changed'"
           target: actionRequired
           say: 'the action was required: the console loads the tab again with ?done=required-action-added'
-          source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:250
+          source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:254
         - guard: adding
           target: actionOwed
           say: >-
             the admin API answered changed false: the console loads the tab again with ?done=required-action-owed
-          source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:247
+          source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:251
         - guard: clearing
           target: actionCleared
           say: 'the action was cleared: the console loads the tab again with ?done=required-action-cleared'
-          source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:250
+          source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:254
         - target: jobStarted
           say: "the job was started: the console loads the group's page on it with ?job= and ?done=job-started"
           source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:193
@@ -330,7 +330,7 @@ states:
           target: tabShown
           effect: [drop]
           say: 'the admin goes back'
-          source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:420
+          source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:426
         - target: groupShown
           effect: [drop]
           say: 'the admin goes back'
@@ -341,7 +341,7 @@ states:
   actionRequired:
     type: final
     title: Say the action was required, on the tab loaded again
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:664
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:680
     response:
       body:
         outcome: >-
@@ -351,7 +351,7 @@ states:
   actionOwed:
     type: final
     title: Say the account owed the action already, on the tab loaded again
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:670
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:686
     response:
       body:
         outcome: >-
@@ -361,7 +361,7 @@ states:
   actionCleared:
     type: final
     title: Say the action was cleared, on the tab loaded again
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:676
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:692
     response:
       body:
         outcome: >-

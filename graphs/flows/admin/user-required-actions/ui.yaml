@@ -64,7 +64,7 @@ nodes:
         actionCleared,
       ]
     frame: never
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:131
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:135
   groupPage:
     type: page
     component: Page
@@ -91,7 +91,7 @@ nodes:
         actionOwed,
         actionCleared,
       ]
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:134
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:138
   groupBackLink:
     type: action
     component: LinkButton
@@ -121,7 +121,7 @@ nodes:
         actionOwed,
         actionCleared,
       ]
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:384
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:390
   # What the change before this page load did: a success alert that takes the focus.
   doneNotice:
     type: status
@@ -138,7 +138,7 @@ nodes:
           ],
       }
     in: [actionRequired, actionOwed, actionCleared]
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:399
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:405
   groupDoneNotice:
     type: status
     component: Status
@@ -498,7 +498,7 @@ nodes:
           ],
       }
     in: [reviewing, sending, notMade]
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:424
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:430
   changesTable:
     type: list
     component: List

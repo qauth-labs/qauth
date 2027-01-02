@@ -98,12 +98,12 @@ initial: idle
 states:
   idle:
     title: Wait for the request to end everything
-    source: apps/auth-server/src/app/routes/account/agent-sessions.ts:614
+    source: apps/auth-server/src/app/routes/account/agent-sessions.ts:590
     on:
       END_ALL:
         target: checkingTree
         say: 'POST /agent-sessions/revoke-all, with a token of the account API and no body'
-        source: apps/auth-server/src/app/routes/account/agent-sessions.ts:614
+        source: apps/auth-server/src/app/routes/account/agent-sessions.ts:590
 
   checkingTree:
     title: Refuse a token of an Authority Tree
@@ -181,7 +181,7 @@ states:
   ended.sessions:
     type: final
     title: Answer what the end of everything ended
-    source: apps/auth-server/src/app/routes/account/agent-sessions.ts:630
+    source: apps/auth-server/src/app/routes/account/agent-sessions.ts:606
     response:
       status: 200
       headers:
@@ -195,7 +195,7 @@ states:
     type: final
     title: Answer counts of 0 when only agents in no session lost their refresh token
     description: 'The event counts them (endedRefreshFamilies); the answer is about sessions.'
-    source: apps/auth-server/src/app/routes/account/agent-sessions.ts:630
+    source: apps/auth-server/src/app/routes/account/agent-sessions.ts:606
     response:
       status: 200
       headers:
@@ -209,7 +209,7 @@ states:
     type: final
     title: Answer counts of 0 when nothing was live
     description: 'The time is kept all the same, and no event is recorded.'
-    source: apps/auth-server/src/app/routes/account/agent-sessions.ts:630
+    source: apps/auth-server/src/app/routes/account/agent-sessions.ts:606
     response:
       status: 200
       headers:

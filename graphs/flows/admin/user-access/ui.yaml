@@ -55,7 +55,7 @@ nodes:
         groupLeft,
       ]
     frame: never
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:132
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:136
   # The way back to the list.
   backLink:
     type: action
@@ -77,7 +77,7 @@ nodes:
         groupJoined,
         groupLeft,
       ]
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:134
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:138
   # What the change before this page load did: a success alert that takes the focus.
   doneNotice:
     type: status
@@ -95,7 +95,7 @@ nodes:
           ],
       }
     in: [roleAssigned, roleRemoved, groupJoined, groupLeft]
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:399
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:405
   # What the account holds moved before a change ran (412): the review closed, and the page says so.
   movedNotice:
     type: alert
@@ -104,7 +104,7 @@ nodes:
     tone: warning
     text: { key: UserAccess.moved }
     in: [accountMoved]
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:406
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:412
   reloadLink:
     type: action
     component: LinkButton
@@ -113,7 +113,7 @@ nodes:
     text: { key: UserAccess.reload }
     emits: RELOAD
     in: [accountMoved]
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:408
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:414
 
   # The Roles tab. Its changes are disabled while a review is open.
   rolesHeading:
@@ -404,7 +404,7 @@ nodes:
       }
     when: 'not assigning'
     in: [reviewing, steppingUp, notMade]
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:424
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:430
   changesTable:
     type: list
     component: List

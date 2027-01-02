@@ -595,11 +595,18 @@ claims:
       { flows: [admin.user-data] }
     GET /admin/v1-rc.0/realms/{realmId}/users/{userId}/export:
       { flows: [admin.user-data] }
-    # The agents of a user and the stop of one, while AUTHORITY_TREE_ENABLED is on (#1704). No page calls them yet.
+    # The agents of a user and the stop of one, while AUTHORITY_TREE_ENABLED is on (#1704), for the admin console's pages
+    # (#1730).
     GET /admin/v1-rc.0/realms/{realmId}/users/{userId}/agents:
-      { resource: Agent }
+      { flows: [admin.user-agents] }
+    GET /admin/v1-rc.0/realms/{realmId}/agents/{agentId}:
+      { flows: [admin.user-agents] }
+    GET /admin/v1-rc.0/realms/{realmId}/agents/{agentId}/sessions:
+      { flows: [admin.user-agents] }
+    GET /admin/v1-rc.0/realms/{realmId}/agents/{agentId}/avatar:
+      { resource: AgentAvatar }
     POST /admin/v1-rc.0/realms/{realmId}/agents/{agentId}/revoke:
-      { flows: [authority-tree.revoke-agent-as-admin] }
+      { flows: [authority-tree.revoke-agent-as-admin, admin.user-agents] }
     GET /admin/v1-rc.0/realms/{realmId}/users/{userId}/required-actions:
       { flows: [admin.user-required-actions] }
     POST /admin/v1-rc.0/realms/{realmId}/users/{userId}/required-actions:
@@ -859,8 +866,10 @@ claims:
             admin.user-data,
             admin.user-required-actions,
             admin.user-profile-values,
+            admin.user-agents,
           ],
       }
+    /agents/{agentId}: { flows: [admin.console-sign-in, admin.user-agents] }
     /roles: { flows: [admin.console-sign-in, admin.roles] }
     /roles/{roleId}: { flows: [admin.console-sign-in, admin.roles] }
     /groups: { flows: [admin.console-sign-in, admin.groups] }

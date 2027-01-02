@@ -51,12 +51,12 @@ policies:
     needs: qauth:admin:read
     where: "Agent.realmId is a realm of the caller's grants"
     read: [Agent]
-    source: apps/auth-server/src/app/admin/agents/operations.ts:137
+    source: apps/auth-server/src/app/admin/agents/operations.ts:150
   - actor: admin
     needs: qauth:admin:security
     where: "Agent.realmId is a realm of the caller's grants, and an approval names the agent"
     do: [Agent.endAuthority]
-    source: apps/auth-server/src/app/admin/agents/operations.ts:145
+    source: apps/auth-server/src/app/admin/agents/operations.ts:182
 
 actions:
   # A tree that roots in an agent reads and locks its row and changes nothing of it, so it is no action here (#1696):

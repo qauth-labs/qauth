@@ -105,12 +105,12 @@ initial: idle
 states:
   idle:
     title: Wait for a request to end something
-    source: apps/auth-server/src/app/routes/account/agent-sessions.ts:596
+    source: apps/auth-server/src/app/routes/account/agent-sessions.ts:572
     on:
       END:
         target: checkingTree
         say: 'POST /agent-sessions/:treeId/revoke or /agent-tokens/:jti/revoke, with a token of the account API'
-        source: apps/auth-server/src/app/routes/account/agent-sessions.ts:596
+        source: apps/auth-server/src/app/routes/account/agent-sessions.ts:572
 
   checkingTree:
     title: Refuse a token of an Authority Tree
@@ -218,7 +218,7 @@ states:
   ended.session:
     type: final
     title: Answer what the end of the session ended
-    source: apps/auth-server/src/app/routes/account/agent-sessions.ts:347
+    source: apps/auth-server/src/app/routes/account/agent-sessions.ts:323
     response:
       status: 200
       headers:
@@ -230,7 +230,7 @@ states:
   ended.node:
     type: final
     title: Answer what the end of the node ended
-    source: apps/auth-server/src/app/routes/account/agent-sessions.ts:347
+    source: apps/auth-server/src/app/routes/account/agent-sessions.ts:323
     response:
       status: 200
       headers:
@@ -242,7 +242,7 @@ states:
   nothing_ended.before:
     type: final
     title: Answer a second end with a count of 0
-    source: apps/auth-server/src/app/routes/account/agent-sessions.ts:347
+    source: apps/auth-server/src/app/routes/account/agent-sessions.ts:323
     response:
       status: 200
       headers:
@@ -255,7 +255,7 @@ states:
     type: final
     title: Answer the same for an id that is not theirs
     description: 'Nothing has changed, and the answer does not say so.'
-    source: apps/auth-server/src/app/routes/account/agent-sessions.ts:347
+    source: apps/auth-server/src/app/routes/account/agent-sessions.ts:323
     response:
       status: 200
       headers:

@@ -113,7 +113,7 @@ initial: idle
 states:
   idle:
     title: Wait for a call to stop an agent
-    source: apps/auth-server/src/app/admin/agents/routes.ts:135
+    source: apps/auth-server/src/app/admin/agents/routes.ts:234
     on:
       STOP:
         target: checkingIfMatch
@@ -154,12 +154,12 @@ states:
   readingAgent:
     title: Read the agent and check If-Match against it
     description: The version is that of the agent and its owner, and of nothing the owner can change about the agent.
-    source: apps/auth-server/src/app/admin/agents/operations.ts:65
+    source: apps/auth-server/src/app/admin/agents/operations.ts:73
     always:
       - guard: absentAgent
         target: not_found.agent
         say: 'the realm has no such agent'
-        source: apps/auth-server/src/app/admin/agents/operations.ts:86
+        source: apps/auth-server/src/app/admin/agents/operations.ts:94
       - guard: staleIfMatch
         target: precondition_failed.agent_moved
         say: 'If-Match names another version'
@@ -190,12 +190,12 @@ states:
     description: >-
       Through the function agents_lock: the admin role may read an agent and not change it. Every mint of a code or of a
       root that names the agent locks the same row.
-    source: apps/auth-server/src/app/admin/agents/routes.ts:157
+    source: apps/auth-server/src/app/admin/agents/routes.ts:256
     always:
       - guard: movedUnderLock
         target: precondition_failed.agent_moved
         say: 'it is not the agent of that owner any more'
-        source: apps/auth-server/src/app/admin/agents/routes.ts:164
+        source: apps/auth-server/src/app/admin/agents/routes.ts:263
       - target: ending
         say: 'the agent is as the call was approved for'
 
@@ -205,18 +205,18 @@ states:
       As for its owner, in the transaction of the call: the codes, every live tree, and user.agent_authority_ended with the
       admin as its actor. The ledger and agent_tree_ends name admin:<account id> for each tree. The audit row and
       admin.change_applied commit with it. Nothing is recorded as changed when no session was live and no code was spent.
-    source: apps/auth-server/src/app/admin/agents/routes.ts:165
+    source: apps/auth-server/src/app/admin/agents/routes.ts:264
     invoke: { action: Agent.endAuthority }
     on:
       DONE:
         - guard: noSession
           target: nothing_ended
           say: 'no session was live and no code was spent: the audit row records the call alone'
-          source: apps/auth-server/src/app/admin/agents/routes.ts:183
+          source: apps/auth-server/src/app/admin/agents/routes.ts:282
         - target: ended.sessions
           effect: [end]
           say: 'no session of the agent is live. The denylist is written after the commit, and by a job when that fails'
-          source: apps/auth-server/src/app/admin/agents/routes.ts:172
+          source: apps/auth-server/src/app/admin/agents/routes.ts:271
       FAIL.server:
         target: server_error.store
         say: 'the walk or the event failed: nothing has ended, and the approval is not used'

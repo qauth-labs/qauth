@@ -162,7 +162,7 @@ states:
       NAVIGATE:
         target: left
         say: 'the admin leaves the tab, by the Overview tab, All users or the navigation'
-        source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:385
+        source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:391
 
   formRefused:
     title: Say the issuer or the subject is not one the link takes
@@ -196,7 +196,7 @@ states:
       NAVIGATE:
         target: left
         say: 'the admin leaves the tab, by the Overview tab, All users or the navigation'
-        source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:385
+        source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:391
 
   reviewing:
     title: Review the link before saving it
@@ -214,7 +214,7 @@ states:
       CANCEL:
         target: tabShown
         say: 'the admin presses Back to editing: the form again, with what they typed; nothing is sent'
-        source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:420
+        source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:426
 
   steppingUp:
     title: Run the link through the step-up
@@ -228,7 +228,7 @@ states:
       DONE:
         target: subjectLinked
         say: 'the link ran: the console loads the tab again with ?done=subject-linked'
-        source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:253
+        source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:257
       FAIL.notRun:
         target: notMade
         say: >-
@@ -240,24 +240,24 @@ states:
         target: accountMoved
         effect: [markMoved]
         say: 'the admin API answers 412: the account changed since the page read its version, so the review closes'
-        source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:261
+        source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:265
 
   accountMoved:
     title: Say the account changed since the page loaded
     description: >-
       The review is gone, and the page says the account changed since it loaded, so the change was not made, with a
       link that loads the tab again. Until then Review the change is disabled.
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:403
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:409
     on:
       RELOAD:
         target: tabShown
         effect: [readAgain]
         say: 'the admin follows Load the page again: the tab reads the account as it now stands, with its version'
-        source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:408
+        source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:414
       NAVIGATE:
         target: left
         say: 'the admin leaves the tab, by the Overview tab, All users or the navigation'
-        source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:385
+        source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:391
 
   notMade:
     title: Say the subject was not linked
@@ -273,14 +273,14 @@ states:
       CANCEL:
         target: tabShown
         say: 'the admin goes back'
-        source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:420
+        source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:426
 
   # The outcomes.
 
   subjectLinked:
     type: final
     title: Say the subject was linked, on the Credentials tab loaded again
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:646
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:662
     response:
       body:
         outcome: >-

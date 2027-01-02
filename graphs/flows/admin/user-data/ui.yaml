@@ -76,7 +76,7 @@ nodes:
       - consentRevoked
       - exported
     frame: never
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:131
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:135
   # The way back to the list.
   backLink:
     type: action
@@ -101,7 +101,7 @@ nodes:
         signedOut,
         consentRevoked,
       ]
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:134
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:138
   # The tabs: links that load the page again, the current one marked aria-current="page".
   tabOverview:
     type: action
@@ -126,7 +126,7 @@ nodes:
         signedOut,
         consentRevoked,
       ]
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:384
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:390
   tabSessions:
     type: action
     component: LinkButton
@@ -150,7 +150,7 @@ nodes:
         signedOut,
         consentRevoked,
       ]
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:384
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:390
   tabConsents:
     type: action
     component: LinkButton
@@ -174,7 +174,7 @@ nodes:
         signedOut,
         consentRevoked,
       ]
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:384
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:390
   tabLinked:
     type: action
     component: LinkButton
@@ -198,7 +198,7 @@ nodes:
         signedOut,
         consentRevoked,
       ]
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:384
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:390
   # What the change before this page load did: a success alert that takes the focus.
   doneNotice:
     type: status
@@ -215,7 +215,7 @@ nodes:
           ],
       }
     in: [sessionEnded, signedOut, consentRevoked]
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:399
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:405
   # The account changed since the page loaded (412): the review closed, and the page says so.
   movedNotice:
     type: alert
@@ -224,7 +224,7 @@ nodes:
     tone: warning
     text: { key: UserData.moved }
     in: [accountMoved]
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:404
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:410
   reloadLink:
     type: action
     component: LinkButton
@@ -233,7 +233,7 @@ nodes:
     text: { key: UserData.reload }
     emits: RELOAD
     in: [accountMoved]
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:408
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:414
 
   # The Sessions tab. Its changes are disabled while a review is open.
   sessionsHeading:
@@ -616,7 +616,7 @@ nodes:
           [UserData.effectEnd, UserData.effectSignOut, UserData.effectRevoke],
       }
     in: [reviewing, sending, sendNotMade, steppingUp, notMade]
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:424
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:430
   changesTable:
     type: list
     component: List
