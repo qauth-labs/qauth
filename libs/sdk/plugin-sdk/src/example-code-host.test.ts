@@ -257,6 +257,21 @@ describe('the names and the lists of the example host', () => {
   });
 });
 
+describe('the control path of the example host', () => {
+  it.for(['add-nothing', 'toString', 'constructor', '__proto__'])(
+    'has no action %s',
+    async (action) => {
+      const { status } = await program.ask({
+        method: 'POST',
+        url: `${program.origin}/control/${action}`,
+        body: '{}',
+      });
+
+      expect(status).toBe(404);
+    }
+  );
+});
+
 describe('git on the example host', () => {
   const run = promisify(execFile);
   let clones = 0;
