@@ -781,7 +781,7 @@ export const ROUTE_MANIFEST: readonly RouteModule[] = [
     module: 'oauth/introspect',
     prefix: '/oauth',
     roles: ['api'],
-    plugins: ['egress', 'jwt', 'password'],
+    plugins: ['dpop', 'egress', 'jwt', 'password'],
     repositories: [
       'adminGrants',
       // Where a token of an Authority Tree stands, and whether it is revoked (#1690).

@@ -4836,6 +4836,23 @@ no new grant, and with the switch off, its default, both answer `404`.
 - A node of an earlier release answers `404`. Run this release on every node before your
   agents count on it.
 
+### An agent that proves itself sees the keys above its token
+
+With `AUTHORITY_TREE_ENABLED` on, `/oauth/introspect` tells an agent of a tree the key and
+the scope of each token above one of that tree
+([#1724](https://github.com/qauth-labs/qauth/issues/1724),
+[how](/integrate/agent-authorization/#see-the-key-and-the-scopes-of-each-token-above-yours)).
+There is no migration and no new grant, and with the switch off, its default, nothing
+changes. Every other caller is answered as before.
+
+- **An agent client that introspects and sends an `Authorization: DPoP` or a `DPoP` header
+  is held to both now**, and answered `401` when they do not prove one of its own agents.
+  Before, the two were ignored. That concerns a server whose client is an agent and which
+  passes on the headers of the request it asks about: take the two out. A client that is no
+  agent needs nothing.
+- A node of an earlier release ignores the two headers and answers without the keys and the
+  scopes.
+
 ### The `admin` role needs two new grants for admin credentials
 
 Migration 0137 adds the functions `admin_enrolments_withdraw` and

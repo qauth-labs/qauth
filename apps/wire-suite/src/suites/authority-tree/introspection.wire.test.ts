@@ -1,7 +1,11 @@
+import { createHash } from 'node:crypto';
+
 import { beforeAll, describe, expect, it } from 'vitest';
 
+import { authorityTreeConfig } from '../../config';
 import {
   grantedToken,
+  keyOfClient,
   narrow,
   newChild,
   newRoot,
@@ -14,12 +18,17 @@ import {
   REVIEWER,
   TASKS,
 } from '../../fixtures/authority-tree-clients';
+import { clientAssertion } from '../../helpers/client-assertion';
+import { dpopProof } from '../../helpers/dpop';
+import { expectOAuthError } from '../../helpers/error-shape';
+import { call, operationUrl } from '../../helpers/operations';
 import { newSigningKey } from '../../helpers/signing-key';
 
 /**
  * What the resource of a leaf learns when it introspects the token it was given
  * (ADR-014 §2): the tree, the token's place in it and the tokens it comes from,
- * and no key but the one the token itself is bound to.
+ * and no key but the one the token itself is bound to. An agent of the tree that
+ * proves which one it is also learns the key and the scope of each token above.
  */
 
 /** The answer `notes-api`, the resource server of {@link NOTES}, gets about a token. */
@@ -33,6 +42,36 @@ async function introspected({ tokens }: TreeToken): Promise<{
   const text = await response.text();
   expect(response.status, text).toBe(200);
   return { text, answer: JSON.parse(text) as Record<string, unknown> };
+}
+
+/**
+ * What `agent` is answered about its own token when it proves that it is the one that
+ * holds it: with the token under the `DPoP` scheme and a proof under `key` (RFC 9449 §7.1).
+ */
+async function askedByAgent(
+  { client, tokens, key: own }: TreeToken,
+  key = own
+): Promise<Response> {
+  const operation = 'POST /oauth/introspect';
+  const { baseUrl } = authorityTreeConfig();
+  const { access_token } = tokens;
+  const proof = await dpopProof(
+    key,
+    { method: 'POST', url: operationUrl(operation, undefined, baseUrl) },
+    { ath: createHash('sha256').update(access_token).digest('base64url') }
+  );
+  return call(operation, {
+    baseUrl,
+    headers: { authorization: `DPoP ${access_token}`, dpop: proof },
+    form: {
+      token: access_token,
+      ...(await clientAssertion({
+        clientId: client.id,
+        key: await keyOfClient(client),
+        issuer: baseUrl,
+      })),
+    },
+  });
 }
 
 /** The entry of the chain for a token above another. */
@@ -101,5 +140,33 @@ describe('[POST /oauth/introspect] RFC 7662 §2.2 — a leaf of an Authority Tre
     const { answer } = await introspected(await narrowedTo(child, TASKS));
 
     expect(answer).toEqual({ active: false });
+  });
+});
+
+describe('[POST /oauth/introspect] RFC 7662 §2.2 — an agent of an Authority Tree that proves which one it is', () => {
+  it('has the key and the scope of each token above its own (§2.2; RFC 9449 §7.1)', async () => {
+    const response = await askedByAgent(leaf);
+
+    const text = await response.text();
+    expect(response.status, text).toBe(200);
+    expect(JSON.parse(text)).toMatchObject({
+      active: true,
+      qauth_delegation: {
+        chain: [root, child].map((above) => ({
+          ...inChain(above),
+          jkt: above.key.thumbprint,
+          scope: above.claims['scope'],
+        })),
+      },
+    });
+  });
+
+  it('is refused under a key that is not the one of its token, with a DPoP challenge (RFC 9449 §7.1)', async () => {
+    const response = await askedByAgent(leaf, sibling.key);
+
+    await expectOAuthError(response, { status: 401, error: 'invalid_token' });
+    expect(response.headers.get('www-authenticate')).toMatch(
+      /^DPoP error="invalid_token"/
+    );
   });
 });
