@@ -1956,7 +1956,7 @@ of it, which confers nothing), `upstreamGrantId` (the platform's id of the grant
 identity and its owner's rules are built, `binding_not_assigned`, `account_not_listed` or
 `approval_only`. **`404`**: no adapter of this name is loaded. **`422`**: an empty list, or resources of
 more than one installation. **`429`** comes past 120 requests a minute from one address, or 60 from the
-agents of one type in one tree. **`502`** is `upstream_unavailable`: the platform gave no credential.
+agents of one type in one tree, which take turns with at most 8 under way. **`502`** is `upstream_unavailable`: the platform gave no credential.
 **`503`** has `Retry-After` and says nothing of the token. Errors: `400`, `401`, `403`, `404`, `422`,
 `429`, `502`, `503`.
 

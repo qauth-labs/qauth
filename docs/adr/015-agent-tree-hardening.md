@@ -401,7 +401,9 @@ it. A 429 mints, grants and revokes nothing.**
   from an address, whoever sends them, and 30 from the nodes of one client in one tree.
 - _Amended 2027-01-02 (#1716):_ the credential service takes 120 requests a minute from an
   address, counted before anything of the request is read, and 60 from the nodes of one
-  client in one tree, counted once the token and its proof are checked. While the store
+  client in one tree, counted once the token and its proof are checked. Those also take
+  turns in each process, with at most 8 under way, so that one tree does not hold all the
+  calls that the egress client lets run for a platform. While the store
   that counts does not answer, it answers `503` with `Retry-After`: a program that runs
   unattended reads a `500` as final.
 - _Amended 2027-01-02 (#1713):_ the owner's five routes name none of their own. They

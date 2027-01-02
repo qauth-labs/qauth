@@ -1194,22 +1194,22 @@ such call, and the lifetime of the credential is its revocation window.
 
 Nothing but `200` has a credential. The other answers say in `code` what stands in the way:
 
-| The answer                         | What it means                                                                                                                                  |
-| ---------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
-| `401`                              | The token or its proof is not taken: wrong scheme, key or audience, a proof that was used before, or a node that has ended                     |
-| `403` `resource_outside_ceiling`   | No object of your token has these `resources`                                                                                                  |
-| `403` `permission_outside_ceiling` | No object with these `resources` has these `permissions`                                                                                       |
-| `403` `outside_registered_rights`  | Your type is not registered for it, or not any more                                                                                            |
-| `403` `no_identity`                | QAuth has no identity on the platform for you                                                                                                  |
-| `404`                              | No adapter of this name is loaded                                                                                                              |
-| `422`                              | A list is empty, or the resources are of more than one installation of the identity: ask for one credential for each                           |
-| `429`                              | Too many calls: 120 a minute from an address, or 60 from the agents of one type in one tree. Ask again after `Retry-After`                     |
-| `502` `upstream_unavailable`       | The platform gave none: it did not answer, does not know a resource, or takes no more calls for now. Every read that fails refuses the request |
-| `503`                              | QAuth cannot tell now. It says nothing of your token: ask again after `Retry-After`, with a new proof                                          |
+| The answer                         | What it means                                                                                                                                     |
+| ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `401`                              | The token or its proof is not taken: wrong scheme, key or audience, a proof that was used before, or a node that has ended                        |
+| `403` `resource_outside_ceiling`   | No object of your token has these `resources`                                                                                                     |
+| `403` `permission_outside_ceiling` | No object with these `resources` has these `permissions`                                                                                          |
+| `403` `outside_registered_rights`  | Your type is not registered for it, or not any more                                                                                               |
+| `403` `no_identity`                | QAuth has no identity on the platform for you                                                                                                     |
+| `404`                              | No adapter of this name is loaded                                                                                                                 |
+| `422`                              | A list is empty, or the resources are of more than one installation of the identity: ask for one credential for each                              |
+| `429`                              | Too many calls: 120 a minute from an address, or 60 from the agents of one type in one tree, or 8 of those at once. Ask again after `Retry-After` |
+| `502` `upstream_unavailable`       | The platform gave none: it did not answer, does not know a resource, or takes no more calls for now. Every read that fails refuses the request    |
+| `503`                              | QAuth cannot tell now. It says nothing of your token: ask again after `Retry-After`, with a new proof                                             |
 
-QAuth keeps a record of each request whose token and proof check out, granted or refused:
-what was asked for, the decision and its reason, and the `credentialId`. It never holds the
-credential.
+QAuth keeps a record of each request that it grants or refuses once the token and its proof
+check out: what was asked for, the decision and its reason, and the `credentialId`. It
+never holds the credential. A request that is answered `429`, `500` or `503` is not in it.
 
 ### Security model (default-deny)
 

@@ -327,8 +327,9 @@ With the switch on, a break of any of these is a finding too:
   token.
 - The credential service gives a credential only to the holder of the key of a live token
   that is for it alone, and only for what one object of that token and the type's rights of
-  that moment both hold. It takes no `Bearer` token. Each request whose token and proof
-  check out is on record before it is answered, with no part of a credential, and a credential
+  that moment both hold. It takes no `Bearer` token. Each request that is granted
+  or refused once its token and proof check out is on record before it is answered, with no
+  part of a credential, and a credential
   that is not handed out is deleted where the platform can. While a store does not
   answer, nobody gets one.
 - A token of a tree manages nothing: the account, developer and admin APIs refuse
@@ -364,6 +365,9 @@ These limits are known, and a report of one is not a finding:
 - A credential that the credential service handed out works until it expires, whatever ends
   at QAuth: the end of the node does not reach it. An agent may hold many at once, up to the
   limit of its requests.
+- Trees of one deployment share the few calls that the egress client lets run for one
+  platform, and the quota that the platform gives QAuth's identity there. The requests of one
+  client in one tree take turns, but many trees at once can make others wait or fail.
 - A token without `authorization_details` has no rights, and still has its scopes: an
   exchange that names none gives one. A resource server that goes by the rights must
   refuse it. `resource-guard` does not read them.

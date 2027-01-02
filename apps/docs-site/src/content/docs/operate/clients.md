@@ -208,7 +208,7 @@ Turned on, it does this so far:
   token for a [credential of another
   platform](/integrate/agent-authorization/#get-a-credential-of-another-platform), where you
   [loaded an adapter](/operate/images/#credential-adapters) for it. Only you can list that
-  audience: no registration and no metadata document does. Each request is one row of the
+  audience: no registration and no metadata document does. Each request that is granted or refused is one row of the
   table `credential_vends`: the token, the agent, what it asked for, whether it was granted
   and, if not, why. The row holds no credential, and is kept for
   `AGENT_LEDGER_RETENTION_DAYS` after the credential expired.

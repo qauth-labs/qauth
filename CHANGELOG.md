@@ -486,7 +486,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   object of the token's `authorization_details` and within what the agent's type is
   registered for now. A refusal names what stands in the way, with eight new codes of
   the [problem types](https://docs.qauth.dev/reference/problem-types/). Each request
-  whose token and proof check out is one row of the new table `credential_vends`
+  that is granted or refused once its token and proof check out is one row of the new
+  table `credential_vends`
   (migration 0159, with one new grant of the `api` role), which never holds the
   credential. **`AGENT_CREDENTIAL_ADAPTERS`**, empty by default, lists the adapter
   packages to load, only on the `api` role and only while `PLUGIN_API_ENABLED` is on

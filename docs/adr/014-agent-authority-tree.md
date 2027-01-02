@@ -637,10 +637,11 @@
 > - A refused request is told its reason as a code, but for a token that is not taken: that
 >   answer is one `401`, and the record alone has the cause.
 > - The log row is one of `credential_vends`, for each request whose token and proof check
->   out and which is under the limits of ADR-015 Decision 6. Nobody else can fill it. It is
->   kept as long as the ledger.
-> - The service reads the ledger once more when the platform has answered, since the node
->   may have ended meanwhile. It deletes each credential that it does not hand out: that
+>   out and which is under the limits of ADR-015 Decision 6. It is kept as
+>   long as the ledger. What was asked for is left out for a token that is not for the
+>   service or that the ledger does not know, since any client of the realm can show one.
+> - The service checks the token once more when the platform has answered, its ledger row,
+>   its person and its client, since one of them may have ended meanwhile. It deletes each credential that it does not hand out: that
 >   one, one that can do more than was asked for, and one whose row cannot be written. A
 >   credential that it handed out is its holder's to delete, which for a node is the broker.
 > - It asks the platform for nothing that would reach two installations of one identity. An
