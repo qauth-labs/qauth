@@ -1,6 +1,10 @@
-import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
-
 import { canonicalizeJson } from '@qauth-labs/fastify-plugin-db';
+
+import {
+  CanonicalRequestError,
+  type CanonicalValue,
+  isPlainObject,
+} from '../../approvals/op-hash';
 
 /**
  * THE CANONICAL OPERATION (ADR-019 Decision 7, issue #512).
@@ -9,7 +13,9 @@ import { canonicalizeJson } from '@qauth-labs/fastify-plugin-db';
  * id, method, path parameters, query and body, the realm it acts on and the
  * account that asks. The canonical request holds those, serialized with the
  * JSON Canonicalization Scheme (RFC 8785, the canonicalizer the admin audit
- * log hashes with), and `op_hash` is its SHA-256 with the server's nonce:
+ * log hashes with), and `op_hash` is its SHA-256 with the server's nonce
+ * (`opHashOf`, which every kind of approval shares,
+ * `app/approvals/op-hash.ts`):
  *
  * - the admin pipeline computes the `op_hash` of the retried call with the
  *   approval's stored nonce and compares it with the stored one, so a changed
@@ -45,24 +51,15 @@ import { canonicalizeJson } from '@qauth-labs/fastify-plugin-db';
 export const MAX_FILED_MEMBERS = 32;
 
 /** Who files an approval: an account, of the realm it lives in. */
-export interface ApprovalRequester {
+export type ApprovalRequester = {
   readonly kind: 'human' | 'service_account';
   /** The realm the account lives in. */
   readonly realmId: string;
   readonly accountId: string;
-}
-
-/** A JSON value, as the canonicalizer takes it. */
-export type CanonicalValue =
-  | string
-  | number
-  | boolean
-  | null
-  | readonly CanonicalValue[]
-  | { readonly [member: string]: CanonicalValue };
+};
 
 /** The request an approval is bound to, without the nonce. */
-export interface CanonicalRequest {
+export type CanonicalRequest = {
   readonly operationId: string;
   /** Upper case, as HTTP names it. */
   readonly method: string;
@@ -76,7 +73,7 @@ export interface CanonicalRequest {
   readonly requester: ApprovalRequester;
   /** The version of the state the request was filed against, for an operation that reads state. */
   readonly stateVersion?: string;
-}
+};
 
 /** The parts of a request {@link canonicalRequest} binds, as the route parsed them. */
 export interface CanonicalRequestInput {
@@ -93,22 +90,6 @@ export interface CanonicalRequestInput {
    * any other one, which then has no `stateVersion` member.
    */
   readonly stateVersion?: string | null;
-}
-
-/** A request that has no canonical form: a value outside JSON, or one the approval store cannot keep. */
-export class CanonicalRequestError extends Error {
-  override readonly name = 'CanonicalRequestError';
-}
-
-/** The length of the server's nonce. */
-export const APPROVAL_NONCE_BYTES = 32;
-
-/** Whether `value` is a plain object, as the canonicalizer takes one. */
-function isPlainObject(value: unknown): value is Record<string, unknown> {
-  if (typeof value !== 'object' || value === null || Array.isArray(value))
-    return false;
-  const prototype = Object.getPrototypeOf(value);
-  return prototype === Object.prototype || prototype === null;
 }
 
 /**
@@ -211,32 +192,4 @@ export function canonicalRequest(
     );
   }
   return request as CanonicalRequest;
-}
-
-const sha256 = (text: string): Buffer =>
-  createHash('sha256').update(text, 'utf8').digest();
-
-/**
- * `op_hash`: SHA-256 of the RFC 8785 form of the canonical request with the
- * nonce, base64url, as its `nonce` member.
- */
-export function opHashOf(request: CanonicalRequest, nonce: Buffer): Buffer {
-  if (nonce.length !== APPROVAL_NONCE_BYTES) {
-    throw new CanonicalRequestError(
-      `the nonce is ${APPROVAL_NONCE_BYTES} bytes`
-    );
-  }
-  return sha256(
-    canonicalizeJson({ ...request, nonce: nonce.toString('base64url') })
-  );
-}
-
-/** A fresh server nonce. */
-export function newApprovalNonce(): Buffer {
-  return randomBytes(APPROVAL_NONCE_BYTES);
-}
-
-/** Whether two digests are the same, compared in constant time. */
-export function sameDigest(a: Buffer, b: Buffer): boolean {
-  return a.length === b.length && timingSafeEqual(a, b);
 }

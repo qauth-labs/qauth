@@ -1,11 +1,13 @@
 import { describe, expect, it } from 'vitest';
 
 import {
-  canonicalRequest,
   CanonicalRequestError,
-  type CanonicalRequestInput,
   newApprovalNonce,
   opHashOf,
+} from '../../approvals/op-hash';
+import {
+  canonicalRequest,
+  type CanonicalRequestInput,
 } from './canonical-request';
 import { approvalIdOf, approvalRefusal } from './gate';
 
