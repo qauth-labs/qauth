@@ -39,6 +39,7 @@ import {
 import { type IntegrationDb, setupIntegrationDb } from './integration-setup';
 
 const MINUTE = 60_000;
+const HOUR = 60 * MINUTE;
 /** How often two writers of the same rows are started at once. */
 const RUNS = 20;
 
@@ -104,7 +105,7 @@ describe('the end of everything a person’s agents hold (real Postgres, #1727)'
     {
       of = userId,
       oauthClientId = agentRowId,
-      expiresAt = now + 60 * MINUTE,
+      expiresAt = now + HOUR,
     }: { of?: string; oauthClientId?: string; expiresAt?: number } = {}
   ) =>
     tokens.create({
@@ -338,14 +339,24 @@ describe('the end of everything a person’s agents hold (real Postgres, #1727)'
     const { at } = await endAll();
     expect(await people.findById(realmId, userId)).toEqual({
       ...before,
-      agentSessionsRevokedAt: at,
+      agentSessionsRevokedAt: expect.any(Number),
     });
+    const kept = Number(await revokedAtOf(userId));
+    expect(kept).toBeGreaterThanOrEqual(at);
 
-    // From a server whose clock is behind.
-    await db().transaction((tx) =>
-      people.recordAgentSessionsRevoked(realmId, userId, at - 5000, tx)
-    );
-    expect(await revokedAtOf(userId)).toBe(at);
+    const record = (time: number) =>
+      db().transaction((tx) =>
+        people.recordAgentSessionsRevoked(realmId, userId, time, tx)
+      );
+    // A server whose clock is behind: the database's, which dates the codes, counts.
+    await record(at - HOUR);
+    const later = Number(await revokedAtOf(userId));
+    expect(later).toBeGreaterThanOrEqual(kept);
+    expect(later).toBeLessThan(at + HOUR);
+    // One whose clock is ahead, and then one that is right.
+    await record(at + HOUR);
+    await record(at);
+    expect(await revokedAtOf(userId)).toBe(at + HOUR);
   });
 
   it('finds the tree of a grant that holds the person’s lock, and a grant that waits for it finds the time', async () => {
@@ -360,7 +371,7 @@ describe('the end of everything a person’s agents hold (real Postgres, #1727)'
     expect(await going()).toEqual([]);
 
     let read: Promise<number | null | undefined> | undefined;
-    const { at } = await endAll(userId, async () => {
+    await endAll(userId, async () => {
       read = db().transaction(async (tx) => {
         await tokens.lockForIssue(userId, tx);
         return (await people.findById(realmId, userId, tx))
@@ -368,7 +379,8 @@ describe('the end of everything a person’s agents hold (real Postgres, #1727)'
       });
       await waiting(1);
     });
-    expect(await read).toBe(at);
+    expect(await read).toEqual(expect.any(Number));
+    expect(await read).toBe(await revokedAtOf(userId));
   });
 
   it('takes turns with a disablement of the account and with the end of a whole client, and never deadlocks', async () => {

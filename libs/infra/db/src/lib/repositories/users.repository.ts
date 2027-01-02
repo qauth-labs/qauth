@@ -420,9 +420,9 @@ export interface UsersRepository extends Omit<
   ): Promise<void>;
   /**
    * Record `at`, in epoch ms, as the time the person `id` of the realm last ended
-   * every agent session of theirs (ADR-014 §6, #1727). A time before the one the
-   * account has, from a server whose clock is behind, changes nothing. Nothing else
-   * of the account changes. Call it after {@link lockForAgentSessionsRevoked} and,
+   * every agent session of theirs (ADR-014 §6, #1727), or the database's time where
+   * that is later: a server's clock dates a token, and the database's a code. The time
+   * the account has is never moved back. Nothing else of the account changes. Call it after {@link lockForAgentSessionsRevoked} and,
    * in the same `tx`, `refreshTokens.lockForRevocation`, with a time read under both.
    */
   recordAgentSessionsRevoked(
@@ -992,7 +992,7 @@ export function createUsersRepository(defaultDb: DbClient): UsersRepository {
         .update(users)
         .set({
           // GREATEST leaves a NULL out.
-          agentSessionsRevokedAt: sql`greatest(${users.agentSessionsRevokedAt}, ${at}::bigint)`,
+          agentSessionsRevokedAt: sql`greatest(${users.agentSessionsRevokedAt}, ${at}::bigint, floor(extract(epoch from clock_timestamp()) * 1000)::bigint)`,
         })
         .where(userOfRealm(realmId, id));
     },
