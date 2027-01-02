@@ -1640,6 +1640,7 @@ Every way of ending a grant stops new tokens being minted from it:
 | A replayed refresh token, or a replayed authorization code                                                                                                      | The whole rotation family, and every access token issued in it or from the code, and those an agent exchanged for them (denylisted by `jti` until they would have expired) |
 | `/oauth/revoke` with an access token                                                                                                                            | That access token (denylisted by `jti` until it would have expired)                                                                                                        |
 | The same, with an access token that carries `tree_id`, while the [Authority Tree](/integrate/agent-authorization/#end-an-agent-and-everything-it-started) is on | Every token of its agent and of each agent below it, and for the agent the person approved the whole tree and its refresh token                                            |
+| [`/agent/v1-rc.0/tokens/{jti}/revoke`](/integrate/agent-authorization/#end-an-agent-by-its-name), by an agent of the tree                                       | The same, for itself or an agent below it                                                                                                                                  |
 | Consent revocation (`DELETE /account/v1-rc.1/consents/{consentId}`)                                                                                             | The user's refresh tokens and unredeemed authorization codes for that client                                                                                               |
 | "Sign out everywhere" (`POST /account/v1-rc.1/sessions/end-all`)                                                                                                | The user's hosted browser sessions, refresh tokens and unredeemed authorization codes at every client; no access token                                                     |
 | `/oauth/end-session` ([RP-initiated logout](#rp-initiated-logout))                                                                                              | One browser session and its unredeemed authorization codes; no refresh token                                                                                               |
@@ -1648,7 +1649,7 @@ Every way of ending a grant stops new tokens being minted from it:
 They are stateless JWTs and stay valid until `exp` wherever they are accepted:
 at resource servers that verify them locally, at introspection, at
 `/oauth/userinfo`, and as a token-exchange `subject_token`. Only an access token
-revoked at `/oauth/revoke`, by value or with the agent it belongs to, or by a replay
+revoked at `/oauth/revoke`, ended with the agent it belongs to, or revoked by a replay
 of the grant it came from,
 is refused before then, and only where the denylist is consulted: introspection,
 userinfo, token exchange and QAuth's own bearer-protected routes, not a resource

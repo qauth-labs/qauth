@@ -5,8 +5,10 @@ wire-level stability promise of [ADR-018 §5](../../docs/adr/018-1-0-scope-and-s
 a client sees on the wire, whatever the server is written in.
 
 CI builds the auth-server image from the pull request, starts it with Postgres and Redis, and
-runs this suite against it (the `wire-suite` CI job). Its JSON report
-joins the unit suite's in the [conformance matrix](../../docs/conformance/README.md), so a wire
+runs this suite against it (the `wire-suite` CI job). Then it starts the image a second time, with
+`AUTHORITY_TREE_ENABLED=true`, and runs the project `authority-tree` against that server
+([below](#the-server-with-the-authority-tree-on)). The JSON reports of both runs
+join the unit suite's in the [conformance matrix](../../docs/conformance/README.md), so a wire
 test that cites a registered spec section counts as evidence for that row.
 
 ## Rules
@@ -25,7 +27,8 @@ test that cites a registered spec section counts as evidence for that row.
   ([ADR-017](../../docs/adr/017-first-party-login.md) Decision 5), and no setting raises that. A test
   that needs a state of its own takes a new browser or a new client, and one that needs the consent
   step asks for it with `prompt=consent`.
-- **Clients come from `seed/clients.json` only.** The run provisions them with the operator seed
+- **Clients come from `seed/clients.json` only**, and those of `suites/authority-tree/` from
+  `seed/authority-tree.json`. The run provisions them with the operator seed
   command before the suite starts. The one exception is `suites/registration/`, which tests
   dynamic registration itself: it registers clients, and uses one only to show that the secret it
   was issued authenticates. No other suite uses a client the server's routes created.
@@ -74,6 +77,58 @@ test that cites a registered spec section counts as evidence for that row.
 - **`src/suites/rate-limit/**` runs last**, in its own Vitest project (`wire-budget`,
   `sequence.groupOrder` in `vitest.wire.config.mts`). It spends the sign-up budget of the
   address the suite connects from, which would refuse every sign-up after it.
+- **`src/suites/authority-tree/**` runs against a server of its own**, in the Vitest project
+  `authority-tree`, and nothing else does. The other suites show what a default deployment hides,
+  and these what the Authority Tree refuses and gives.
+
+## The server with the Authority Tree on
+
+`suites/authority-tree/` tests agents from outside, as a client in any language meets them
+([ADR-014](../../docs/adr/014-agent-authority-tree.md) "Phasing"): how a root is granted and
+renewed, how an agent starts another, the most a child may have, who the tokens say acts, and what
+the resource of a leaf learns. Each refusal of a spawn has a case of its own, which keeps every rule
+but one.
+
+- **The project exists only while `QAUTH_WIRE_AUTHORITY_TREE_BASE_URL` is set.** Without it the run
+  says that the project is skipped. CI asks for it by name (`--project authority-tree`), which fails
+  when it is skipped.
+- **It refuses any other server.** Its global setup reads the metadata of the server and stops unless
+  that lists `authorization_details_types_supported`, which a server does only while the switch is on.
+  Most cases are refusals, and another server would refuse them too, for another reason.
+- **It has one account of its own.** The second server has a database and a Redis of its own, so the
+  setup signs an account up there.
+- **Every client signs.** `seed/authority-tree.json` holds the agent types `lead`, `reviewer` and
+  `solo` and the ordinary client `notes-api`, and no key. Each start makes new keys
+  (`scripts/authority-tree-server/keys.mjs`).
+- **The contract is written out by hand** in `src/helpers/` and `src/fixtures/authority-tree.ts`: the
+  JWT `typ` values, the type of `authorization_details` and the grant. A constant that is wrong on the
+  server fails here.
+- **A test decodes an access token only to check what the server signed.** A client must not: to it
+  the token is opaque (RFC 9068 §6).
+- **A store that does not answer (`503`) cannot be made from outside.** The integration tests of the
+  auth server have that case.
+
+`scripts/authority-tree-server/server.sh` holds the whole start-up: the database, the migrations, the
+keys, the seed and the container, with the rate limits raised, as most requests here are refused and
+the server counts those for the address. Its header lists the settings. After step 2 below, with the
+two images built and the Redis port published:
+
+```bash
+docker build -f apps/auth-server/Dockerfile -t qauth/auth-server:wire .
+docker build -f apps/migration-runner/Dockerfile -t qauth/migration-runner:wire .
+
+SERVER_IMAGE=qauth/auth-server:wire MIGRATION_IMAGE=qauth/migration-runner:wire \
+DATABASE_URL="postgresql://qauth:<your DB_PASSWORD>@localhost:5432/qauth" \
+REDIS_URL="redis://:<your REDIS_PASSWORD>@localhost:6379" \
+  scripts/authority-tree-server/server.sh start
+
+export $(scripts/authority-tree-server/server.sh env)
+export QAUTH_WIRE_ALLOW_WRITES=1 QAUTH_WIRE_MAIL_URL=http://localhost:8025
+pnpm nx run wire-suite:run -- --project authority-tree
+```
+
+The container uses the host's network, so this needs Docker on Linux, `psql`, and a mail sink on
+port 1025 (`SMTP_HOST` and `SMTP_PORT` name another).
 
 ## Configuration
 
@@ -86,6 +141,14 @@ test that cites a registered spec section counts as evidence for that row.
 | `QAUTH_WIRE_CLIENT_SECRET`   | yes      | Its secret, as the seed command printed it.                                                                                                                                                                                                                                                                                                  |
 | `QAUTH_WIRE_SSF_TRANSMITTER` | no       | `1` when the target's realm runs the SSF transmitter; the metadata suite then checks the document, and that its `jwks_uri` holds the SET keys apart from the realm JWKS, instead of the `404` problem, and the error suite checks that `/ssf/stream` refuses a request without a receiver token with a `401` problem and a Bearer challenge. |
 | `QAUTH_WIRE_MAIL_URL`        | no       | The HTTP API of the Mailpit instance the target sends its mail to, e.g. `http://localhost:8025`. The run's account is signed up with the code mailed there. Without it, every test that signs in fails and says so, and the rest still run.                                                                                                  |
+
+For the project `authority-tree`, `QAUTH_WIRE_ALLOW_WRITES`, `QAUTH_WIRE_MAIL_URL` (here required)
+and these, which `scripts/authority-tree-server/server.sh env` prints:
+
+| Variable                              | Required | Meaning                                                                                                  |
+| ------------------------------------- | -------- | -------------------------------------------------------------------------------------------------------- |
+| `QAUTH_WIRE_AUTHORITY_TREE_BASE_URL`  | no       | The issuer identifier of a server with the Authority Tree on. The project is skipped without it.         |
+| `QAUTH_WIRE_AUTHORITY_TREE_KEYS_FILE` | yes      | A JSON file with the private key (JWK) of each client of `seed/authority-tree.json`, by its `client_id`. |
 
 ## Run it locally
 
@@ -209,6 +272,7 @@ coverage. They need no server and run with the rest of the unit suite: `pnpm nx 
 
 ## Not ported on purpose
 
-The suite holds the core protocol checks. Wallet sign-in (OID4VP), ID-JAG, step-up, DPoP, token
-exchange and private-key client authentication are off by default or need clients and keys the
-seed does not provision; each area adds its own wire tests when it does.
+The suite holds the core protocol checks. Wallet sign-in (OID4VP), ID-JAG and step-up are off by
+default or need clients the seed does not provision; each area adds its own wire tests when it does.
+DPoP and private-key client authentication are tested for agents alone, on the server with the
+Authority Tree on.

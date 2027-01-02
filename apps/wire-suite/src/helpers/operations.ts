@@ -19,6 +19,8 @@ export interface CallOptions {
   readonly form?: Record<string, string> | URLSearchParams;
   /** Sent as `application/json`. */
   readonly json?: unknown;
+  /** The server it goes to, in place of the one of `QAUTH_BASE_URL`. */
+  readonly baseUrl?: string;
 }
 
 /** Split `METHOD /path` into its two parts. */
@@ -33,14 +35,13 @@ export function parseOperation(operation: Operation): {
   };
 }
 
-/** The absolute URL of an operation's path on the server under test. */
+/** The absolute URL of an operation's path on the server under test, or on the one at `baseUrl`. */
 export function operationUrl(
   operation: Operation,
-  query?: Record<string, string> | URLSearchParams
+  query?: Record<string, string> | URLSearchParams,
+  baseUrl: string = wireConfig().baseUrl
 ): URL {
-  const url = new URL(
-    serverPath(wireConfig().baseUrl, parseOperation(operation).path)
-  );
+  const url = new URL(serverPath(baseUrl, parseOperation(operation).path));
   if (query) url.search = new URLSearchParams(query).toString();
   return url;
 }
@@ -69,7 +70,7 @@ export function call(
     headers.set('content-type', 'application/json');
     body = JSON.stringify(options.json);
   }
-  return fetch(operationUrl(operation, options.query), {
+  return fetch(operationUrl(operation, options.query, options.baseUrl), {
     method,
     headers,
     body,

@@ -591,14 +591,14 @@ export default fp(async function (
   /**
    * Whether the challenge for `request` uses the `DPoP` scheme: on a server
    * that verifies proofs, for a request under that scheme, or for every
-   * request where the server takes DPoP-bound tokens only.
+   * request where the server or the route takes DPoP-bound tokens only.
    */
   const dpopChallenge = (
     request: FastifyRequest,
     dpopAlgs: string | undefined
   ): boolean =>
     dpopAlgs !== undefined &&
-    (options.dpopOnly === true || usedDpopScheme(request));
+    (takesBoundTokensOnly(request, options) || usedDpopScheme(request));
 
   fastify.setErrorHandler(
     (
@@ -785,3 +785,21 @@ export default fp(async function (
     }
   );
 });
+
+declare module 'fastify' {
+  interface FastifyContextConfig {
+    /**
+     * The route takes DPoP-bound access tokens only, so its challenges are `DPoP`
+     * ones, as all are on a server with {@link ErrorHandlerOptions.dpopOnly}.
+     */
+    dpopOnly?: boolean;
+  }
+}
+
+/** Whether a token under another scheme than `DPoP` is never taken for `request`. */
+function takesBoundTokensOnly(
+  request: FastifyRequest,
+  { dpopOnly }: ErrorHandlerOptions
+): boolean {
+  return dpopOnly === true || request.routeOptions?.config?.dpopOnly === true;
+}

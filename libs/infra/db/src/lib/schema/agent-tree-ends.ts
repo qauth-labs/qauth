@@ -17,18 +17,20 @@ import { realms } from './core';
  * rule that ends something for a new reason adds it here.
  *
  * - `client_revocation` — the client of a token revoked it (RFC 7009).
+ * - `node_revocation` — a node ended itself, one below it or its tree (#1712).
  * - `owner_revocation` — the person whose tree it is ended it in the account API (#1713).
  */
 export const AGENT_TREE_END_REASONS = [
   'client_revocation',
+  'node_revocation',
   'owner_revocation',
 ] as const;
 
 export type AgentTreeEndReason = (typeof AGENT_TREE_END_REASONS)[number];
 
 /**
- * Who ended it: a person, a client by its `client_id`, a node of the tree, an
- * admin, or QAuth itself. What `agent_token_ledger.revoked_by` and
+ * Who ended it: a person, a client by its `client_id`, a node of the tree by its
+ * `node_id`, an admin, or QAuth itself. What `agent_token_ledger.revoked_by` and
  * `agent_tree_ends.ended_by` hold.
  */
 export type AgentTreeEndedBy =

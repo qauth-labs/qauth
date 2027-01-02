@@ -1389,7 +1389,7 @@ export const agentNodeSchema = object(
       {
         type: closedEnum(
           ['user', 'client', 'node', 'admin', 'system'],
-          'The person themself, a client that revoked a token of its own, another node of the session, an admin, or QAuth.'
+          'The person themself, a client that revoked a token of its own, a node of the session, itself or one above it, an admin, or QAuth.'
         ),
         client_id: clientId('For `client`: its OAuth `client_id`.'),
         nodeId: uuid('For `node`: its id.'),
@@ -1399,10 +1399,10 @@ export const agentNodeSchema = object(
     ),
     endReason: nullable(
       extensibleEnum(
-        ['client_revocation', 'owner_revocation'],
+        ['client_revocation', 'node_revocation', 'owner_revocation'],
         '^[a-z][a-z_]*$',
         64,
-        'Why it was ended; `null` when nothing but time ended it. `client_revocation`: a client revoked a token of its own (RFC 7009). `owner_revocation`: the person ended it through this API.'
+        'Why it was ended; `null` when nothing but time ended it. `client_revocation`: a client revoked a token of its own (RFC 7009). `node_revocation`: a node of the session ended it, itself or one above it. `owner_revocation`: the person ended it through this API.'
       )
     ),
     tokens: array(

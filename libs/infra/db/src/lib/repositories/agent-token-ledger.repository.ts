@@ -70,6 +70,8 @@ export interface AgentTokenPath extends Pick<
 > {
   /** Root first, without the token itself: none for a root or a refresh, which have no parent. */
   readonly ancestors: readonly AgentTokenAncestor[];
+  /** The nodes the token is in or below, each once: the root's first, its own last (#1712). */
+  readonly nodeIds: readonly string[];
   /**
    * How many times in a row its node narrowed to get it, this token included: 0
    * for one the node was started, renewed or refreshed with (ADR-014 §4, #1700).
@@ -367,6 +369,7 @@ export function createAgentTokenLedgerRepository(
           clientId: row.client_id,
           issuedAt: Number(row.issued_at),
         })),
+        nodeIds: [...new Set(rows.map((row) => row.node_id))],
         narrows: rows.length - 1 - started,
       };
     },

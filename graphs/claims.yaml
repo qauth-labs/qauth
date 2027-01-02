@@ -120,6 +120,12 @@ claims:
         stateless: 'a published token signature by its digest, the same for whoever asks',
       }
 
+    # The API of the nodes of an Authority Tree, while AUTHORITY_TREE_ENABLED is on.
+    POST /agent/v1-rc.0/tokens/{jti}/revoke:
+      { flows: [authority-tree.node-revocation] }
+    POST /agent/v1-rc.0/sessions/{tree_id}/revoke:
+      { flows: [authority-tree.node-revocation] }
+
     # The sign-in pages: the Interaction API, and the addresses a browser opens.
     GET /approvals/status: { flows: [core.approval] }
     GET /approvals/{realmId}/{approvalId}: { flows: [core.approval] }

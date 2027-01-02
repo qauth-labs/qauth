@@ -42,11 +42,13 @@ export interface AuthorizationRequest {
 
 /**
  * A complete authorization request for the seeded client. `overrides`
- * replaces parameters; a parameter set to `null` is left out.
+ * replaces parameters; a parameter set to `null` is left out. It goes to the
+ * server of `QAUTH_BASE_URL`, unless `baseUrl` names another.
  */
 export function authorizationRequest(
   overrides: Record<string, string | null> = {},
-  client: SeededClient = confidentialClient()
+  client: Pick<SeededClient, 'id'> = confidentialClient(),
+  baseUrl?: string
 ): AuthorizationRequest {
   const pkce = createPkcePair();
   const state = randomValue();
@@ -72,7 +74,7 @@ export function authorizationRequest(
     state: params.get('state') ?? state,
     nonce: params.get('nonce') ?? nonce,
     redirectUri: params.get('redirect_uri') ?? SEEDED_REDIRECT_URI,
-    url: operationUrl('GET /oauth/authorize', params),
+    url: operationUrl('GET /oauth/authorize', params, baseUrl),
   };
 }
 

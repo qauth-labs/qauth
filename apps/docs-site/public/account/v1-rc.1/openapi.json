@@ -15114,7 +15114,7 @@
                   "admin",
                   "system"
                 ],
-                "description": "The person themself, a client that revoked a token of its own, another node of the session, an admin, or QAuth."
+                "description": "The person themself, a client that revoked a token of its own, a node of the session, itself or one above it, an admin, or QAuth."
               },
               "client_id": {
                 "type": "string",
@@ -15147,9 +15147,10 @@
             "pattern": "^[a-z][a-z_]*$",
             "x-extensible-enum": [
               "client_revocation",
+              "node_revocation",
               "owner_revocation"
             ],
-            "description": "Why it was ended; `null` when nothing but time ended it. `client_revocation`: a client revoked a token of its own (RFC 7009). `owner_revocation`: the person ended it through this API."
+            "description": "Why it was ended; `null` when nothing but time ended it. `client_revocation`: a client revoked a token of its own (RFC 7009). `node_revocation`: a node of the session ended it, itself or one above it. `owner_revocation`: the person ended it through this API."
           },
           "tokens": {
             "type": "array",

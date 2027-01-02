@@ -16,8 +16,9 @@
 > (§4, #1694), the actors of `act` and what an exchange adds to them (§3, §4, #1700), the
 > `authorization_details` of a child and of a narrow with GATE 4d's rights half
 > (§4(d), §5, #1710), its scope half on the delegation branch (§4(d), #753), the
-> cascade of RFC 7009 revocation (§6, #1702), and the routes by which the person reads
-> their trees and ends one (§6, §7, #1713). Parts it builds on have shipped: DPoP, client
+> cascade of RFC 7009 revocation (§6, #1702), a node's own revocation by `jti` and
+> `tree_id` (§6, #1712), and the routes by which the person reads their trees and ends one
+> (§6, §7, #1713). Parts it builds on have shipped: DPoP, client
 > assertions at introspection and revocation, passkeys, security-event streams
 > and `resource-guard`. Every fork takes the fail-closed option, every new
 > surface is inert until an operator provisions
@@ -516,7 +517,38 @@
 >
 > Still open: the end of a tree with its refresh family (ADR-015 Decision 1, #1711), so a
 > revoked refresh token leaves the tree's access tokens; the identifier API and the kill
-> switch; and the `session-revoked` events of a tree and a subtree (#1736).
+> switch; and the `session-revoked` events of a tree and a subtree (#1736). (#1712: the
+> node leg of the identifier API is built.)
+>
+> **Amended 2027-01-02 (#1712):** the node leg of the identifier API (§6) is built, behind
+> the switch: `POST /agent/v1-rc.0/tokens/{jti}/revoke` and
+> `POST /agent/v1-rc.0/sessions/{tree_id}/revoke`. The owner's leg is on the account API
+> (#1713, ADR-015 Decision 3). What the record left open:
+>
+> - Every caller is an agent type, by its strict assertion (§4(e)). An agent client without
+>   a mode is none, and has `POST /oauth/revoke` alone.
+> - Any access token of the node shows which node it is, a leaf too: the proof under its key
+>   is what tells the node from a resource server that was sent the leaf. The token needs a
+>   row that is not revoked and names the key. It is refused, as at introspection, once its
+>   person is disabled or its client was suspended after it was issued.
+> - The root is known by its `node_id`, and not by the key of the root's first row (§6 said
+>   its `instance_jkt`): a refresh may prove another key (#1686).
+> - What is below a node is read along `parent_jti` from the named token, in the realm of the
+>   request. A node's place never changes, so the read needs none of the locks of the walk.
+> - A `200` is the answer to every node that proved itself. The event `token.revoked` names
+>   the person when something ended, and nobody otherwise. `revoked_by` is `node:<node_id>`,
+>   and the reason is `node_revocation`.
+> - A node that ended itself and was answered `503` gets a `401` when it tries again: it has
+>   ended, and the repair job writes the denylist.
+> - A caller is told to try again (`503`) while what was used before, or the signing key of
+>   its token, cannot be checked. Nothing has ended then, and a `503` of the denylist looks
+>   the same.
+> - A program at the same address, or an agent of the same type in the tree, can use up a
+>   count of ADR-015 Decision 6 and so hold an end off. That is within the one-lifetime
+>   window the Decision names, and a node that cannot wait ends itself at `/oauth/revoke`.
+> - A proof carries no nonce here. It names the whole URL, so it is good for one id, once.
+>
+> Still open: the owner's leg and the kill switch. No other rule changed.
 >
 > **Amended 2027-01-02 (#1713):** the owner's routes are built, behind the switch: the two
 > reads of §7 and the owner's leg of the two revocations of §6. They are on the account API,
@@ -532,7 +564,7 @@
 >   them: they get no token again either. An ID-JAG has a node of its own and is counted.
 > - The ledger's reason of such an end is `owner_revocation`.
 >
-> Still open of the identifier API: the node's leg (#1712) and the kill switch (#1727).
+> Still open of the identifier API: the kill switch (#1727).
 
 ## Context
 
@@ -1482,7 +1514,10 @@ request can cut a subtree. Over the identifier API a node proves its place
 by authenticating as its agent type _and_ presenting one of its own
 unrevoked DPoP-bound node tokens for the same `tree_id` with a DPoP proof; the
 target must be that node or a descendant of it (`tree_id` revocation requires the
-root node, the row whose `instance_jkt` is the root's). Client authentication
+root node, the row whose `instance_jkt` is the root's). _Amended 2027-01-02 (#1712):_
+a node's routes are `POST /agent/v1-rc.0/sessions/{tree_id}/revoke` and
+`POST /agent/v1-rc.0/tokens/{jti}/revoke`, and the root node is the one with the root
+row's `node_id`. Client authentication
 alone never suffices: a `client_id` names a type (for example `claude-code`) shared by
 every user and every box of that type, so the rule at
 `apps/auth-server/src/app/routes/oauth/revoke.ts:164` — today only the agent
