@@ -288,10 +288,14 @@ its line, nor whether an issue is still open. A review does all of that.
   - Test: `apps/auth-server/src/app/authority-tree-node-revocation.integration.test.ts`, "refuses the person's own account API token with 401, as Bearer and bound to a key"
   - Test: `apps/auth-server/src/app/authority-tree-node-revocation.integration.test.ts`, "answers a child that names its parent, its sibling or its tree 200, and changes nothing"
   - Test: `apps/auth-server/src/app/routes/agent/agent.test.ts`, "answers 200 and ends nothing for a child that names %s"
-- **015-3.4** Introspection names the key of no other node, unless a live node of
-  the same tree asks.
+- **015-3.4** Introspection names the key and the scopes of no other token of a tree,
+  unless a live node of that tree asks. An agent that fails to prove itself as one is
+  refused, and is told nothing of the token it asks about.
   - Test: `apps/auth-server/src/app/authority-tree-introspection.integration.test.ts`, "names no node's key but the one the token itself is bound to"
-  - Issue: #1724, what a node is told of those above it.
+  - Test: `apps/auth-server/src/app/authority-tree-introspection.integration.test.ts`, "tells it the key and the scope of each token above its own"
+  - Test: `apps/auth-server/src/app/authority-tree-introspection.integration.test.ts`, "tells a node of another tree of the same type and person neither"
+  - Test: `apps/auth-server/src/app/authority-tree-introspection.integration.test.ts`, "tells a client of the same type that shows no token of its own neither"
+  - Test: `apps/auth-server/src/app/authority-tree-introspection.integration.test.ts`, "refuses a node that shows a token %s, and says nothing of the token it asks about"
 - **015-3.5** The routes of the owner that come later run the same guard.
   - Issue: #1727, the call that ends every session.
   - Issue: #1723, the raise of an agent's root ceiling.
