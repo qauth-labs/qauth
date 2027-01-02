@@ -1012,7 +1012,7 @@ the [account API](/integrate/api-reference/#get-accountv1-rc1agent-sessions) the
 session that acts for them and end one, or a part of it, or all of them at once, after which a code
 or a device code you got before is refused too. They also end every session of
 [an agent of their own](#name-the-persons-own-agent) at once, or
-[deactivate it](/integrate/api-reference/#post-accountv1-rc1agentsagentidrevoke), and an
+[deactivate it](/integrate/api-reference/#post-accountv1-rc1agentsagentiddeactivate), and an
 admin of the realm can do the first. Expect an `invalid_grant` at a refresh, or an
 `invalid_request` at an exchange, at any time, and do not start over without the person.
 
