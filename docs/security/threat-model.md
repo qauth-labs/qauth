@@ -30,7 +30,8 @@ The parts that matter:
   checks and the migration from another identity server.
 - `libs/sdk/` — the libraries other people run: `resource-guard` validates
   QAuth tokens for a resource server, `node` signs users in, `admin` calls the
-  admin API, and `plugin-sdk` is what an upstream sign-in plugin is written on.
+  admin API, and `plugin-sdk` is what a plugin is written on: an upstream sign-in
+  method, or a credential adapter for another platform.
 
 ## Deployment assumptions
 

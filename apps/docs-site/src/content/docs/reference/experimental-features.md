@@ -157,7 +157,7 @@ evidence for a condition.
 
 ### plugin-api
 
-**The plugin API.** The AuthMethod contract as plugins see it, published as the npm package `@qauth-labs/plugin-sdk` with its contract test kit, so a plugin can live in its own repository. It is public and documented, so others can write plugins, but it may change in a minor release. It becomes stable in 1.x, after QAuth's own plugins have matured on it; those first-party plugins are part of 1.0.
+**The plugin API.** The two contracts a plugin is written against, published as the npm package `@qauth-labs/plugin-sdk`, each with its contract test kit, so a plugin can live in its own repository: the AuthMethod contract, for a way to sign in, and the credential adapter contract, for an agent's credential on another platform. They are public and documented, so others can write plugins, but they may change in a minor release. No server loads a credential adapter yet. They become stable in 1.x, after QAuth's own plugins have matured on them; those first-party plugins are part of 1.0.
 
 - Decided in [ADR-018](/reference/records/adr/018-1-0-scope-and-stability/).
 - Runs in: the auth server.

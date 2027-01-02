@@ -6,9 +6,13 @@
 > outside QAuth's 1.0 stability promise: it may change in a minor release,
 > without a deprecation window. It becomes stable in 1.x.
 
-Write, test and release a sign-in method for
-**[QAuth](https://github.com/qauth-labs/qauth)** in your own repository. A
-plugin is an npm package that exports one **AuthMethod**: a sign-in method that
+Write, test and release a plugin for
+**[QAuth](https://github.com/qauth-labs/qauth)** in your own repository. The
+package holds two contracts: one for a sign-in method, below, and one for
+[a credential adapter](#or-write-a-credential-adapter), which gives agents a
+credential on another platform.
+
+A sign-in plugin is an npm package that exports one **AuthMethod**: a sign-in method that
 plugs into QAuth's engine, such as an upstream OAuth 2.0 or OpenID Connect
 provider. A plugin for an OpenID Connect provider may export a **preset**
 instead: the provider's facts and claim rules, whose method the server builds on
@@ -164,6 +168,52 @@ that hold its client id and assertion issuer.
 `@qauth-labs/plugin-sdk/testing` checks it without the server. The guide is
 [docs.qauth.dev/extend/preset-plugins](https://docs.qauth.dev/extend/preset-plugins/).
 
+## Or write a credential adapter
+
+A **credential adapter** teaches QAuth one outside platform, such as a code host,
+so that an agent gets a short-lived credential there that can do only what the
+agent may. It is a contract of its own, `qauth-credential-adapter/1-rc.0`, in two
+entry points: `@qauth-labs/plugin-sdk/credential-adapter` and
+`@qauth-labs/plugin-sdk/testing/credential-adapter`. No release of the server
+loads an adapter yet.
+
+```ts
+import {
+  CREDENTIAL_ADAPTER_CONTRACT,
+  type CredentialAdapter,
+  CredentialAdapterError,
+} from '@qauth-labs/plugin-sdk/credential-adapter';
+import { z } from 'zod';
+
+const configSchema = z.strictObject({
+  origin: z.url().default('https://code.example'),
+});
+
+export const credentialAdapter: CredentialAdapter<
+  z.output<typeof configSchema>
+> = {
+  contract: CREDENTIAL_ADAPTER_CONTRACT,
+  name: 'code-example',
+  configSchema, // no secret: QAuth's signer holds the platform's key
+  deletable: true,
+  async resolveResource(location, context) {
+    /* the platform's own id, the account and the installation */
+  },
+  async vend({ resources, permissions }, context) {
+    /* ask for exactly these; answer what the platform says it granted */
+  },
+  async deleteCredential(credential, context) {
+    /* one that is gone already counts as deleted */
+  },
+};
+```
+
+`checkCredentialAdapter(credentialAdapter, scenario)` runs it on a platform you
+bring and names each rule it breaks. The guide is
+[docs.qauth.dev/extend/credential-adapter-contract](https://docs.qauth.dev/extend/credential-adapter-contract/).
+The next two sections are about a sign-in plugin; an adapter's manifest is made
+by `credentialAdapterManifest`.
+
 ## Build its manifest
 
 QAuth's admin API never runs a plugin's code, since its process may hold the
@@ -234,23 +284,26 @@ server imports a package only by its npm name, never a path or a URL.
 
 ## Entry points
 
-| Entry point                      | What it holds                                                             |
-| -------------------------------- | ------------------------------------------------------------------------- |
-| `@qauth-labs/plugin-sdk`         | What a plugin imports: types, constants, errors, static checks.           |
-| `@qauth-labs/plugin-sdk/testing` | The contract test kit, for a plugin's own tests.                          |
-| `@qauth-labs/plugin-sdk/host`    | The host's half, which QAuth's server imports. A plugin does not need it. |
+| Entry point                                         | What it holds                                                                             |
+| --------------------------------------------------- | ----------------------------------------------------------------------------------------- |
+| `@qauth-labs/plugin-sdk`                            | What a sign-in plugin imports: types, constants, errors, static checks.                   |
+| `@qauth-labs/plugin-sdk/testing`                    | Its contract test kit, for a plugin's own tests.                                          |
+| `@qauth-labs/plugin-sdk/host`                       | The host's half, which QAuth's server imports. A plugin does not need it.                 |
+| `@qauth-labs/plugin-sdk/credential-adapter`         | What a credential adapter imports: types, constants, errors, static checks, its manifest. |
+| `@qauth-labs/plugin-sdk/testing/credential-adapter` | Its contract test kit, for an adapter's own tests.                                        |
 
 [`api-report.md`](./api-report.md) lists every name each one exports.
 
 ## Versions
 
 The package carries QAuth's own version, from QAuth's release tag: a release
-candidate `0.Y.Z-rc.N` is on the `next` dist-tag, a release on `latest`. The
-contract it implements has a version of its own, `AUTH_METHOD_CONTRACT_VERSION`
-(`1-rc.1`), a release candidate until QAuth 1.0.0. A breaking change to anything
-this package exports raises it, and a server refuses a plugin written against
-another version, so the boot fails instead of running a plugin against a
-contract it does not know.
+candidate `0.Y.Z-rc.N` is on the `next` dist-tag, a release on `latest`. Each
+contract has a version of its own, a release candidate until QAuth 1.0.0:
+`AUTH_METHOD_CONTRACT_VERSION` (`1-rc.1`) and
+`CREDENTIAL_ADAPTER_CONTRACT_VERSION` (`1-rc.0`). A breaking change to anything
+the contract's entry points export raises it, and a server refuses a plugin
+written against another version, so the boot fails instead of running a plugin
+against a contract it does not know.
 
 ## License
 
