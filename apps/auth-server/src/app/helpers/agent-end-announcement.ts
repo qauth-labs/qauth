@@ -53,8 +53,8 @@ type EndEvent = UserEvent<
 /**
  * By whose hand it ended. The row names a hand where someone named the tree or the
  * node. Where the database ended it with what the tree lives on, the row has
- * `system`, and the reason says whether that was the person's own doing: a consent
- * that an admin withdraws names the admin in the row (`consent-management.ts`).
+ * `system`, and the reason says whether that was the person's own doing: where
+ * somebody else withdraws a consent, the row names them (`consent-management.ts`).
  */
 function handOf({ endedBy, reason, userId }: AnnouncedEnd): {
   readonly endedBy: EndData['endedBy'];
@@ -140,7 +140,7 @@ export async function announceEnds(
   whose: Whose,
   goesOn: () => boolean
 ): Promise<number> {
-  const { agentTokenLedger } = fastify.repositories;
+  const agentTokenLedger = fastify.repositories.agentTokenLedger;
   const failures: unknown[] = [];
   let announced = 0;
   let after: Parameters<typeof agentTokenLedger.listUnannounced>[0]['after'];

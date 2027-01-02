@@ -96,8 +96,8 @@ export type AgentTreeEndedBy =
  * each call of the function `agent_tree_end` that marked a token of the ledger,
  * written in the same transaction. Nothing else writes one. Where the tree ended
  * with its root's refresh tokens (#1711), or a node with its client's rights or its
- * person's account (#1725), `system` ended it, and the reason says for what. An admin
- * who withdraws a consent is named (#1736).
+ * person's account (#1725), `system` ended it, and the reason says for what. Whoever
+ * withdraws a consent for its person is named (#1736).
  *
  * Each row becomes security events once, and `announced_at` says when (#1736).
  *

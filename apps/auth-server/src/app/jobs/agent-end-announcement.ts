@@ -6,7 +6,7 @@ import { defineJob, type JobDefinition } from './job-runner';
 /** The job's name: its lock, its log lines and its metric label. */
 export const AGENT_END_ANNOUNCEMENT_JOB_NAME = 'agent-end-announcement';
 
-/** One second, so that an end is told of within two, also where a run is skipped. */
+/** One second, so that an end is told of within two, but where a run is skipped or very many wait. */
 export const AGENT_END_ANNOUNCEMENT_INTERVAL_MS = 1000;
 
 /** How long a run goes on telling, in ms: it ends before its time limit, which is the interval. */

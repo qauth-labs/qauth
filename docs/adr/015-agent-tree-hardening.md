@@ -183,7 +183,8 @@ deleted, the tree ends with it.**
   like every other path it leaves the denylist to the repair job.
 - _Amended 2027-01-02 (#1736):_ An admin who withdraws a person's consent ends the
   tree by name, in the same transaction and before the trigger does, so its record
-  says `admin:<id>`. As `system` it read like the person's own withdrawal, and the
+  says `admin:<id>`, and for an agent with the person's delegated token
+  `client:<client_id>`. As `system` it read like the person's own withdrawal, and the
   `session-revoked` of it would say that the person did it.
 - Deleting a client (`apps/auth-server/src/app/routes/clients/index.ts:645`)
   writes no revocation: foreign keys delete its refresh tokens and consents

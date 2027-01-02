@@ -158,19 +158,33 @@ type Settled =
 export const settleTree = (
   fastify: FastifyInstance,
   tree: { readonly realmId: string; readonly treeId: string }
-): Promise<void> => settle(fastify, { tree });
+): Promise<void> => settle(fastify, [{ tree }]);
+
+/** {@link settleTree} for each of some trees: nobody is told before all are on the denylist. */
+export const settleTrees = (
+  fastify: FastifyInstance,
+  realmId: string,
+  treeIds: readonly string[]
+): Promise<void> =>
+  settle(
+    fastify,
+    treeIds.map((treeId) => ({ tree: { realmId, treeId } }))
+  );
 
 /** {@link settleTree} for every tree of one person, for {@link endEveryTree}. */
 export const settlePerson = (
   fastify: FastifyInstance,
   person: { readonly realmId: string; readonly userId: string }
-): Promise<void> => settle(fastify, { person });
+): Promise<void> => settle(fastify, [{ person }]);
 
-async function settle(fastify: FastifyInstance, whose: Settled): Promise<void> {
+async function settle(
+  fastify: FastifyInstance,
+  settled: readonly Settled[]
+): Promise<void> {
   try {
-    await denylistOf(fastify, whose);
+    for (const whose of settled) await denylistOf(fastify, whose);
   } finally {
-    await announceOwnEnds(fastify, whose);
+    for (const whose of settled) await announceOwnEnds(fastify, whose);
   }
 }
 

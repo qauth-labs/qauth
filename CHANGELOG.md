@@ -305,8 +305,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   The new job `agent-end-announcement` looks every second for ends nobody was told of.
   Migration 0158 adds an index; where you apply the roles' grants by hand, the `api` role
   needs [a new one](https://docs.qauth.dev/operate/upgrades/#receivers-hear-that-an-agents-session-ended).
-  Where an admin withdraws the consent an agent's tree grew from, `agent_tree_ends` and the
-  account API now say `admin`, no longer `system`.
+  Where an admin, or an agent with the person's delegated token, withdraws the consent an
+  agent's tree grew from, `agent_tree_ends` and the account API now name them, and no longer
+  say `system`.
 - **An agent ends itself, or one it started, by its name** ([#1712], ADR-014 §6, ADR-015
   Decisions 3, 4 and 6). With `AUTHORITY_TREE_ENABLED` on,
   `POST /agent/v1-rc.0/tokens/{jti}/revoke` ends the agent that has the access token `jti`

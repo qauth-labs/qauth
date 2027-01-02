@@ -239,19 +239,27 @@ describe('revokeConsentForUser', () => {
       ]);
     });
 
-    it('leaves the end of a tree to the database where the person withdraws, or an agent for them', async () => {
-      for (const act of [undefined, { sub: 'an-agent' }]) {
-        const { withdrawn, agentTokenLedger } = withdraw({ act });
-        await withdrawn();
-        expect(agentTokenLedger.endTree).not.toHaveBeenCalled();
-        // Its receivers are told.
-        expect(agentTokenLedger.listUnannounced).toHaveBeenCalledTimes(2);
-      }
+    it('leaves the end of a tree to the database where the person withdraws, and tells of each once all are on the denylist', async () => {
+      const { withdrawn, agentTokenLedger } = withdraw();
+      await withdrawn();
+      expect(agentTokenLedger.endTree).not.toHaveBeenCalled();
+      const { listRevoked, listUnannounced } = agentTokenLedger;
+      expect(listUnannounced).toHaveBeenCalledTimes(2);
+      expect(Math.max(...listRevoked.mock.invocationCallOrder)).toBeLessThan(
+        Math.min(...listUnannounced.mock.invocationCallOrder)
+      );
     });
 
-    it.each<[string, string, ConsentRevocationCaller]>([
+    it.each<[string, string, string, ConsentRevocationCaller]>([
+      [
+        'an agent with a token the person delegated',
+        'client:an-agent',
+        'tx',
+        { act: { sub: 'an-agent' } },
+      ],
       [
         'an admin',
+        'admin:admin-1',
         'admin-tx',
         {
           tx: 'admin-tx' as unknown as ConsentRevocationCaller['tx'],
@@ -260,6 +268,7 @@ describe('revokeConsentForUser', () => {
       ],
       [
         'an admin with an act-chain token',
+        'admin:admin-1',
         'tx',
         {
           act: {
@@ -271,7 +280,7 @@ describe('revokeConsentForUser', () => {
       ],
     ])(
       'ends each tree in the name of %s, in the transaction that withdraws the consent (#1736)',
-      async (_, tx, options) => {
+      async (_, endedBy, tx, options) => {
         const { withdrawn, agentTokenLedger, refreshTokens } =
           withdraw(options);
 
@@ -282,7 +291,7 @@ describe('revokeConsentForUser', () => {
             {
               realmId: REALM_ID,
               treeId,
-              endedBy: 'admin:admin-1',
+              endedBy,
               reason: 'consent_revoked',
             },
             tx,

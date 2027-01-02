@@ -1790,8 +1790,8 @@ ID-JAG has a node to itself, which `liveNodes` does not count.
 
 When [the approval ended](/integrate/agent-authorization/#when-the-approval-ends) and the session with
 it, `endedBy` is `system`, also where the user withdrew the consent, and `endReason` says what it was:
-`consent_revoked`, `password_changed`, `replay_detected` and so on. Where an admin withdrew the
-consent, `endedBy` is `admin`.
+`consent_revoked`, `password_changed`, `replay_detected` and so on. Where somebody else withdrew the
+consent for the user, `endedBy` names them: `admin`, or `client` for an agent of the user's.
 
 This is the one answer that says the keys, the scopes and the rights of the agents above and below
 one another. They are for the user, so a caller writes them to no log: the schema marks them
