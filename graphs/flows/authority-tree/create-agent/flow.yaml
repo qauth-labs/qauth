@@ -285,7 +285,7 @@ states:
       In one transaction: the account's row is locked, which a deletion of the account holds too, the person's agents are
       counted, the agent is written and user.agent_created is recorded. The database refuses the handle of another agent
       of the realm, also of one that is gone.
-    source: apps/auth-server/src/app/helpers/account-agents.ts:236
+    source: apps/auth-server/src/app/helpers/account-agents.ts:237
     invoke: { action: Agent.create }
     on:
       DONE:
@@ -302,15 +302,15 @@ states:
       - guard: accountGone
         target: invalid_access_token.account_gone
         say: 'the account was deleted meanwhile'
-        source: apps/auth-server/src/app/helpers/account-agents.ts:241
+        source: apps/auth-server/src/app/helpers/account-agents.ts:242
       - guard: ownsFull
         target: forbidden.agent_limit
         say: 'the person owns as many agents as one may'
-        source: apps/auth-server/src/app/helpers/account-agents.ts:248
+        source: apps/auth-server/src/app/helpers/account-agents.ts:249
       - guard: handleTaken
         target: conflict.handle_taken
         say: 'another agent of the realm has the handle, or one that is gone had it last'
-        source: apps/auth-server/src/app/helpers/account-agents.ts:268
+        source: apps/auth-server/src/app/helpers/account-agents.ts:269
       - target: created
         effect: [create]
         say: 'the agent is there, active, and the person owns it'
@@ -445,7 +445,7 @@ states:
   forbidden.agent_limit:
     type: final
     title: Refuse one agent more than a person may own
-    description: 'The detail says how many. An agent is never deleted, so the inactive ones count.'
+    description: 'The detail says how many. An agent is never deleted by itself, so the inactive ones count.'
     response:
       status: 403
       body:
@@ -509,7 +509,7 @@ assertions:
   - id: no-agent-past-the-limit
     never: 'created and ownsFull'
     say: 'Nobody owns more than a hundred agents'
-    source: apps/auth-server/src/app/helpers/account-agents.ts:248
+    source: apps/auth-server/src/app/helpers/account-agents.ts:249
   - id: no-agent-makes-an-agent
     never: "created and token != 'own'"
     say: 'Neither a token of a tree nor one with an act chain creates an agent'
@@ -517,7 +517,7 @@ assertions:
   - id: no-agent-without-a-verified-owner
     never: 'created and unverified'
     say: 'An account whose identity nobody proved owns no agent'
-    source: apps/auth-server/src/app/helpers/account-agents.ts:235
+    source: apps/auth-server/src/app/helpers/account-agents.ts:236
   - id: no-agent-on-a-stale-sign-in
     never: 'created and (stale or sessionEnded or weakerFactor)'
     say: "Only a fresh sign-in with the account's strongest factor, whose session is live, creates one"
@@ -525,4 +525,4 @@ assertions:
   - id: a-taken-handle-is-given-to-nobody
     never: "created and handle == 'taken'"
     say: 'No two agents of a realm have one handle, and the last one of an agent that is gone goes to no other'
-    source: apps/auth-server/src/app/helpers/account-agents.ts:268
+    source: apps/auth-server/src/app/helpers/account-agents.ts:269

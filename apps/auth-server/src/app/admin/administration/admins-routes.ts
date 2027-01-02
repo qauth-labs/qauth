@@ -372,6 +372,7 @@ function deletedAdminAudit(
     enabled: account.enabled,
     credentials: account.credentials.map(({ id, type }) => ({ id, type })),
     grants: account.grants.map(({ id }) => id),
+    agents: account.agents,
     endedSessions,
   };
 }
@@ -388,7 +389,7 @@ function deleteRoute(fastify: FastifyInstance, remove: AdminOperation): void {
         ...common,
         summary: 'Delete an admin account',
         description:
-          "Deletes an admin account of the realm whose every grant is revoked, with its credentials; every session it holds ends first, each client a session signed in to with a back-channel logout URI is sent a logout token. The person is told by email at the account's contact address, if it had one. Remove its grants first with adminGrants.delete, under the two-admin rule: an account that still holds one is refused (409), as are an account that owns an agent, and a service account's account and an account that never held a grant, which the account and service account operations manage. A security operation: it needs admins.security and an approval. Idempotent by id: an id the realm does not hold answers 204 and changes nothing.",
+          "Deletes an admin account of the realm whose every grant is revoked, with its credentials and the agents it owns, active or not: what its approver is shown says how many, every live session of theirs ends, and their handles stay taken in the realm. Every session it holds ends first, each client a session signed in to with a back-channel logout URI is sent a logout token. The person is told by email at the account's contact address, if it had one. Remove its grants first with adminGrants.delete, under the two-admin rule: an account that still holds one is refused (409), as are a service account's account and an account that never held a grant, which the account and service account operations manage. A security operation: it needs admins.security and an approval. Idempotent by id: an id the realm does not hold answers 204 and changes nothing.",
         'x-qauth-errors': [400, 401, 403, 404, 409, 412, 428],
         params: adminParams,
         headers: stateIfMatchHeaders,
@@ -413,6 +414,7 @@ function deleteRoute(fastify: FastifyInstance, remove: AdminOperation): void {
           entityVersion,
           tx: adminTransaction(request),
           actor: adminEventActor(caller),
+          endedBy: `admin:${caller.userId}`,
         },
         {
           operation: remove.id,

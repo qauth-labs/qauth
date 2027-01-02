@@ -13,7 +13,8 @@ import {
  * THE END OF WHATEVER AN AGENT MAY DO NOW (ADR-014 §13, ADR-015 Decision 3, #1704):
  * every live Authority Tree that roots in it, and every code somebody could still
  * start one with. Its owner calls it, or an admin of the realm, and so does the
- * deactivation of the agent. Whatever else comes to give an agent access is ended
+ * deactivation of the agent, and an admin's deletion of its owner's account (#1715).
+ * Whatever else comes to give an agent access is ended
  * here too, so that one call stays enough.
  *
  * The agent itself stays as it is: a new tree may root in it once its owner approves
@@ -27,7 +28,10 @@ type Ending = Parameters<
 /** Why an agent's trees are ended, as the ledger, the refresh tokens and the event have it. */
 export type AgentAuthorityEndReason = Extract<
   Ending['reason'],
-  'owner_revocation' | 'admin_revocation' | 'agent_deactivated'
+  | 'owner_revocation'
+  | 'admin_revocation'
+  | 'agent_deactivated'
+  | 'account_deleted'
 >;
 
 /** Who ends them. */
@@ -67,7 +71,8 @@ export const agentRevocationOf = ({
  * agent's row (`agents.lockOwned`, `agents.lock`) and no lock that comes after it. Once
  * it has committed, call `settleAgent`, which puts the ended tokens on the denylist and
  * tells the receivers of the ends. The role `admin` may write the denylist alone
- * (`denylistRevoked`), and the job `agent-end-announcement` tells of them.
+ * (`denylistRevoked`), and the job `agent-end-announcement` tells of them. The deletion
+ * of an account leaves the denylist to its job too, `agent-denylist-repair`.
  *
  * The locks go on from there in the order of `agent-token-ledger.ts`: the codes, the
  * owner's token lock, those of the clients, then the trees. The issue of a code

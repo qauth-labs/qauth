@@ -831,7 +831,7 @@ states:
       After the end committed: the side records of the ended sessions are dropped, and the address's password failure
       counter is cleared. A store error here is logged and changes nothing: the rows are already gone. The account is
       created next, under the successor id.
-    source: apps/auth-server/src/app/helpers/account-removal.ts:146
+    source: apps/auth-server/src/app/helpers/account-removal.ts:171
     invoke: { external: sessionService }
     on:
       DONE:
@@ -842,7 +842,7 @@ states:
       FAIL.store:
         target: creatingAccount
         say: 'a store fails after the commit: logged; the account is created under the successor id all the same'
-        source: apps/auth-server/src/app/helpers/account-removal.ts:139
+        source: apps/auth-server/src/app/helpers/account-removal.ts:164
 
   readingPasswordHolder:
     title: Read whether an account holds the address now

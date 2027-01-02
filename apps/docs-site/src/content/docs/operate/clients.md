@@ -141,8 +141,9 @@ Turned on, it does this so far:
   `tree_id`, whatever scopes it holds.
 - A person creates and changes agents of their own through the account API's
   [`/account/v1-rc.1/agents`](/integrate/api-reference/#get-accountv1-rc1agents).
-  While a person owns an agent, neither they nor an admin can delete the account, also
-  after the switch is off again.
+  A person deactivates their agents before they delete their account, also after the
+  switch is off again; an admin deletes it with its agents
+  ([how](/operate/accounts/#when-a-person-deletes-their-own-account)).
 - An agent type may name such an agent in its authorization request. The consent screen
   names it then, the ledger has it on every row of the tree, and introspection returns
   it. Only the agent's owner can allow it, and only for scopes and rights of the agent's

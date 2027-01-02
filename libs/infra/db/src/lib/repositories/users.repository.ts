@@ -31,6 +31,7 @@ import { events } from '../schema/events';
 import { userAttributes, userCredentials } from '../schema/identity';
 import { userRoles } from '../schema/roles';
 import { userInvitations } from '../schema/user-invitations';
+import { lockAgentsOfOwner } from './agents.repository';
 import { lockClientsForEnd } from './client-end-locks';
 import { allowLongStatement } from './long-statement';
 import { returnedRow } from './returned-row';
@@ -107,7 +108,8 @@ async function lockAccountForChange(
 
 /**
  * Take the token locks of the person `id` and of the clients they own, before the
- * account is locked for its deletion (#1725, {@link lockClientsForEnd}).
+ * account is locked for its deletion (#1725, {@link lockClientsForEnd}), and before
+ * those the rows of their agents, which go with it (#1715, {@link lockAgentsOfOwner}).
  *
  * The account's row comes first, and not `FOR UPDATE` yet: a change of the account
  * holds it so as it revokes the person's tokens, and a rotation that holds one of
@@ -116,9 +118,11 @@ async function lockAccountForChange(
 async function lockTokensOfPerson(
   tx: DbClient,
   realmId: string,
-  id: string
+  id: string,
+  { agents }: { readonly agents: boolean }
 ): Promise<void> {
   await lockAccountForChange(tx, realmId, id);
+  if (agents) await lockAgentsOfOwner(tx, realmId, id);
   await lockClientsForEnd(
     tx,
     and(eq(oauthClients.realmId, realmId), eq(oauthClients.developerId, id)),
@@ -478,18 +482,21 @@ export interface UsersRepository extends Omit<
    * (#1725): the deletion ends their Authority Trees and may delete those clients,
    * and a rotation under way needs the account's row to commit. First of all the
    * row is locked as {@link lockForChange} locks it, which a rotation does not wait
-   * for. So call it before any row of a token is locked.
+   * for, and then the agents the person owns (#1715): until `tx` ends none is changed
+   * or created, and no tree roots in one. So call it before any row of an agent or a
+   * token is locked.
    *
    * @returns whether the realm holds the account: `false` for an unknown id,
    *   a malformed one and another realm's account alike
    */
   lockForDeletion(realmId: string, id: string, tx: DbClient): Promise<boolean>;
   /**
-   * Delete the account `id` of the realm and, through the schema's cascades,
-   * everything that hangs off it, through `users_delete_account` (migration
-   * 0080), so that no role deletes an account through a table grant. The
-   * function deletes nothing for a service account's account or one that
-   * holds an admin grant not revoked, whoever calls it. Call it after
+   * Delete the account `id` of the realm with the agents it owns, active or not, and,
+   * through the schema's cascades, everything that hangs off it, through
+   * `users_delete_account` (migrations 0080 and 0163), so that no role deletes an
+   * account or an agent through a table grant. Each agent's handle stays taken in the
+   * realm (#1715). The function deletes nothing for a service account's account or one
+   * that holds an admin grant not revoked, whoever calls it. Call it after
    * {@link lockForDeletion} in the same transaction, once the account's
    * sessions are ended: the cascade removes their rows, and with them what a
    * later revocation would notify.
@@ -502,7 +509,8 @@ export interface UsersRepository extends Omit<
    * themselves (#692; ADR-020 §3), through `users_self_deletion_allowed`
    * (migration 0120): enabled, no service account's, holding no admin grant
    * not revoked, and owning no client a service account is bound to. It says
-   * nothing of the realm's policy, which the caller reads.
+   * nothing of the realm's policy, which the caller reads, nor of the agents the
+   * account owns (`agents.countActiveByOwner`), which its person can deactivate.
    *
    * @returns `false` for an unknown or malformed id and another realm's
    *   account as well
@@ -514,11 +522,12 @@ export interface UsersRepository extends Omit<
   ): Promise<boolean>;
   /**
    * Delete the account `id` of the realm at its person's own request (#692)
-   * through `users_delete_own_account` (migration 0120): the API keys and
-   * clients it owns as a developer in the realm, then the account and,
-   * through the schema's cascades, everything that hangs off it. The function
-   * reads {@link selfDeletionAllowed}'s rule again under the account's lock
-   * and deletes nothing for an account that does not meet it, whoever calls
+   * through `users_delete_own_account` (migrations 0120 and 0163): the API keys and
+   * clients it owns as a developer in the realm and its agents, whose handles stay
+   * taken there (#1715), then the account and, through the schema's cascades,
+   * everything that hangs off it. The function reads {@link selfDeletionAllowed}'s
+   * rule again under the account's lock, and whether an agent of it is active, and
+   * deletes nothing for an account that does not meet both, whoever calls
    * it. Call it after {@link lockForDeletion} in the same transaction, once
    * the account's sessions are ended.
    *
@@ -535,7 +544,8 @@ export interface UsersRepository extends Omit<
    * to. Until `tx` ends nothing adds a row that refers to the account, and
    * nothing verifies it, so what {@link endUnclaimed} removes is what the
    * caller saw after the lock. It takes the token locks first that
-   * {@link lockForDeletion} takes.
+   * {@link lockForDeletion} takes, and locks no agent: only an account that was
+   * verified owns one, and that one is claimed (migration 0138).
    *
    * @returns whether the account is unclaimed and now locked: `false` for an
    *   unknown or malformed id, another realm's account, and an account that
@@ -1044,7 +1054,7 @@ export function createUsersRepository(defaultDb: DbClient): UsersRepository {
       tx: DbClient
     ): Promise<boolean> {
       if (!isUserIdShape(id)) return false;
-      await lockTokensOfPerson(tx, realmId, id);
+      await lockTokensOfPerson(tx, realmId, id, { agents: true });
       const { rows } = await tx.execute<{ id: string }>(
         sql`select "id" from "users_lock_for_deletion"(${realmId}::uuid, ${id}::uuid)`
       );
@@ -1094,7 +1104,7 @@ export function createUsersRepository(defaultDb: DbClient): UsersRepository {
       tx: DbClient
     ): Promise<boolean> {
       if (!isUserIdShape(id)) return false;
-      await lockTokensOfPerson(tx, realmId, id);
+      await lockTokensOfPerson(tx, realmId, id, { agents: false });
       const { rows } = await tx.execute<{ id: string }>(
         sql`select "id" from "users_lock_unclaimed"(${realmId}::uuid, ${id}::uuid, ${identifier}::varchar)`
       );

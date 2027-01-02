@@ -2,6 +2,11 @@
 # Tree can root in. The entity and its fields are generated from the Drizzle schema (#563); an overlay only adds to them
 # (#564). This one adds the examples, who may do what on the account API (#1664) and the admin API (#1704), and the three
 # writes its flows invoke.
+#
+# An agent is deleted with its owner's account alone (#1715; the function agents_delete_of_owner,
+# libs/infra/db/drizzle/0163_agents_go_with_account.sql): by its owner once it is inactive (account.delete-own-account),
+# or by an admin as it is (admin.account-delete). Its handle goes to agent_handles_retired then, and no later agent of the
+# realm gets it.
 schema: delurio-graph/0
 kind: domain
 id: qauth
@@ -62,7 +67,7 @@ actions:
   # A tree that roots in an agent reads and locks its row and changes nothing of it, so it is no action here (#1696):
   # authority-tree.root-agent draws it.
   Agent.create:
-    source: apps/auth-server/src/app/helpers/account-agents.ts:236
+    source: apps/auth-server/src/app/helpers/account-agents.ts:237
     body:
       type: object
       required: [realmId, ownerUserId, handle, displayName]
@@ -83,7 +88,7 @@ actions:
       is one answer.
 
   Agent.change:
-    source: apps/auth-server/src/app/helpers/account-agents.ts:188
+    source: apps/auth-server/src/app/helpers/account-agents.ts:189
     body:
       type: object
       required: [realmId, ownerUserId, id]
@@ -110,7 +115,7 @@ actions:
       has the handle, or one that is gone had it last; the agent was bound to a platform once, and keeps its handle.
 
   Agent.endAuthority:
-    source: apps/auth-server/src/app/helpers/agent-authority-end.ts:81
+    source: apps/auth-server/src/app/helpers/agent-authority-end.ts:86
     body:
       type: object
       required: [realmId, id, reason]
@@ -119,7 +124,13 @@ actions:
         id: { type: string, format: uuid }
         reason:
           type: string
-          enum: [owner_revocation, admin_revocation, agent_deactivated]
+          enum:
+            [
+              owner_revocation,
+              admin_revocation,
+              agent_deactivated,
+              account_deleted,
+            ]
     result: { returns: Agent }
     sideEffects:
       - >-

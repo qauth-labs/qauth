@@ -69,7 +69,9 @@ import {
  * deleted already or another realm's account, reads as one absent state,
  * which the call deletes nothing for and answers as a deletion
  * (`./deletion.ts`). A service account's account and an account that holds an
- * admin grant are refused (409) before anything is filed.
+ * admin grant are refused (409) before anything is filed. The agents the account
+ * owns go with it, active or not (#1715): its state says how many, so its approver
+ * is shown that, and an agent created since is another state.
  *
  * A deletion's state, and so what its approver is shown and what the approval
  * keeps, names each credential's identifier masked (`maskIdentifier`), never
@@ -300,6 +302,8 @@ export interface DeletableAccount {
   readonly enabled: boolean;
   /** Its credentials in the realm, by id, each with the proof it holds. */
   readonly credentials: readonly DeletableCredentialState[];
+  /** How many agents it owns, active or not, which are deleted with it (#1715). */
+  readonly agents: number;
 }
 
 /**
@@ -318,9 +322,7 @@ export interface AccountDeletionState {
  * an account that holds an admin grant not revoked: a grant whose custom role
  * is disabled counts too, since enabling the role again would give it back.
  * Removing an admin is the administration's own operation, under the
- * two-admin rule (#521), which deleting the account would bypass. Nor one that
- * owns an agent, active or not, whatever `AUTHORITY_TREE_ENABLED` says (#1664):
- * the database keeps the owner while the agent is there.
+ * two-admin rule (#521), which deleting the account would bypass.
  *
  * @throws AccountDeletionConflictError naming the refusal
  */
@@ -346,8 +348,6 @@ async function refuseUndeletableAccount(
   if (grants.some((grant) => grant.revokedAt === null)) {
     throw new AccountDeletionConflictError('administrator');
   }
-  if (await server.repositories.agents.ownsAny(realmId, user.id, tx))
-    throw new AccountDeletionConflictError('agent_owner');
 }
 
 /**
@@ -355,7 +355,7 @@ async function refuseUndeletableAccount(
  * when given: `account: null` when the realm holds none with that id.
  *
  * @throws AccountDeletionConflictError for a service account's account, and
- *   for an account that holds an admin grant or owns an agent
+ *   for an account that holds an admin grant
  */
 export async function readAccountDeletionState(
   server: StateServer,
@@ -371,9 +371,20 @@ export async function readAccountDeletionState(
   // Masked before the state is versioned: the approval binds, and keeps the
   // digest of, what its approver is shown, never a whole identifier.
   const credentials = await readMaskedCredentials(server, realmId, user.id, tx);
+  // Whatever AUTHORITY_TREE_ENABLED says: the rows are there.
+  const agents = await server.repositories.agents.countByOwner(
+    realmId,
+    user.id,
+    tx
+  );
   return {
     userId: user.id,
-    account: { createdAt: user.createdAt, enabled: user.enabled, credentials },
+    account: {
+      createdAt: user.createdAt,
+      enabled: user.enabled,
+      credentials,
+      agents,
+    },
   };
 }
 
@@ -416,6 +427,18 @@ async function loadAccountDeletionState(
 const DELETION_EFFECT =
   'The account is deleted at once, with its credentials, recovery codes, consents, attributes, upstream identities and refresh tokens: nothing can authenticate or recover it again. Every session it holds ends first, a sign-up or reset session included, and each app a session signed in to that has a back-channel logout URI is sent a logout token. Its access tokens no longer introspect. It cannot be undone.';
 
+/**
+ * How many agents go with an account, as the approver of its deletion reads it (#1715):
+ * `users.delete`'s, and `admins.delete`'s.
+ */
+export const deletedAgentsField = (agents: number): RenderedField => ({
+  label: 'agents',
+  value:
+    agents === 0
+      ? 'none'
+      : `${agents}, deleted with the account, active or not: every live session of theirs ends, and no later agent of the realm gets their handles`,
+});
+
 /** What the approver reads of one credential of an account to delete: its masked identifier, if any, and its proof. */
 function deletableCredentialText(credential: DeletableCredentialState): string {
   const proof = PROOF_TEXT[credential.proof];
@@ -426,8 +449,8 @@ function deletableCredentialText(credential: DeletableCredentialState): string {
 
 /**
  * What an approver is shown of a deletion (#681): the account, whether it is
- * enabled, what the deletion does and each credential with the proof it
- * holds and its identifier masked, as they stood when the approval was filed;
+ * enabled, what the deletion does, how many agents go with it and each
+ * credential with the proof it holds and its identifier masked, as they stood when the approval was filed;
  * or, for an id the realm does not hold, that nothing is deleted, without
  * saying why.
  */
@@ -464,6 +487,7 @@ function renderDeletion(input: RenderInput): RenderedOperation {
     { label: 'created', value: rfc3339(account.createdAt) },
     { label: 'now', value: account.enabled ? 'enabled' : 'disabled' },
     { label: 'effect', value: DELETION_EFFECT },
+    deletedAgentsField(account.agents),
     ...shown.map((credential): RenderedField => ({
       label: `credential ${credential.type}${credential.primary ? ' (primary)' : ''}${credential.disabled ? ' (disabled)' : ''}`,
       value: deletableCredentialText(credential),
@@ -505,7 +529,7 @@ export const USER_OPERATION_DEFINITIONS: readonly AdminOperationDefinition[] =
       effects: ['credential-path'],
       permissions: ['users.delete'],
       description:
-        "Delete an account of the realm at once, with its credentials, recovery codes, consents and everything else it holds; every session it holds ends first, and each client a session signed in to with a back-channel logout URI is sent a logout token. Idempotent by id: an id the realm does not hold, whether unknown, deleted already or another realm's, answers as a deletion does, changes nothing and records no event. The approval binds the account as it stood when it was filed; a service account's account and one that holds an admin grant are refused.",
+        "Delete an account of the realm at once, with its credentials, recovery codes, consents, agents and everything else it holds; every session it holds ends first, and each client a session signed in to with a back-channel logout URI is sent a logout token. Idempotent by id: an id the realm does not hold, whether unknown, deleted already or another realm's, answers as a deletion does, changes nothing and records no event. The approval binds the account as it stood when it was filed; a service account's account and one that holds an admin grant are refused.",
       // Its approver sees each identifier masked, so a role of `users.delete`
       // alone may file it.
       masksState: true,

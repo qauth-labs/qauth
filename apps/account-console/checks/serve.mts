@@ -251,6 +251,7 @@ const HAVING: Readonly<Record<string, (subject: string) => void>> = {
   // One of each thing a deletion takes with it.
   developer: (subject) => {
     realm.setDeveloperOwned(subject, { clients: 1, apiKeys: 1 });
+    realm.setAgentsOwned(subject, { inactive: 1, active: 0 });
     realm.setConsents(subject, realm.consentsOf(subject).slice(0, 1));
   },
   authenticator: (subject) =>

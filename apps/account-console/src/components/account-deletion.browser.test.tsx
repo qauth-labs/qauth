@@ -18,6 +18,8 @@ const DELETION: AccountDeletion = {
   credentials: 2,
   clients: 0,
   apiKeys: 0,
+  agents: 0,
+  activeAgents: 0,
 };
 
 const refused = (status: number, code: string): ActionResult => ({
@@ -118,6 +120,18 @@ describe('the typed confirmation', () => {
       .poll(() => container.textContent)
       .toContain('1 app, which stops working for everyone');
     expect(container.textContent).toContain('2 keys, which stop working');
+  });
+
+  it('says how many agents go, to whoever owns one (#1715)', async () => {
+    const screen = await renderPage();
+    const { container } = screen;
+    expect(container.textContent).not.toContain(
+      en.t('account.deletion.goes.agents')
+    );
+    await screen.rerender(pageOf({ ...DELETION, agents: 2 }));
+    await expect
+      .poll(() => container.textContent)
+      .toContain('2 agents. Nobody gets their names again');
   });
 });
 
@@ -239,6 +253,19 @@ describe('a deletion that did not go through', () => {
         .toBe(blocked());
       await screen.unmount();
     }
+  });
+
+  it('says to deactivate the agents when one is active since the page was read (#1715)', async () => {
+    answering(refused(409, 'active_agents'));
+    await renderPage();
+    await ask('delete');
+    await userEvent.click(confirmButton);
+    const blocked = () => document.querySelector('[data-deletion-blocked]');
+    await expect
+      .poll(() => blocked()?.textContent)
+      .toBe(en.t('account.deletion.agents-active'));
+    await expect.element(field).not.toBeInTheDocument();
+    await expect.poll(() => document.activeElement).toBe(blocked());
   });
 });
 

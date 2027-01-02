@@ -165,7 +165,7 @@ states:
       the codes for it are spent, the person's token lock is taken, so a refresh under way commits before, and every live
       tree of the agent is ended by the walk of ADR-014 §6, one after the other. user.agent_authority_ended commits with
       it, which names the agent, the reason and how much ended, and no token. An end that found nothing records nothing.
-    source: apps/auth-server/src/app/helpers/agent-authority-end.ts:81
+    source: apps/auth-server/src/app/helpers/agent-authority-end.ts:86
     invoke: { action: Agent.endAuthority }
     on:
       DONE:
@@ -177,21 +177,21 @@ states:
 
   decidingEnd:
     title: Go on as the transaction answered
-    source: apps/auth-server/src/app/helpers/account-agents.ts:352
+    source: apps/auth-server/src/app/helpers/account-agents.ts:353
     always:
       - guard: missingAgent
         target: not_found.agent
         say: "no agent of the person has that id: another person's reads the same"
-        source: apps/auth-server/src/app/helpers/account-agents.ts:366
+        source: apps/auth-server/src/app/helpers/account-agents.ts:367
       - guard: deactivates
         target: denylisting
         effect: [deactivate]
         say: 'the agent is inactive and no session of it is live, also where it was inactive before'
-        source: apps/auth-server/src/app/helpers/account-agents.ts:410
+        source: apps/auth-server/src/app/helpers/account-agents.ts:411
       - target: denylisting
         effect: [end]
         say: 'no session of the agent is live'
-        source: apps/auth-server/src/app/helpers/account-agents.ts:367
+        source: apps/auth-server/src/app/helpers/account-agents.ts:368
 
   denylisting:
     title: Put the ended tokens on the denylist
@@ -223,7 +223,7 @@ states:
   ended.sessions:
     type: final
     title: Answer what the end of the sessions ended
-    source: apps/auth-server/src/app/helpers/agent-authority-end.ts:51
+    source: apps/auth-server/src/app/helpers/agent-authority-end.ts:55
     response:
       status: 200
       headers:
@@ -236,7 +236,7 @@ states:
   nothing_ended:
     type: final
     title: Answer a stop that found nothing with counts of 0
-    source: apps/auth-server/src/app/helpers/agent-authority-end.ts:51
+    source: apps/auth-server/src/app/helpers/agent-authority-end.ts:55
     response:
       status: 200
       headers:
@@ -344,12 +344,12 @@ assertions:
   - id: only-the-owners-agent
     never: "ended and agent != 'own'"
     say: 'A person stops only an agent of their own'
-    source: apps/auth-server/src/app/helpers/account-agents.ts:366
+    source: apps/auth-server/src/app/helpers/account-agents.ts:367
   - id: inactive-has-no-live-session
     never: 'inactive and not ended'
     say: 'No agent is made inactive while a session of it goes on'
-    source: apps/auth-server/src/app/helpers/account-agents.ts:410
+    source: apps/auth-server/src/app/helpers/account-agents.ts:411
   - id: a-revocation-leaves-the-switch
     never: "inactive and asks == 'revoke'"
     say: 'To end its sessions leaves the agent active'
-    source: apps/auth-server/src/app/helpers/account-agents.ts:367
+    source: apps/auth-server/src/app/helpers/account-agents.ts:368

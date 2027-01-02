@@ -35,9 +35,10 @@ import { assertVerifiedOwner } from './verified-owner';
  *   one an agent is created with widens nothing: until it exists, no root can
  *   name it, and a root that names no agent is bounded by its type and the
  *   consent screen alone.
- * - An agent is never deleted. An inactive one roots no new tree, the live ones end as
- *   it is deactivated (`agent-authority-end.ts`, #1704), and its id and its handle stay
- *   taken. So a person owns a number of them at most
+ * - An agent is never deleted by itself. An inactive one roots no new tree, the live ones
+ *   end as it is deactivated (`agent-authority-end.ts`, #1704), and its id and its handle
+ *   stay taken. It goes with its owner's account alone, once it is inactive or by an
+ *   admin's hand (#1715), and its handle stays taken then too. So a person owns a number of them at most
  *   ({@link MAX_AGENTS_PER_PERSON}).
  *
  * A change locks the agent's row first, so the version a caller names is still

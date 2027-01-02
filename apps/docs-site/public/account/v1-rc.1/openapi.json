@@ -12077,7 +12077,7 @@
       "get": {
         "operationId": "account.deletion.get",
         "summary": "Preview the deletion",
-        "description": "Whether the person can delete the account themselves, and what a deletion removes: sessions, consents, sign-in methods, and the developer clients and API keys the account owns. A preview, read when it is asked for: the deletion removes what the account holds then.\n\nToken: audience `urn:qauth:aud:account:v1-rc.1`; no fresh authentication; an act-chain token is accepted.",
+        "description": "Whether the person can delete the account themselves, and what a deletion removes: sessions, consents, sign-in methods, and the developer clients, API keys and agents the account owns. A preview, read when it is asked for: the deletion removes what the account holds then.\n\nToken: audience `urn:qauth:aud:account:v1-rc.1`; no fresh authentication; an act-chain token is accepted.",
         "tags": [
           "Account"
         ],
@@ -12114,7 +12114,9 @@
                   "consents": 1,
                   "credentials": 3,
                   "clients": 0,
-                  "apiKeys": 0
+                  "apiKeys": 0,
+                  "agents": 1,
+                  "activeAgents": 0
                 }
               }
             }
@@ -12306,7 +12308,7 @@
       "post": {
         "operationId": "account.deletion.create",
         "summary": "Delete the account",
-        "description": "Delete the account at once: every row keyed to it, its sessions and refresh-token families, with a back-channel logout to every app for its `sub`, and the developer clients and API keys it owns. Audit records stay, detached from the account. The \"account deleted\" notice goes to its address, if any. A realm that turned self-deletion off answers `disabled_by_realm`; then only an admin deletes. An account that holds an admin role, or owns the client of a service account, is `conflict`: only an admin deletes it. So is one that owns an agent, which nobody deletes. The browser session the token names in `sid` must still be live: a token whose session has ended, or a refreshed one, which names none, gets the step-up challenge.\n\nToken: audience `urn:qauth:aud:account:v1-rc.1`; fresh authentication with the account’s strongest factor (at most 300 seconds old); an act-chain token is refused.",
+        "description": "Delete the account at once: every row keyed to it, its sessions and refresh-token families, with a back-channel logout to every app for its `sub`, and the developer clients, API keys and agents it owns. An agent’s handle stays taken in the realm. Audit records stay, detached from the account. The \"account deleted\" notice goes to its address, if any. A realm that turned self-deletion off answers `disabled_by_realm`; then only an admin deletes. An account that holds an admin role, or owns the client of a service account, is `conflict`: only an admin deletes it. One that owns an active agent is `active_agents`, until the person has deactivated each (`account.agents.deactivate`). The browser session the token names in `sid` must still be live: a token whose session has ended, or a refreshed one, which names none, gets the step-up challenge.\n\nToken: audience `urn:qauth:aud:account:v1-rc.1`; fresh authentication with the account’s strongest factor (at most 300 seconds old); an act-chain token is refused.",
         "tags": [
           "Account"
         ],
@@ -12450,9 +12452,10 @@
             }
           },
           "409": {
-            "description": "Conflict: `conflict`.",
+            "description": "Conflict: `conflict` or `active_agents`.",
             "x-qauth-problem-codes": [
-              "conflict"
+              "conflict",
+              "active_agents"
             ],
             "headers": {
               "Cache-Control": {
@@ -12467,6 +12470,9 @@
                 "examples": {
                   "conflict": {
                     "$ref": "#/components/examples/conflict"
+                  },
+                  "active_agents": {
+                    "$ref": "#/components/examples/active_agents"
                   }
                 }
               }
@@ -13265,6 +13271,7 @@
               "conflict",
               "last_credential",
               "second_factor_required",
+              "active_agents",
               "precondition_failed",
               "content_too_large",
               "unsupported_media_type",
@@ -14981,7 +14988,7 @@
           },
           "active": {
             "type": "boolean",
-            "description": "Whether a new Authority Tree may root in it. An agent is never deleted: it is deactivated."
+            "description": "Whether a new Authority Tree may root in it. An agent is never deleted by itself: it is deactivated, and goes only with the account that owns it. Its handle stays taken then."
           },
           "rootCeiling": {
             "$ref": "#/components/schemas/AgentRootCeiling"
@@ -15999,7 +16006,7 @@
         "properties": {
           "allowed": {
             "type": "boolean",
-            "description": "Whether the person can delete the account themselves. `false` when the realm turned self-deletion off, and for an account only an admin deletes whatever the realm says: one that holds an admin role, owns the client of a service account, or signs in only through a linked account or wallet, which proves no factor. `false` too for an account that owns an agent, which nobody deletes."
+            "description": "Whether the person can delete the account themselves. `false` when the realm turned self-deletion off, and for an account only an admin deletes whatever the realm says: one that holds an admin role, owns the client of a service account, or signs in only through a linked account or wallet, which proves no factor. `false` too while the account owns an active agent, which `activeAgents` counts: the person deactivates it first."
           },
           "sessions": {
             "type": "integer",
@@ -16030,6 +16037,18 @@
             "minimum": 0,
             "maximum": 10000,
             "description": "API keys of those clients, which stop working."
+          },
+          "agents": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000,
+            "description": "Agents the account owns, active or not, which go with it. Their handles stay taken in the realm."
+          },
+          "activeAgents": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000,
+            "description": "How many of those agents are active. While there is one, the person cannot delete the account: they deactivate each first."
           }
         },
         "required": [
@@ -16038,7 +16057,9 @@
           "consents",
           "credentials",
           "clients",
-          "apiKeys"
+          "apiKeys",
+          "agents",
+          "activeAgents"
         ],
         "additionalProperties": false
       },
@@ -16346,6 +16367,16 @@
           "title": "Second factor required",
           "status": 409,
           "code": "second_factor_required",
+          "trace_id": "0b9e2c4f-6a1d-4c3e-9f2a-7d5b8e1c3a60"
+        }
+      },
+      "active_agents": {
+        "summary": "Active agents",
+        "value": {
+          "type": "https://docs.qauth.dev/reference/problem-types/#active-agents",
+          "title": "Active agents",
+          "status": 409,
+          "code": "active_agents",
           "trace_id": "0b9e2c4f-6a1d-4c3e-9f2a-7d5b8e1c3a60"
         }
       },

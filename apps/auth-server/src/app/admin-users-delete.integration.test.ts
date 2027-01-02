@@ -58,8 +58,10 @@ import { ADMIN_SCOPE_LIST } from './helpers/admin-scopes';
  * - A call may name the account's `ETag`, as `users.get` answers it (#1835):
  *   it deletes the account only while it is as it was read, and 412 answers
  *   one that changed or is gone. The approval binds what it did either way.
- * - A service account's account, an admin's, and one that owns an agent
- *   (#1664), are refused with 409; a person's call runs only with its approval.
+ * - A service account's account and an admin's are refused with 409; a person's
+ *   call runs only with its approval.
+ *
+ * An account that owns agents (#1715) is in `agent-owner-deletion.integration.test.ts`.
  *
  * Locally the suite skips when no Docker daemon is reachable; on CI it fails
  * (`requireDockerOrSkip`).
@@ -733,53 +735,6 @@ describe('users.delete (#681, real containers)', () => {
   });
 
   // #1835: If-Match may name the ETag `users.get` answers.
-  it('refuses an account that owns an agent with 409, before anything is filed and after an approval, and removes nothing (#1664)', async () => {
-    const realm = await defaultRealm();
-    const requester = await adminWith('security-admin', SECURITY_SCOPES);
-    const email = `owner-${randomUUID()}@example.com`;
-    const userId = await registerPasswordAccount(app(), email);
-    await signInWithPassword(app(), email);
-    // Approved while the account owned nothing.
-    const approvalId = await fileAndApprove(realm.id, userId, requester);
-    const agent = await app().repositories.agents.create(realm.id, {
-      handle: 'release-bot',
-      displayName: 'Release bot',
-      ownerUserId: userId,
-    });
-    if (agent === 'handle_taken') throw new Error('the handle is taken');
-
-    const filed = await send(
-      'POST',
-      `/admin/v1-rc.0/realms/${realm.id}/approvals`,
-      requester.token,
-      { operation: 'users.delete', params: { userId } }
-    );
-    expect(filed.statusCode, filed.body).toBe(409);
-    const run = await remove(realm.id, userId, requester, {
-      'qauth-approval': approvalId,
-    });
-    expect(run.statusCode, run.body).toBe(409);
-
-    expect(
-      await app().repositories.users.findById(realm.id, userId)
-    ).toBeDefined();
-    expect(
-      await app().repositories.agents.findById(realm.id, agent.id)
-    ).toBeDefined();
-    expect(await countOf('user_credentials', userId)).toBe(1);
-    const { rows } = await app().dbPool.query<{ live: number }>(
-      'SELECT count(*)::int AS live FROM sessions WHERE user_id = $1 AND revoked_at IS NULL',
-      [userId]
-    );
-    expect(defined(rows[0]).live).toBeGreaterThan(0);
-    expect(await eventsOf(realm.id, [USER_DELETED, SESSION_REVOKED])).toEqual(
-      []
-    );
-    expect(sent.map(({ mail }) => mail.template)).not.toContain(
-      'account_deleted'
-    );
-  });
-
   it('deletes the account a call names by its ETag, and answers 412 to that ETag once the account is gone', async () => {
     const realm = await defaultRealm();
     const requester = await adminWith('security-admin', SECURITY_SCOPES);

@@ -44,13 +44,15 @@ export const AGENT_AVATAR_MAX_STORED_BYTES = 512 * 1024;
  *   `agents_handle_fixed` refuses it from then on, also when the binding is
  *   gone, since what the agent did under that name is not.
  * - `active` is how an agent is retired. Nothing deletes one while its owner's
- *   account and its realm exist, so its id and handle stay taken.
+ *   account and its realm exist, so its id and handle stay taken. The handle stays
+ *   taken after that account is gone too ({@link agentHandlesRetired}).
  * - `root_ceiling` is the most a new root that names the agent may ask for.
  *   The default names nothing, which lets no root name the agent.
  * - `owner_user_id` is a user of the agent's realm (`agents_owner_realm_fk`).
  *   The key is RESTRICT: deleting an owner fails while the agent is there, so
- *   whatever deletes accounts deals with their agents first. So does
- *   `realms_delete`.
+ *   whatever deletes accounts deals with their agents first:
+ *   `users_delete_own_account`, which takes inactive ones alone, and
+ *   `users_delete_account` (migration 0163, #1715). So does `realms_delete`.
  */
 export const agents = pgTable(
   'agents',
@@ -222,8 +224,10 @@ export const agentBindings = pgTable(
 /**
  * THE HANDLES NO AGENT OF A REALM GETS AGAIN (ADR-014 §13, issue #1654): those
  * of the agents that went with their owner's account (#1715). Old commits and
- * links still name them. A row names no person and no agent, so it can stay
- * when both are gone; only the realm takes it along.
+ * links still name them. The function that deletes the agents writes them
+ * (`agents_delete_of_owner`, migration 0163), and nothing else does. A row names no
+ * person and no agent, so it can stay when both are gone; only the realm takes it
+ * along.
  */
 export const agentHandlesRetired = pgTable(
   'agent_handles_retired',

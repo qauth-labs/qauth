@@ -16,13 +16,8 @@
  * - `administrator`: it holds an admin grant that is not revoked. Removing an
  *   admin is the administration's own operation, under the two-admin rule
  *   (ADR-019 Decision 7, #521), which deleting the account would bypass.
- * - `agent_owner`: it owns an agent (#1664). Until a deletion says what becomes
- *   of the agents (#1715), neither an admin nor its person deletes it.
  */
-export type AccountDeletionRefusal =
-  | 'service_account'
-  | 'administrator'
-  | 'agent_owner';
+export type AccountDeletionRefusal = 'service_account' | 'administrator';
 
 const MESSAGES: Readonly<Record<AccountDeletionRefusal, string>> =
   Object.freeze({
@@ -30,7 +25,6 @@ const MESSAGES: Readonly<Record<AccountDeletionRefusal, string>> =
       "The account is a service account's: disable or remove the service account instead, and its account goes with it.",
     administrator:
       'The account holds an admin grant: remove its grants through the admin operations first, under the two-admin rule.',
-    agent_owner: 'The account owns an agent, so it is not deleted.',
   });
 
 /**

@@ -35,6 +35,8 @@ async function expectUnauthorized(response: Response): Promise<void> {
     'credentials',
     'clients',
     'apiKeys',
+    'agents',
+    'activeAgents',
   ]) {
     expect(problem).not.toHaveProperty(field);
   }

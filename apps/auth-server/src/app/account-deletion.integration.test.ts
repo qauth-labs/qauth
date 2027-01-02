@@ -41,8 +41,9 @@ import {
  * - with the realm's `accounts.allowSelfDeletion` off, it is refused;
  * - the last mail goes to the account's address, when it has one;
  *
- * and an admin's account, one that owns an agent (#1664), one that signs in only
- * through a provider, and two deletions at once.
+ * and an admin's account, one that signs in only through a provider, and two
+ * deletions at once. An account that owns agents (#1715) is in
+ * `agent-owner-deletion.integration.test.ts`.
  *
  * Tokens are minted as the code exchange mints the account API's (`auth_time`,
  * `amr`, `sid`), for the account console's backend. The engine's mails are
@@ -394,46 +395,9 @@ describe('the account API’s deletion of the account (#692, real containers)', 
       credentials: 1,
       clients: 1,
       apiKeys: 1,
+      agents: 0,
+      activeAgents: 0,
     });
-  });
-
-  // ── The owner of an agent ──────────────────────────────────────────────
-
-  it('keeps an account that owns an agent, active or not, and everything it holds (#1664)', async () => {
-    const { userId, email } = await passwordAccount();
-    const { agents } = app().repositories;
-    const agent = await agents.create(realmId, {
-      handle: 'release-bot',
-      displayName: 'Release bot',
-      ownerUserId: userId,
-    });
-    if (agent === 'handle_taken') throw new Error('the handle is taken');
-    const app_ = await client(null);
-    const refresh_ = await refreshToken(userId, app_);
-
-    for (const active of [true, false]) {
-      await agents.update(
-        realmId,
-        agent.id,
-        { active },
-        active ? agent.version : agent.version + 1
-      );
-      const bearer = await token(userId);
-      expect((await preview(bearer)).json()).toMatchObject({ allowed: false });
-      const refused = await remove(bearer);
-      expect(refused.statusCode, refused.body).toBe(409);
-      expect(refused.json()).toMatchObject({ code: 'conflict' });
-      // Nothing ended on the way: the same token reads on.
-      expect((await preview(bearer)).statusCode).toBe(200);
-    }
-
-    expect(await exists(userId)).toBe(true);
-    expect(await agents.findById(realmId, agent.id)).toBeDefined();
-    expect((await refresh(app_.clientId, refresh_)).statusCode).toBe(200);
-    expect(
-      await eventsOf([EVENT('user.deleted'), EVENT('user.signed_out')])
-    ).toEqual([]);
-    expect(templatesTo(email)).toEqual([]);
   });
 
   // ── What it asks for ───────────────────────────────────────────────────

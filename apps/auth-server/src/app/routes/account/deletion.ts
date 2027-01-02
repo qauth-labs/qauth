@@ -10,7 +10,7 @@ import {
   previewAccountDeletion,
 } from '../../helpers/account-deletion';
 import {
-  AgentOwnerDeletionError,
+  ActiveAgentDeletionError,
   DisabledByRealmError,
   InsufficientUserAuthenticationError,
   SelfDeletionConflictError,
@@ -37,7 +37,8 @@ import { tokenUserIdOf } from './token-subject';
  * refuses an act-chain token (`accountOperation`), needs the browser session
  * behind the token to be live still, and takes the confirmation a console
  * sends once the person typed it. A realm whose
- * `accounts.allowSelfDeletion` is off keeps deletions for an admin.
+ * `accounts.allowSelfDeletion` is off keeps deletions for an admin. An account
+ * that owns an active agent is refused until its person deactivates it (#1715).
  */
 
 const goes = (
@@ -49,7 +50,7 @@ const goes = (
 const deletionPreviewSchema = z.strictObject({
   allowed: z.boolean().meta({
     description:
-      'Whether the person can delete the account themselves. `false` when the realm turned self-deletion off, and for an account only an admin deletes whatever the realm says: one that holds an admin role, owns the client of a service account, or signs in only through a linked account or wallet, which proves no factor.',
+      'Whether the person can delete the account themselves. `false` when the realm turned self-deletion off, and for an account only an admin deletes whatever the realm says: one that holds an admin role, owns the client of a service account, or signs in only through a linked account or wallet, which proves no factor. `false` too while the account owns an active agent, which `activeAgents` counts: the person deactivates it first.',
   }),
   sessions: goes('sessions', 'Sessions that end.'),
   consents: goes('consents', 'Consents that go, with their refresh tokens.'),
@@ -62,6 +63,14 @@ const deletionPreviewSchema = z.strictObject({
     'Developer clients the account owns, which go with it.'
   ),
   apiKeys: goes('apiKeys', 'API keys of those clients, which stop working.'),
+  agents: goes(
+    'agents',
+    'Agents the account owns, active or not, which go with it. Their handles stay taken in the realm.'
+  ),
+  activeAgents: goes(
+    'activeAgents',
+    'How many of those agents are active. While there is one, the person cannot delete the account: they deactivate each first.'
+  ),
 });
 
 /** The confirmation, as the contract's `DeletionRequest` states it. */
@@ -116,7 +125,7 @@ export function registerAccountDeletionRoutes(
     preValidation: preview.guard,
     schema: {
       description:
-        "Whether the token's account can be deleted by its person, and what a deletion removes with it: its live sessions, active consents and sign-in methods, and the developer clients and working API keys it owns. A preview, read when it is asked for: the deletion removes what the account holds then.",
+        "Whether the token's account can be deleted by its person, and what a deletion removes with it: its live sessions, active consents and sign-in methods, and the developer clients, working API keys and agents it owns. A preview, read when it is asked for: the deletion removes what the account holds then.",
       tags,
       security: familyTokenSecurity(),
       'x-qauth-stability': 'stable',
@@ -135,7 +144,7 @@ export function registerAccountDeletionRoutes(
     preValidation: deletion.guard,
     schema: {
       description:
-        "Delete the token's account at once, at its person's own request, confirmed with `confirmation: delete-account`: every row keyed to it, its sessions and refresh-token families, with a back-channel logout to every app for its `sub`, and the developer clients and API keys it owns. Audit records and events stay, detached from the account. The mail that says the account was deleted goes to its contact address, if it has one. A realm that keeps deletions for an admin answers 403 disabled_by_realm; an account that holds an admin role, or owns the client of a service account, is 409 conflict, and only an admin deletes it. Needs a fresh sign-in with the account's strongest factor, whose browser session (the token's `sid`) is still live, and refuses an act-chain token.",
+        "Delete the token's account at once, at its person's own request, confirmed with `confirmation: delete-account`: every row keyed to it, its sessions and refresh-token families, with a back-channel logout to every app for its `sub`, and the developer clients, API keys and agents it owns. An agent's handle stays taken in the realm. Audit records and events stay, detached from the account. The mail that says the account was deleted goes to its contact address, if it has one. A realm that keeps deletions for an admin answers 403 disabled_by_realm; an account that holds an admin role, or owns the client of a service account, is 409 conflict, and only an admin deletes it. One that owns an active agent is 409 active_agents, until the person has deactivated each. Needs a fresh sign-in with the account's strongest factor, whose browser session (the token's `sid`) is still live, and refuses an act-chain token.",
       tags,
       security: familyTokenSecurity(),
       'x-qauth-stability': 'stable',
@@ -160,8 +169,8 @@ export function registerAccountDeletionRoutes(
           throw new DisabledByRealmError('the deletion of their account');
         case 'conflict':
           throw new SelfDeletionConflictError();
-        case 'owns_agent':
-          throw new AgentOwnerDeletionError();
+        case 'active_agents':
+          throw new ActiveAgentDeletionError();
         case 'signed_out':
           // The challenge of a sign-in that does not count, however recent.
           throw new InsufficientUserAuthenticationError(0);

@@ -33,7 +33,7 @@ import { AdministrationConflictError } from '../../helpers/administration-errors
 import { UnprocessableContentError } from '../../helpers/api-request-errors';
 import type { AdminCaller } from '../pipeline';
 import { readMaskedCredentials } from '../users/credential-states';
-import type { DeletableAccount } from '../users/operations';
+import { type DeletableAccount, deletedAgentsField } from '../users/operations';
 
 /**
  * THE ADMINISTRATION OF ADMINS IN THE ADMIN API (ADR-019 Decision 7, issue
@@ -1002,7 +1002,7 @@ export interface AdminDeletionState {
  * reads as `account: null`.
  *
  * @throws AdministrationConflictError for a service account, an account that
- *   never held a grant, one that still holds one, and one that owns an agent
+ *   never held a grant, and one that still holds one
  */
 export async function readAdminDeletionState(
   server: StateServer,
@@ -1033,15 +1033,19 @@ export async function readAdminDeletionState(
   if (grants.some((grant) => grant.revokedAt === null)) {
     throw new AdministrationConflictError('holds_grants');
   }
-  if (await server.repositories.agents.ownsAny(realmId, user.id, tx))
-    throw new AdministrationConflictError('agent_owner');
   const credentials = await readMaskedCredentials(server, realmId, user.id, tx);
+  const agents = await server.repositories.agents.countByOwner(
+    realmId,
+    user.id,
+    tx
+  );
   return {
     userId: user.id,
     account: {
       createdAt: user.createdAt,
       enabled: user.enabled,
       credentials,
+      agents,
       grants: grants
         .map((grant) => ({
           id: grant.id,
@@ -1693,6 +1697,7 @@ function renderAdminDeletion(input: RenderInput): RenderedOperation {
       { label: 'created', value: rfc3339(account.createdAt) },
       { label: 'now', value: account.enabled ? 'enabled' : 'disabled' },
       { label: 'grants', value: `${account.grants.length}, every one revoked` },
+      deletedAgentsField(account.agents),
       ...account.credentials.slice(0, 30).map((credential): RenderedField => ({
         label: `credential ${credential.type}`,
         value:
@@ -1890,7 +1895,7 @@ export const ADMINISTRATION_OPERATION_DEFINITIONS: readonly AdminOperationDefini
       effects: [...ADMINISTRATION],
       permissions: ['admins.security'],
       description:
-        "Delete an admin account of the realm whose grants are every one revoked, with its credentials; every session it holds ends first. Idempotent by id. A service account's account, an account that never held a grant and one that still holds one are refused.",
+        "Delete an admin account of the realm whose grants are every one revoked, with its credentials and the agents it owns; every session it holds ends first. Idempotent by id. A service account's account, an account that never held a grant and one that still holds one are refused.",
       loadState: loadAdminDeletion,
       stateVersion,
       render: renderAdminDeletion,

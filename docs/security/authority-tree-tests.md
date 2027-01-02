@@ -330,7 +330,14 @@ its line, nor whether an issue is still open. A review does all of that.
   - Test: `apps/auth-server/src/app/agent-revocation.integration.test.ts`, "needs an approval of this agent, and then ends its trees in their name"
   - Test: `apps/auth-server/src/app/agent-revocation.integration.test.ts`, "lets one with qauth:admin:read alone list the agents of a user, and stop none"
   - Test: `apps/auth-server/src/app/agent-revocation.integration.test.ts`, "stops no agent of another realm than the one of the grant"
-- **015-3.8** Residual risk: a stolen session of the account console is the owner,
+- **015-3.8** No agent outlives its owner's account, and its handle names no later
+  agent. A person deactivates it first, and an admin's deletion ends its trees.
+  - Test: `apps/auth-server/src/app/agent-owner-deletion.integration.test.ts`, "is refused to its person while an agent is active, and takes the inactive ones with it"
+  - Test: `apps/auth-server/src/app/agent-owner-deletion.integration.test.ts`, "is refused when an agent is made active while it waits for the account"
+  - Test: `apps/auth-server/src/app/agent-owner-deletion.integration.test.ts`, "ends the live trees of the agents in the admin’s name, and leaves their rows in the ledger"
+  - Test: `apps/auth-server/src/app/agent-owner-deletion.integration.test.ts`, "keeps the handle taken: whoever asks for it is answered as for one in use"
+  - Test: `libs/infra/db/src/lib/database-users/database-users.integration.test.ts`, "lets api and admin delete agents with their owner’s account alone, and never another’s (#1715)"
+- **015-3.9** Residual risk: a stolen session of the account console is the owner,
   as it was before the tree.
 
 ### ADR-015 Decision 4: Agent types authenticate by a strict client assertion

@@ -142,6 +142,14 @@ describe('the grants map (#498)', () => {
     expect(TABLE_GRANTS['agents']).toMatchObject({ admin: ['SELECT'] });
   });
 
+  it('lets no role execute the function that deletes the agents of an account (#1715)', () => {
+    expect(
+      Object.keys(FUNCTION_GRANTS).filter((signature) =>
+        signature.includes('agents_delete_of_owner')
+      )
+    ).toEqual([]);
+  });
+
   it('lets api keep the agents, web show one and admin see who owns one, deletes none, and keeps the retired handles from every role (#1654, #1664)', () => {
     expect(TABLE_GRANTS['agents']).toEqual({
       web: ['SELECT'],

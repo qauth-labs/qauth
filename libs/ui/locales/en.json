@@ -5167,6 +5167,14 @@
     "message": "{count, plural, =0 {None} one {# key, which stops working} other {# keys, which stop working}}",
     "description": "The value beside the same label. {count} is how many API keys stop working."
   },
+  "account.deletion.goes.agents": {
+    "message": "Your agents",
+    "description": "A label in the same list, only for a person who owns agents: the named software agents they created, which act for them."
+  },
+  "account.deletion.goes.agents.value": {
+    "message": "{count, plural, one {# agent. Nobody gets its name again} other {# agents. Nobody gets their names again}}",
+    "description": "The value beside the same label. {count} is how many agents go. The name is the agent's handle: it stays taken, so that nobody else's agent is mistaken for this one."
+  },
   "account.deletion.stays": {
     "message": "The service keeps its record of past activity, such as sign-ins. Apps you used keep what you shared with them, and access they already hold works until it runs out.",
     "description": "Under the same list: what a deletion does not remove. Do not promise that an app loses its access at once, or that it deletes what it holds."
@@ -5222,6 +5230,10 @@
   "account.deletion.blocked": {
     "message": "You cannot delete this account yourself. Ask the administrator of your organization to delete it.",
     "description": "On the same page in place of the list and the form, when only an administrator can delete the account."
+  },
+  "account.deletion.agents-active": {
+    "message": "You cannot delete this account while an agent of yours is active. Deactivate each of your agents first, or ask the administrator of your organization to delete the account with them.",
+    "description": "On the same page in place of the list and the form, when the person owns an agent that is active. To deactivate an agent is to end everything it may do. An administrator can delete the account with its agents as they are."
   },
   "account.deletion.refused": {
     "message": "Your account was not deleted ({errorCode}). Try again in a few minutes.",
@@ -8984,7 +8996,7 @@
     "description": "The heading of the part of an account's page that deletes it."
   },
   "admin.users.delete.body": {
-    "message": "Deleting is immediate and cannot be undone: the account's sign-in methods, recovery codes, consents, attributes and upstream links are removed, and every session it holds ends.",
+    "message": "Deleting is immediate and cannot be undone: the account's sign-in methods, recovery codes, consents, attributes, upstream links and agents are removed, and every session it holds ends.",
     "description": "What deleting an account does."
   },
   "admin.users.delete.open": {

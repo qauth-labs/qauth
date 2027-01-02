@@ -428,7 +428,8 @@ function deletionRequestFor(
   options: {
     serviceAccount?: unknown;
     grants?: unknown[];
-    ownsAgent?: boolean;
+    /** How many agents it owns. */
+    agents?: number;
     transaction?: unknown;
   } = {}
 ) {
@@ -445,7 +446,7 @@ function deletionRequestFor(
           findByUser: vi.fn(async () => options.serviceAccount),
         },
         adminGrants: { listByUser: vi.fn(async () => options.grants ?? []) },
-        agents: { ownsAny: vi.fn(async () => options.ownsAgent ?? false) },
+        agents: { countByOwner: vi.fn(async () => options.agents ?? 0) },
       },
     },
   } as unknown as FastifyRequest & {
@@ -454,7 +455,7 @@ function deletionRequestFor(
         users: { findById: ReturnType<typeof vi.fn> };
         serviceAccounts: { findByUser: ReturnType<typeof vi.fn> };
         adminGrants: { listByUser: ReturnType<typeof vi.fn> };
-        agents: { ownsAny: ReturnType<typeof vi.fn> };
+        agents: { countByOwner: ReturnType<typeof vi.fn> };
       };
     };
   };
@@ -574,6 +575,7 @@ describe('the account users.delete meets (#681)', () => {
             maskedIdentifier: 'a***m',
           },
         ],
+        agents: 0,
       },
     });
   });
@@ -646,11 +648,15 @@ describe('the account users.delete meets (#681)', () => {
     expect(former.account).not.toBeNull();
   });
 
-  it('refuses an account that owns an agent, so no approval is filed for it (#1664)', async () => {
-    const owner = await loadDeletion(
-      deletionRequestFor(userRow(), [], { ownsAgent: true })
-    ).catch((error: unknown) => error);
-    expect(owner).toMatchObject({ statusCode: 409, refusal: 'agent_owner' });
+  it('says how many agents go with the account, which the approval binds (#1715)', async () => {
+    const owner = (agents: number) =>
+      loadDeletion(deletionRequestFor(userRow(), [], { agents }));
+    const two = await owner(2);
+    expect(two.account).toMatchObject({ agents: 2 });
+    // One more since the approval was filed is another state.
+    expect(accountDeletionStateVersion(await owner(3))).not.toBe(
+      accountDeletionStateVersion(two)
+    );
   });
 
   it("reads in the handler's transaction when it runs inside one", async () => {
@@ -668,11 +674,9 @@ describe('the account users.delete meets (#681)', () => {
     expect(
       request.server.repositories.adminGrants.listByUser
     ).toHaveBeenCalledWith(REALM, USER, tx);
-    expect(request.server.repositories.agents.ownsAny).toHaveBeenCalledWith(
-      REALM,
-      USER,
-      tx
-    );
+    expect(
+      request.server.repositories.agents.countByOwner
+    ).toHaveBeenCalledWith(REALM, USER, tx);
   });
 });
 
@@ -716,7 +720,7 @@ describe('the version of the whole account If-Match may name (#1835)', () => {
           },
           serviceAccounts: { findByUser: async () => undefined },
           adminGrants: { listByUser: async () => [] },
-          agents: { ownsAny: async () => false },
+          agents: { countByOwner: async () => 0 },
           userRecoveryCodes: { currentSet: async () => undefined },
           userAttributes: { listForAccount: async () => [] },
         },
@@ -835,7 +839,17 @@ describe('what an approver is shown of a deletion (#681)', () => {
       'identifier a***m, not proved'
     );
     expect(fields['credential totp']).toBe('proves no identity');
+    expect(fields['agents']).toBe('none');
     expect(JSON.stringify(rendered)).not.toContain('ada@example.com');
+  });
+
+  it('says how many agents go with the account (#1715)', async () => {
+    const fields = fieldsOf(
+      render(
+        await loadDeletion(deletionRequestFor(userRow(), [], { agents: 3 }))
+      )
+    );
+    expect(fields['agents']).toMatch(/^3, deleted with the account/);
   });
 
   it('shows an account with no identifier by its id, its creation time and its credentials', async () => {
@@ -921,6 +935,7 @@ describe('what the audit row keeps of a deleted account (#681)', () => {
         { id: 'c1', type: 'totp', primary: false },
         { id: 'c2', type: 'password', primary: true },
       ],
+      agents: 0,
       endedSessions: 3,
     });
     expect(JSON.stringify(audited)).not.toContain('ada@example.com');

@@ -22,12 +22,12 @@ samples:
 
 scenarios:
   typesTheWord:
-    given: { allowed: true, typed: word }
+    given: { allowed: true, agents: none, typed: word }
     vars: { word: delete }
     signIn: false
     open: '{accountConsole}/checks/person?with=developer&to=/security/delete-account'
   typesAnother:
-    given: { allowed: true, typed: other }
+    given: { allowed: true, agents: none, typed: other }
     vars: { word: remove }
     signIn: false
     open: '{accountConsole}/checks/person?with=developer&to=/security/delete-account'
@@ -46,6 +46,10 @@ states:
         status: 200
         contentType: application/json
         body: '{"kind":"refused","status":403,"code":"disabled_by_realm","name":"account.delete"}'
+      FAIL.activeAgents:
+        status: 200
+        contentType: application/json
+        body: '{"kind":"refused","status":409,"code":"active_agents","name":"account.delete"}'
       FAIL.signedOut:
         status: 200
         contentType: application/json
@@ -64,6 +68,7 @@ nodes:
   deletionPage: { role: main }
   consentsLabel: { text: Connected apps, within: { role: main } } # the shell links to that page too
   blockedNote: { css: '[data-deletion-blocked]' } # a note with a link in it, no single text
+  agentsNote: { css: '[data-deletion-blocked]' } # the block that takes the focus holds the note
   signedOutAlert: { css: '[data-deletion-answer]' } # the block that takes the focus holds the message
   refusedAlert: { css: '[data-deletion-answer]' } # the block that takes the focus holds the message
   undecidedAlert: { css: '[data-deletion-answer]' } # the block that takes the focus holds the message

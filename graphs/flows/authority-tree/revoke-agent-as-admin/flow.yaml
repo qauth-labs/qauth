@@ -226,7 +226,7 @@ states:
   ended.sessions:
     type: final
     title: Answer what the end of the sessions ended
-    source: apps/auth-server/src/app/helpers/agent-authority-end.ts:51
+    source: apps/auth-server/src/app/helpers/agent-authority-end.ts:55
     response:
       status: 200
       headers:
@@ -239,7 +239,7 @@ states:
   nothing_ended:
     type: final
     title: Answer a stop that found nothing with counts of 0
-    source: apps/auth-server/src/app/helpers/agent-authority-end.ts:51
+    source: apps/auth-server/src/app/helpers/agent-authority-end.ts:55
     response:
       status: 200
       headers:

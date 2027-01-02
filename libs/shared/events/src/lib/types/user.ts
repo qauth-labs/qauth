@@ -554,7 +554,7 @@ export const userDeleted = defineEventType({
   rc: 0,
   title: 'Account deleted',
   description:
-    'An admin deleted an account, or a person deleted their own through the account API, whose event names the account as its actor too. The deletion is at once: the account and everything that hangs off it are gone, its credentials, recovery codes, consents, attributes, upstream identities and refresh tokens included, and, when the person deleted it, the clients and API keys it owned as a developer, each client with a `client.deleted`. Every session it held ended first, in the same transaction, each with a `user.session_revoked` when an admin deleted it and all with one `user.signed_out` when the person did, and each client a session had signed in to with a registered `backchannel_logout_uri` was queued a logout token. Its access tokens no longer introspect. A deletion of an id the realm does not hold changes nothing and records no event.',
+    'An admin deleted an account, or a person deleted their own through the account API, whose event names the account as its actor too. The deletion is at once: the account and everything that hangs off it are gone, its credentials, recovery codes, consents, attributes, upstream identities and refresh tokens included, the agents it owned, each with a `user.agent_deleted`, and, when the person deleted it, the clients and API keys it owned as a developer, each client with a `client.deleted`. Every session it held ended first, in the same transaction, each with a `user.session_revoked` when an admin deleted it and all with one `user.signed_out` when the person did, and each client a session had signed in to with a registered `backchannel_logout_uri` was queued a logout token. Its access tokens no longer introspect. A deletion of an id the realm does not hold changes nothing and records no event.',
   category: 'admin',
   severity: 'warning',
   since: 'v0.2.8',
@@ -1218,6 +1218,24 @@ export const userAgentReactivated = defineEventType({
   data: z.strictObject(agentMembers()),
 });
 
+/**
+ * An agent is never deleted by itself: it goes with its owner's account (#1715), in
+ * the deletion's transaction, whatever `AUTHORITY_TREE_ENABLED` says.
+ */
+export const userAgentDeleted = defineEventType({
+  name: 'user.agent_deleted',
+  version: 1,
+  rc: 0,
+  title: 'Agent deleted with its owner’s account',
+  description:
+    'An agent was deleted with the account that owned it (ADR-014 §13), by its owner through the account API (`account.deletion.create`), which takes inactive agents alone, or by an admin of the realm (`users.delete`, `admins.delete`), which takes active ones too. One event for each agent, recorded with the `user.deleted` of the account. Its live sessions ended in the same transaction. Its handle stays taken in the realm: no later agent gets it. The subject is the account that owned it, and the actor whoever deleted that. Emitted whether `AUTHORITY_TREE_ENABLED` is on or off.',
+  category: 'user',
+  severity: 'info',
+  since: AGENTS_RELEASE,
+  subject: 'user',
+  data: z.strictObject(agentMembers()),
+});
+
 export const userAgentSessionEnded = defineEventType({
   name: 'user.agent_session_ended',
   version: 1,
@@ -1252,6 +1270,7 @@ export const AGENT_AUTHORITY_END_REASONS = [
   'owner_revocation',
   'admin_revocation',
   'agent_deactivated',
+  'account_deleted',
 ] as const;
 
 export const userAgentAuthorityEnded = defineEventType({
@@ -1260,7 +1279,7 @@ export const userAgentAuthorityEnded = defineEventType({
   rc: 0,
   title: 'Every session of an agent ended',
   description:
-    'Every live session of one agent ended at once, with their refresh tokens, and every authorization code for the agent that nobody had redeemed was spent (ADR-014 §13). Its owner asked for it through the account API (`account.agents.revoke`) or deactivated the agent (`account.agents.deactivate`), or an admin of the realm did it (`agents.revoke`). One event for each call that ended something. The subject is the owner, and the actor whoever ended them. Emitted only while `AUTHORITY_TREE_ENABLED` is on.',
+    'Every live session of one agent ended at once, with their refresh tokens, and every authorization code for the agent that nobody had redeemed was spent (ADR-014 §13). Its owner asked for it through the account API (`account.agents.revoke`) or deactivated the agent (`account.agents.deactivate`), or an admin of the realm did it (`agents.revoke`) or deleted the account of its owner (`users.delete`, `admins.delete`), where a `user.agent_deleted` follows for the agent. One event for each call and agent that ended something. The subject is the owner, and the actor whoever ended them. Emitted only while `AUTHORITY_TREE_ENABLED` is on, but for the deletion of an account, which ends what there is whatever the switch says.',
   category: 'user',
   severity: 'info',
   since: AGENTS_RELEASE,
@@ -1280,7 +1299,7 @@ export const userAgentAuthorityEnded = defineEventType({
         'How many nodes of those sessions ended, counted as in `user.agent_session_ended`.'
       ),
     reason: extensibleEnum(AGENT_AUTHORITY_END_REASONS).describe(
-      '`owner_revocation`: the owner ended them, and the agent stays as it is. `admin_revocation`: an admin of the realm did. `agent_deactivated`: the owner deactivated the agent. The set may grow in a minor release.'
+      '`owner_revocation`: the owner ended them, and the agent stays as it is. `admin_revocation`: an admin of the realm did. `agent_deactivated`: the owner deactivated the agent. `account_deleted`: an admin deleted the account of the owner. The set may grow in a minor release.'
     ),
   }),
 });
@@ -1505,6 +1524,7 @@ export const USER_EVENT_TYPES = [
   userAgentChanged,
   userAgentDeactivated,
   userAgentReactivated,
+  userAgentDeleted,
   userAgentSessionEnded,
   userAgentAuthorityEnded,
   userAgentSessionsEnded,

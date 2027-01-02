@@ -150,6 +150,13 @@ export const ACCOUNT_PROBLEM_CODES = {
     description:
       'The change would remove the last second factor while the realm’s policy requires one for this account.',
   },
+  active_agents: {
+    status: 409,
+    type: 'active-agents',
+    title: 'Active agents',
+    description:
+      'The account owns an active agent, so its person cannot delete it. They deactivate each agent first.',
+  },
   precondition_failed: {
     status: 412,
     type: 'precondition-failed',
@@ -232,6 +239,7 @@ export const ADDED_PROBLEM_CODES: readonly AccountProblemCodeName[] = [
   'disabled_by_realm',
   'last_credential',
   'second_factor_required',
+  'active_agents',
 ];
 
 /** The `type` URI of a code: {@link PROBLEM_TYPE_BASE} and its slug. */

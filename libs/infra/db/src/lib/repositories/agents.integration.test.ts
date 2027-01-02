@@ -336,8 +336,8 @@ describe('the agents of a realm (real Postgres, #1654)', () => {
     expect(await agents().findOwned(realmId, ownerUserId, id)).toMatchObject({
       id,
     });
-    expect(await agents().ownsAny(realmId, ownerUserId)).toBe(true);
     expect(await agents().countByOwner(realmId, ownerUserId)).toBe(1);
+    expect(await agents().countActiveByOwner(realmId, ownerUserId)).toBe(1);
     for (const [realm, user] of [
       [realmId, neighbour],
       [otherRealmId, ownerUserId],
@@ -347,8 +347,8 @@ describe('the agents of a realm (real Postgres, #1654)', () => {
         await db().transaction((tx) => agents().lockOwned(realm, user, id, tx))
       ).toBeUndefined();
       expect(await agents().pageByOwner(realm, user, { limit: 5 })).toEqual([]);
-      expect(await agents().ownsAny(realm, user)).toBe(false);
       expect(await agents().countByOwner(realm, user)).toBe(0);
+      expect(await agents().countActiveByOwner(realm, user)).toBe(0);
     }
   });
 
