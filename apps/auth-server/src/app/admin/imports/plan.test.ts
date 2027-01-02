@@ -352,7 +352,7 @@ describe('the plan of a fixture state and file (#518)', () => {
         ]);
       }
     }
-    const NO_TYPE = 'names no agent type (is_agent with a max_agent_mode)';
+    const NO_TYPE = 'names no agent type';
 
     it('are of the realm or of the file, whoever manages them, the client itself among them', () => {
       expect(
@@ -940,8 +940,9 @@ describe('the class of a plan (#518)', () => {
   });
 
   it.each([
+    // No admin operation writes it: it fails closed.
     ['id_jag_targets', SIGNED, ['https://as.example.com']],
-    // The agent types an agent type may start (ADR-014 §11, #1687): itself here.
+    // `clients.update` writes the next three (#1741). The agent types an agent type may start (ADR-014 §11, #1687): itself here.
     [
       'spawn_allowlist',
       { ...SIGNED, is_agent: true, max_agent_mode: 'exec' },
@@ -956,7 +957,7 @@ describe('the class of a plan (#518)', () => {
     // The resources a client may report about (ADR-014 §7, #1678).
     ['event_audiences', SIGNED, ['https://api.example.com/notes']],
   ])(
-    'classifies %s, which no admin operation writes, as a security change, both ways',
+    'classifies %s as a security change, both ways',
     (field, client, value) => {
       const targets = { ...client, [field]: value };
       for (const [before, after] of [

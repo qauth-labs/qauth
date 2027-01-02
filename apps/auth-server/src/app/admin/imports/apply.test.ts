@@ -1,11 +1,17 @@
 import { defaultsFromEnv } from '@qauth-labs/fastify-plugin-realm-policy';
-import { parseRealmFile, realmFileClientSchema } from '@qauth-labs/realm-file';
+import {
+  parseRealmFile,
+  realmFileClientSchema,
+  serializeRealmFile,
+} from '@qauth-labs/realm-file';
 import { UniqueConstraintError } from '@qauth-labs/shared-errors';
 import { defined } from '@qauth-labs/shared-testing/defined';
+import { isAgentType } from '@qauth-labs/shared-validation';
 import { assert, describe, expect, it } from 'vitest';
 
 import type { ClientCheckContext } from '../clients/operations';
 import type { OAuthClientRecord } from '../clients/representation';
+import { exportRealmFile } from '../exports/realm-file';
 import {
   applyPlan,
   type ApplyPlanDependencies,
@@ -185,7 +191,11 @@ class FakeRealm {
         normalizedClientOf(stored)
       ),
       unmanagedClients: new Map(),
-      agentTypes: new Set(),
+      agentTypes: new Set(
+        [...this.clients.values()]
+          .filter(isAgentType)
+          .map(({ clientId }) => clientId)
+      ),
       scopes: [],
       roles: [],
       groups: [],
@@ -348,6 +358,74 @@ class FakeRealm {
 }
 
 describe('applyPlan (#531)', () => {
+  it('gives the file it was exported to, once exported again, with what an agent type may do and who reports on agents (#1741)', async () => {
+    const agentType = {
+      isAgent: true,
+      maxAgentMode: 'exec',
+      grantTypes: ['authorization_code', 'refresh_token'],
+      responseTypes: ['code'],
+      tokenEndpointAuthMethod: 'private_key_jwt',
+      jwksUri: 'https://agents.example.com/jwks.json',
+      redirectUris: ['https://agents.example.com/callback'],
+    };
+    // As the admin API stores them: in the order an operator wrote.
+    const source = new FakeRealm([
+      row({
+        ...agentType,
+        clientId: 'lead',
+        spawnAllowlist: ['reviewer', 'lead'],
+        registeredRights: {
+          linear: { actions: ['issues:read'] },
+          github: {
+            locations: [
+              'https://git.example.com/b',
+              'https://git.example.com/a',
+            ],
+            actions: ['pulls:write', 'contents:read'],
+          },
+        },
+      }),
+      row({ ...agentType, clientId: 'reviewer' }),
+      row({
+        clientId: 'notes-api',
+        grantTypes: ['client_credentials'],
+        eventAudiences: ['https://notes.example.com/b', 'urn:example:a'],
+      }),
+    ]);
+    const exported = (realm: FakeRealm) =>
+      serializeRealmFile(exportRealmFile(realm.state()));
+    const first = exported(source);
+    expect(JSON.parse(first)).toMatchObject({
+      clients: [
+        {
+          client_id: 'lead',
+          spawn_allowlist: ['lead', 'reviewer'],
+          registered_rights: {
+            github: {
+              actions: ['contents:read', 'pulls:write'],
+              locations: [
+                'https://git.example.com/a',
+                'https://git.example.com/b',
+              ],
+            },
+            linear: { actions: ['issues:read'] },
+          },
+        },
+        {
+          client_id: 'notes-api',
+          event_audiences: ['https://notes.example.com/b', 'urn:example:a'],
+        },
+        { client_id: 'reviewer' },
+      ],
+    });
+
+    // Into the realm it came from it changes nothing, and into an empty one all of it.
+    expect(source.plan(JSON.parse(first)).changes).toEqual([]);
+    const target = new FakeRealm([]);
+    await target.apply(target.plan(JSON.parse(first)), CLIENT_CHECKS);
+    expect(exported(target)).toBe(first);
+  });
+
   it('writes the policies, then each client in the plan order, and the realm then plans nothing', async () => {
     const realm = new FakeRealm([rowOf(APP), rowOf(WORKER)]);
     const file = {

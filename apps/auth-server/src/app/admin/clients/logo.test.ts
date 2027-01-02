@@ -43,6 +43,9 @@ const operation = (id: string) => {
 
 /** A client's row, as `readClientState` maps it. */
 const clientRow = (overrides: Record<string, unknown> = {}) => ({
+  spawnAllowlist: [],
+  registeredRights: {},
+  eventAudiences: null,
   id: CLIENT,
   clientId: 'shop',
   name: 'Shop',

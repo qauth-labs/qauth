@@ -1414,6 +1414,77 @@ describe('applying a realm-file import (#531, real containers)', () => {
     }
   });
 
+  // Acceptance criterion of #1741: who may report on agents is an operator's word.
+  it('plans an event_audiences entry as a security change, and stores it, a spawn_allowlist and registered_rights once approved (#1741)', async () => {
+    const realm = await tenant('reporting');
+    await operatorClient(realm.id);
+    await operatorClient(realm.id, {
+      clientId: 'lead',
+      name: 'Lead',
+      isAgent: true,
+      maxAgentMode: 'readonly',
+    });
+    const securityAdmin = await adminOf(realm.id, 'security-admin');
+    const from = await exported(realm.id, securityAdmin);
+    const event_audiences = ['https://notes.example.com/api'];
+    const reporting = editClient(from, 'portal', (entry) => ({
+      ...entry,
+      event_audiences,
+    }));
+    expect(await plan(realm.id, securityAdmin, reporting)).toMatchObject({
+      class: 'security',
+      approvalRequired: true,
+      changes: [
+        {
+          key: 'portal',
+          path: 'event_audiences',
+          class: 'security',
+          effects: ['token-content'],
+          permissions: ['clients.security'],
+        },
+      ],
+    });
+
+    const registered_rights = { github: { actions: ['contents:read'] } };
+    const wanted = editClient(reporting, 'lead', (entry) => ({
+      ...entry,
+      spawn_allowlist: ['lead'],
+      registered_rights,
+    }));
+    const planned = await plan(realm.id, securityAdmin, wanted);
+    const before = await stored(realm.id);
+    const refused = await apply(
+      realm.id,
+      securityAdmin,
+      wanted,
+      planned.digest
+    );
+    expect(refused.statusCode, refused.body).toBe(403);
+    expect(await stored(realm.id)).toEqual(before);
+
+    const filed = await file(realm.id, securityAdmin, wanted, planned.digest);
+    await approve(realm.id, filed.id, securityAdmin);
+    const applied = await apply(
+      realm.id,
+      securityAdmin,
+      wanted,
+      planned.digest,
+      { approvalId: filed.id }
+    );
+    expect(applied.statusCode, applied.body).toBe(200);
+    const clientOf = (clientId: string) =>
+      app().repositories.oauthClients.findByClientId(realm.id, clientId);
+    expect(await clientOf('portal')).toMatchObject({
+      eventAudiences: event_audiences,
+    });
+    expect(await clientOf('lead')).toMatchObject({
+      spawnAllowlist: ['lead'],
+      registeredRights: registered_rights,
+    });
+    // The file the realm then exports is the one it was given.
+    expect((await plan(realm.id, securityAdmin, wanted)).changes).toEqual([]);
+  });
+
   // Acceptance criterion 4 of #1851.
   it('renames a client that holds more scopes than clients.create takes', async () => {
     const realm = await tenant('mike');

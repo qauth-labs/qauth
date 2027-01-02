@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   adaptersHolding,
   type AgentRights,
+  agentRightsPatchSchema,
   agentRightsSchema,
   fitsAgentRights,
 } from './agent-rights';
@@ -83,6 +84,36 @@ describe('agentRightsSchema', () => {
   ])('refuses %s, and says where', (_what, rights, path) => {
     const result = agentRightsSchema.safeParse(rights);
     expect(result.error?.issues.map((issue) => issue.path)).toEqual([path]);
+  });
+});
+
+describe('agentRightsPatchSchema (RFC 7396, #1741)', () => {
+  const takes = (patch: unknown) =>
+    agentRightsPatchSchema.safeParse(patch).success;
+
+  it('takes an adapter away, or its bound on the places, with null', () => {
+    expect(takes({ github: null, linear: { locations: null } })).toBe(true);
+    expect(takes({ github: { actions: ['a'] } })).toBe(true);
+    expect(takes({ github: {} })).toBe(true);
+    expect(takes({})).toBe(true);
+  });
+
+  it('takes the sixteen adapters there are away and as many new ones, and no more', () => {
+    const patch = (count: number) =>
+      Object.fromEntries(numbered(count, 'a').map((a) => [a, null]));
+    expect(takes(patch(32))).toBe(true);
+    expect(takes(patch(33))).toBe(false);
+  });
+
+  it('holds each name and each entry to the rules of the whole', () => {
+    for (const patch of [
+      { GitHub: null },
+      { github: { actions: null } },
+      { github: { actions: ['x y'] } },
+      { github: { locations: ['x', 'x'] } },
+      { github: { scopes: [] } },
+    ])
+      expect(takes(patch), JSON.stringify(patch)).toBe(false);
   });
 });
 

@@ -9,6 +9,12 @@ import {
   type SecurityEffect,
 } from '@qauth-labs/shared-validation';
 
+import {
+  type AgentTypeRuleClient,
+  eventAudiencesProblem,
+  registeredRightsProblem,
+  spawnAllowlistProblems,
+} from '../clients/agent-type-rules';
 import { ADMIN_CLIENT_PERMISSION, holdsAdminScope } from '../clients/fields';
 import {
   authenticatesWithSecret,
@@ -160,6 +166,16 @@ function serviceAccountRoleIssues({
   );
 }
 
+/** An entry of the file as the rules it shares with the admin API read a client (#1741). */
+const ruleClientOf = (entry: RealmFileClient): AgentTypeRuleClient => ({
+  isAgent: entry.is_agent,
+  maxAgentMode: entry.max_agent_mode,
+  spawnAllowlist: entry.spawn_allowlist,
+  registeredRights: entry.registered_rights,
+  tokenEndpointAuthMethod: entry.token_endpoint_auth_method,
+  eventAudiences: entry.event_audiences,
+});
+
 /** Whether an entry of the file is an agent type. */
 const isAgentTypeEntry = (entry: RealmFileClient): boolean =>
   isAgentType({ isAgent: entry.is_agent, maxAgentMode: entry.max_agent_mode });
@@ -183,8 +199,8 @@ export function agentTypesWith(
  * may name: a list on a client that is no agent type, and each name that is
  * none (ADR-014 §11, #1687).
  *
- * It is a check of the import and not of the format: an admin operation can
- * take an agent type away from under a stored list, and an export of that
+ * It is a check of the import and not of the format: a client may stop being
+ * an agent type under a stored list that names it, and an export of that
  * realm must still be a realm file.
  */
 export function spawnAllowlistIssues(
@@ -192,27 +208,12 @@ export function spawnAllowlistIssues(
   index: number,
   types: ReadonlySet<string>
 ): ImportPlanIssue[] {
-  const listed = entry.spawn_allowlist ?? [];
   const pointer = `/clients/${index}/spawn_allowlist`;
-  if (listed.length > 0 && !isAgentTypeEntry(entry)) {
-    return [
-      {
-        pointer,
-        message:
-          'lists agent types to start on a client that is no agent type: set is_agent and a max_agent_mode, or leave the list out',
-      },
-    ];
-  }
-  return listed.flatMap((clientId, place) =>
-    types.has(clientId)
-      ? []
-      : [
-          {
-            pointer: `${pointer}/${place}`,
-            message:
-              'names no agent type (is_agent with a max_agent_mode): the realm holds none under this client_id once the file is applied',
-          },
-        ]
+  return spawnAllowlistProblems(ruleClientOf(entry), types).map(
+    ({ place, message }) => ({
+      pointer: place === undefined ? pointer : `${pointer}/${place}`,
+      message,
+    })
   );
 }
 
@@ -225,39 +226,27 @@ export function registeredRightsIssues(
   entry: RealmFileClient,
   index: number
 ): ImportPlanIssue[] {
-  return Object.keys(entry.registered_rights ?? {}).length === 0 ||
-    isAgentTypeEntry(entry)
+  const message = registeredRightsProblem(ruleClientOf(entry));
+  return message === undefined
     ? []
-    : [
-        {
-          pointer: `/clients/${index}/registered_rights`,
-          message:
-            'registers rights for a client that is no agent type: set is_agent and a max_agent_mode, or leave them out',
-        },
-      ];
+    : [{ pointer: `/clients/${index}/registered_rights`, message }];
 }
 
 /**
  * Why the `event_audiences` of `entry`, the file's client at `index`, cannot be
  * stored: it is a public client, which proves nothing by its `client_id`, so
  * nothing it says of an agent is taken (#1678). A check of the import for the
- * reason {@link spawnAllowlistIssues} is: an admin can make a client public from
- * under its list.
+ * reason {@link spawnAllowlistIssues} is: a client may have become public under
+ * its list.
  */
 export function eventAudiencesIssues(
   entry: RealmFileClient,
   index: number
 ): ImportPlanIssue[] {
-  return (entry.event_audiences ?? []).length === 0 ||
-    entry.token_endpoint_auth_method !== 'none'
+  const message = eventAudiencesProblem(ruleClientOf(entry));
+  return message === undefined
     ? []
-    : [
-        {
-          pointer: `/clients/${index}/event_audiences`,
-          message:
-            'lets a public client report what an agent did: set a token_endpoint_auth_method other than none, or leave the list out',
-        },
-      ];
+    : [{ pointer: `/clients/${index}/event_audiences`, message }];
 }
 
 /** The clients the operator manages that the file's `clients` leaves out. */

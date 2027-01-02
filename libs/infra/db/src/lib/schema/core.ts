@@ -834,11 +834,12 @@ export const oauthClients = pgTable(
      * The list holds names, not references: an entry whose client is gone, or
      * is no agent type any more, stays in it and is left out of each `aud`.
      *
-     * OPERATOR-SET, NOT SELF-ASSERTED, exactly like `max_agent_mode`: only a
-     * realm file's `clients` entry writes it. Dynamic registration,
+     * OPERATOR-SET, NOT SELF-ASSERTED, exactly like `max_agent_mode`: only the
+     * admin API (a security operation, #1741) and a realm file's `clients`
+     * entry write it. Dynamic registration,
      * `POST /api/clients` and CIMD materialisation pin it to `[]`, no request
      * body or metadata document can reach it, and `UpdateOAuthClient` excludes
-     * it so no route can change it.
+     * it so no other route can change it.
      */
     spawnAllowlist: jsonb('spawn_allowlist')
       .notNull()
@@ -856,8 +857,8 @@ export const oauthClients = pgTable(
      * The name of an adapter is not checked against the ones a deployment has,
      * which the core does not know.
      *
-     * OPERATOR-SET, NOT SELF-ASSERTED, exactly like `spawn_allowlist`: only a
-     * realm file's `clients` entry writes it. Dynamic registration,
+     * OPERATOR-SET, NOT SELF-ASSERTED, exactly like `spawn_allowlist`: only the
+     * admin API and a realm file's `clients` entry write it. Dynamic registration,
      * `POST /api/clients` and CIMD materialisation pin it to `{}`, and
      * `UpdateOAuthClient` excludes it.
      */
@@ -872,9 +873,10 @@ export const oauthClients = pgTable(
      * so a resource server reports on what was meant for it alone. NULL (the default)
      * lets it report nothing.
      *
-     * OPERATOR-SET, NOT SELF-ASSERTED, exactly like `max_agent_mode`: only the seed
-     * manifest writes it, and refuses it on a public client. An admin may make a client
-     * public later, and its list stays: who reads it asks that too. Dynamic registration,
+     * OPERATOR-SET, NOT SELF-ASSERTED, exactly like `max_agent_mode`: only the admin API
+     * (a security operation, #1741) and a realm file's `clients` entry write it, and both
+     * refuse it on a public client. Another path may still make a client public under its
+     * list, so who reads it asks that too. Dynamic registration,
      * `POST /api/clients` and CIMD materialisation pin it to NULL, and
      * `UpdateOAuthClient` excludes it.
      */

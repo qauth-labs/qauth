@@ -192,7 +192,10 @@ export function writtenClients(plan: Pick<ImportPlan, 'changes'>): {
 /**
  * The context of the client checks once `plan` is applied: the realm's own,
  * with the sign-in policy the plan leaves it with (#1511). The policies are
- * applied first, so a client's sign-in policy is held to the file's.
+ * applied first, so a client's sign-in policy is held to the file's. It names
+ * no agent types (`ClientCheckContext.agentTypes`): the plan holds each
+ * `spawn_allowlist` to those the realm has once the file is applied, or is not
+ * made (`spawnAllowlistIssues`).
  */
 export async function importCheckContext(
   request: FastifyRequest,
@@ -344,10 +347,8 @@ export async function importedClientProblems(
 
 /**
  * The members of a client no admin operation writes yet: the audience, the
- * agent types an agent type may start and the rights it may hold, the resources a
- * client may report about, the ID-JAG targets, the passkey origins, the hosted
- * flows, the registration challenge and the management API's allowlist (#656),
- * which ADR-017 question 8 makes seed-only. The seed manifest sets them on the host.
+ * ID-JAG targets, the passkey origins, the hosted flows, the registration
+ * challenge and the management API's allowlist (#656), which ADR-017 question 8 makes seed-only. The seed manifest sets them on the host.
  */
 export const UNWRITABLE_CLIENT_MEMBERS: readonly ImportClientFieldName[] =
   Object.freeze(

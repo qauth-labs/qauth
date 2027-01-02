@@ -27,6 +27,9 @@ const operation = (id: string) => {
 
 /** A stored client as the state reads it, with what the refusals look at. */
 const clientRow = (overrides: Record<string, unknown> = {}) => ({
+  spawnAllowlist: [],
+  registeredRights: {},
+  eventAudiences: null,
   id: CLIENT,
   clientId: 'worker',
   name: 'Report worker',

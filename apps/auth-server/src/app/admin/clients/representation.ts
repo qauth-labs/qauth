@@ -6,6 +6,8 @@ import {
   storedClientSignInPolicy,
 } from '@qauth-labs/fastify-plugin-realm-policy';
 import {
+  type AgentRights,
+  agentRightsSchema,
   FIRST_PARTY_FLOWS,
   FIRST_PARTY_PROFILES,
   FIRST_PARTY_REASON_MAX_LENGTH,
@@ -209,6 +211,18 @@ export const adminClientSchema = z
     }),
     isAgent: z.boolean(),
     maxAgentMode: z.enum(AGENT_MODES).nullable(),
+    spawnAllowlist: z.array(z.string()).meta({
+      description:
+        'The agent types an agent of the client may start (ADR-014 §11), by client_id, itself among them when it may start its own type; empty when it starts none. A name and no reference: an entry that is no agent type any more stays, and gives nothing. Only on an agent type: an agent client with a maxAgentMode.',
+    }),
+    registeredRights: agentRightsSchema.meta({
+      description:
+        'The most an agent of the client may ever hold, whatever a person approves (ADR-014 §5): for each credential adapter its actions and, where they are bounded, its locations. An adapter it does not name gives nothing; one without locations has every place, and one with an empty list none. Only on an agent type.',
+    }),
+    eventAudiences: z.array(z.string()).meta({
+      description:
+        'The resources the client may report the actions of agents for (ADR-014 §7), each as the aud of a token names it; empty when it reports nothing. Never on a public client.',
+    }),
     verifiedDomain: z.string().nullable().meta({
       description:
         'The domain an operator verified for the client (ADR-019 Decision 6), which every screen that names the client shows first.',
@@ -388,6 +402,16 @@ export function shownSignInPolicy(
   return parsed.success ? storedClientSignInPolicy(parsed.data) : null;
 }
 
+/**
+ * The stored rights of an agent type. Ones this release cannot read show as
+ * none, as {@link shownSignInPolicy} does, so the admin API can still list the
+ * client and set others; a token endpoint that reads them refuses.
+ */
+function shownAgentRights(rights: unknown): AgentRights {
+  const parsed = agentRightsSchema.safeParse(rights);
+  return parsed.success ? parsed.data : {};
+}
+
 /** The representation of a stored client. Never its secret hash. */
 export function adminClientOf(row: OAuthClientRecord): AdminClient {
   return {
@@ -425,6 +449,9 @@ export function adminClientOf(row: OAuthClientRecord): AdminClient {
     environment: row.environment,
     isAgent: row.isAgent,
     maxAgentMode: row.maxAgentMode,
+    spawnAllowlist: [...row.spawnAllowlist],
+    registeredRights: shownAgentRights(row.registeredRights),
+    eventAudiences: [...(row.eventAudiences ?? [])],
     verifiedDomain: row.verifiedDomain,
     firstPartyProfile: row.firstPartyProfile,
     firstPartyPolicy:
