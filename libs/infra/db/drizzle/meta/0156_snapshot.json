@@ -1,5 +1,5 @@
 {
-  "id": "8bc2f6c8-dbe4-4ef4-b76b-df4d44326d9e",
+  "id": "7b707887-b3fa-4a9f-8a6e-e0a82a8b97c4",
   "prevId": "18446150-5e66-4612-98e5-d1081247c46b",
   "version": "7",
   "dialect": "postgresql",
@@ -4128,12 +4128,6 @@
           "primaryKey": false,
           "notNull": true,
           "default": false
-        },
-        "agent_sessions_revoked_at": {
-          "name": "agent_sessions_revoked_at",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": false
         }
       },
       "indexes": {
@@ -9632,6 +9626,12 @@
         "authorization_details": {
           "name": "authorization_details",
           "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "access_token_jti": {
+          "name": "access_token_jti",
+          "type": "uuid",
           "primaryKey": false,
           "notNull": false
         },

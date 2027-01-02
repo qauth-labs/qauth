@@ -13,7 +13,7 @@ import type { ImportPlan } from './imports/plan';
  * WHICH LIVE NODES OF AUTHORITY TREES A CHANGE OF CLIENTS WOULD END (ADR-014 §6,
  * ADR-015 Decision 2, #1725), for the preview of a client's change and the plan of
  * an import. The database ends them as the change is written, whoever writes it
- * (migration 0157), and answers their number here: the admin role may read no more
+ * (migration 0158), and answers their number here: the admin role may read no more
  * of the ledger.
  */
 

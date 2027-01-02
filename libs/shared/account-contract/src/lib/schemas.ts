@@ -1195,10 +1195,10 @@ export const agentPatchSchema = closedObject(
 export const AGENT_NODE_NEWEST_TOKENS = 20;
 
 /**
- * Why a node of a session ended, `AGENT_TREE_END_REASONS` of the auth server's database,
- * which its tests hold this list to. But for the revocations, each is what the refresh
- * token of the session was revoked for (#1711), or what an admin took from the client
- * of the node (#1725).
+ * Why a node of a session ended, `AGENT_TREE_END_REASONS` of the auth server's database
+ * but for the one that ends no node, which its tests hold this list to. But for the
+ * revocations, each is what the refresh token of the session was revoked for (#1711), or
+ * what an admin took from the client of the node (#1725).
  */
 export const AGENT_SESSION_END_REASONS = [
   'client_revocation',

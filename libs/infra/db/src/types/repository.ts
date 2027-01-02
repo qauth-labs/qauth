@@ -1535,6 +1535,14 @@ export interface ClientRefreshFamily {
   readonly expiresAt: number;
 }
 
+/** What a refresh token was rotated into ({@link RefreshTokensRepository.lockRotation}). */
+export interface RefreshRotation {
+  /** When the token was rotated, in epoch ms. The repeat of a refresh does not change it. */
+  readonly rotatedAt: number;
+  /** The live token that names the rotated one as the one it replaced. */
+  readonly successor: RefreshToken;
+}
+
 /**
  * Refresh tokens repository interface
  *
@@ -1630,6 +1638,23 @@ export interface RefreshTokensRepository {
     reason: string,
     tx?: DbClient
   ): Promise<RefreshToken | undefined>;
+  /**
+   * What `token`, one of an Authority Tree, was rotated into (ADR-015 Decision 2,
+   * #1729), with its row and its successor's locked until `tx` ends.
+   *
+   * `undefined` when the token was revoked for another reason than its rotation,
+   * and when the tree's live token does not name it as the one it replaced: its
+   * successor was used, or its family has ended.
+   *
+   * It takes the locks of a rotation in their order, the person's and the
+   * client's shared, and then the row of `token` before its successor's. So the
+   * requests that present one token take turns here, and each reads what the one
+   * before it committed.
+   */
+  lockRotation(
+    token: RefreshToken,
+    tx: DbClient
+  ): Promise<RefreshRotation | undefined>;
   /**
    * Take the user's token lock exclusively until `tx` ends, as every revocation
    * below does: each rotation of the user's tokens under way has committed, and

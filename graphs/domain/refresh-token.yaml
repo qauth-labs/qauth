@@ -100,7 +100,7 @@ actions:
   RefreshToken.revokeAllForUser:
     # internal: called by the account API's sign-out everywhere (helpers/account-sessions.ts), the password and address
     # changes, the password reset and the admin routes, which no flow draws as an action, with no route and no actor policy
-    source: libs/infra/db/src/lib/repositories/refresh-tokens.repository.ts:639
+    source: libs/infra/db/src/lib/repositories/refresh-tokens.repository.ts:677
     body:
       type: object
       required: [userId, reason, trees]
@@ -121,7 +121,7 @@ actions:
 
   RefreshToken.revokeAllForClient:
     # internal: invoked by core.registration-cimd, with no route and no actor policy
-    source: libs/infra/db/src/lib/repositories/refresh-tokens.repository.ts:903
+    source: libs/infra/db/src/lib/repositories/refresh-tokens.repository.ts:941
     body:
       type: object
       required: [oauthClientId, reason]
@@ -139,7 +139,7 @@ actions:
   RefreshToken.create:
     # internal: core.token creates one inside AuthorizationCode.consume and RefreshToken.rotate, with no route and no
     # actor policy
-    source: libs/infra/db/src/lib/repositories/refresh-tokens.repository.ts:205
+    source: libs/infra/db/src/lib/repositories/refresh-tokens.repository.ts:206
     body:
       type: object
       required:
@@ -180,7 +180,7 @@ actions:
   RefreshToken.rotate:
     # internal: invoked by core.token, with no route and no actor policy. It is one transaction of the token endpoint:
     # the presented token is revoked and its successor stored, or neither is
-    source: apps/auth-server/src/app/routes/oauth/token.ts:4179
+    source: apps/auth-server/src/app/routes/oauth/token.ts:4268
     body:
       type: object
       required: [id, tokenHash, expiresAt, scopes, resource]
@@ -197,14 +197,14 @@ actions:
         note: >-
           The token was revoked between the read and this step: another refresh with it committed first, or a sign-out
           or a revocation took it. Nothing is written. core.token answers it as a replay (invalid_grant), and revokes
-          the family.
-        source: libs/infra/db/src/lib/repositories/refresh-tokens.repository.ts:473
+          the family, unless it is the repeat of a refresh whose answer was lost (RefreshToken.repeat).
+        source: libs/infra/db/src/lib/repositories/refresh-tokens.repository.ts:474
       tree_ended:
         note: >-
           The family belongs to an Authority Tree, and the first row of the tree in the agent token ledger is revoked,
           or the ledger has none (ADR-014 §6). Nothing is written, so the presented token stays active. core.token
           answers it as a token it cannot use (invalid_grant).
-        source: apps/auth-server/src/app/helpers/agent-token-ledger.ts:210
+        source: apps/auth-server/src/app/helpers/agent-token-ledger.ts:230
     sideEffects:
       - >-
         the presented RefreshToken gets revoked = true, revokedAt = now and revokedReason = rotated, by a
@@ -218,14 +218,59 @@ actions:
         event token.issued commits with the rotation
       - >-
         in an Authority Tree, a new AgentTokenLedger row of kind refresh for the access token, in the node of the root,
-        commits with the rotation too (ADR-014 §2); the tree has its new refresh token by then, so it goes on
+        commits with the rotation too (ADR-014 §2), and the new RefreshToken names it in accessTokenJti; the tree has its
+        new refresh token by then, so it goes on
     note: >-
       It holds the user's and the client's token locks in its transaction, so a revocation of the user's, the client's
       or the family's tokens either sees the new token or runs before it.
 
+  RefreshToken.repeat:
+    # internal: invoked by core.token, with no route and no actor policy. ADR-015 Decision 2 (#1729): a client that lost
+    # the answer of a refresh sends the same token again. One transaction of the token endpoint, as rotate is
+    source: apps/auth-server/src/app/routes/oauth/token.ts:3835
+    body:
+      type: object
+      required: [id, tokenHash, expiresAt, scopes, resource]
+      properties:
+        id: { type: string, format: uuid } # the presented token's row: rotated at most 60 seconds ago
+        tokenHash: { type: string, pattern: '^[0-9a-f]{64}$' } # SHA-256 of the new token, never the token itself
+        expiresAt: { type: integer } # never past the end of the family
+        scopes: { type: array, items: { type: string } } # those of the live token, or fewer
+        resource: { type: array, items: { type: string, format: uri } } # those of the live token, or fewer
+    result: { returns: RefreshToken }
+    refusals:
+      no_repeat:
+        note: >-
+          The presented token was not revoked by a rotation, or that was more than 60 seconds before the request came; no
+          live token of its tree names it as previousTokenHash; the request proves another DPoP key than the row of
+          accessTokenJti has, or none; or a token was made from that access token. Nothing is written. core.token answers
+          it as a replay (invalid_grant), and revokes the family.
+        source: apps/auth-server/src/app/helpers/refresh-repeat.ts:87
+      tree_ended:
+        note: >-
+          As for rotate. Nothing is written.
+        source: apps/auth-server/src/app/helpers/agent-token-ledger.ts:230
+    sideEffects:
+      - >-
+        the live RefreshToken of the family gets revoked = true, revokedAt = now and revokedReason = rotated; the
+        presented one is not changed, so the 60 seconds count from its first rotation
+      - >-
+        a new active RefreshToken of the same family, with the presented token's hash as previousTokenHash, and
+        everything else as a rotation of the live one gives it
+      - >-
+        the AgentTokenLedger row of the live token's accessTokenJti gets revokedAt = now, revokedBy = system and
+        revokeReason = refresh_repeated, by itself: no AgentTreeEnd is written, and its node and its tree go on. The new
+        access token gets a row of kind refresh
+      - >-
+        the events token.issued and token.refresh_repeated commit with it; the replaced access token goes on the
+        denylist, in Redis, after that, and where that fails the job agent-denylist-repair puts it there
+    note: >-
+      It holds the user's and the client's token locks as rotate does, and then the rows of the presented and of the live
+      token, in that order (lockRotation), so the requests that present one token take turns.
+
   RefreshToken.revokeFamily:
     # internal: invoked by core.token, with no route and no actor policy
-    source: libs/infra/db/src/lib/repositories/refresh-tokens.repository.ts:519
+    source: libs/infra/db/src/lib/repositories/refresh-tokens.repository.ts:557
     body:
       type: object
       required: [familyId]
@@ -248,7 +293,7 @@ actions:
 
   RefreshToken.revokeFamilyByAuthorizationCode:
     # internal: invoked by core.token, with no route and no actor policy
-    source: libs/infra/db/src/lib/repositories/refresh-tokens.repository.ts:574
+    source: libs/infra/db/src/lib/repositories/refresh-tokens.repository.ts:612
     body:
       type: object
       required: [authorizationCodeId, reason]

@@ -241,7 +241,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `user.agent_sessions_ended` has the counts. `503` with `Retry-After` means that Redis
   could not be read, or took no entry of the denylist: only a `200` says that all has
   ended. An access token of an agent in no session works until it expires. The operation is `experimental`, and while
-  the switch is off, its default, it answers as a path that does not exist. Migration 0156
+  the switch is off, its default, it answers as a path that does not exist. Migration 0157
   adds one nullable column to `users`
   ([upgrade note](https://docs.qauth.dev/operate/upgrades/#ending-every-agent-of-a-person-at-once)).
 - **An agent's tree ends with the approval it grew from** ([#1711], ADR-014 §6, ADR-015
@@ -276,7 +276,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `endingAgentNodes`, the plan of an import says the number in a warning, and the admin
   console shows both. A refresh at the same moment no longer makes the deletion or the
   suspension of a client, or the deletion of an account, fail with a deadlock, and a code or
-  an exchange at that moment gives the client no new node. Migration 0157 adds the triggers,
+  an exchange at that moment gives the client no new node. Migration 0158 adds the triggers,
   an index and one function the `admin` role needs a grant for, and the `web` and `api` roles
   need one for `users_lock_for_change`
   ([upgrade note](https://docs.qauth.dev/operate/upgrades/#a-client-that-is-deleted-suspended-or-lowered-loses-its-agents)).
@@ -293,6 +293,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   end the person's agents, and so does a sign-out an admin makes while acting for them.
   With the switch off, its default, a sign-out ends every refresh token as before
   ([upgrade note](https://docs.qauth.dev/operate/upgrades/#a-person-who-signs-out-keeps-their-agents)).
+- **An agent repeats a refresh whose answer was lost** ([#1729], ADR-015 Decision 2). With
+  `AUTHORITY_TREE_ENABLED` on, the agent a person approved sends the same refresh token again
+  within 60 seconds, under the same DPoP key, and gets a new pair. Before, that ended the
+  whole Authority Tree as theft. The repeat passes every check of a refresh, and gives no
+  more scope than the first one left. The pair that never arrived is dead. Once anything came of it, a
+  refresh, another agent or a narrowed token, a repeat is a replay and ends the tree, and so
+  it is after the minute, under another key or without a proof. The new event
+  `token.refresh_repeated` names the family and the seconds since the first refresh.
+  Migration 0156 adds a nullable column to `refresh_tokens`, and no grant is needed
+  ([upgrade note](https://docs.qauth.dev/operate/upgrades/#an-agent-may-repeat-a-refresh-whose-answer-was-lost)).
+  With the switch off, its default, and for every other client, nothing changes.
+  [When the answer of a refresh is lost](https://docs.qauth.dev/integrate/agent-authorization/#when-the-answer-of-a-refresh-is-lost)
+  says what an agent does.
 - **An agent ends itself, or one it started, by its name** ([#1712], ADR-014 §6, ADR-015
   Decisions 3, 4 and 6). With `AUTHORITY_TREE_ENABLED` on,
   `POST /agent/v1-rc.0/tokens/{jti}/revoke` ends the agent that has the access token `jti`
@@ -11727,6 +11740,7 @@ It adds migrations 0068 and 0069.
 [#1714]: https://github.com/qauth-labs/qauth/issues/1714
 [#1725]: https://github.com/qauth-labs/qauth/issues/1725
 [#1724]: https://github.com/qauth-labs/qauth/issues/1724
+[#1729]: https://github.com/qauth-labs/qauth/issues/1729
 [#1811]: https://github.com/qauth-labs/qauth/issues/1811
 [#1837]: https://github.com/qauth-labs/qauth/issues/1837
 [#1848]: https://github.com/qauth-labs/qauth/issues/1848
