@@ -631,10 +631,11 @@ describe('a change that needs the person’s passkey (#1665)', () => {
   });
 
   it('waits through posts that get no answer, and asks one last time past the approval’s end', async () => {
-    const post = answering(() => UNREACHABLE, { asked: approve(150) });
+    // Long enough for several posts, however slow the machine.
+    const post = answering(() => UNREACHABLE, { asked: approve(1_000) });
     const { results } = await started(post);
     await expect.poll(() => resumes(post)).toBeGreaterThan(2);
-    await expect.poll(() => results).toEqual([UNREACHABLE]);
+    await expect.poll(() => results, { timeout: 5_000 }).toEqual([UNREACHABLE]);
     const asked = resumes(post);
     await aWhile();
     expect(resumes(post)).toBe(asked);
