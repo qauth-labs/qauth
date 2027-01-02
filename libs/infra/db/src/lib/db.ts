@@ -83,6 +83,13 @@ export function createDatabase(config: DatabaseConfig): DatabaseInstance {
     idle_in_transaction_session_timeout:
       poolConfig.idleInTransactionSessionTimeoutMillis,
     application_name: poolConfig.applicationName,
+    // Every lock of a repository counts on READ COMMITTED: what waited for one
+    // reads what was committed meanwhile. And the end of an Authority Tree is
+    // refused under a stricter level, so that a revocation would not commit
+    // (#1711). A stricter default of the server or the role would reach each
+    // transaction and statement that names no level.
+    onConnect: (client) =>
+      client.query("SET default_transaction_isolation TO 'read committed'"),
   });
 
   // pg-pool re-emits the connection error of an idle client here after it has

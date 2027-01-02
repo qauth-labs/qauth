@@ -163,6 +163,25 @@ describe('createDatabase time limits (real Postgres)', () => {
     expect(rows).toEqual([{ application_name: 'qauth-limits' }]);
   });
 
+  it('works in READ COMMITTED whatever the database says (#1711)', async (ctx) => {
+    const { pool } = open(ctx, {});
+    const { rows } = await pool.query<{ name: string }>(
+      'SELECT quote_ident(current_database()) AS name'
+    );
+    const setting = `ALTER DATABASE ${rows[0]?.name}`;
+    await pool.query(
+      `${setting} SET default_transaction_isolation = 'repeatable read'`
+    );
+    try {
+      const shown = await open(ctx, {}).pool.query(
+        'SHOW transaction_isolation'
+      );
+      expect(shown.rows).toEqual([{ transaction_isolation: 'read committed' }]);
+    } finally {
+      await pool.query(`${setting} RESET default_transaction_isolation`);
+    }
+  });
+
   it('raises the limits for bulk work, in its transaction only', async (ctx) => {
     const database = open(ctx, {
       statementTimeoutMillis: 200,

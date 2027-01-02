@@ -1,7 +1,8 @@
 /**
  * Migration 0154 (#1711) adds the trigger that ends an Authority Tree with the
- * last live refresh token of its root. Expand only: one function and one trigger,
- * which the previous release never names. What it ends and leaves is proved by
+ * last live refresh token of its root, and narrows the index it asks. Expand only:
+ * the previous release names neither the function nor the trigger, and each of its
+ * queries by tree wants a live token. What it ends and leaves is proved by
  * `repositories/agent-tree-grant-end.integration.test.ts`.
  */
 import { readFileSync } from 'node:fs';
@@ -37,7 +38,7 @@ const statements = readFileSync(
   .filter((statement) => statement !== '');
 
 describe('migration 0154 (the end of a root’s grant ends its tree)', () => {
-  const [create = '', revoke, trigger] = statements;
+  const [create = '', revoke, dropIndex, createIndex, trigger] = statements;
 
   it('is in the journal at its number', () => {
     expect(journal.entries[MIGRATION_IDX]).toMatchObject({
@@ -47,7 +48,7 @@ describe('migration 0154 (the end of a root’s grant ends its tree)', () => {
   });
 
   it('asks at the commit, and only of a token of a tree that was just revoked', () => {
-    expect(statements).toHaveLength(3);
+    expect(statements).toHaveLength(5);
     expect(trigger).toBe(
       'CREATE CONSTRAINT TRIGGER "refresh_tokens_end_tree_at_commit" AFTER UPDATE OF "revoked" ON "refresh_tokens" DEFERRABLE INITIALLY DEFERRED FOR EACH ROW WHEN (NEW."tree_id" IS NOT NULL AND NOT OLD."revoked" AND NEW."revoked") EXECUTE FUNCTION "refresh_tokens_end_tree_at_commit"();'
     );
@@ -65,7 +66,6 @@ describe('migration 0154 (the end of a root’s grant ends its tree)', () => {
         'public.refresh_tokens',
         'public.agent_token_ledger',
         'public.agent_tree_end',
-        'pg_catalog.pg_settings',
       ])
     );
     expect(revoke).toBe(
@@ -79,9 +79,15 @@ describe('migration 0154 (the end of a root’s grant ends its tree)', () => {
     );
     expect(create).not.toMatch(/advisory/i);
     expect(create).toContain(
-      `set_config(s."name", '${LONG_STATEMENT_TIMEOUT_MS}', true)`
+      `v_lock_timeout < interval '${LONG_STATEMENT_TIMEOUT_MS / 3_600_000} hour' THEN PERFORM set_config('lock_timeout', '${LONG_STATEMENT_TIMEOUT_MS}', true);`
     );
-    expect(create).toContain(`BETWEEN 1 AND ${LONG_STATEMENT_TIMEOUT_MS - 1};`);
+  });
+
+  it('indexes the live tokens of a tree alone, as each rotation asks for one', () => {
+    expect(dropIndex).toBe('DROP INDEX "idx_refresh_tokens_tree_id";');
+    expect(createIndex).toBe(
+      'CREATE INDEX "idx_refresh_tokens_tree_id" ON "refresh_tokens" USING btree ("tree_id") WHERE "refresh_tokens"."tree_id" IS NOT NULL AND NOT "refresh_tokens"."revoked";'
+    );
   });
 
   it('names a reason of the list where the update gave none', () => {

@@ -127,97 +127,105 @@ export async function setClientSuspension(
   db: OperatorDb,
   args: SuspensionArgs
 ): Promise<SuspensionResult> {
-  return db.transaction(async (tx): Promise<SuspensionResult> => {
-    const [realm] = await tx
-      .select({ id: realms.id })
-      .from(realms)
-      .where(eq(realms.name, args.realm))
-      .limit(1);
-    if (!realm) return { status: 'realm_not_found' as const };
+  return db.transaction(
+    async (tx): Promise<SuspensionResult> => {
+      const [realm] = await tx
+        .select({ id: realms.id })
+        .from(realms)
+        .where(eq(realms.name, args.realm))
+        .limit(1);
+      if (!realm) return { status: 'realm_not_found' as const };
 
-    // FOR NO KEY UPDATE: a concurrent run for the same client waits for this
-    // one, so the state it reports and the event it writes cannot interleave.
-    // Not FOR UPDATE: revoking the client's tokens waits for the client's
-    // token lock, which an insert of a token holds shared while its foreign
-    // key takes a key-share lock on this row (#631, `revokeAllForClient`).
-    const [client] = await tx
-      .select({
-        id: oauthClients.id,
-        clientId: oauthClients.clientId,
-        suspended: oauthClients.suspended,
-        enabled: oauthClients.enabled,
-      })
-      .from(oauthClients)
-      .where(
-        and(
-          eq(oauthClients.realmId, realm.id),
-          eq(oauthClients.clientId, args.clientId)
+      // FOR NO KEY UPDATE: a concurrent run for the same client waits for this
+      // one, so the state it reports and the event it writes cannot interleave.
+      // Not FOR UPDATE: revoking the client's tokens waits for the client's
+      // token lock, which an insert of a token holds shared while its foreign
+      // key takes a key-share lock on this row (#631, `revokeAllForClient`).
+      const [client] = await tx
+        .select({
+          id: oauthClients.id,
+          clientId: oauthClients.clientId,
+          suspended: oauthClients.suspended,
+          enabled: oauthClients.enabled,
+        })
+        .from(oauthClients)
+        .where(
+          and(
+            eq(oauthClients.realmId, realm.id),
+            eq(oauthClients.clientId, args.clientId)
+          )
         )
-      )
-      .limit(1)
-      .for('no key update');
-    if (!client) return { status: 'client_not_found' as const };
+        .limit(1)
+        .for('no key update');
+      if (!client) return { status: 'client_not_found' as const };
 
-    if (client.suspended === args.suspend) {
-      return { status: 'unchanged' as const, ...client };
-    }
+      if (client.suspended === args.suspend) {
+        return { status: 'unchanged' as const, ...client };
+      }
 
-    const rows = await tx
-      .update(oauthClients)
-      .set({
-        suspended: args.suspend,
-        suspendedAt: args.suspend
-          ? sql`(EXTRACT(EPOCH FROM now()) * 1000)::bigint`
-          : null,
-        updatedAt: sql`(EXTRACT(EPOCH FROM now()) * 1000)::bigint`,
-      })
-      .where(eq(oauthClients.id, client.id))
-      .returning({
-        id: oauthClients.id,
-        clientId: oauthClients.clientId,
-        suspended: oauthClients.suspended,
-        enabled: oauthClients.enabled,
+      const rows = await tx
+        .update(oauthClients)
+        .set({
+          suspended: args.suspend,
+          suspendedAt: args.suspend
+            ? sql`(EXTRACT(EPOCH FROM now()) * 1000)::bigint`
+            : null,
+          updatedAt: sql`(EXTRACT(EPOCH FROM now()) * 1000)::bigint`,
+        })
+        .where(eq(oauthClients.id, client.id))
+        .returning({
+          id: oauthClients.id,
+          clientId: oauthClients.clientId,
+          suspended: oauthClients.suspended,
+          enabled: oauthClients.enabled,
+        });
+      const updated = returnedRow(
+        rows,
+        'client suspension: updating the client'
+      );
+
+      // The event commits with the change. The tool's database handle has a
+      // schema generic of its own; at run time it is the same node-postgres
+      // database and transaction the repository takes.
+      const operator = operatorUser();
+      const database = db as unknown as Database;
+      const t = tx as unknown as DbTransaction;
+
+      // What the client holds ends with the suspension (#893), and what is
+      // left of it when the suspension lifts, so a lift brings none back:
+      // codes first, so none redeemed meanwhile opens a family the revocation
+      // misses. Before the event: recording it takes the realm's chain lock,
+      // which an admin API write takes last, after the rows it changes, so
+      // taking it first could deadlock against one holding a code or token of
+      // this client.
+      await createAuthorizationCodesRepository(database).invalidateForClient(
+        client.id,
+        t
+      );
+      const revokedTokens = await createRefreshTokensRepository(
+        database
+      ).revokeAllForClient(client.id, SUSPENDED_CLIENT_REVOKE_REASON, t);
+      await createEventsRepository(database).emit(t, {
+        type: args.suspend
+          ? 'urn:qauth:event:client.suspended:v1-rc.0'
+          : 'urn:qauth:event:client.suspension_lifted:v1-rc.0',
+        realm: realm.id,
+        actor: {
+          type: 'operator_cli',
+          ...(operator === undefined ? {} : { id: operator }),
+        },
+        subject: { type: 'client', id: client.clientId },
+        client: { id: client.clientId },
+        data: {},
       });
-    const updated = returnedRow(rows, 'client suspension: updating the client');
-
-    // The event commits with the change. The tool's database handle has a
-    // schema generic of its own; at run time it is the same node-postgres
-    // database and transaction the repository takes.
-    const operator = operatorUser();
-    const database = db as unknown as Database;
-    const t = tx as unknown as DbTransaction;
-
-    // What the client holds ends with the suspension (#893), and what is
-    // left of it when the suspension lifts, so a lift brings none back:
-    // codes first, so none redeemed meanwhile opens a family the revocation
-    // misses. Before the event: recording it takes the realm's chain lock,
-    // which an admin API write takes last, after the rows it changes, so
-    // taking it first could deadlock against one holding a code or token of
-    // this client.
-    await createAuthorizationCodesRepository(database).invalidateForClient(
-      client.id,
-      t
-    );
-    const revokedTokens = await createRefreshTokensRepository(
-      database
-    ).revokeAllForClient(client.id, SUSPENDED_CLIENT_REVOKE_REASON, t);
-    await createEventsRepository(database).emit(t, {
-      type: args.suspend
-        ? 'urn:qauth:event:client.suspended:v1-rc.0'
-        : 'urn:qauth:event:client.suspension_lifted:v1-rc.0',
-      realm: realm.id,
-      actor: {
-        type: 'operator_cli',
-        ...(operator === undefined ? {} : { id: operator }),
-      },
-      subject: { type: 'client', id: client.clientId },
-      client: { id: client.clientId },
-      data: {},
-    });
-    return {
-      status: args.suspend ? ('suspended' as const) : ('lifted' as const),
-      ...updated,
-      revokedTokens,
-    };
-  });
+      return {
+        status: args.suspend ? ('suspended' as const) : ('lifted' as const),
+        ...updated,
+        revokedTokens,
+      };
+      // READ COMMITTED whatever the server's default: an Authority Tree the
+      // suspension ends is ended under no other (#1711).
+    },
+    { isolationLevel: 'read committed' }
+  );
 }

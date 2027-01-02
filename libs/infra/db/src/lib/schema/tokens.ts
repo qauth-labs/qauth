@@ -671,10 +671,11 @@ export const refreshTokens = pgTable(
     uniqueIndex('idx_refresh_tokens_authorization_code_id')
       .on(t.authorizationCodeId)
       .where(sql`${t.authorizationCodeId} IS NOT NULL`),
-    // The families of a tree. Most belong to none.
+    // Whether a tree has a live token, which each rotation of one asks. Without
+    // the rotated ones, which stay as long as their family lives.
     index('idx_refresh_tokens_tree_id')
       .on(t.treeId)
-      .where(sql`${t.treeId} IS NOT NULL`),
+      .where(sql`${t.treeId} IS NOT NULL AND NOT ${t.revoked}`),
     check(
       'refresh_tokens_cnf_jkt_format',
       sql`${t.cnfJkt} IS NULL OR ${t.cnfJkt} ~ '^[A-Za-z0-9_-]{43}$'`

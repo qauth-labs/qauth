@@ -32,9 +32,14 @@
 -- refresh tokens and hold no grant on the ledger. EXECUTE is revoked from PUBLIC,
 -- and a trigger needs none.
 --
--- A new function and a new trigger, which a release before this one never names.
--- Nothing is read or rewritten; refresh_tokens takes no write until the migration
--- commits. A later migration that revokes refresh tokens leaves trigger events
+-- The index of a tree's tokens leaves out the revoked ones. Each rotation asks it
+-- for a live token now, and the rotated ones stay as long as their family lives.
+--
+-- A new function and a new trigger, which a release before this one never names, and
+-- an index that each query of that one can use as well. Nothing is rewritten. The
+-- statements on refresh_tokens come last, since the runner holds their lock to the
+-- commit: building the index reads the table once, and until then whatever reads or
+-- writes a refresh token waits. A later migration that revokes refresh tokens leaves trigger events
 -- pending until the commit, and the migrator applies every pending migration in one
 -- transaction: nothing after it in that transaction may ALTER or TRUNCATE
 -- "refresh_tokens" (55006). Forward-only.
@@ -48,6 +53,7 @@ DECLARE
   -- An UPDATE by hand may give none.
   v_reason text := coalesce(NEW."revoked_reason", 'unknown');
   v_realm_id uuid;
+  v_lock_timeout interval;
 BEGIN
   IF EXISTS (
     SELECT 1
@@ -59,11 +65,12 @@ BEGIN
     RETURN NULL;
   END IF;
 
-  -- It only raises: a longer limit, or none, stays as the operator set it.
-  PERFORM set_config(s."name", '3600000', true)
-     FROM pg_catalog."pg_settings" s
-    WHERE s."name" = 'lock_timeout'
-      AND s."setting"::bigint BETWEEN 1 AND 3599999;
+  -- It only raises: a longer limit, or none, stays as the operator set it. Not read
+  -- from pg_settings, which costs more than the walk of a small tree.
+  v_lock_timeout := current_setting('lock_timeout')::interval;
+  IF v_lock_timeout > interval '0' AND v_lock_timeout < interval '1 hour' THEN
+    PERFORM set_config('lock_timeout', '3600000', true);
+  END IF;
 
   UPDATE public."refresh_tokens" r
      SET "revoked" = true, "revoked_at" = v_now, "revoked_reason" = v_reason
@@ -87,6 +94,8 @@ END;
 $$;
 --> statement-breakpoint
 REVOKE ALL ON FUNCTION "refresh_tokens_end_tree_at_commit"() FROM PUBLIC;--> statement-breakpoint
+DROP INDEX "idx_refresh_tokens_tree_id";--> statement-breakpoint
+CREATE INDEX "idx_refresh_tokens_tree_id" ON "refresh_tokens" USING btree ("tree_id") WHERE "refresh_tokens"."tree_id" IS NOT NULL AND NOT "refresh_tokens"."revoked";--> statement-breakpoint
 CREATE CONSTRAINT TRIGGER "refresh_tokens_end_tree_at_commit"
   AFTER UPDATE OF "revoked" ON "refresh_tokens"
   DEFERRABLE INITIALLY DEFERRED
