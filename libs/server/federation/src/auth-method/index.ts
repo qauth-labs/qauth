@@ -13,3 +13,4 @@ export * from '@qauth-labs/plugin-sdk/host';
 export * from './contract';
 export * from './plugin-loader';
 export * from './plugin-manifest';
+export * from './plugin-package';
