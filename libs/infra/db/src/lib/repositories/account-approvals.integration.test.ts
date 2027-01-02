@@ -233,6 +233,28 @@ describe('the approvals of account operations (real Postgres, #1665)', () => {
     expect(stored?.nonce).not.toEqual(approval.nonce);
   });
 
+  it('counts for nothing once the passkey that gave it is removed or disabled', async () => {
+    const disabled = await filed();
+    const removed = await filed();
+    for (const { key } of [disabled, removed]) {
+      await approve(key);
+      // Another passkey of the account does not stand in for it.
+      await register(key, 'another-passkey');
+    }
+    await db().database.pool.query(
+      'UPDATE user_credentials SET disabled_at = now() WHERE user_id = $1 AND external_sub = $2',
+      [disabled.key.userId, PASSKEY]
+    );
+    await db().database.pool.query(
+      'DELETE FROM user_credentials WHERE user_id = $1 AND external_sub = $2',
+      [removed.key.userId, PASSKEY]
+    );
+    for (const { key } of [disabled, removed]) {
+      expect(await use(key)).toBeUndefined();
+      expect(await statusOf(key)).toBe('approved');
+    }
+  });
+
   it('is used by one of two calls at once', async () => {
     const { key } = await filed();
     await approve(key);

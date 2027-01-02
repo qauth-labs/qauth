@@ -643,6 +643,10 @@
 > - A passkey bound after a sign-in with the password alone does not approve until its waiting
 >   time is over (ADR-017 Decision 8, #1064): whoever has only the password could bind one.
 >   #1764 asks the same of a passkey that answers an agent.
+> - An approval counts for nothing once the passkey that gave it is removed or disabled, as an
+>   admin's does. So whoever removes a stolen passkey takes back what it approved.
+> - The page shows the whole call or there is no approval: one too long for it is refused when it
+>   is filed, where an admin's page cuts a long text.
 > - The request is never stored or logged, since a body may be a key. The row has its hash and
 >   the words of QAuth's renderer, which may show no part of a member the operation calls
 >   secret. Once the approval is closed, its nonce is overwritten.

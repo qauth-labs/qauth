@@ -4,6 +4,7 @@ import { DISPLAY_LIMITS } from '../approvals/display-text';
 import {
   accountApprovalDisplay,
   AccountApprovalRenderError,
+  AccountApprovalTooLongError,
   type RenderedAccountOperation,
   storedAccountDisplay,
 } from './display';
@@ -34,10 +35,6 @@ describe('what an approval of an account operation shows (#1665)', () => {
     ['a title that is no text', { title: 7 }],
     ['fields that are no list', { title: 'x', fields: {} }],
     [
-      'too many fields',
-      { title: 'x', fields: Array(DISPLAY_LIMITS.fields + 1).fill(FIELD) },
-    ],
-    [
       'a field with no label',
       { title: 'x', fields: [{ ...FIELD, label: '' }] },
     ],
@@ -53,6 +50,32 @@ describe('what an approval of an account operation shows (#1665)', () => {
     expect(() =>
       accountApprovalDisplay(rendered as RenderedAccountOperation)
     ).toThrow(AccountApprovalRenderError);
+  });
+
+  it('cuts nothing: a text or a list that does not fit is refused', () => {
+    const long = (limit: number) => 'x'.repeat(limit + 1);
+    for (const rendered of [
+      { title: long(DISPLAY_LIMITS.title) },
+      { title: 'x', fields: Array(DISPLAY_LIMITS.fields + 1).fill(FIELD) },
+      { title: 'x', fields: [{ ...FIELD, label: long(DISPLAY_LIMITS.label) }] },
+      { title: 'x', fields: [{ ...FIELD, value: long(DISPLAY_LIMITS.value) }] },
+      {
+        title: 'x',
+        fields: [{ ...FIELD, before: long(DISPLAY_LIMITS.value) }],
+      },
+      // It fits as it was sent, and not as it is shown.
+      {
+        title: 'x',
+        fields: [{ ...FIELD, value: '\u202E'.repeat(DISPLAY_LIMITS.value) }],
+      },
+    ])
+      expect(() => accountApprovalDisplay(rendered)).toThrow(
+        AccountApprovalTooLongError
+      );
+    const value = 'x'.repeat(DISPLAY_LIMITS.value);
+    expect(
+      accountApprovalDisplay({ title: 'x', fields: [{ ...FIELD, value }] })
+    ).toEqual({ title: 'x', fields: [{ ...FIELD, value }] });
   });
 
   it('refuses a text that shows a secret of the request, or a part of it', () => {

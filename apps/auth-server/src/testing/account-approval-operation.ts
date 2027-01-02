@@ -108,7 +108,8 @@ export async function approvedRenameRoutes(
         'x-qauth-errors': [400, 401, 403, 404],
         params: z.object({ agentId: z.uuid() }),
         body: z.strictObject({
-          displayName: z.string().min(1).max(64),
+          // Longer than the approval page shows, so that a call may not fit it.
+          displayName: z.string().min(1).max(4096),
           key: z.string().max(4096).optional(),
         }),
         response: { 204: z.null() },

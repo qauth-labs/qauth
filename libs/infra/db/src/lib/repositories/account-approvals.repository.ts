@@ -1,8 +1,10 @@
 import {
   and,
   eq,
+  exists,
   inArray,
   type InferSelectModel,
+  isNull,
   lt,
   lte,
   sql,
@@ -15,6 +17,7 @@ import {
   type AccountApprovalDisplay,
   accountApprovals,
 } from '../schema/account-approvals';
+import { userCredentials } from '../schema/identity';
 import { returnedRow } from './returned-row';
 
 /** A stored approval of an account operation (#1665). */
@@ -92,6 +95,11 @@ export interface AccountApprovalsRepository {
    * computed with the approval's nonce, is `opHash`: it becomes `used`. Run it in
    * the transaction of the operation, so the operation's rollback takes the use
    * back with it.
+   *
+   * It counts only while the passkey that approved it is registered to the person
+   * and not disabled, as an admin's approval does (`anApproverWithdrew`): removing a
+   * stolen passkey takes back what it approved. The caller holds the person's
+   * account lock, which a removal takes too.
    */
   use(
     key: AccountApprovalKey,
@@ -296,7 +304,24 @@ export function createAccountApprovalsRepository(
               ownRow(key),
               eq(accountApprovals.status, 'approved'),
               eq(accountApprovals.opHash, opHash),
-              sql`${accountApprovals.expiresAt} > ${checkedAt(now)}`
+              sql`${accountApprovals.expiresAt} > ${checkedAt(now)}`,
+              exists(
+                invoker
+                  .select({ id: userCredentials.id })
+                  .from(userCredentials)
+                  .where(
+                    and(
+                      eq(userCredentials.realmId, key.realmId),
+                      eq(userCredentials.userId, key.userId),
+                      eq(userCredentials.providerType, 'webauthn'),
+                      eq(
+                        userCredentials.externalSub,
+                        accountApprovals.credentialId
+                      ),
+                      isNull(userCredentials.disabledAt)
+                    )
+                  )
+              )
             )
           )
           .returning();

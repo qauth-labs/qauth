@@ -67,7 +67,9 @@ context:
       nothing: 'nothing changed since the gate read'
       accountGone: 'the account was deleted'
       rowGone: 'the row was deleted'
-      notUsable: 'another call used the approval, the person took it back, it expired, or the row changed'
+      notUsable: >-
+        another call used the approval, the person took it back or removed the passkey that gave it, it expired, or the
+        row changed
   work:
     values: [done, fails]
     initial: any

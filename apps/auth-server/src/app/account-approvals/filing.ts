@@ -14,7 +14,7 @@ import {
   accountCanonicalRequest,
   type AccountRequestParts,
 } from './canonical-request';
-import { accountApprovalDisplay } from './display';
+import { accountApprovalDisplay, AccountApprovalTooLongError } from './display';
 import { approvalPersonOf } from './gate';
 import type { ApprovableOperation, ApprovableOperations } from './operations';
 import { ACCOUNT_APPROVAL_LIFETIME_MS } from './status';
@@ -74,11 +74,31 @@ function secretsOf(
   return secretMembers.map((name) => members[name]);
 }
 
+/** What the person is shown of the call: the text of the operation's renderer, whole. */
+function displayOf(
+  { definition }: ApprovableOperation,
+  parts: AccountRequestParts,
+  row: unknown
+): AccountApproval['display'] {
+  try {
+    return accountApprovalDisplay(
+      definition.render({ ...parts, row }),
+      secretsOf(definition, parts.body)
+    );
+  } catch (error) {
+    if (error instanceof AccountApprovalTooLongError)
+      throw new BadRequestError(
+        'The call is too long to show whole on the approval page'
+      );
+    throw error;
+  }
+}
+
 /**
  * File an approval for one call of an operation, for the person the token names.
  *
- * @throws {BadRequestError} for an operation that asks for no approval, and for a
- *   request its route would refuse
+ * @throws {BadRequestError} for an operation that asks for no approval, for a request
+ *   its route would refuse, and for one too long to show whole
  * @throws {AccountNotVerifiedError} when the account is no verified owner
  *   (ADR-015 Decision 8), which is recorded
  * @throws {PasskeyRequiredError} when the account holds no passkey that approves
@@ -127,10 +147,7 @@ export async function fileAccountApproval(
       throw new BadRequestError(error.message);
     throw error;
   }
-  const display = accountApprovalDisplay(
-    operation.definition.render({ ...parts, row }),
-    secretsOf(operation.definition, parts.body)
-  );
+  const display = displayOf(operation, parts, row);
   const now = Date.now();
   return server.db.transaction(async (tx) => {
     const approval = await server.repositories.accountApprovals.create(

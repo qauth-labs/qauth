@@ -32,7 +32,7 @@ policies:
 
 actions:
   AccountApproval.file:
-    source: apps/auth-server/src/app/account-approvals/filing.ts:135
+    source: apps/auth-server/src/app/account-approvals/filing.ts:152
     body:
       type: object
       required: [realmId, userId, operationId, display, opHash]
@@ -64,7 +64,8 @@ actions:
         approval becomes used, and user.approval_used is recorded; what rolls the operation back gives the approval back
     note: >-
       It uses nothing when the account was deleted since its token was checked, when the row is gone or at another
-      version, or when the approval is no longer approved and unexpired.
+      version, when the approval is no longer approved and unexpired, or when the passkey that gave it was removed or
+      disabled since.
 
   AccountApproval.approve:
     source: apps/auth-server/src/app/account-approvals/answer.ts:192

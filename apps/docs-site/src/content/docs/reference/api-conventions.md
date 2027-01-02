@@ -490,11 +490,14 @@ realm, the person and the version of the resource the operation changes, with a 
 server. A call in which any of them differs answers 403 `approval_required`, and so does one that
 names another person's approval, or one that is not approved, used or expired: the answer never says
 which, and the log does. The approval is used in the transaction of the change, with the resource
-locked and read again, so a change that fails leaves it usable until it expires.
+locked and read again, so a change that fails leaves it usable until it expires. It counts for
+nothing once the passkey that gave it is removed or disabled, as an admin's approval does: whoever
+removes a stolen passkey takes back what was approved with it.
 
 It keeps `op_hash`, the nonce and what the person is shown, which QAuth's own renderer writes: no
 path parameter, no query and no body, which may be a key. A renderer that shows a part of a member
-its operation declares secret files nothing. Once the approval is closed its nonce is overwritten,
+its operation declares secret files nothing. Nothing of the text is cut: a call that does not fit
+the page, more than 50 lines or 1000 characters in one, answers 400 when it is filed. Once the approval is closed its nonce is overwritten,
 as an admin approval's is, and the `account-approval-sweep` job deletes it 30 days after it expired.
 
 ### Issuing a family audience

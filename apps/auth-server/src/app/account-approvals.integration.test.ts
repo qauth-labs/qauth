@@ -569,6 +569,18 @@ describe('a passkey approval of an account operation (#1665, real containers)', 
     await expectNotApproved(await rename(who, fresh.id), who);
   });
 
+  it('counts for nothing once the person removed the passkey that gave it', async () => {
+    const who = await person();
+    await register(who.userId);
+    const { id } = await approved(who);
+    await app().dbPool.query(
+      `DELETE FROM user_credentials WHERE user_id = $1 AND external_sub = $2`,
+      [who.userId, who.passkey.credentialId]
+    );
+    await expectNotApproved(await rename(who, id), who);
+    expect(await stored(id)).toMatchObject({ status: 'approved' });
+  });
+
   it('is filed, answered and used by the person alone: no other person, no admin acting for them, no node of a tree', async () => {
     const who = await person();
     const stranger = await person();

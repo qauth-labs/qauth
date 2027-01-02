@@ -65,12 +65,13 @@ context:
       asks: 'its x-qauth-approval is passkey'
       asksNone: 'it asks for no approval, or there is none of that name'
   call:
-    values: [valid, invalid, noForm]
+    values: [valid, invalid, noForm, tooLong]
     initial: any
     say:
       valid: "its parts pass the schemas of the operation's route"
       invalid: 'a part does not, or the operation takes no body'
       noForm: 'they pass, and hold a text RFC 8785 has no form for, such as half a surrogate pair'
+      tooLong: 'they pass, and the approval page could not show the call whole'
   owner:
     values: [verified, unverified]
     initial: any
@@ -102,6 +103,7 @@ guards:
   noPasskey: "passkey == 'none'"
   rowAbsent: "row == 'absent'"
   noForm: "call == 'noForm'"
+  tooLong: "call == 'tooLong'"
 
 effects:
   file: { set: { filed: true } }
@@ -185,12 +187,12 @@ states:
     description: >-
       The routes of the account API whose contract says x-qauth-approval passkey, as they registered
       (account-approvals/operations.ts).
-    source: apps/auth-server/src/app/account-approvals/filing.ts:93
+    source: apps/auth-server/src/app/account-approvals/filing.ts:113
     always:
       - guard: asksNone
         target: bad_request.no_approval
         say: 'the operation takes no approval'
-        source: apps/auth-server/src/app/account-approvals/filing.ts:95
+        source: apps/auth-server/src/app/account-approvals/filing.ts:115
       - target: checkingCall
         say: 'it asks for one'
 
@@ -199,7 +201,7 @@ states:
     description: >-
       With the schemas of the operation's route, so that what is approved is what the call will hold once it was parsed.
       The refusal names the part and quotes none of it.
-    source: apps/auth-server/src/app/account-approvals/filing.ts:96
+    source: apps/auth-server/src/app/account-approvals/filing.ts:116
     always:
       - guard: callInvalid
         target: bad_request.call
@@ -210,7 +212,7 @@ states:
 
   readingOwner:
     title: Read whether the account is a verified owner
-    source: apps/auth-server/src/app/account-approvals/filing.ts:100
+    source: apps/auth-server/src/app/account-approvals/filing.ts:120
     invoke: { action: UserCredential.findPrimaryByUserId }
     on:
       DONE:
@@ -227,14 +229,14 @@ states:
   readingPasskeys:
     title: Read whether a passkey of the account can approve
     description: No other factor of the account counts, whatever it holds.
-    source: apps/auth-server/src/app/account-approvals/filing.ts:105
+    source: apps/auth-server/src/app/account-approvals/filing.ts:125
     invoke: { external: approvalFactor }
     on:
       DONE:
         - guard: noPasskey
           target: passkey_required.none
           say: 'none at all, only new ones, or passkeys are off'
-          source: apps/auth-server/src/app/account-approvals/filing.ts:109
+          source: apps/auth-server/src/app/account-approvals/filing.ts:129
         - target: readingRow
           say: 'one that approves'
       FAIL.server:
@@ -243,7 +245,7 @@ states:
 
   readingRow:
     title: Read the row the call changes, as the person may see it
-    source: apps/auth-server/src/app/account-approvals/filing.ts:111
+    source: apps/auth-server/src/app/account-approvals/filing.ts:131
     invoke: { external: operationRow }
     on:
       DONE:
@@ -253,7 +255,11 @@ states:
         - guard: noForm
           target: bad_request.no_form
           say: 'the call has no canonical form to hash'
-          source: apps/auth-server/src/app/account-approvals/filing.ts:127
+          source: apps/auth-server/src/app/account-approvals/filing.ts:147
+        - guard: tooLong
+          target: bad_request.too_long
+          say: 'the text of the call does not fit the page: nobody approves what they cannot see whole'
+          source: apps/auth-server/src/app/account-approvals/filing.ts:89
         - target: filing
           say: 'the row, at the version the approval is bound to'
       FAIL.server:
@@ -266,7 +272,7 @@ states:
       The hash of the operation, its method, path parameters, query and body, the realm, the person and the row's
       version, with a nonce of the server; and the text QAuth's renderer makes of the call, under the display rules of
       every approval. Nothing else of the call is kept.
-    source: apps/auth-server/src/app/account-approvals/filing.ts:135
+    source: apps/auth-server/src/app/account-approvals/filing.ts:152
     invoke: { action: AccountApproval.file }
     on:
       DONE:
@@ -378,6 +384,17 @@ states:
         code: bad_request
         trace_id: the request id
 
+  bad_request.too_long:
+    type: final
+    title: Refuse a call the approval page could not show whole
+    response:
+      status: 400
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#bad-request
+        status: 400
+        code: bad_request
+        trace_id: the request id
+
   account_not_verified.owner:
     type: final
     title: Refuse an account that is not verified
@@ -450,12 +467,12 @@ assertions:
   - id: no-approval-without-a-verified-owner
     never: 'filed and unverified'
     say: 'An account whose identity nobody proved files no approval'
-    source: apps/auth-server/src/app/account-approvals/filing.ts:100
+    source: apps/auth-server/src/app/account-approvals/filing.ts:120
   - id: no-approval-nobody-could-give
     never: 'filed and noPasskey'
     say: 'Nothing is filed for an account that holds no passkey to approve it with'
-    source: apps/auth-server/src/app/account-approvals/filing.ts:109
+    source: apps/auth-server/src/app/account-approvals/filing.ts:129
   - id: no-approval-of-anothers-row
     never: 'filed and rowAbsent'
     say: "An approval is filed only for a row the person may change, and the answer for another person's row says it is not there"
-    source: apps/auth-server/src/app/account-approvals/filing.ts:111
+    source: apps/auth-server/src/app/account-approvals/filing.ts:131

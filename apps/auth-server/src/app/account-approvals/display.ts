@@ -14,8 +14,10 @@ import { isPlainObject } from '../approvals/op-hash';
  * to it: an account approval has no note.
  *
  * Every string follows the display rules each kind of approval shares
- * (`approvals/display-text.ts`). A renderer never shows a secret of the request.
- * One that shows a part of a member its operation declares secret files nothing.
+ * (`approvals/display-text.ts`), but one that does not fit is never cut: the person
+ * would approve a rest they did not see. Nothing is filed for such a call. A renderer
+ * never shows a secret of the request. One that shows a part of a member its operation
+ * declares secret files nothing.
  */
 
 /** A line a renderer shows. */
@@ -36,6 +38,21 @@ export interface RenderedAccountOperation {
 /** A renderer that returns anything but display data, or shows a secret: a fault of the server. */
 export class AccountApprovalRenderError extends Error {
   override readonly name = 'AccountApprovalRenderError';
+}
+
+/** A call whose text does not fit the approval page whole, so that nobody can approve it. */
+export class AccountApprovalTooLongError extends Error {
+  override readonly name = 'AccountApprovalTooLongError';
+}
+
+/** `text` under the display rules, whole. */
+function whole(text: string, maxLength: number): string {
+  const shown = displayText(text, maxLength);
+  if (shown !== displayText(text, Number.MAX_SAFE_INTEGER))
+    throw new AccountApprovalTooLongError(
+      'the call does not fit the approval page'
+    );
+  return shown;
 }
 
 /** The shortest run of a secret a rendered text may not hold. */
@@ -67,6 +84,8 @@ const isString = (value: unknown): value is string => typeof value === 'string';
  *   may show a part of
  * @throws {AccountApprovalRenderError} for anything but a title and fields of
  *   strings, and for a text that shows a secret. The message quotes neither.
+ * @throws {AccountApprovalTooLongError} for more fields or a longer text than the
+ *   page shows
  */
 export function accountApprovalDisplay(
   rendered: RenderedAccountOperation,
@@ -78,8 +97,8 @@ export function accountApprovalDisplay(
       'a renderer returns a title and a list of fields'
     );
   if (fields.length > DISPLAY_LIMITS.fields)
-    throw new AccountApprovalRenderError(
-      `a renderer returns at most ${DISPLAY_LIMITS.fields} fields`
+    throw new AccountApprovalTooLongError(
+      `the approval page shows at most ${DISPLAY_LIMITS.fields} fields`
     );
   for (const { label, value, before } of fields) {
     if (
@@ -106,13 +125,13 @@ export function accountApprovalDisplay(
       'a renderer shows a part of a secret member of the request'
     );
   return {
-    title: displayText(title, DISPLAY_LIMITS.title),
+    title: whole(title, DISPLAY_LIMITS.title),
     fields: fields.map(({ label, value, before }) => ({
-      label: displayText(label, DISPLAY_LIMITS.label),
-      value: displayText(value, DISPLAY_LIMITS.value),
+      label: whole(label, DISPLAY_LIMITS.label),
+      value: whole(value, DISPLAY_LIMITS.value),
       ...(before === undefined
         ? {}
-        : { before: displayText(before, DISPLAY_LIMITS.value) }),
+        : { before: whole(before, DISPLAY_LIMITS.value) }),
     })),
   };
 }

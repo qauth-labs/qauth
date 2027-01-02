@@ -15,6 +15,8 @@ type AccountApprovalsRepository =
  */
 export interface MemoryAccountApprovals extends AccountApprovalsRepository {
   readonly rows: Map<string, AccountApproval>;
+  /** The credential ids of passkeys that were removed or disabled: what they approved counts no more. */
+  readonly passkeysGone: Set<string>;
 }
 
 const isOpen = (row: AccountApproval, now: number) =>
@@ -23,6 +25,7 @@ const isOpen = (row: AccountApproval, now: number) =>
 
 export function memoryAccountApprovals(): MemoryAccountApprovals {
   const rows = new Map<string, AccountApproval>();
+  const passkeysGone = new Set<string>();
   const owned = ({
     realmId,
     userId,
@@ -46,6 +49,7 @@ export function memoryAccountApprovals(): MemoryAccountApprovals {
   const closed = () => ({ nonce: randomBytes(32) });
   return {
     rows,
+    passkeysGone,
     create: async (approval) => {
       const row = {
         ...approval,
@@ -70,7 +74,8 @@ export function memoryAccountApprovals(): MemoryAccountApprovals {
       const row = owned(key);
       return row?.status === 'approved' &&
         isOpen(row, now) &&
-        row.opHash.equals(opHash)
+        row.opHash.equals(opHash) &&
+        !passkeysGone.has(String(row.credentialId))
         ? moved(row, { status: 'used', usedAt: now, ...closed() })
         : undefined;
     },

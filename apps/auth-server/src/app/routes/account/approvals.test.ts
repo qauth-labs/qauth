@@ -506,6 +506,11 @@ describe('filing an approval', () => {
       { ...requestOf(), note: 'Please approve' },
       400,
     ],
+    [
+      'a call too long to show whole',
+      requestOf({ displayName: 'x'.repeat(1001) }),
+      400,
+    ],
     ['a row that is not there', requestOf(RENAMED, SOME_ID), 404],
   ])('refuses %s', async (_what, body, status) => {
     const response = await file(body);
@@ -624,6 +629,12 @@ describe('an operation that asks for an approval', () => {
     }) as unknown as typeof lockOwned;
     expectNotApproved(await rename(id));
     expect(statusOf(id)).toBe('approved');
+  });
+
+  it('refuses one whose passkey was removed since, which the person did for a reason', async () => {
+    const id = await approved();
+    approvals.passkeysGone.add('passkey-1');
+    expectNotApproved(await rename(id));
   });
 
   it('refuses one past its five minutes, and shows it as expired before the sweep', async () => {
@@ -849,6 +860,9 @@ describe('the flow graphs', () => {
       );
       await walked({ row: 'absent' }, 'not_found.row', () =>
         file(requestOf(RENAMED, ABSENT))
+      );
+      await walked({ call: 'tooLong' }, 'bad_request.too_long', () =>
+        file(requestOf({ displayName: 'x'.repeat(1001) }))
       );
       passkeys = [];
       await walked({ passkey: 'none' }, 'passkey_required.none', () => file());
