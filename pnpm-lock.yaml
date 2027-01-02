@@ -1257,9 +1257,6 @@ importers:
       '@qauth-labs/server-credential-service':
         specifier: workspace:*
         version: link:../../../server/credential-service
-      '@qauth-labs/shared-validation':
-        specifier: workspace:*
-        version: link:../../../shared/validation
       fastify:
         specifier: 'catalog:'
         version: 5.12.10
