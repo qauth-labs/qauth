@@ -265,8 +265,9 @@ on or not.
 - The client routes of the admin API, the import of a realm file and the seed command
   take `max_agent_mode`, `spawn_allowlist` and `registered_rights`, and `event_audiences`,
   the resources a client may report about. In the admin API and an import each change of one is a
-  security change, whatever its direction: it needs a passkey approval, whose page names each agent
-  type and each right.
+  security change, whatever its direction: it needs a passkey approval, whose page lists each agent
+  type and each right. An agent type is its `client_id`, with its name too in the approval of a
+  `clients.update`; the lists a client loses whole are one line each where they do not fit.
 
 ### The settings of the tree
 

@@ -653,8 +653,12 @@
 >   so whoever reads a list asks what the client is, as before.
 > - An entry of `spawn_allowlist` is held to the realm when the list is written and at no other
 >   change, so that an entry that is no agent type any more never holds off a lower mode.
-> - The approver reads each agent type by its `client_id` and its name, and each action and place
->   on a line of its own. A change that does not fit an approval is refused, and is made in parts.
+> - The approver reads each agent type by its `client_id`, with its name when the change is an
+>   update of the client, and each action and place on a line of its own. A change that does not fit
+>   an approval is refused, and is made in parts. A list that is taken away whole is one line where it
+>   does not fit, so that a client never keeps what it may do because it may do too much.
+> - A list left on a client where it does nothing is shown as added in the change that makes the
+>   client an agent type, or confidential, and so gives it effect.
 >
 > No other rule changed.
 

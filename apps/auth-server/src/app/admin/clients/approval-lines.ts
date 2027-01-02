@@ -9,6 +9,7 @@ import {
   type ClientFieldProblem,
   declinesDpopDefault,
   reviewedClientFields,
+  reviewedState,
 } from './fields';
 import type { AdminClient } from './representation';
 
@@ -232,6 +233,37 @@ function rightsLines(before: unknown, after: unknown): RenderedField[] {
   });
 }
 
+/**
+ * The one line of a list of an agent type, or of a reporting client, that the
+ * change takes away whole (#1741), or nothing where some of it stays. It says
+ * all there is to approve, since nothing is granted and nothing is left.
+ */
+function takenWholeLine(
+  name: ClientFieldName,
+  state: AdminClient,
+  client: AdminClient
+): RenderedField | undefined {
+  const value = 'none: every one of them is removed';
+  if (name === 'spawnAllowlist' || name === 'eventAudiences') {
+    return client[name].length === 0
+      ? { label: name, before: `${state[name].length} entries`, value }
+      : undefined;
+  }
+  if (
+    name !== 'registeredRights' ||
+    Object.keys(client.registeredRights).length > 0
+  )
+    return undefined;
+  const entries = Object.values(state.registeredRights);
+  const count = (of: (entry: AgentRights[string]) => unknown) =>
+    entries.reduce((sum, entry) => sum + listOf(of(entry)).length, 0);
+  return {
+    label: name,
+    before: `${count((entry) => entry.actions)} actions and ${count((entry) => entry.locations)} locations of ${Object.keys(state.registeredRights).sort().join(', ')}`,
+    value,
+  };
+}
+
 /** A list or key set that is set where it was null, or the reverse. */
 function presenceLine(
   name: ClientFieldName,
@@ -251,8 +283,13 @@ function presenceLine(
  * a list as the entries it removes and adds, a key set as its keys, any
  * other field beside the value it replaces. A client that becomes
  * `native_backend` without the DPoP that profile has by default says so, even
- * where the stored value stays `false` (`declinesDpopDefault`). An agent type
- * of `spawnAllowlist` is shown with its name, from `names`.
+ * where the stored value stays `false` (`declinesDpopDefault`), and a list that
+ * takes effect again is shown as added (`reviewedState`). An agent type of
+ * `spawnAllowlist` is shown with its name, from `names`.
+ *
+ * Where that is more than an approval shows, a list of an agent type or of a
+ * reporting client that is taken away whole is one line (`takenWholeLine`): the
+ * longest may not keep a client from losing what it may do.
  */
 export function clientChangeLines(
   state: AdminClient,
@@ -260,10 +297,30 @@ export function clientChangeLines(
   headerLines: number,
   names: AgentTypeNames = {}
 ): ClientChangeLines {
+  const each = changeLines(state, client, headerLines, names, false);
+  return each.problems.length === 0
+    ? each
+    : changeLines(state, client, headerLines, names, true);
+}
+
+/** {@link clientChangeLines}, with each list taken away whole on one line where `short`. */
+function changeLines(
+  state: AdminClient,
+  client: AdminClient,
+  headerLines: number,
+  names: AgentTypeNames,
+  short: boolean
+): ClientChangeLines {
   const lines = new LineCollector();
+  const shownState = reviewedState(state, client);
   for (const name of reviewedClientFields(state, client)) {
-    const before = state[name];
+    const before = shownState[name];
     const after = client[name];
+    const whole = short ? takenWholeLine(name, state, client) : undefined;
+    if (whole !== undefined) {
+      lines.add(name, whole);
+      continue;
+    }
     if (
       name === 'dpopBoundAccessTokens' &&
       declinesDpopDefault(state, client)

@@ -260,8 +260,9 @@ You set it as `spawnAllowlist` of `clients.create` and `clients.update`, on the 
 **Agent** tab in the admin console, which offers the realm's agent types by name, or as a member
 of a client in the [realm file](/reference/realm-file/#clients), which an import and the
 [seed command](/operate/docker/#first-party-clients-adr-017) write. Every change needs
-`clients.security` and an approval, one that takes a type off too, and the approver reads each
-type by its `client_id` and name.
+`clients.security` and an approval, one that takes a type off too. The approver of a
+`clients.update` reads each type by its `client_id` and name, and of a `clients.create` or an
+import by its `client_id`.
 
 ```json
 {
@@ -540,6 +541,8 @@ A change that needs approval and cannot be shown that way answers `422`
 before it is filed: a value longer than one line of an approval shows (about
 1000 characters), or more lines than the 50 an approval holds, the
 client's name and owner among them. File it as smaller changes.
+A `spawnAllowlist`, `registeredRights` or `eventAudiences` that the change empties is one line where
+its entries do not fit, so you can always take them away at once.
 A registration answers `400` for the same reason. Removing first-party trust revokes every
 refresh token of the client.
 

@@ -4941,7 +4941,9 @@ it.
 - **A client that stops being an agent type loses its lists.** `clients.update` with
   `isAgent: false` or `maxAgentMode: null` takes the types it may start and its rights away, where it
   left them stored. Set them again when you make it an agent type again. A client made public loses
-  its `event_audiences` the same way.
+  its `event_audiences` the same way. What an earlier release left stored takes effect again when
+  you make such a client an agent type, or confidential: the review and the approval list it as
+  added. Take it off in the same change if you do not want it.
 - **The version of every client is another.** The three are part of its `ETag`, so an approval
   filed before the upgrade and not used yet fits the client no more: file it again.
 

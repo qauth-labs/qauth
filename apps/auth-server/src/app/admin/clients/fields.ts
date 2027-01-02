@@ -708,15 +708,48 @@ export function declinesDpopDefault(
 }
 
 /**
+ * `before` as a review of the change to `after` shows it (#1741). An earlier
+ * release left `spawnAllowlist` and `registeredRights` stored on a client that
+ * stopped being an agent type, and `eventAudiences` on one made public, where
+ * they do nothing. A change that makes such a client an agent type, or
+ * confidential, gives them effect again without moving the stored value, so a
+ * review shows all there is then as gained.
+ */
+export function reviewedState(
+  before: AdminClient,
+  after: AdminClient
+): AdminClient {
+  const agentType = !isAgentType(before) && isAgentType(after);
+  const confidential =
+    before.tokenEndpointAuthMethod === 'none' &&
+    after.tokenEndpointAuthMethod !== 'none';
+  return {
+    ...before,
+    ...(agentType && after.spawnAllowlist.length > 0
+      ? { spawnAllowlist: [] }
+      : {}),
+    ...(agentType && Object.keys(after.registeredRights).length > 0
+      ? { registeredRights: {} }
+      : {}),
+    ...(confidential && after.eventAudiences.length > 0
+      ? { eventAudiences: [] }
+      : {}),
+  };
+}
+
+/**
  * The fields a review of the change from `before` to `after` shows, in table
- * order: those it changes, and `dpopBoundAccessTokens` where it declines the
- * profile's default ({@link declinesDpopDefault}).
+ * order: those it changes or gives effect ({@link reviewedState}), and
+ * `dpopBoundAccessTokens` where it declines the profile's default
+ * ({@link declinesDpopDefault}).
  */
 export function reviewedClientFields(
   before: AdminClient,
   after: AdminClient
 ): ClientFieldName[] {
-  const changed = new Set(changedClientFields(before, after));
+  const changed = new Set(
+    changedClientFields(reviewedState(before, after), after)
+  );
   if (declinesDpopDefault(before, after)) changed.add('dpopBoundAccessTokens');
   return (Object.keys(CLIENT_FIELDS) as ClientFieldName[]).filter((name) =>
     changed.has(name)
@@ -916,8 +949,9 @@ function memberOf(pointer: string): string {
  * is in, so a member the table does not hold, a read-only one included,
  * fails the request closed (`classifyByField`), and every member the patched
  * client holds differently besides, which the patch did not name but its
- * rules changed; each member is classified by its change on the patched
- * client ({@link classificationOfClientChange}), and the update always needs
+ * rules changed or gave effect ({@link reviewedState}); each member is
+ * classified by its change on the patched client
+ * ({@link classificationOfClientChange}), and the update always needs
  * `clients.read` too: it answers the client.
  */
 export function classifyClientPatch(
@@ -925,13 +959,14 @@ export function classifyClientPatch(
   state: AdminClient
 ): Classification {
   const { client } = applyClientPatch(state, request.body);
+  const before = reviewedState(state, client);
   const fields: Record<string, FieldRule<AdminClient>> = {};
   for (const name of PATCHABLE_CLIENT_FIELDS) {
-    fields[name] = () => classificationOfClientChange(name, state, client);
+    fields[name] = () => classificationOfClientChange(name, before, client);
   }
   const members = new Set([
     ...mergePatchLeafPaths(request.body).map(memberOf),
-    ...changedClientFields(state, client),
+    ...changedClientFields(before, client),
   ]);
   return mergeClassifications([
     READ,

@@ -2101,6 +2101,113 @@ describe('what an operator gives an agent type, and who may report on agents (#1
     ).toMatchObject({ spawnAllowlist: ['reviewer'], registeredRights: RIGHTS });
   });
 
+  it('fits what a client loses in one approval, however much it held', () => {
+    const entries = (count: number, of: (i: number) => string) =>
+      Array.from({ length: count }, (_, i) => of(i));
+    const held = agentType({
+      spawnAllowlist: entries(50, (i) => `type-${i}`),
+      registeredRights: Object.fromEntries(
+        entries(16, (i) => `adapter-${i}`).map((adapter) => [
+          adapter,
+          {
+            actions: entries(64, (i) => `action:${i}`),
+            locations: entries(64, (i) => `https://${adapter}.example/${i}`),
+          },
+        ])
+      ),
+    });
+    for (const body of [{ isAgent: false }, { maxAgentMode: null }]) {
+      const applied = applyClientPatch(held, body);
+      expect(() => assertShownInFull(patch(body), held, applied)).not.toThrow();
+      expect(
+        render(CLIENT_OPERATION_IDS.update, body, held).fields?.slice(-2)
+      ).toEqual([
+        {
+          label: 'spawnAllowlist',
+          before: '50 entries',
+          value: 'none: every one of them is removed',
+        },
+        {
+          label: 'registeredRights',
+          before: expect.stringMatching(
+            /^1024 actions and 1024 locations of adapter-0, adapter-1, .*adapter-9$/
+          ),
+          value: 'none: every one of them is removed',
+        },
+      ]);
+    }
+    const reporter = client({
+      eventAudiences: entries(60, (i) => `https://notes.example/${i}`),
+    });
+    const open = { tokenEndpointAuthMethod: 'none' };
+    expect(
+      render(CLIENT_OPERATION_IDS.update, open, reporter).fields
+    ).toContainEqual({
+      label: 'eventAudiences',
+      before: '60 entries',
+      value: 'none: every one of them is removed',
+    });
+    // What stays in part, or is gained, is shown entry by entry, or not filed.
+    for (const body of [
+      { registeredRights: { 'adapter-0': null } },
+      { spawnAllowlist: ['type-0'] },
+    ])
+      expect(() =>
+        assertShownInFull(patch(body), held, applyClientPatch(held, body))
+      ).toThrow(expect.objectContaining({ statusCode: 422 }));
+  });
+
+  it('shows a list an earlier release left stored as gained, when a change gives it effect again', () => {
+    const left = agentType({ maxAgentMode: null });
+    const body = { maxAgentMode: 'exec' };
+    const preview = previewClientPatch(
+      OPERATION_REGISTRY,
+      { realmId: REALM, clientId: CLIENT },
+      body,
+      left
+    );
+    expect(preview.changes).toMatchObject([
+      { path: 'maxAgentMode', before: null, after: 'exec' },
+      {
+        path: 'spawnAllowlist',
+        before: [],
+        after: ['reviewer'],
+        direction: 'loosening',
+      },
+      {
+        path: 'registeredRights',
+        before: {},
+        after: RIGHTS,
+        direction: 'loosening',
+      },
+    ]);
+    const labels = (state: AdminClient, patched: unknown) =>
+      render(CLIENT_OPERATION_IDS.update, patched, state).fields?.map(
+        ({ label }) => label
+      );
+    expect(labels(left, body)).toEqual(
+      expect.arrayContaining([
+        'spawnAllowlist added',
+        'registeredRights github action added',
+      ])
+    );
+    // Naming the very list that is stored hides it no more than leaving it out.
+    expect(labels(left, { ...body, spawnAllowlist: ['reviewer'] })).toContain(
+      'spawnAllowlist added'
+    );
+    // Taken away in the same change, it is shown to go.
+    expect(labels(left, { ...body, spawnAllowlist: [] })).toContain(
+      'spawnAllowlist removed'
+    );
+    const open = client({
+      tokenEndpointAuthMethod: 'none',
+      eventAudiences: [NOTES],
+    });
+    expect(
+      labels(open, { tokenEndpointAuthMethod: 'client_secret_basic' })
+    ).toContain('eventAudiences added');
+  });
+
   it('lets only a confidential client report on agents, and takes the list away from one made public', () => {
     const reporter = client({ eventAudiences: [NOTES] });
     expect(

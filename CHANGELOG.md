@@ -392,8 +392,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   client may report about. Only the seed manifest set them before, and an import through
   the admin API, which refused a change of one, applies it now. Every change needs
   `clients.security` and a passkey approval, one that takes something away too, and the
-  approver reads each agent type by its `client_id` and name, and each action and place on a line of
-  its own. The client's page has an **Agent** tab: its mode, the realm's agent types to choose from,
+  approver of an update reads each agent type by its `client_id` and name, and each action and place
+  on a line of its own. The client's page has an **Agent** tab: its mode, the realm's agent types to choose from,
   a group of fields for each credential adapter, and the stored values as JSON.
   The rules are the realm file's: the first two only on an agent type, an entry only when it
   is an agent type of the realm, the third never on a public client. **A client that stops being

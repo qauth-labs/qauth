@@ -11,6 +11,7 @@ import {
   type ClientPatchOptions,
   directionOfClientChange,
   reviewedClientFields,
+  reviewedState,
 } from './fields';
 import { CLIENT_OPERATION_IDS } from './operations';
 import type { AdminClient } from './representation';
@@ -96,16 +97,17 @@ export function previewClientPatch(
     state,
     operationStateVersion(update, state)
   );
+  const before = reviewedState(state, client);
   return {
     classification,
     changes: reviewedClientFields(state, client).map((name) => ({
       path: name,
-      before: state[name],
+      before: before[name],
       after: client[name],
-      direction: directionOfClientChange(name, state, client),
-      classification: classificationOfClientChange(name, state, client),
+      direction: directionOfClientChange(name, before, client),
+      classification: classificationOfClientChange(name, before, client),
       secret: false,
-      environmentBound: isEnvironmentBound(name, state[name], client[name]),
+      environmentBound: isEnvironmentBound(name, before[name], client[name]),
     })),
   };
 }
