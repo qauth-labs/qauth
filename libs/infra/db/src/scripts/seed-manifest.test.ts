@@ -116,6 +116,64 @@ describe('manifestSchema', () => {
       expect(parse(refused).success, JSON.stringify(refused)).toBe(false);
   });
 
+  describe('the resources a client may report about (ADR-014 §7, #1678)', () => {
+    const parse = (event_audiences: unknown, fields = {}) =>
+      manifestSchema.safeParse({
+        realm: 'master',
+        clients: [{ ...machineClient, event_audiences, ...fields }],
+      });
+    const NOTES = 'https://notes.example.com/api';
+
+    it('takes absolute URIs, as the aud of a token has them', () => {
+      const audiences = [NOTES, 'urn:example:files'];
+      expect(parse(audiences).data?.clients?.[0]?.event_audiences).toEqual(
+        audiences
+      );
+      expect(parse([]).success).toBe(true);
+    });
+
+    it.each([
+      ['no absolute URI', 'notes.example.com/api'],
+      ['a path alone', '/api'],
+      ['a client_id', 'notes-api'],
+      ['an empty string', ''],
+      ['a URI with a fragment', `${NOTES}#notes`],
+      ['a URI with a space', `${NOTES} `],
+      ['a QAuth API audience', 'urn:qauth:aud:account:v1-rc.1'],
+    ])('refuses %s, and names it', (_label, entry) => {
+      const { error } = parse([NOTES, entry]);
+      expect(error?.issues).toMatchObject([
+        {
+          path: ['clients', 0, 'event_audiences', 1],
+          message: expect.stringContaining(
+            `"${entry}": an entry of event_audiences `
+          ),
+        },
+      ]);
+    });
+
+    it.each([null, NOTES, [1]])(
+      'refuses %j, which is no list of them',
+      (value) => {
+        expect(parse(value).success).toBe(false);
+      }
+    );
+
+    it('refuses one on a public client, and no empty list', () => {
+      const PUBLIC = { token_endpoint_auth_method: 'none' };
+      expect(parse([NOTES], PUBLIC).error?.issues).toMatchObject([
+        {
+          path: ['clients', 0, 'event_audiences'],
+          message: expect.stringContaining('public client'),
+        },
+      ]);
+      expect(parse([], PUBLIC).success).toBe(true);
+      expect(
+        parse([NOTES], { token_endpoint_auth_method: undefined }).success
+      ).toBe(true);
+    });
+  });
+
   it('accepts a manifest with only CIMD entries, or with both kinds', () => {
     expect(
       manifestSchema.safeParse({ realm: 'master', cimd_clients: [cimdClient] })
@@ -177,6 +235,10 @@ describe('manifestSchema', () => {
     [
       'rights of an agent type (ADR-014 §5, #1701)',
       { registered_rights: { github: { actions: ['contents:read'] } } },
+    ],
+    [
+      'resources to report about (ADR-014 §7, #1678)',
+      { event_audiences: ['https://notes.example.com/api'] },
     ],
   ])('refuses a CIMD entry carrying %s', (_label, extra) => {
     const result = manifestSchema.safeParse({

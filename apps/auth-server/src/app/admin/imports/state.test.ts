@@ -61,6 +61,7 @@ function row(overrides: Record<string, unknown> = {}): OAuthClientRecord {
     idJagTargets: [],
     spawnAllowlist: [],
     registeredRights: {},
+    eventAudiences: null,
     webauthnAllowedOrigins: [],
     verifiedDomain: null,
     firstPartyProfile: null,
@@ -104,6 +105,7 @@ const ROWS: readonly [string, OAuthClientRecord][] = [
         ],
       },
       description: 'Nightly reports',
+      eventAudiences: ['urn:example:b', 'https://api.example.com/a'],
     }),
   ],
   [

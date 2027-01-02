@@ -111,6 +111,7 @@ function row(overrides: Record<string, unknown> = {}): OAuthClientRecord {
     idJagTargets: [],
     spawnAllowlist: [],
     registeredRights: {},
+    eventAudiences: null,
     webauthnAllowedOrigins: [],
     verifiedDomain: null,
     firstPartyProfile: null,
@@ -756,7 +757,9 @@ describe('applyPlan (#531)', () => {
     const realm = new FakeRealm([stored]);
     expect(realm.plan({ clients: [backend] }).changes).toEqual([]);
     await realm.apply(
-      realm.plan({ clients: [{ ...backend, dpop_bound_access_tokens: false }] })
+      realm.plan({
+        clients: [{ ...backend, dpop_bound_access_tokens: false }],
+      })
     );
     expect(realm.events).toContainEqual({
       type: 'urn:qauth:event:client.first_party_changed:v1-rc.0',

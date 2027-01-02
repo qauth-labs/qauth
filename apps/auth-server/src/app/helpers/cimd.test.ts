@@ -637,6 +637,17 @@ describe('toCimdClientInsert — no right of an agent type (ADR-014 §5, #1701)'
   });
 });
 
+describe('toCimdClientInsert — no resource to report about (ADR-014 §7, #1678)', () => {
+  it('pins eventAudiences to null, whatever the document says', () => {
+    const audiences = ['https://notes.example.com/api'];
+    const doc = cimdDocumentSchema.parse(
+      validDoc({ event_audiences: audiences, eventAudiences: audiences })
+    );
+    const insert = toCimdClientInsert('realm-1', CLIENT_ID, doc, 'sentinel');
+    expect(insert.eventAudiences).toBeNull();
+  });
+});
+
 describe('toCimdClientInsert — never DPoP-bound by its document (RFC 9449 §5.2, #480)', () => {
   it('pins dpopBoundAccessTokens to false, whatever the document says', () => {
     // RFC 9449 §5.2 defines `dpop_bound_access_tokens` as client metadata, but
@@ -813,7 +824,9 @@ describe('toCimdClientInsert — grant/response type tolerance (RFC 7591 §2)', 
 
   it('rejects a document whose declared grant_types contain nothing QAuth supports', () => {
     const doc = cimdDocumentSchema.parse(
-      validDoc({ grant_types: ['urn:ietf:params:oauth:grant-type:jwt-bearer'] })
+      validDoc({
+        grant_types: ['urn:ietf:params:oauth:grant-type:jwt-bearer'],
+      })
     );
     expect(() => toCimdClientInsert(REALM, CLIENT_ID, doc, SENTINEL)).toThrow(
       InvalidClientError
@@ -1171,7 +1184,9 @@ describe('backchannel_logout_uri in a CIMD document (OpenID Connect Back-Channel
 
   it('re-checks the form at materialisation, for a document cached before the field was read', () => {
     const doc = cimdDocumentSchema.parse(
-      validDoc({ backchannel_logout_uri: 'http://app.example.com/backchannel' })
+      validDoc({
+        backchannel_logout_uri: 'http://app.example.com/backchannel',
+      })
     );
     expect(
       toCimdClientInsert(REALM, CLIENT_ID, doc, SENTINEL).backchannelLogoutUri
@@ -1422,7 +1437,9 @@ describe('fetchAndValidateCimdDocument — transient and terminal failures (CIMD
   it('never serves a copy a newer response marked not to be cached replaced', async () => {
     const fastify = await cachedOnce();
     egressGet.mockResolvedValue(
-      ok(validDoc({ client_name: 'Replaced' }), { 'cache-control': 'no-store' })
+      ok(validDoc({ client_name: 'Replaced' }), {
+        'cache-control': 'no-store',
+      })
     );
     expect(
       (await fetchAndValidateCimdDocument(fastify, CLIENT_ID, POLICY))

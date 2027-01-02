@@ -28,6 +28,7 @@ import {
   normaliseWebAuthnOrigin,
   protectedResourceAccessTokenAlgSchema,
   protectedResourceClientsSchema,
+  protectedResourceIndicatorProblem,
   protectedResourceIndicatorSchema,
   protectedResourceNameSchema,
   protectedResourceScopesSchema,
@@ -145,6 +146,20 @@ const spawnAllowlistZ = z
   })
   .meta({ uniqueItems: true });
 
+/**
+ * A resource a client may report about (ADR-014 §7, #1678), by the rules of a
+ * registered resource. The refusal names the entry, since it is the operator's own
+ * manifest.
+ */
+const eventAudienceZ = z.string().superRefine((value, ctx) => {
+  const problem = protectedResourceIndicatorProblem(value);
+  if (problem !== undefined)
+    ctx.addIssue({
+      code: 'custom',
+      message: `"${value}": an entry of event_audiences ${problem}`,
+    });
+});
+
 export const clientSpecSchema = z
   .object({
     client_id: z.string().min(1).max(255),
@@ -227,6 +242,11 @@ export const clientSpecSchema = z
     // document or the developer API accepts it. Omitted ⇒ `{}` ⇒ no right at
     // all: an authorization request that asks for one is refused.
     registered_rights: agentRightsSchema.optional(),
+    // ADR-014 §7 (#1678): the resources this client may report the actions of
+    // agents for, each exactly as the `aud` of a token names it. Like
+    // `max_agent_mode`, no registration path, CIMD document or the developer API
+    // accepts it. Omitted or `[]` ⇒ NULL ⇒ no report of the client is taken.
+    event_audiences: z.array(eventAudienceZ).optional(),
     // ADR-011 (#434): the foreign authorization servers and MCP servers this
     // client may name when it mints an ID-JAG, and the resources it may redeem
     // one for. Separate from `audience`, which bounds the QAuth tokens
@@ -354,6 +374,18 @@ export const clientSpecSchema = z
       message:
         'token_endpoint_auth_method=private_key_jwt requires either jwks or jwks_uri',
       path: ['token_endpoint_auth_method'],
+    }
+  )
+  // #1678: a public client proves nothing by its `client_id`, so nothing it says
+  // of an agent is taken.
+  .refine(
+    (spec) =>
+      (spec.event_audiences ?? []).length === 0 ||
+      spec.token_endpoint_auth_method !== 'none',
+    {
+      message:
+        'event_audiences cannot be set on a public client (token_endpoint_auth_method=none): only a client that proves who it is may report what an agent did',
+      path: ['event_audiences'],
     }
   )
   // #891: the list narrows `scopes` for one grant, so it names only scopes

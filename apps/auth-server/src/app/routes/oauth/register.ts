@@ -318,6 +318,9 @@ export default async function (fastify: FastifyInstance) {
         // operator registers, in a realm file. Pinned like `spawnAllowlist`,
         // and the request schema defines no such field.
         registeredRights: {},
+        // ADR-014 §7 (#1678): no resource to report about, which only an operator
+        // names, in the seed manifest. Pinned the same way.
+        eventAudiences: null,
         // RFC 9449 §5.2 (#480): whether the client must use DPoP is the
         // operator's decision, made in the seed manifest. Pinned like
         // `idJagTargets`; the request schema defines no such field.
