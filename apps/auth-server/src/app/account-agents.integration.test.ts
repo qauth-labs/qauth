@@ -653,9 +653,9 @@ describe('the agents of a person (#1664, real containers)', () => {
       expect(stored.image.equals(sent)).toBe(false);
       expect(chunkTypes(stored.image)).toEqual(['IHDR', 'IDAT', 'IEND']);
       expect(stored.image.includes(MARKER)).toBe(false);
-      expect(
-        PNG.sync.read(stored.image).data.equals(PNG.sync.read(sent).data)
-      ).toBe(true);
+      // The same pixels in a file without the rest: pngjs reads no bytes after IEND.
+      const pixels = PNG.sync.read(rgbaPng(40, 24)).data;
+      expect(PNG.sync.read(stored.image).data.equals(pixels)).toBe(true);
       const sha256 = createHash('sha256').update(stored.image).digest('hex');
       expect(stored.sha256).toBe(sha256);
       expect(response.json()).toMatchObject({
