@@ -322,6 +322,7 @@ scenarios:
       family: started
       credentials: issuable
       refresh: active
+      secondUse: replay
       issuance: issuable
     setup:
       - run:
@@ -360,6 +361,7 @@ scenarios:
       family: withheld
       credentials: issuable
       refresh: active
+      secondUse: replay
       issuance: issuable
     setup:
       - run:
@@ -398,6 +400,7 @@ scenarios:
       family: started
       credentials: issuable
       refresh: active
+      secondUse: replay
       issuance: issuable
     vars:
       codeScopes: '["profile"]'
@@ -438,6 +441,7 @@ scenarios:
       family: withheld
       credentials: issuable
       refresh: active
+      secondUse: replay
       issuance: issuable
     vars:
       codeScopes: '["profile"]'
@@ -478,6 +482,7 @@ scenarios:
       family: started
       credentials: issuable
       refresh: active
+      secondUse: replay
       issuance: issuable
     setup:
       - run:
@@ -507,6 +512,7 @@ scenarios:
       family: started
       credentials: issuable
       refresh: active
+      secondUse: replay
       issuance: issuable
     setup:
       - run:
@@ -541,6 +547,7 @@ scenarios:
       family: started
       credentials: issuable
       refresh: active
+      secondUse: replay
       issuance: issuable
     setup:
       - run:
@@ -578,6 +585,7 @@ scenarios:
       family: started
       credentials: issuable
       refresh: active
+      secondUse: replay
       issuance: issuable
     setup:
       - run:
@@ -607,6 +615,7 @@ scenarios:
       family: started
       credentials: issuable
       refresh: active
+      secondUse: replay
       issuance: issuable
     request:
       headers: { Host: nobody.invalid }
@@ -631,6 +640,7 @@ scenarios:
       family: started
       credentials: issuable
       refresh: active
+      secondUse: replay
       issuance: issuable
     setup:
       - run:
@@ -694,6 +704,7 @@ scenarios:
       family: started
       credentials: issuable
       refresh: active
+      secondUse: replay
       issuance: issuable
     request:
       headers: { Content-Type: text/xml }
@@ -715,6 +726,7 @@ scenarios:
       family: started
       credentials: issuable
       refresh: active
+      secondUse: replay
       issuance: issuable
     setup:
       - run: [node, --eval, "process.stdout.write('a'.repeat(1024 * 1024 + 1))"]
@@ -740,6 +752,7 @@ scenarios:
       family: started
       credentials: issuable
       refresh: active
+      secondUse: replay
       issuance: issuable
     request:
       headers: { Content-Type: application/json }
@@ -761,6 +774,7 @@ scenarios:
       family: started
       credentials: issuable
       refresh: active
+      secondUse: replay
       issuance: issuable
     request:
       form:
@@ -783,6 +797,7 @@ scenarios:
       family: started
       credentials: issuable
       refresh: active
+      secondUse: replay
       issuance: issuable
     setup:
       - run:
@@ -815,6 +830,7 @@ scenarios:
       family: started
       credentials: issuable
       refresh: active
+      secondUse: replay
       issuance: issuable
     setup:
       - run:
@@ -850,6 +866,7 @@ scenarios:
       family: started
       credentials: issuable
       refresh: active
+      secondUse: replay
       issuance: issuable
     setup:
       - run:
@@ -888,6 +905,7 @@ scenarios:
       family: started
       credentials: issuable
       refresh: active
+      secondUse: replay
       issuance: issuable
     setup:
       - run:
@@ -920,6 +938,7 @@ scenarios:
       family: started
       credentials: issuable
       refresh: active
+      secondUse: replay
       issuance: issuable
     setup:
       - run:
@@ -955,6 +974,7 @@ scenarios:
       family: started
       credentials: issuable
       refresh: active
+      secondUse: replay
       issuance: issuable
     setup:
       - run:
@@ -987,6 +1007,7 @@ scenarios:
       family: started
       credentials: issuable
       refresh: active
+      secondUse: replay
       issuance: issuable
     request:
       headers: { Authorization: 'Basic !' }
@@ -1008,6 +1029,7 @@ scenarios:
       family: started
       credentials: issuable
       refresh: active
+      secondUse: replay
       issuance: issuable
     request:
       headers: { Authorization: null }
@@ -1031,6 +1053,7 @@ scenarios:
       family: started
       credentials: issuable
       refresh: active
+      secondUse: replay
       issuance: issuable
     request:
       headers: { Authorization: 'Basic {basic.unknownClient}' }
@@ -1052,6 +1075,7 @@ scenarios:
       family: started
       credentials: issuable
       refresh: active
+      secondUse: replay
       issuance: issuable
     request:
       headers: { Authorization: null }
@@ -1076,6 +1100,7 @@ scenarios:
       family: started
       credentials: issuable
       refresh: active
+      secondUse: replay
       issuance: issuable
     vars:
       changedClient: token-basic
@@ -1126,6 +1151,7 @@ scenarios:
       family: started
       credentials: issuable
       refresh: active
+      secondUse: replay
       issuance: issuable
     vars:
       changedClient: token-post
@@ -1181,6 +1207,7 @@ scenarios:
       family: started
       credentials: issuable
       refresh: active
+      secondUse: replay
       issuance: issuable
     request:
       headers: { Authorization: 'Basic {basic.publicClient}' }
@@ -1202,6 +1229,7 @@ scenarios:
       family: started
       credentials: issuable
       refresh: active
+      secondUse: replay
       issuance: issuable
     request:
       headers: { Authorization: null }
@@ -1226,6 +1254,7 @@ scenarios:
       family: started
       credentials: issuable
       refresh: active
+      secondUse: replay
       issuance: issuable
     setup:
       - run:
@@ -1257,6 +1286,7 @@ scenarios:
       family: started
       credentials: issuable
       refresh: active
+      secondUse: replay
       issuance: issuable
     setup:
       - run:
@@ -1291,6 +1321,7 @@ scenarios:
       family: started
       credentials: issuable
       refresh: active
+      secondUse: replay
       issuance: issuable
     request:
       headers: { Authorization: null }
@@ -1314,6 +1345,7 @@ scenarios:
       family: started
       credentials: issuable
       refresh: active
+      secondUse: replay
       issuance: issuable
     request:
       headers: { Authorization: null }
@@ -1339,6 +1371,7 @@ scenarios:
       family: started
       credentials: issuable
       refresh: active
+      secondUse: replay
       issuance: issuable
     setup:
       - run:
@@ -1376,6 +1409,7 @@ scenarios:
       family: started
       credentials: issuable
       refresh: active
+      secondUse: replay
       issuance: issuable
     vars:
       changedClient: token-assertion
@@ -1434,6 +1468,7 @@ scenarios:
       family: started
       credentials: issuable
       refresh: active
+      secondUse: replay
       issuance: issuable
     setup:
       - run:
@@ -1471,6 +1506,7 @@ scenarios:
       family: started
       credentials: issuable
       refresh: active
+      secondUse: replay
       issuance: issuable
     setup:
       - run:
@@ -1508,6 +1544,7 @@ scenarios:
       family: started
       credentials: issuable
       refresh: active
+      secondUse: replay
       issuance: issuable
     setup:
       - run:
@@ -1564,6 +1601,7 @@ scenarios:
       family: started
       credentials: issuable
       refresh: active
+      secondUse: replay
       issuance: issuable
     setup:
       - run:
@@ -1601,6 +1639,7 @@ scenarios:
       family: started
       credentials: issuable
       refresh: active
+      secondUse: replay
       issuance: issuable
     setup:
       - run:
@@ -1646,6 +1685,7 @@ scenarios:
       family: started
       credentials: issuable
       refresh: active
+      secondUse: replay
       issuance: issuable
     request:
       form:
@@ -1668,6 +1708,7 @@ scenarios:
       family: started
       credentials: issuable
       refresh: active
+      secondUse: replay
       issuance: issuable
     vars:
       client: https://token-document.invalid/client.json
@@ -1689,6 +1730,7 @@ scenarios:
       family: started
       credentials: issuable
       refresh: active
+      secondUse: replay
       issuance: issuable
     vars:
       client: token-nobody
@@ -1710,6 +1752,7 @@ scenarios:
       family: started
       credentials: issuable
       refresh: active
+      secondUse: replay
       issuance: issuable
     vars:
       client: consent-disabled
@@ -1752,6 +1795,7 @@ scenarios:
       family: started
       credentials: issuable
       refresh: active
+      secondUse: replay
       issuance: issuable
     vars:
       client: token-agent
@@ -1773,6 +1817,7 @@ scenarios:
       family: started
       credentials: issuable
       refresh: active
+      secondUse: replay
       issuance: issuable
     setup:
       - run:
@@ -1821,6 +1866,7 @@ scenarios:
       family: started
       credentials: issuable
       refresh: active
+      secondUse: replay
       issuance: issuable
     setup:
       - run:
@@ -1852,6 +1898,7 @@ scenarios:
       family: started
       credentials: issuable
       refresh: active
+      secondUse: replay
       issuance: issuable
     setup:
       - run:
@@ -1891,6 +1938,7 @@ scenarios:
       family: started
       credentials: issuable
       refresh: active
+      secondUse: replay
       issuance: issuable
     setup:
       - run:
@@ -1924,6 +1972,7 @@ scenarios:
       family: started
       credentials: issuable
       refresh: active
+      secondUse: replay
       issuance: issuable
     vars:
       code: graphs-replay-code-nobody-issued
@@ -1945,6 +1994,7 @@ scenarios:
       family: started
       credentials: issuable
       refresh: active
+      secondUse: replay
       issuance: issuable
     vars:
       codeMillisLeft: -1000
@@ -1976,6 +2026,7 @@ scenarios:
       family: started
       credentials: issuable
       refresh: active
+      secondUse: replay
       issuance: issuable
     vars:
       codeClient: consent-web
@@ -2007,6 +2058,7 @@ scenarios:
       family: started
       credentials: issuable
       refresh: active
+      secondUse: replay
       issuance: issuable
     setup:
       - run:
@@ -2039,6 +2091,7 @@ scenarios:
       family: started
       credentials: issuable
       refresh: active
+      secondUse: replay
       issuance: issuable
     setup:
       - run:
@@ -2071,6 +2124,7 @@ scenarios:
       family: started
       credentials: issuable
       refresh: active
+      secondUse: replay
       issuance: issuable
     vars:
       codeVia: authorization_challenge
@@ -2108,6 +2162,7 @@ scenarios:
       family: started
       credentials: issuable
       refresh: active
+      secondUse: replay
       issuance: issuable
     vars:
       codeVia: authorization_challenge
@@ -2146,6 +2201,7 @@ scenarios:
       family: started
       credentials: issuable
       refresh: active
+      secondUse: replay
       issuance: issuable
     setup:
       - run:
@@ -2178,6 +2234,7 @@ scenarios:
       family: started
       credentials: issuable
       refresh: active
+      secondUse: replay
       issuance: issuable
     vars:
       codeKey: "'{someKey}'"
@@ -2209,6 +2266,7 @@ scenarios:
       family: started
       credentials: issuable
       refresh: active
+      secondUse: replay
       issuance: issuable
     vars:
       codeKey: "'{someKey}'"
@@ -2244,6 +2302,7 @@ scenarios:
       family: started
       credentials: issuable
       refresh: active
+      secondUse: replay
       issuance: issuable
     vars:
       codeKey: "'{someKey}'"
@@ -2276,6 +2335,7 @@ scenarios:
       family: started
       credentials: issuable
       refresh: active
+      secondUse: replay
       issuance: issuable
     setup:
       - run:
@@ -2308,6 +2368,7 @@ scenarios:
       family: started
       credentials: issuable
       refresh: active
+      secondUse: replay
       issuance: issuable
     vars:
       codeUsed: true
@@ -2342,6 +2403,7 @@ scenarios:
       family: started
       credentials: issuable
       refresh: active
+      secondUse: replay
       issuance: issuable
     setup:
       - run:
@@ -2389,6 +2451,7 @@ scenarios:
       family: started
       credentials: issuable
       refresh: active
+      secondUse: replay
       issuance: issuable
     vars:
       codeUser: 0199fa20-5e1a-7000-8000-000000000003
@@ -2420,6 +2483,7 @@ scenarios:
       family: started
       credentials: issuable
       refresh: active
+      secondUse: replay
       issuance: issuable
     vars:
       codeUser: 0199fa20-5e1a-7000-8000-000000000002
@@ -2460,6 +2524,7 @@ scenarios:
       family: started
       credentials: issuable
       refresh: active
+      secondUse: replay
       issuance: issuable
     vars:
       client: token-suspended
@@ -2501,6 +2566,7 @@ scenarios:
       family: started
       credentials: issuable
       refresh: active
+      secondUse: replay
       issuance: issuable
     vars:
       client: token-agent
@@ -2545,6 +2611,7 @@ scenarios:
       family: started
       credentials: grantNotAllowed
       refresh: active
+      secondUse: replay
       issuance: issuable
     setup:
       - run:
@@ -2582,6 +2649,7 @@ scenarios:
       family: started
       credentials: serviceAccountRefused
       refresh: active
+      secondUse: replay
       issuance: issuable
     vars:
       changedClient: token-basic
@@ -2632,6 +2700,7 @@ scenarios:
       family: started
       credentials: serviceAccountRefused
       refresh: active
+      secondUse: replay
       issuance: issuable
     vars:
       changedClient: token-post
@@ -2687,6 +2756,7 @@ scenarios:
       family: started
       credentials: scopeNotAllowed
       refresh: active
+      secondUse: replay
       issuance: issuable
     setup:
       - run:
@@ -2719,6 +2789,7 @@ scenarios:
       family: started
       credentials: aboveAgentMode
       refresh: active
+      secondUse: replay
       issuance: issuable
     setup:
       - run:
@@ -2752,6 +2823,7 @@ scenarios:
       family: started
       credentials: scopeNotForGrant
       refresh: active
+      secondUse: replay
       issuance: issuable
     setup:
       - run:
@@ -2784,6 +2856,7 @@ scenarios:
       family: started
       credentials: noScope
       refresh: active
+      secondUse: replay
       issuance: issuable
     setup:
       - run:
@@ -2816,6 +2889,7 @@ scenarios:
       family: started
       credentials: resourceOutside
       refresh: active
+      secondUse: replay
       issuance: issuable
     setup:
       - run:
@@ -2848,6 +2922,7 @@ scenarios:
       family: started
       credentials: issuable
       refresh: grantNotAllowed
+      secondUse: replay
       issuance: issuable
     setup:
       - run:
@@ -2881,6 +2956,7 @@ scenarios:
       family: started
       credentials: issuable
       refresh: unknown
+      secondUse: replay
       issuance: issuable
     vars:
       refreshToken: 6e6f626f647920697373756564207468697320726566726573682d746f6b656e
@@ -2902,6 +2978,7 @@ scenarios:
       family: started
       credentials: issuable
       refresh: otherClient
+      secondUse: replay
       issuance: issuable
     vars:
       refreshClient: consent-web
@@ -2933,6 +3010,7 @@ scenarios:
       family: started
       credentials: issuable
       refresh: proofMissing
+      secondUse: replay
       issuance: issuable
     vars:
       refreshKey: "'{someKey}'"
@@ -2964,6 +3042,7 @@ scenarios:
       family: started
       credentials: issuable
       refresh: keyMismatch
+      secondUse: replay
       issuance: issuable
     vars:
       refreshKey: "'{someKey}'"
@@ -2999,6 +3078,7 @@ scenarios:
       family: started
       credentials: issuable
       refresh: rotated
+      secondUse: replay
       issuance: issuable
     setup:
       - run:
@@ -3035,6 +3115,7 @@ scenarios:
       family: started
       credentials: issuable
       refresh: rotated
+      secondUse: replay
       issuance: issuable
     setup:
       - run:
@@ -3082,6 +3163,7 @@ scenarios:
       family: started
       credentials: issuable
       refresh: rotated
+      secondUse: replay
       issuance: issuable
     setup:
       - run:
@@ -3142,6 +3224,7 @@ scenarios:
       family: started
       credentials: issuable
       refresh: familyEnded
+      secondUse: replay
       issuance: issuable
     vars:
       refreshBasis: administrative
@@ -3174,6 +3257,7 @@ scenarios:
       family: started
       credentials: issuable
       refresh: treeOff
+      secondUse: replay
       issuance: issuable
     vars:
       refreshTree: >-
@@ -3206,6 +3290,7 @@ scenarios:
       family: started
       credentials: issuable
       refresh: expired
+      secondUse: replay
       issuance: issuable
     vars:
       refreshMillisLeft: -1000
@@ -3237,6 +3322,7 @@ scenarios:
       family: started
       credentials: issuable
       refresh: userDisabled
+      secondUse: replay
       issuance: issuable
     vars:
       refreshUser: 0199fa20-5e1a-7000-8000-000000000003
@@ -3268,6 +3354,7 @@ scenarios:
       family: started
       credentials: issuable
       refresh: beforeDisablement
+      secondUse: replay
       issuance: issuable
     vars:
       refreshUser: 0199fa20-5e1a-7000-8000-000000000002
@@ -3308,6 +3395,7 @@ scenarios:
       family: started
       credentials: issuable
       refresh: beforeSuspension
+      secondUse: replay
       issuance: issuable
     vars:
       client: token-suspended
@@ -3349,6 +3437,7 @@ scenarios:
       family: started
       credentials: issuable
       refresh: consentLapsed
+      secondUse: replay
       issuance: issuable
     vars:
       refreshBasis: administrative
@@ -3381,6 +3470,7 @@ scenarios:
       family: started
       credentials: issuable
       refresh: sessionEnded
+      secondUse: replay
       issuance: issuable
     vars:
       refreshBasis: administrative
@@ -3430,6 +3520,7 @@ scenarios:
       family: started
       credentials: issuable
       refresh: resourceOutside
+      secondUse: replay
       issuance: issuable
     setup:
       - run:
@@ -3462,6 +3553,7 @@ scenarios:
       family: started
       credentials: issuable
       refresh: widerScope
+      secondUse: replay
       issuance: issuable
     setup:
       - run:
@@ -3494,6 +3586,7 @@ scenarios:
       family: started
       credentials: issuable
       refresh: scopeNotAllowed
+      secondUse: replay
       issuance: issuable
     vars:
       refreshScopes: '["openid", "read:notes"]'
@@ -3525,6 +3618,7 @@ scenarios:
       family: started
       credentials: issuable
       refresh: aboveAgentMode
+      secondUse: replay
       issuance: issuable
     vars:
       client: token-agent
@@ -3569,6 +3663,7 @@ scenarios:
       family: started
       credentials: issuable
       refresh: unboundAdminFamily
+      secondUse: replay
       issuance: issuable
     vars:
       refreshClient: token-admin
@@ -3618,6 +3713,7 @@ scenarios:
       family: started
       credentials: issuable
       refresh: active
+      secondUse: replay
       issuance: adminScopesUnbindable
     vars:
       refreshClient: token-admin
@@ -3690,6 +3786,7 @@ scenarios:
       family: started
       credentials: issuable
       refresh: active
+      secondUse: replay
       issuance: adminAudienceWithoutKey
     vars:
       codeResources: '["{adminApi}"]'
@@ -3740,6 +3837,7 @@ scenarios:
       family: started
       credentials: issuable
       refresh: active
+      secondUse: replay
       issuance: reservedAudience
     vars:
       codeResources: '["{adminApi}"]'
@@ -3771,6 +3869,7 @@ scenarios:
       family: started
       credentials: issuable
       refresh: active
+      secondUse: replay
       issuance: resourceNotApproved
     vars:
       codeResources: '["https://authorization-withheld.example/mcp"]'
@@ -3802,6 +3901,7 @@ scenarios:
       family: started
       credentials: issuable
       refresh: active
+      secondUse: replay
       issuance: algorithmConflict
     vars:
       client: authorization-resources
@@ -3836,6 +3936,7 @@ scenarios:
       family: started
       credentials: issuable
       refresh: active
+      secondUse: replay
       issuance: resourceNotListed
     vars:
       codeResources: '["https://authorization-rs256.example/mcp"]'
@@ -3867,6 +3968,7 @@ scenarios:
       family: started
       credentials: issuable
       refresh: active
+      secondUse: replay
       issuance: adminGrantMissing
     vars:
       codeClient: token-admin
@@ -3925,6 +4027,7 @@ scenarios:
       family: started
       credentials: issuable
       refresh: active
+      secondUse: replay
       issuance: adminAudienceNoPasskey
     vars:
       codeClient: token-admin
@@ -3993,6 +4096,7 @@ scenarios:
       family: started
       credentials: issuable
       refresh: active
+      secondUse: replay
       issuance: adminScopesNoPasskey
     vars:
       codeClient: token-admin
@@ -4060,6 +4164,7 @@ scenarios:
       family: started
       credentials: issuable
       refresh: active
+      secondUse: replay
       issuance: adminProofMissing
     vars:
       codeClient: token-admin
@@ -4129,6 +4234,7 @@ scenarios:
       family: started
       credentials: issuable
       refresh: active
+      secondUse: replay
       issuance: scopesWithheld
     vars:
       codeClient: token-admin
@@ -4177,6 +4283,7 @@ scenarios:
       family: started
       credentials: issuable
       refresh: active
+      secondUse: replay
       issuance: signingKeyMissing
     vars:
       client: authorization-resources
@@ -4210,6 +4317,7 @@ scenarios:
       family: started
       credentials: issuable
       refresh: active
+      secondUse: replay
       issuance: idTokenKeyMissing
     setup:
       - run:
@@ -4257,6 +4365,7 @@ scenarios:
       family: started
       credentials: issuable
       refresh: active
+      secondUse: replay
       issuance: issuable
     skip: >-
       the queue of the password hasher fills only under a load of concurrent requests, which a walk does not make
@@ -4276,6 +4385,7 @@ scenarios:
       family: started
       credentials: issuable
       refresh: active
+      secondUse: replay
       issuance: issuable
     skip: >-
       a replay cannot make the cache fail for this check alone
@@ -4295,6 +4405,7 @@ scenarios:
       family: started
       credentials: issuable
       refresh: active
+      secondUse: replay
       issuance: issuable
     skip: >-
       the database holds no redirect-flow code without a challenge, and the schema refuses a request with no verifier
@@ -4315,6 +4426,7 @@ scenarios:
       family: started
       credentials: issuable
       refresh: active
+      secondUse: replay
       issuance: issuable
     skip: >-
       the server of the replay runs with DPOP_ENABLED=true
@@ -4334,6 +4446,7 @@ scenarios:
       family: started
       credentials: issuable
       refresh: active
+      secondUse: replay
       issuance: issuable
     skip: >-
       the database deletes the codes of a user with the user, so only a deletion between two reads of one request gets
@@ -4354,6 +4467,7 @@ scenarios:
       family: started
       credentials: issuable
       refresh: dpopOff
+      secondUse: replay
       issuance: issuable
     skip: >-
       the server of the replay runs with DPOP_ENABLED=true
@@ -4373,6 +4487,7 @@ scenarios:
       family: started
       credentials: issuable
       refresh: userMissing
+      secondUse: replay
       issuance: issuable
     skip: >-
       the database deletes the refresh tokens of a user with the user, so only a deletion between two reads of one
@@ -4393,6 +4508,7 @@ scenarios:
       family: started
       credentials: notAdminAudience
       refresh: active
+      secondUse: replay
       issuance: issuable
     skip: >-
       no fixture has an active service account: the admin API makes one, with an account of its own
@@ -4412,6 +4528,7 @@ scenarios:
       family: started
       credentials: issuable
       refresh: active
+      secondUse: replay
       issuance: adminAudiencePasskeyUnused
     skip: >-
       no fixture has an account with a passkey
@@ -4431,6 +4548,7 @@ scenarios:
       family: started
       credentials: issuable
       refresh: active
+      secondUse: replay
       issuance: adminScopesPasskeyUnused
     skip: >-
       no fixture has an account with a passkey
@@ -4450,6 +4568,7 @@ scenarios:
       family: started
       credentials: issuable
       refresh: active
+      secondUse: replay
       issuance: adminAudienceDpopOff
     skip: >-
       the server of the replay runs with DPOP_ENABLED=true
