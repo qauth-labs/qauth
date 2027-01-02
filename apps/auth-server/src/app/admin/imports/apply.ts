@@ -88,7 +88,9 @@ import {
  *   values. A secret is never set: a plan that would is refused.
  * - **Then clients**, in the plan's order. Each client the plan changes or
  *   deletes is locked (`FOR NO KEY UPDATE`) and read again; when it no longer
- *   holds the values the plan replaces, nothing is applied. A created client
+ *   holds the values the plan replaces, nothing is applied. Those that lose
+ *   nodes of Authority Trees (#1725) are locked together before the first step,
+ *   with their token locks. A created client
  *   is written whole, as the realm file gives it, for no developer and
  *   provisioned by the operator; one that authenticates with a client secret
  *   gets a new one, which is answered once ({@link AppliedImport}) and never
@@ -426,6 +428,11 @@ const storedOfRow = (
   service_account_roles: storedServiceAccountRoles(roles),
 });
 
+/** The members of a client whose change may end its nodes in Authority Trees (#1725). */
+const NODE_ENDING_MEMBERS: ReadonlySet<string> = new Set<ImportClientFieldName>(
+  ['is_agent', 'max_agent_mode']
+);
+
 /** The member of a client that lists the roles it holds as itself. */
 const SERVICE_ACCOUNT_ROLES: ImportClientFieldName = 'service_account_roles';
 
@@ -748,6 +755,30 @@ class PlanApplication {
   /** Lock what each identity provider the plan deletes or changes trusts, before any row. */
   async lockProviders(): Promise<void> {
     await lockProviderTrust(this.providers);
+  }
+
+  /**
+   * Lock every client the plan deletes, or whose agent mode or flag it changes, and
+   * all of them together (#1725): each may end nodes of Authority Trees as it is
+   * written, and holds their trees from then on, which a refresh of another client's
+   * may need that holds the token lock of that one.
+   */
+  async lockClients(): Promise<void> {
+    const clientIds = [...clientChangesOf(this.plan)]
+      .filter(([, changes]) =>
+        changes.some(
+          ({ op, path }) =>
+            op === 'delete' ||
+            (op === 'update' && NODE_ENDING_MEMBERS.has(path))
+        )
+      )
+      .map(([clientId]) => clientId);
+    if (clientIds.length === 0) return;
+    await this.deps.repositories.oauthClients.lockForNodesEnd(
+      this.realmId,
+      clientIds,
+      this.tx
+    );
   }
 
   async identityProviders(): Promise<void> {
@@ -1865,6 +1896,7 @@ export async function applyPlan(
 ): Promise<AppliedImport> {
   const application = new PlanApplication(tx, plan, actor, dependencies);
   await application.lockProviders();
+  await application.lockClients();
   await application.policies();
   await application.clients();
   await application.resources();

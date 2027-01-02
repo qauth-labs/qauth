@@ -294,6 +294,7 @@ async function endWhatTheAccountHolds(
   await createRefreshTokensRepository(db).revokeAllForUser(
     userId,
     DISABLED_ACCOUNT_REVOKE_REASON,
+    { trees: 'end' },
     tx
   );
   const ended = await createSessionsRepository(db, { events }).revokeForUser(

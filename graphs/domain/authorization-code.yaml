@@ -193,7 +193,7 @@ actions:
   AuthorizationCode.consume:
     # internal: invoked by core.token, with no route and no actor policy. It is one transaction of the token endpoint:
     # the code is spent, and the refresh token it starts is stored, or neither is
-    source: apps/auth-server/src/app/routes/oauth/token.ts:2386
+    source: apps/auth-server/src/app/routes/oauth/token.ts:2388
     body:
       type: object
       required: [id]
@@ -209,6 +209,14 @@ actions:
           or a withdrawn consent spent it. Nothing is written. core.token answers it as a second use of the code
           (invalid_grant), and revokes what the first one issued.
         source: libs/infra/db/src/lib/repositories/authorization-codes.repository.ts:167
+      agent_sessions_ended:
+        note: >-
+          While the Authority Tree is on: the code is an agent's, by the code or as the client says now, and its person
+          ended every agent session of theirs since it was issued (User.agentSessionsRevokedAt, ADR-015 Decision 1).
+          The code is spent, and nothing else is written. The time is read under the person's token lock, held shared,
+          so an end that runs at once either waits and finds what the code gave, or is waited for. core.token answers
+          it as a code it cannot use (invalid_grant).
+        source: apps/auth-server/src/app/helpers/agent-token-ledger.ts:161
     sideEffects:
       - >-
         the AuthorizationCode gets used = true and usedAt = now, by a compare-and-set on used = false, so of two

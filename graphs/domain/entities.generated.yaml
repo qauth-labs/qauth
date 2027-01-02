@@ -420,6 +420,7 @@ entities:
     refs:
       realm: { fields: [realmId], target: Realm, cardinality: many-to-one, onDelete: cascade }
     indexes:
+      idx_agent_token_ledger_client_live: { fields: [realmId, clientId, expiresAt], where: revoked_at IS NULL }
       idx_agent_token_ledger_owner_roots: { fields: [realmId, userId], where: "kind = 'root'" }
       idx_agent_token_ledger_revoked_expires_at: { fields: [expiresAt], where: revoked_at IS NOT NULL }
       idx_agent_token_ledger_root_unique: { fields: [treeId], unique: true, where: "kind = 'root'" }
@@ -1872,6 +1873,7 @@ entities:
       operatorVerifiedBy: { type: [string, "null"], maxLength: 320, column: { name: operator_verified_by, type: varchar(320) } }
       claimedAt: { type: [integer, "null"], column: { name: claimed_at, type: bigint } }
       isServiceAccount: { type: boolean, default: false, column: { name: is_service_account, type: boolean } }
+      agentSessionsRevokedAt: { type: [integer, "null"], column: { name: agent_sessions_revoked_at, type: bigint } }
     refs:
       realm: { fields: [realmId], target: Realm, cardinality: many-to-one, onDelete: cascade }
     indexes:

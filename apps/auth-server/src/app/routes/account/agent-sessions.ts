@@ -20,6 +20,7 @@ import { rfc3339, rfc3339OrNull } from '../../api-conventions/time';
 import {
   type AgentSession,
   type AgentSessionNode,
+  endEveryOwnSession,
   endNodeOfOwnToken,
   endOwnSession,
   NEWEST_TOKENS,
@@ -30,16 +31,21 @@ import {
 import type { AgentOwner } from '../../helpers/account-agents';
 import {
   accountOperation,
+  type AccountOperationOptions,
   type AccountOperationRules,
 } from '../../helpers/account-operation-guard';
-import { ACCOUNT_ROUTE_CONFIG } from '../../helpers/account-request-counts';
-import type { EndedNodes } from '../../helpers/agent-tree-end';
+import {
+  ACCOUNT_ROUTE_CONFIG,
+  EMERGENCY_ROUTE_CONFIG,
+} from '../../helpers/account-request-counts';
+import type { EndedAgents, EndedNodes } from '../../helpers/agent-tree-end';
 import { listedClient } from '../../helpers/family-consents';
 import {
   isBrowserBasedClient,
   refreshFamilyEnd,
 } from '../../helpers/refresh-family';
 import { requestRealm } from '../../helpers/request-realm';
+import { sharedRuns } from '../../helpers/shared-runs';
 import { consentClientSchema } from '../../schemas/family-consents';
 import { tokenUserIdOf } from './token-subject';
 
@@ -52,6 +58,7 @@ import { tokenUserIdOf } from './token-subject';
  *   GET  /agent-sessions/{treeId}                          — one, with its nodes
  *   GET  /agent-sessions/{treeId}/nodes/{nodeId}/tokens    — every token of a node
  *   POST /agent-sessions/{treeId}/revoke                   — end it
+ *   POST /agent-sessions/revoke-all                        — end every one (#1727)
  *   POST /agent-tokens/{jti}/revoke                        — end the node of a token
  *
  * Registered only while `AUTHORITY_TREE_ENABLED` is on, so each operation is
@@ -60,10 +67,11 @@ import { tokenUserIdOf } from './token-subject';
  * tree never gets here (`requireFamilyToken`): an agent neither reads nor undoes its
  * person's control of it. None asks for a fresh sign-in: an end only takes access
  * away, and must not wait. They count with the other calls of the sign-in
- * (`account-request-counts.ts`).
+ * (`account-request-counts.ts`), but for the end of every session, which no limit
+ * counts or refuses.
  *
  * To a read, the session of another person is 404, as one that does not exist. The
- * two that end something answer the same for a foreign, an unknown and an ended id.
+ * two that end what they name answer the same for a foreign, an unknown and an ended id.
  */
 
 type NodeToken = AgentSessionNode['tokens'][number];
@@ -240,6 +248,14 @@ const endSchema = z.object({
   }),
 });
 
+/** What the end of everything ended, as the contract's `AgentSessionsEnd` states it. */
+const endOfAllSchema = z.object({
+  endedSessions: z.int().nonnegative().meta({
+    description: 'How many sessions ended: every one that was live.',
+  }),
+  ...endSchema.shape,
+});
+
 const treeParamsSchema = z.object({ treeId: z.uuid().toLowerCase() });
 const nodeParamsSchema = treeParamsSchema.extend({
   nodeId: z.uuid().toLowerCase(),
@@ -344,19 +360,28 @@ export function registerAccountAgentSessionRoutes(
 ): void {
   const operation = (
     operationId: string,
-    operationClass: AccountOperationRules['operationClass']
+    operationClass: AccountOperationRules['operationClass'],
+    options?: AccountOperationOptions
   ) =>
-    accountOperation({
-      operationId,
-      operationClass,
-      permission: `agentSessions.${operationClass}`,
-      freshAuthentication: 'none',
-      actChain: 'refused',
-    });
+    accountOperation(
+      {
+        operationId,
+        operationClass,
+        permission: `agentSessions.${operationClass}`,
+        freshAuthentication: 'none',
+        actChain: 'refused',
+      },
+      options
+    );
   const list = operation('account.agentSessions.list', 'read');
   const read = operation('account.agentSessions.get', 'read');
   const listTokens = operation('account.agentSessions.nodeTokens.list', 'read');
   const end = operation('account.agentSessions.revoke', 'write');
+  const endAll = operation('account.agentSessions.revokeAll', 'write', {
+    retryUnchecked: true,
+  });
+  // No limit counts the calls, and each waits for the person's row on a connection.
+  const endAllOnce = sharedRuns<EndedAgents>();
   const endNode = operation('account.agentTokens.revoke', 'write');
   const common = {
     tags: ['Account API'],
@@ -584,6 +609,26 @@ export function registerAccountAgentSessionRoutes(
       toEnd(
         await endOwnSession(request, ownerOf(request), request.params.treeId)
       ),
+  });
+
+  fastify.post('/agent-sessions/revoke-all', {
+    preValidation: endAll.guard,
+    schema: {
+      description:
+        "End every agent session of the token's user at once: every node of each and its refresh token, and every refresh token of an agent that is in no session. Introspection has each token of a session inactive from then on. An agent's authorization code or device code from before is refused at the token endpoint with `invalid_grant`, and the exchange of a token from before that is in no session with `invalid_request`. The user approves an agent anew. Answers how many sessions and nodes ended and when the last of their tokens expires. An access token of an agent in no session is not ended: it works until it expires, and is not counted. Needs no fresh sign-in, and no rate limit counts or refuses a user's call; one without a token this takes counts. An act-chain token is refused. 503 with `Retry-After` while the denylist cannot be read or written: send the same call again until it answers 200, with counts of 0 when all had ended and only the denylist could not be written. Calls of one user that come together share one end and its answer.",
+      ...common,
+      ...endAll.schema,
+      'x-qauth-errors': [401, 403, 503],
+      response: { 200: endOfAllSchema },
+    },
+    config: EMERGENCY_ROUTE_CONFIG,
+    handler: async (request) => {
+      const owner = ownerOf(request);
+      const ended = await endAllOnce(`${owner.realmId}:${owner.userId}`, () =>
+        endEveryOwnSession(request, owner)
+      );
+      return { endedSessions: ended.trees, ...toEnd(ended) };
+    },
   });
 
   fastify.post<{ Params: TokenParams }>('/agent-tokens/:jti/revoke', {

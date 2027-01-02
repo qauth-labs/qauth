@@ -28,6 +28,7 @@ import {
   agentTreeEnds,
   REPLACED_TOKEN_REASON,
 } from '../schema/agent-tree-ends';
+import type { AgentMode } from '../schema/enums';
 import { refreshTokens } from '../schema/tokens';
 import { type AgentTreeReads, createAgentTreeReads } from './agent-tree-reads';
 import { allowLongStatement, withLongStatement } from './long-statement';
@@ -60,10 +61,11 @@ export interface AgentNode extends Pick<
   readonly expiresAt: number;
 }
 
-/** A token that another one comes from, by what any resource server may know of it. */
-export interface AgentTokenAncestor {
-  readonly jti: string;
-  readonly clientId: string;
+/** A token that another one comes from. */
+export interface AgentTokenAncestor extends Pick<
+  AgentTokenLedgerRow,
+  'jti' | 'clientId' | 'instanceJkt' | 'scope'
+> {
   /** In epoch ms. */
   readonly issuedAt: number;
 }
@@ -98,6 +100,34 @@ export interface AgentTreeEnding {
   readonly at?: number;
 }
 
+/** A client whose change would end nodes of its own (ADR-015 Decision 2, #1725), and which of them. */
+export interface AgentClientEnding {
+  readonly clientId: string;
+  /**
+   * The highest agent mode the client keeps, `'none'` when it keeps none: the nodes
+   * that hold a higher one would end. NULL when the client goes: every node would.
+   */
+  readonly keeps: AgentMode | 'none' | null;
+}
+
+/** The end of every tree of one person, by whose hand and why (ADR-014 §6, #1727). */
+export interface AgentTreesEnding extends Pick<
+  AgentTreeEnding,
+  'realmId' | 'endedBy' | 'reason'
+> {
+  readonly userId: string;
+  /** When they end, in epoch ms, and what has expired by then. */
+  readonly at: number;
+}
+
+/** What the end of every tree of one person ended. */
+export interface EndedAgentTrees {
+  readonly trees: number;
+  readonly nodes: number;
+  /** When the last of their tokens expires, in epoch ms; `null` when nothing ended. */
+  readonly lastExpiresAt: number | null;
+}
+
 /** A revoked token that has not expired: what the denylist needs of it. */
 export type RevokedAgentToken = Pick<
   AgentTokenLedgerRow,
@@ -110,6 +140,8 @@ export interface RevokedAgentTokensPage {
   readonly now: number;
   /** One tree of a realm; every tree without it. */
   readonly tree?: { readonly realmId: string; readonly treeId: string };
+  /** The trees of one person of a realm; everyone's without it. */
+  readonly person?: { readonly realmId: string; readonly userId: string };
   /** The last token of the page before. */
   readonly after?: Pick<RevokedAgentToken, 'expiresAt' | 'jti'>;
   readonly limit: number;
@@ -161,6 +193,9 @@ export interface AgentTokenLedgerRepository extends AgentTreeReads {
    *
    * It follows `parent_jti` up to the token with no parent and cuts nothing:
    * how long the path may get is for the mints to say.
+   *
+   * The keys and the scopes of the tokens above are for a node of the tree alone
+   * (ADR-014 §2, #1724): whoever answers somebody else leaves them out.
    */
   findPath(
     realmId: string,
@@ -227,6 +262,25 @@ export interface AgentTokenLedgerRepository extends AgentTreeReads {
    *   before, or the realm has no such tree or node.
    */
   endTree(ending: AgentTreeEnding, tx: DbClient): Promise<number>;
+
+  /**
+   * How many live nodes of the realm the changes of `clients` would end together,
+   * each with what is below it (#1725): the database function `agent_nodes_ending`,
+   * which the admin role may ask, and which finds them as the triggers that end
+   * them do. ID-JAGs are left out, as in {@link countLiveNodes}.
+   */
+  countNodesEnding(
+    realmId: string,
+    clients: readonly AgentClientEnding[],
+    tx?: DbClient
+  ): Promise<number>;
+
+  /**
+   * {@link endTree} for every tree of a person that is live (ADR-014 §6, #1727), one
+   * after the other by `tree_id`, so that two such ends do not wait for each other.
+   * Hold the same lock. A tree that ran out before is left as it is.
+   */
+  endTreesOf(ending: AgentTreesEnding, tx: DbClient): Promise<EndedAgentTrees>;
 
   /**
    * The realm's row of a token that a refresh issued and that nothing has come of
@@ -297,6 +351,12 @@ export interface AgentTokenLedgerRepository extends AgentTreeReads {
 }
 
 /**
+ * How long a refresh may still be under way with a token that has expired by now, in
+ * milliseconds: it checks that before it signs, and then uses whatever is not revoked.
+ */
+const REFRESH_UNDER_WAY_MS = 60_000;
+
+/**
  * The CTE `kept`: the `jti` of every row past the retention that an unexpired
  * one descends from, in `trees` or in every tree. `needed`, the path above
  * each unexpired row, is walked up once: a client may narrow its token over and
@@ -343,6 +403,11 @@ export function createAgentTokenLedgerRepository(
     );
   const rootOf = (realmId: string, treeId: string) =>
     and(ofTree(realmId, treeId), eq(agentTokenLedger.kind, 'root'));
+  const ofPerson = (realmId: string, userId: string) =>
+    and(
+      eq(agentTokenLedger.realmId, realmId),
+      eq(agentTokenLedger.userId, userId)
+    );
   const unusedRefreshOf = (realmId: string, jti: string, invoker: DbClient) => {
     const made = alias(agentTokenLedger, 'made');
     return and(
@@ -358,8 +423,10 @@ export function createAgentTokenLedgerRepository(
     );
   };
 
+  const reads = createAgentTreeReads(defaultDb);
+
   return {
-    ...createAgentTreeReads(defaultDb),
+    ...reads,
 
     async insert(row, tx = defaultDb) {
       return returnedRow(
@@ -377,30 +444,33 @@ export function createAgentTokenLedgerRepository(
     },
 
     async findPath(realmId, jti, tx = defaultDb) {
-      // The ancestors' keys and scopes are not read: no caller may see them.
       const { rows } = await tx.execute<{
         jti: string;
         node_id: string;
         parent_jti: string | null;
         kind: AgentTokenLedgerRow['kind'];
         client_id: string;
+        instance_jkt: string | null;
+        scope: string[];
         depth: number;
         issued_at: string;
         revoked_at: string | null;
       }>(sql`
         with recursive "path" as (
-          select "jti", "node_id", "parent_jti", "kind", "client_id", "depth", "issued_at",
-                 "revoked_at", 0 as "above"
+          select "jti", "node_id", "parent_jti", "kind", "client_id", "instance_jkt", "scope",
+                 "depth", "issued_at", "revoked_at", 0 as "above"
             from ${agentTokenLedger}
            where "realm_id" = ${realmId} and "jti" = ${jti}
           union all
           select "parent"."jti", "parent"."node_id", "parent"."parent_jti", "parent"."kind",
-                 "parent"."client_id", "parent"."depth", "parent"."issued_at",
-                 "parent"."revoked_at", "path"."above" + 1
+                 "parent"."client_id", "parent"."instance_jkt", "parent"."scope",
+                 "parent"."depth", "parent"."issued_at", "parent"."revoked_at",
+                 "path"."above" + 1
             from "path" join ${agentTokenLedger} as "parent" on "parent"."jti" = "path"."parent_jti"
            where "parent"."realm_id" = ${realmId}
         )
-        select "jti", "node_id", "parent_jti", "kind", "client_id", "depth", "issued_at", "revoked_at"
+        select "jti", "node_id", "parent_jti", "kind", "client_id", "instance_jkt", "scope",
+               "depth", "issued_at", "revoked_at"
           from "path" order by "above" desc
       `);
       const token = rows.at(-1);
@@ -416,6 +486,8 @@ export function createAgentTokenLedgerRepository(
         ancestors: rows.slice(0, -1).map((row) => ({
           jti: row.jti,
           clientId: row.client_id,
+          instanceJkt: row.instance_jkt,
+          scope: row.scope,
           issuedAt: Number(row.issued_at),
         })),
         nodeIds: [...new Set(rows.map((row) => row.node_id))],
@@ -513,6 +585,50 @@ export function createAgentTokenLedgerRepository(
       return returnedRow(rows, 'agentTokenLedger.endTree').marked;
     },
 
+    async countNodesEnding(realmId, clients, tx = defaultDb) {
+      if (clients.length === 0) return 0;
+      const { rows } = await tx.execute<{ nodes: number }>(
+        sql`select "agent_nodes_ending"(${realmId}::uuid,
+              ${sql.param(clients.map(({ clientId }) => clientId))}::text[],
+              ${sql.param(clients.map(({ keeps }) => keeps))}::text[]) as "nodes"`
+      );
+      return returnedRow(rows, 'agentTokenLedger.countNodesEnding').nodes;
+    },
+
+    async endTreesOf({ realmId, userId, endedBy, reason, at }, tx) {
+      await allowLongStatement(tx);
+      // A materialized CTE is read in its order, and the function is called for each
+      // row as it is read.
+      const { rows } = await tx.execute<{
+        tree_id: string;
+        marked: number;
+      }>(sql`
+        with "live" as materialized (
+          select "tree_id" from ${agentTokenLedger}
+           where "realm_id" = ${realmId} and "user_id" = ${userId}
+             and "expires_at" > ${at} and "revoked_at" is null
+          union
+          select "tree_id" from ${refreshTokens}
+           where "user_id" = ${userId} and "tree_id" is not null
+             and not "revoked" and "expires_at" > ${at - REFRESH_UNDER_WAY_MS}
+           order by "tree_id"
+        )
+        select "tree_id",
+               "agent_tree_end"(
+                 ${realmId}::uuid, "tree_id", null, null,
+                 ${endedBy}::text, ${reason}::text, ${at}::bigint
+               ) as "marked"
+          from "live"
+      `);
+      const treeIds = rows
+        .filter(({ marked }) => marked > 0)
+        .map((row) => row.tree_id);
+      return {
+        trees: treeIds.length,
+        ...(await reads.describeEnd({ realmId, treeIds, endedBy, at }, tx)),
+      };
+    },
+
     async findUnusedRefresh(realmId, jti, tx = defaultDb) {
       const [row] = await tx
         .select()
@@ -533,7 +649,7 @@ export function createAgentTokenLedgerRepository(
       return rowCount === 1;
     },
 
-    async listRevoked({ now, tree, after, limit }, tx = defaultDb) {
+    async listRevoked({ now, tree, person, after, limit }, tx = defaultDb) {
       const { jti, realmId, clientId, expiresAt, revokedAt } = agentTokenLedger;
       return tx
         .select({ jti, realmId, clientId, expiresAt })
@@ -543,6 +659,7 @@ export function createAgentTokenLedgerRepository(
             isNotNull(revokedAt),
             gt(expiresAt, now),
             tree && ofTree(tree.realmId, tree.treeId),
+            person && ofPerson(person.realmId, person.userId),
             after &&
               sql`(${expiresAt}, ${jti}) > (${after.expiresAt}::bigint, ${after.jti}::uuid)`
           )

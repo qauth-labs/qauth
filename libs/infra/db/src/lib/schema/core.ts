@@ -543,6 +543,17 @@ export const users = pgTable(
      * person's.
      */
     isServiceAccount: boolean('is_service_account').notNull().default(false),
+    /**
+     * When the person last ended every agent session of theirs at once, in epoch ms
+     * (ADR-014 §6, #1727). An agent's code from before it is not redeemed, and a
+     * token from before it that is in no Authority Tree starts none. NULL for an
+     * account that never did. It only moves forward. Written by
+     * `UsersRepository.recordAgentSessionsRevoked` alone, under the token lock of the
+     * person, which every grant that starts a tree holds shared while it reads it.
+     */
+    agentSessionsRevokedAt: bigint('agent_sessions_revoked_at', {
+      mode: 'number',
+    }),
   },
   (t) => [
     // An operator's verification records its time and its operator together,

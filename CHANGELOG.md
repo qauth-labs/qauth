@@ -229,12 +229,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   switch is off, its default, they answer as a path that does not exist. Migration 0154 adds
   three indexes to the ledger and drops one
   ([upgrade note](https://docs.qauth.dev/operate/upgrades/#a-persons-agent-sessions-in-the-account-api)).
+- **A person ends all of their agents with one call** ([#1727], ADR-014 §6, ADR-015
+  Decisions 1 and 6). With `AUTHORITY_TREE_ENABLED` on,
+  `POST /account/v1-rc.1/agent-sessions/revoke-all` ends every live agent session of the
+  person, and every refresh token that an agent holds in none. It asks for no fresh
+  sign-in, and no rate limit counts or refuses it. **What an agent was given before starts
+  nothing afterwards**: its authorization code or device code is `invalid_grant`, and the
+  exchange of a token from before that is in no session is `invalid_request`, until the
+  person approves the agent anew or the app gets a newer token. The answer has how many
+  sessions and nodes ended and when the last of their tokens expires, and the new event
+  `user.agent_sessions_ended` has the counts. `503` with `Retry-After` means that Redis
+  could not be read, or took no entry of the denylist: only a `200` says that all has
+  ended. An access token of an agent in no session works until it expires. The operation is `experimental`, and while
+  the switch is off, its default, it answers as a path that does not exist. Migration 0157
+  adds one nullable column to `users`
+  ([upgrade note](https://docs.qauth.dev/operate/upgrades/#ending-every-agent-of-a-person-at-once)).
 - **An agent's tree ends with the approval it grew from** ([#1711], ADR-014 §6, ADR-015
   Decision 1). Whatever revokes the refresh token of the agent a person approved now ends
   the whole Authority Tree with it, every token of every agent in it: the client's own
   revocation, a withdrawn consent, a replayed refresh token or code, a changed or reset
-  password, a removed linked account or new passkey, "this wasn't me", a sign-out
-  everywhere, a disabled account, a suspended client, a retired key and an `UPDATE` by
+  password, a removed linked account or new passkey, "this wasn't me", an admin's
+  sign-out, a disabled account, a suspended client, a retired key and an `UPDATE` by
   hand. The database does it as the revocation commits, and where it cannot, nothing is
   revoked. `agent_tree_ends` says why. A refresh ends nothing. **A node of 0.4.0 or earlier that refreshes such an agent ends
   its tree**, since it knows none. `/oauth/revoke` and the withdrawal of a consent at the
@@ -246,6 +261,38 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   ([upgrade note](https://docs.qauth.dev/operate/upgrades/#an-agents-tree-ends-with-its-approval)).
   [When the approval ends](https://docs.qauth.dev/integrate/agent-authorization/#when-the-approval-ends)
   lists what does it.
+- **A client that is deleted, suspended or given a lower agent mode loses its agents at
+  once** ([#1725], ADR-014 §6, ADR-015 Decisions 1 and 2). Deleting or suspending a client
+  ends every live node it has in an Authority Tree, in the trees of other clients too, each
+  with everything it started, and the whole tree where the client is its root. Lowering
+  `max_agent_mode`, or clearing `is_agent`, ends the nodes that hold an `agent:` scope above
+  the mode that is left; a node within it goes on, and a higher mode ends nothing. Deleting
+  an account ends every tree of that person. The database does it in the transaction of the
+  write, whoever makes it: the admin API, a realm-file import, the seed, the developer API,
+  `db:suspend-oauth-client` or a statement by hand. Where it cannot, nothing is written. A
+  suspension that is lifted brings none back. `agent_tree_ends` has the new reasons
+  `client_deleted`, `agent_mode_lowered` and `account_deleted`, which the account API
+  gives as `endReason`. The preview of a client's change has the new member
+  `endingAgentNodes`, the plan of an import says the number in a warning, and the admin
+  console shows both. A refresh at the same moment no longer makes the deletion or the
+  suspension of a client, or the deletion of an account, fail with a deadlock, and a code or
+  an exchange at that moment gives the client no new node. Migration 0158 adds the triggers,
+  an index and one function the `admin` role needs a grant for, and the `web` and `api` roles
+  need one for `users_lock_for_change`
+  ([upgrade note](https://docs.qauth.dev/operate/upgrades/#a-client-that-is-deleted-suspended-or-lowered-loses-its-agents)).
+  A Client ID Metadata Document that stops declaring `is_agent` ends nothing until the
+  person signs out. A deployment that never turned `AUTHORITY_TREE_ENABLED` on has no tree,
+  and nothing else changes.
+- **A person who signs out keeps their agents** ([#1726], ADR-014 decision 1, ADR-015
+  Question 1). With `AUTHORITY_TREE_ENABLED` on, ending one session, signing out
+  everywhere and the end-session endpoint leave an agent's Authority Tree alone, and its
+  next refresh works. An ordinary app's refresh token ends as before, and so do an agent's
+  that belongs to no tree and the tree of a client whose metadata document no longer says
+  `is_agent`. The account console says so beside both sign-outs, and where to remove an
+  agent's access. An admin's sign-out, one of the whole realm and "this wasn't me" still
+  end the person's agents, and so does a sign-out an admin makes while acting for them.
+  With the switch off, its default, a sign-out ends every refresh token as before
+  ([upgrade note](https://docs.qauth.dev/operate/upgrades/#a-person-who-signs-out-keeps-their-agents)).
 - **An agent repeats a refresh whose answer was lost** ([#1729], ADR-015 Decision 2). With
   `AUTHORITY_TREE_ENABLED` on, the agent a person approved sends the same refresh token again
   within 60 seconds, under the same DPoP key, and gets a new pair. Before, that ended the
@@ -273,6 +320,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   from the agents of one type in one tree. Both are experimental, and `404` with the switch
   off, its default.
   [End an agent by its name](https://docs.qauth.dev/integrate/agent-authorization/#end-an-agent-by-its-name)
+  has the request.
+- **An agent sees the key and the scopes of each token above its own** ([#1724], ADR-014
+  §2, ADR-015 Decision 3). With `AUTHORITY_TREE_ENABLED` on, each entry of
+  `qauth_delegation.chain` at `/oauth/introspect` also has `jkt` and `scope` for an agent of
+  the same tree that proves itself, with its client assertion, one of its own access tokens
+  under `DPoP` and a proof of that token's key. Everybody else is answered without them: a
+  resource server, an agent of another tree, and a client of the same type that shows no
+  token of its own. Which tokens a caller may ask about does not change. **An agent client
+  that sends `Authorization: DPoP` or a `DPoP` header is held to both**, and is answered
+  `401` when they do not prove one of its agents; before, they were ignored. From a client
+  that is no agent they still are. With the switch off, its default, nothing changes
+  ([upgrade note](https://docs.qauth.dev/operate/upgrades/#an-agent-that-proves-itself-sees-the-keys-above-its-token)).
+  [See the key and the scopes of each token above yours](https://docs.qauth.dev/integrate/agent-authorization/#see-the-key-and-the-scopes-of-each-token-above-yours)
   has the request.
 - **Introspection says where an agent's token comes from** ([#1690], ADR-014 §2,
   §6). With `AUTHORITY_TREE_ENABLED` on, the answer about an active token that
@@ -321,7 +381,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   document, the developer API and an import through the admin API cannot set it.
   `AGENT_EVENT_WINDOW`, 300 seconds by default and from 60 to 3600, will be how old such an
   event may be. The hourly `agent-ledger-purge` deletes the actions of a tree with the tree,
-  and the others `AGENT_LEDGER_RETENTION_DAYS` after they came. Migration 0157 adds the
+  and the others `AGENT_LEDGER_RETENTION_DAYS` after they came. Migration 0159 adds the
   table and the column, and where you apply the roles' grants by hand, the `api` role needs
   a new one, or that job fails
   ([upgrade note](https://docs.qauth.dev/operate/upgrades/#what-agents-did-as-others-report-it)).
@@ -11700,7 +11760,11 @@ It adds migrations 0068 and 0069.
 [#1703]: https://github.com/qauth-labs/qauth/issues/1703
 [#1708]: https://github.com/qauth-labs/qauth/issues/1708
 [#1713]: https://github.com/qauth-labs/qauth/issues/1713
+[#1727]: https://github.com/qauth-labs/qauth/issues/1727
+[#1726]: https://github.com/qauth-labs/qauth/issues/1726
 [#1714]: https://github.com/qauth-labs/qauth/issues/1714
+[#1725]: https://github.com/qauth-labs/qauth/issues/1725
+[#1724]: https://github.com/qauth-labs/qauth/issues/1724
 [#1729]: https://github.com/qauth-labs/qauth/issues/1729
 [#1811]: https://github.com/qauth-labs/qauth/issues/1811
 [#1837]: https://github.com/qauth-labs/qauth/issues/1837

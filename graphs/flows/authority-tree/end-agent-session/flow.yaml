@@ -104,12 +104,12 @@ initial: idle
 states:
   idle:
     title: Wait for a request to end something
-    source: apps/auth-server/src/app/routes/account/agent-sessions.ts:571
+    source: apps/auth-server/src/app/routes/account/agent-sessions.ts:596
     on:
       END:
         target: checkingTree
         say: 'POST /agent-sessions/:treeId/revoke or /agent-tokens/:jti/revoke, with a token of the account API'
-        source: apps/auth-server/src/app/routes/account/agent-sessions.ts:571
+        source: apps/auth-server/src/app/routes/account/agent-sessions.ts:596
 
   checkingTree:
     title: Refuse a token of an Authority Tree
@@ -139,21 +139,21 @@ states:
     description: >-
       The root row of a named session, or the row of a named token. Both say who approved the agent, and neither is changed
       after it is written.
-    source: apps/auth-server/src/app/helpers/account-agent-sessions.ts:171
+    source: apps/auth-server/src/app/helpers/account-agent-sessions.ts:174
     invoke: { external: agentTokenLedger }
     on:
       DONE:
         - guard: notTheirs
           target: nothing_ended.not_theirs
           say: 'the ledger has no such row, or it is of another person'
-          source: apps/auth-server/src/app/helpers/account-agent-sessions.ts:199
+          source: apps/auth-server/src/app/helpers/account-agent-sessions.ts:247
         - target: ending
           say: 'it is theirs'
-          source: apps/auth-server/src/app/helpers/account-agent-sessions.ts:192
+          source: apps/auth-server/src/app/helpers/account-agent-sessions.ts:240
       FAIL.server:
         target: server_error.store
         say: 'the ledger cannot be read'
-        source: apps/auth-server/src/app/helpers/account-agent-sessions.ts:188
+        source: apps/auth-server/src/app/helpers/account-agent-sessions.ts:236
 
   ending:
     title: End the session, or the node and everything below it
@@ -162,34 +162,34 @@ states:
       every token of the session, or of the node and of each node below it, that is not marked yet, and with the whole
       session revokes its refresh token. What was marked is counted by node, and user.agent_session_ended commits with it,
       which names the session and the count and no token. An end that marked nothing records nothing.
-    source: apps/auth-server/src/app/helpers/agent-tree-end.ts:66
+    source: apps/auth-server/src/app/helpers/agent-tree-end.ts:67
     invoke: { external: agentTreeEnd }
     on:
       DONE:
         - guard: endedBefore
           target: denylisting
           say: 'there was nothing left to end: a second request, or one that was answered 503'
-          source: apps/auth-server/src/app/helpers/account-agent-sessions.ts:139
+          source: apps/auth-server/src/app/helpers/account-agent-sessions.ts:142
         - guard: wholeSession
           target: denylisting
           effect: [endSession]
           say: 'the whole session has ended'
-          source: apps/auth-server/src/app/helpers/account-agent-sessions.ts:139
+          source: apps/auth-server/src/app/helpers/account-agent-sessions.ts:142
         - target: denylisting
           effect: [endNode]
           say: 'the node has ended with everything below it, and the rest of the session goes on'
-          source: apps/auth-server/src/app/helpers/account-agent-sessions.ts:139
+          source: apps/auth-server/src/app/helpers/account-agent-sessions.ts:142
       FAIL.server:
         target: server_error.store
         say: 'the walk or the event failed, and nothing has ended'
-        source: apps/auth-server/src/app/helpers/account-agent-sessions.ts:125
+        source: apps/auth-server/src/app/helpers/account-agent-sessions.ts:128
 
   denylisting:
     title: Put the ended tokens on the denylist
     description: >-
       After the commit, every revoked token of the session that has not expired, each for the rest of its life. A request
       that ended nothing does it too: the one before may have failed here.
-    source: apps/auth-server/src/app/helpers/account-agent-sessions.ts:154
+    source: apps/auth-server/src/app/helpers/account-agent-sessions.ts:157
     invoke: { external: tokenDenylist }
     on:
       DONE:
@@ -197,27 +197,27 @@ states:
           target: nothing_ended.before
           effect: [denylist]
           say: 'nothing was left to end'
-          source: apps/auth-server/src/app/helpers/account-agent-sessions.ts:155
+          source: apps/auth-server/src/app/helpers/account-agent-sessions.ts:158
         - guard: wholeSession
           target: ended.session
           effect: [denylist]
           say: 'no token of the session works any more'
-          source: apps/auth-server/src/app/helpers/account-agent-sessions.ts:155
+          source: apps/auth-server/src/app/helpers/account-agent-sessions.ts:158
         - target: ended.node
           effect: [denylist]
           say: 'no token of the node or below it works any more'
-          source: apps/auth-server/src/app/helpers/account-agent-sessions.ts:155
+          source: apps/auth-server/src/app/helpers/account-agent-sessions.ts:158
       FAIL.unavailable:
         target: service_unavailable.token_denylist
         say: 'the cache takes no write'
-        source: apps/auth-server/src/app/helpers/agent-tree-end.ts:102
+        source: apps/auth-server/src/app/helpers/agent-tree-end.ts:171
 
   # Exits
 
   ended.session:
     type: final
     title: Answer what the end of the session ended
-    source: apps/auth-server/src/app/routes/account/agent-sessions.ts:331
+    source: apps/auth-server/src/app/routes/account/agent-sessions.ts:347
     response:
       status: 200
       headers:
@@ -229,7 +229,7 @@ states:
   ended.node:
     type: final
     title: Answer what the end of the node ended
-    source: apps/auth-server/src/app/routes/account/agent-sessions.ts:331
+    source: apps/auth-server/src/app/routes/account/agent-sessions.ts:347
     response:
       status: 200
       headers:
@@ -241,7 +241,7 @@ states:
   nothing_ended.before:
     type: final
     title: Answer a second end with a count of 0
-    source: apps/auth-server/src/app/routes/account/agent-sessions.ts:331
+    source: apps/auth-server/src/app/routes/account/agent-sessions.ts:347
     response:
       status: 200
       headers:
@@ -254,7 +254,7 @@ states:
     type: final
     title: Answer the same for an id that is not theirs
     description: 'Nothing has changed, and the answer does not say so.'
-    source: apps/auth-server/src/app/routes/account/agent-sessions.ts:331
+    source: apps/auth-server/src/app/routes/account/agent-sessions.ts:347
     response:
       status: 200
       headers:
@@ -294,7 +294,7 @@ states:
     description: >-
       It has ended in the ledger: introspection has every token of it inactive. The job agent-denylist-repair writes the
       denylist within ten seconds of the cache coming back.
-    source: apps/auth-server/src/app/helpers/agent-tree-end.ts:102
+    source: apps/auth-server/src/app/helpers/agent-tree-end.ts:171
     response:
       status: 503
       headers:
@@ -321,7 +321,7 @@ assertions:
   - id: only-ones-own-session
     never: "ended != 'none' and whose != 'own'"
     say: 'A person ends only sessions of their own'
-    source: apps/auth-server/src/app/helpers/account-agent-sessions.ts:49
+    source: apps/auth-server/src/app/helpers/account-agent-sessions.ts:52
   - id: a-node-leaves-the-rest
     never: "ended == 'session' and names == 'nodeToken'"
     say: 'The end of a node below the root leaves the session going'

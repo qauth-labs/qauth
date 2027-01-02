@@ -28,6 +28,9 @@
 #   security change, such as a redirect URI, a looser environment or a longer lifetime, opens the step-up dialog, a
 #   fresh passkey and an approval (flows/admin/settings-change, flows/admin/console-step-up); a write, such as a new
 #   name or a shorter lifetime, saves at once.
+# - A change that lowers the agent mode, or says that the client is no agent, ends the client's running agents above the
+#   mode that is left (graphs/domain/client.yaml). The preview counts them (endingAgentNodes), and the review says how many
+#   above its table (#1725).
 # - The Settings form checks its draft before anything is asked: a name, whole numbers of 1 or more for the lifetimes
 #   and the introspection budget, and no token lifetime longer than the realm's (the access token's for the
 #   environment the client would run in under the realm's ceiling). The key form takes a JSON Web Key Set of public
@@ -416,15 +419,15 @@ states:
   choosingSave:
     title: Decide whether the save needs the step-up
     description: 'By the preview alone: a security change opens the step-up dialog, a write saves at once.'
-    source: libs/ui/src/interactive/diff-before-save.tsx:96
+    source: libs/ui/src/interactive/diff-before-save.tsx:98
     always:
       - guard: stepsUp
         target: steppingUp
         say: 'a security change: the step-up dialog opens, and its Continue files the approval'
-        source: libs/ui/src/interactive/diff-before-save.tsx:142
+        source: libs/ui/src/interactive/diff-before-save.tsx:145
       - target: saving
         say: 'a write: the page saves it at once, with no passkey'
-        source: libs/ui/src/interactive/diff-before-save.tsx:138
+        source: libs/ui/src/interactive/diff-before-save.tsx:141
 
   saving:
     title: Save the write through the step-up function
@@ -590,7 +593,7 @@ assertions:
   - id: a-write-needs-no-passkey
     never: "state == 'steppingUp' and saveClass == 'write'"
     say: 'A change the preview calls a write saves at once: only a security change asks for the step-up'
-    source: libs/ui/src/interactive/diff-before-save.tsx:96
+    source: libs/ui/src/interactive/diff-before-save.tsx:98
   - id: no-looser-policy-is-previewed
     never: "state in ['previewing', 'reviewing'] and form == 'signIn' and policy == 'looser' and limits == 'read'"
     say: "A sign-in policy looser than the realm's, where the page read the realm's, is refused before anything is asked"

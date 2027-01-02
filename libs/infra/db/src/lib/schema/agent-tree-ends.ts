@@ -21,6 +21,9 @@ import { realms } from './core';
  * revoked for (ADR-015 Decision 1, #1711). So the list has every
  * `revoked_reason` that QAuth writes, and no tree ends for a reason it lacks but
  * by an `UPDATE` by hand.
+ *
+ * A deleted, suspended or lowered client ends its nodes, and a deleted account its
+ * trees, by triggers of the database (#1725).
  */
 export const AGENT_TREE_END_REASONS = [
   // The client of a token revoked it (RFC 7009).
@@ -55,6 +58,11 @@ export const AGENT_TREE_END_REASONS = [
   // The client was suspended, and what a refresh found of it after that.
   'client_suspended',
   'issued_before_client_suspension',
+  // The client was deleted, or may no longer have the mode a node holds (#1725).
+  'client_deleted',
+  'agent_mode_lowered',
+  // The account was deleted (#1725).
+  'account_deleted',
   // The client is no longer what the grant was given to.
   'cimd_client_id_mismatch',
   'first_party_profile_removed',
@@ -105,8 +113,8 @@ export type AgentTreeEndedBy =
  * The ends of authority in the Authority Trees (ADR-014 §6, #1702): one row for
  * each call of the function `agent_tree_end` that marked a token of the ledger,
  * written in the same transaction. Nothing else writes one. Where the tree ended
- * with its root's refresh tokens, `system` ended it, and the reason says for what
- * (#1711).
+ * with its root's refresh tokens (#1711), or a node with its client's rights or its
+ * person's account (#1725), `system` ended it, and the reason says for what.
  *
  * No foreign key to users, as the ledger has none. Deleting the realm deletes its
  * rows, and the ledger's purge job those past `AGENT_LEDGER_RETENTION_DAYS`.

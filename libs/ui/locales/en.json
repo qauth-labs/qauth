@@ -911,6 +911,10 @@
     "message": "No other admin can approve it now.",
     "description": "A warning for a security save when the admin is the only one who holds the right to approve it."
   },
+  "ui.diff-before-save.ending-agent-nodes": {
+    "message": "{count, plural, =0 {It stops no running agent.} one {It stops # running agent at once.} other {It stops # running agents at once.}}",
+    "description": "Above the table, for a save that lowers what an agent app may do. {count} is how many agents that run now lose their access with the save, those they started themselves among them."
+  },
   "ui.diff-before-save.save": {
     "message": "Save changes",
     "description": "The button that saves the changes in the table. For a security change it opens the approval dialog first."
@@ -3668,8 +3672,8 @@
     "description": "What the sign-in and security page says once the person's password is changed: every other browser and device signed in to the account was signed out, and no app can renew its access; an access an app already holds works until it runs out, as the realm's access token lifetime says."
   },
   "account.action.done.sessions-end-others": {
-    "message": "You were signed out on every other browser and device. You stay signed in here. Apps that use your account must sign in again once the access they hold runs out.",
-    "description": "What the sessions page says once the person signed out everywhere but this browser: every other browser and device was signed out, and no app can renew its access; an access an app already holds works until it runs out, as the realm's access token lifetime says."
+    "message": "You were signed out on every other browser and device. You stay signed in here. Apps that use your account must sign in again once the access they hold runs out. An AI agent with access to your account may go on working until you remove that access under Connected apps.",
+    "description": "What the sessions page says once the person signed out everywhere but this browser: every other browser and device was signed out, and no app can renew its access but an AI agent; an access an app already holds works until it runs out, as the realm's access token lifetime says."
   },
   "account.action.renewing": {
     "message": "Your change is saved. Signing you in again here…",
@@ -3847,6 +3851,14 @@
     "message": "Too many wrong passwords. Wait a few minutes, then try again.",
     "description": "Shown above the button when the password was entered wrong too many times and this service holds the account's password attempts back for a while."
   },
+  "account.sessions.agents": {
+    "message": "An AI agent with access to your account may go on working after you sign out, here or everywhere. To stop it, remove its access.",
+    "description": "Near the top of the sessions page: ending a session and signing out everywhere do not stop an AI agent, whoever allowed it on the account: someone else may have, on a device the person lost. It says “may” since a service that does not keep an agent's work together stops it once the access it holds runs out. The link to the connected apps follows (account.sessions.agents.link)."
+  },
+  "account.sessions.agents.link": {
+    "message": "See your connected apps",
+    "description": "The link after the same note, to the page where the person removes an agent's access."
+  },
   "account.sessions.list.heading": {
     "message": "Where you're signed in",
     "description": "The heading of the list of the person's sessions on the sessions page: each browser and device where they are signed in, the most recently used first."
@@ -3904,8 +3916,8 @@
     "description": "The heading of the block of the sessions page that signs the person out of every browser and device."
   },
   "account.sessions.everywhere.lead": {
-    "message": "Sign out of every browser and device where you're signed in, and stop the apps that use your account from renewing their access. Use it if you lost a device or signed in somewhere you don't trust.",
-    "description": "The text under the same heading, before the button. Do not promise that apps are signed out at once: an access an app already holds works until it runs out."
+    "message": "Sign out of every browser and device where you're signed in, and stop the apps that use your account from renewing their access. Use it if you lost a device or signed in somewhere you don't trust, and then look under Connected apps for an AI agent you did not allow.",
+    "description": "The text under the same heading, before the button. Do not promise that apps are signed out at once: an access an app already holds works until it runs out. Whoever had the device may have allowed an AI agent, which a sign-out does not stop; “Connected apps” is the page of that name (account.nav.connected-apps)."
   },
   "account.sessions.everywhere.open": {
     "message": "Sign out everywhere…",
@@ -3916,8 +3928,8 @@
     "description": "The title of the dialog that confirms signing out of every browser and device."
   },
   "account.sessions.everywhere.dialog.body": {
-    "message": "You will be signed out on every browser and device where you're signed in. Apps that use your account must sign in again once the access they hold runs out.",
-    "description": "The text of the same dialog, above the choice to stay signed in on this browser."
+    "message": "You will be signed out on every browser and device where you're signed in. Apps that use your account must sign in again once the access they hold runs out. An AI agent with access to your account may go on working until you remove that access under Connected apps.",
+    "description": "The text of the same dialog, above the choice to stay signed in on this browser. “Connected apps” is the page of that name (account.nav.connected-apps)."
   },
   "account.sessions.everywhere.dialog.keep": {
     "message": "Stay signed in on this browser",

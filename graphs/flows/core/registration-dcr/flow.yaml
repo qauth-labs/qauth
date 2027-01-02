@@ -326,7 +326,7 @@ states:
       four grant types and the three client authentication methods a client may register for itself. It drops a field
       it does not know, such as jwks or environment, as RFC 7591 §2 asks. It runs before the token of the request is
       read.
-    source: apps/auth-server/src/app/schemas/oauth.ts:1190
+    source: apps/auth-server/src/app/schemas/oauth.ts:1198
     always:
       - guard: "gate == 'redirectUrisSchemaRefused'"
         target: invalid_redirect_uri.schema
@@ -427,7 +427,7 @@ states:
       - guard: "caller == 'readOnlyToken'"
         target: access_denied.no_write_scope
         say: 'the token does not hold qauth:developer:write'
-        source: apps/auth-server/src/app/helpers/family-token.ts:401
+        source: apps/auth-server/src/app/helpers/family-token.ts:420
       - target: readingRealm
         say: "the developer will own the client: its developer_id is the token's sub"
         source: apps/auth-server/src/app/helpers/registration-attribution.ts:128
@@ -1014,7 +1014,7 @@ states:
     title: Refuse a token that may not write
     description: >-
       Without the insufficient_scope challenge the management API answers the same token with.
-    source: apps/auth-server/src/app/helpers/family-token.ts:402
+    source: apps/auth-server/src/app/helpers/family-token.ts:421
     response:
       status: 403
       headers:

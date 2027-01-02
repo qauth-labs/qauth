@@ -31,6 +31,8 @@ import { events } from '../schema/events';
 import { userAttributes, userCredentials } from '../schema/identity';
 import { userRoles } from '../schema/roles';
 import { userInvitations } from '../schema/user-invitations';
+import { lockClientsForEnd } from './client-end-locks';
+import { allowLongStatement } from './long-statement';
 import { returnedRow } from './returned-row';
 import { insertUserCredential } from './user-credentials.repository';
 
@@ -41,7 +43,9 @@ export type NewUser = InferInsertModel<typeof users>;
  * 0044 set it when the account is disabled (#748), and no caller writes it.
  * Nor an operator's verification (#1052): only
  * {@link UsersRepository.recordOperatorVerification} records it. Nor whether
- * the account is a service account's (#522), which never changes.
+ * the account is a service account's (#522), which never changes. Nor when its
+ * person ended all of its agent sessions (#1727), which
+ * {@link UsersRepository.recordAgentSessionsRevoked} records.
  */
 export type UpdateUser = Partial<
   Omit<
@@ -54,6 +58,7 @@ export type UpdateUser = Partial<
     | 'operatorVerifiedBy'
     | 'claimedAt'
     | 'isServiceAccount'
+    | 'agentSessionsRevokedAt'
   >
 > & {
   updatedAt?: number;
@@ -86,6 +91,39 @@ export const USER_ID_CONSTRAINT = 'users_pkey';
 /** The row `id` names in `realmId`: a user of another realm matches nothing (#489). */
 function userOfRealm(realmId: string, id: string) {
   return and(eq(users.realmId, realmId), eq(users.id, id));
+}
+
+/** Lock the account `id` of the realm `FOR NO KEY UPDATE`, and say whether there is one. */
+async function lockAccountForChange(
+  tx: DbClient,
+  realmId: string,
+  id: string
+): Promise<boolean> {
+  const { rows } = await tx.execute<{ account_id: string }>(
+    sql`select "account_id" from "users_lock_for_change"(${realmId}::uuid, ${id}::uuid)`
+  );
+  return rows.length > 0;
+}
+
+/**
+ * Take the token locks of the person `id` and of the clients they own, before the
+ * account is locked for its deletion (#1725, {@link lockClientsForEnd}).
+ *
+ * The account's row comes first, and not `FOR UPDATE` yet: a change of the account
+ * holds it so as it revokes the person's tokens, and a rotation that holds one of
+ * the token locks still gets the row for its foreign key.
+ */
+async function lockTokensOfPerson(
+  tx: DbClient,
+  realmId: string,
+  id: string
+): Promise<void> {
+  await lockAccountForChange(tx, realmId, id);
+  await lockClientsForEnd(
+    tx,
+    and(eq(oauthClients.realmId, realmId), eq(oauthClients.developerId, id)),
+    id
+  );
 }
 
 /** `text` as a `LIKE` pattern that matches it literally, anywhere. */
@@ -402,6 +440,32 @@ export interface UsersRepository extends Omit<
     tx?: DbClient
   ): Promise<RecordedOperatorVerification | undefined>;
   /**
+   * Lock the account `id` of the realm `FOR NO KEY UPDATE` until `tx` ends, before
+   * its token lock, for {@link recordAgentSessionsRevoked} (#1727). Whoever disables
+   * or deletes the account takes its row first and then its tokens, so the other
+   * order could deadlock with that. A token that is being issued does not wait for
+   * it. The rest of `tx` has the time bulk work has, as an end that must not be given
+   * up needs.
+   */
+  lockForAgentSessionsRevoked(
+    realmId: string,
+    id: string,
+    tx: DbClient
+  ): Promise<void>;
+  /**
+   * Record `at`, in epoch ms, as the time the person `id` of the realm last ended
+   * every agent session of theirs (ADR-014 §6, #1727), or the database's time where
+   * that is later: a server's clock dates a token, and the database's a code. The time
+   * the account has is never moved back. Nothing else of the account changes. Call it after {@link lockForAgentSessionsRevoked} and,
+   * in the same `tx`, `refreshTokens.lockForRevocation`, with a time read under both.
+   */
+  recordAgentSessionsRevoked(
+    realmId: string,
+    id: string,
+    at: number,
+    tx: DbClient
+  ): Promise<void>;
+  /**
    * Lock the account `id` of the realm `FOR UPDATE` in `tx`, for its deletion
    * (`users.delete`, #681, and a person's own, #692), through
    * `users_lock_for_deletion` (migration 0080): the admin role that deletes
@@ -409,6 +473,12 @@ export interface UsersRepository extends Omit<
    * the account (a session, a token, a credential, an admin grant), since
    * their foreign keys wait for the lock, so what the deletion's cascade
    * removes is what the caller saw after the lock.
+   *
+   * The token locks of the person and of the clients they own come before that
+   * (#1725): the deletion ends their Authority Trees and may delete those clients,
+   * and a rotation under way needs the account's row to commit. First of all the
+   * row is locked as {@link lockForChange} locks it, which a rotation does not wait
+   * for. So call it before any row of a token is locked.
    *
    * @returns whether the realm holds the account: `false` for an unknown id,
    *   a malformed one and another realm's account alike
@@ -464,7 +534,8 @@ export interface UsersRepository extends Omit<
    * admin grant not revoked and owns no client a service account is bound
    * to. Until `tx` ends nothing adds a row that refers to the account, and
    * nothing verifies it, so what {@link endUnclaimed} removes is what the
-   * caller saw after the lock.
+   * caller saw after the lock. It takes the token locks first that
+   * {@link lockForDeletion} takes.
    *
    * @returns whether the account is unclaimed and now locked: `false` for an
    *   unknown or malformed id, another realm's account, and an account that
@@ -939,12 +1010,41 @@ export function createUsersRepository(defaultDb: DbClient): UsersRepository {
       };
     },
 
+    async lockForAgentSessionsRevoked(
+      realmId: string,
+      id: string,
+      tx: DbClient
+    ): Promise<void> {
+      await allowLongStatement(tx);
+      await tx
+        .select({ id: users.id })
+        .from(users)
+        .where(userOfRealm(realmId, id))
+        .for('no key update');
+    },
+
+    async recordAgentSessionsRevoked(
+      realmId: string,
+      id: string,
+      at: number,
+      tx: DbClient
+    ): Promise<void> {
+      await tx
+        .update(users)
+        .set({
+          // GREATEST leaves a NULL out.
+          agentSessionsRevokedAt: sql`greatest(${users.agentSessionsRevokedAt}, ${at}::bigint, floor(extract(epoch from clock_timestamp()) * 1000)::bigint)`,
+        })
+        .where(userOfRealm(realmId, id));
+    },
+
     async lockForDeletion(
       realmId: string,
       id: string,
       tx: DbClient
     ): Promise<boolean> {
       if (!isUserIdShape(id)) return false;
+      await lockTokensOfPerson(tx, realmId, id);
       const { rows } = await tx.execute<{ id: string }>(
         sql`select "id" from "users_lock_for_deletion"(${realmId}::uuid, ${id}::uuid)`
       );
@@ -994,6 +1094,7 @@ export function createUsersRepository(defaultDb: DbClient): UsersRepository {
       tx: DbClient
     ): Promise<boolean> {
       if (!isUserIdShape(id)) return false;
+      await lockTokensOfPerson(tx, realmId, id);
       const { rows } = await tx.execute<{ id: string }>(
         sql`select "id" from "users_lock_unclaimed"(${realmId}::uuid, ${id}::uuid, ${identifier}::varchar)`
       );
@@ -1138,11 +1239,7 @@ export function createUsersRepository(defaultDb: DbClient): UsersRepository {
       id: string,
       tx: DbClient
     ): Promise<boolean> {
-      if (!isUserIdShape(id)) return false;
-      const { rows } = await tx.execute<{ account_id: string }>(
-        sql`select "account_id" from "users_lock_for_change"(${realmId}::uuid, ${id}::uuid)`
-      );
-      return rows.length > 0;
+      return isUserIdShape(id) && lockAccountForChange(tx, realmId, id);
     },
 
     async issueSetupLink(

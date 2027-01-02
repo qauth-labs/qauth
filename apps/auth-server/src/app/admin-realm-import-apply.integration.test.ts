@@ -35,6 +35,7 @@ import {
   resetE2eState,
   startE2eInfrastructure,
 } from '../testing/e2e-harness';
+import { plantTree } from '../testing/planted-trees';
 import { ageAdminAccount } from '../testing/two-admin';
 import { API_FAMILY_AUDIENCES } from './api-conventions/families';
 import { ADMIN_SCOPE_LIST } from './helpers/admin-scopes';
@@ -534,6 +535,70 @@ describe('applying a realm-file import (#531, real containers)', () => {
       effects: expect.arrayContaining(['import']),
       outcome: 'succeeded',
     });
+  });
+
+  it('ends the agent nodes of the clients it deletes and lowers, and its plan says how many (#1725)', async () => {
+    const realm = await tenant('alpha');
+    const securityAdmin = await adminOf(realm.id, 'security-admin');
+    for (const clientId of ['lowered', 'deleted', 'kept'])
+      await operatorClient(realm.id, {
+        clientId,
+        isAgent: true,
+        maxAgentMode: 'exec',
+      });
+    const exec = ['agent:exec'];
+    const tree = await plantTree(app(), realm.id, {
+      root: { client: 'kept', scope: exec },
+      lowered: { client: 'lowered', under: 'root', scope: exec },
+      'below lowered': { client: 'kept', under: 'lowered' },
+      within: { client: 'lowered', under: 'root' },
+      deleted: { client: 'deleted', under: 'root' },
+    });
+    const own = await plantTree(app(), realm.id, {
+      'own root': { client: 'deleted' },
+      'its child': { client: 'lowered', under: 'own root', scope: exec },
+    });
+    const wanted = editClient(
+      await exported(realm.id, securityAdmin),
+      'lowered',
+      (entry) => ({ ...entry, max_agent_mode: 'readonly' })
+    );
+    wanted.clients = (wanted.clients ?? []).filter(
+      (entry) => entry['client_id'] !== 'deleted'
+    );
+
+    const planned = await plan(realm.id, securityAdmin, wanted, true);
+
+    // Two below `lowered`, one of `deleted`, and the two of its own tree once.
+    expect(planned).toMatchObject({
+      warnings: [expect.stringContaining('ends 5 live agent nodes at once')],
+    });
+    expect(await tree.left()).toHaveLength(5);
+
+    const filed = await file(
+      realm.id,
+      securityAdmin,
+      wanted,
+      planned.digest,
+      true
+    );
+    expect((await approve(realm.id, filed.id, securityAdmin)).status).toBe(
+      'approved'
+    );
+    const applied = await apply(
+      realm.id,
+      securityAdmin,
+      wanted,
+      planned.digest,
+      { approvalId: filed.id, prune: true }
+    );
+    expect(applied.statusCode, applied.body).toBe(200);
+    expect(await tree.left()).toEqual(['root', 'within']);
+    expect((await tree.reasons()).sort()).toEqual([
+      'agent_mode_lowered',
+      'client_deleted',
+    ]);
+    expect(await own.left()).toEqual([]);
   });
 
   it('creates no client under the name of a resource, a QAuth audience or an account', async () => {

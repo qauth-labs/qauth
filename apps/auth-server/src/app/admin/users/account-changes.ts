@@ -253,6 +253,7 @@ export async function switchAccount(
     await repositories.refreshTokens.revokeAllForUser(
       userId,
       DISABLED_ACCOUNT_REVOKE_REASON,
+      { trees: 'end' },
       tx
     );
     const ended = await repositories.sessions.revokeForUser(
