@@ -14,8 +14,8 @@ import { refreshTokens } from '../schema/tokens';
  * What a person reads of their own Authority Trees (ADR-014 §2, ADR-015 Decision 3,
  * #1713), from the ledger. Part of `AgentTokenLedgerRepository`.
  *
- * These reads alone give the keys and the scopes of a tree's nodes. They are for the
- * person whose tree it is, and for no log.
+ * They give the keys and the scopes of a tree's nodes, for the person whose tree it is
+ * and for no log. Beside them only `findPath` does, for a node of the tree (#1724).
  */
 
 type LedgerRow = InferSelectModel<typeof agentTokenLedger>;
