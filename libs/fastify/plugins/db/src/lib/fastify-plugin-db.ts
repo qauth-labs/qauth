@@ -1,4 +1,5 @@
 import {
+  type AccountApprovalsRepository,
   type AdminActSessionsRepository,
   type AdminApprovalsRepository,
   type AdminAuditLogRepository,
@@ -12,6 +13,7 @@ import {
   type ApiKeysRepository,
   type AuthorizationCodesRepository,
   type BackchannelLogoutClientsRepository,
+  createAccountApprovalsRepository,
   createAdminActSessionsRepository,
   createAdminApprovalsRepository,
   createAdminAuditLogRepository,
@@ -252,6 +254,12 @@ declare module 'fastify' {
        */
       adminApprovals: AdminApprovalsRepository;
       /**
+       * A person's approvals of their own account operations (#1665): the
+       * account API files, reads, withdraws and uses them, and the approval
+       * page records the person's answer.
+       */
+      accountApprovals: AccountApprovalsRepository;
+      /**
        * Act-chain tokens issued to admins who act for a user (ADR-019
        * Decision 7, #523): written in the transaction of the security
        * operation that mints one, read on every call made with one, and
@@ -426,6 +434,7 @@ const ALL_REPOSITORIES: Readonly<Record<RepositoryName, true>> = {
   adminAuditLog: true,
   adminEnrolments: true,
   adminApprovals: true,
+  accountApprovals: true,
   adminActSessions: true,
   agentTokenLedger: true,
   agents: true,
@@ -575,6 +584,7 @@ export const databasePlugin = fp<DatabasePluginOptions>(
       adminAuditLog: () => createAdminAuditLogRepository(database.db),
       adminEnrolments: () => createAdminEnrolmentsRepository(database.db),
       adminApprovals: () => createAdminApprovalsRepository(database.db),
+      accountApprovals: () => createAccountApprovalsRepository(database.db),
       adminActSessions: () => createAdminActSessionsRepository(database.db),
       agentTokenLedger: () => createAgentTokenLedgerRepository(database.db),
       agents: () => createAgentsRepository(database.db),
