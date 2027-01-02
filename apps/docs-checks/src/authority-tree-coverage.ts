@@ -5,8 +5,6 @@
  * a copy; `authority-tree-coverage.test.ts` applies them to the repository.
  */
 
-import type { ConfigKey } from '@qauth-labs/server-config';
-
 /** A test a line names: its file, from the repository root, and its title as the source has it. */
 export interface NamedTest {
   readonly file: string;
@@ -188,8 +186,16 @@ function takesIn(pattern: string, operation: string): boolean {
 /** The switch, as the configuration registry and the threat model name it. */
 export const TREE_SWITCH = 'AUTHORITY_TREE_ENABLED';
 
-/** A configuration key, as far as this check reads it. */
-export type Setting = Pick<ConfigKey, 'name' | 'owner' | 'default' | 'docs'>;
+/** The owner of the tree's settings in the configuration registry. */
+export const TREE_OWNER = 'authority-tree';
+
+/** A key of the configuration registry, as far as this check reads it. */
+export interface Setting {
+  readonly name: string;
+  readonly owner: string;
+  readonly default: unknown;
+  readonly docs: string;
+}
 
 /**
  * What the threat model leaves out of the Authority Tree, or says of it that is
@@ -243,7 +249,7 @@ export function threatModelProblems(input: {
   const listed = new Set(rows.flatMap(({ switches }) => switches));
   const keys = settings.filter(
     ({ owner, docs }) =>
-      owner === 'authority-tree' || docs.includes(`\`${TREE_SWITCH}\``)
+      owner === TREE_OWNER || docs.includes(`\`${TREE_SWITCH}\``)
   );
   const switches = keys.filter((key) => key.default === 'false');
 

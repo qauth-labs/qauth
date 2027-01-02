@@ -198,13 +198,15 @@ anything about those.
 - **The person and their agents.** A token of a tree has the person as its `sub`,
   and is never the person. The APIs that manage something refuse it, and the routes
   of a node refuse the person's token.
-- **One node and another.** A node is an agent under one DPoP key in a tree, and a
-  token that is bound to no key is a node by itself. The root is the exception: its
-  refresh token is bound to its client and not to a key, so a refresh may prove another
-  key and stays in the node. All machines that run one agent type share its
-  `client_id`, and may share the key of its client assertion, so neither tells two
-  nodes apart. `tree_id` and `jti` are names that every resource server reads, and
-  confer nothing.
+- **One node and another.** A node is an agent under one DPoP key in a tree. What the
+  agent exchanges for itself under that key stays in its node, also a token for one of
+  `AGENT_BEARER_LEAF_RESOURCES`, which is bound to no key: to revoke such a token ends
+  the node, and at the root the whole tree. A token that was exchanged with no key is a
+  node by itself. What a refresh gives stays in the root's node, whatever key it proves:
+  the refresh token of a confidential client is bound to the client and not to a key.
+  All machines that run one agent type share its `client_id`, and may share the key of
+  its client assertion, so neither tells two nodes apart. `tree_id` and `jti` are names
+  that every resource server reads, and confer nothing.
 - **An agent type and its operator.** An operator alone sets the `max_agent_mode`
   that makes a client an agent type, the rights it is registered for and the types it
   may start, through the admin API, a realm file or the seed command. No registration,
