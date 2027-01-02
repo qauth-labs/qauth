@@ -1572,7 +1572,8 @@ signed in to with a back-channel logout URI gets a logout token, and `user.signe
 with its `sid`. Access tokens already issued stay valid until they expire. While
 `AUTHORITY_TREE_ENABLED` is on, the sessions of agents the person allowed in it go on:
 [`POST /account/v1-rc.1/agent-sessions/{treeId}/revoke`](#post-accountv1-rc1agent-sessionstreeidrevoke)
-ends one. They end with it only when an admin acting for the person makes the call. Ending a session only
+ends one. One whose client no longer declares that it is an agent ends with it, and every one of them
+does when an admin acting for the person makes the call. Ending a session only
 takes access away, so it needs no fresh sign-in and takes an act-chain token. A session of another
 user, or one that has ended, is the same `404` as one that does not exist. **`204 No Content`**.
 Errors: `400`, `401`, `403`, `404`.
@@ -1585,7 +1586,7 @@ refresh-token family of the user is revoked. The body is optional: `{"keepCurren
 session the token names in `sid`, whose refresh tokens are revoked all the same; no body, or
 `keepCurrent` `false`, ends that session too, and so does a token that names none, such as a
 refreshed one. While `AUTHORITY_TREE_ENABLED` is on, the sessions of agents the person allowed go
-on, as above, unless an admin acting for the person makes the call. Needs no fresh sign-in and takes
+on, with the two exceptions above. Needs no fresh sign-in and takes
 an act-chain token. **`204 No Content`**. Errors: `400`, `401`, `403`.
 
 ### `GET /account/v1-rc.1/security-log`

@@ -857,7 +857,7 @@ export const ACCOUNT_OPERATIONS: readonly AccountOperation[] = [
     tag: 'Sessions',
     summary: 'End a session',
     description:
-      'End one session: its cookie stops working, its refresh-token families end, and every app it signed in to gets a back-channel logout. It needs no fresh authentication: ending a session only takes access away. While `AUTHORITY_TREE_ENABLED` is on, the sessions of agents the person allowed in it go on, and `account.agentSessions.revoke` ends one. They end with it only when an admin acting for the person makes the call.',
+      'End one session: its cookie stops working, its refresh-token families end, and every app it signed in to gets a back-channel logout. It needs no fresh authentication: ending a session only takes access away. While `AUTHORITY_TREE_ENABLED` is on, the sessions of agents the person allowed in it go on, and `account.agentSessions.revoke` ends one. One whose client no longer declares that it is an agent ends with it, and every one of them does when an admin acting for the person makes the call.',
     class: 'write',
     permission: 'sessions.write',
     freshAuthentication: 'none',
@@ -877,7 +877,7 @@ export const ACCOUNT_OPERATIONS: readonly AccountOperation[] = [
     tag: 'Sessions',
     summary: 'Sign out everywhere',
     description:
-      'End every session of the account, revoke every refresh-token family, and send a back-channel logout to every app with a session (ADR-017 Decision 8). The session this request’s token came through stays only when `keepCurrent` asks for it. While `AUTHORITY_TREE_ENABLED` is on, the sessions of agents the person allowed go on, and `account.agentSessions.revoke` ends one. They end too only when an admin acting for the person makes the call.',
+      'End every session of the account, revoke every refresh-token family, and send a back-channel logout to every app with a session (ADR-017 Decision 8). The session this request’s token came through stays only when `keepCurrent` asks for it. While `AUTHORITY_TREE_ENABLED` is on, the sessions of agents the person allowed go on, and `account.agentSessions.revoke` ends one. One whose client no longer declares that it is an agent ends too, and every one of them does when an admin acting for the person makes the call.',
     class: 'write',
     permission: 'sessions.write',
     freshAuthentication: 'none',
