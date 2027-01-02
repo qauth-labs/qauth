@@ -191,6 +191,7 @@ class FakeRealm {
     return {
       repositories: {
         oauthClients: {
+          lockForNodesEnd: checked(() => undefined),
           findByClientId: checked((clientId: string) =>
             this.clients.get(`${clientId}-row`)
           ),

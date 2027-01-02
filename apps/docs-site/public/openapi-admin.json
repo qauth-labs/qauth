@@ -11734,7 +11734,7 @@
       "patch": {
         "operationId": "clients.update",
         "summary": "Change a client",
-        "description": "A JSON Merge Patch (RFC 7396) of the client, judged on the patched client field by field, as the client field table says: changing the redirect URIs, the post-logout redirect URIs, the authentication method or keys, first-party trust, the verified domain or the agent fields, adding a grant type or a qauth: scope, setting a back-channel logout URI, widening the client_credentials scopes, switching PKCE or DPoP off, a laxer environment, a longer token lifetime and a sign-in policy that asks for less need clients.security and an approval; every other change clients.write. Any change of a client that holds an admin scope (qauth:admin:*), or gets one, is a security change that also needs admins.security, and is refused (403) when an admin of the realm holds more than the caller. A client's token lifetime is never longer than the realm's, and its sign-in policy never looser (422). If-Match names the ETag of the client (428 without it, 412 when it moved). A CIMD client is read-only: 409, naming its document. A service account's client is not changed: 409.",
+        "description": "A JSON Merge Patch (RFC 7396) of the client, judged on the patched client field by field, as the client field table says: changing the redirect URIs, the post-logout redirect URIs, the authentication method or keys, first-party trust, the verified domain or the agent fields, adding a grant type or a qauth: scope, setting a back-channel logout URI, widening the client_credentials scopes, switching PKCE or DPoP off, a laxer environment, a longer token lifetime and a sign-in policy that asks for less need clients.security and an approval; every other change clients.write. Any change of a client that holds an admin scope (qauth:admin:*), or gets one, is a security change that also needs admins.security, and is refused (403) when an admin of the realm holds more than the caller. A client's token lifetime is never longer than the realm's, and its sign-in policy never looser (422). Lowering maxAgentMode, or clearing isAgent, ends at once every live node of the client in an Authority Tree that holds a mode above the one it keeps, with everything that node started (ADR-015 Decision 2); clients.preview says how many. If-Match names the ETag of the client (428 without it, 412 when it moved). A CIMD client is read-only: 409, naming its document. A service account's client is not changed: 409.",
         "requestBody": {
           "required": true,
           "content": {
@@ -11932,7 +11932,7 @@
       "delete": {
         "operationId": "clients.delete",
         "summary": "Delete a client",
-        "description": "Deletes the client with its authorization codes, refresh tokens, consents and API keys. A security operation: it needs clients.security and an approval, filed against the client as it stands; If-Match names its ETag (428 without it, 412 when it moved). A CIMD client is read-only: 409, naming its document. A service account's client is not deleted: 409; disable the service account instead.",
+        "description": "Deletes the client with its authorization codes, refresh tokens, consents and API keys. Every live node of the client in an Authority Tree ends with it, with everything the node started, and the whole tree where the client is its root (ADR-015 Decision 1). A security operation: it needs clients.security and an approval, filed against the client as it stands; If-Match names its ETag (428 without it, 412 when it moved). A CIMD client is read-only: 409, naming its document. A service account's client is not deleted: 409; disable the service account instead.",
         "requestBody": {
           "required": false,
           "content": {
@@ -12097,7 +12097,7 @@
       "post": {
         "operationId": "clients.preview",
         "summary": "Preview a change of a client",
-        "description": "Takes the JSON Merge Patch clients.update takes and answers what it would change and need, without saving it: each changed field before and after, tightening, loosening or neutral, its class, effects, permissions and scopes; for the whole patch, its class and scopes, whether it needs an approval, whether a second admin is recommended or mandatory, how many other admins could approve it, and the client’s current ETag, which the save names in If-Match. It is judged by the same field table and refused as the save is (400, 415, 422; 409 for a CIMD client, naming its document, and for a service account’s client). It writes nothing and needs only clients.read.",
+        "description": "Takes the JSON Merge Patch clients.update takes and answers what it would change and need, without saving it: each changed field before and after, tightening, loosening or neutral, its class, effects, permissions and scopes; for the whole patch, its class and scopes, whether it needs an approval, whether a second admin is recommended or mandatory, how many other admins could approve it, how many live agent nodes end with it where it lowers what an agent client may do, and the client’s current ETag, which the save names in If-Match. It is judged by the same field table and refused as the save is (400, 415, 422; 409 for a CIMD client, naming its document, and for a service account’s client). It writes nothing and needs only clients.read.",
         "requestBody": {
           "required": true,
           "content": {
@@ -12428,7 +12428,7 @@
       "post": {
         "operationId": "clients.disable",
         "summary": "Suspend a client",
-        "description": "Suspends the client: it obtains no token until clients.enable lifts the suspension, and its owner cannot lift it. The suspension revokes every refresh token the client holds and spends its unredeemed authorization codes, so lifting it brings none of them back; for a service account's client, it also ends every admin token the service account holds. A write, which only takes tokens away, needing clients.write and no approval; for a client that holds an admin scope (qauth:admin:*), a security operation, needing clients.security and an approval, since no new admin token is issued through it once it is suspended. If-Match names its ETag (428 without it, 412 when it moved). It takes no body, or an empty object. A client already suspended is answered as it is.",
+        "description": "Suspends the client: it obtains no token until clients.enable lifts the suspension, and its owner cannot lift it. The suspension revokes every refresh token the client holds, spends its unredeemed authorization codes, and ends every live node of the client in an Authority Tree with everything the node started, so lifting it brings none of them back; for a service account's client, it also ends every admin token the service account holds. A write, which only takes tokens away, needing clients.write and no approval; for a client that holds an admin scope (qauth:admin:*), a security operation, needing clients.security and an approval, since no new admin token is issued through it once it is suspended. If-Match names its ETag (428 without it, 412 when it moved). It takes no body, or an empty object. A client already suspended is answered as it is.",
         "requestBody": {
           "required": false,
           "content": {
@@ -34598,6 +34598,12 @@
               "$ref": "#/components/schemas/AdminChange"
             },
             "description": "Every field the save changes, in the order of the schema; empty when none."
+          },
+          "endingAgentNodes": {
+            "description": "For a save that lowers what an agent client may do (isAgent, maxAgentMode): how many live nodes of Authority Trees it ends at once, those that hold a mode above the one the client keeps, each with everything it started (ADR-015 Decision 2). Counted as the preview was made. Left out for every other save, which ends none.",
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
           }
         },
         "required": [
@@ -35853,7 +35859,7 @@
             "items": {
               "type": "string"
             },
-            "description": "What the import does not stop on but says, such as a file written for a realm of another name, or how many accounts an identity provider it deletes is linked to."
+            "description": "What the import does not stop on but says, such as a file written for a realm of another name, how many accounts an identity provider it deletes is linked to, or how many live agent nodes end with the clients it deletes or gives a lower agent mode."
           },
           "changes": {
             "type": "array",
@@ -38708,7 +38714,7 @@
             "items": {
               "type": "string"
             },
-            "description": "What the import does not stop on but says, such as a file written for a realm of another name, or how many accounts an identity provider it deletes is linked to."
+            "description": "What the import does not stop on but says, such as a file written for a realm of another name, how many accounts an identity provider it deletes is linked to, or how many live agent nodes end with the clients it deletes or gives a lower agent mode."
           },
           "changes": {
             "type": "array",

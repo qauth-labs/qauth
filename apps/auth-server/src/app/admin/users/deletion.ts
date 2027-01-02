@@ -17,8 +17,9 @@ import {
  * #1090), in the admin handler's transaction, which the call's audit row and
  * its approval's consumption commit in too. In this order:
  *
- * 1. **The lock.** The account row is locked `FOR UPDATE`
- *    (`users_lock_for_deletion`, migration 0080). It is the one lock a
+ * 1. **The lock.** The token locks of the person and of the clients they own
+ *    first (#1725), so that a refresh under way commits; then the account row
+ *    `FOR UPDATE` (`users_lock_for_deletion`, migration 0080). It is the one lock a
  *    foreign key's key-share check waits for, so from here to the commit
  *    nothing adds a session, a code, a token, a credential or an admin grant
  *    of the account: a sign-in that completes meanwhile waits, and fails once
@@ -48,7 +49,7 @@ import {
  *    with it, through the schema's cascades, its credentials, recovery codes,
  *    consents, attributes, upstream identities, refresh tokens, codes,
  *    sessions with their registry and family links, required actions and
- *    session epoch. Its access tokens no longer introspect, and
+ *    session epoch. Its live Authority Trees end before, by a trigger (#1725). Its access tokens no longer introspect, and
  *    `/oauth/userinfo` refuses them: their `sub` names no account. A browser
  *    that still holds a session cookie finds no session behind it, so the
  *    next authorization request signs in again.
@@ -61,9 +62,8 @@ import {
  * the caller mails it the last notice about the account once the deletion
  * committed (#693). No audit row, event or answer carries it.
  *
- * A deadlock with a request of the same account in flight (a code exchange or
- * a refresh-token rotation that holds a row of the account and waits for its
- * key-share lock) aborts one of the two; the call then fails and changes
+ * A deadlock with a request of the same account in flight (a code exchange
+ * that holds a row of the account and waits for its key-share lock) aborts one of the two; the call then fails and changes
  * nothing, and its retry deletes the account.
  */
 

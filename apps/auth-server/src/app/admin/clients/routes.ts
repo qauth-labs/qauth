@@ -51,6 +51,7 @@ import {
   clientRefreshFamilySchema,
   clientSessionSchema,
 } from '../../schemas/client-sessions';
+import { loweredMode } from '../agent-nodes-ending';
 import { eligibleApproverCount } from '../approvals/eligibility';
 import { callerAccount } from '../approvals/standing';
 import { operationApprovalRequirement } from '../approvals/two-admin';
@@ -769,7 +770,7 @@ export const clientRoutes: FastifyPluginAsync = async (fastify) => {
         ...common,
         summary: 'Change a client',
         description:
-          "A JSON Merge Patch (RFC 7396) of the client, judged on the patched client field by field, as the client field table says: changing the redirect URIs, the post-logout redirect URIs, the authentication method or keys, first-party trust, the verified domain or the agent fields, adding a grant type or a qauth: scope, setting a back-channel logout URI, widening the client_credentials scopes, switching PKCE or DPoP off, a laxer environment, a longer token lifetime and a sign-in policy that asks for less need clients.security and an approval; every other change clients.write. Any change of a client that holds an admin scope (qauth:admin:*), or gets one, is a security change that also needs admins.security, and is refused (403) when an admin of the realm holds more than the caller. A client's token lifetime is never longer than the realm's, and its sign-in policy never looser (422). If-Match names the ETag of the client (428 without it, 412 when it moved). A CIMD client is read-only: 409, naming its document. A service account's client is not changed: 409.",
+          "A JSON Merge Patch (RFC 7396) of the client, judged on the patched client field by field, as the client field table says: changing the redirect URIs, the post-logout redirect URIs, the authentication method or keys, first-party trust, the verified domain or the agent fields, adding a grant type or a qauth: scope, setting a back-channel logout URI, widening the client_credentials scopes, switching PKCE or DPoP off, a laxer environment, a longer token lifetime and a sign-in policy that asks for less need clients.security and an approval; every other change clients.write. Any change of a client that holds an admin scope (qauth:admin:*), or gets one, is a security change that also needs admins.security, and is refused (403) when an admin of the realm holds more than the caller. A client's token lifetime is never longer than the realm's, and its sign-in policy never looser (422). Lowering maxAgentMode, or clearing isAgent, ends at once every live node of the client in an Authority Tree that holds a mode above the one it keeps, with everything that node started (ADR-015 Decision 2); clients.preview says how many. If-Match names the ETag of the client (428 without it, 412 when it moved). A CIMD client is read-only: 409, naming its document. A service account's client is not changed: 409.",
         'x-qauth-errors': [400, 401, 403, 404, 409, 412, 415, 422, 428],
         consumes: [MERGE_PATCH_MEDIA_TYPE],
         params: clientParams,
@@ -855,7 +856,7 @@ export const clientRoutes: FastifyPluginAsync = async (fastify) => {
         ...common,
         summary: 'Preview a change of a client',
         description:
-          'Takes the JSON Merge Patch clients.update takes and answers what it would change and need, without saving it: each changed field before and after, tightening, loosening or neutral, its class, effects, permissions and scopes; for the whole patch, its class and scopes, whether it needs an approval, whether a second admin is recommended or mandatory, how many other admins could approve it, and the client’s current ETag, which the save names in If-Match. It is judged by the same field table and refused as the save is (400, 415, 422; 409 for a CIMD client, naming its document, and for a service account’s client). It writes nothing and needs only clients.read.',
+          'Takes the JSON Merge Patch clients.update takes and answers what it would change and need, without saving it: each changed field before and after, tightening, loosening or neutral, its class, effects, permissions and scopes; for the whole patch, its class and scopes, whether it needs an approval, whether a second admin is recommended or mandatory, how many other admins could approve it, how many live agent nodes end with it where it lowers what an agent client may do, and the client’s current ETag, which the save names in If-Match. It is judged by the same field table and refused as the save is (400, 415, 422; 409 for a CIMD client, naming its document, and for a service account’s client). It writes nothing and needs only clients.read.',
         'x-qauth-errors': [400, 401, 403, 404, 409, 415, 422],
         consumes: [MERGE_PATCH_MEDIA_TYPE],
         params: clientParams,
@@ -920,12 +921,23 @@ export const clientRoutes: FastifyPluginAsync = async (fastify) => {
               }),
             }
           : null;
+      const keeps = loweredMode(state, applied.client);
       return changePreview(
         {
           etag: etagOf(state),
           classification: preview.classification,
           changes: preview.changes,
           approval,
+          ...(keeps === undefined
+            ? {}
+            : {
+                endingAgentNodes:
+                  await request.server.repositories.agentTokenLedger.countNodesEnding(
+                    realmId,
+                    [{ clientId: state.client_id, keeps }],
+                    tx
+                  ),
+              }),
         },
         registry.permissions
       );
@@ -941,7 +953,7 @@ export const clientRoutes: FastifyPluginAsync = async (fastify) => {
         ...common,
         summary: 'Delete a client',
         description:
-          "Deletes the client with its authorization codes, refresh tokens, consents and API keys. A security operation: it needs clients.security and an approval, filed against the client as it stands; If-Match names its ETag (428 without it, 412 when it moved). A CIMD client is read-only: 409, naming its document. A service account's client is not deleted: 409; disable the service account instead.",
+          "Deletes the client with its authorization codes, refresh tokens, consents and API keys. Every live node of the client in an Authority Tree ends with it, with everything the node started, and the whole tree where the client is its root (ADR-015 Decision 1). A security operation: it needs clients.security and an approval, filed against the client as it stands; If-Match names its ETag (428 without it, 412 when it moved). A CIMD client is read-only: 409, naming its document. A service account's client is not deleted: 409; disable the service account instead.",
         'x-qauth-errors': [400, 401, 403, 404, 409, 412, 428],
         params: clientParams,
         headers: ifMatchHeadersSchema,
@@ -1014,6 +1026,17 @@ export const clientRoutes: FastifyPluginAsync = async (fastify) => {
       let after = state;
       if (state.suspended || switchOn) {
         const tx = adminTransaction(request);
+        if (state.suspended) {
+          // A suspended client obtains nothing, so whatever of it is still
+          // live dates from before the suspension, which a suspension by hand
+          // or one made before #893 did not end: it ends now, so lifting the
+          // suspension brings none of it back. Codes first, and before the
+          // event, as clients.disable does.
+          await request.server.repositories.authorizationCodes.invalidateForClient(
+            row.id,
+            tx
+          );
+        }
         const updated =
           await request.server.repositories.oauthClients.updateByAdmin(
             realmId,
@@ -1027,15 +1050,6 @@ export const clientRoutes: FastifyPluginAsync = async (fastify) => {
           );
         after = adminClientOf(updated);
         if (state.suspended) {
-          // A suspended client obtains nothing, so whatever of it is still
-          // live dates from before the suspension, which a suspension by hand
-          // or one made before #893 did not end: it ends now, so lifting the
-          // suspension brings none of it back. Codes first, and before the
-          // event, as clients.disable does.
-          await request.server.repositories.authorizationCodes.invalidateForClient(
-            row.id,
-            tx
-          );
           await request.server.repositories.refreshTokens.revokeAllForClient(
             row.id,
             SUSPENDED_CLIENT_REVOKE_REASON,
@@ -1073,7 +1087,7 @@ export const clientRoutes: FastifyPluginAsync = async (fastify) => {
         ...common,
         summary: 'Suspend a client',
         description:
-          "Suspends the client: it obtains no token until clients.enable lifts the suspension, and its owner cannot lift it. The suspension revokes every refresh token the client holds and spends its unredeemed authorization codes, so lifting it brings none of them back; for a service account's client, it also ends every admin token the service account holds. A write, which only takes tokens away, needing clients.write and no approval; for a client that holds an admin scope (qauth:admin:*), a security operation, needing clients.security and an approval, since no new admin token is issued through it once it is suspended. If-Match names its ETag (428 without it, 412 when it moved). It takes no body, or an empty object. A client already suspended is answered as it is.",
+          "Suspends the client: it obtains no token until clients.enable lifts the suspension, and its owner cannot lift it. The suspension revokes every refresh token the client holds, spends its unredeemed authorization codes, and ends every live node of the client in an Authority Tree with everything the node started, so lifting it brings none of them back; for a service account's client, it also ends every admin token the service account holds. A write, which only takes tokens away, needing clients.write and no approval; for a client that holds an admin scope (qauth:admin:*), a security operation, needing clients.security and an approval, since no new admin token is issued through it once it is suspended. If-Match names its ETag (428 without it, 412 when it moved). It takes no body, or an empty object. A client already suspended is answered as it is.",
         'x-qauth-errors': [400, 401, 403, 404, 412, 428],
         params: clientParams,
         headers: ifMatchHeadersSchema,
@@ -1092,6 +1106,16 @@ export const clientRoutes: FastifyPluginAsync = async (fastify) => {
       let after = state;
       if (!state.suspended) {
         const tx = adminTransaction(request);
+        // What the client holds ends with the suspension (#893), as the
+        // operator tool ends it: codes first, so none redeemed meanwhile
+        // opens a family the revocation misses. Then the row, for which the
+        // repository takes the client's token lock: its nodes in Authority
+        // Trees end as it is written (#1725). The row was read FOR NO KEY
+        // UPDATE, so that lock cannot deadlock against it.
+        await request.server.repositories.authorizationCodes.invalidateForClient(
+          row.id,
+          tx
+        );
         const updated =
           await request.server.repositories.oauthClients.updateByAdmin(
             realmId,
@@ -1100,14 +1124,6 @@ export const clientRoutes: FastifyPluginAsync = async (fastify) => {
             tx
           );
         after = adminClientOf(updated);
-        // What the client holds ends with the suspension (#893), as the
-        // operator tool ends it: codes first, so none redeemed meanwhile
-        // opens a family the revocation misses. The row was read FOR NO KEY
-        // UPDATE, so the client's token lock cannot deadlock against it.
-        await request.server.repositories.authorizationCodes.invalidateForClient(
-          row.id,
-          tx
-        );
         await request.server.repositories.refreshTokens.revokeAllForClient(
           row.id,
           SUSPENDED_CLIENT_REVOKE_REASON,

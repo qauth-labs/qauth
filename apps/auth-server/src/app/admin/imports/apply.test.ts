@@ -240,6 +240,14 @@ class FakeRealm {
             this.writes.push(['lock', this.byId(id)?.clientId]);
             return this.byId(id);
           },
+          lockForNodesEnd: async (
+            realmId: string,
+            clientIds: readonly string[],
+            tx: unknown
+          ) => {
+            expect([realmId, tx]).toEqual([REALM, TX]);
+            this.writes.push(['lock for nodes', clientIds]);
+          },
           createByAdmin: async (data: Record<string, unknown>, tx: unknown) => {
             expect(tx).toBe(TX);
             if (this.createError) throw this.createError;
@@ -374,6 +382,7 @@ describe('applyPlan (#531)', () => {
     const applied = await realm.apply(plan);
 
     expect(realm.writes.map(([what]) => what)).toEqual([
+      'lock for nodes',
       'policies',
       'lock',
       'update',
@@ -381,9 +390,11 @@ describe('applyPlan (#531)', () => {
       'lock',
       'delete',
     ]);
-    expect(realm.writes[0]?.[1]).toEqual({ password: { minLength: 12 } });
+    // Before every row: the deleted client may end nodes of Authority Trees (#1725).
+    expect(realm.writes[0]?.[1]).toEqual(['worker']);
+    expect(realm.writes[1]?.[1]).toEqual({ password: { minLength: 12 } });
     // Only the changed column is written.
-    expect(realm.writes[2]?.[1]).toEqual({
+    expect(realm.writes[3]?.[1]).toEqual({
       clientId: 'app',
       columns: {
         redirectUris: [
@@ -403,7 +414,7 @@ describe('applyPlan (#531)', () => {
       },
     ]);
     expect(secret.clientSecret).toMatch(/^[0-9a-f]{64}$/);
-    expect(realm.writes[3]?.[1]).toMatchObject({
+    expect(realm.writes[4]?.[1]).toMatchObject({
       realmId: REALM,
       clientId: 'billing',
       clientSecretHash: `hash:${secret.clientSecret}`,
@@ -426,6 +437,40 @@ describe('applyPlan (#531)', () => {
     const again = realm.plan(file, true);
     expect(again.changes).toEqual([]);
     expect(again.baseVersion).toBe(8);
+  });
+
+  it('locks the clients that may lose agent nodes together, before it writes one (#1725)', async () => {
+    const agent = (client_id: string, max_agent_mode: string) => ({
+      ...WORKER,
+      client_id,
+      is_agent: true,
+      max_agent_mode,
+    });
+    const realm = new FakeRealm([]);
+    await realm.apply(
+      realm.plan({ clients: [agent('one', 'exec'), agent('two', 'exec')] })
+    );
+    expect(realm.writes.map(([what]) => what)).toEqual(['create', 'create']);
+    realm.writes.length = 0;
+
+    await realm.apply(
+      realm.plan({
+        clients: [
+          agent('one', 'readonly'),
+          // Left out: no agent any more, and no mode.
+          { ...WORKER, client_id: 'two' },
+        ],
+      })
+    );
+
+    expect(realm.writes[0]).toEqual(['lock for nodes', ['one', 'two']]);
+    expect(realm.writes.map(([what]) => what)).toEqual([
+      'lock for nodes',
+      'lock',
+      'update',
+      'lock',
+      'update',
+    ]);
   });
 
   it('gives a client that authenticates without a secret none, and a hash nobody holds', async () => {
