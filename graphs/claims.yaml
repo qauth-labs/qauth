@@ -360,14 +360,17 @@ claims:
       { flows: [account.delete-own-account, account.console-account-deletion] }
     # Which notices go out is the realm's setting.
     GET /account/v1-rc.1/notification-preferences: { resource: Realm }
-    # The agents a person owns, while AUTHORITY_TREE_ENABLED is on. The two reads and the two switches have no steps.
+    # The agents a person owns, while AUTHORITY_TREE_ENABLED is on. The two reads and the reactivation have no steps.
     GET /account/v1-rc.1/agents: { resource: Agent }
     POST /account/v1-rc.1/agents: { flows: [authority-tree.create-agent] }
     GET /account/v1-rc.1/agents/{agentId}: { resource: Agent }
     PATCH /account/v1-rc.1/agents/{agentId}:
       { flows: [authority-tree.change-agent] }
-    POST /account/v1-rc.1/agents/{agentId}/deactivate: { resource: Agent }
+    POST /account/v1-rc.1/agents/{agentId}/deactivate:
+      { flows: [authority-tree.revoke-agent] }
     POST /account/v1-rc.1/agents/{agentId}/reactivate: { resource: Agent }
+    POST /account/v1-rc.1/agents/{agentId}/revoke:
+      { flows: [authority-tree.revoke-agent] }
     # The sessions of agents that act for a person, under the same switch. The three reads have no steps.
     GET /account/v1-rc.1/agent-sessions: { resource: AgentTokenLedger }
     GET /account/v1-rc.1/agent-sessions/{treeId}: { resource: AgentTokenLedger }
@@ -590,6 +593,11 @@ claims:
       { flows: [admin.user-data] }
     GET /admin/v1-rc.0/realms/{realmId}/users/{userId}/export:
       { flows: [admin.user-data] }
+    # The agents of a user and the stop of one, while AUTHORITY_TREE_ENABLED is on (#1704). No page calls them yet.
+    GET /admin/v1-rc.0/realms/{realmId}/users/{userId}/agents:
+      { resource: Agent }
+    POST /admin/v1-rc.0/realms/{realmId}/agents/{agentId}/revoke:
+      { flows: [authority-tree.revoke-agent-as-admin] }
     GET /admin/v1-rc.0/realms/{realmId}/users/{userId}/required-actions:
       { flows: [admin.user-required-actions] }
     POST /admin/v1-rc.0/realms/{realmId}/users/{userId}/required-actions:

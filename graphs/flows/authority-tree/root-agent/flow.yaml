@@ -42,7 +42,7 @@ scope:
       and each refresh token that of the one before it'
     - 'introspection, one token judged and one answer: it names the agent in qauth_delegation.agent, by its id and its handle'
     - "the agent's picture, which the step names by a path of the realm origin: one image by its digest"
-    - 'the end of the trees of an agent that is deactivated later (#1704)'
+    - 'the end of the trees of an agent that is stopped or deactivated later (authority-tree.revoke-agent)'
 
 claims:
   api:

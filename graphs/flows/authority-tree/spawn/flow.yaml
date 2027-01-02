@@ -218,38 +218,38 @@ states:
     description: >-
       assertTreeTakes. The first row of the tree and that of the subject token must be there and not revoked. Then the
       key: the node it names, or how deep a new one would be and how many live ones the tree has.
-    source: apps/auth-server/src/app/helpers/agent-token-ledger.ts:304
+    source: apps/auth-server/src/app/helpers/agent-token-ledger.ts:306
     invoke: { external: agentTokenLedger }
     on:
       DONE:
         - guard: treeEnded
           target: invalid_request.authority_tree_ended
           say: 'the tree has ended, or the ledger does not know it'
-          source: apps/auth-server/src/app/helpers/agent-token-ledger.ts:185
+          source: apps/auth-server/src/app/helpers/agent-token-ledger.ts:187
         - guard: nodeRevoked
           target: invalid_request.spawn_node_revoked
           say: 'the node of the key was revoked'
-          source: apps/auth-server/src/app/helpers/agent-token-ledger.ts:227
+          source: apps/auth-server/src/app/helpers/agent-token-ledger.ts:229
         - guard: nodeOfOtherClient
           target: invalid_request.spawn_node_of_another_client
           say: 'the key is of a node of another client'
-          source: apps/auth-server/src/app/helpers/agent-token-ledger.ts:229
+          source: apps/auth-server/src/app/helpers/agent-token-ledger.ts:231
         - guard: nodeOfOtherParent
           target: invalid_request.spawn_node_of_another_parent
           say: 'the key is of a node that another one started'
-          source: apps/auth-server/src/app/helpers/agent-token-ledger.ts:231
+          source: apps/auth-server/src/app/helpers/agent-token-ledger.ts:233
         - guard: nodeExpired
           target: invalid_request.spawn_node_expired
           say: 'the node of the key is over'
-          source: apps/auth-server/src/app/helpers/agent-token-ledger.ts:234
+          source: apps/auth-server/src/app/helpers/agent-token-ledger.ts:236
         - guard: tooDeep
           target: invalid_request.spawn_too_deep
           say: 'the child would be five below the root'
-          source: apps/auth-server/src/app/helpers/agent-token-ledger.ts:236
+          source: apps/auth-server/src/app/helpers/agent-token-ledger.ts:238
         - guard: treeFull
           target: invalid_request.spawn_too_many_nodes
           say: 'the tree has no place left'
-          source: apps/auth-server/src/app/helpers/agent-token-ledger.ts:240
+          source: apps/auth-server/src/app/helpers/agent-token-ledger.ts:242
         - target: checkingBounds
           say: 'the tree takes the agent, new or renewed'
           source: apps/auth-server/src/app/routes/oauth/token.ts:5139
@@ -293,7 +293,7 @@ states:
     description: >-
       The token is signed by now. Under the locks of the tree the ledger is asked again, and the row is written with the
       verified claims of the assertion (spawn_receipt) and never its text, and beside it the event token.issued.
-    source: apps/auth-server/src/app/helpers/agent-token-ledger.ts:346
+    source: apps/auth-server/src/app/helpers/agent-token-ledger.ts:348
     invoke: { external: agentTokenLedger }
     on:
       DONE:
@@ -496,7 +496,7 @@ states:
     type: final
     title: Refuse to renew a node that was revoked
     code: invalid_request
-    source: apps/auth-server/src/app/helpers/agent-token-ledger.ts:102
+    source: apps/auth-server/src/app/helpers/agent-token-ledger.ts:104
     response:
       status: 400
       headers:
@@ -512,7 +512,7 @@ states:
     title: Refuse to renew a node that is over
     description: The parent starts the agent again, under a new key.
     code: invalid_request
-    source: apps/auth-server/src/app/helpers/agent-token-ledger.ts:103
+    source: apps/auth-server/src/app/helpers/agent-token-ledger.ts:105
     response:
       status: 400
       headers:
@@ -527,7 +527,7 @@ states:
     type: final
     title: Refuse a key that is of a node of another client
     code: invalid_request
-    source: apps/auth-server/src/app/helpers/agent-token-ledger.ts:104
+    source: apps/auth-server/src/app/helpers/agent-token-ledger.ts:106
     response:
       status: 400
       headers:
@@ -542,7 +542,7 @@ states:
     type: final
     title: Refuse a key that is of the child of another node
     code: invalid_request
-    source: apps/auth-server/src/app/helpers/agent-token-ledger.ts:106
+    source: apps/auth-server/src/app/helpers/agent-token-ledger.ts:108
     response:
       status: 400
       headers:
@@ -557,7 +557,7 @@ states:
     type: final
     title: Refuse an agent five below the root
     code: invalid_request
-    source: apps/auth-server/src/app/helpers/agent-token-ledger.ts:108
+    source: apps/auth-server/src/app/helpers/agent-token-ledger.ts:110
     response:
       status: 400
       headers:
@@ -572,7 +572,7 @@ states:
     type: final
     title: Refuse an agent the tree has no place for
     code: invalid_request
-    source: apps/auth-server/src/app/helpers/agent-token-ledger.ts:109
+    source: apps/auth-server/src/app/helpers/agent-token-ledger.ts:111
     response:
       status: 400
       headers:
@@ -687,7 +687,7 @@ assertions:
   - id: a-tree-takes-a-node-it-has-a-place-for
     never: "agentStarted and node not in ['new', 'renewed']"
     say: 'No agent is started in a tree that has ended, is too deep or is full, or under the key of another node'
-    source: apps/auth-server/src/app/helpers/agent-token-ledger.ts:214
+    source: apps/auth-server/src/app/helpers/agent-token-ledger.ts:216
   - id: an-agent-has-no-more-than-it-was-given
     never: "agentStarted and bounds != 'within'"
     say: 'No agent is started that the operator does not allow, or with more than the assertion gives'

@@ -1,0 +1,337 @@
+# How an admin of a realm stops an agent of one of its users through the admin API while the Authority Tree is on
+# (AUTHORITY_TREE_ENABLED, off by default; #1704, ADR-014 §13, ADR-015 question 10, ADR-019 Decision 7): POST
+# /admin/v1-rc.0/realms/{realmId}/agents/{agentId}/revoke, the operation agents.revoke.
+#
+# - It is the same end as the owner's (authority-tree.revoke-agent), by endAgentAuthority. Who asks, what they need for
+#   it and how the denylist's failure is answered differ.
+# - Filing and giving the approval (approvals.create, the approval page, the factor) are drawn as the precondition
+#   `approval`. Its approver is shown the agent's id and handle, its owner's id, whether it is active, how many live
+#   sessions it had, and what ends.
+# - What the approval binds of the agent is its owner. Whatever else the owner changes about it, or the agent does, voids
+#   no approval of its end.
+# - Exits are HTTP answers of the admin API, named `<error>.<cause>` (graphs/README.md, "Protocol exits").
+schema: delurio-graph/0
+kind: flow
+id: authority-tree.revoke-agent-as-admin
+status: captured
+domain: qauth
+title: Stop an agent as an admin
+summary: >-
+  An admin of the realm, or a service account it runs, ends every live session of an agent, with If-Match and an
+  approval. The pipeline checks the permission agents.security, which only a token with qauth:admin:security uses, reads
+  the agent, and runs the call only with an approval of exactly this request. The handler locks the agent, ends what it
+  has in the call's audited transaction, and answers what committed. The ended tokens then go on the denylist; a write
+  that fails is a job's to repeat, since the approval is used by then.
+
+scope:
+  shows: 'one call that stops one agent of one realm, from the If-Match check to the answer'
+  world: open # what is not drawn is not ruled out; only `outOfView` and `assertions` are binding
+  outOfView:
+    - 'with AUTHORITY_TREE_ENABLED off, its default, the path answers as one that does not exist'
+    - 'filing and giving the approval: approvals.create reads the agent as this call does, so none is filed for an agent the realm lacks'
+    - "the token guard, the DPoP check, the request ceilings, the realm lookup and the authority stage of the admin pipeline, which run before every state drawn here; a realm outside the caller's grants answers 404 there"
+    - "a person's token whose sign-in is older than five minutes: it is answered 401 insufficient_user_authentication after If-Match is checked and before the approval is (admin/pipeline.ts, freshSignInGate)"
+    - 'a call with no approval where the realm makes a second admin mandatory and no other admin could give one: it is answered 409 approval_unavailable in place of approval_required (admin/pipeline.ts, approvalGate)'
+
+claims:
+  api:
+    - POST /admin/v1-rc.0/realms/{realmId}/agents/{agentId}/revoke
+
+context:
+  # What the caller's grants and token give it.
+  caller:
+    values: [securityAdmin, readScopeOnly, noPermission]
+    initial: any
+    say:
+      securityAdmin: 'its role holds agents.security and its token carries qauth:admin:security'
+      readScopeOnly: 'its role holds agents.security, and its token carries qauth:admin:read alone: it may list the agents of a user'
+      noPermission: 'its role does not hold agents.security, whatever its token carries'
+  ifMatch:
+    values: [star, stale, missing]
+    initial: any
+    say:
+      star: 'If-Match is *'
+      stale: 'it names a version that is not that of the agent and its owner'
+      missing: 'the request sends none'
+  agent:
+    values: [held, absent]
+    initial: any
+    say:
+      held: 'the realm has the agent, active or not'
+      absent: "the realm has no agent with that id: unknown, or another realm's"
+  approval:
+    values: [approved, missing, unusable]
+    initial: any
+    say:
+      approved: 'QAuth-Approval names an approval filed for exactly this request by this caller, approved and unexpired'
+      missing: 'the request sends no QAuth-Approval'
+      unusable: 'it names one for another agent, realm or owner, or one not approved, expired or used'
+  underLock:
+    values: [same, moved]
+    initial: any
+    say:
+      same: 'under the lock the agent has the owner it had when the call was classified'
+      moved: 'it is gone, or another person has it'
+  sessions:
+    values: [live, none]
+    initial: any
+    say:
+      live: 'one or more live sessions root in the agent'
+      none: 'none does'
+  ended: { values: [false, true], initial: false }
+
+guards:
+  noIfMatch: "ifMatch == 'missing'"
+  roleLacksPermission: "caller == 'noPermission'"
+  scopeLacksSecurity: "caller == 'readScopeOnly'"
+  absentAgent: "agent == 'absent'"
+  staleIfMatch: "ifMatch == 'stale'"
+  noApproval: "approval == 'missing'"
+  unusableApproval: "approval == 'unusable'"
+  movedUnderLock: "underLock == 'moved'"
+  noSession: "sessions == 'none'"
+
+effects:
+  end: { set: { ended: true } }
+
+failures:
+  ending: { from: Agent.endAuthority, server: [5xx] }
+
+# The main story: a security admin stops an agent, with the approval they gave for it.
+main:
+  given:
+    caller: securityAdmin
+    ifMatch: star
+    agent: held
+    approval: approved
+    underLock: same
+    sessions: live
+  events: [STOP, DONE]
+
+initial: idle
+states:
+  idle:
+    title: Wait for a call to stop an agent
+    source: apps/auth-server/src/app/admin/agents/routes.ts:133
+    on:
+      STOP:
+        target: checkingIfMatch
+        say: 'an admin or a service account sends POST /admin/v1-rc.0/realms/:realmId/agents/:agentId/revoke'
+
+  checkingIfMatch:
+    title: Check that the request sends If-Match
+    description: >-
+      agents.revoke reads the agent it acts on, so the request names a version of it, or * for the agent as it stands. A
+      request without it is refused before validation.
+    source: apps/auth-server/src/app/plugins/admin-operations.ts:321
+    always:
+      - guard: noIfMatch
+        target: precondition_required.no_if_match
+        say: 'no If-Match: the call is not classified and nothing is read'
+        source: apps/auth-server/src/app/plugins/admin-operations.ts:328
+      - target: preauthorizing
+        say: 'If-Match is present'
+
+  preauthorizing:
+    title: Check the permission before the agent is read
+    description: >-
+      agents.revoke is a security operation with the effect authority-tree-power. It needs agents.security, a permission
+      of its own, which a token uses only with qauth:admin:security.
+    source: apps/auth-server/src/app/admin/pipeline.ts:1018
+    always:
+      - guard: roleLacksPermission
+        target: forbidden.no_permission
+        say: 'the role lacks the permission: no token would pass, and the challenge names no scope'
+        source: apps/auth-server/src/app/admin/pipeline.ts:1036
+      - guard: scopeLacksSecurity
+        target: insufficient_scope.no_security_scope
+        say: 'only the token withholds the permission: qauth:admin:read, which lists the agents, ends nothing'
+        source: apps/auth-server/src/app/admin/pipeline.ts:1036
+      - target: readingAgent
+        say: 'the caller holds the permission, and its token the scope'
+
+  readingAgent:
+    title: Read the agent and check If-Match against it
+    description: The version is that of the agent and its owner, and of nothing the owner can change about the agent.
+    source: apps/auth-server/src/app/admin/agents/operations.ts:65
+    always:
+      - guard: absentAgent
+        target: not_found.agent
+        say: 'the realm has no such agent'
+        source: apps/auth-server/src/app/admin/agents/operations.ts:86
+      - guard: staleIfMatch
+        target: precondition_failed.agent_moved
+        say: 'If-Match names another version'
+        source: apps/auth-server/src/app/plugins/admin-operations.ts:358
+      - target: checkingApproval
+        say: 'the agent is there, and the call is classified against it'
+
+  checkingApproval:
+    title: Check the approval of the stop
+    description: >-
+      A security operation runs only with the approval its request names. The approval is of exactly this request: the
+      operation, the realm and the agent in the path, and the owner the agent had.
+    source: apps/auth-server/src/app/admin/pipeline.ts:1162
+    always:
+      - guard: noApproval
+        target: approval_required.no_approval
+        say: 'no approval: the operation never runs'
+        source: apps/auth-server/src/app/admin/pipeline.ts:1219
+      - guard: unusableApproval
+        target: approval_required.no_approval
+        say: 'the approval it names does not approve exactly this request'
+        source: apps/auth-server/src/app/admin/pipeline.ts:1258
+      - target: lockingAgent
+        say: 'the approval holds, and the handler transaction consumes it'
+
+  lockingAgent:
+    title: Lock the agent, and read it again
+    description: >-
+      Through the function agents_lock: the admin role may read an agent and not change it. Every mint of a root that names
+      the agent locks the same row.
+    source: apps/auth-server/src/app/admin/agents/routes.ts:155
+    always:
+      - guard: movedUnderLock
+        target: precondition_failed.agent_moved
+        say: 'it is not the agent of that owner any more'
+        source: apps/auth-server/src/app/admin/agents/routes.ts:162
+      - target: ending
+        say: 'the agent is as the call was approved for'
+
+  ending:
+    title: End what the agent may do
+    description: >-
+      As for its owner, in the transaction of the call: the codes, every live tree, and user.agent_authority_ended with the
+      admin as its actor. The ledger and agent_tree_ends name admin:<account id> for each tree. The audit row and
+      admin.change_applied commit with it. Nothing is recorded as changed when no session was live.
+    source: apps/auth-server/src/app/admin/agents/routes.ts:163
+    invoke: { action: Agent.endAuthority }
+    on:
+      DONE:
+        - guard: noSession
+          target: nothing_ended
+          say: 'no session was live: the audit row records the call alone'
+          source: apps/auth-server/src/app/admin/agents/routes.ts:181
+        - target: ended.sessions
+          effect: [end]
+          say: 'no session of the agent is live. The denylist is written after the commit, and by a job when that fails'
+          source: apps/auth-server/src/app/admin/agents/routes.ts:170
+      FAIL.server:
+        target: server_error.store
+        say: 'the walk or the event failed: nothing has ended, and the approval is not used'
+
+  # Exits
+
+  ended.sessions:
+    type: final
+    title: Answer what the end of the sessions ended
+    source: apps/auth-server/src/app/helpers/agent-authority-end.ts:49
+    response:
+      status: 200
+      headers:
+        Cache-Control: no-store
+      body:
+        endedSessions: how many live sessions rooted in the agent
+        endedNodes: how many nodes they had that had not ended
+        lastTokenExpiresAt: when the last of their tokens expires
+
+  nothing_ended:
+    type: final
+    title: Answer a stop that found nothing with counts of 0
+    source: apps/auth-server/src/app/helpers/agent-authority-end.ts:49
+    response:
+      status: 200
+      headers:
+        Cache-Control: no-store
+      body:
+        endedSessions: 0
+        endedNodes: 0
+        lastTokenExpiresAt: null
+
+  precondition_required.no_if_match:
+    type: final
+    title: Ask for If-Match
+    response:
+      status: 428
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#precondition-required
+        status: 428
+        code: precondition_required
+        trace_id: the request id
+
+  forbidden.no_permission:
+    type: final
+    title: Refuse a caller whose role may not stop an agent
+    response:
+      status: 403
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#forbidden
+        status: 403
+        code: forbidden
+        trace_id: the request id
+
+  insufficient_scope.no_security_scope:
+    type: final
+    title: Ask for the scope of security operations
+    response:
+      status: 403
+      headers:
+        WWW-Authenticate: insufficient_scope, with qauth:admin:security
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#forbidden
+        status: 403
+        code: forbidden
+        trace_id: the request id
+
+  not_found.agent:
+    type: final
+    title: Answer an id the realm has no agent for
+    response:
+      status: 404
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#not-found
+        status: 404
+        code: not_found
+        trace_id: the request id
+
+  precondition_failed.agent_moved:
+    type: final
+    title: Refuse a call for an agent that is another person's now
+    description: 'Nothing has ended, and the approval is not used.'
+    response:
+      status: 412
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#precondition-failed
+        status: 412
+        code: precondition_failed
+        trace_id: the request id
+
+  approval_required.no_approval:
+    type: final
+    title: Ask for an approval of exactly this request
+    description: Nothing has ended.
+    response:
+      status: 403
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#approval-required
+        status: 403
+        code: approval_required
+        trace_id: the request id
+
+  server_error.store:
+    type: final
+    title: Fail when the database fails
+    description: Nothing has ended.
+    response:
+      status: 500
+      body: the error handler's problem document, with the trace id
+
+assertions:
+  - id: only-with-an-approval
+    never: "ended and approval != 'approved'"
+    say: 'No admin stops an agent without an approval of exactly that'
+    source: apps/auth-server/src/app/admin/pipeline.ts:1162
+  - id: only-a-security-admin
+    never: "ended and caller != 'securityAdmin'"
+    say: 'Who may read the agents of a user may not stop one for that'
+    source: apps/auth-server/src/app/admin/pipeline.ts:1018

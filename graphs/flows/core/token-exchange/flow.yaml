@@ -615,7 +615,7 @@ states:
       - guard: subjectNarrowedTooOften
         target: invalid_request.subject_token_narrowed_too_often
         say: 'the agent narrowed the token eight times in a row already'
-        source: apps/auth-server/src/app/helpers/agent-token-ledger.ts:285
+        source: apps/auth-server/src/app/helpers/agent-token-ledger.ts:287
       - target: checkingSubjectUser
         say: 'the subject token is for the agent'
         source: apps/auth-server/src/app/routes/oauth/token.ts:5077
@@ -1222,7 +1222,7 @@ states:
       The event says narrowed_too_often, and the ledger has no row of it. The agent narrows the token it was started,
       renewed or refreshed with, or asks for a new one.
     code: invalid_request
-    source: apps/auth-server/src/app/helpers/agent-token-ledger.ts:110
+    source: apps/auth-server/src/app/helpers/agent-token-ledger.ts:112
     response:
       status: 400
       headers:
