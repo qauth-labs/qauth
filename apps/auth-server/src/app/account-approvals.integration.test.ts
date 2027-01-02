@@ -653,16 +653,22 @@ describe('a passkey approval of an account operation (#1665, real containers)', 
       { recovery_code: 'abcd-efgh-ijkl-mnop' },
       { webauthn_response: 'abcd-efgh-ijkl-mnop' },
       {},
-      {
-        webauthn_response: who.passkey.assert((await read(flow)).options, {
-          userVerified: false,
-        }),
-      },
-    ] as Record<string, string>[]) {
-      const response = await answer(flow, { decision: 'approve', ...fields });
+      // The person's own passkey, which did not verify the person.
+      'unverified',
+    ] as (Record<string, string> | 'unverified')[]) {
+      const given =
+        fields === 'unverified'
+          ? {
+              webauthn_response: who.passkey.assert(
+                (await read(flow)).options,
+                { userVerified: false }
+              ),
+            }
+          : fields;
+      const response = await answer(flow, { decision: 'approve', ...given });
       expect(
         String(response.headers['location'] ?? ''),
-        JSON.stringify(Object.keys(fields))
+        JSON.stringify(Object.keys(given))
       ).not.toContain('result=');
       expect(await stored(filed.id)).toMatchObject({ status: 'pending' });
     }

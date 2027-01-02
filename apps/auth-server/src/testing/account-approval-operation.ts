@@ -51,6 +51,8 @@ export async function approvedRenameRoutes(
     await import('../app/api-conventions/family-documents');
   const { accountOperation } =
     await import('../app/helpers/account-operation-guard');
+  const { ACCOUNT_ROUTE_CONFIG } =
+    await import('../app/helpers/account-request-counts');
   const { requestRealm } = await import('../app/helpers/request-realm');
 
   const approval = defineAccountApproval<AgentRow>({
@@ -98,7 +100,7 @@ export async function approvedRenameRoutes(
       Body: { displayName: string; key?: string };
     }>(url, {
       preValidation: operation.guard,
-      config: operation.config,
+      config: { ...ACCOUNT_ROUTE_CONFIG, ...operation.config },
       schema: {
         description: 'Rename an agent (fixture).',
         tags: ['Account API'],

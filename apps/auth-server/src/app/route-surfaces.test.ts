@@ -195,6 +195,14 @@ beforeAll(async () => {
 
   // Imported after the environment is set: `config/env.ts` parses it at load.
   const { app } = await import('./app');
+  // The operations of the approval suites (#1665), so that a boot with them is tried
+  // here too, where no container is needed.
+  const { approvedRenameRoutes } =
+    await import('../testing/account-approval-operation');
+  const accountFixtureRoutes = await approvedRenameRoutes({
+    names: [],
+    fails: false,
+  });
   const instance = Fastify({
     logger: false,
     routerOptions: { ignoreTrailingSlash: true },
@@ -205,7 +213,11 @@ beforeAll(async () => {
     scope.addHook('onRoute', (route) => {
       routes.push(route);
     });
-    await app(scope, { defaultRealmBoot: false, realmLookup });
+    await app(scope, {
+      defaultRealmBoot: false,
+      realmLookup,
+      accountFixtureRoutes,
+    });
   });
   await instance.ready();
   server = instance;
@@ -241,6 +253,16 @@ describe('route surface classes of the assembled app (#486)', () => {
     }
     // The metrics are on the internal listener only (#500).
     expect(urls).not.toContain('/metrics');
+  });
+
+  it('takes the routes of a suite into the account API, an approval asked for each (#1665)', () => {
+    const fixtures = routes.filter(({ url }) => url.includes('/fixture-'));
+    expect(fixtures.map(({ url }) => url)).toEqual([
+      '/account/v1-rc.1/fixture-agents/:agentId/name',
+      '/account/v1-rc.1/fixture-agents/:agentId/label',
+    ]);
+    for (const { config } of fixtures)
+      expect(config?.accountApproval).toBeDefined();
   });
 
   it('gives every route a surface class', () => {

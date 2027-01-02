@@ -65,7 +65,7 @@ export interface AccountApprovalDefinition<Row = unknown> {
   /**
    * The members of the body that are secret, such as an uploaded key. No part of
    * the request is ever stored, secret or not; this keeps the renderer from
-   * showing one.
+   * showing eight characters in a row of one.
    */
   readonly secretMembers?: readonly string[];
 }

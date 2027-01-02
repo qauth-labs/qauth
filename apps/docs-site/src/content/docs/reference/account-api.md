@@ -51,8 +51,8 @@ WWW-Authenticate: Bearer error="insufficient_user_authentication", max_age="300"
 ## Passkey approvals
 
 - An operation whose `x-qauth-approval` is `passkey` runs only with the person’s approval of that exact call. The caller files one with the operation, its path parameters, its query and its body (`account.approvals.create`), sends the person to the `approvalUrl` of the answer, reads where it stands (`account.approvals.get`), and repeats the call with the approval’s id in `QAuth-Approval`. Without it the call answers 403 `approval_required` and changes nothing.
-- The person approves it on QAuth’s own page, which shows the operation in QAuth’s words, with a passkey of their account. No password, one-time code or recovery code approves, and nobody but the person who filed it can answer: no admin and no agent.
-- An approval counts once, for 300 seconds after it was filed. It is bound to the realm, the person, the operation, the path parameters, the query, the body, and the version of the resource the operation changes: when any of them differs, the call answers `approval_required` again. It is used in the transaction of the change, so a call that fails leaves it usable until it expires.
+- The person approves it on QAuth’s own page, which shows the whole call in QAuth’s words, with a passkey of their account. A call too long for that page is refused when it is filed (`bad_request`). No password, one-time code or recovery code approves, and nobody but the person who filed it can answer: no admin and no agent.
+- An approval counts once, for 300 seconds after it was filed. It is bound to the realm, the person, the operation, the path parameters, the query, the body, and the version of the resource the operation changes: when any of them differs, the call answers `approval_required` again. It is used in the transaction of the change, so a call that fails leaves it usable until it expires. It counts for nothing once the passkey that gave it is removed or disabled.
 - The other rules of the operation are checked first: a token without its scope, an act-chain token and a sign-in that is too old are refused as on any operation.
 
 ## Rules

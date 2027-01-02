@@ -55,13 +55,15 @@ function whole(text: string, maxLength: number): string {
   return shown;
 }
 
-/** The shortest run of a secret a rendered text may not hold. */
+/**
+ * The shortest run of a secret a rendered text may not hold. A shorter string of a
+ * secret member is no secret to tell by: a key's `use` is `sig`, which ordinary words
+ * hold too.
+ */
 const SECRET_RUN = 8;
 
-/** Whether `text` shows `secret`, or a run of it long enough to tell it by. */
+/** Whether `text` shows a run of `secret` long enough to tell it by. */
 function shows(text: string, secret: string): boolean {
-  if (secret.length <= SECRET_RUN)
-    return secret !== '' && text.includes(secret);
   for (let at = 0; at + SECRET_RUN <= text.length; at += 1) {
     if (secret.includes(text.slice(at, at + SECRET_RUN))) return true;
   }

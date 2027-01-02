@@ -97,10 +97,13 @@ describe('what an approval of an account operation shows (#1665)', () => {
         expect(attempt).not.toThrow(/BEGIN|MIIEvQ/);
       }
     }
-    // A short secret is looked for whole.
-    expect(() =>
-      accountApprovalDisplay({ title: 'PIN 4711' }, ['4711'])
-    ).toThrow(AccountApprovalRenderError);
+    // What is too short to tell a secret by is not looked for, such as a key's use.
+    const jwk = { kty: 'EC', use: 'sig', d: secret };
+    expect(
+      accountApprovalDisplay({ title: 'Add a signing key to design-bot' }, [
+        jwk,
+      ])
+    ).toEqual({ title: 'Add a signing key to design-bot', fields: [] });
     expect(
       accountApprovalDisplay({ title: 'Upload a key' }, [secret, '', undefined])
     ).toEqual({ title: 'Upload a key', fields: [] });
