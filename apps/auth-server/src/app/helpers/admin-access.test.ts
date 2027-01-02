@@ -422,10 +422,15 @@ describe("checkAdminActChain: an admin's act-chain token on the account API (#52
     expect(auditedOutcomes()).toEqual(['denied']);
   });
 
-  it("leaves an agent's token and a token with no act chain to the operation's rules", async () => {
-    expect(
-      (await call('/unaudited', claims({ act: { sub: 'agent' } }))).statusCode
-    ).toBe(200);
+  it("leaves an agent's token, whichever agents acted before it, and a token with no act chain to the operation's rules (RFC 8693 §4.1)", async () => {
+    for (const act of [
+      { sub: 'agent' },
+      { sub: 'agent', act: { sub: 'earlier-agent' } },
+    ])
+      expect(
+        (await call('/unaudited', claims({ act }))).statusCode,
+        JSON.stringify(act)
+      ).toBe(200);
     expect(
       (await call('/audited', claims({ act: undefined }))).statusCode
     ).toBe(200);

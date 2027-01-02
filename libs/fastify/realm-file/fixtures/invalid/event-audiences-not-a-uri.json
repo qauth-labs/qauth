@@ -1,0 +1,13 @@
+{
+  "realm": "master",
+  "clients": [
+    {
+      "client_id": "notes-api",
+      "name": "Notes API",
+      "grant_types": ["client_credentials"],
+      "token_endpoint_auth_method": "private_key_jwt",
+      "jwks_uri": "https://notes.example.com/jwks.json",
+      "event_audiences": ["notes.example.com/api"]
+    }
+  ]
+}

@@ -43,6 +43,8 @@ const EVENT_RETENTION =
   'Seeds how many days a new realm keeps its events before the retention job (#536) deletes the oldest, once every enabled delivery destination has finished them. Every event, admin events included, is stored and chained whatever it says, and admin events are kept at least 90 days.';
 
 const ALLOWED: Readonly<Record<string, string>> = {
+  AGENT_EVENT_WINDOW:
+    "How old the report of an agent's action may be when a resource server or a node sends it to QAuth (#1678). Those reports are no events of QAuth's own event store, which stores and chains each of its events whatever it says.",
   EVENT_DELIVERY_MAX_ATTEMPTS: EVENT_DELIVERY_SCHEDULE,
   EVENT_DELIVERY_RETRY_INITIAL_DELAY: EVENT_DELIVERY_SCHEDULE,
   EVENT_DELIVERY_RETRY_MAX_DELAY: EVENT_DELIVERY_SCHEDULE,

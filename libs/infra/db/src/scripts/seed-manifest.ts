@@ -28,6 +28,7 @@ import {
   normaliseWebAuthnOrigin,
   protectedResourceAccessTokenAlgSchema,
   protectedResourceClientsSchema,
+  protectedResourceIndicatorProblem,
   protectedResourceIndicatorSchema,
   protectedResourceNameSchema,
   protectedResourceScopesSchema,
@@ -145,6 +146,21 @@ const spawnAllowlistZ = z
   })
   .meta({ uniqueItems: true });
 
+/**
+ * A resource a client may report about (ADR-014 §7, #1678), by the rules of a
+ * registered resource. The refusal names the entry, since it is the operator's own
+ * manifest. That no public client has one is a check of the import
+ * (`eventAudiencesIssues`).
+ */
+const eventAudienceZ = z.string().superRefine((value, ctx) => {
+  const problem = protectedResourceIndicatorProblem(value);
+  if (problem !== undefined)
+    ctx.addIssue({
+      code: 'custom',
+      message: `"${value}": an entry of event_audiences ${problem}`,
+    });
+});
+
 export const clientSpecSchema = z
   .object({
     client_id: z.string().min(1).max(255),
@@ -227,6 +243,11 @@ export const clientSpecSchema = z
     // document or the developer API accepts it. Omitted ⇒ `{}` ⇒ no right at
     // all: an authorization request that asks for one is refused.
     registered_rights: agentRightsSchema.optional(),
+    // ADR-014 §7 (#1678): the resources this client may report the actions of
+    // agents for, each exactly as the `aud` of a token names it. Like
+    // `max_agent_mode`, no registration path, CIMD document or the developer API
+    // accepts it. Omitted or `[]` ⇒ NULL ⇒ no report of the client is taken.
+    event_audiences: z.array(eventAudienceZ).optional(),
     // ADR-011 (#434): the foreign authorization servers and MCP servers this
     // client may name when it mints an ID-JAG, and the resources it may redeem
     // one for. Separate from `audience`, which bounds the QAuth tokens

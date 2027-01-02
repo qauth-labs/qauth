@@ -5,8 +5,9 @@ import { z } from 'zod';
  * The Authority Tree's settings: its switch (ADR-014 "Decision", ADR-018 §9,
  * issue #1660), how long its ledger is kept (ADR-014 §2, #1672), which
  * resources get an agent's token as a bearer (ADR-014 §3, #1691), how many
- * nodes a tree may have at once (#1694) and how soon a revocation works at a
- * resource (ADR-014 §6, #1703).
+ * nodes a tree may have at once (#1694), how soon a revocation works at a
+ * resource (ADR-014 §6, #1703) and how old a report of an agent's action may be
+ * (ADR-014 §7, #1678).
  *
  * `AUTHORITY_TREE_ENABLED` gates everything of ADR-014: with it off, no tree
  * id is minted, no ledger row is written, no gate of the tree is evaluated,
@@ -156,6 +157,15 @@ export const authorityTreeEnvSchema = z.object({
         return window;
       });
     }),
+
+  /**
+   * How old the report of an agent's action may be when it comes, in seconds
+   * (ADR-014 §7, #1678): by the `iat` of the event, which its sender signed. An
+   * older one is refused, so a copy of an event is of no use for longer. Nothing
+   * reads it yet: the endpoint that takes the reports is #1708. Default 300, from a
+   * minute to an hour.
+   */
+  AGENT_EVENT_WINDOW: z.coerce.number().int().min(60).max(3600).default(300),
 });
 
 export type AuthorityTreeEnv = z.infer<typeof authorityTreeEnvSchema>;

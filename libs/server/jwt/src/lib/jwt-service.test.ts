@@ -376,7 +376,7 @@ describe('signAccessToken', () => {
       };
     }
 
-    it('are carried as they are, and read back', async () => {
+    it('are carried as they are, in a top-level claim, and read back (RFC 9396 §9.1)', async () => {
       const { claims, verified } = await signAndVerify(DETAILS);
       expect(JSON.stringify(claims['authorization_details'])).toBe(
         JSON.stringify(DETAILS)
