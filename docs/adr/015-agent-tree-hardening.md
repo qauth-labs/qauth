@@ -365,8 +365,10 @@ it. A 429 mints, grants and revokes nothing.**
   count with the other calls of the person's sign-in at the account API, 100 an hour by
   default, and never by address alone. So an owner who used them up waits, or signs in
   anew, to end one session; revoke-all (#1727) stays exempt.
-- _Amended 2027-01-02 (#1727):_ revoke-all is exempt for whoever sends a token the realm
-  signed. A call without one counts for its address with the others of the account API.
+- _Amended 2027-01-02 (#1727):_ revoke-all is exempt for a person's own token of the
+  account API. Every other call, an agent's among them, counts with the others of that
+  API. The calls of one person wait for each other before they take a connection, and
+  those that wait share one end, so that no limit does not mean the whole pool.
 - A 429 is not a refusal (decision 2), an approval or a revocation. The
   broker honours `Retry-After`; a revocation answered 429 is retried, within
   ADR-014's one-lifetime window.

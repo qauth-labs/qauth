@@ -1824,10 +1824,12 @@ count as from before it. The app's own tokens and the user's browser sessions go
 An access token that an agent holds in no session has no record to end it by: it works until it
 expires, and is not counted.
 
-It must not wait, so it needs no fresh sign-in, and **no rate limit counts or refuses it**. Only a
-call without a good token counts, for its address. A `503` with `Retry-After` means that everything
-has ended and that only QAuth's cache could not be told, as for one session, and the same call sent
-again answers 0. Errors: `401`, `403`, `429`, `503`.
+It must not wait, so it needs no fresh sign-in, and **no rate limit counts or refuses the user's
+call**. Only one without a token that it takes counts. Calls of one user that come together share one
+end and its answer. **Only `200` says that it is done.** After a `503` with `Retry-After`, send the
+same call again until it answers `200`: QAuth's cache could not be read, and nothing has ended, or it
+could not be told, and everything has, and then the next answer is 0. Errors: `401`, `403`, `429`,
+`503`.
 
 ### `POST /account/v1-rc.1/agent-tokens/{jti}/revoke`
 

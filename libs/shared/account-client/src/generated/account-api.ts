@@ -774,7 +774,7 @@ export interface AgentSessionsEnd {
   endedSessions: number;
   /** How many nodes of those sessions ended, counted as for one session. */
   endedNodes: number;
-  /** When the last token of those sessions expires; `null` when no session ended. QAuth refuses them from now on. Until then a resource server that checks a token by its signature alone may take one. */
+  /** When the last token of those sessions expires; `null` when none of them was still valid. QAuth refuses them from now on. Until then a resource server that checks a token by its signature alone may take one. */
   lastTokenExpiresAt: string | null;
 }
 

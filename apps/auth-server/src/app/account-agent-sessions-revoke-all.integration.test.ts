@@ -9,7 +9,16 @@ import {
 import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
 import { defined } from '@qauth-labs/shared-testing/defined';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import {
+  afterAll,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  onTestFinished,
+  vi,
+} from 'vitest';
 
 import { signTestAccessToken } from '../testing/access-tokens';
 import { type DpopTestKey, dpopTestKey } from '../testing/admin-dpop';
@@ -439,6 +448,25 @@ describe('POST /agent-sessions/revoke-all (#1727, real containers)', () => {
       denied: Object.keys(tokens),
     });
     expect(await endEvents()).toHaveLength(1);
+  });
+
+  it('answers 503, and has ended nothing, while the cache does not say whether the token is revoked', async () => {
+    const { root } = await buildTree(app, world, { root: {} });
+    const reading = vi
+      .spyOn(app.redis, 'exists')
+      .mockRejectedValue(new Error('Connection is closed.'));
+    onTestFinished(() => reading.mockRestore());
+
+    const unavailable = await endEverything();
+
+    expect(unavailable.statusCode, unavailable.body).toBe(503);
+    expect(unavailable.headers['retry-after']).toBe('5');
+    reading.mockRestore();
+    expect(await standing(app, { root })).toEqual({
+      active: ['root'],
+      denied: [],
+    });
+    expect(ended(await endEverything())).toMatchObject({ endedSessions: 1 });
   });
 
   it('lets a node that still runs neither spawn, nor narrow, nor refresh', async () => {

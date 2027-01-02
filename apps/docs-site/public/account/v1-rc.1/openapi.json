@@ -11311,7 +11311,7 @@
       "post": {
         "operationId": "account.agentSessions.revokeAll",
         "summary": "End every agent session",
-        "description": "End every live session of the person at once, for somebody who no longer trusts their agents: every node of each and its refresh token, and every refresh token of an agent that is in no session. What an agent was given before then starts no session afterwards, neither a code nor an access token: the person approves it anew. An access token of an agent in no session works until it expires. The person’s browser sessions and their other apps go on. It must not wait, so it asks for no fresh sign-in, and no rate limit counts or refuses a call with a good token. `too_many_requests` is for calls without one, by address. `service_unavailable` as for one session: everything has ended, and the same call sent again answers counts of 0. Served while `AUTHORITY_TREE_ENABLED` is on.\n\nToken: audience `urn:qauth:aud:account:v1-rc.1`; no fresh authentication; an act-chain token is refused.",
+        "description": "End every live session of the person at once, for somebody who no longer trusts their agents: every node of each and its refresh token, and every refresh token of an agent that is in no session. What an agent was given before then starts no session afterwards, neither a code nor an access token: the person approves it anew. An access token of an agent in no session works until it expires. The person’s browser sessions and their other apps go on. It must not wait, so it asks for no fresh sign-in, and no rate limit counts or refuses a person’s call. `too_many_requests` is for calls without a token it takes. `service_unavailable` with `Retry-After` does not say that everything has ended: send the same call again until it answers 200. It answers counts of 0 when all had ended and only the cache could not be told. Calls of one person that come together share one end and its answer. Served while `AUTHORITY_TREE_ENABLED` is on.\n\nToken: audience `urn:qauth:aud:account:v1-rc.1`; no fresh authentication; an act-chain token is refused.",
         "tags": [
           "Agent sessions"
         ],
@@ -15655,7 +15655,7 @@
             "format": "date-time",
             "maxLength": 30,
             "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?Z$",
-            "description": "When the last token of those sessions expires; `null` when no session ended. QAuth refuses them from now on. Until then a resource server that checks a token by its signature alone may take one."
+            "description": "When the last token of those sessions expires; `null` when none of them was still valid. QAuth refuses them from now on. Until then a resource server that checks a token by its signature alone may take one."
           }
         },
         "required": [

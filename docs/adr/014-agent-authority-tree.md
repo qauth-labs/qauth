@@ -566,7 +566,8 @@
 > **Amended 2027-01-02 (#1727):** the kill switch is built, behind the switch:
 > `POST /account/v1-rc.1/agent-sessions/revoke-all`. What the record left open:
 >
-> - Its time is `users.agent_sessions_revoked_at`. Each grant reads it from the account's row,
+> - Its time is `users.agent_sessions_revoked_at`, the later of the server's clock and the
+>   database's: the one dates a token, the other a code. Each grant reads it from the account's row,
 >   which it loads anyway, so §1's copy in Redis is not made. It is compared with the margin
 >   of a second that a disablement has, since `iat` has whole seconds.
 > - A grant that starts a tree reads it under the person's token lock, held shared. The call

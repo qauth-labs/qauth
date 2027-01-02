@@ -1,3 +1,4 @@
+import type { JWTPayload } from '@qauth-labs/fastify-plugin-jwt';
 import {
   JWTExpiredError,
   JWTInvalidError,
@@ -6,6 +7,7 @@ import {
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 
 import { env } from '../../config/env';
+import { isOwnTokenOf } from './family-token';
 import { realmRateLimitKey } from './realm-rate-limit';
 import { tokenRealm } from './realm-url';
 import { requestRealm } from './request-realm';
@@ -18,10 +20,11 @@ declare module 'fastify' {
      */
     countedByPlugin?: boolean;
     /**
-     * With {@link countedByPlugin}: a request with a token the realm signed is neither
-     * counted nor refused. Only one without it is, for its address.
+     * With {@link countedByPlugin}: a request with a person's own token of the account
+     * API is neither counted nor refused. Every other request is, as on a route
+     * without it.
      */
-    uncountedWithToken?: boolean;
+    uncountedForPerson?: boolean;
   }
 }
 
@@ -43,7 +46,7 @@ declare module 'fastify' {
  * Only the token's signature, expiry and issuer are read here; the route's
  * guard makes every check, and a revoked token still counts for its sign-in.
  *
- * One route counts no request with such a token ({@link EMERGENCY_ROUTE_CONFIG}).
+ * One route counts no request of the person themself ({@link EMERGENCY_ROUTE_CONFIG}).
  */
 
 /** The configuration of an account route: the plugin counts it, not the general limit. */
@@ -56,31 +59,35 @@ export const ACCOUNT_ROUTE_CONFIG = {
 /**
  * The configuration of the emergency stop (#1727), which must not wait (ADR-014
  * decision 1, ADR-015 Decision 6): no limit refuses the person, whatever they, or
- * anyone at their address, used up before, and the call uses nothing up.
+ * anyone at their address, used up before, and the call uses nothing up. That is for
+ * the tokens the route takes: what an agent or another API's client sends there is
+ * refused, and counts.
  */
 export const EMERGENCY_ROUTE_CONFIG = {
   ...ACCOUNT_ROUTE_CONFIG,
-  uncountedWithToken: true,
+  uncountedForPerson: true,
 } as const;
 
 /** The count of the sign-in a verified token names, or the address's when `caller` is absent. */
 const callers = new WeakMap<FastifyRequest, string>();
 
-/** The sign-in the request's access token names, when the realm signed the token. */
-async function callerOf(request: FastifyRequest): Promise<string | undefined> {
+/** The claims of the request's access token, when the realm signed it and it names a subject. */
+async function claimsOf(
+  request: FastifyRequest
+): Promise<JWTPayload | undefined> {
   const { jwtUtils } = request.server;
   const credential = jwtUtils.extractCredentialFromHeader(
     request.headers.authorization
   );
   if (!credential) return undefined;
-  const realm = requestRealm(request);
   try {
     const claims = await jwtUtils.verifyOwnAccessToken(
-      tokenRealm(realm),
+      tokenRealm(requestRealm(request)),
       credential.token
     );
-    if (typeof claims.sub !== 'string' || claims.sub === '') return undefined;
-    return `${realm.id}:${claims.sub}:${claims.sid ?? ''}:${claims.clientId}`;
+    return typeof claims.sub === 'string' && claims.sub !== ''
+      ? claims
+      : undefined;
   } catch (err) {
     if (err instanceof JWTInvalidError || err instanceof JWTExpiredError)
       return undefined;
@@ -109,12 +116,19 @@ export function registerAccountRequestCounts(fastify: FastifyInstance): void {
     'onRequest',
     async (request: FastifyRequest, reply: FastifyReply) => {
       // A route with a limit of its own (the realm's texts) counts there.
-      const { rateLimit, uncountedWithToken } = request.routeOptions.config;
+      const { rateLimit, uncountedForPerson } = request.routeOptions.config;
       if (rateLimit !== false) return;
-      const caller = await callerOf(request);
-      if (caller !== undefined) {
-        if (uncountedWithToken === true) return;
-        callers.set(request, caller);
+      const claims = await claimsOf(request);
+      if (claims !== undefined) {
+        if (
+          uncountedForPerson === true &&
+          (await isOwnTokenOf('account', claims))
+        )
+          return;
+        callers.set(
+          request,
+          `${requestRealm(request).id}:${claims.sub}:${claims.sid ?? ''}:${claims.clientId}`
+        );
       }
       const count = await counted(request);
       if (count.isAllowed) return;

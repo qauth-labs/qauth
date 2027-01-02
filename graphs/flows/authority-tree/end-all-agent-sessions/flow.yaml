@@ -6,7 +6,8 @@
 #   refresh token that an agent holds in no session.
 # - It keeps the time. What an agent was given before it starts no session afterwards: core.token refuses its code,
 #   core.device-grant its device code, and core.token-exchange a token that is in no session.
-# - It must not wait. It asks for no fresh sign-in, and no count of requests holds up a person with a good token.
+# - It must not wait. It asks for no fresh sign-in, and no count of requests holds up the person. Calls of one person wait
+#   for each other before they take a connection of the database, and those that wait share one end.
 # - Nothing is named, so there is nothing that is not theirs. What is live is asked under the person's token lock.
 schema: delurio-graph/0
 kind: flow
@@ -26,9 +27,10 @@ scope:
   world: open # what is not drawn is not ruled out; only `outOfView` and `assertions` are binding
   outOfView:
     - 'with AUTHORITY_TREE_ENABLED off, its default, the path answers as one that does not exist'
-    - "the account API's count of requests: it leaves out a request with a token the realm signed, and answers 429 to one
-      without, by its address, before the guard would answer 401"
-    - "the account API's token guard, which answers a missing, invalid or foreign token and a missing scope"
+    - "the account API's count of requests: it leaves out a request with a person's own token of the account API, and
+      answers 429 to another before the guard would answer 401 or 403"
+    - "the account API's token guard, which answers a missing, invalid or foreign token and a missing scope, and 503 while
+      it cannot read whether the token is revoked: then nothing has ended"
     - 'an access token of an agent in no session: it has no row in the ledger, so it works until it expires, though it
       starts no session any more'
     - 'an ordinary app of the person, and their browser sessions: the call touches none of them'
@@ -95,12 +97,12 @@ initial: idle
 states:
   idle:
     title: Wait for the request to end everything
-    source: apps/auth-server/src/app/routes/account/agent-sessions.ts:604
+    source: apps/auth-server/src/app/routes/account/agent-sessions.ts:614
     on:
       END_ALL:
         target: checkingTree
         say: 'POST /agent-sessions/revoke-all, with a token of the account API and no body'
-        source: apps/auth-server/src/app/routes/account/agent-sessions.ts:604
+        source: apps/auth-server/src/app/routes/account/agent-sessions.ts:614
 
   checkingTree:
     title: Refuse a token of an Authority Tree
@@ -132,7 +134,7 @@ states:
       lock shared, so its session is found here, or it finds the time. Then the time, the refresh tokens of agents in no
       session, and agent_tree_end for each live session, by tree_id. user.agent_sessions_ended commits with it, with the
       counts and no token. An end that ended nothing keeps the time all the same and records nothing.
-    source: apps/auth-server/src/app/helpers/agent-tree-end.ts:123
+    source: apps/auth-server/src/app/helpers/agent-tree-end.ts:122
     invoke: { external: agentTreesEnd }
     on:
       DONE:
@@ -178,7 +180,7 @@ states:
   ended.sessions:
     type: final
     title: Answer what the end of everything ended
-    source: apps/auth-server/src/app/routes/account/agent-sessions.ts:617
+    source: apps/auth-server/src/app/routes/account/agent-sessions.ts:630
     response:
       status: 200
       headers:
@@ -192,7 +194,7 @@ states:
     type: final
     title: Answer counts of 0 when only agents in no session lost their refresh token
     description: 'The event counts them (endedRefreshFamilies); the answer is about sessions.'
-    source: apps/auth-server/src/app/routes/account/agent-sessions.ts:617
+    source: apps/auth-server/src/app/routes/account/agent-sessions.ts:630
     response:
       status: 200
       headers:
@@ -206,7 +208,7 @@ states:
     type: final
     title: Answer counts of 0 when nothing was live
     description: 'The time is kept all the same, and no event is recorded.'
-    source: apps/auth-server/src/app/routes/account/agent-sessions.ts:617
+    source: apps/auth-server/src/app/routes/account/agent-sessions.ts:630
     response:
       status: 200
       headers:
@@ -274,7 +276,7 @@ assertions:
   - id: no-end-without-its-time
     never: 'ended and not timeKept'
     say: 'What ends here cannot come back by an older code or token: the time commits with the end'
-    source: apps/auth-server/src/app/helpers/agent-tree-end.ts:123
+    source: apps/auth-server/src/app/helpers/agent-tree-end.ts:125
   - id: a-200-has-told-the-denylist
     never: "state in ['ended.sessions', 'ended.outside', 'nothing_ended.none_live'] and not denylisted"
     say: 'The person is told that it is done only once every checker of a token can know it'

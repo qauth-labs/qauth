@@ -1520,7 +1520,7 @@ export const agentSessionsEndSchema = object(
     ),
     lastTokenExpiresAt: nullable(
       dateTime(
-        'When the last token of those sessions expires; `null` when no session ended. QAuth refuses them from now on. Until then a resource server that checks a token by its signature alone may take one.'
+        'When the last token of those sessions expires; `null` when none of them was still valid. QAuth refuses them from now on. Until then a resource server that checks a token by its signature alone may take one.'
       )
     ),
   },

@@ -238,9 +238,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   exchange of a token from before that is in no session is `invalid_request`, until the
   person approves the agent anew or the app gets a newer token. The answer has how many
   sessions and nodes ended and when the last of their tokens expires, and the new event
-  `user.agent_sessions_ended` has the counts. `503` with `Retry-After` means, as for one
-  session, that all has ended and Redis took no entry of the denylist. An access token of
-  an agent in no session works until it expires. The operation is `experimental`, and while
+  `user.agent_sessions_ended` has the counts. `503` with `Retry-After` means that Redis
+  could not be read, or took no entry of the denylist: only a `200` says that all has
+  ended. An access token of an agent in no session works until it expires. The operation is `experimental`, and while
   the switch is off, its default, it answers as a path that does not exist. Migration 0156
   adds one nullable column to `users`
   ([upgrade note](https://docs.qauth.dev/operate/upgrades/#ending-every-agent-of-a-person-at-once)).

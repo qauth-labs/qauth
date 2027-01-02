@@ -85,6 +85,8 @@ let events: StoredEvent[];
 let denylist: Set<string>;
 /** Whether the cache takes writes. */
 let cacheIsUp: boolean;
+/** Whether it says if a token is revoked. */
+let cacheAnswers: boolean;
 /** The refresh families of Ada's agents that are in no session. */
 let familiesOutside: number;
 /** When each person last ended everything, in epoch ms. */
@@ -96,6 +98,7 @@ beforeEach(async () => {
   events = [];
   denylist = new Set();
   cacheIsUp = true;
+  cacheAnswers = true;
   familiesOutside = 0;
   endedEverythingAt = new Map();
   routes.length = 0;
@@ -191,6 +194,10 @@ beforeEach(async () => {
   await app.register(jwtPlugin, {
     signer: signer.signer,
     requestRealm: (request) => tokenRealm(requestRealm(request)),
+    isTokenRevoked: async () => {
+      if (!cacheAnswers) throw new Error('Connection is closed.');
+      return false;
+    },
     accessTokenLifespan: 900,
     refreshTokenLifespan: 86_400,
   });
@@ -383,7 +390,7 @@ describe('the contract', () => {
           actChain: schema['x-qauth-act-chain'],
           // With the other calls of the sign-in, but for the emergency stop.
           counted: route.config?.countedByPlugin,
-          uncountedWithToken: route.config?.uncountedWithToken === true,
+          uncountedForPerson: route.config?.uncountedForPerson === true,
         };
       });
     const specified = contract.ACCOUNT_OPERATIONS.filter(
@@ -398,7 +405,7 @@ describe('the contract', () => {
       freshAuthentication: operation.freshAuthentication,
       actChain: operation.actChain,
       counted: true,
-      uncountedWithToken: operation.id === 'account.agentSessions.revokeAll',
+      uncountedForPerson: operation.id === 'account.agentSessions.revokeAll',
     }));
     const byId = (a: { id: unknown }, b: { id: unknown }) =>
       String(a.id).localeCompare(String(b.id));
@@ -843,6 +850,58 @@ describe('the end of every session (#1727)', () => {
     expect(events).toMatchObject([
       { data: { endedSessions: 0, endedNodes: 0, endedRefreshFamilies: 2 } },
     ]);
+  });
+
+  it('answers 503, and has ended nothing, while the cache does not say whether the token is revoked', async () => {
+    await family();
+    const bearer = await token();
+    cacheAnswers = false;
+
+    const unchecked = await call('POST', '/agent-sessions/revoke-all', bearer);
+    expect(unchecked.statusCode, unchecked.body).toBe(503);
+    expect(unchecked.headers['retry-after']).toBe('5');
+    expect(unchecked.json()).toMatchObject({ code: 'service_unavailable' });
+    expect(ended()).toEqual([]);
+    expect(endedEverythingAt.size).toBe(0);
+    // A refusal stays one.
+    const noToken = await call('POST', '/agent-sessions/revoke-all', 'none');
+    expect(noToken.statusCode).toBe(401);
+
+    cacheAnswers = true;
+    expect(await endedEverything()).toMatchObject({ endedSessions: 1 });
+  });
+
+  it('holds one connection for a person, however many calls of theirs come together', async () => {
+    await family();
+    const bearers = { ada: await token(), bob: await token(BOB) };
+    const transactions = vi.spyOn(app.db, 'transaction');
+    let free: () => void = () => undefined;
+    const held = new Promise<void>((resolve) => {
+      free = resolve;
+    });
+    const waits = vi
+      .spyOn(app.repositories.users, 'lockForAgentSessionsRevoked')
+      .mockImplementationOnce(() => held);
+
+    const calls = Array.from({ length: 10 }, () =>
+      call('POST', '/agent-sessions/revoke-all', bearers.ada)
+    );
+    await vi.waitFor(() => expect(waits).toHaveBeenCalledTimes(1));
+    // Nobody else waits for her.
+    const bobs = await call('POST', '/agent-sessions/revoke-all', bearers.bob);
+    expect(bobs.json()).toEqual(ALL_NOTHING);
+    expect(transactions).toHaveBeenCalledTimes(2);
+
+    free();
+    const answers = (await Promise.all(calls)).map((answer) => answer.json());
+    expect(answers.filter(({ endedSessions }) => endedSessions === 1)).toEqual([
+      expect.objectContaining({ endedNodes: 3 }),
+    ]);
+    expect(answers.filter(({ endedSessions }) => endedSessions === 0)).toEqual(
+      Array.from({ length: 9 }, () => ALL_NOTHING)
+    );
+    expect(transactions).toHaveBeenCalledTimes(3);
+    expect(events).toHaveLength(1);
   });
 
   const { id, walk } = flowWalks('authority-tree/end-all-agent-sessions');

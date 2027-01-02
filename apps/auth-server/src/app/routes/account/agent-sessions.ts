@@ -31,19 +31,21 @@ import {
 import type { AgentOwner } from '../../helpers/account-agents';
 import {
   accountOperation,
+  type AccountOperationOptions,
   type AccountOperationRules,
 } from '../../helpers/account-operation-guard';
 import {
   ACCOUNT_ROUTE_CONFIG,
   EMERGENCY_ROUTE_CONFIG,
 } from '../../helpers/account-request-counts';
-import type { EndedNodes } from '../../helpers/agent-tree-end';
+import type { EndedAgents, EndedNodes } from '../../helpers/agent-tree-end';
 import { listedClient } from '../../helpers/family-consents';
 import {
   isBrowserBasedClient,
   refreshFamilyEnd,
 } from '../../helpers/refresh-family';
 import { requestRealm } from '../../helpers/request-realm';
+import { sharedRuns } from '../../helpers/shared-runs';
 import { consentClientSchema } from '../../schemas/family-consents';
 import { tokenUserIdOf } from './token-subject';
 
@@ -358,20 +360,28 @@ export function registerAccountAgentSessionRoutes(
 ): void {
   const operation = (
     operationId: string,
-    operationClass: AccountOperationRules['operationClass']
+    operationClass: AccountOperationRules['operationClass'],
+    options?: AccountOperationOptions
   ) =>
-    accountOperation({
-      operationId,
-      operationClass,
-      permission: `agentSessions.${operationClass}`,
-      freshAuthentication: 'none',
-      actChain: 'refused',
-    });
+    accountOperation(
+      {
+        operationId,
+        operationClass,
+        permission: `agentSessions.${operationClass}`,
+        freshAuthentication: 'none',
+        actChain: 'refused',
+      },
+      options
+    );
   const list = operation('account.agentSessions.list', 'read');
   const read = operation('account.agentSessions.get', 'read');
   const listTokens = operation('account.agentSessions.nodeTokens.list', 'read');
   const end = operation('account.agentSessions.revoke', 'write');
-  const endAll = operation('account.agentSessions.revokeAll', 'write');
+  const endAll = operation('account.agentSessions.revokeAll', 'write', {
+    retryUnchecked: true,
+  });
+  // No limit counts the calls, and each waits for the person's row on a connection.
+  const endAllOnce = sharedRuns<EndedAgents>();
   const endNode = operation('account.agentTokens.revoke', 'write');
   const common = {
     tags: ['Account API'],
@@ -605,7 +615,7 @@ export function registerAccountAgentSessionRoutes(
     preValidation: endAll.guard,
     schema: {
       description:
-        "End every agent session of the token's user at once: every node of each and its refresh token, and every refresh token of an agent that is in no session. Introspection has each token of a session inactive from then on. An agent's authorization code or device code from before is refused at the token endpoint with `invalid_grant`, and the exchange of a token from before that is in no session with `invalid_request`. The user approves an agent anew. Answers how many sessions and nodes ended and when the last of their tokens expires. An access token of an agent in no session is not ended: it works until it expires, and is not counted. Needs no fresh sign-in, and no rate limit counts or refuses a call with a good token; one without it counts for its address. An act-chain token is refused. While the denylist cannot be written the answer is 503: all has ended all the same, and the same call sent again answers counts of 0.",
+        "End every agent session of the token's user at once: every node of each and its refresh token, and every refresh token of an agent that is in no session. Introspection has each token of a session inactive from then on. An agent's authorization code or device code from before is refused at the token endpoint with `invalid_grant`, and the exchange of a token from before that is in no session with `invalid_request`. The user approves an agent anew. Answers how many sessions and nodes ended and when the last of their tokens expires. An access token of an agent in no session is not ended: it works until it expires, and is not counted. Needs no fresh sign-in, and no rate limit counts or refuses a user's call; one without a token this takes counts. An act-chain token is refused. 503 with `Retry-After` while the denylist cannot be read or written: send the same call again until it answers 200, with counts of 0 when all had ended and only the denylist could not be written. Calls of one user that come together share one end and its answer.",
       ...common,
       ...endAll.schema,
       'x-qauth-errors': [401, 403, 503],
@@ -613,7 +623,10 @@ export function registerAccountAgentSessionRoutes(
     },
     config: EMERGENCY_ROUTE_CONFIG,
     handler: async (request) => {
-      const ended = await endEveryOwnSession(request, ownerOf(request));
+      const owner = ownerOf(request);
+      const ended = await endAllOnce(`${owner.realmId}:${owner.userId}`, () =>
+        endEveryOwnSession(request, owner)
+      );
       return { endedSessions: ended.trees, ...toEnd(ended) };
     },
   });
