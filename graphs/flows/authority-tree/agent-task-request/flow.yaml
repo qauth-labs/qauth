@@ -254,7 +254,7 @@ states:
 
   grantHasDetails:
     title: Answer the code with what the person approved
-    source: apps/auth-server/src/app/routes/oauth/token.ts:2494
+    source: apps/auth-server/src/app/routes/oauth/token.ts:2506
     response:
       status: 200
       headers:
@@ -273,11 +273,11 @@ states:
           source: apps/auth-server/src/app/routes/oauth/token.ts:669
         - target: tokens_refreshed
           say: 'the new token carries the same objects, whatever the refresh narrows'
-          source: apps/auth-server/src/app/routes/oauth/token.ts:3977
+          source: apps/auth-server/src/app/routes/oauth/token.ts:3989
       EXCHANGE:
         target: token_exchanged
         say: 'the exchange names none of them, so the new token has none'
-        source: apps/auth-server/src/app/routes/oauth/token.ts:4439
+        source: apps/auth-server/src/app/routes/oauth/token.ts:4451
 
   # Exits: the request goes on
 
@@ -291,7 +291,7 @@ states:
   tokens_refreshed:
     type: final
     title: Answer a refresh with the same authorization_details
-    source: apps/auth-server/src/app/routes/oauth/token.ts:4248
+    source: apps/auth-server/src/app/routes/oauth/token.ts:4260
     response:
       status: 200
       headers:
@@ -307,7 +307,7 @@ states:
   token_exchanged:
     type: final
     title: Answer an exchange with a token that has no authorization_details
-    source: apps/auth-server/src/app/routes/oauth/token.ts:5444
+    source: apps/auth-server/src/app/routes/oauth/token.ts:5456
     response:
       status: 200
       headers:

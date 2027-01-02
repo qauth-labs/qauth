@@ -4,7 +4,15 @@ import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
 import { defined } from '@qauth-labs/shared-testing/defined';
 import { AGENT_MODES, AGENT_TASK_TYPE } from '@qauth-labs/shared-validation';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import {
+  afterAll,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from 'vitest';
 
 import { type DpopTestKey, dpopTestKey } from '../testing/admin-dpop';
 import {
@@ -16,6 +24,8 @@ import {
   codeForm,
   createTreeWorld,
   ends,
+  exchangeForm,
+  ledgerKinds,
   post,
   recordedReason,
   refreshForm,
@@ -310,6 +320,36 @@ describe('the end of an agent type and of an account (#1725, real containers)', 
       }
     },
     300_000
+  );
+
+  it.each([
+    ['deleted', deleteClient],
+    ['suspended', suspendClient],
+  ])(
+    'gives no node to a type that is %s while its exchange is under way',
+    async (_, prepare) => {
+      await setAudience(app, [AGENT.id, AIDE.id, API]);
+      const { root } = await buildTree(app, world, { root: {} });
+      const end = await prepare(AIDE.id);
+      const { oauthClients } = app.repositories;
+      const lock = oauthClients.lockForTreeToken.bind(oauthClients);
+      // The type was read and its token signed; now the end commits.
+      vi.spyOn(oauthClients, 'lockForTreeToken').mockImplementationOnce(
+        async (...of) => {
+          await end();
+          return lock(...of);
+        }
+      );
+
+      const refused = await post(app, AIDE, exchangeForm(root));
+
+      expect(refused.statusCode, refused.body).toBe(400);
+      expect(await recordedReason(app)).toBe(
+        'subject_token_authority_tree_ended'
+      );
+      expect(await ledgerKinds(app)).toEqual(['root']);
+      expect((await standing(app, { root })).active).toEqual(['root']);
+    }
   );
 
   describe('a node of a type that may do less than before', () => {

@@ -208,6 +208,9 @@ beforeEach(async () => {
       findByClientId: vi.fn(async (_realmId: string, clientId: string) =>
         clients.get(clientId)
       ),
+      lockForTreeToken: vi.fn(async (_realmId: string, clientId: string) =>
+        clients.get(clientId)
+      ),
       agentTypesAmong: vi.fn(
         async (_realmId: string, clientIds: readonly string[]) =>
           clientIds

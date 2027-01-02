@@ -50,6 +50,9 @@ const RECEIPT = {
   scope: 'read:notes',
 };
 
+/** An agent type that may hold any mode. */
+const AGENT_TYPE = { isAgent: true, maxAgentMode: 'exec', suspended: false };
+
 /** When the tokens of this file are issued, in epoch seconds. They live 300 seconds. */
 const ISSUED_AT = 1_800_000_000;
 
@@ -71,8 +74,17 @@ function setup() {
     asked.push(what);
   });
   let checking = false;
+  /** What each mint finds of its client; `undefined` once it is deleted. */
+  const client: { now: object | undefined } = { now: AGENT_TYPE };
+  const lockForTreeToken = vi.fn(async (..._of: unknown[]) => {
+    asked.push('lock client');
+    return client.now;
+  });
   const fastify = {
-    repositories: { agentTokenLedger: ledger },
+    repositories: {
+      agentTokenLedger: ledger,
+      oauthClients: { lockForTreeToken },
+    },
   } as unknown as FastifyInstance;
 
   let minted = 0;
@@ -141,7 +153,7 @@ function setup() {
     parentJti: parent.jti,
     spawnReceipt: RECEIPT,
   });
-  return { rows, asked, mint, check, from, spawn };
+  return { rows, asked, client, lockForTreeToken, mint, check, from, spawn };
 }
 
 describe('recordTreeToken (ADR-014 §2, #1686)', () => {
@@ -221,7 +233,7 @@ describe('recordTreeToken (ADR-014 §2, #1686)', () => {
     expect(root.parentJti ?? root.parentNodeId ?? root.originJti).toBe(
       undefined
     );
-    expect(asked).toEqual(['insert root']);
+    expect(asked).toEqual(['lock client', 'insert root']);
   });
 
   it('names the subject token, in no tree, that a tree was started from', async () => {
@@ -248,7 +260,7 @@ describe('recordTreeToken (ADR-014 §2, #1686)', () => {
         instanceJkt: proofKey,
       });
       expect(refreshed.parentJti ?? refreshed.parentNodeId).toBeNull();
-      expect(asked.slice(1)).toEqual(['lock root', 'insert refresh']);
+      expect(asked.slice(2)).toEqual(['lock root', 'insert refresh']);
     }
   );
 
@@ -261,7 +273,8 @@ describe('recordTreeToken (ADR-014 §2, #1686)', () => {
     const refreshed = await mint({ kind: 'refresh' });
 
     expect([child.agentId, refreshed.agentId]).toEqual([AGENT_ID, AGENT_ID]);
-    expect(asked.slice(1, 5)).toEqual([
+    expect(asked.slice(2, 7)).toEqual([
+      'lock client',
       'lock root',
       'lock parent',
       'find node',
@@ -350,6 +363,17 @@ describe('recordTreeToken (ADR-014 §2, #1686)', () => {
     expect([root.nodeId, assertion.nodeId]).not.toContain(child.nodeId);
   });
 
+  it('takes a token within the mode that its client still has (#1725)', async () => {
+    const { client, mint, from } = setup();
+    const root = await mint({ kind: 'root' });
+    client.now = { ...AGENT_TYPE, maxAgentMode: 'readonly' };
+
+    for (const scope of ['agent:readonly', 'read:notes', undefined])
+      expect((await mint(from(root), { claims: { scope } })).kind).toBe(
+        'spawn'
+      );
+  });
+
   describe('refuses, and writes nothing,', () => {
     const revoke = (row: Row | undefined) => {
       (row as Row).revokedAt = 1;
@@ -398,6 +422,41 @@ describe('recordTreeToken (ADR-014 §2, #1686)', () => {
           ).rejects.toThrow(TreeEndedError);
       expect(rows).toHaveLength(2);
     });
+
+    it.each([
+      ['is deleted', undefined],
+      ['is suspended', { ...AGENT_TYPE, suspended: true }],
+      ['has a lower mode', { ...AGENT_TYPE, maxAgentMode: 'readonly' }],
+      ['has no mode', { ...AGENT_TYPE, maxAgentMode: null }],
+      ['is no agent', { ...AGENT_TYPE, isAgent: false }],
+    ])(
+      'a token that starts a node or a tree, once its client %s (#1725)',
+      async (_, now) => {
+        const { rows, client, lockForTreeToken, mint, from } = setup();
+        const root = await mint({ kind: 'root' });
+        client.now = now;
+        const claims = { scope: 'read:notes agent:admin' };
+
+        for (const how of [
+          { kind: 'root' } as const,
+          from(root),
+          from(root, 'id-jag'),
+        ])
+          await expect(
+            mint(how, { clientId: 'reviewer', proofKey: KEY, claims }),
+            how.kind
+          ).rejects.toThrow(TreeEndedError);
+
+        expect(lockForTreeToken).toHaveBeenLastCalledWith(
+          REALM,
+          'reviewer',
+          TX
+        );
+        expect(rows).toHaveLength(1);
+        // What ends the tree revokes the root's row, which a refresh reads.
+        await mint({ kind: 'refresh' }, { claims });
+      }
+    );
 
     it('a token for a key whose node is revoked', async () => {
       const { rows, mint, from } = setup();
@@ -600,10 +659,12 @@ describe('the nodes a tree takes (ADR-014 §4, GATE 3d, #1694)', () => {
     asked.length = 0;
     const eighth = await narrowedFrom(tree.child);
     // The path is read for a narrow of a narrow alone, after the locks.
-    expect(asked.slice(0, 7)).toEqual([
+    expect(asked.slice(0, 9)).toEqual([
+      'lock client',
       'lock root',
       'lock parent',
       'insert narrow',
+      'lock client',
       'lock root',
       'lock parent',
       'find path',
@@ -709,6 +770,7 @@ describe('the nodes a tree takes (ADR-014 §4, GATE 3d, #1694)', () => {
       'find parent',
       'find node',
       'count nodes',
+      'lock client',
       'lock root',
       'lock parent',
       'find node',

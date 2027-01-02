@@ -48,6 +48,7 @@ import { tokenMappers } from '../schema/token-mappers';
 import { authorizationCodes, refreshTokens } from '../schema/tokens';
 import { lockClientsForEnd } from './client-end-locks';
 import { withLongStatement } from './long-statement';
+import { lockClientTokens } from './refresh-tokens.repository';
 import { returnedRow } from './returned-row';
 import { scanUnshowableRedirectUris } from './unshowable-redirect-uris';
 
@@ -1013,6 +1014,36 @@ export function createOAuthClientsRepository(
           inArray(oauthClients.clientId, [...clientIds])
         )
       );
+    },
+
+    async lockForTreeToken(
+      realmId: string,
+      clientId: string,
+      tx: DbClient
+    ): Promise<
+      Pick<OAuthClient, 'isAgent' | 'maxAgentMode' | 'suspended'> | undefined
+    > {
+      const named = and(
+        eq(oauthClients.realmId, realmId),
+        eq(oauthClients.clientId, clientId)
+      );
+      await lockClientTokens(
+        tx,
+        'issue',
+        sql`select ${oauthClients.id} from ${oauthClients} where ${named}`
+      );
+      // A statement of its own: one that waited for the lock would read what was
+      // there before the wait.
+      const [client] = await tx
+        .select({
+          isAgent: oauthClients.isAgent,
+          maxAgentMode: oauthClients.maxAgentMode,
+          suspended: oauthClients.suspended,
+        })
+        .from(oauthClients)
+        .where(named)
+        .limit(1);
+      return client;
     },
 
     /**

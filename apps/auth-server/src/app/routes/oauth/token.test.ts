@@ -4081,6 +4081,25 @@ describe('POST /oauth/token route — authorization_code grant', () => {
       ]);
     });
 
+    it('refuses a code whose client may hold no tree any more, and revokes nothing (#1725)', async () => {
+      const stub = treeStub();
+      recordTreeTokenMock.mockRejectedValueOnce(new TreeEndedError());
+
+      await expect(redeem(stub)).rejects.toThrow(InvalidGrantError);
+
+      expect(emittedData(TOKEN_ISSUED)).toEqual([]);
+      expect(emittedData(TOKEN_REQUEST_FAILED)).toEqual([
+        {
+          grantType: 'authorization_code',
+          error: 'invalid_grant',
+          reason: 'authority_tree_refused',
+        },
+      ]);
+      expect(
+        stub.fastify.repositories.refreshTokens.revokeFamilyByAuthorizationCode
+      ).not.toHaveBeenCalled();
+    });
+
     it('starts none under an administrative consent', async () => {
       const stub = treeStub({ consentBasis: 'administrative' });
 

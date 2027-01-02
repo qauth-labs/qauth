@@ -2372,7 +2372,7 @@ async function handleAuthorizationCode(
   // A redemption that loses the compare-and-set to a concurrent one is the
   // second redemption of the code: the transaction writes nothing and the
   // family the winner started is revoked once it has rolled back.
-  const redeemed = await fastify.db.transaction(async (tx) => {
+  const redemption = fastify.db.transaction(async (tx) => {
     const spent = await spendGrant(() =>
       fastify.repositories.authorizationCodes.markUsed(authCode.id, tx)
     );
@@ -2467,6 +2467,18 @@ async function handleAuthorizationCode(
       }
     );
     return true;
+  });
+  const redeemed = await redemption.catch(async (error: unknown) => {
+    // The client was deleted, suspended or lowered since this request read it
+    // (#1725), so it starts no tree, and the code stays unspent.
+    if (!(error instanceof TreeEndedError)) throw error;
+    await emitRequestFailed(
+      ctx,
+      'invalid_grant',
+      'authority_tree_refused',
+      user.id
+    );
+    throw new InvalidGrantError(UNUSABLE_CODE);
   });
   if (redeemed === undefined) return rejectCodeReplay(ctx, authCode);
 

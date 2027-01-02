@@ -1224,6 +1224,23 @@ export interface OAuthClientsRepository extends RealmScopedRepository<
   ): Promise<void>;
 
   /**
+   * What the client `clientId` of the realm may have, for a token that starts a node
+   * of an Authority Tree in `tx` (#1725). It is read once the client's token lock is
+   * held, shared and until `tx` ends. {@link lockForNodesEnd} takes that lock for
+   * itself alone. So a write that ends the client's nodes either came first, and is
+   * what this reads, or waits, and then finds the new one.
+   *
+   * @returns `undefined` when the realm has no such client any more
+   */
+  lockForTreeToken(
+    realmId: string,
+    clientId: string,
+    tx: DbClient
+  ): Promise<
+    Pick<OAuthClient, 'isAgent' | 'maxAgentMode' | 'suspended'> | undefined
+  >;
+
+  /**
    * Update a client as the admin API does (#632): the columns of
    * {@link AdminUpdateOAuthClient} only, every other key dropped.
    *

@@ -26,7 +26,8 @@
 #   rotatedToken do;
 # - a refresh that has no audience left (invalid_grant.audience_not_granted): only a family of an Authority Tree is held
 #   to what its grant issued, and AUTHORITY_TREE_ENABLED is off on this server;
-# - a refresh in an Authority Tree that has ended (invalid_grant.authority_tree_ended), for the same reason;
+# - a refresh in an Authority Tree that has ended (invalid_grant.authority_tree_ended), and a code whose client was
+#   suspended before it could start one (invalid_grant.code_authority_tree_refused), for the same reason;
 # - those whose scenario says why it is skipped.
 schema: delurio-graph/0
 kind: binding

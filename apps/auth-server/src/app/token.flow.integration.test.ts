@@ -190,6 +190,8 @@ describe(`${id}, a client is refused what the server cannot vouch for`, () => {
     readonly amr?: readonly string[];
     /** A code of the authorization challenge endpoint, minted without PKCE. */
     readonly withoutPkce?: boolean;
+    /** Whether the person approved an agent, so that the code starts an Authority Tree. */
+    readonly agent?: boolean;
   }
 
   /** An unspent code of the account, as the endpoint that issues it leaves it. */
@@ -200,8 +202,9 @@ describe(`${id}, a client is refused what the server cannot vouch for`, () => {
     await sql(
       `INSERT INTO authorization_codes
          (code, oauth_client_id, user_id, issued_via, redirect_uri, code_challenge,
-          code_challenge_method, scopes, resource, dpop_jkt, auth_time, amr, expires_at, used, created_at)
-       SELECT $1, c.id, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, false, $13
+          code_challenge_method, scopes, resource, dpop_jkt, auth_time, amr, expires_at, used, created_at,
+          agent_client)
+       SELECT $1, c.id, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, false, $13, $16
          FROM oauth_clients c WHERE c.realm_id = $14 AND c.client_id = $15`,
       [
         code,
@@ -219,6 +222,7 @@ describe(`${id}, a client is refused what the server cannot vouch for`, () => {
         now - 30_000,
         realm.id,
         given.client ?? WEB,
+        given.agent === true,
       ]
     );
     return code;
@@ -883,6 +887,34 @@ describe(`${id}, a client is refused what the server cannot vouch for`, () => {
         expiresAt: now + 840_000,
       });
     }
+
+    it('refuses a code whose client is suspended before it is spent, and keeps it (#1725)', async () => {
+      const code = await codeOf({ agent: true });
+
+      await walk(
+        {
+          given: OPEN,
+          events: ['REDEEM_CODE', 'DONE', 'FAIL.treeRefused'],
+          ends: 'invalid_grant.code_authority_tree_refused',
+        },
+        async () => {
+          before(app.repositories.authorizationCodes, 'markUsed', () =>
+            sql(
+              'UPDATE oauth_clients SET suspended = true, suspended_at = $2 WHERE client_id = $1',
+              [WEB, Date.now()]
+            )
+          );
+          return redeem(code);
+        }
+      );
+
+      const { rows } = await sql(
+        `SELECT (SELECT count(*) FROM authorization_codes WHERE used)::int AS spent,
+                (SELECT count(*) FROM refresh_tokens)::int AS refresh_tokens,
+                (SELECT count(*) FROM agent_token_ledger)::int AS ledger`
+      );
+      expect(rows).toEqual([{ spent: 0, refresh_tokens: 0, ledger: 0 }]);
+    });
 
     it('refuses a refresh token whose tree has ended, and keeps it', async () => {
       const token = await refreshTokenOf({
