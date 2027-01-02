@@ -1,13 +1,12 @@
 import { describe, expect, it } from 'vitest';
 
+import { DISPLAY_LIMITS, displayText } from '../../approvals/display-text';
 import type {
   AdminOperation,
   RenderInput,
 } from '../../helpers/admin-operations';
 import {
   ApprovalRenderError,
-  DISPLAY_LIMITS,
-  displayText,
   type RenderableApproval,
   renderOperation,
   storedDisplay,

@@ -1,10 +1,13 @@
 import type { AdminApprovalForApprover } from '@qauth-labs/fastify-plugin-db';
 import type { FastifyInstance } from 'fastify';
 
+import type {
+  ApprovalFactor,
+  ApprovalFactorReadOptions,
+} from '../../approvals/factor';
 import { accountCredentialRefusal } from '../../helpers/account-validity';
 import type { RealmRow } from '../../helpers/request-realm';
 import { isServiceAccountUser } from '../../helpers/service-accounts';
-import type { ApprovalFactor, ApprovalFactorReadOptions } from './factor';
 import type { ApprovalAccount } from './standing';
 import {
   type ApprovalRequestRecord,

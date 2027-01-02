@@ -60,10 +60,11 @@ import type { FastifyInstance, RouteOptions } from 'fastify';
 
 import { env } from '../config/env';
 import { logExperimentalFeatures } from '../config/experimental-features';
-import type { ApprovalFactor } from './admin/approvals/factor';
-import { createWebAuthnApprovalFactor } from './admin/approvals/webauthn-factor';
+import { ADMIN_APPROVAL_PURPOSE } from './admin/approvals/canonical-request';
 import { type AdminApiOptions, installAdminApi } from './admin/listener';
 import { publicRouteProblem } from './admin/route-placement';
+import type { ApprovalFactor } from './approvals/factor';
+import { createWebAuthnApprovalFactor } from './approvals/webauthn-factor';
 import { deriveCryptoCapabilities } from './crypto-capabilities';
 import { audiencesTakeAlgorithm } from './helpers/access-token-algorithm';
 import { ADMIN_ROLE_CATALOG } from './helpers/admin-roles';
@@ -1504,6 +1505,7 @@ export async function app(fastify: FastifyInstance, opts: AppOptions) {
     approvalFactorTestSupport ??
       (env.WEBAUTHN_ENABLED
         ? createWebAuthnApprovalFactor(fastify, {
+            purpose: ADMIN_APPROVAL_PURPOSE,
             challenges: createRedisWebAuthnChallenges(fastify),
           })
         : null)
