@@ -4805,6 +4805,23 @@ its refresh tokens in one fails when it commits, and nothing is revoked. A node 
 previous release fails the same way where you set a stricter default, so remove that
 default first.
 
+### An agent may repeat a refresh whose answer was lost
+
+With `AUTHORITY_TREE_ENABLED` on, the agent a person approved may send a refresh token it
+used at most a minute ago once more, under the same DPoP key, when no answer came
+([#1729](https://github.com/qauth-labs/qauth/issues/1729),
+[the rule](/integrate/agent-authorization/#when-the-answer-of-a-refresh-is-lost)). It gets a
+new pair, where the whole tree ended before. With the switch off, its default, and for every
+other client, nothing changes.
+
+Migration 0156 adds the nullable column `access_token_jti` to `refresh_tokens`. It reads no
+row, no role needs a new grant, and the previous release keeps running on the new schema.
+While both run, a refresh that a node of the previous release answered cannot be repeated:
+that ends the tree, as before. **Run this release on every node before your agents count on
+it.**
+
+A new event, `token.refresh_repeated`, records each repeat.
+
 ### An agent ends another by its name
 
 With `AUTHORITY_TREE_ENABLED` on, the `api` role serves two new paths,
