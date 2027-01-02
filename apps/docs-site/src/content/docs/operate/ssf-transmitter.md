@@ -146,7 +146,18 @@ What a stream hears when an operator switches something off ([Accounts](/operate
 - **An account disabled by hand** (`UPDATE users SET enabled = false`). Nothing is sent: no event
   is recorded. QAuth still refuses everything the account held at its next use, but a receiver
   that verifies tokens itself does not hear of it. Use the tool.
-- **A suspended client.** Nothing is sent: neither CAEP 1.0 nor RISC 1.0 has an event for a client,
+- **An agent of a person, and everything it started** (an
+  [Authority Tree](/operate/clients/#agent-clients-and-the-authority-tree)). Whatever ends the tree
+  or a part of it, a person, an admin, a replay, a changed password, a script of yours, the stream
+  receives one CAEP `session-revoked` within about two seconds. It names the whole tree by its
+  `tree_id`, or an agent in it by the `jti` of its token, with one for each live token: two when that
+  agent had just renewed
+  ([what a receiver does with it](/operate/token-checks/#signals-shorten-the-window)). It goes to
+  every stream that added the person, whichever client the agent is of, with the reason and with no
+  client named. A mass end, such as the
+  sign-out of a whole realm, takes longer: they are sent one after the other.
+- **A suspended client.** But for what its agents lose, as above, nothing is sent: neither CAEP 1.0
+  nor RISC 1.0 has an event for a client,
   and the client's own stream stops while it is suspended. A refresh token the client was issued
   before its last suspension relates no user to a stream any more, whether the suspension revoked
   it (the tool and the admin API do) or not (a suspension by hand), so the relations it made end

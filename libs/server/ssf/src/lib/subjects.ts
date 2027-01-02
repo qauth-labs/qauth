@@ -8,7 +8,10 @@ import { z } from 'zod';
  *
  * - a user is `iss_sub`: the realm's issuer and the user's id;
  * - one session of a user, when a mapping names it (`session`), is `complex`:
- *   the user as `iss_sub` and the session as `opaque` with its id;
+ *   the user as `iss_sub` and the session as `opaque` with its id, which for an
+ *   Authority Tree is its `tree_id` (#1736);
+ * - one token of a user, when a mapping names it (`token`), is `jwt_id`: the
+ *   realm's issuer and its `jti`;
  * - a client is `uri` when its `client_id` is an absolute URI (a Client ID
  *   Metadata Document URL, as agent clients have), and `opaque` with the
  *   `client_id` otherwise;
@@ -49,7 +52,7 @@ const simpleSubjectSchemas = [
     format: z.literal('uri'),
     uri: z.string().min(1).max(URI_MAX),
   }),
-  // SSF 1.0 §3.4 and §3.5.
+  // SSF 1.0 §3.5.1 and §3.5.2.
   z.strictObject({
     format: z.literal('jwt_id'),
     iss: z.string().min(1).max(URI_MAX),
@@ -67,7 +70,7 @@ export const simpleSubjectSchema = z.discriminatedUnion('format', [
   ...simpleSubjectSchemas,
 ]);
 
-/** The members of a complex subject (SSF 1.0 §3.2). */
+/** The members of a complex subject (SSF 1.0 §3.3). */
 export const COMPLEX_SUBJECT_MEMBERS = [
   'user',
   'device',
@@ -220,10 +223,10 @@ export function ssfSubjectOf(
 }
 
 /**
- * The complex subject of one session of a user (SSF 1.0 §3.2, #675): `user`
+ * The complex subject of one session of a user (SSF 1.0 §3.3, #675): `user`
  * as `iss_sub` under the realm's issuer, `session` as `opaque` with the
- * session id, the `sid` the user's ID tokens carry (#549). A receiver can
- * then end that session alone.
+ * session id, the `sid` the user's ID tokens carry (#549) or the `tree_id` of
+ * an agent's (#1736). A receiver can then end that session alone.
  *
  * @param issuer - The realm's issuer, the `iss` of its users' `iss_sub`.
  */

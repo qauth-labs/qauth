@@ -2,11 +2,11 @@ import type { FastifyInstance } from 'fastify';
 import { describe, expect, it, vi } from 'vitest';
 
 import {
-  denylistPerson,
-  denylistTree,
   endEveryTree,
   endTree,
   endTreeCounted,
+  settlePerson,
+  settleTree,
 } from './agent-tree-end';
 import type { EventTransaction } from './user-events';
 
@@ -179,23 +179,50 @@ describe('endEveryTree', () => {
   });
 });
 
-describe('denylistPerson', () => {
-  it('lists the ended tokens of every tree of the person, and of nobody else', async () => {
+describe('settlePerson', () => {
+  it('lists the ended tokens and the ends of every tree of the person, and of nobody else', async () => {
     const listRevoked = vi.fn(async () => []);
+    const listUnannounced = vi.fn(async () => []);
     const person = { realmId: 'realm-1', userId: 'user-1' };
-    await denylistPerson(
+    await settlePerson(
       {
-        repositories: { agentTokenLedger: { listRevoked } },
+        repositories: { agentTokenLedger: { listRevoked, listUnannounced } },
       } as unknown as FastifyInstance,
       person
     );
-    expect(listRevoked).toHaveBeenCalledExactlyOnceWith(
-      expect.objectContaining({ person, tree: undefined })
-    );
+    for (const list of [listRevoked, listUnannounced]) {
+      expect(list).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({ person })
+      );
+      expect(list).toHaveBeenCalledWith(
+        expect.not.objectContaining({ tree: expect.anything() })
+      );
+    }
   });
 });
 
-describe('denylistTree', () => {
+describe('settleTree', () => {
+  it('writes the denylist first, and then tells of the end', async () => {
+    const calls: string[] = [];
+    const listed = (what: string) => async (page: unknown) => {
+      calls.push(what);
+      expect(page).toMatchObject({ tree: TREE });
+      return [];
+    };
+    await settleTree(
+      {
+        repositories: {
+          agentTokenLedger: {
+            listRevoked: listed('denylist'),
+            listUnannounced: listed('announce'),
+          },
+        },
+      } as unknown as FastifyInstance,
+      TREE
+    );
+    expect(calls).toEqual(['denylist', 'announce']);
+  });
+
   it.each([
     ['an entry fails', async () => [[new Error('READONLY'), undefined]]],
     [
@@ -205,15 +232,17 @@ describe('denylistTree', () => {
       },
     ],
   ])(
-    'asks to try again in five seconds when %s, and logs the tree',
+    'asks to try again in five seconds when %s, logs the tree and tells of the end all the same',
     async (_, exec) => {
       vi.spyOn(Date, 'now').mockReturnValue(NOW);
       const error = vi.fn();
+      const listUnannounced = vi.fn(async () => []);
       const fastify = {
         redis: { pipeline: () => ({ setex: vi.fn(), exec }) },
         log: { error },
         repositories: {
           agentTokenLedger: {
+            listUnannounced,
             listRevoked: async () => [
               {
                 jti: 'jti-1',
@@ -226,7 +255,7 @@ describe('denylistTree', () => {
         },
       } as unknown as FastifyInstance;
 
-      await expect(denylistTree(fastify, TREE)).rejects.toMatchObject({
+      await expect(settleTree(fastify, TREE)).rejects.toMatchObject({
         statusCode: 503,
         retryAfterSeconds: 5,
         details: { reason: 'token_denylist_unavailable' },
@@ -236,6 +265,7 @@ describe('denylistTree', () => {
         expect.objectContaining(TREE),
         expect.stringContaining('agent-denylist-repair')
       );
+      expect(listUnannounced).toHaveBeenCalledOnce();
       vi.restoreAllMocks();
     }
   );

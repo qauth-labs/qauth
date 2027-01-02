@@ -2,25 +2,27 @@ import { TemporarilyUnavailableError } from '@qauth-labs/shared-errors';
 import type { FastifyInstance } from 'fastify';
 
 import { denylistRevoked } from './agent-denylist';
+import { announceOwnEnds } from './agent-end-announcement';
 import type { EventTransaction } from './user-events';
 
 /**
  * THE END OF AUTHORITY IN AN AUTHORITY TREE (ADR-014 §6, #1702): a node with
  * everything below it, or a whole tree with its refresh tokens. What starts from
  * the ledger ends it in two steps: {@link endTree} in a transaction, and after the
- * commit {@link denylistTree}.
+ * commit {@link settleTree}.
  *
  * What starts from the root's grant needs no call (ADR-015 Decision 1, #1711):
  * whoever revokes the last live refresh token of a tree ends the tree as that
  * commits, by a trigger of the database. Nor does what is taken from a client or an
  * account (#1725): their triggers run as the row is written. Only a client's revocation and a withdrawn
- * consent then call {@link denylistTree}. Every other path has an answer of its own,
- * and the repair job writes the denylist for it.
+ * consent then call {@link settleTree}. Every other path has an answer of its own, and
+ * two jobs do for it what that does.
  *
  * The ledger is the source of truth. From the commit on, introspection has every
  * ended token inactive and no mint goes on from one. The denylist follows, for
  * what checks a token without the ledger. Where it cannot be written, the
- * `agent-denylist-repair` job writes it.
+ * `agent-denylist-repair` job writes it. Whoever listens for such ends is told last
+ * (`agent-end-announcement.ts`).
  */
 
 type Ledger = FastifyInstance['repositories']['agentTokenLedger'];
@@ -138,24 +140,53 @@ export async function endEveryTree(
   return { ...ended, families };
 }
 
+/** Whose ended tokens a request settles. */
+type Settled =
+  | { readonly tree: { readonly realmId: string; readonly treeId: string } }
+  | { readonly person: { readonly realmId: string; readonly userId: string } };
+
 /**
- * {@link denylistRevoked} for one tree, for the request that ended something in it.
- * Call it after the commit, and on a retry that found everything ended too: the
- * request before may have failed here.
+ * What the request that ended something in a tree still owes, after its commit: the
+ * ended tokens go on the denylist ({@link denylistRevoked}), and the receivers of the
+ * security events are told ({@link announceOwnEnds}, #1736), also where the denylist
+ * fails. Call it on a retry that found everything ended too: the request before may
+ * have failed here.
  *
  * @throws {TemporarilyUnavailableError} when the denylist could not be written
  *   (RFC 7009 §2.2.1)
  */
-export const denylistTree = (
+export const settleTree = (
   fastify: FastifyInstance,
   tree: { readonly realmId: string; readonly treeId: string }
-): Promise<void> => denylistOf(fastify, { tree });
+): Promise<void> => settle(fastify, [{ tree }]);
 
-/** {@link denylistTree} for every tree of one person, for {@link endEveryTree}. */
-export const denylistPerson = (
+/** {@link settleTree} for each of some trees: nobody is told before all are on the denylist. */
+export const settleTrees = (
+  fastify: FastifyInstance,
+  realmId: string,
+  treeIds: readonly string[]
+): Promise<void> =>
+  settle(
+    fastify,
+    treeIds.map((treeId) => ({ tree: { realmId, treeId } }))
+  );
+
+/** {@link settleTree} for every tree of one person, for {@link endEveryTree}. */
+export const settlePerson = (
   fastify: FastifyInstance,
   person: { readonly realmId: string; readonly userId: string }
-): Promise<void> => denylistOf(fastify, { person });
+): Promise<void> => settle(fastify, [{ person }]);
+
+async function settle(
+  fastify: FastifyInstance,
+  settled: readonly Settled[]
+): Promise<void> {
+  try {
+    for (const whose of settled) await denylistOf(fastify, whose);
+  } finally {
+    await announceOwnEnds(fastify, settled);
+  }
+}
 
 async function denylistOf(
   fastify: FastifyInstance,
