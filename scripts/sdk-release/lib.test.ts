@@ -346,6 +346,8 @@ describe('checkFileList', () => {
     ['package/src/index.ts', 'a TypeScript source'],
     ['package/tsconfig.json', 'not in the allowed set'],
     ['package/examples/memory-mcp/server.ts', 'a TypeScript source'],
+    ['package/dist/examples/an-adapter/src/index.js', 'an example or its mock'],
+    ['package/dist/mock-host/main.js', 'an example or its mock'],
   ])('fails a tarball holding %s', (file, reason) => {
     expect(checkFileList([...GOOD_FILES, file])).toEqual([
       expect.stringContaining(reason),
