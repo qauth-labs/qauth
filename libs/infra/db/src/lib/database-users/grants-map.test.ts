@@ -195,6 +195,20 @@ describe('the grants map (#498)', () => {
     });
   });
 
+  it("lets api alone file, use and purge a person's approvals, web decide them through functions, and admin reach none (#1665)", () => {
+    expect(TABLE_GRANTS['account_approvals']).toEqual({
+      api: ['SELECT', 'INSERT', 'UPDATE', 'DELETE'],
+    });
+    const functions = Object.entries(FUNCTION_GRANTS).filter(([signature]) =>
+      signature.startsWith('"account_approval')
+    );
+    expect(functions).toEqual([
+      ['"account_approval_for_person"(uuid, uuid, uuid)', ['web']],
+      ['"account_approval_approve"(uuid, uuid, uuid, text, bigint)', ['web']],
+      ['"account_approval_decline"(uuid, uuid, uuid, bigint)', ['web']],
+    ]);
+  });
+
   it('lets web reach approvals and the admin audit log through the approval functions alone (#617)', () => {
     for (const table of [
       'admin_approvals',

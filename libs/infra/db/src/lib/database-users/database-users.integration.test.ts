@@ -26,6 +26,7 @@ import { Pool } from 'pg';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import type { Database, NewRealmKey } from '../../types';
+import { createAccountApprovalsRepository } from '../repositories/account-approvals.repository';
 import { createAdminActSessionsRepository } from '../repositories/admin-act-sessions.repository';
 import { createAdminApprovalsRepository } from '../repositories/admin-approvals.repository';
 import { createAdminAuditLogRepository } from '../repositories/admin-audit-log.repository';
@@ -1244,6 +1245,90 @@ describe('the roles’ database users (real Postgres, #498)', () => {
           roleUser(role).query(
             'SELECT * FROM admin_approval_for_approver($1::uuid, $2::uuid)',
             [realm.id, given.id]
+          )
+        ),
+        role
+      ).toBe(DENIED);
+    }
+  });
+
+  it("lets api file and use a person's approval and web answer it, through its functions alone, and admin reach none (#1665)", async () => {
+    if (!ctx) throw new Error('no ctx');
+    const ownerDb = ctx.database.db;
+    const realmId = await seedRealm();
+    const { id: userId } = await createUsersRepository(ownerDb).create(
+      { realmId },
+      testPrimaryCredential()
+    );
+    const credentialId = 'YWNjb3VudC1wYXNza2V5';
+    await createUserCredentialsRepository(ownerDb).create({
+      userId,
+      realmId,
+      providerType: 'webauthn',
+      externalSub: credentialId,
+      credentialData: {},
+    });
+    const apiDb = drizzle(roleUser('api')) as unknown as Database;
+    const api = createAccountApprovalsRepository(apiDb);
+    const web = createAccountApprovalsRepository(
+      drizzle(roleUser('web')) as unknown as Database
+    );
+    const opHash = createHash('sha256').update('the call').digest();
+    const now = Date.now();
+    const file = async () => {
+      const { id } = await api.create({
+        realmId,
+        userId,
+        operationId: 'account.agents.update',
+        display: { title: 'Rename an agent', fields: [] },
+        opHash,
+        nonce: randomBytes(32),
+        createdAt: now - 1_000,
+        expiresAt: now + 300_000,
+      });
+      return { realmId, userId, id };
+    };
+
+    // The round: filed and used by api, read and approved by web.
+    const key = await file();
+    const read = await web.findForPage(key);
+    expect(read).toMatchObject({ id: key.id, status: 'pending', opHash });
+    expect(read).not.toHaveProperty('nonce');
+    expect(
+      await web.approve(key, { credentialId, now: Date.now() })
+    ).toMatchObject({ status: 'approved' });
+    expect(
+      await apiDb.transaction((tx) =>
+        api.use(key, { opHash, now: Date.now() }, tx)
+      )
+    ).toMatchObject({ status: 'used' });
+    expect(await web.decline(await file(), Date.now())).toMatchObject({
+      status: 'declined',
+    });
+    expect(await api.withdraw(await file(), Date.now())).toMatchObject({
+      status: 'withdrawn',
+    });
+    // The sweep, on api.
+    await file();
+    expect(await api.expireLapsed(now + 300_000, 10)).toBe(1);
+    expect(await api.deleteClosed(now + 300_001, 10)).toBe(4);
+
+    for (const role of DATABASE_ROLES.filter((role) => role !== 'api')) {
+      for (const statement of [
+        'SELECT 1 FROM account_approvals',
+        `UPDATE account_approvals SET status = 'approved'`,
+        'DELETE FROM account_approvals',
+      ])
+        expect(
+          await sqlState(roleUser(role).query(statement)),
+          `${role}: ${statement}`
+        ).toBe(DENIED);
+      if (role === 'web') continue;
+      expect(
+        await sqlState(
+          roleUser(role).query(
+            'SELECT * FROM account_approval_approve($1::uuid, $2::uuid, $3::uuid, $4, $5::bigint)',
+            [realmId, userId, key.id, credentialId, now]
           )
         ),
         role
