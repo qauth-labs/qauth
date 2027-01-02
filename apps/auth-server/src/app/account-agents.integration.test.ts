@@ -19,19 +19,21 @@ import {
 
 /** How many pictures the booted servers gave to the picture thread. */
 const thread = vi.hoisted(() => ({ pictures: 0 }));
-vi.mock('./admin/images/png-reencoder', async (importOriginal) => {
-  const original =
-    await importOriginal<typeof import('./admin/images/png-reencoder')>();
-  return {
-    ...original,
-    reencodePngAside: (
-      ...given: Parameters<typeof original.reencodePngAside>
-    ) => {
-      thread.pictures += 1;
-      return original.reencodePngAside(...given);
-    },
-  };
-});
+type Reencoder = typeof import('./admin/images/png-reencoder');
+vi.mock('./admin/images/png-reencoder', async (importOriginal) => ({
+  ...(await importOriginal<Reencoder>()),
+  reencodePngAside: async (
+    ...given: Parameters<Reencoder['reencodePngAside']>
+  ) => {
+    thread.pictures += 1;
+    // At the call: this factory runs once, and every boot has modules of its own,
+    // whose error classes the routes look for.
+    const { reencodePngAside } = await vi.importActual<Reencoder>(
+      './admin/images/png-reencoder'
+    );
+    return reencodePngAside(...given);
+  },
+}));
 
 import { signTestAccessToken } from '../testing/access-tokens';
 import {
