@@ -239,6 +239,7 @@ const IMPORT_UPDATE_COLUMNS: ReadonlySet<string> = new Set<
   'idJagTargets',
   'spawnAllowlist',
   'registeredRights',
+  'eventAudiences',
   'jwks',
   'jwksUri',
   'webauthnAllowedOrigins',

@@ -104,6 +104,12 @@ describe('the grants map (#498)', () => {
     });
   });
 
+  it('gives what agents did to api alone, which takes, reads and purges the reports and changes none (#1678)', () => {
+    expect(TABLE_GRANTS['agent_actions']).toEqual({
+      api: ['SELECT', 'INSERT', 'DELETE'],
+    });
+  });
+
   it('gives the record of what ended in a tree to the purge job of api, and the function that ends it to each role that ends grants (#1702)', () => {
     expect(TABLE_GRANTS['agent_tree_ends']).toEqual({
       api: ['SELECT', 'DELETE'],

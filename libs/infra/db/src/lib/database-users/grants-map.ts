@@ -159,6 +159,10 @@ export const TABLE_GRANTS: TableGrants = Object.freeze({
   // Custom admin roles (#510): the admin API creates, changes and deletes a
   // realm's through migration 0096's functions alone (#1320).
   admin_roles: { web: S, api: S, admin: S },
+  // What agents did, as others report it (#1678): `api` alone takes the reports and
+  // reads them, and its purge job deletes the old ones. Nothing changes one. They
+  // are claims, so no role that sends events out reads them.
+  agent_actions: { api: SID },
   // The avatars of a realm's agents (#1654, ADR-014 §13): `web` shows one on
   // the consent step of a tree that roots in the agent; the account API, on
   // `api`, stores and deletes its owner's.

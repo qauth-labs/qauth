@@ -2659,6 +2659,61 @@ describe('repository integration (real Postgres)', () => {
     });
   });
 
+  describe('oauth_clients — event_audiences (ADR-014 §7, #1678)', () => {
+    const AUDIENCES = ['https://notes.example.com/api', 'urn:example:files'];
+
+    it('defaults to NULL, and keeps what an import writes', async () => {
+      const realm = await seedRealm('event-audiences-realm');
+      const clients = createOAuthClientsRepository(db().database.db);
+      const api = await seedClient(realm.id, 'notes-api');
+      expect(api.eventAudiences).toBeNull();
+
+      await clients.updateByImport(realm.id, api.id, {
+        eventAudiences: AUDIENCES,
+      });
+      const reloaded = await clients.findByClientId(realm.id, 'notes-api');
+      expect(reloaded?.eventAudiences).toEqual(AUDIENCES);
+    });
+
+    it.each([
+      ['a string', '"https://notes.example.com/api"'],
+      ['JSON null', 'null'],
+      ['a list of more than strings', '["https://notes.example.com/api", 1]'],
+    ])('refuses %s through the CHECK constraint', async (_label, value) => {
+      const realm = await seedRealm('event-audiences-check-realm');
+      const client = await seedClient(realm.id, 'check-client');
+      await expect(
+        db().database.pool.query(
+          `UPDATE oauth_clients SET event_audiences = $1::jsonb WHERE id = $2`,
+          [value, client.id]
+        )
+      ).rejects.toThrow(/oauth_clients_event_audiences_is_list/);
+    });
+
+    it('is left alone by a CIMD re-resolution', async () => {
+      const realm = await seedRealm('event-audiences-cimd-realm');
+      const clients = createOAuthClientsRepository(db().database.db);
+      const insert = {
+        realmId: realm.id,
+        clientId: 'https://app.example.com/events.json',
+        clientSecretHash: 'sentinel-hash',
+        name: 'Before',
+        redirectUris: ['https://app.example.com/cb'],
+        tokenEndpointAuthMethod: 'none' as const,
+        enabled: true,
+      };
+      const created = await clients.upsertCimdClient(insert);
+      expect(created.eventAudiences).toBeNull();
+      const refreshed = await clients.upsertCimdClient({
+        ...insert,
+        name: 'After',
+        eventAudiences: AUDIENCES,
+      });
+      expect(refreshed.name).toBe('After');
+      expect(refreshed.eventAudiences).toBeNull();
+    });
+  });
+
   // --- Unused CIMD clients -------------------------------------------------
 
   describe('oauth_clients — the purge of unused CIMD clients', () => {

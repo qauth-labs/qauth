@@ -31,6 +31,7 @@ entities:
         idJagTargets: []
         spawnAllowlist: []
         registeredRights: {}
+        eventAudiences: null
         enabled: true
         suspended: false
         suspendedAt: null
@@ -71,6 +72,7 @@ entities:
         idJagTargets: []
         spawnAllowlist: []
         registeredRights: {}
+        eventAudiences: null
         enabled: true
         suspended: false
         suspendedAt: null
@@ -112,6 +114,7 @@ entities:
         idJagTargets: []
         spawnAllowlist: []
         registeredRights: {}
+        eventAudiences: null
         enabled: true
         suspended: false
         suspendedAt: null
@@ -196,7 +199,8 @@ actions:
       - >-
         a new Client, enabled, that must use PKCE, with what only an operator decides at its strictest: environment =
         production, jwks and jwksUri = null, idJagTargets = [], spawnAllowlist = [], registeredRights = {},
-        dpopBoundAccessTokens = false, provisionedByOperator = false, verifiedDomain = null and firstPartyProfile = null
+        eventAudiences = null, dpopBoundAccessTokens = false, provisionedByOperator = false, verifiedDomain = null and
+        firstPartyProfile = null
     note: >-
       The insert fails on the unique index on (realmId, clientId) if the random clientId were taken, which the endpoint
       answers with 409; it never tries another.

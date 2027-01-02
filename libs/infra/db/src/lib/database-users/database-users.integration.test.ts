@@ -29,6 +29,7 @@ import type { Database, NewRealmKey } from '../../types';
 import { createAdminActSessionsRepository } from '../repositories/admin-act-sessions.repository';
 import { createAdminApprovalsRepository } from '../repositories/admin-approvals.repository';
 import { createAdminAuditLogRepository } from '../repositories/admin-audit-log.repository';
+import { createAgentActionsRepository } from '../repositories/agent-actions.repository';
 import { createAgentAvatarsRepository } from '../repositories/agent-avatars.repository';
 import { createAgentBindingsRepository } from '../repositories/agent-bindings.repository';
 import { createAgentTokenLedgerRepository } from '../repositories/agent-token-ledger.repository';
@@ -395,6 +396,71 @@ describe('the roles’ database users (real Postgres, #498)', () => {
     const purge = { expiredBefore: PUBLISH_AT, now: PUBLISH_AT, limit: 10 };
     expect(await ledger.deleteOldRows(purge)).toBe(0);
     expect(await ledger.deleteEndedTrees(purge)).toBe(1);
+  });
+
+  it('lets api store, read and purge what agents did, and no other role touch it (#1678)', async () => {
+    const realmId = await seedRealm();
+    const subjectJti = randomUUID();
+    await roleUser('api').query(
+      `INSERT INTO agent_token_ledger
+         (jti, tree_id, node_id, realm_id, user_id, kind, client_id, scope, aud, depth, issued_at, expires_at)
+       VALUES ($1, uuidv7(), uuidv7(), $2, uuidv7(), 'root', 'agent', '[]', '[]', 0, 1, 2)`,
+      [subjectJti, realmId]
+    );
+    const on = drizzle(roleUser('api')) as unknown as Database;
+    const actions = createAgentActionsRepository(on);
+    const report = (setJti: string) =>
+      actions.insert({
+        realmId,
+        transmitterClientId: 'notes-api',
+        setJti,
+        source: 'resource',
+        subjectJti,
+        action: 'tool.call',
+        resource: 'https://api.example.com/notes',
+        decision: 'allow',
+        occurredAt: 1,
+      });
+    expect(await report('1')).toBe('stored');
+    expect(await report('1')).toBe('duplicate');
+    expect(await report('2')).toBe('stored');
+    const page = { limit: 10 };
+    const [stored] = await actions.pageByRealm(realmId, page);
+    expect(
+      await actions.pageByTree(realmId, defined(stored).treeId, page)
+    ).toHaveLength(2);
+
+    for (const role of DATABASE_ROLES) {
+      for (const statement of [
+        `UPDATE agent_actions SET reason = 'changed'`,
+        ...(role === 'api'
+          ? []
+          : [
+              'SELECT * FROM agent_actions',
+              'DELETE FROM agent_actions',
+              `INSERT INTO agent_actions
+                 (realm_id, transmitter_client_id, set_jti, source, subject_jti, tree_id, user_id, action, resource, decision, occurred_at, received_at)
+               VALUES ('${realmId}', 'notes-api', '3', 'resource', uuidv7(), uuidv7(), uuidv7(), 'a', 'r', 'allow', 1, 1)`,
+            ]),
+      ])
+        expect(
+          await sqlState(roleUser(role).query(statement)),
+          `${role}: ${statement}`
+        ).toBe(DENIED);
+    }
+
+    expect(
+      await actions.deleteOld({ receivedBefore: Date.now() * 2, limit: 1 })
+    ).toBe(1);
+    const ledger = createAgentTokenLedgerRepository(on);
+    expect(
+      await ledger.deleteEndedTrees({
+        expiredBefore: PUBLISH_AT,
+        now: PUBLISH_AT,
+        limit: 10,
+      })
+    ).toBe(1);
+    expect(await actions.pageByRealm(realmId, page)).toEqual([]);
   });
 
   it('lets web, api and admin end a tree through the function alone, and api purge the record (#1702)', async () => {
