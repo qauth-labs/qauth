@@ -1,4 +1,4 @@
-import { generateKeyPairSync } from 'node:crypto';
+import { generateKeyPairSync, randomUUID } from 'node:crypto';
 
 import {
   createTestSigner,
@@ -271,7 +271,7 @@ const RANDOM_UUID = expect.stringMatching(
 );
 
 /** The `jti` the stub reads in every access token it signed. */
-const NEW_ACCESS_JTI = '0199f2b4-7c3e-4a51-9d2b-3a6c8e1f0a99';
+const NEW_ACCESS_JTI = randomUUID();
 
 /** The payload of each access token the stub signed. */
 function signedAccessTokens(
