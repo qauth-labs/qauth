@@ -245,6 +245,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   switch is off, its default, they answer as a path that does not exist. Migration 0154 adds
   three indexes to the ledger and drops one
   ([upgrade note](https://docs.qauth.dev/operate/upgrades/#a-persons-agent-sessions-in-the-account-api)).
+- **A person ends all of their agents with one call** ([#1727], ADR-014 §6, ADR-015
+  Decisions 1 and 6). With `AUTHORITY_TREE_ENABLED` on,
+  `POST /account/v1-rc.1/agent-sessions/revoke-all` ends every live agent session of the
+  person, and every refresh token that an agent holds in none. It asks for no fresh
+  sign-in, and no rate limit counts or refuses it. **What an agent was given before starts
+  nothing afterwards**: its authorization code or device code is `invalid_grant`, and the
+  exchange of a token from before that is in no session is `invalid_request`, until the
+  person approves the agent anew or the app gets a newer token. The answer has how many
+  sessions and nodes ended and when the last of their tokens expires, and the new event
+  `user.agent_sessions_ended` has the counts. `503` with `Retry-After` means that Redis
+  could not be read, or took no entry of the denylist: only a `200` says that all has
+  ended. An access token of an agent in no session works until it expires. The operation is `experimental`, and while
+  the switch is off, its default, it answers as a path that does not exist. Migration 0157
+  adds one nullable column to `users`
+  ([upgrade note](https://docs.qauth.dev/operate/upgrades/#ending-every-agent-of-a-person-at-once)).
 - **An agent's tree ends with the approval it grew from** ([#1711], ADR-014 §6, ADR-015
   Decision 1). Whatever revokes the refresh token of the agent a person approved now ends
   the whole Authority Tree with it, every token of every agent in it: the client's own
@@ -11715,6 +11730,7 @@ It adds migrations 0068 and 0069.
 [#1712]: https://github.com/qauth-labs/qauth/issues/1712
 [#1703]: https://github.com/qauth-labs/qauth/issues/1703
 [#1713]: https://github.com/qauth-labs/qauth/issues/1713
+[#1727]: https://github.com/qauth-labs/qauth/issues/1727
 [#1726]: https://github.com/qauth-labs/qauth/issues/1726
 [#1714]: https://github.com/qauth-labs/qauth/issues/1714
 [#1724]: https://github.com/qauth-labs/qauth/issues/1724

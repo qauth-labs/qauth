@@ -371,6 +371,8 @@ claims:
       { resource: AgentTokenLedger }
     POST /account/v1-rc.1/agent-sessions/{treeId}/revoke:
       { flows: [authority-tree.end-agent-session] }
+    POST /account/v1-rc.1/agent-sessions/revoke-all:
+      { flows: [authority-tree.end-all-agent-sessions] }
     POST /account/v1-rc.1/agent-tokens/{jti}/revoke:
       { flows: [authority-tree.end-agent-session] }
     GET /account/v1-rc.1/text-overrides: { flows: [account.console-texts] }

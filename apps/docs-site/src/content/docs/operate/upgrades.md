@@ -4774,6 +4774,22 @@ the new schema.
 
 A new event, `user.agent_session_ended`, says that a person ended a session.
 
+### Ending every agent of a person at once
+
+With `AUTHORITY_TREE_ENABLED` on, a person ends everything their agents hold with one call
+to the account API
+([#1727](https://github.com/qauth-labs/qauth/issues/1727),
+[the operation](/integrate/api-reference/#post-accountv1-rc1agent-sessionsrevoke-all)). With
+the switch off, its default, the path does not exist. No role needs a new grant.
+
+Migration 0157 adds the column `users.agent_sessions_revoked_at`, the time of the last such
+call, empty for everyone. No row is rewritten, and the previous release keeps running on
+the new schema. **Run this release on every node before you rely on it**: a node of an
+earlier one does not know the time, so it still redeems an agent's code from before the
+call and still exchanges an older token.
+
+A new event, `user.agent_sessions_ended`, says that a person ended all of them.
+
 ### An agent's tree ends with its approval
 
 An [Authority Tree](/operate/clients/#agent-clients-and-the-authority-tree) ends when the
@@ -4816,7 +4832,8 @@ migration.
 
 - **To end an agent, a person withdraws its consent** under Connected apps in the account
   console, or an app ends its
-  [session](/integrate/api-reference/#post-accountv1-rc1agent-sessionstreeidrevoke) for
+  [session](/integrate/api-reference/#post-accountv1-rc1agent-sessionstreeidrevoke), or
+  [all of them](/integrate/api-reference/#post-accountv1-rc1agent-sessionsrevoke-all), for
   them. The console says so beside both sign-outs. If your own pages or help texts tell
   people to sign out everywhere to stop an agent, change them.
 - **An admin's sign-out, a sign-out of the whole realm and "this wasn't me" still end the

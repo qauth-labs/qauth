@@ -31,6 +31,7 @@ import { events } from '../schema/events';
 import { userAttributes, userCredentials } from '../schema/identity';
 import { userRoles } from '../schema/roles';
 import { userInvitations } from '../schema/user-invitations';
+import { allowLongStatement } from './long-statement';
 import { returnedRow } from './returned-row';
 import { insertUserCredential } from './user-credentials.repository';
 
@@ -41,7 +42,9 @@ export type NewUser = InferInsertModel<typeof users>;
  * 0044 set it when the account is disabled (#748), and no caller writes it.
  * Nor an operator's verification (#1052): only
  * {@link UsersRepository.recordOperatorVerification} records it. Nor whether
- * the account is a service account's (#522), which never changes.
+ * the account is a service account's (#522), which never changes. Nor when its
+ * person ended all of its agent sessions (#1727), which
+ * {@link UsersRepository.recordAgentSessionsRevoked} records.
  */
 export type UpdateUser = Partial<
   Omit<
@@ -54,6 +57,7 @@ export type UpdateUser = Partial<
     | 'operatorVerifiedBy'
     | 'claimedAt'
     | 'isServiceAccount'
+    | 'agentSessionsRevokedAt'
   >
 > & {
   updatedAt?: number;
@@ -401,6 +405,32 @@ export interface UsersRepository extends Omit<
     operatorAccountId: string,
     tx?: DbClient
   ): Promise<RecordedOperatorVerification | undefined>;
+  /**
+   * Lock the account `id` of the realm `FOR NO KEY UPDATE` until `tx` ends, before
+   * its token lock, for {@link recordAgentSessionsRevoked} (#1727). Whoever disables
+   * or deletes the account takes its row first and then its tokens, so the other
+   * order could deadlock with that. A token that is being issued does not wait for
+   * it. The rest of `tx` has the time bulk work has, as an end that must not be given
+   * up needs.
+   */
+  lockForAgentSessionsRevoked(
+    realmId: string,
+    id: string,
+    tx: DbClient
+  ): Promise<void>;
+  /**
+   * Record `at`, in epoch ms, as the time the person `id` of the realm last ended
+   * every agent session of theirs (ADR-014 §6, #1727), or the database's time where
+   * that is later: a server's clock dates a token, and the database's a code. The time
+   * the account has is never moved back. Nothing else of the account changes. Call it after {@link lockForAgentSessionsRevoked} and,
+   * in the same `tx`, `refreshTokens.lockForRevocation`, with a time read under both.
+   */
+  recordAgentSessionsRevoked(
+    realmId: string,
+    id: string,
+    at: number,
+    tx: DbClient
+  ): Promise<void>;
   /**
    * Lock the account `id` of the realm `FOR UPDATE` in `tx`, for its deletion
    * (`users.delete`, #681, and a person's own, #692), through
@@ -937,6 +967,34 @@ export function createUsersRepository(defaultDb: DbClient): UsersRepository {
         operatorVerifiedAt: Number(row.operator_verified_at),
         operatorVerifiedBy: row.operator_verified_by,
       };
+    },
+
+    async lockForAgentSessionsRevoked(
+      realmId: string,
+      id: string,
+      tx: DbClient
+    ): Promise<void> {
+      await allowLongStatement(tx);
+      await tx
+        .select({ id: users.id })
+        .from(users)
+        .where(userOfRealm(realmId, id))
+        .for('no key update');
+    },
+
+    async recordAgentSessionsRevoked(
+      realmId: string,
+      id: string,
+      at: number,
+      tx: DbClient
+    ): Promise<void> {
+      await tx
+        .update(users)
+        .set({
+          // GREATEST leaves a NULL out.
+          agentSessionsRevokedAt: sql`greatest(${users.agentSessionsRevokedAt}, ${at}::bigint, floor(extract(epoch from clock_timestamp()) * 1000)::bigint)`,
+        })
+        .where(userOfRealm(realmId, id));
     },
 
     async lockForDeletion(

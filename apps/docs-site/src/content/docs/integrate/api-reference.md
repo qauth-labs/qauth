@@ -1761,7 +1761,7 @@ it is. Needs no fresh sign-in. Answers the agent. Errors: `400`, `401`, `403`, `
 The sessions of agents that act for the user, or did (#1713): the live ones first, then the newest
 first, a page at a time (`limit`, `cursor`). A session is an
 [Authority Tree](/integrate/agent-authorization/#the-tree_id-claim): it starts when the user approves
-an agent, and holds every agent that one starts. **Experimental**: this operation and the four below
+an agent, and holds every agent that one starts. **Experimental**: this operation and the five below
 are served only while the operator has `AUTHORITY_TREE_ENABLED` on (it is off by default), and are a
 path that does not exist otherwise.
 
@@ -1774,9 +1774,10 @@ gets no new token any more, or `null` when nothing sets such an end: the realm d
 `sso_max_lifespan`, and a public client that runs in a browser keeps the end of its first refresh
 token. `refreshFamily` itself is `null` when no refresh token keeps the session going.
 
-All five refuse an act-chain token, an admin's included, with `403` `delegated_token_refused`, and a
-token that carries `tree_id` with `401`. They count with the other calls of the sign-in. Errors:
-`400`, `401`, `403`, `429`.
+All six refuse an act-chain token, an admin's included, with `403` `delegated_token_refused`, and a
+token that carries `tree_id` with `401`. They count with the other calls of the sign-in, but for the
+[end of every session](#post-accountv1-rc1agent-sessionsrevoke-all). Errors: `400`, `401`, `403`,
+`429`.
 
 ### `GET /account/v1-rc.1/agent-sessions/{treeId}`
 
@@ -1817,6 +1818,31 @@ Another user's session, one that does not exist and one that has ended are answe
 `endedNodes` 0. **A `503` with `Retry-After` means that it has ended** and that only QAuth's cache
 could not be told: QAuth repairs that by itself, and the same call sent again answers 0. Errors:
 `400`, `401`, `403`, `429`, `503`.
+
+### `POST /account/v1-rc.1/agent-sessions/revoke-all`
+
+The emergency stop, for a user who no longer trusts their agents (#1727): end every live session of
+the user at once, and every refresh token that an agent holds in no session, as one that was approved
+on a device does. It has no body. Answers `endedSessions`, how many sessions ended, and `endedNodes`
+and `lastTokenExpiresAt` for all of them, as the end of one session does. Records one
+[`user.agent_sessions_ended`](/reference/events/#useragent_sessions_ended-v1-rc0) when anything
+ended.
+
+**Nothing an agent was given before starts a session afterwards.** At the token endpoint its
+authorization code and its device code are `invalid_grant`, and the exchange of an access token from
+before that is in no session is `invalid_request`. The user approves the agent anew, and an ordinary
+app's next access token can be exchanged again. What is given within two seconds of the call may
+count as from before it. The app's own tokens and the user's browser sessions go on.
+
+An access token that an agent holds in no session has no record to end it by: it works until it
+expires, and is not counted.
+
+It must not wait, so it needs no fresh sign-in, and **no rate limit counts or refuses the user's
+call**. Only one without a token that it takes counts. Calls of one user that come together share one
+end and its answer. **Only `200` says that it is done.** After a `503` with `Retry-After`, send the
+same call again until it answers `200`: QAuth's cache could not be read, and nothing has ended, or it
+could not be told, and everything has, and then the next answer is 0. Errors: `401`, `403`, `429`,
+`503`.
 
 ### `POST /account/v1-rc.1/agent-tokens/{jti}/revoke`
 

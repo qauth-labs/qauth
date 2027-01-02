@@ -61,6 +61,9 @@ import { returnedRow } from './returned-row';
  * text, so a caller's id string and the id read from a row always give the
  * same key whatever their spelling.
  *
+ * A grant that starts an Authority Tree holds it shared too (#1727), so that the
+ * end of all of a person's trees finds that one, or that grant finds the end.
+ *
  * @param userId - Owner of the tokens: a user id, or a subquery resolving one
  */
 async function lockUserTokens(
@@ -516,6 +519,27 @@ export function createRefreshTokensRepository(
       await lockUserTokens(tx, 'revoke', userId);
     },
 
+    async lockForIssue(userId: string, tx: DbClient): Promise<void> {
+      await lockUserTokens(tx, 'rotate', userId);
+    },
+
+    async lockClientsForRevocation(
+      userId: string,
+      tx: DbClient
+    ): Promise<void> {
+      const clients = await tx
+        .selectDistinct({ id: refreshTokens.oauthClientId })
+        .from(refreshTokens)
+        .where(
+          and(
+            eq(refreshTokens.userId, userId),
+            eq(refreshTokens.revoked, false)
+          )
+        )
+        .orderBy(refreshTokens.oauthClientId);
+      for (const { id } of clients) await lockClientTokens(tx, 'issue', id);
+    },
+
     /**
      * Revoke every token in a refresh-token family in a single statement.
      *
@@ -820,6 +844,45 @@ export function createRefreshTokensRepository(
         };
       };
 
+      return tx ? run(tx) : defaultDb.transaction((innerTx) => run(innerTx));
+    },
+
+    async revokeAgentFamiliesOutsideTrees(
+      userId: string,
+      reason: string,
+      tx?: DbClient
+    ): Promise<number> {
+      const run = async (invoker: DbClient): Promise<number> => {
+        await lockUserTokens(invoker, 'revoke', userId);
+        const now = Date.now();
+        const revoked = await invoker
+          .update(refreshTokens)
+          .set({ revoked: true, revokedAt: now, revokedReason: reason })
+          // An expired token too, as in `revokeAllForUser`.
+          .where(
+            and(
+              eq(refreshTokens.userId, userId),
+              eq(refreshTokens.revoked, false),
+              isNull(refreshTokens.treeId),
+              inArray(
+                refreshTokens.oauthClientId,
+                invoker
+                  .select({ id: oauthClients.id })
+                  .from(oauthClients)
+                  .where(eq(oauthClients.isAgent, true))
+              )
+            )
+          )
+          .returning({
+            familyId: refreshTokens.familyId,
+            expiresAt: refreshTokens.expiresAt,
+          });
+        return new Set(
+          revoked.flatMap(({ familyId, expiresAt }) =>
+            expiresAt > now ? [familyId] : []
+          )
+        ).size;
+      };
       return tx ? run(tx) : defaultDb.transaction((innerTx) => run(innerTx));
     },
 

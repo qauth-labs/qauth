@@ -988,7 +988,8 @@ node by itself, and ends alone with what was made from it.
 
 **The person ends it too**, whenever they want and with no word to the agent: through
 the [account API](/integrate/api-reference/#get-accountv1-rc1agent-sessions) they see every
-session that acts for them and end one, or a part of it. Expect an `invalid_grant` at a
+session that acts for them and end one, or a part of it, or all of them at once, after which a code
+or a device code you got before is refused too. Expect an `invalid_grant` at a
 refresh, or an `invalid_request` at an exchange, at any time, and do not start over
 without the person.
 
@@ -1046,7 +1047,8 @@ them again. Besides you, this ends it:
 
 **The person's own sign-out does not end it.** You go on when they end the session they
 approved you in, or sign out everywhere. They end you by withdrawing the consent, or by
-[ending your session](/integrate/api-reference/#post-accountv1-rc1agent-sessionstreeidrevoke).
+[ending your session](/integrate/api-reference/#post-accountv1-rc1agent-sessionstreeidrevoke)
+or [every agent's](/integrate/api-reference/#post-accountv1-rc1agent-sessionsrevoke-all).
 Two things still end when they sign out: a refresh token that belongs to no tree, and the
 tree of a client whose metadata document no longer says `is_agent`, as QAuth last read it.
 Your authorization code ends too, when you have not redeemed it yet.

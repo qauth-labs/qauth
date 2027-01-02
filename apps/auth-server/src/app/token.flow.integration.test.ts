@@ -903,6 +903,31 @@ describe(`${id}, a client is refused what the server cannot vouch for`, () => {
       });
     }
 
+    it('refuses an agent’s code from before its person ended every agent session, and spends it', async () => {
+      await sql(
+        'UPDATE oauth_clients SET is_agent = true WHERE realm_id = $1 AND client_id = $2',
+        [realm.id, WEB]
+      );
+      const code = await codeOf();
+      await sql(
+        'UPDATE users SET agent_sessions_revoked_at = $1 WHERE id = $2',
+        [Date.now(), userId]
+      );
+
+      await walk(
+        {
+          given: OPEN,
+          events: ['REDEEM_CODE', 'DONE', 'FAIL.agentsEnded'],
+          ends: 'invalid_grant.code_agent_sessions_ended',
+        },
+        async () => {
+          const answer = await redeem(code);
+          expect(await codeIsSpent(code)).toBe(true);
+          return answer;
+        }
+      );
+    });
+
     it('refuses a refresh token whose tree has ended, and keeps it', async () => {
       const token = await refreshTokenOf({
         tree: { id: treeId, aud: [granted] },
