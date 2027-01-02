@@ -53,6 +53,8 @@ export type TreeMint =
       readonly origin?: { readonly jti: string; readonly clientId: string };
       /** The id the agent gave its own session in the authorization request (#1695). No token has it. */
       readonly sessionRef?: string;
+      /** The agent the person roots the tree in (#1696), whose row the transaction locked first. */
+      readonly agentId?: string;
       readonly spawnReceipt?: SpawnAssertionClaims;
     }
   | {
@@ -254,6 +256,7 @@ async function positionOf(
       originJti: mint.origin?.jti,
       originClientId: mint.origin?.clientId,
       sessionRef: mint.sessionRef,
+      agentId: mint.agentId,
     };
   }
 

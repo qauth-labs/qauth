@@ -248,6 +248,7 @@ export function memoryLedger(
             parentJti: token.parentJti ?? null,
             depth: token.depth,
             revokedAt: token.revokedAt,
+            agentId: token.agentId ?? null,
             ancestors: above.map(({ jti, clientId, issuedAt }) => ({
               jti,
               clientId,

@@ -190,6 +190,11 @@ import { countRefusedBody } from '../../helpers/refused-body';
 import { type RealmRow, requestRealm } from '../../helpers/request-realm';
 import { isRealmUrl } from '../../helpers/resource-server-registration';
 import {
+  findRootAgent,
+  lockRootAgent,
+  type RootAgentRefusal,
+} from '../../helpers/root-agent';
+import {
   catalogOpens,
   scopeCatalogOf,
   scopesTheCatalogOpens,
@@ -2032,6 +2037,38 @@ async function handleAuthorizationCode(
         )
       : [];
 
+  // The agent the person roots the tree in (ADR-014 §13, #1696). They may have
+  // deactivated it, or lowered what it may ask for, since they allowed the code:
+  // it then starts no tree, and it is spent, like one for an account that was
+  // disabled. Asked again under the agent's lock once the tokens are signed.
+  const agentId = startsTree ? (authCode.agentId ?? null) : null;
+  const agentUse = {
+    realmId: ctx.realmId,
+    userId: user.id,
+    scopes: authCode.scopes,
+  };
+  const refuseAgent = async ({ error, reason, problem }: RootAgentRefusal) => {
+    const outsideCeiling = error === 'invalid_scope';
+    await emitRequestFailed(
+      ctx,
+      outsideCeiling ? error : 'invalid_grant',
+      reason,
+      user.id
+    );
+    return outsideCeiling
+      ? new InvalidScopeError(problem)
+      : new InvalidGrantError(UNUSABLE_CODE);
+  };
+  if (agentId !== null) {
+    const { refused } = await findRootAgent(request, agentId, agentUse);
+    if (refused !== undefined) {
+      await spendGrant(() =>
+        fastify.repositories.authorizationCodes.markUsed(authCode.id)
+      );
+      throw await refuseAgent(refused);
+    }
+  }
+
   // A registered protected resource's scope (#1087) only at that resource,
   // and only while it is open to the client: a `resource` that narrows the
   // code's binding drops the scopes of the resources it leaves out, so the
@@ -2383,11 +2420,19 @@ async function handleAuthorizationCode(
   // A redemption that loses the compare-and-set to a concurrent one is the
   // second redemption of the code: the transaction writes nothing and the
   // family the winner started is revoked once it has rolled back.
+  //
+  // The agent the tree roots in is locked before the code (#1696), and a change of
+  // it that committed meanwhile leaves the code spent and no tree.
   const redeemed = await fastify.db.transaction(async (tx) => {
+    const agentRefusal =
+      agentId === null
+        ? undefined
+        : await lockRootAgent(fastify, agentId, agentUse, tx);
     const spent = await spendGrant(() =>
       fastify.repositories.authorizationCodes.markUsed(authCode.id, tx)
     );
     if (!spent) return undefined;
+    if (agentRefusal !== undefined) return { agentRefusal };
     if (refresh) {
       await fastify.repositories.refreshTokens.create(
         {
@@ -2426,6 +2471,7 @@ async function handleAuthorizationCode(
           treeId: treeId ?? null,
           grantedAud: treeId === undefined ? null : audToArray(tokenAud),
           authorizationDetails: authorizationDetails ?? null,
+          agentId,
         },
         tx
       );
@@ -2444,6 +2490,7 @@ async function handleAuthorizationCode(
           mint: {
             kind: 'root',
             sessionRef: authCode.sessionRef ?? undefined,
+            agentId: agentId ?? undefined,
           },
         },
         tx
@@ -2477,9 +2524,11 @@ async function handleAuthorizationCode(
         actor: 'client',
       }
     );
-    return true;
+    return {};
   });
   if (redeemed === undefined) return rejectCodeReplay(ctx, authCode);
+  if (redeemed.agentRefusal !== undefined)
+    throw await refuseAgent(redeemed.agentRefusal);
 
   // Token issuance metrics (#126).
   fastify.metrics.tokensIssued.inc({
@@ -3023,6 +3072,7 @@ async function issueDeviceCodeTokens(
           treeId: null,
           grantedAud: null,
           authorizationDetails: null,
+          agentId: null,
         },
         tx
       );
@@ -4253,6 +4303,8 @@ async function refreshFrom(
         treeId: storedToken.treeId ?? null,
         grantedAud: storedToken.grantedAud ?? null,
         authorizationDetails: authorizationDetails ?? null,
+        // And the agent the tree roots in (#1696).
+        agentId: storedToken.agentId ?? null,
         // What a repeat of this request asks the ledger about (#1729).
         accessTokenJti:
           treeId === undefined

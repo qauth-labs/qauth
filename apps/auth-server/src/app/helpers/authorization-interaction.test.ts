@@ -27,6 +27,7 @@ const {
   readSessionSideRecord,
   resolveWalletLoginCapabilityIn,
   tellOfAgentGrant,
+  findRootAgent,
   env,
 } = vi.hoisted(() => ({
   resolveWalletLoginCapabilityIn: vi.fn(),
@@ -39,6 +40,8 @@ const {
   mintAuthorizationCode: vi.fn(),
   readSessionSideRecord: vi.fn(),
   tellOfAgentGrant: vi.fn(),
+  // Which agent a tree may root in is `root-agent.test.ts`'s (#1696).
+  findRootAgent: vi.fn(),
   env: {
     DYNAMIC_CLIENT_BADGE_DAYS: 30,
     SESSION_COOKIE_TTL: 86_400,
@@ -56,6 +59,7 @@ vi.mock('./authorization-request', () => ({
 vi.mock('./authorization-code', () => ({ mintAuthorizationCode }));
 vi.mock('./browser-session', () => ({ liveBrowserSession }));
 vi.mock('./interaction', () => ({ continueInteraction }));
+vi.mock('./root-agent', () => ({ findRootAgent }));
 vi.mock('./session-side-record', () => ({ readSessionSideRecord }));
 vi.mock('./user-events', () => ({ emitUserEvent }));
 vi.mock('./wallet-login-request', () => ({ resolveWalletLoginCapabilityIn }));
@@ -158,6 +162,7 @@ function targetOf(client: Partial<TestClient> = {}) {
     dpopJkt: null as string | null,
     agentTask: null as AgentTaskRequest | null,
     bindingCode: null as string | null,
+    agentName: null as string | null,
     clientEvent: {
       realmId: REALM.id,
       clientId: CLIENT.clientId,
@@ -210,6 +215,7 @@ const fastify = {
     tokenMappers: { listForToken: async () => [] },
     oauthConsents: { upsertGrant },
     oauthClients: { agentTypesAmong },
+    agentAvatars: { find: async () => undefined },
     users: { findById: findUser },
     userRequiredActions: { listForUser: async () => [] },
     userSessionEpochs: { find: findEpoch },
@@ -249,6 +255,7 @@ beforeEach(() => {
   });
   readSessionSideRecord.mockResolvedValue({});
   mintAuthorizationCode.mockResolvedValue({ code: 'c0de' });
+  findRootAgent.mockResolvedValue({ agent: null });
   upsertGrant.mockResolvedValue({});
   findEpoch.mockResolvedValue(undefined);
   findUser.mockImplementation(async (realmId: string, id: string) => ({
@@ -928,7 +935,7 @@ describe('authorizationInteractionStart', () => {
   it('starts a consent for the session: its user, sid and authentication time, carried in (#964)', async () => {
     const start = await authorizationInteractionStart(
       fastify,
-      { kind: 'consent', scopes: ['email'], resources: [] },
+      { kind: 'consent', scopes: ['email'], resources: [], agent: null },
       REQUEST,
       TARGET as never,
       SESSION as never
@@ -949,7 +956,7 @@ describe('authorizationInteractionStart', () => {
   it('starts a consent with the client’s display data, from its row and the request’s redirect URI (#593)', async () => {
     const start = await authorizationInteractionStart(
       fastify,
-      { kind: 'consent', scopes: ['email'], resources: [] },
+      { kind: 'consent', scopes: ['email'], resources: [], agent: null },
       REQUEST,
       TARGET as never,
       SESSION as never
@@ -964,7 +971,7 @@ describe('authorizationInteractionStart', () => {
     });
     const start = await authorizationInteractionStart(
       fastify,
-      { kind: 'consent', scopes: ['email'], resources: [] },
+      { kind: 'consent', scopes: ['email'], resources: [], agent: null },
       REQUEST,
       TARGET as never,
       SESSION as never
@@ -993,7 +1000,7 @@ describe('authorizationInteractionStart', () => {
       readSessionSideRecord.mockResolvedValue(side);
       const start = await authorizationInteractionStart(
         fastify,
-        { kind: 'consent', scopes: ['email'], resources: [] },
+        { kind: 'consent', scopes: ['email'], resources: [], agent: null },
         REQUEST,
         TARGET as never,
         SESSION as never
@@ -1011,7 +1018,7 @@ describe('authorizationInteractionStart', () => {
     await expect(
       authorizationInteractionStart(
         fastify,
-        { kind: 'consent', scopes: ['email'], resources: [] },
+        { kind: 'consent', scopes: ['email'], resources: [], agent: null },
         {
           ...REQUEST,
           redirect_uri: 'https://under_score.example.com/callback',
@@ -1044,7 +1051,7 @@ describe('authorizationInteractionStart', () => {
         expect(
           await authorizationInteractionStart(
             fastify,
-            { kind: 'consent', scopes: ['email'], resources },
+            { kind: 'consent', scopes: ['email'], resources, agent: null },
             REQUEST,
             targetOf({
               audience: ['https://own.example.com'],
@@ -1090,7 +1097,7 @@ describe('authorizationInteractionStart', () => {
     ) => {
       const start = await authorizationInteractionStart(
         fastify,
-        { kind: 'consent', scopes: ['email'], resources: [] },
+        { kind: 'consent', scopes: ['email'], resources: [], agent: null },
         REQUEST,
         {
           ...targetOf(client),
@@ -1181,7 +1188,7 @@ describe('authorizationInteractionStart', () => {
       ) => {
         const start = await authorizationInteractionStart(
           withMapper,
-          { kind: 'consent', scopes: ['email'], resources },
+          { kind: 'consent', scopes: ['email'], resources, agent: null },
           REQUEST,
           targetOf(client) as never,
           SESSION as never
@@ -1257,7 +1264,7 @@ describe('authorizationInteractionStart', () => {
     expect(
       await authorizationInteractionStart(
         fastify,
-        { kind: 'consent', scopes: ['odd<scope'], resources: [] },
+        { kind: 'consent', scopes: ['odd<scope'], resources: [], agent: null },
         REQUEST,
         TARGET as never,
         SESSION as never
@@ -1275,7 +1282,7 @@ describe('authorizationInteractionStart', () => {
     expect(
       await authorizationInteractionStart(
         fastify,
-        { kind: 'consent', scopes: ['email'], resources: [] },
+        { kind: 'consent', scopes: ['email'], resources: [], agent: null },
         REQUEST,
         targetOf({ audience: ['https://api.example.com/<x>'] }) as never,
         SESSION as never
@@ -1293,7 +1300,7 @@ describe('authorizationInteractionStart', () => {
     const startFor = (audience: string[]) =>
       authorizationInteractionStart(
         fastify,
-        { kind: 'consent', scopes: ['email'], resources: [] },
+        { kind: 'consent', scopes: ['email'], resources: [], agent: null },
         REQUEST,
         targetOf({ audience }) as never,
         SESSION as never
@@ -1311,7 +1318,7 @@ describe('authorizationInteractionStart', () => {
   it('names an agent client as one, with the realm’s maximum lifespan', async () => {
     const start = await authorizationInteractionStart(
       fastify,
-      { kind: 'consent', scopes: ['email'], resources: [] },
+      { kind: 'consent', scopes: ['email'], resources: [], agent: null },
       REQUEST,
       {
         ...targetOf({ isAgent: true, maxAgentMode: 'readonly' }),
@@ -1410,6 +1417,7 @@ describe('the consent step’s data, for a hostile client (#629)', () => {
         kind: 'consent',
         scopes: ['openid', 'email', 'write:notes'],
         resources: [...resources],
+        agent: null,
       },
       { ...REQUEST, ...query },
       targetOf(client) as never,
@@ -1866,6 +1874,7 @@ describe('finishAuthorization', () => {
       kind: 'consent',
       scopes: ['email'],
       resources: [],
+      agent: null,
     });
     const done = finished({ userId: 'user-1', sid: 'sid-1', amr: ['pwd'] });
 
@@ -1918,6 +1927,7 @@ describe('finishAuthorization', () => {
       kind: 'consent',
       scopes: ['odd<scope'],
       resources: [],
+      agent: null,
     });
 
     const location = new URL(
@@ -2208,6 +2218,7 @@ describe('a registration (#640)', () => {
       kind: 'consent',
       scopes: ['openid', 'email'],
       resources: [],
+      agent: null,
     });
     const done = finishedRegistration();
 
@@ -2456,10 +2467,12 @@ describe('finishConsent', () => {
       readonly authTime?: number;
       readonly dpopJkt?: string | null;
       readonly agentTask?: AgentTaskRequest | null;
+      readonly agentName?: string;
     } = {}
   ) {
     const target = {
       ...targetOf(options.client),
+      agentName: options.agentName ?? null,
       dpopJkt: options.dpopJkt ?? null,
       agentTask: options.agentTask ?? null,
     };
@@ -2688,6 +2701,8 @@ describe('finishConsent', () => {
           agentTask: null,
           // The client may start no other agent (#1687).
           spawnAudience: null,
+          // The request names no agent (#1696).
+          agentId: null,
         },
         TX
       );
@@ -2842,6 +2857,108 @@ describe('finishConsent', () => {
     });
   });
 
+  describe('an agent the tree roots in (ADR-014 §13, #1696)', () => {
+    const CLIENT_TYPE = { isAgent: true, maxAgentMode: 'readonly' } as const;
+    const BOT = {
+      id: '019b2d4e-6f7a-7b8c-9d0e-1f2a3b4c5d6e',
+      realmId: REALM.id,
+      handle: 'release-bot',
+      displayName: 'Release bot',
+    };
+    const PRINCIPAL = {
+      id: BOT.id,
+      handle: 'release-bot',
+      name: 'Release bot',
+    };
+    /** What the person allowed: a tree that roots in the agent, or in none. */
+    const allowed = (principal: typeof PRINCIPAL | undefined = PRINCIPAL) =>
+      answered({
+        query: { scope: 'openid  email', agent_id: 'release-bot' },
+        step: treeStepFor(
+          ['openid', 'email'],
+          principal === undefined ? {} : { principal }
+        ),
+      });
+    const named = { client: CLIENT_TYPE, agentName: 'release-bot' } as const;
+
+    beforeEach(() => {
+      env.AUTHORITY_TREE_ENABLED = true;
+      findRootAgent.mockResolvedValue({ agent: BOT });
+    });
+    afterEach(() => {
+      env.AUTHORITY_TREE_ENABLED = false;
+    });
+
+    it('asks for the agent again, and mints a code for the one the step named', async () => {
+      const { location } = await decide(allowed(), named);
+
+      expect(location.searchParams.get('code')).toBe('c0de');
+      expect(findRootAgent.mock.calls).toEqual([
+        [
+          realmRequest,
+          'release-bot',
+          {
+            realmId: REALM.id,
+            userId: 'user-1',
+            scopes: ['openid', 'email'],
+          },
+        ],
+      ]);
+      expect(mintAuthorizationCode.mock.calls[0]?.[1]).toMatchObject({
+        agentId: BOT.id,
+        agentClient: true,
+      });
+    });
+
+    it.each(['invalid_request', 'invalid_scope'])(
+      'grants nothing for one that the person may root no tree in by now, with %s at the redirect URI',
+      async (error) => {
+        findRootAgent.mockResolvedValue({
+          refused: { error, reason: 'agent_inactive', problem: 'not this one' },
+        });
+
+        const { location } = await decide(allowed(), named);
+
+        expectClientError(location, error);
+        expect(location.searchParams.get('error_description')).toBe(
+          'not this one'
+        );
+        expect(emitted('urn:qauth:event:consent.denied:v1-rc.0')).toEqual([
+          { data: { error, reason: 'agent_inactive' }, options: USER_EVENT },
+        ]);
+        expectNothingGranted();
+        expect(continueInteraction).not.toHaveBeenCalled();
+      }
+    );
+
+    it.each([
+      [
+        'another agent has the handle the request names',
+        { ...PRINCIPAL, id: BOT.id.replace('1', '2') },
+      ],
+      ['the agent has another name', { ...PRINCIPAL, name: 'Deploy bot' }],
+      ['the step named none', undefined],
+    ])('grants nothing and asks again when %s', async (_what, shown) => {
+      const step = allowed();
+      const finished =
+        shown === undefined
+          ? { ...step, step: treeStepFor(['openid', 'email']) }
+          : allowed(shown);
+      decideAuthorization.mockResolvedValue({
+        kind: 'consent',
+        scopes: ['openid', 'email'],
+        resources: [],
+        agent: BOT,
+      });
+
+      const { raw } = await decide(finished, named);
+
+      expect(expectAskedAgain(raw)['agent']).toMatchObject({
+        tree: { principal: PRINCIPAL },
+      });
+    });
+  });
+
   describe('the step-up gate on the mint path (ADR-007 §2, #185)', () => {
     it('records the elevation of a dangerous scope on a fresh sign-in, with the grant, in the transaction', async () => {
       const authTime = NOW_FRESH();
@@ -2937,6 +3054,7 @@ describe('finishConsent', () => {
           kind: 'consent',
           scopes: ['openid', 'email'],
           resources: [],
+          agent: null,
         });
       });
       afterEach(() => {
@@ -3344,6 +3462,7 @@ describe('finishConsent', () => {
         kind: 'consent',
         scopes: ['openid', 'email'],
         resources: [],
+        agent: null,
       });
     });
     afterEach(() => {
@@ -3431,6 +3550,7 @@ describe('finishConsent', () => {
         kind: 'consent',
         scopes: ['openid', 'email'],
         resources: [],
+        agent: null,
       });
 
       const { raw, target } = await decide(

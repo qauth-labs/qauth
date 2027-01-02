@@ -11,6 +11,7 @@ vi.mock('../../config/env', () => ({ env }));
 
 import { CONSENT_STEP, consentStep } from './authorization-interaction';
 import type { InteractionStep } from './interaction-record';
+import { agentAvatarPath } from './root-agent-display';
 import {
   approvalStartsTree,
   showedCeiling,
@@ -46,6 +47,13 @@ const WHOLE: TreeApproval = {
   agentTask: TASK,
   bindingCode: 'K7PX29QD',
   endsAt: END,
+};
+
+/** The agent of the person's own that a tree roots in (#1696). */
+const BOT = {
+  id: '019b2d4e-6f7a-7b8c-9d0e-1f2a3b4c5d6e',
+  handle: 'release-bot',
+  name: 'Release bot',
 };
 
 /** The consent step of `approval`, as an interaction gives it back. */
@@ -89,6 +97,30 @@ describe('treeCeiling', () => {
       purpose: 'Release',
       session_ref: 's 1',
       rights: [{ adapters: ['github'], ...RIGHTS }],
+    });
+  });
+
+  it('has the agent the tree roots in, when the request names one (#1696)', () => {
+    expect(treeCeiling({ ...LEAST, principal: BOT })).toEqual({
+      principal: BOT,
+      agents: [],
+      max_depth: 4,
+      continues: false,
+      rights: [],
+    });
+    // The longest name and handle an agent may have fit the step.
+    const longest = {
+      ...BOT,
+      name: 'n'.repeat(100),
+      handle: 'h'.repeat(63),
+      avatar: {
+        url: agentAvatarPath(BOT.id, 'ab'.repeat(32)),
+        width: 1024,
+        height: 1024,
+      },
+    };
+    expect(stepOf({ ...WHOLE, principal: longest }).params['agent']).toEqual({
+      tree: treeCeiling({ ...WHOLE, principal: longest }),
     });
   });
 
@@ -286,8 +318,22 @@ describe('showedCeiling', () => {
       { ...WHOLE, agentTask: { ...TASK, sessionRef: 's 2' } },
     ],
     ['the request has another code', { ...WHOLE, bindingCode: 'OTHER' }],
+    ['the tree roots in an agent', { ...WHOLE, principal: BOT }],
   ])('does not when %s', (_what, now) => {
     expect(showed(now)).toBe(false);
+  });
+
+  it.each([
+    ['another agent of the same names', { id: BOT.id.replace('1', '2') }],
+    ['the agent under another handle', { handle: 'deploy-bot' }],
+    ['the agent under another name', { name: 'Deploy bot' }],
+  ])('does not when the request names %s by now (#1696)', (_what, now) => {
+    const step = stepOf({ ...WHOLE, principal: BOT });
+    expect(showed({ ...WHOLE, principal: BOT }, step)).toBe(true);
+    expect(showed({ ...WHOLE, principal: { ...BOT, ...now } }, step)).toBe(
+      false
+    );
+    expect(showed(WHOLE, step)).toBe(false);
   });
 
   it('does not for a tree the step showed nothing of, or too little', () => {

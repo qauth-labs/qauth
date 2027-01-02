@@ -180,6 +180,9 @@ export const ROUTE_MANIFEST: readonly RouteModule[] = [
     ],
     repositories: [
       'adminGrants',
+      // The agent a request roots its tree in, and its picture (#1696).
+      'agentAvatars',
+      'agents',
       'authorizationCodes',
       'events',
       'oauthClients',
@@ -229,6 +232,14 @@ export const ROUTE_MANIFEST: readonly RouteModule[] = [
     load: () => import('./routes/interaction-account'),
   },
   {
+    // The picture of the agent a tree roots in (#1696): an image, and no sign-in.
+    module: 'interaction-agent-avatar',
+    roles: ['web'],
+    plugins: [],
+    repositories: ['agentAvatars'],
+    load: () => import('./routes/interaction-agent-avatar'),
+  },
+  {
     module: 'interaction-api',
     roles: ['web'],
     plugins: [
@@ -246,6 +257,8 @@ export const ROUTE_MANIFEST: readonly RouteModule[] = [
       'adminEnrolments',
       'adminGrants',
       'adminRoles',
+      // The picture of the agent a tree roots in (#1696).
+      'agentAvatars',
       // An approval of an account's deletion reads whether it owns an agent (#1664).
       'agents',
       'authorizationCodes',
@@ -343,6 +356,9 @@ export const ROUTE_MANIFEST: readonly RouteModule[] = [
     ],
     repositories: [
       'adminGrants',
+      // The agent a request roots its tree in, and its picture (#1696).
+      'agentAvatars',
+      'agents',
       'authorizationCodes',
       'events',
       'oauthClients',
@@ -382,6 +398,9 @@ export const ROUTE_MANIFEST: readonly RouteModule[] = [
     ],
     repositories: [
       'adminGrants',
+      // The agent a request roots its tree in, and its picture (#1696).
+      'agentAvatars',
+      'agents',
       'authorizationCodes',
       'events',
       'oauthClients',
@@ -435,6 +454,9 @@ export const ROUTE_MANIFEST: readonly RouteModule[] = [
     ],
     repositories: [
       'adminGrants',
+      // The agent a request roots its tree in, and its picture (#1696).
+      'agentAvatars',
+      'agents',
       'authorizationCodes',
       'events',
       'oauthClients',
@@ -719,6 +741,9 @@ export const ROUTE_MANIFEST: readonly RouteModule[] = [
     ],
     repositories: [
       'adminGrants',
+      // The agent a request roots its tree in, and its picture (#1696).
+      'agentAvatars',
+      'agents',
       'authorizationCodes',
       'events',
       'oauthClients',
@@ -785,6 +810,8 @@ export const ROUTE_MANIFEST: readonly RouteModule[] = [
       'adminGrants',
       // Where a token of an Authority Tree stands, and whether it is revoked (#1690).
       'agentTokenLedger',
+      // The agent the tree roots in (#1696).
+      'agents',
       'events',
       'oauthClientSecrets',
       'oauthClients',
@@ -838,6 +865,8 @@ export const ROUTE_MANIFEST: readonly RouteModule[] = [
       'adminGrants',
       // One row per token of an Authority Tree, and no token without it (#1686).
       'agentTokenLedger',
+      // The agent a tree roots in, locked before its first row (#1696).
+      'agents',
       'authorizationCodes',
       'events',
       'oauthClientSecrets',

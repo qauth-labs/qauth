@@ -130,11 +130,12 @@ const RIGHTS = {
 const AUTHORIZATION_DETAILS = JSON.stringify([
   { type: AGENT_TASK_TYPE, purpose: 'Open the release PR', ...RIGHTS },
 ]);
-/** The parameters the tree adds to a request (#1695, #1714, #1694), each in a form it takes or refuses while it is on. */
+/** The parameters the tree adds to a request (#1695, #1714, #1696, #1694), each in a form it takes or refuses while it is on. */
 const TREE_PARAMETERS = {
   authorize: {
     authorization_details: AUTHORIZATION_DETAILS,
     qauth_binding_code: 'K7PX29QD',
+    agent_id: 'release-bot',
   },
   token: {
     authorization_details: AUTHORIZATION_DETAILS,

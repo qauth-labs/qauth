@@ -231,6 +231,7 @@ describe('codes of the authorization challenge endpoint (#664, real containers)'
       agentTask: null,
       consentBasis: 'user',
       spawnAudience: null,
+      agentId: null,
       session: null,
       ...overrides,
     };

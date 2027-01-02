@@ -356,6 +356,7 @@ describe('job runner on a real Postgres', () => {
           treeId: null,
           grantedAud: null,
           authorizationDetails: null,
+          agentId: null,
           userId: user.id,
           oauthClientId: client.id,
           expiresAt,

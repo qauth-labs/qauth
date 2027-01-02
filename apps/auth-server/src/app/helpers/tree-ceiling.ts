@@ -14,6 +14,7 @@ import type { SpawnableAgent } from './client-auth';
 import { DECLARED_NAME_MAX_LENGTH, declaredText } from './client-display';
 import { isAgentClient } from './client-kind';
 import type { InteractionStep } from './interaction-record';
+import type { ShownRootAgent } from './root-agent-display';
 
 /**
  * THE CEILING OF AN AUTHORITY TREE ON THE CONSENT STEP (ADR-014 §11, #1714). The
@@ -29,6 +30,8 @@ export interface TreeApproval {
     /** The most its type may ever hold (`registered_rights`). Absent is none. */
     readonly registeredRights?: AgentRights;
   };
+  /** The agent of the person's own that the tree roots in (#1696). Absent when the request names none. */
+  readonly principal?: ShownRootAgent;
   /** The agent types it may start. */
   readonly agents: readonly SpawnableAgent[];
   readonly agentTask: AgentTaskRequest | null;
@@ -53,6 +56,7 @@ export const approvalStartsTree = (
 /** What the step shows of the tree `approval` starts. */
 export function treeCeiling({
   client,
+  principal,
   agents,
   agentTask,
   bindingCode,
@@ -63,6 +67,7 @@ export function treeCeiling({
   const { purpose, task } = details[0] ?? {};
   const registered = agentRightsSchema.parse(client.registeredRights ?? {});
   return {
+    ...(principal === undefined ? {} : { principal }),
     agents: agents.map((agent) => {
       const name = declaredText(agent.name, DECLARED_NAME_MAX_LENGTH);
       return {

@@ -5,6 +5,8 @@ import {
   PQC_SIGNATURE_MEMBER,
 } from '@qauth-labs/core-crypto';
 import {
+  AGENT_HANDLE_PATTERN,
+  AGENT_HANDLE_UUID_PATTERN,
   AGENT_TASK_TYPE,
   agentTaskDetailsSchema,
   boundedArray,
@@ -441,6 +443,31 @@ export const bindingCodeParamSchema = z.unknown().optional().meta({
 });
 
 /**
+ * How an authorization request names an agent (ADR-014 §13): by its handle, or by
+ * its id. A handle never reads as a UUID, so a value is one or the other.
+ */
+export const agentNameSchema = z.union([
+  z.uuid(),
+  z
+    .string()
+    .regex(AGENT_HANDLE_PATTERN)
+    .refine((value) => !AGENT_HANDLE_UUID_PATTERN.test(value)),
+]);
+
+/**
+ * QAuth's `agent_id` (ADR-014 §13, #1696): the agent of the person's own that the
+ * tree roots in. Taken here in any shape and read only while
+ * `AUTHORITY_TREE_ENABLED` is on, by `readAgentName`, which refuses everything but
+ * one {@link agentNameSchema} of an agent type. With the switch off a request that
+ * carries it goes on as one without it.
+ */
+export const agentIdParamSchema = z.unknown().optional().meta({
+  type: 'string',
+  description:
+    'The agent of the person’s own that the grant is for, by its handle or its id. The consent screen names it, and introspection returns it for every token of the grant. Read only while the server has the Authority Tree on, and then only from an agent type: from any other client, given twice or in another form it is refused with `invalid_request` before anyone signs in. Once the person signed in, it is refused with `invalid_request` unless the agent is active and the person owns it with a verified account, and the request with `invalid_scope` when it asks for a scope the agent’s root ceiling does not hold. Until a later release it is not taken beside `authorization_details`: the request is refused with `invalid_authorization_details`.',
+});
+
+/**
  * `authorization_details` (rfc9396@rfc9396 §6) on the grants of a tree that give
  * back all the person approved: while `AUTHORITY_TREE_ENABLED` is on, a request
  * with it is refused with `invalid_request`, and while it is off the parameter is
@@ -547,6 +574,8 @@ export const authorizeQuerySchema = z.object({
   qauth_action: qauthActionParamSchema,
   // QAuth's binding code (#1714): what the person compares with the agent's session.
   qauth_binding_code: bindingCodeParamSchema,
+  // QAuth's agent parameter (#1696): the agent the tree roots in.
+  agent_id: agentIdParamSchema,
 });
 
 export type AuthorizeQuery = z.infer<typeof authorizeQuerySchema>;
@@ -1015,6 +1044,19 @@ const qauthDelegationSchema = z.looseObject({
     description:
       'Always false in an active answer: a token that was revoked is not active.',
   }),
+  agent: z
+    .object({
+      id: z.string(),
+      handle: z.string().meta({
+        description:
+          'Its handle now: the owner may change it until the agent is bound to a platform. `id` never changes.',
+      }),
+    })
+    .optional()
+    .meta({
+      description:
+        'The agent the tree is rooted in, the same on every token of it. Absent when the request the person allowed named none. Another thing than `act`, which names agent types.',
+    }),
   chain: z
     .array(
       z.object({

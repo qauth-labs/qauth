@@ -1256,6 +1256,98 @@
         }
       }
     },
+    "/interaction/v1-rc.0/agent/{agentId}/avatar/{digest}": {
+      "get": {
+        "tags": [
+          "Interaction"
+        ],
+        "description": "The picture of the agent a grant is rooted in (#1696), a PNG, at the path the consent step names. `agentId` is the agent’s id and `digest` the SHA-256 of the image in hex; one the agent does not have is 404, and so is an agent the realm does not have. Unauthenticated. Registered only while `AUTHORITY_TREE_ENABLED` is on (off by default).",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "in": "path",
+            "name": "agentId",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$"
+            },
+            "in": "path",
+            "name": "digest",
+            "required": true
+          }
+        ],
+        "x-qauth-stability": "experimental",
+        "responses": {
+          "200": {
+            "description": "The image.",
+            "content": {
+              "image/png": {
+                "schema": {
+                  "description": "The bytes of the PNG."
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "421": {
+            "description": "Misdirected Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/interaction/v1-rc.0/{interactionId}": {
       "get": {
         "tags": [
@@ -18587,6 +18679,15 @@
             "name": "qauth_binding_code",
             "required": false,
             "description": "QAuth’s binding code: 1 to 8 characters of A-Z and 0-9 that the agent’s session shows too, so that the person can compare them on the consent screen. It proves nothing and no rule reads it. Read only while the server has the Authority Tree on, and then only from an agent type: from any other client, given twice or in another form it is refused with `invalid_request`."
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "query",
+            "name": "agent_id",
+            "required": false,
+            "description": "The agent of the person’s own that the grant is for, by its handle or its id. The consent screen names it, and introspection returns it for every token of the grant. Read only while the server has the Authority Tree on, and then only from an agent type: from any other client, given twice or in another form it is refused with `invalid_request` before anyone signs in. Once the person signed in, it is refused with `invalid_request` unless the agent is active and the person owns it with a verified account, and the request with `invalid_scope` when it asks for a scope the agent’s root ceiling does not hold. Until a later release it is not taken beside `authorization_details`: the request is refused with `invalid_authorization_details`."
           }
         ],
         "x-qauth-stability": "stable",
@@ -18778,6 +18879,10 @@
                   "qauth_binding_code": {
                     "type": "string",
                     "description": "QAuth’s binding code: 1 to 8 characters of A-Z and 0-9 that the agent’s session shows too, so that the person can compare them on the consent screen. It proves nothing and no rule reads it. Read only while the server has the Authority Tree on, and then only from an agent type: from any other client, given twice or in another form it is refused with `invalid_request`."
+                  },
+                  "agent_id": {
+                    "type": "string",
+                    "description": "The agent of the person’s own that the grant is for, by its handle or its id. The consent screen names it, and introspection returns it for every token of the grant. Read only while the server has the Authority Tree on, and then only from an agent type: from any other client, given twice or in another form it is refused with `invalid_request` before anyone signs in. Once the person signed in, it is refused with `invalid_request` unless the agent is active and the person owns it with a verified account, and the request with `invalid_scope` when it asks for a scope the agent’s root ceiling does not hold. Until a later release it is not taken beside `authorization_details`: the request is refused with `invalid_authorization_details`."
                   }
                 },
                 "required": [
@@ -19460,6 +19565,24 @@
                         "revoked": {
                           "type": "boolean",
                           "description": "Always false in an active answer: a token that was revoked is not active."
+                        },
+                        "agent": {
+                          "description": "The agent the tree is rooted in, the same on every token of it. Absent when the request the person allowed named none. Another thing than `act`, which names agent types.",
+                          "type": "object",
+                          "properties": {
+                            "id": {
+                              "type": "string"
+                            },
+                            "handle": {
+                              "type": "string",
+                              "description": "Its handle now: the owner may change it until the agent is bound to a platform. `id` never changes."
+                            }
+                          },
+                          "required": [
+                            "id",
+                            "handle"
+                          ],
+                          "additionalProperties": false
                         },
                         "chain": {
                           "type": "array",

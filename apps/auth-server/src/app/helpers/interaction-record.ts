@@ -33,7 +33,11 @@ import {
   REDIS_KEYS,
 } from '../constants';
 import { logoutRequestSchema } from '../schemas/end-session';
-import { authorizeQuerySchema, bindingCodeSchema } from '../schemas/oauth';
+import {
+  agentNameSchema,
+  authorizeQuerySchema,
+  bindingCodeSchema,
+} from '../schemas/oauth';
 import {
   openRecoveryCodes,
   type RecoveryCodesOwner,
@@ -501,13 +505,19 @@ export type UpstreamLink = z.infer<typeof upstreamLinkSchema>;
  * Connect Core 1.0 §3.1.2.1). And with what its `authorization_details` asked
  * for once the endpoint read them (#1695), in place of the text the client sent,
  * which is never held. No request parameter sets either: the endpoint's own
- * schema drops every name it does not know. A `qauth_binding_code` is held as the
- * endpoint took it, so none that it ignored is (#1714).
+ * schema drops every name it does not know. A `qauth_binding_code` and an
+ * `agent_id` are held as the endpoint took them, so none that it ignored is
+ * (#1714, #1696).
  */
 export const interactionRequestSchema = authorizeQuerySchema
-  .omit({ authorization_details: true, qauth_binding_code: true })
+  .omit({
+    authorization_details: true,
+    qauth_binding_code: true,
+    agent_id: true,
+  })
   .extend({
     qauth_binding_code: bindingCodeSchema.optional(),
+    agent_id: agentNameSchema.optional(),
     hinted_sub: z.string().min(1).max(255).optional(),
     agent_task: agentTaskRequestSchema.optional(),
   });

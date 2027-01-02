@@ -70,12 +70,15 @@ import {
   grantRequestedScopes,
   registeredResourcesOf,
   resourceScopeDisplay,
+  scopesOfParameter,
   uiLocalesOf,
 } from './protected-resources';
 import { buildRealmUrl, realmIssuer } from './realm-url';
 import { refreshFamilyEnd } from './refresh-family';
 import { registrationSwitchAllowed } from './registration';
 import { requestRealm } from './request-realm';
+import { findRootAgent } from './root-agent';
+import { shownRootAgent } from './root-agent-display';
 import {
   catalogScopeDisplay,
   scopeCatalogOf,
@@ -574,7 +577,7 @@ async function requestedConsentStep(
   fastify: FastifyInstance,
   asked: Pick<
     Extract<AuthorizationOutcome, { kind: 'consent' }>,
-    'scopes' | 'resources'
+    'scopes' | 'resources' | 'agent'
   >,
   query: Pick<AuthorizeQuery, 'state' | 'ui_locales'>,
   {
@@ -616,7 +619,16 @@ async function requestedConsentStep(
     agent: isAgentClient(client),
     ...(approvalStartsTree(client)
       ? {
-          tree: treeCeiling({ client, agents, agentTask, bindingCode, endsAt }),
+          tree: treeCeiling({
+            client,
+            ...(asked.agent === null
+              ? {}
+              : { principal: await shownRootAgent(fastify, asked.agent) }),
+            agents,
+            agentTask,
+            bindingCode,
+            endsAt,
+          }),
         }
       : {}),
     ssoMaxLifespan: realm.ssoMaxLifespan,
@@ -661,7 +673,9 @@ export async function unshowableTree(
   if (!approvalStartsTree(target.client)) return null;
   const shown = await requestedConsentStep(
     fastify,
-    await requestedGrant(fastify, target, query),
+    // The agent the request names is not in it: whether it is the person's is
+    // not known yet, and the step can show every agent.
+    { ...(await requestedGrant(fastify, target, query)), agent: null },
     query,
     target,
     null
@@ -1173,13 +1187,14 @@ function sameSet(a: readonly string[], b: readonly string[]): boolean {
  * 3. `allow`, for the browser session the interaction holds, read again with
  *    its account: none left, and the request needs a sign-in, which a new
  *    interaction starts.
- * 4. The agent scope cap (ADR-007 §2) and the QAuth API audiences (#509),
- *    checked again: `invalid_scope` / `invalid_target`, no code.
+ * 4. The agent scope cap (ADR-007 §2), the QAuth API audiences (#509) and the
+ *    agent the request names (#1696), checked again: `invalid_scope`,
+ *    `invalid_target` or `invalid_request`, no code.
  * 5. A client that changed whether it is an AI agent since the step was shown
  *    gets nothing, and neither does one whose tree may do something else by now:
- *    the agents it may start, its rights, its depth or where its tokens work. The
- *    request is decided again, so the person sees the step the client needs now
- *    (ADR-014 §11).
+ *    the agent it roots in, the agents it may start, its rights, its depth or where
+ *    its tokens work. The request is decided again, so the person sees the step
+ *    the client needs now (ADR-014 §11).
  * 6. The grant is the scope set the step showed, which the interaction holds,
  *    never a field of the answer; it must still be in the client's allowlist,
  *    and the resources must be the request's (`consent_scope_mismatch`,
@@ -1280,7 +1295,7 @@ export async function finishConsent(
 
   /** Refuse the grant: `consent.denied` and the error at the client's `redirect_uri`. */
   const refuse = async (
-    error: 'invalid_scope' | 'invalid_target',
+    error: 'invalid_scope' | 'invalid_target' | 'invalid_request',
     reason: string,
     errorDescription: string
   ): Promise<string> => {
@@ -1320,18 +1335,32 @@ export async function finishConsent(
     );
   }
 
+  // ADR-014 §13 (#1696): the agent the tree roots in, as it is now. Its owner may
+  // have deactivated it or lowered its ceiling while the person read.
+  const named = await findRootAgent(request, target.agentName, {
+    realmId: realm.id,
+    userId,
+    scopes: scopesOfParameter(query.scope),
+  });
+  if (named.refused !== undefined) {
+    const { error, reason, problem } = named.refused;
+    return refuse(error, reason, problem);
+  }
+  const { agent } = named;
+
   // ADR-014 §11: a code is minted only for the client and the tree the step
   // showed. A CIMD document can change `is_agent` while the step is shown
   // (#845): an agent the step did not name as one, or a client it named as one
   // that is no longer, gets nothing. An operator can change what the tree may do
   // (#1714): an agent type put on the client's list or taken off it, a right
-  // another credential adapter gives, a place its tokens work. Either way the
+  // another credential adapter gives, a place its tokens work. And the handle the
+  // request names may be another agent's by now (#1696). Either way the
   // request is decided again, so the person sees the step the client needs now.
   const startsTree = approvalStartsTree(client);
   const now = startsTree
     ? await requestedConsentStep(
         fastify,
-        { scopes: shownScopes(step), resources },
+        { scopes: shownScopes(step), resources, agent },
         query,
         target,
         null
@@ -1515,6 +1544,8 @@ export async function finishConsent(
         remembered: answer.remember,
         ...approval,
         agentTask: target.agentTask,
+        // #1696: the agent the step named, as the check above holds.
+        agentId: agent?.id ?? null,
         // #1687: what the step showed, as the check above holds.
         spawnAudience: spawnAudience.length > 0 ? spawnAudience : null,
       },

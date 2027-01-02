@@ -73,21 +73,23 @@ import { type AuthorizeQuery, authorizeQuerySchema } from '../../schemas/oauth';
 
 /**
  * The request as an interaction holds it: what its `authorization_details` ask
- * for (#1695) and its `qauth_binding_code` (#1714) as the checks read them, and
- * never what the client sent.
+ * for (#1695), its `qauth_binding_code` (#1714) and the agent it names (#1696) as
+ * the checks read them, and never what the client sent.
  */
 function heldRequest(
   asked: AuthorizeQuery,
-  { agentTask, bindingCode }: AuthorizationTarget
+  { agentTask, bindingCode, agentName }: AuthorizationTarget
 ): InteractionRequest {
   const {
     authorization_details: _details,
     qauth_binding_code: _code,
+    agent_id: _agent,
     ...held
   } = asked;
   return {
     ...held,
     ...(bindingCode === null ? {} : { qauth_binding_code: bindingCode }),
+    ...(agentName === null ? {} : { agent_id: agentName }),
     ...(agentTask === null ? {} : { agent_task: agentTask }),
   };
 }

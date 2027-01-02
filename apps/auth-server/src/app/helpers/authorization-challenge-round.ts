@@ -969,6 +969,8 @@ async function mintChallengeCode(
         consentBasis: 'administrative',
         // #1687: no consent step showed any.
         spawnAudience: null,
+        // #1696: nor one that named an agent.
+        agentId: null,
         session:
           finished !== null
             ? { ...sessionFields, logoutOnly: finished }
