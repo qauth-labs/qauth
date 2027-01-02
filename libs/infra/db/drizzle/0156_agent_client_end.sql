@@ -31,13 +31,13 @@
 --
 -- Locks. A trigger runs when its row is locked already, so none takes a token
 -- lock: it would wait for a rotation that waits for the row. The writers take the
--- client's or the person's first (agent-token-ledger.ts has the order). Without
--- one, as in a statement by hand, a rotation under way may store a refresh token
--- whose next use is refused: the root's row is revoked. Several trees go by
--- tree_id. An exchange takes no token lock, so one that had read the client before
--- it was written may still start a node after the walk. That node works until its
--- token expires and is not renewed, and introspection refuses it where the client
--- is suspended or gone.
+-- client's or the person's first (agent-token-ledger.ts has the order), and a mint
+-- that starts a node or a tree holds the client's shared and reads the client under
+-- it. So each such mint is one the walk sees, or one that sees what was written. A
+-- statement by hand that takes no lock leaves a gap: a mint under way may store a
+-- token after the walk. A refresh token is refused at its next use, since the
+-- root's row is revoked, and an access token works until it expires, but where
+-- introspection refuses it for a client that is suspended or gone.
 --
 -- agent_nodes_ending answers how many live nodes such a change of clients would
 -- end, and nothing else, for the previews of the admin API: the admin role holds no
@@ -52,9 +52,15 @@
 -- search_path is pinned, every table is named with its schema, and EXECUTE is
 -- revoked from PUBLIC; the per-role grants give the count to admin alone.
 --
--- New functions and triggers, which a release before this one never names. Nothing
--- is read or rewritten. A later migration that deletes or suspends clients or
--- deletes users runs them too. Forward-only.
+-- agent_nodes_above is planned for the clients and the time it is called with. A
+-- plan for any values takes a third of the ledger for live and reads it all, for
+-- each client of a purge that deletes hundreds in one statement.
+--
+-- A new index, functions and triggers, which a release before this one never names.
+-- Building the index reads the ledger once, and a mint in a tree waits until the
+-- migration commits. Nothing is rewritten. A later migration that deletes or
+-- suspends clients or deletes users runs the triggers too. Forward-only.
+CREATE INDEX "idx_agent_token_ledger_client_live" ON "agent_token_ledger" USING btree ("realm_id","client_id","expires_at") WHERE "agent_token_ledger"."revoked_at" IS NULL;--> statement-breakpoint
 CREATE FUNCTION "agent_mode_rank"(p_mode text) RETURNS integer
 LANGUAGE sql
 IMMUTABLE
@@ -71,10 +77,13 @@ CREATE FUNCTION "agent_nodes_above"(
   p_now bigint
 )
 RETURNS TABLE ("tree_id" uuid, "node_id" uuid, "depth" integer)
-LANGUAGE sql
+LANGUAGE plpgsql
 STABLE
 SET search_path = pg_catalog, pg_temp
+SET plan_cache_mode = force_custom_plan
 AS $$
+BEGIN
+  RETURN QUERY
   WITH "client" AS MATERIALIZED (
     SELECT c."client_id", c."cap"
       FROM unnest(p_client_ids, p_caps) AS c ("client_id", "cap")
@@ -105,7 +114,8 @@ AS $$
          WHERE s."value" LIKE 'agent:%'
            AND public."agent_mode_rank"(substr(s."value", 7)) > public."agent_mode_rank"(h."cap")
       )
-   GROUP BY h."tree_id", h."node_id"
+   GROUP BY h."tree_id", h."node_id";
+END;
 $$;--> statement-breakpoint
 REVOKE ALL ON FUNCTION "agent_nodes_above"(uuid, text[], text[], bigint) FROM PUBLIC;--> statement-breakpoint
 CREATE FUNCTION "agent_nodes_ending"(

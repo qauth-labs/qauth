@@ -127,6 +127,11 @@ export const agentTokenLedger = pgTable(
     index('idx_agent_token_ledger_tree_instance').on(t.treeId, t.instanceJkt),
     // The purge reads the rows past the retention alone.
     index('idx_agent_token_ledger_expires_at').on(t.expiresAt),
+    // The live tokens of one client: what its deletion, its suspension or a lower
+    // mode may end (#1725). A purge of unused clients asks for each of hundreds.
+    index('idx_agent_token_ledger_client_live')
+      .on(t.realmId, t.clientId, t.expiresAt)
+      .where(sql`${t.revokedAt} IS NULL`),
     // The revoked tokens that have not expired, which belong on the denylist.
     index('idx_agent_token_ledger_revoked_expires_at')
       .on(t.expiresAt)

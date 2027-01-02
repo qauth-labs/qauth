@@ -1,8 +1,8 @@
 /**
  * Migration 0156 (#1725) adds the triggers that end the nodes of a client which is
  * deleted, suspended or lowered, and the trees of an account that is deleted, with
- * the count the admin API's previews ask for. Expand only: the previous release
- * names none of it. What the triggers end and leave is proved by
+ * the count the admin API's previews ask for and the index both read. Expand only:
+ * the previous release names none of it. What the triggers end and leave is proved by
  * `repositories/agent-client-end.integration.test.ts`.
  */
 import { readFileSync } from 'node:fs';
@@ -58,11 +58,21 @@ describe('migration 0156 (the end of a client’s and an account’s nodes)', ()
     });
   });
 
+  it('indexes the live tokens of a client first, and plans the read of them for its values', () => {
+    expect(statements[0]).toBe(
+      'CREATE INDEX "idx_agent_token_ledger_client_live" ON "agent_token_ledger" USING btree ("realm_id","client_id","expires_at") WHERE "agent_token_ledger"."revoked_at" IS NULL;'
+    );
+    // A plan for any values reads the whole ledger for each client of a purge.
+    expect(functionOf('agent_nodes_above')).toContain(
+      'SET plan_cache_mode = force_custom_plan'
+    );
+  });
+
   it('adds functions no role but admin runs one of, and the triggers last', () => {
     const functions = statements.flatMap(
       (statement) => /^CREATE FUNCTION ("\w+")\(/.exec(statement)?.[1] ?? []
     );
-    expect(statements).toHaveLength(2 * functions.length + 3);
+    expect(statements).toHaveLength(1 + 2 * functions.length + 3);
     for (const name of functions)
       expect(
         statements.some(
