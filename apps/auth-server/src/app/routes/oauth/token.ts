@@ -71,6 +71,7 @@ import {
   assertTreeTakes,
   isNarrow,
   recordTreeToken,
+  RefreshUsedError,
   SpawnRefusedError,
   TreeEndedError,
   type TreeToken,
@@ -177,6 +178,14 @@ import {
   refreshTokenExpiresAt,
   rotatedRefreshTokenExpiresAt,
 } from '../../helpers/refresh-family';
+import {
+  denylistReplaced,
+  findRefreshRepeat,
+  grantsTheSame,
+  type RefreshAttempt,
+  type RefreshRepeat,
+  type StoredRefreshToken,
+} from '../../helpers/refresh-repeat';
 import { countRefusedBody } from '../../helpers/refused-body';
 import { type RealmRow, requestRealm } from '../../helpers/request-realm';
 import { isRealmUrl } from '../../helpers/resource-server-registration';
@@ -246,6 +255,8 @@ const TOKEN_ISSUED = 'urn:qauth:event:token.issued:v1-rc.0';
 /** The event of a refused token request. */
 const TOKEN_REQUEST_FAILED = 'urn:qauth:event:token.request_failed:v1-rc.0';
 const TOKEN_FAMILY_REVOKED = 'urn:qauth:event:token.family_revoked:v1-rc.0';
+/** The event of a refresh that was repeated, its first answer unused (#1729). */
+const TOKEN_REFRESH_REPEATED = 'urn:qauth:event:token.refresh_repeated:v1-rc.0';
 
 /**
  * RFC 6749 §5.2: a `grant_type` the endpoint does not serve is answered
@@ -3435,7 +3446,8 @@ function clientCredentialsScopeAllowlist(
  * and every access token issued in it that has not expired. Reached two ways —
  * the token was already revoked when read, or a concurrent request rotated it
  * between the read and this request's compare-and-set — and both are the same
- * event.
+ * event. Either may be the repeat of a refresh in an Authority Tree instead,
+ * which {@link refreshOnceMore} tells from it (#1729).
  *
  * The family's revocation, the `token.request_failed` event and, when it
  * revoked refresh tokens, the `token.family_revoked` event commit in one
@@ -3613,6 +3625,9 @@ async function administrativeFamilyLapse(
  *   the new refresh token is persisted, by a compare-and-set that only one
  *   concurrent request can win — never issue two concurrently live tokens
  *   for the same link in the family chain. The loser is a replay.
+ * - Repeat (ADR-015 Decision 2, #1729): in an Authority Tree, a token rotated at
+ *   most a minute ago is no replay when the request proves the same key and
+ *   nobody used the answer of the rotation ({@link refreshOnceMore}).
  * - Down-scoping: a `scope` param may request a subset of the original
  *   scopes; any scope not present in the original set → `invalid_scope`.
  *   Omitting the parameter reuses the original scopes verbatim.
@@ -3627,7 +3642,8 @@ async function administrativeFamilyLapse(
 async function handleRefreshToken(
   ctx: HandlerContext<TokenExchangeRefreshBody>
 ): Promise<TokenExchangeResponse> {
-  const { fastify, request, client, body, policy } = ctx;
+  const { fastify, client, body, policy } = ctx;
+  const receivedAt = Date.now();
 
   // ADR-008 §5 (#197) refresh-token rotation. The profile knob
   // `policy.refreshRotationRequired` is true for staging/production and false
@@ -3719,11 +3735,84 @@ async function handleRefreshToken(
       : new InvalidDpopProofError();
   }
 
+  const attempt: RefreshAttempt = {
+    realmId: ctx.realmId,
+    presented: storedToken,
+    proofKey: ctx.dpopThumbprint,
+    receivedAt,
+  };
   // Replay detection — a revoked token in the correct family MUST trigger
   // family-wide revocation per RFC 9700 §2.2.2 / OAuth 2.1 §4.3.1.
-  if (storedToken.revoked) {
-    return rejectRefreshTokenReplay(ctx, storedToken);
+  return storedToken.revoked
+    ? refreshOnceMore(ctx, attempt)
+    : refreshFrom(ctx, attempt, storedToken);
+}
+
+/**
+ * Answer the second use of a refresh token: one that was rotated already, when it
+ * was read or by a request that got to it first. The repeat of a refresh whose
+ * answer was lost (`findRefreshRepeat`, #1729) is a refresh of the live token that
+ * answer held. Everything else is a replay.
+ *
+ * The request's proof and client assertion were checked at dispatch and are spent,
+ * so nothing here asks for them again.
+ */
+async function refreshOnceMore(
+  ctx: HandlerContext<TokenExchangeRefreshBody>,
+  attempt: RefreshAttempt
+): Promise<TokenExchangeResponse> {
+  const repeat = await findRefreshRepeat(ctx.fastify, attempt);
+  return repeat === undefined
+    ? rejectRefreshTokenReplay(ctx, attempt.presented)
+    : refreshFrom(ctx, attempt, repeat.live);
+}
+
+/**
+ * Revoke the refresh token that a refresh takes the place of, in the transaction
+ * that stores the new one. For an ordinary refresh it is the presented token. For a
+ * repeat it is the live one, judged once more now that the family's rows are locked
+ * to the end: another repeat may have replaced `storedToken` meanwhile.
+ *
+ * @returns what the request repeats, if it does, or `undefined` when nothing was
+ *   revoked: another request came first, and what this one was checked and its
+ *   token signed for no longer stands.
+ */
+async function spendRefreshToken(
+  { fastify }: HandlerContext<TokenExchangeRefreshBody>,
+  attempt: RefreshAttempt,
+  storedToken: StoredRefreshToken,
+  tx: EventTransaction
+): Promise<{ readonly repeat?: RefreshRepeat } | undefined> {
+  let repeat: RefreshRepeat | undefined;
+  if (storedToken.id !== attempt.presented.id) {
+    repeat = await findRefreshRepeat(fastify, attempt, tx);
+    if (repeat === undefined || !grantsTheSame(repeat.live, storedToken))
+      return undefined;
   }
+  const revoked = await fastify.repositories.refreshTokens.revokeIfActive(
+    repeat?.live.id ?? storedToken.id,
+    'rotated',
+    tx
+  );
+  return revoked && { repeat };
+}
+
+/**
+ * Refresh from `storedToken`, a live refresh token: the presented one, or for a
+ * repeat the one of the lost answer (#1729). Every check of a refresh is made of
+ * this token, and the new one replaces it. What it stores as the token replaced is
+ * the presented one in both cases, so that the next repeat finds it.
+ *
+ * When another request gets there first, {@link refreshOnceMore} judges this one,
+ * which ends: a repeat holds the family's rows, so it starts over only after one
+ * that narrowed the grant.
+ */
+async function refreshFrom(
+  ctx: HandlerContext<TokenExchangeRefreshBody>,
+  attempt: RefreshAttempt,
+  storedToken: StoredRefreshToken
+): Promise<TokenExchangeResponse> {
+  const { fastify, request, client, body, policy } = ctx;
 
   // The family's end under the realm's CURRENT `sso_max_lifespan` (ADR-019
   // Decision 3, #552), counted from the family's start and never past the
@@ -3953,7 +4042,7 @@ async function handleRefreshToken(
   // concurrent presentations of the same token can both pass it; the second
   // UPDATE then waits on the first's row lock, re-evaluates the predicate,
   // and matches nothing. That request writes nothing, and the lost race is
-  // handled as the replay it is (family revoke + invalid_grant) — never as a
+  // handled as the second use it is ({@link refreshOnceMore}) — never as a
   // second child in the same family. The unique index on `token_hash`
   // protects against the degenerate collision case.
   //
@@ -4122,12 +4211,9 @@ async function handleRefreshToken(
   );
 
   const rotation = fastify.db.transaction(async (tx) => {
-    const revoked = await fastify.repositories.refreshTokens.revokeIfActive(
-      storedToken.id,
-      'rotated',
-      tx
-    );
-    if (!revoked) return undefined;
+    const spent = await spendRefreshToken(ctx, attempt, storedToken, tx);
+    if (spent === undefined) return undefined;
+    const { repeat } = spent;
     await fastify.repositories.refreshTokens.create(
       {
         userId: user.id,
@@ -4148,7 +4234,7 @@ async function handleRefreshToken(
         amr: storedToken.amr ?? null,
         upstream: storedToken.upstream ?? null,
         silentSignIn: storedToken.silentSignIn ?? null,
-        previousTokenHash: presentedHash,
+        previousTokenHash: attempt.presented.tokenHash,
         expiresAt: newRefreshTokenExpiresAt,
         scopes: familyScopes,
         // RFC 8707: the rotated refresh token carries the (possibly
@@ -4167,6 +4253,11 @@ async function handleRefreshToken(
         treeId: storedToken.treeId ?? null,
         grantedAud: storedToken.grantedAud ?? null,
         authorizationDetails: authorizationDetails ?? null,
+        // What a repeat of this request asks the ledger about (#1729).
+        accessTokenJti:
+          treeId === undefined
+            ? null
+            : (fastify.jwtUtils.decodeTokenUnsafe(signed.token).jti ?? null),
       },
       tx
     );
@@ -4181,7 +4272,7 @@ async function handleRefreshToken(
           userId: user.id,
           treeId,
           proofKey: ctx.dpopThumbprint,
-          mint: { kind: 'refresh' },
+          mint: { kind: 'refresh', replaces: repeat?.unusedJti },
         },
         tx
       );
@@ -4212,9 +4303,28 @@ async function handleRefreshToken(
         actor: 'client',
       }
     );
-    return signed;
+    if (repeat !== undefined) {
+      await emitUserEvent(
+        request,
+        TOKEN_REFRESH_REPEATED,
+        {
+          refreshFamilyId: storedToken.familyId,
+          secondsSinceRotation: repeat.secondsSinceRotation,
+        },
+        {
+          tx,
+          realmId: ctx.realmId,
+          userId: user.id,
+          clientId: client.clientId,
+          actor: 'client',
+        }
+      );
+    }
+    return { accessToken: signed, repeated: repeat !== undefined };
   });
-  const accessToken = await rotation.catch(async (error: unknown) => {
+  const rotated = await rotation.catch(async (error: unknown) => {
+    // A token was made from the one this repeat would replace, a moment ago.
+    if (error instanceof RefreshUsedError) return undefined;
     if (!(error instanceof TreeEndedError)) throw error;
     await emitRequestFailed(
       ctx,
@@ -4225,9 +4335,9 @@ async function handleRefreshToken(
     throw new InvalidGrantError(UNUSABLE_REFRESH_TOKEN);
   });
 
-  if (accessToken === undefined) {
-    return rejectRefreshTokenReplay(ctx, storedToken);
-  }
+  if (rotated === undefined) return refreshOnceMore(ctx, attempt);
+  if (rotated.repeated && treeId !== undefined)
+    await denylistReplaced(fastify, { realmId: ctx.realmId, treeId });
 
   // Token issuance metrics (#126). Refresh-token rotation mints both.
   fastify.metrics.tokensIssued.inc({
@@ -4240,7 +4350,7 @@ async function handleRefreshToken(
   });
 
   return {
-    ...tokenMembers('access_token', accessToken),
+    ...tokenMembers('access_token', rotated.accessToken),
     refresh_token: newRefreshToken,
     expires_in: accessTokenExpiresIn,
     token_type: tokenTypeFor(ctx),
