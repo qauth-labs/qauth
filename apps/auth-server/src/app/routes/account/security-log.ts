@@ -564,7 +564,7 @@ export function registerAccountSecurityLogRoutes(
     preValidation: report.guard,
     schema: {
       description:
-        'Report a sign-in the person does not recognise ("this wasn’t me"): the browser session it started ends with the refresh-token families its sign-in opened, found by the sign-in’s time even once the session is gone, the account’s next sign-in on the sign-in engine’s pages asks for a new password (the `update_password` required action), and the report is recorded (`user.sign_in_reported`). Only an entry the list marks `reportable`: another is `conflict`, and an entry that is not the account’s, or no longer in the log, is 404. It refuses an act-chain token.',
+        'Report a sign-in the person does not recognise ("this wasn’t me"): the browser session it started ends with the refresh-token families its sign-in opened, those of agents the person allowed in it too, found by the sign-in’s time even once the session is gone, the account’s next sign-in on the sign-in engine’s pages asks for a new password (the `update_password` required action), and the report is recorded (`user.sign_in_reported`). Only an entry the list marks `reportable`: another is `conflict`, and an entry that is not the account’s, or no longer in the log, is 404. It refuses an act-chain token.',
       tags,
       security: familyTokenSecurity(),
       'x-qauth-stability': 'stable',
@@ -616,8 +616,11 @@ export function registerAccountSecurityLogRoutes(
       };
       // The session ends first: ending it again is harmless, so a report
       // that fails after this leaves it to its retry, which ends nothing
-      // twice and records the report then.
-      const ended = await endAccountSession(fastify, request, owner, sid);
+      // twice and records the report then. Someone else may have allowed an
+      // agent in that session, so its agents end with it (#1726).
+      const ended = await endAccountSession(fastify, request, owner, sid, {
+        trees: 'end',
+      });
       // A session QAuth no longer holds (purged once it had ended for
       // SESSION_RETENTION_DAYS, shorter than the log's window) is not found,
       // and ended nothing; yet a confidential client's refresh family
@@ -628,7 +631,8 @@ export function registerAccountSecurityLogRoutes(
         await fastify.repositories.refreshTokens.revokeFamiliesOfSignIns(
           userId,
           [signIn.authTime],
-          'session_ended'
+          'session_ended',
+          { trees: 'end' }
         );
       }
       const recorded = await fastify.db.transaction(async (tx) => {

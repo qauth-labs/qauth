@@ -371,6 +371,7 @@ Each factory takes a `defaultDb: DbClient`. Methods below take an optional
   - `create()`, `findByCode()`, `findByCodeIncludingUsed()` (spent and expired codes too, so a second redemption is recognised as a replay), `markUsed()`
 - **`createRefreshTokensRepository(db)`**: Refresh-token lifecycle + family revocation
   - `create()`, `findByTokenHashIncludingRevoked()`, `revoke()`, `revokeFamily(familyId, reason)`, `revokeFamilyByAuthorizationCode(codeId, reason, tx?)` (the family whose first token carries `authorization_code_id`; returns `{ familyId, revokedCount }`), `revokeAllForUserAndClient(userId, clientId, reason, tx?)` (returns `{ revokedCount, treeIds }`, the Authority Trees that end with it)
+  - `revokeAllForUser(userId, reason, { trees }, tx?)`, `revokeFamiliesOfSignIns(userId, authTimes, reason, { trees }, tx?)` and `revokeFamiliesOfSession(userId, sessionId, reason, { trees }, tx?)`: a person's own sign-out and the answers to a danger both use them, so each call says what happens to the person's Authority Trees (#1726). `trees: 'spare'` leaves a family with a `tree_id` alone while its client has `is_agent`; `'end'` leaves none.
   - `lockRotation(token, tx)` says what a rotated token of an Authority Tree was rotated into (#1729): when, and the live token that names it as the one it replaced, both rows locked until the transaction ends. `undefined` once that one was used or the family has ended. The new token's `access_token_jti` names the access token it was issued with.
   - A transaction that leaves an Authority Tree no live refresh token ends the tree when it commits, whatever method or statement revoked the last one (#1711): the trigger `refresh_tokens_end_tree_at_commit` (migration 0155) calls `agent_tree_end` with the token's `revoked_reason`. A walk that fails fails the commit, so run such a transaction in READ COMMITTED. The denylist is not written here.
 - **`createEmailVerificationTokensRepository(db)`**: Verification tokens
@@ -488,7 +489,12 @@ const events = createEventsRepository(db);
 
 // Sign-out: the tokens are revoked and the event recorded, or neither.
 await db.transaction(async (tx) => {
-  await refreshTokensRepo.revokeAllForUser(userId, 'logout', tx);
+  await refreshTokensRepo.revokeAllForUser(
+    userId,
+    'logout',
+    { trees: 'end' },
+    tx
+  );
   await events.emit(tx, {
     type: 'urn:qauth:event:user.signed_out:v1-rc.0',
     realm: realmId,

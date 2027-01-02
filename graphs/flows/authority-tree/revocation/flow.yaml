@@ -8,9 +8,10 @@
 # - Ending is one database function, agent_tree_end. Whatever ends authority in a tree calls it.
 # - A trigger of the database calls it for the grant (refresh_tokens_end_tree_at_commit, migration 0155): a transaction that
 #   revokes a refresh token of a tree and leaves the tree none that is live ends the whole tree as it commits, whoever
-#   revoked it. So a withdrawn consent, a replayed token or code, a changed password, a sign-out, a suspended client, a
+#   revoked it. So a withdrawn consent, a replayed token or code, a changed password, an admin's sign-out, a suspended client, a
 #   retired key and every other end of a family end their trees with no step of their own. Their flows say what they
-#   answer. A rotation has stored the next token when it commits, and ends nothing.
+#   answer. A rotation has stored the next token when it commits, and ends nothing. A person's own sign-out revokes no
+#   refresh token of a tree while its client is an agent, so the tree goes on (ADR-014 decision 1, #1726).
 # - The ledger decides: from its commit on, introspection has each ended token inactive and no mint goes on from one. The
 #   denylist in the cache follows, for what asks the cache alone. Where it cannot be written, the job agent-denylist-repair
 #   writes it within ten seconds of the cache coming back.

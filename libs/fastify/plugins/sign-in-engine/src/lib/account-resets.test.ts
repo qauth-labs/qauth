@@ -90,8 +90,8 @@ function build(options: Options = {}) {
       },
     },
     refreshTokens: {
-      revokeAllForUser: async (userId, reason, tx) => {
-        write('refresh_families', { userId, reason }, tx);
+      revokeAllForUser: async (userId, reason, { trees }, tx) => {
+        write('refresh_families', { userId, reason, trees }, tx);
       },
     },
     authorizationCodes: {
@@ -216,7 +216,11 @@ describe('createRepositoryAccountResets', () => {
       { what: 'authorization_codes', data: { userId: USER }, tx: 'tx-1' },
       {
         what: 'refresh_families',
-        data: { userId: USER, reason: RESET_REFRESH_REVOCATION_REASON },
+        data: {
+          userId: USER,
+          reason: RESET_REFRESH_REVOCATION_REASON,
+          trees: 'end',
+        },
         tx: 'tx-1',
       },
       {
