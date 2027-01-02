@@ -987,7 +987,7 @@ async function decideAnswer(
     );
   }
   if (state.purpose === 'approval') {
-    // An admin's approval of a security operation (#617) runs no engine
+    // An approval, an admin's (#617) or a person's own (#1665), runs no engine
     // round: its one step gives or declines the approval, and nobody signs in.
     const read = readAnswer(state.step, answer);
     return decideApproval(

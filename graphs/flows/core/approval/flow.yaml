@@ -50,6 +50,8 @@ scope:
     - "the admin API that files the approval and runs the operation once with it (#512), and the operation's renderer"
     - 'what a refused assertion, a refused approver and a recorded decision write to the admin audit log'
     - "the approval's expiry (5 minutes after it is filed): it ends every read of it as not pending"
+    - "the approval of an operation on a person's own account (#1665), which has the same step, ceremony page and status
+      page, and rules, a table and words of its own: core.account-approval"
 
 claims:
   api:

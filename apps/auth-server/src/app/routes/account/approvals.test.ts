@@ -9,6 +9,7 @@ import {
   type TestSigner,
 } from '@qauth-labs/fastify-plugin-signer/src/testing/memory-signer';
 import * as contract from '@qauth-labs/shared-account-contract';
+import { flowWalks } from '@qauth-labs/shared-testing/flow-walk';
 import Fastify, { type FastifyInstance, type RouteOptions } from 'fastify';
 import {
   serializerCompiler,
@@ -27,6 +28,8 @@ import {
   approvedRenameRoutes,
   type ApprovedRenameRuns,
 } from '../../../testing/account-approval-operation';
+import { before, failOnce } from '../../../testing/flow-faults';
+import { httpAnswer } from '../../../testing/http-answer';
 import {
   type MemoryAccountApprovals,
   memoryAccountApprovals,
@@ -783,5 +786,211 @@ describe('the limits', () => {
     expect(
       (await call(method, path, { bearer: await token(BOB), body })).statusCode
     ).not.toBe(429);
+  });
+});
+
+/** The walks of the two flows over the real routes, and what each of them wrote. */
+describe('the flow graphs', () => {
+  const filing = flowWalks('authority-tree/file-approval');
+  const using = flowWalks('authority-tree/approved-operation');
+  type Response = Awaited<ReturnType<typeof call>>;
+  type Given = Readonly<Record<string, string>>;
+  /** An agent only Bob owns, which Ada's calls do not find. */
+  const ABSENT = SOME_ID;
+  /** Half a surrogate pair: valid JSON, which RFC 8785 has no form for. */
+  const NO_FORM = { displayName: '\ud800' };
+
+  describe(filing.id, () => {
+    const walked = (
+      given: Given,
+      ends: string,
+      run: () => Promise<Response>,
+      events: readonly string[] = ['FILE']
+    ) =>
+      filing.walk({ given, events, ends }, async () => {
+        const held = approvals.rows.size;
+        const response = await run();
+        expect(approvals.rows.size).toBe(held + (ends === 'filed' ? 1 : 0));
+        return httpAnswer(response);
+      });
+
+    it('files an approval, and nothing for a token that is not the person’s own or is past its limit', async () => {
+      await walked({}, 'filed', () => file());
+      await walked(
+        { token: 'ofTree' },
+        'invalid_access_token.of_tree',
+        async () => file(requestOf(), await token(ADA, { treeId: SOME_ID }))
+      );
+      await walked(
+        { token: 'delegated' },
+        'delegated_token_refused.act_chain',
+        async () => file(requestOf(), await token(ADA, { act: { sub: 'x' } }))
+      );
+      const bearer = await token();
+      const { max } = APPROVAL_PERSON_LIMITS['account.approvals.create'];
+      for (let count = 0; count < max; count += 1) await file({}, bearer);
+      await walked({ calls: 'over' }, 'too_many_requests.person', () =>
+        file(requestOf(), bearer)
+      );
+    });
+
+    it('files nothing for a call, an account or a row that cannot have one', async () => {
+      await walked({ request: 'refused' }, 'validation_error.request', () =>
+        file({ ...requestOf(), note: 'x' })
+      );
+      await walked({ operation: 'asksNone' }, 'bad_request.no_approval', () =>
+        file({ ...requestOf(), operation: 'account.agents.update' })
+      );
+      await walked({ call: 'invalid' }, 'bad_request.call', () =>
+        file(requestOf({ displayName: '' }))
+      );
+      await walked({ call: 'noForm' }, 'bad_request.no_form', () =>
+        file(requestOf(NO_FORM))
+      );
+      await walked({ row: 'absent' }, 'not_found.row', () =>
+        file(requestOf(RENAMED, ABSENT))
+      );
+      passkeys = [];
+      await walked({ passkey: 'none' }, 'passkey_required.none', () => file());
+      verified = false;
+      await walked({ owner: 'unverified' }, 'account_not_verified.owner', () =>
+        file()
+      );
+    });
+
+    it('files nothing while a store fails', async () => {
+      const { userCredentials, agents: rows } = app.repositories;
+      const factor = app.accountApprovalFactor;
+      if (factor === null) throw new Error('no factor');
+      for (const [passed, ends, fail] of [
+        [
+          0,
+          'server_error.owner',
+          () => failOnce(userCredentials, 'findPrimaryByUserId'),
+        ],
+        [1, 'server_error.passkeys', () => failOnce(factor, 'credentialsOf')],
+        [2, 'server_error.row', () => failOnce(rows, 'findOwned')],
+        [3, 'server_error.store', () => failOnce(approvals, 'create')],
+      ] as const) {
+        const fault = fail();
+        await walked({}, ends, () => file(), [
+          'FILE',
+          ...Array.from({ length: passed }, () => 'DONE'),
+          'FAIL.server',
+        ]);
+        expect(fault.failed(), ends).toBe(true);
+      }
+      expect(events).toEqual([]);
+    });
+  });
+
+  describe(using.id, () => {
+    const walked = (
+      given: Given,
+      ends: string,
+      run: () => Promise<Response>,
+      events: readonly string[] = ['CALL']
+    ) =>
+      using.walk({ given, events, ends }, async () => {
+        const { length } = runs.names;
+        const response = await run();
+        const ran = ends === 'ran' || ends === 'server_error.operation';
+        expect(runs.names).toHaveLength(length + (ran ? 1 : 0));
+        return httpAnswer(response);
+      });
+
+    it('runs with the approval of this call, and with no other', async () => {
+      const id = await approved();
+      await walked({ header: 'none' }, 'approval_required.none', () =>
+        rename()
+      );
+      await walked({ header: 'malformed' }, 'approval_required.malformed', () =>
+        rename('yes')
+      );
+      await walked({ row: 'absent' }, 'not_found.row', () =>
+        rename(id, RENAMED, ABSENT)
+      );
+      await walked({ form: 'none' }, 'approval_required.no_form', () =>
+        rename(id, NO_FORM)
+      );
+      await walked({ approval: 'unknown' }, 'approval_required.not_found', () =>
+        rename(SOME_ID)
+      );
+      await walked(
+        { approval: 'otherCall' },
+        'approval_required.another_call',
+        () => rename(id, { displayName: 'Other bot' })
+      );
+      const waiting = (await file()).json<{ id: string }>().id;
+      await walked({ approval: 'pending' }, 'approval_required.pending', () =>
+        rename(waiting)
+      );
+      await walked({}, 'ran', () => rename(id));
+      await walked({ approval: 'closed' }, 'approval_required.closed', () =>
+        rename(id)
+      );
+      // The run changed the row the other approval was filed for.
+      await approvals.approve(
+        { realmId: REALM.id, userId: ADA, id: waiting },
+        { credentialId: 'passkey-1', now: Date.now() }
+      );
+      await walked({ row: 'changed' }, 'approval_required.another_call', () =>
+        rename(waiting)
+      );
+    });
+
+    it('uses nothing when something changed between the two reads', async () => {
+      const id = await approved();
+      const key = { realmId: REALM.id, userId: ADA, id };
+      const { agents: rows } = app.repositories;
+      accountThere = false;
+      await walked(
+        { meanwhile: 'accountGone' },
+        'invalid_access_token.account_gone',
+        () => rename(id)
+      );
+      accountThere = true;
+      before(rows, 'lockOwned', async () => agents.delete(AGENT));
+      const agent = agents.get(AGENT) as Agent;
+      await walked({ meanwhile: 'rowGone' }, 'not_found.row_meanwhile', () =>
+        rename(id)
+      );
+      vi.restoreAllMocks();
+      agents.set(AGENT, agent);
+      before(rows, 'lockOwned', () => approvals.withdraw(key, Date.now()));
+      await walked(
+        { meanwhile: 'notUsable' },
+        'approval_required.used_meanwhile',
+        () => rename(id)
+      );
+      vi.restoreAllMocks();
+    });
+
+    it('runs nothing while a store fails, and gives the approval back when the operation does', async () => {
+      const id = await approved();
+      const { agents: rows } = app.repositories;
+      for (const [passed, ends, fail] of [
+        [0, 'server_error.row', () => failOnce(rows, 'findOwned')],
+        [1, 'server_error.approval', () => failOnce(approvals, 'findOwned')],
+        [2, 'server_error.use', () => failOnce(approvals, 'use')],
+      ] as const) {
+        const fault = fail();
+        await walked({}, ends, () => rename(id), [
+          'CALL',
+          ...Array.from({ length: passed }, () => 'DONE'),
+          'FAIL.server',
+        ]);
+        expect(fault.failed(), ends).toBe(true);
+      }
+      runs.fails = true;
+      await walked(
+        { work: 'fails' },
+        'server_error.operation',
+        () => rename(id),
+        ['CALL', 'DONE', 'DONE', 'DONE', 'FAIL.server']
+      );
+      expect(statusOf(id)).toBe('approved');
+      expect(agents.get(AGENT)?.displayName).toBe('Release bot');
+    });
   });
 });

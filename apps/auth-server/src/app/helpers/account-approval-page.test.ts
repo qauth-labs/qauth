@@ -4,37 +4,67 @@ import type {
   WebAuthnCeremonyState,
   WebAuthnChallengeStore,
 } from '@qauth-labs/fastify-plugin-federation';
-import { DISPLAY_TEXT_PATTERN } from '@qauth-labs/shared-interaction-contract';
-import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  ceremonyPagePath,
+  DISPLAY_TEXT_PATTERN,
+} from '@qauth-labs/shared-interaction-contract';
+import {
+  flowWalks,
+  type WalkEvent,
+} from '@qauth-labs/shared-testing/flow-walk';
+import Fastify, {
+  type FastifyInstance,
+  type FastifyReply,
+  type FastifyRequest,
+} from 'fastify';
+import {
+  serializerCompiler,
+  validatorCompiler,
+} from 'fastify-type-provider-zod';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { failOnce } from '../../testing/flow-faults';
+import { httpAnswer } from '../../testing/http-answer';
 import {
   type MemoryAccountApprovals,
   memoryAccountApprovals,
 } from '../../testing/memory-account-approvals';
 import { testPolicyStore } from '../../testing/realm-policies';
-import { testRealm } from '../../testing/request-realm';
+import { supplyRequestRealm, testRealm } from '../../testing/request-realm';
 import { type SoftPasskey, softPasskey } from '../../testing/soft-passkey';
 import { ACCOUNT_APPROVAL_PURPOSE } from '../account-approvals/canonical-request';
 import { ADMIN_APPROVAL_PURPOSE } from '../admin/approvals/canonical-request';
 import { createWebAuthnApprovalFactor } from '../approvals/webauthn-factor';
+import errorHandler from '../plugins/error-handler';
+import approvalRoutes from '../routes/approvals';
 import {
   accountApprovalPersonalData,
   decideAccountApproval,
   startAccountApprovalPage,
 } from './account-approval-page';
 import {
+  approvalEnding,
+  approvalEndUrl,
   approvalPersonalData,
   decideApproval,
   sendApprovalRefused,
 } from './approval-page';
-import { APPROVAL_STEP } from './approval-step';
+import { APPROVAL_STEP, type ApprovalEnding } from './approval-step';
 import { InteractionExpiredError } from './interaction-expired';
 import type { ApprovalRequest, InteractionStep } from './interaction-record';
 
 const { startApprovalInteraction, resolveBrowserSession } = vi.hoisted(() => ({
   startApprovalInteraction: vi.fn(),
   resolveBrowserSession: vi.fn(),
+}));
+vi.mock('../../config/env', () => ({
+  env: {
+    NODE_ENV: 'test',
+    AUTHORITY_TREE_ENABLED: true,
+    AUTHORIZE_RATE_LIMIT: 1000,
+    AUTHORIZE_RATE_LIMIT_LENIENT: 1000,
+    AUTHORIZE_RATE_WINDOW: 60,
+  },
 }));
 vi.mock('./interaction', () => ({ startApprovalInteraction }));
 vi.mock('./browser-session', () => ({ resolveBrowserSession }));
@@ -57,6 +87,7 @@ const REALM = testRealm({
   webauthnRpId: null,
 } as never);
 const OPERATION = 'account.agents.rootCeiling.raise';
+const INTERACTION_ID = 'i'.repeat(43);
 const DISPLAY = {
   title: 'Raise what <Release bot> may do',
   fields: [
@@ -148,7 +179,7 @@ beforeEach(() => {
   logged = [];
   verified = true;
   startApprovalInteraction.mockReset();
-  startApprovalInteraction.mockResolvedValue({ id: 'interaction-id' });
+  startApprovalInteraction.mockResolvedValue({ id: INTERACTION_ID });
   resolveBrowserSession.mockReset();
   resolveBrowserSession.mockResolvedValue(sessionOf(ADA));
   const log = {
@@ -229,7 +260,7 @@ const open = (approvalId: unknown) =>
 async function started(approvalId: string) {
   expect(await open(approvalId)).toEqual({
     kind: 'started',
-    id: 'interaction-id',
+    id: INTERACTION_ID,
   });
   const [, , start] = (startApprovalInteraction.mock.lastCall ?? []) as [
     unknown,
@@ -650,4 +681,568 @@ describe('the auth server’s own refusal page', () => {
       expect(sent.body).not.toMatch(/admin/i);
     }
   );
+});
+
+/**
+ * The walks of `core.account-approval` (graphs/flows/core/account-approval). The
+ * start and the status page are the real routes; the answer, the cancel and the
+ * personal read come through routes that do what the Interaction API does with
+ * them, which the integration suite runs itself.
+ */
+describe('the flow graph', () => {
+  const { id: flowId, walk } = flowWalks('core/account-approval');
+  type Given = Readonly<Record<string, string>>;
+  let web: FastifyInstance;
+  let named: boolean;
+  /** What an answer is decided on: the interaction that was started. */
+  let held: ApprovalRequest;
+  let given: Parameters<typeof decideAccountApproval>[4];
+
+  beforeEach(async () => {
+    named = false;
+    web = Fastify({ logger: false });
+    web.setValidatorCompiler(validatorCompiler);
+    web.setSerializerCompiler(serializerCompiler);
+    const pages = [{}, { ceremonyApp: { errorPage: '/ui/error' } }].map(
+      (policy) => testPolicyStore({}, policy as never)
+    );
+    web.decorate('policyStore', {
+      getter: () => pages[named ? 1 : 0] as never,
+    });
+    web.decorate('repositories', fastify.repositories);
+    web.decorate('db', fastify.db);
+    web.decorate('accountApprovalFactor', fastify.accountApprovalFactor);
+    supplyRequestRealm(web, REALM);
+    await web.register(errorHandler);
+    await web.register(approvalRoutes);
+    web.post('/answer', async (request, reply) => {
+      let ending: ApprovalEnding | undefined;
+      const decided = await decideAccountApproval(
+        web,
+        request,
+        reply,
+        held,
+        given,
+        (how) => void (ending = how)
+      );
+      reply.header('Cache-Control', 'no-store');
+      if (decided.kind === 'step')
+        return reply.redirect(
+          `${String(REALM.issuer)}${ceremonyPagePath(INTERACTION_ID)}`,
+          303
+        );
+      if (ending === undefined) throw new Error('no ending');
+      return reply.redirect(approvalEndUrl(web, request, ending), 303);
+    });
+    web.post('/cancel', async (request, reply) =>
+      reply
+        .header('Cache-Control', 'no-store')
+        .redirect(
+          approvalEndUrl(web, request, approvalEnding(held, 'cancelled')),
+          303
+        )
+    );
+    web.get('/personal', async (request, reply) => {
+      const data = await accountApprovalPersonalData(web, request, reply, held);
+      return reply
+        .header('Cache-Control', 'no-store')
+        .send({ data: { [APPROVAL_STEP]: data } });
+    });
+    await web.ready();
+  });
+
+  afterEach(async () => {
+    vi.restoreAllMocks();
+    await web.close();
+  });
+
+  const get = (url: string) => web.inject({ method: 'GET', url });
+  const post = (url: string) => web.inject({ method: 'POST', url });
+  const factor = () => {
+    const configured = web.accountApprovalFactor;
+    if (configured === null) throw new Error('no factor');
+    return configured;
+  };
+  const takeFactorAway = () => void (web.accountApprovalFactor = null as never);
+
+  const walked = (
+    from: Given,
+    events: readonly WalkEvent[],
+    ends: string,
+    run: () => ReturnType<typeof get>
+  ) =>
+    walk(
+      {
+        given: { ...(named ? { errorPage: 'named' } : {}), ...from },
+        events,
+        ends,
+      },
+      async () => {
+        const response = await run();
+        const location = String(response.headers['location'] ?? '');
+        // What the URL of a 303 says, which the graph gives in words.
+        if (location.includes('/approvals/status'))
+          expect(location).toContain('operation_of=account');
+        if (location.includes('/ui/error'))
+          expect(location).toContain('operation_of=account');
+        const reason = /no_passkey/.test(ends)
+          ? 'passkey_required'
+          : /not_verified/.test(ends)
+            ? 'account_not_verified'
+            : undefined;
+        if (
+          response.statusCode === 303 &&
+          !location.includes('/ui/interaction')
+        )
+          expect(new URL(location).searchParams.get('reason')).toBe(
+            reason ?? null
+          );
+        return httpAnswer(response);
+      }
+    );
+
+  const done = (count: number) => Array.from({ length: count }, () => 'DONE');
+  const STARTED = ['OPEN', ...done(6), 'READ'];
+
+  /** An approval of Ada's whose page is open, and the assertion that approves it. */
+  async function atStep() {
+    const passkey = register(ADA);
+    const id = await filed();
+    const page = await started(id);
+    held = page.held;
+    given = {
+      decision: 'approve',
+      webauthn_response: passkey.assert(challengeOf(page.step)),
+    };
+    return { id, passkey, step: page.step };
+  }
+
+  const key = (id: string) => ({ realmId: REALM_ID, userId: ADA, id });
+
+  describe.each([false, true])(
+    `${flowId}, with the realm's error page named: %s`,
+    (isNamed) => {
+      beforeEach(() => {
+        named = isNamed;
+      });
+      const end = (plain: string, onErrorPage: string) =>
+        isNamed ? onErrorPage : plain;
+
+      it('refuses a start', async () => {
+        register(ADA);
+        const id = await filed();
+        const url = `/approvals/account/${id}`;
+        await walked(
+          { id: 'malformed' },
+          ['OPEN'],
+          end('bad_request.malformed_id', 'approval_refused.at_start'),
+          () => get('/approvals/account/no-id')
+        );
+        await walked(
+          { approval: 'gone' },
+          ['OPEN'],
+          end('bad_request.not_usable', 'approval_refused.at_start'),
+          () => get(`/approvals/account/${SOME_ID}`)
+        );
+        rows = [];
+        await walked(
+          { passkey: 'none' },
+          ['OPEN'],
+          end('bad_request.no_passkey', 'approval_refused.no_passkey'),
+          () => get(url)
+        );
+        verified = false;
+        await walked(
+          { owner: 'unverified' },
+          ['OPEN'],
+          end('bad_request.not_verified', 'approval_refused.not_verified'),
+          () => get(url)
+        );
+        takeFactorAway();
+        await walked(
+          { passkey: 'off' },
+          ['OPEN'],
+          end('bad_request.no_passkey', 'approval_refused.no_passkey'),
+          () => get(url)
+        );
+        resolveBrowserSession.mockResolvedValue(null);
+        await walked(
+          { session: 'absent' },
+          ['OPEN'],
+          end('sign_in_required.no_session', 'approval_refused.no_session'),
+          () => get(url)
+        );
+      });
+
+      it('ends as the person answers', async () => {
+        const first = await atStep();
+        await walked(
+          {},
+          [...STARTED, 'ANSWER'],
+          end('approved', 'approval_finished.approved'),
+          () => post('/answer')
+        );
+        expect(approvals.rows.get(first.id)?.status).toBe('approved');
+        const second = await atStep();
+        given = { decision: 'deny' };
+        await walked(
+          {},
+          [...STARTED, { event: 'ANSWER', then: { answer: 'deny' } }],
+          end('denied', 'approval_finished.denied'),
+          () => post('/answer')
+        );
+        expect(approvals.rows.get(second.id)?.status).toBe('declined');
+        const third = await atStep();
+        await walked(
+          {},
+          [...STARTED, 'CANCEL'],
+          end('cancelled', 'approval_finished.cancelled'),
+          () => post('/cancel')
+        );
+        await walked(
+          {},
+          [...STARTED, 'READ_PERSONAL', 'DONE', 'DONE', 'CANCEL'],
+          end('cancelled', 'approval_finished.cancelled'),
+          () => post('/cancel')
+        );
+        expect(approvals.rows.get(third.id)?.status).toBe('pending');
+      });
+
+      it('ends as refused, and says what the account lacks', async () => {
+        const refused = end('refused.at_answer', 'approval_refused.at_answer');
+        const answered = (
+          then: Given,
+          ends: string,
+          events: readonly string[] = []
+        ) =>
+          walked(
+            {},
+            [...STARTED, { event: 'ANSWER', then }, ...events],
+            ends,
+            () => post('/answer')
+          );
+        const { id } = await atStep();
+        resolveBrowserSession.mockResolvedValue(null);
+        await answered({ session: 'absent' }, refused);
+        resolveBrowserSession.mockResolvedValue(sessionOf(ADA));
+        verified = false;
+        await answered(
+          { owner: 'unverified' },
+          end('refused.not_verified', 'approval_refused.not_verified_at_answer')
+        );
+        verified = true;
+        // Two writers at once: the other one came first.
+        const lost = vi
+          .spyOn(approvals, 'approve')
+          .mockResolvedValueOnce(undefined);
+        await answered({ giving: 'lostRace' }, refused);
+        expect(lost).toHaveBeenCalled();
+        await approvals.withdraw(key(id), Date.now());
+        await answered({ approval: 'gone' }, refused);
+        given = { decision: 'deny' };
+        await answered({ approval: 'gone', answer: 'deny' }, refused);
+
+        await atStep();
+        takeFactorAway();
+        await answered(
+          { passkey: 'off', answer: 'approve' },
+          end('refused.no_passkey', 'approval_refused.no_passkey_at_answer')
+        );
+      });
+
+      it('runs the checks of a start again after an assertion that does not count', async () => {
+        const { passkey, step } = await atStep();
+        const refusedAnswer = () =>
+          void (given = {
+            decision: 'approve',
+            webauthn_response: passkey.assert(challengeOf(step), {
+              userVerified: false,
+            }),
+          });
+        refusedAnswer();
+        const again = (then: Given, ends: string, events: WalkEvent[] = []) =>
+          walked(
+            {},
+            [
+              ...STARTED,
+              { event: 'ANSWER', then: { giving: 'notVerified' } },
+              ...done(3),
+              { event: 'DONE', then },
+              ...events,
+            ],
+            ends,
+            () => post('/answer')
+          );
+        await again({}, 'askingAfterRefusal');
+        // What changes while the answer is decided.
+        const meanwhile = (change: () => unknown) => {
+          const real = factor().verify.bind(factor());
+          vi.spyOn(factor(), 'verify').mockImplementationOnce(async (input) => {
+            change();
+            return real(input);
+          });
+        };
+        meanwhile(() => (verified = false));
+        await again(
+          { owner: 'unverified' },
+          end('refused.not_verified', 'approval_refused.not_verified_at_answer')
+        );
+        verified = true;
+        meanwhile(() => approvals.rows.delete(held.approvalId));
+        await again(
+          { approval: 'gone' },
+          end('refused.at_answer', 'approval_refused.at_answer')
+        );
+        const next = await atStep();
+        given = {
+          decision: 'approve',
+          webauthn_response: next.passkey.assert(challengeOf(next.step), {
+            userVerified: false,
+          }),
+        };
+        meanwhile(() => (rows = []));
+        await again(
+          { passkey: 'none' },
+          end('refused.no_passkey', 'approval_refused.no_passkey_at_answer')
+        );
+      });
+
+      it('says on the status page how it ended', async () => {
+        const status = (
+          from: Given,
+          query: string,
+          ends: string,
+          events: readonly string[] = []
+        ) =>
+          walked(from, ['STATUS', ...events], ends, () =>
+            get(`/approvals/status?operation_of=account&${query}`)
+          );
+        for (const result of ['approved', 'denied', 'cancelled'])
+          await status(
+            { result },
+            `result=${result}`,
+            end(`status.${result}`, `status.error_page_${result}`)
+          );
+        for (const [reason, query, ends] of [
+          ['none', 'result=refused', 'refused'],
+          ['passkeyRequired', 'reason=passkey_required', 'no_passkey'],
+          ['notVerified', 'reason=account_not_verified', 'not_verified'],
+        ] as const)
+          await status(
+            { result: 'other', reason },
+            query,
+            end(`status.${ends}`, `status.error_page_${ends}`)
+          );
+        if (!isNamed) return;
+        resolveBrowserSession.mockResolvedValue(null);
+        await status(
+          { result: 'other', session: 'absent' },
+          'result=refused',
+          'status.error_page_refused_signed_out'
+        );
+      });
+    }
+  );
+
+  it('sends the browser to the ceremony page, and shows it the operation', async () => {
+    register(ADA);
+    const id = await filed();
+    await walk(
+      { events: STARTED.slice(0, -1), ends: 'atCeremonyPage' },
+      async () => httpAnswer(await get(`/approvals/account/${id}`))
+    );
+    held = (await started(id)).held;
+    const personal = ['READ_PERSONAL', ...done(2)];
+    await walk(
+      { events: [...STARTED, ...personal], ends: 'showingPersonal' },
+      async () => httpAnswer(await get('/personal'))
+    );
+    await walk(
+      {
+        events: [...STARTED, ...personal, 'ANSWER'],
+        ends: 'approved',
+      },
+      async () => {
+        const answered = await atStep();
+        const response = await post('/answer');
+        expect(approvals.rows.get(answered.id)?.status).toBe('approved');
+        return httpAnswer(response);
+      }
+    );
+    await walk(
+      {
+        events: [...STARTED, ...personal, 'READ', 'CANCEL'],
+        ends: 'cancelled',
+      },
+      async () => httpAnswer(await post('/cancel'))
+    );
+    held = (await started(id)).held;
+    resolveBrowserSession.mockResolvedValue(null);
+    await walk(
+      {
+        events: [
+          ...STARTED,
+          { event: 'READ_PERSONAL', then: { session: 'absent' } },
+        ],
+        ends: 'interaction_expired.session_changed',
+      },
+      async () => httpAnswer(await get('/personal'))
+    );
+    resolveBrowserSession.mockResolvedValue(sessionOf(ADA));
+    await approvals.withdraw(key(id), Date.now());
+    await walk(
+      {
+        events: [
+          ...STARTED,
+          { event: 'READ_PERSONAL', then: { approval: 'gone' } },
+        ],
+        ends: 'interaction_expired.approval_gone',
+      },
+      async () => httpAnswer(await get('/personal'))
+    );
+  });
+
+  it('shows the step again after a refused assertion, which a new one answers', async () => {
+    const { passkey, step } = await atStep();
+    given = {
+      decision: 'approve',
+      webauthn_response: passkey.assert(challengeOf(step), {
+        userVerified: false,
+      }),
+    };
+    expect((await post('/answer')).statusCode).toBe(303);
+    const again = await started(held.approvalId);
+    given = {
+      decision: 'approve',
+      webauthn_response: passkey.assert(challengeOf(again.step)),
+    };
+    await walk(
+      {
+        events: [
+          ...STARTED,
+          { event: 'ANSWER', then: { giving: 'notVerified' } },
+          ...done(7),
+          'READ',
+          { event: 'ANSWER', then: { giving: 'given' } },
+        ],
+        ends: 'approved',
+      },
+      async () => httpAnswer(await post('/answer'))
+    );
+  });
+
+  it('decides nothing while a store or the factor fails', async () => {
+    const { id, passkey } = await atStep();
+    const url = `/approvals/account/${id}`;
+    const { userCredentials } = web.repositories;
+    const session = () => ({
+      failed: () => resolveBrowserSession.mock.results.length > 0,
+    });
+    const sessionFails = () => {
+      resolveBrowserSession.mockClear();
+      resolveBrowserSession.mockRejectedValueOnce(new Error('store gone'));
+      return session();
+    };
+    const interactionFails = () => {
+      startApprovalInteraction.mockClear();
+      startApprovalInteraction.mockRejectedValueOnce(new Error('store gone'));
+      return {
+        failed: () => startApprovalInteraction.mock.results.length > 0,
+      };
+    };
+    const FAIL = 'FAIL.server';
+    for (const [passed, ends, fail] of [
+      [0, 'session_store', sessionFails],
+      [1, 'owner', () => failOnce(userCredentials, 'findPrimaryByUserId')],
+      [2, 'passkeys', () => failOnce(factor(), 'credentialsOf')],
+      [3, 'approval_store', () => failOnce(approvals, 'findForPage')],
+      [4, 'approval_factor', () => failOnce(factor(), 'createChallenge')],
+      [5, 'interaction_store', interactionFails],
+    ] as const) {
+      const fault = fail();
+      await walk(
+        {
+          events: ['OPEN', ...done(passed), FAIL],
+          ends: `server_error.${ends}`,
+        },
+        async () => httpAnswer(await get(url))
+      );
+      expect(fault.failed(), ends).toBe(true);
+    }
+    // Each start made a challenge of its own: the last one counts.
+    const last = await started(id);
+    held = last.held;
+    given = {
+      decision: 'approve',
+      webauthn_response: passkey.assert(challengeOf(last.step)),
+    };
+    for (const [passed, ends, fail] of [
+      [0, 'session_store_at_personal', sessionFails],
+      [
+        1,
+        'approval_store_at_personal',
+        () => failOnce(approvals, 'findForPage'),
+      ],
+    ] as const) {
+      const fault = fail();
+      await walk(
+        {
+          events: [...STARTED, 'READ_PERSONAL', ...done(passed), FAIL],
+          ends: `server_error.${ends}`,
+        },
+        async () => httpAnswer(await get('/personal'))
+      );
+      expect(fault.failed(), ends).toBe(true);
+    }
+    for (const [passed, ends, fail] of [
+      [0, 'session_store_at_answer', sessionFails],
+      [
+        1,
+        'owner_at_answer',
+        () => failOnce(userCredentials, 'findPrimaryByUserId'),
+      ],
+      [2, 'approval_store_at_answer', () => failOnce(approvals, 'findForPage')],
+      [3, 'approval_factor_at_answer', () => failOnce(factor(), 'verify')],
+      [4, 'approval_write', () => failOnce(approvals, 'approve')],
+    ] as const) {
+      const fault = fail();
+      await walk(
+        {
+          events: [...STARTED, 'ANSWER', ...done(passed), FAIL],
+          ends: `server_error.${ends}`,
+        },
+        async () => httpAnswer(await post('/answer'))
+      );
+      expect(fault.failed(), ends).toBe(true);
+    }
+    given = { decision: 'deny' };
+    const fault = failOnce(approvals, 'decline');
+    await walk(
+      {
+        events: [
+          ...STARTED,
+          { event: 'ANSWER', then: { answer: 'deny' } },
+          ...done(2),
+          FAIL,
+        ],
+        ends: 'server_error.approval_write',
+      },
+      async () => httpAnswer(await post('/answer'))
+    );
+    expect(fault.failed()).toBe(true);
+    expect(approvals.rows.get(id)?.status).toBe('pending');
+    named = true;
+    sessionFails();
+    await walk(
+      {
+        given: { errorPage: 'named', result: 'other' },
+        events: ['STATUS', FAIL],
+        ends: 'server_error.session_store_at_status',
+      },
+      async () =>
+        httpAnswer(
+          await get('/approvals/status?operation_of=account&result=refused')
+        )
+    );
+  });
 });
