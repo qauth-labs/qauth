@@ -55,8 +55,13 @@ const escaped = (text: string) =>
     .replaceAll('"', '&quot;');
 
 /** What the page shows a person: its markup, without the data its script reads. */
-const shownOf = (html: string) =>
-  html.replaceAll(/<script\b[^>]*>.*?<\/script>/gs, '');
+const shownOf = (html: string) => {
+  const [start = '', ...scripts] = html.split('<script');
+  return [
+    start,
+    ...scripts.map((script) => script.split('</script>').slice(1).join('')),
+  ].join('');
+};
 
 /** The markup of the element of the page that `marked` marks, to the end of its list item. */
 const rowOf = (html: string, marked: string) =>
