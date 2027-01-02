@@ -917,7 +917,8 @@ node by itself, and ends alone with what was made from it.
 
 **The person ends it too**, whenever they want and with no word to the agent: through
 the [account API](/integrate/api-reference/#get-accountv1-rc1agent-sessions) they see every
-session that acts for them and end one, or a part of it. Expect an `invalid_grant` at a
+session that acts for them and end one, or a part of it, or all of them at once, after which a code
+or a device code you got before is refused too. Expect an `invalid_grant` at a
 refresh, or an `invalid_request` at an exchange, at any time, and do not start over
 without the person.
 
