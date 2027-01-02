@@ -23,6 +23,7 @@ test-vectors/
 | `pkce/s256.json`                      | The PKCE S256 check at the token endpoint                                                                           | RFC 7636 §4.1, §4.2, §4.6 and Appendix B                                     |
 | `webhooks/signature.json`             | Standard Webhooks signatures, HMAC-SHA256 over `id.timestamp.body`                                                  | Generated with the reference library `standardwebhooks@1.1.1` (npm)          |
 | `agent/act-chain.json`                | Reading an RFC 8693 `act` chain, and QAuth's depth cap of 4                                                         | RFC 8693 §4.1, ADR-007 §2                                                    |
+| `agent/action-event.json`             | The event that reports an agent's action: its type, its members and their limits, and its subject                   | ADR-014 §7 and §9, RFC 8417 §2.2 (#1658)                                     |
 | `jwt/access-token.json`               | The access token checks of RFC 9068 §4                                                                              | Generated from fixed-seed throwaway Ed25519 keys                             |
 | `dpop/proof.json`                     | The DPoP proof checks of RFC 9449 §4.3, nonces, replay and the key an access token is bound to                      | RFC 9449 Figures 2, 7 and 13, and fixed-seed throwaway Ed25519 keys          |
 | `interaction/steps.json`              | Each sign-in step on the Interaction API and the FiPA endpoint                                                      | The Interaction API v1-rc.0 contract's step examples (#590, #591)            |
@@ -46,8 +47,8 @@ test-vectors/
 
 The server's tests run `pkce/s256` in `libs/server/pkce`, `jwt/access-token` in `libs/server/jwt`,
 `dpop/proof` in `libs/server/dpop`, `interaction/steps` in `libs/server/step-grammar`,
-`interaction/proof-of-work` in `libs/server/sign-in-engine` and `agent/act-chain` in
-`apps/auth-server`. The reference ceremony app's proof-of-work solver runs `interaction/proof-of-work`
+`interaction/proof-of-work` in `libs/server/sign-in-engine`, and `agent/act-chain` and
+`agent/action-event` in `apps/auth-server`. The reference ceremony app's proof-of-work solver runs `interaction/proof-of-work`
 too, in `libs/shared/interaction-client`.
 `libs/shared/test-vectors` checks `webhooks/signature` against `node:crypto`, and the webhook signer
 in `libs/server/keys` signs every case of it (#538).

@@ -226,6 +226,7 @@ The unit-test rows run in CI's repository-wide unit run on every pull request.
 | `first-party/end-user-ip`        | `node` (#717, experimental); the server's address check (`apps/auth-server`)                       |
 | `pkce/s256`                      | the server (`libs/server/pkce`); `node`                                                            |
 | `agent/act-chain`                | the server (`apps/auth-server`); `resource-guard` (#667)                                           |
+| `agent/action-event`             | the schema of `libs/shared/events` (`apps/auth-server`)                                            |
 | `dpop/proof`                     | the server (`libs/server/dpop`); `resource-guard` (#667)                                           |
 | `pqc/parallel-hybrid-jws`        | the server (`libs/server/jwt`), a reference reader and `resource-guard`                            |
 | `interaction/steps`              | the server (`libs/server/step-grammar`)                                                            |

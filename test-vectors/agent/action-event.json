@@ -1,0 +1,2127 @@
+{
+  "schema": "qauth-vectors/1-rc.0",
+  "id": "agent/action-event",
+  "description": "The event by which a resource or a node of an Authority Tree reports an agent's action to QAuth (ADR-014 §7 and §9), in a Security Event Token (RFC 8417). input holds claims of that token: sub_id, events and, in one case, toe and txn. The claims iss, aud, iat and jti, the header and the signature are left out: they have checks of their own. A case is valid when every rule holds. events has one member, named https://schemas.qauth.dev/secevent/agent-action/v1-rc.0, and it is an object. sub_id has exactly the members format, which is jwt_id, and iss and jti, the iss and the jti of the access token the agent acted with: strings of 1 to 2048 and of 1 to 255 characters, without control characters. The event has the members action, resource and decision, may have the others named here, and has no more. None is null. action matches ^[a-z][a-z0-9._:-]*$ and has at most 64 characters. resource has 1 to 2048 characters, without control characters. decision is allow or deny. outcome is ok or error, and is there only when decision is allow. tool is printable text of 1 to 128 characters. arguments_digest is sha-256: and the base64url form of the hash, without padding: 43 characters, the last of which encodes two unused bits that are zero. commits is a list of 1 to 256 hashes, each of 40 or 64 lower-case hexadecimal characters, and is there only when action is git-push. model matches ^[A-Za-z0-9._:/-]+$ and has at most 128 bytes. reason is printable text of at most 200 bytes of UTF-8 in Unicode Normalization Form C. A character is a Unicode code point. A control character is one of the category Cc or one with the property Bidi_Control. Printable text has a character that is not white space, and has none of the category C, Zl or Zp or with the property Default_Ignorable_Code_Point, no U+2800, and no five characters of the categories Mn and Me in a row. Which code points are assigned depends on the Unicode version of the reader, and no case rests on it. A string with a lone surrogate is refused too, and no case has one, since some JSON parsers refuse the whole file. expected.valid says whether the event is taken. When it is not, expected.err is the RFC 8935 error code the sender gets, which is invalid_request for each of these rules.",
+  "source": "QAuth ADR-014 §7 and §9 (#1658); RFC 8417 §2.2 (events, toe, txn); SSF 1.0 §3.5.1 (jwt_id); RFC 8935 §2.4 (err)",
+  "cases": [
+    {
+      "id": "resource-tool-call",
+      "input": {
+        "sub_id": {
+          "format": "jwt_id",
+          "iss": "https://auth.example.com",
+          "jti": "0198c7a2-5b1e-7c3d-9f4a-2b6d8e0f1a3c"
+        },
+        "events": {
+          "https://schemas.qauth.dev/secevent/agent-action/v1-rc.0": {
+            "action": "tool.call",
+            "resource": "https://mcp.example.com/",
+            "decision": "allow",
+            "outcome": "ok",
+            "tool": "label_pull_request",
+            "arguments_digest": "sha-256:XlX2AxiJtJE-FsvoAFc4wvXxNQ7iZwKbjdTT3FW1des"
+          }
+        }
+      },
+      "expected": {
+        "valid": true
+      },
+      "notes": "A resource reports a call it served. The digest is the SHA-256 of {\"labels\":[\"release\",\"urgent\"],\"pull\":42,\"repo\":\"acme/widgets\"}, the RFC 8785 form of the arguments {\"repo\": \"acme/widgets\", \"pull\": 42.0, \"labels\": [\"release\", \"urgent\"]}."
+    },
+    {
+      "id": "resource-tool-call-that-failed",
+      "input": {
+        "sub_id": {
+          "format": "jwt_id",
+          "iss": "https://auth.example.com",
+          "jti": "0198c7a2-5b1e-7c3d-9f4a-2b6d8e0f1a3c"
+        },
+        "events": {
+          "https://schemas.qauth.dev/secevent/agent-action/v1-rc.0": {
+            "action": "tool.call",
+            "resource": "https://mcp.example.com/",
+            "decision": "allow",
+            "outcome": "error",
+            "tool": "label_pull_request"
+          }
+        }
+      },
+      "expected": {
+        "valid": true
+      },
+      "notes": "The resource let the call through, and it ended in an error."
+    },
+    {
+      "id": "resource-tool-call-denied",
+      "input": {
+        "sub_id": {
+          "format": "jwt_id",
+          "iss": "https://auth.example.com",
+          "jti": "0198c7a2-5b1e-7c3d-9f4a-2b6d8e0f1a3c"
+        },
+        "events": {
+          "https://schemas.qauth.dev/secevent/agent-action/v1-rc.0": {
+            "action": "tool.call",
+            "resource": "https://mcp.example.com/",
+            "decision": "deny",
+            "tool": "delete_repository",
+            "reason": "The token has no scope for this tool"
+          }
+        }
+      },
+      "expected": {
+        "valid": true
+      }
+    },
+    {
+      "id": "resource-required-members-only",
+      "input": {
+        "sub_id": {
+          "format": "jwt_id",
+          "iss": "https://auth.example.com",
+          "jti": "0198c7a2-5b1e-7c3d-9f4a-2b6d8e0f1a3c"
+        },
+        "events": {
+          "https://schemas.qauth.dev/secevent/agent-action/v1-rc.0": {
+            "action": "tool.call",
+            "resource": "https://mcp.example.com/",
+            "decision": "allow"
+          }
+        }
+      },
+      "expected": {
+        "valid": true
+      }
+    },
+    {
+      "id": "resource-toe-and-txn-beside-the-event",
+      "input": {
+        "sub_id": {
+          "format": "jwt_id",
+          "iss": "https://auth.example.com",
+          "jti": "0198c7a2-5b1e-7c3d-9f4a-2b6d8e0f1a3c"
+        },
+        "events": {
+          "https://schemas.qauth.dev/secevent/agent-action/v1-rc.0": {
+            "action": "tool.call",
+            "resource": "https://mcp.example.com/",
+            "decision": "allow",
+            "outcome": "ok"
+          }
+        },
+        "toe": 1798876800,
+        "txn": "8f14e45f-ceea-467f-a8d5-91c0a7b3d2e1"
+      },
+      "expected": {
+        "valid": true
+      },
+      "notes": "toe and txn are claims of the token."
+    },
+    {
+      "id": "node-git-push",
+      "input": {
+        "sub_id": {
+          "format": "jwt_id",
+          "iss": "https://auth.example.com",
+          "jti": "0198c7a2-5b1e-7c3d-9f4a-2b6d8e0f1a3c"
+        },
+        "events": {
+          "https://schemas.qauth.dev/secevent/agent-action/v1-rc.0": {
+            "action": "git-push",
+            "resource": "https://git.example.com/acme/widgets",
+            "decision": "allow",
+            "outcome": "ok",
+            "commits": [
+              "9d48e7ee4b137950bc57a0c70070ec04e17d1173",
+              "5f13f67e1e0d1e446cb89c7d786eb885ffca8dfc"
+            ],
+            "model": "example/model-1.0",
+            "reason": "Open the release PR"
+          }
+        }
+      },
+      "expected": {
+        "valid": true
+      },
+      "notes": "A node reports the commits it pushed."
+    },
+    {
+      "id": "node-git-push-sha-256-repository",
+      "input": {
+        "sub_id": {
+          "format": "jwt_id",
+          "iss": "https://auth.example.com",
+          "jti": "0198c7a2-5b1e-7c3d-9f4a-2b6d8e0f1a3c"
+        },
+        "events": {
+          "https://schemas.qauth.dev/secevent/agent-action/v1-rc.0": {
+            "action": "git-push",
+            "resource": "https://git.example.com/acme/widgets",
+            "decision": "allow",
+            "outcome": "ok",
+            "commits": [
+              "cbb8c768af4a288aa55db44b43df093cfc4ef80263420b67b0886e7901083b07"
+            ]
+          }
+        }
+      },
+      "expected": {
+        "valid": true
+      }
+    },
+    {
+      "id": "node-git-push-without-commits",
+      "input": {
+        "sub_id": {
+          "format": "jwt_id",
+          "iss": "https://auth.example.com",
+          "jti": "0198c7a2-5b1e-7c3d-9f4a-2b6d8e0f1a3c"
+        },
+        "events": {
+          "https://schemas.qauth.dev/secevent/agent-action/v1-rc.0": {
+            "action": "git-push",
+            "resource": "https://git.example.com/acme/widgets",
+            "decision": "allow"
+          }
+        }
+      },
+      "expected": {
+        "valid": true
+      },
+      "notes": "commits is optional for git-push too."
+    },
+    {
+      "id": "node-credential-vend-denied",
+      "input": {
+        "sub_id": {
+          "format": "jwt_id",
+          "iss": "https://auth.example.com",
+          "jti": "0198c7a2-5b1e-7c3d-9f4a-2b6d8e0f1a3c"
+        },
+        "events": {
+          "https://schemas.qauth.dev/secevent/agent-action/v1-rc.0": {
+            "action": "credential.vend",
+            "resource": "https://git.example.com/acme/widgets",
+            "decision": "deny"
+          }
+        }
+      },
+      "expected": {
+        "valid": true
+      }
+    },
+    {
+      "id": "action-of-64-characters",
+      "input": {
+        "sub_id": {
+          "format": "jwt_id",
+          "iss": "https://auth.example.com",
+          "jti": "0198c7a2-5b1e-7c3d-9f4a-2b6d8e0f1a3c"
+        },
+        "events": {
+          "https://schemas.qauth.dev/secevent/agent-action/v1-rc.0": {
+            "action": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "resource": "https://mcp.example.com/",
+            "decision": "allow"
+          }
+        }
+      },
+      "expected": {
+        "valid": true
+      }
+    },
+    {
+      "id": "action-with-every-kind-of-character",
+      "input": {
+        "sub_id": {
+          "format": "jwt_id",
+          "iss": "https://auth.example.com",
+          "jti": "0198c7a2-5b1e-7c3d-9f4a-2b6d8e0f1a3c"
+        },
+        "events": {
+          "https://schemas.qauth.dev/secevent/agent-action/v1-rc.0": {
+            "action": "a0.b_c:d-e",
+            "resource": "https://mcp.example.com/",
+            "decision": "allow"
+          }
+        }
+      },
+      "expected": {
+        "valid": true
+      }
+    },
+    {
+      "id": "resource-of-2048-characters",
+      "input": {
+        "sub_id": {
+          "format": "jwt_id",
+          "iss": "https://auth.example.com",
+          "jti": "0198c7a2-5b1e-7c3d-9f4a-2b6d8e0f1a3c"
+        },
+        "events": {
+          "https://schemas.qauth.dev/secevent/agent-action/v1-rc.0": {
+            "action": "tool.call",
+            "resource": "https://mcp.example.com/rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr",
+            "decision": "allow"
+          }
+        }
+      },
+      "expected": {
+        "valid": true
+      }
+    },
+    {
+      "id": "tool-of-128-characters",
+      "input": {
+        "sub_id": {
+          "format": "jwt_id",
+          "iss": "https://auth.example.com",
+          "jti": "0198c7a2-5b1e-7c3d-9f4a-2b6d8e0f1a3c"
+        },
+        "events": {
+          "https://schemas.qauth.dev/secevent/agent-action/v1-rc.0": {
+            "action": "tool.call",
+            "resource": "https://mcp.example.com/",
+            "decision": "allow",
+            "tool": "\ud83d\udd27\ud83d\udd27\ud83d\udd27\ud83d\udd27\ud83d\udd27\ud83d\udd27\ud83d\udd27\ud83d\udd27\ud83d\udd27\ud83d\udd27\ud83d\udd27\ud83d\udd27\ud83d\udd27\ud83d\udd27\ud83d\udd27\ud83d\udd27\ud83d\udd27\ud83d\udd27\ud83d\udd27\ud83d\udd27\ud83d\udd27\ud83d\udd27\ud83d\udd27\ud83d\udd27\ud83d\udd27\ud83d\udd27\ud83d\udd27\ud83d\udd27\ud83d\udd27\ud83d\udd27\ud83d\udd27\ud83d\udd27\ud83d\udd27\ud83d\udd27\ud83d\udd27\ud83d\udd27\ud83d\udd27\ud83d\udd27\ud83d\udd27\ud83d\udd27\ud83d\udd27\ud83d\udd27\ud83d\udd27\ud83d\udd27\ud83d\udd27\ud83d\udd27\ud83d\udd27\ud83d\udd27\ud83d\udd27\ud83d\udd27\ud83d\udd27\ud83d\udd27\ud83d\udd27\ud83d\udd27\ud83d\udd27\ud83d\udd27\ud83d\udd27\ud83d\udd27\ud83d\udd27\ud83d\udd27\ud83d\udd27\ud83d\udd27\ud83d\udd27\ud83d\udd27\ud83d\udd27\ud83d\udd27\ud83d\udd27\ud83d\udd27\ud83d\udd27\ud83d\udd27\ud83d\udd27\ud83d\udd27\ud83d\udd27\ud83d\udd27\ud83d\udd27\ud83d\udd27\ud83d\udd27\ud83d\udd27\ud83d\udd27\ud83d\udd27\ud83d\udd27\ud83d\udd27\ud83d\udd27\ud83d\udd27\ud83d\udd27\ud83d\udd27\ud83d\udd27\ud83d\udd27\ud83d\udd27\ud83d\udd27\ud83d\udd27\ud83d\udd27\ud83d\udd27\ud83d\udd27\ud83d\udd27\ud83d\udd27\ud83d\udd27\ud83d\udd27\ud83d\udd27\ud83d\udd27\ud83d\udd27\ud83d\udd27\ud83d\udd27\ud83d\udd27\ud83d\udd27\ud83d\udd27\ud83d\udd27\ud83d\udd27\ud83d\udd27\ud83d\udd27\ud83d\udd27\ud83d\udd27\ud83d\udd27\ud83d\udd27\ud83d\udd27\ud83d\udd27\ud83d\udd27\ud83d\udd27\ud83d\udd27\ud83d\udd27\ud83d\udd27\ud83d\udd27\ud83d\udd27\ud83d\udd27\ud83d\udd27\ud83d\udd27\ud83d\udd27\ud83d\udd27"
+          }
+        }
+      },
+      "expected": {
+        "valid": true
+      },
+      "notes": "A character is a Unicode code point: these are 256 UTF-16 code units and 512 bytes of UTF-8."
+    },
+    {
+      "id": "commits-of-256-hashes",
+      "input": {
+        "sub_id": {
+          "format": "jwt_id",
+          "iss": "https://auth.example.com",
+          "jti": "0198c7a2-5b1e-7c3d-9f4a-2b6d8e0f1a3c"
+        },
+        "events": {
+          "https://schemas.qauth.dev/secevent/agent-action/v1-rc.0": {
+            "action": "git-push",
+            "resource": "https://git.example.com/acme/widgets",
+            "decision": "allow",
+            "commits": [
+              "0000000000000000000000000000000000000001",
+              "0000000000000000000000000000000000000002",
+              "0000000000000000000000000000000000000003",
+              "0000000000000000000000000000000000000004",
+              "0000000000000000000000000000000000000005",
+              "0000000000000000000000000000000000000006",
+              "0000000000000000000000000000000000000007",
+              "0000000000000000000000000000000000000008",
+              "0000000000000000000000000000000000000009",
+              "000000000000000000000000000000000000000a",
+              "000000000000000000000000000000000000000b",
+              "000000000000000000000000000000000000000c",
+              "000000000000000000000000000000000000000d",
+              "000000000000000000000000000000000000000e",
+              "000000000000000000000000000000000000000f",
+              "0000000000000000000000000000000000000010",
+              "0000000000000000000000000000000000000011",
+              "0000000000000000000000000000000000000012",
+              "0000000000000000000000000000000000000013",
+              "0000000000000000000000000000000000000014",
+              "0000000000000000000000000000000000000015",
+              "0000000000000000000000000000000000000016",
+              "0000000000000000000000000000000000000017",
+              "0000000000000000000000000000000000000018",
+              "0000000000000000000000000000000000000019",
+              "000000000000000000000000000000000000001a",
+              "000000000000000000000000000000000000001b",
+              "000000000000000000000000000000000000001c",
+              "000000000000000000000000000000000000001d",
+              "000000000000000000000000000000000000001e",
+              "000000000000000000000000000000000000001f",
+              "0000000000000000000000000000000000000020",
+              "0000000000000000000000000000000000000021",
+              "0000000000000000000000000000000000000022",
+              "0000000000000000000000000000000000000023",
+              "0000000000000000000000000000000000000024",
+              "0000000000000000000000000000000000000025",
+              "0000000000000000000000000000000000000026",
+              "0000000000000000000000000000000000000027",
+              "0000000000000000000000000000000000000028",
+              "0000000000000000000000000000000000000029",
+              "000000000000000000000000000000000000002a",
+              "000000000000000000000000000000000000002b",
+              "000000000000000000000000000000000000002c",
+              "000000000000000000000000000000000000002d",
+              "000000000000000000000000000000000000002e",
+              "000000000000000000000000000000000000002f",
+              "0000000000000000000000000000000000000030",
+              "0000000000000000000000000000000000000031",
+              "0000000000000000000000000000000000000032",
+              "0000000000000000000000000000000000000033",
+              "0000000000000000000000000000000000000034",
+              "0000000000000000000000000000000000000035",
+              "0000000000000000000000000000000000000036",
+              "0000000000000000000000000000000000000037",
+              "0000000000000000000000000000000000000038",
+              "0000000000000000000000000000000000000039",
+              "000000000000000000000000000000000000003a",
+              "000000000000000000000000000000000000003b",
+              "000000000000000000000000000000000000003c",
+              "000000000000000000000000000000000000003d",
+              "000000000000000000000000000000000000003e",
+              "000000000000000000000000000000000000003f",
+              "0000000000000000000000000000000000000040",
+              "0000000000000000000000000000000000000041",
+              "0000000000000000000000000000000000000042",
+              "0000000000000000000000000000000000000043",
+              "0000000000000000000000000000000000000044",
+              "0000000000000000000000000000000000000045",
+              "0000000000000000000000000000000000000046",
+              "0000000000000000000000000000000000000047",
+              "0000000000000000000000000000000000000048",
+              "0000000000000000000000000000000000000049",
+              "000000000000000000000000000000000000004a",
+              "000000000000000000000000000000000000004b",
+              "000000000000000000000000000000000000004c",
+              "000000000000000000000000000000000000004d",
+              "000000000000000000000000000000000000004e",
+              "000000000000000000000000000000000000004f",
+              "0000000000000000000000000000000000000050",
+              "0000000000000000000000000000000000000051",
+              "0000000000000000000000000000000000000052",
+              "0000000000000000000000000000000000000053",
+              "0000000000000000000000000000000000000054",
+              "0000000000000000000000000000000000000055",
+              "0000000000000000000000000000000000000056",
+              "0000000000000000000000000000000000000057",
+              "0000000000000000000000000000000000000058",
+              "0000000000000000000000000000000000000059",
+              "000000000000000000000000000000000000005a",
+              "000000000000000000000000000000000000005b",
+              "000000000000000000000000000000000000005c",
+              "000000000000000000000000000000000000005d",
+              "000000000000000000000000000000000000005e",
+              "000000000000000000000000000000000000005f",
+              "0000000000000000000000000000000000000060",
+              "0000000000000000000000000000000000000061",
+              "0000000000000000000000000000000000000062",
+              "0000000000000000000000000000000000000063",
+              "0000000000000000000000000000000000000064",
+              "0000000000000000000000000000000000000065",
+              "0000000000000000000000000000000000000066",
+              "0000000000000000000000000000000000000067",
+              "0000000000000000000000000000000000000068",
+              "0000000000000000000000000000000000000069",
+              "000000000000000000000000000000000000006a",
+              "000000000000000000000000000000000000006b",
+              "000000000000000000000000000000000000006c",
+              "000000000000000000000000000000000000006d",
+              "000000000000000000000000000000000000006e",
+              "000000000000000000000000000000000000006f",
+              "0000000000000000000000000000000000000070",
+              "0000000000000000000000000000000000000071",
+              "0000000000000000000000000000000000000072",
+              "0000000000000000000000000000000000000073",
+              "0000000000000000000000000000000000000074",
+              "0000000000000000000000000000000000000075",
+              "0000000000000000000000000000000000000076",
+              "0000000000000000000000000000000000000077",
+              "0000000000000000000000000000000000000078",
+              "0000000000000000000000000000000000000079",
+              "000000000000000000000000000000000000007a",
+              "000000000000000000000000000000000000007b",
+              "000000000000000000000000000000000000007c",
+              "000000000000000000000000000000000000007d",
+              "000000000000000000000000000000000000007e",
+              "000000000000000000000000000000000000007f",
+              "0000000000000000000000000000000000000080",
+              "0000000000000000000000000000000000000081",
+              "0000000000000000000000000000000000000082",
+              "0000000000000000000000000000000000000083",
+              "0000000000000000000000000000000000000084",
+              "0000000000000000000000000000000000000085",
+              "0000000000000000000000000000000000000086",
+              "0000000000000000000000000000000000000087",
+              "0000000000000000000000000000000000000088",
+              "0000000000000000000000000000000000000089",
+              "000000000000000000000000000000000000008a",
+              "000000000000000000000000000000000000008b",
+              "000000000000000000000000000000000000008c",
+              "000000000000000000000000000000000000008d",
+              "000000000000000000000000000000000000008e",
+              "000000000000000000000000000000000000008f",
+              "0000000000000000000000000000000000000090",
+              "0000000000000000000000000000000000000091",
+              "0000000000000000000000000000000000000092",
+              "0000000000000000000000000000000000000093",
+              "0000000000000000000000000000000000000094",
+              "0000000000000000000000000000000000000095",
+              "0000000000000000000000000000000000000096",
+              "0000000000000000000000000000000000000097",
+              "0000000000000000000000000000000000000098",
+              "0000000000000000000000000000000000000099",
+              "000000000000000000000000000000000000009a",
+              "000000000000000000000000000000000000009b",
+              "000000000000000000000000000000000000009c",
+              "000000000000000000000000000000000000009d",
+              "000000000000000000000000000000000000009e",
+              "000000000000000000000000000000000000009f",
+              "00000000000000000000000000000000000000a0",
+              "00000000000000000000000000000000000000a1",
+              "00000000000000000000000000000000000000a2",
+              "00000000000000000000000000000000000000a3",
+              "00000000000000000000000000000000000000a4",
+              "00000000000000000000000000000000000000a5",
+              "00000000000000000000000000000000000000a6",
+              "00000000000000000000000000000000000000a7",
+              "00000000000000000000000000000000000000a8",
+              "00000000000000000000000000000000000000a9",
+              "00000000000000000000000000000000000000aa",
+              "00000000000000000000000000000000000000ab",
+              "00000000000000000000000000000000000000ac",
+              "00000000000000000000000000000000000000ad",
+              "00000000000000000000000000000000000000ae",
+              "00000000000000000000000000000000000000af",
+              "00000000000000000000000000000000000000b0",
+              "00000000000000000000000000000000000000b1",
+              "00000000000000000000000000000000000000b2",
+              "00000000000000000000000000000000000000b3",
+              "00000000000000000000000000000000000000b4",
+              "00000000000000000000000000000000000000b5",
+              "00000000000000000000000000000000000000b6",
+              "00000000000000000000000000000000000000b7",
+              "00000000000000000000000000000000000000b8",
+              "00000000000000000000000000000000000000b9",
+              "00000000000000000000000000000000000000ba",
+              "00000000000000000000000000000000000000bb",
+              "00000000000000000000000000000000000000bc",
+              "00000000000000000000000000000000000000bd",
+              "00000000000000000000000000000000000000be",
+              "00000000000000000000000000000000000000bf",
+              "00000000000000000000000000000000000000c0",
+              "00000000000000000000000000000000000000c1",
+              "00000000000000000000000000000000000000c2",
+              "00000000000000000000000000000000000000c3",
+              "00000000000000000000000000000000000000c4",
+              "00000000000000000000000000000000000000c5",
+              "00000000000000000000000000000000000000c6",
+              "00000000000000000000000000000000000000c7",
+              "00000000000000000000000000000000000000c8",
+              "00000000000000000000000000000000000000c9",
+              "00000000000000000000000000000000000000ca",
+              "00000000000000000000000000000000000000cb",
+              "00000000000000000000000000000000000000cc",
+              "00000000000000000000000000000000000000cd",
+              "00000000000000000000000000000000000000ce",
+              "00000000000000000000000000000000000000cf",
+              "00000000000000000000000000000000000000d0",
+              "00000000000000000000000000000000000000d1",
+              "00000000000000000000000000000000000000d2",
+              "00000000000000000000000000000000000000d3",
+              "00000000000000000000000000000000000000d4",
+              "00000000000000000000000000000000000000d5",
+              "00000000000000000000000000000000000000d6",
+              "00000000000000000000000000000000000000d7",
+              "00000000000000000000000000000000000000d8",
+              "00000000000000000000000000000000000000d9",
+              "00000000000000000000000000000000000000da",
+              "00000000000000000000000000000000000000db",
+              "00000000000000000000000000000000000000dc",
+              "00000000000000000000000000000000000000dd",
+              "00000000000000000000000000000000000000de",
+              "00000000000000000000000000000000000000df",
+              "00000000000000000000000000000000000000e0",
+              "00000000000000000000000000000000000000e1",
+              "00000000000000000000000000000000000000e2",
+              "00000000000000000000000000000000000000e3",
+              "00000000000000000000000000000000000000e4",
+              "00000000000000000000000000000000000000e5",
+              "00000000000000000000000000000000000000e6",
+              "00000000000000000000000000000000000000e7",
+              "00000000000000000000000000000000000000e8",
+              "00000000000000000000000000000000000000e9",
+              "00000000000000000000000000000000000000ea",
+              "00000000000000000000000000000000000000eb",
+              "00000000000000000000000000000000000000ec",
+              "00000000000000000000000000000000000000ed",
+              "00000000000000000000000000000000000000ee",
+              "00000000000000000000000000000000000000ef",
+              "00000000000000000000000000000000000000f0",
+              "00000000000000000000000000000000000000f1",
+              "00000000000000000000000000000000000000f2",
+              "00000000000000000000000000000000000000f3",
+              "00000000000000000000000000000000000000f4",
+              "00000000000000000000000000000000000000f5",
+              "00000000000000000000000000000000000000f6",
+              "00000000000000000000000000000000000000f7",
+              "00000000000000000000000000000000000000f8",
+              "00000000000000000000000000000000000000f9",
+              "00000000000000000000000000000000000000fa",
+              "00000000000000000000000000000000000000fb",
+              "00000000000000000000000000000000000000fc",
+              "00000000000000000000000000000000000000fd",
+              "00000000000000000000000000000000000000fe",
+              "00000000000000000000000000000000000000ff",
+              "0000000000000000000000000000000000000100"
+            ]
+          }
+        }
+      },
+      "expected": {
+        "valid": true
+      }
+    },
+    {
+      "id": "model-of-128-bytes",
+      "input": {
+        "sub_id": {
+          "format": "jwt_id",
+          "iss": "https://auth.example.com",
+          "jti": "0198c7a2-5b1e-7c3d-9f4a-2b6d8e0f1a3c"
+        },
+        "events": {
+          "https://schemas.qauth.dev/secevent/agent-action/v1-rc.0": {
+            "action": "tool.call",
+            "resource": "https://mcp.example.com/",
+            "decision": "allow",
+            "model": "mmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmm"
+          }
+        }
+      },
+      "expected": {
+        "valid": true
+      }
+    },
+    {
+      "id": "reason-of-200-bytes",
+      "input": {
+        "sub_id": {
+          "format": "jwt_id",
+          "iss": "https://auth.example.com",
+          "jti": "0198c7a2-5b1e-7c3d-9f4a-2b6d8e0f1a3c"
+        },
+        "events": {
+          "https://schemas.qauth.dev/secevent/agent-action/v1-rc.0": {
+            "action": "tool.call",
+            "resource": "https://mcp.example.com/",
+            "decision": "allow",
+            "reason": "\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9"
+          }
+        }
+      },
+      "expected": {
+        "valid": true
+      },
+      "notes": "100 characters of two bytes each."
+    },
+    {
+      "id": "reason-with-markup",
+      "input": {
+        "sub_id": {
+          "format": "jwt_id",
+          "iss": "https://auth.example.com",
+          "jti": "0198c7a2-5b1e-7c3d-9f4a-2b6d8e0f1a3c"
+        },
+        "events": {
+          "https://schemas.qauth.dev/secevent/agent-action/v1-rc.0": {
+            "action": "tool.call",
+            "resource": "https://mcp.example.com/",
+            "decision": "allow",
+            "reason": "<b>Release</b> & \"more\""
+          }
+        }
+      },
+      "expected": {
+        "valid": true
+      },
+      "notes": "Markup is text. Whatever shows it escapes it."
+    },
+    {
+      "id": "type-of-a-released-version",
+      "input": {
+        "sub_id": {
+          "format": "jwt_id",
+          "iss": "https://auth.example.com",
+          "jti": "0198c7a2-5b1e-7c3d-9f4a-2b6d8e0f1a3c"
+        },
+        "events": {
+          "https://schemas.qauth.dev/secevent/agent-action/v1": {
+            "action": "tool.call",
+            "resource": "https://mcp.example.com/",
+            "decision": "allow"
+          }
+        }
+      },
+      "expected": {
+        "valid": false,
+        "err": "invalid_request"
+      },
+      "notes": "Until QAuth 1.0.0 there is no v1."
+    },
+    {
+      "id": "events-empty",
+      "input": {
+        "sub_id": {
+          "format": "jwt_id",
+          "iss": "https://auth.example.com",
+          "jti": "0198c7a2-5b1e-7c3d-9f4a-2b6d8e0f1a3c"
+        },
+        "events": {}
+      },
+      "expected": {
+        "valid": false,
+        "err": "invalid_request"
+      }
+    },
+    {
+      "id": "events-with-a-second-event",
+      "input": {
+        "sub_id": {
+          "format": "jwt_id",
+          "iss": "https://auth.example.com",
+          "jti": "0198c7a2-5b1e-7c3d-9f4a-2b6d8e0f1a3c"
+        },
+        "events": {
+          "https://schemas.qauth.dev/secevent/agent-action/v1-rc.0": {
+            "action": "tool.call",
+            "resource": "https://mcp.example.com/",
+            "decision": "allow"
+          },
+          "https://schemas.openid.net/secevent/caep/event-type/session-revoked": {}
+        }
+      },
+      "expected": {
+        "valid": false,
+        "err": "invalid_request"
+      }
+    },
+    {
+      "id": "event-not-an-object",
+      "input": {
+        "sub_id": {
+          "format": "jwt_id",
+          "iss": "https://auth.example.com",
+          "jti": "0198c7a2-5b1e-7c3d-9f4a-2b6d8e0f1a3c"
+        },
+        "events": {
+          "https://schemas.qauth.dev/secevent/agent-action/v1-rc.0": [
+            {
+              "action": "tool.call",
+              "resource": "https://mcp.example.com/",
+              "decision": "allow"
+            }
+          ]
+        }
+      },
+      "expected": {
+        "valid": false,
+        "err": "invalid_request"
+      }
+    },
+    {
+      "id": "sub-id-missing",
+      "input": {
+        "events": {
+          "https://schemas.qauth.dev/secevent/agent-action/v1-rc.0": {
+            "action": "tool.call",
+            "resource": "https://mcp.example.com/",
+            "decision": "allow"
+          }
+        }
+      },
+      "expected": {
+        "valid": false,
+        "err": "invalid_request"
+      }
+    },
+    {
+      "id": "sub-id-in-another-format",
+      "input": {
+        "sub_id": {
+          "format": "iss_sub",
+          "iss": "https://auth.example.com",
+          "sub": "0198c7a2-5b1e-7c3d-9f4a-2b6d8e0f1a3c"
+        },
+        "events": {
+          "https://schemas.qauth.dev/secevent/agent-action/v1-rc.0": {
+            "action": "tool.call",
+            "resource": "https://mcp.example.com/",
+            "decision": "allow"
+          }
+        }
+      },
+      "expected": {
+        "valid": false,
+        "err": "invalid_request"
+      }
+    },
+    {
+      "id": "sub-id-without-iss",
+      "input": {
+        "sub_id": {
+          "format": "jwt_id",
+          "jti": "0198c7a2-5b1e-7c3d-9f4a-2b6d8e0f1a3c"
+        },
+        "events": {
+          "https://schemas.qauth.dev/secevent/agent-action/v1-rc.0": {
+            "action": "tool.call",
+            "resource": "https://mcp.example.com/",
+            "decision": "allow"
+          }
+        }
+      },
+      "expected": {
+        "valid": false,
+        "err": "invalid_request"
+      }
+    },
+    {
+      "id": "sub-id-without-jti",
+      "input": {
+        "sub_id": {
+          "format": "jwt_id",
+          "iss": "https://auth.example.com"
+        },
+        "events": {
+          "https://schemas.qauth.dev/secevent/agent-action/v1-rc.0": {
+            "action": "tool.call",
+            "resource": "https://mcp.example.com/",
+            "decision": "allow"
+          }
+        }
+      },
+      "expected": {
+        "valid": false,
+        "err": "invalid_request"
+      }
+    },
+    {
+      "id": "sub-id-with-an-empty-iss",
+      "input": {
+        "sub_id": {
+          "format": "jwt_id",
+          "iss": "",
+          "jti": "0198c7a2-5b1e-7c3d-9f4a-2b6d8e0f1a3c"
+        },
+        "events": {
+          "https://schemas.qauth.dev/secevent/agent-action/v1-rc.0": {
+            "action": "tool.call",
+            "resource": "https://mcp.example.com/",
+            "decision": "allow"
+          }
+        }
+      },
+      "expected": {
+        "valid": false,
+        "err": "invalid_request"
+      }
+    },
+    {
+      "id": "sub-id-with-an-empty-jti",
+      "input": {
+        "sub_id": {
+          "format": "jwt_id",
+          "iss": "https://auth.example.com",
+          "jti": ""
+        },
+        "events": {
+          "https://schemas.qauth.dev/secevent/agent-action/v1-rc.0": {
+            "action": "tool.call",
+            "resource": "https://mcp.example.com/",
+            "decision": "allow"
+          }
+        }
+      },
+      "expected": {
+        "valid": false,
+        "err": "invalid_request"
+      }
+    },
+    {
+      "id": "sub-id-with-a-jti-of-256-characters",
+      "input": {
+        "sub_id": {
+          "format": "jwt_id",
+          "iss": "https://auth.example.com",
+          "jti": "jjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjj"
+        },
+        "events": {
+          "https://schemas.qauth.dev/secevent/agent-action/v1-rc.0": {
+            "action": "tool.call",
+            "resource": "https://mcp.example.com/",
+            "decision": "allow"
+          }
+        }
+      },
+      "expected": {
+        "valid": false,
+        "err": "invalid_request"
+      }
+    },
+    {
+      "id": "sub-id-with-a-control-character-in-jti",
+      "input": {
+        "sub_id": {
+          "format": "jwt_id",
+          "iss": "https://auth.example.com",
+          "jti": "0198c7a2-5b1e-7c3d-9f4a-2b6d8e0f1a3c\u0000"
+        },
+        "events": {
+          "https://schemas.qauth.dev/secevent/agent-action/v1-rc.0": {
+            "action": "tool.call",
+            "resource": "https://mcp.example.com/",
+            "decision": "allow"
+          }
+        }
+      },
+      "expected": {
+        "valid": false,
+        "err": "invalid_request"
+      }
+    },
+    {
+      "id": "sub-id-with-another-member",
+      "input": {
+        "sub_id": {
+          "format": "jwt_id",
+          "iss": "https://auth.example.com",
+          "jti": "0198c7a2-5b1e-7c3d-9f4a-2b6d8e0f1a3c",
+          "sub": "agent-a"
+        },
+        "events": {
+          "https://schemas.qauth.dev/secevent/agent-action/v1-rc.0": {
+            "action": "tool.call",
+            "resource": "https://mcp.example.com/",
+            "decision": "allow"
+          }
+        }
+      },
+      "expected": {
+        "valid": false,
+        "err": "invalid_request"
+      }
+    },
+    {
+      "id": "action-missing",
+      "input": {
+        "sub_id": {
+          "format": "jwt_id",
+          "iss": "https://auth.example.com",
+          "jti": "0198c7a2-5b1e-7c3d-9f4a-2b6d8e0f1a3c"
+        },
+        "events": {
+          "https://schemas.qauth.dev/secevent/agent-action/v1-rc.0": {
+            "resource": "https://mcp.example.com/",
+            "decision": "allow"
+          }
+        }
+      },
+      "expected": {
+        "valid": false,
+        "err": "invalid_request"
+      }
+    },
+    {
+      "id": "action-with-an-upper-case-letter",
+      "input": {
+        "sub_id": {
+          "format": "jwt_id",
+          "iss": "https://auth.example.com",
+          "jti": "0198c7a2-5b1e-7c3d-9f4a-2b6d8e0f1a3c"
+        },
+        "events": {
+          "https://schemas.qauth.dev/secevent/agent-action/v1-rc.0": {
+            "action": "tool.Call",
+            "resource": "https://mcp.example.com/",
+            "decision": "allow"
+          }
+        }
+      },
+      "expected": {
+        "valid": false,
+        "err": "invalid_request"
+      }
+    },
+    {
+      "id": "action-that-starts-with-a-digit",
+      "input": {
+        "sub_id": {
+          "format": "jwt_id",
+          "iss": "https://auth.example.com",
+          "jti": "0198c7a2-5b1e-7c3d-9f4a-2b6d8e0f1a3c"
+        },
+        "events": {
+          "https://schemas.qauth.dev/secevent/agent-action/v1-rc.0": {
+            "action": "2fa.reset",
+            "resource": "https://mcp.example.com/",
+            "decision": "allow"
+          }
+        }
+      },
+      "expected": {
+        "valid": false,
+        "err": "invalid_request"
+      }
+    },
+    {
+      "id": "action-with-a-line-feed-at-its-end",
+      "input": {
+        "sub_id": {
+          "format": "jwt_id",
+          "iss": "https://auth.example.com",
+          "jti": "0198c7a2-5b1e-7c3d-9f4a-2b6d8e0f1a3c"
+        },
+        "events": {
+          "https://schemas.qauth.dev/secevent/agent-action/v1-rc.0": {
+            "action": "tool.call\n",
+            "resource": "https://mcp.example.com/",
+            "decision": "allow"
+          }
+        }
+      },
+      "expected": {
+        "valid": false,
+        "err": "invalid_request"
+      },
+      "notes": "In some languages a $ in a pattern matches before a last line feed."
+    },
+    {
+      "id": "action-of-65-characters",
+      "input": {
+        "sub_id": {
+          "format": "jwt_id",
+          "iss": "https://auth.example.com",
+          "jti": "0198c7a2-5b1e-7c3d-9f4a-2b6d8e0f1a3c"
+        },
+        "events": {
+          "https://schemas.qauth.dev/secevent/agent-action/v1-rc.0": {
+            "action": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "resource": "https://mcp.example.com/",
+            "decision": "allow"
+          }
+        }
+      },
+      "expected": {
+        "valid": false,
+        "err": "invalid_request"
+      }
+    },
+    {
+      "id": "resource-missing",
+      "input": {
+        "sub_id": {
+          "format": "jwt_id",
+          "iss": "https://auth.example.com",
+          "jti": "0198c7a2-5b1e-7c3d-9f4a-2b6d8e0f1a3c"
+        },
+        "events": {
+          "https://schemas.qauth.dev/secevent/agent-action/v1-rc.0": {
+            "action": "tool.call",
+            "decision": "allow"
+          }
+        }
+      },
+      "expected": {
+        "valid": false,
+        "err": "invalid_request"
+      }
+    },
+    {
+      "id": "resource-empty",
+      "input": {
+        "sub_id": {
+          "format": "jwt_id",
+          "iss": "https://auth.example.com",
+          "jti": "0198c7a2-5b1e-7c3d-9f4a-2b6d8e0f1a3c"
+        },
+        "events": {
+          "https://schemas.qauth.dev/secevent/agent-action/v1-rc.0": {
+            "action": "tool.call",
+            "resource": "",
+            "decision": "allow"
+          }
+        }
+      },
+      "expected": {
+        "valid": false,
+        "err": "invalid_request"
+      }
+    },
+    {
+      "id": "resource-of-2049-characters",
+      "input": {
+        "sub_id": {
+          "format": "jwt_id",
+          "iss": "https://auth.example.com",
+          "jti": "0198c7a2-5b1e-7c3d-9f4a-2b6d8e0f1a3c"
+        },
+        "events": {
+          "https://schemas.qauth.dev/secevent/agent-action/v1-rc.0": {
+            "action": "tool.call",
+            "resource": "https://mcp.example.com/rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr",
+            "decision": "allow"
+          }
+        }
+      },
+      "expected": {
+        "valid": false,
+        "err": "invalid_request"
+      }
+    },
+    {
+      "id": "resource-with-a-control-character",
+      "input": {
+        "sub_id": {
+          "format": "jwt_id",
+          "iss": "https://auth.example.com",
+          "jti": "0198c7a2-5b1e-7c3d-9f4a-2b6d8e0f1a3c"
+        },
+        "events": {
+          "https://schemas.qauth.dev/secevent/agent-action/v1-rc.0": {
+            "action": "tool.call",
+            "resource": "https://mcp.example.com/\u0000",
+            "decision": "allow"
+          }
+        }
+      },
+      "expected": {
+        "valid": false,
+        "err": "invalid_request"
+      }
+    },
+    {
+      "id": "resource-with-a-c1-control-character",
+      "input": {
+        "sub_id": {
+          "format": "jwt_id",
+          "iss": "https://auth.example.com",
+          "jti": "0198c7a2-5b1e-7c3d-9f4a-2b6d8e0f1a3c"
+        },
+        "events": {
+          "https://schemas.qauth.dev/secevent/agent-action/v1-rc.0": {
+            "action": "tool.call",
+            "resource": "https://mcp.example.com/\u0085",
+            "decision": "allow"
+          }
+        }
+      },
+      "expected": {
+        "valid": false,
+        "err": "invalid_request"
+      }
+    },
+    {
+      "id": "resource-with-a-bidi-control-character",
+      "input": {
+        "sub_id": {
+          "format": "jwt_id",
+          "iss": "https://auth.example.com",
+          "jti": "0198c7a2-5b1e-7c3d-9f4a-2b6d8e0f1a3c"
+        },
+        "events": {
+          "https://schemas.qauth.dev/secevent/agent-action/v1-rc.0": {
+            "action": "tool.call",
+            "resource": "https://mcp.example.com/\u202e",
+            "decision": "allow"
+          }
+        }
+      },
+      "expected": {
+        "valid": false,
+        "err": "invalid_request"
+      },
+      "notes": "A right-to-left override."
+    },
+    {
+      "id": "decision-missing",
+      "input": {
+        "sub_id": {
+          "format": "jwt_id",
+          "iss": "https://auth.example.com",
+          "jti": "0198c7a2-5b1e-7c3d-9f4a-2b6d8e0f1a3c"
+        },
+        "events": {
+          "https://schemas.qauth.dev/secevent/agent-action/v1-rc.0": {
+            "action": "tool.call",
+            "resource": "https://mcp.example.com/"
+          }
+        }
+      },
+      "expected": {
+        "valid": false,
+        "err": "invalid_request"
+      }
+    },
+    {
+      "id": "decision-of-another-value",
+      "input": {
+        "sub_id": {
+          "format": "jwt_id",
+          "iss": "https://auth.example.com",
+          "jti": "0198c7a2-5b1e-7c3d-9f4a-2b6d8e0f1a3c"
+        },
+        "events": {
+          "https://schemas.qauth.dev/secevent/agent-action/v1-rc.0": {
+            "action": "tool.call",
+            "resource": "https://mcp.example.com/",
+            "decision": "allowed"
+          }
+        }
+      },
+      "expected": {
+        "valid": false,
+        "err": "invalid_request"
+      }
+    },
+    {
+      "id": "outcome-of-another-value",
+      "input": {
+        "sub_id": {
+          "format": "jwt_id",
+          "iss": "https://auth.example.com",
+          "jti": "0198c7a2-5b1e-7c3d-9f4a-2b6d8e0f1a3c"
+        },
+        "events": {
+          "https://schemas.qauth.dev/secevent/agent-action/v1-rc.0": {
+            "action": "tool.call",
+            "resource": "https://mcp.example.com/",
+            "decision": "allow",
+            "outcome": "failed"
+          }
+        }
+      },
+      "expected": {
+        "valid": false,
+        "err": "invalid_request"
+      }
+    },
+    {
+      "id": "outcome-with-deny",
+      "input": {
+        "sub_id": {
+          "format": "jwt_id",
+          "iss": "https://auth.example.com",
+          "jti": "0198c7a2-5b1e-7c3d-9f4a-2b6d8e0f1a3c"
+        },
+        "events": {
+          "https://schemas.qauth.dev/secevent/agent-action/v1-rc.0": {
+            "action": "tool.call",
+            "resource": "https://mcp.example.com/",
+            "decision": "deny",
+            "outcome": "error"
+          }
+        }
+      },
+      "expected": {
+        "valid": false,
+        "err": "invalid_request"
+      },
+      "notes": "An action that was denied did not run."
+    },
+    {
+      "id": "tool-empty",
+      "input": {
+        "sub_id": {
+          "format": "jwt_id",
+          "iss": "https://auth.example.com",
+          "jti": "0198c7a2-5b1e-7c3d-9f4a-2b6d8e0f1a3c"
+        },
+        "events": {
+          "https://schemas.qauth.dev/secevent/agent-action/v1-rc.0": {
+            "action": "tool.call",
+            "resource": "https://mcp.example.com/",
+            "decision": "allow",
+            "tool": ""
+          }
+        }
+      },
+      "expected": {
+        "valid": false,
+        "err": "invalid_request"
+      }
+    },
+    {
+      "id": "tool-null",
+      "input": {
+        "sub_id": {
+          "format": "jwt_id",
+          "iss": "https://auth.example.com",
+          "jti": "0198c7a2-5b1e-7c3d-9f4a-2b6d8e0f1a3c"
+        },
+        "events": {
+          "https://schemas.qauth.dev/secevent/agent-action/v1-rc.0": {
+            "action": "tool.call",
+            "resource": "https://mcp.example.com/",
+            "decision": "allow",
+            "tool": null
+          }
+        }
+      },
+      "expected": {
+        "valid": false,
+        "err": "invalid_request"
+      },
+      "notes": "An absent member is left out. This holds for every optional member."
+    },
+    {
+      "id": "tool-of-129-characters",
+      "input": {
+        "sub_id": {
+          "format": "jwt_id",
+          "iss": "https://auth.example.com",
+          "jti": "0198c7a2-5b1e-7c3d-9f4a-2b6d8e0f1a3c"
+        },
+        "events": {
+          "https://schemas.qauth.dev/secevent/agent-action/v1-rc.0": {
+            "action": "tool.call",
+            "resource": "https://mcp.example.com/",
+            "decision": "allow",
+            "tool": "ttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt"
+          }
+        }
+      },
+      "expected": {
+        "valid": false,
+        "err": "invalid_request"
+      }
+    },
+    {
+      "id": "tool-not-printable",
+      "input": {
+        "sub_id": {
+          "format": "jwt_id",
+          "iss": "https://auth.example.com",
+          "jti": "0198c7a2-5b1e-7c3d-9f4a-2b6d8e0f1a3c"
+        },
+        "events": {
+          "https://schemas.qauth.dev/secevent/agent-action/v1-rc.0": {
+            "action": "tool.call",
+            "resource": "https://mcp.example.com/",
+            "decision": "allow",
+            "tool": "delete\u200b_repository"
+          }
+        }
+      },
+      "expected": {
+        "valid": false,
+        "err": "invalid_request"
+      },
+      "notes": "A zero-width space."
+    },
+    {
+      "id": "arguments-digest-of-another-algorithm",
+      "input": {
+        "sub_id": {
+          "format": "jwt_id",
+          "iss": "https://auth.example.com",
+          "jti": "0198c7a2-5b1e-7c3d-9f4a-2b6d8e0f1a3c"
+        },
+        "events": {
+          "https://schemas.qauth.dev/secevent/agent-action/v1-rc.0": {
+            "action": "tool.call",
+            "resource": "https://mcp.example.com/",
+            "decision": "allow",
+            "arguments_digest": "sha-512:XlX2AxiJtJE-FsvoAFc4wvXxNQ7iZwKbjdTT3FW1des"
+          }
+        }
+      },
+      "expected": {
+        "valid": false,
+        "err": "invalid_request"
+      }
+    },
+    {
+      "id": "arguments-digest-of-42-characters",
+      "input": {
+        "sub_id": {
+          "format": "jwt_id",
+          "iss": "https://auth.example.com",
+          "jti": "0198c7a2-5b1e-7c3d-9f4a-2b6d8e0f1a3c"
+        },
+        "events": {
+          "https://schemas.qauth.dev/secevent/agent-action/v1-rc.0": {
+            "action": "tool.call",
+            "resource": "https://mcp.example.com/",
+            "decision": "allow",
+            "arguments_digest": "sha-256:XlX2AxiJtJE-FsvoAFc4wvXxNQ7iZwKbjdTT3FW1de"
+          }
+        }
+      },
+      "expected": {
+        "valid": false,
+        "err": "invalid_request"
+      }
+    },
+    {
+      "id": "arguments-digest-with-padding",
+      "input": {
+        "sub_id": {
+          "format": "jwt_id",
+          "iss": "https://auth.example.com",
+          "jti": "0198c7a2-5b1e-7c3d-9f4a-2b6d8e0f1a3c"
+        },
+        "events": {
+          "https://schemas.qauth.dev/secevent/agent-action/v1-rc.0": {
+            "action": "tool.call",
+            "resource": "https://mcp.example.com/",
+            "decision": "allow",
+            "arguments_digest": "sha-256:XlX2AxiJtJE-FsvoAFc4wvXxNQ7iZwKbjdTT3FW1des="
+          }
+        }
+      },
+      "expected": {
+        "valid": false,
+        "err": "invalid_request"
+      }
+    },
+    {
+      "id": "arguments-digest-in-base64",
+      "input": {
+        "sub_id": {
+          "format": "jwt_id",
+          "iss": "https://auth.example.com",
+          "jti": "0198c7a2-5b1e-7c3d-9f4a-2b6d8e0f1a3c"
+        },
+        "events": {
+          "https://schemas.qauth.dev/secevent/agent-action/v1-rc.0": {
+            "action": "tool.call",
+            "resource": "https://mcp.example.com/",
+            "decision": "allow",
+            "arguments_digest": "sha-256:+/+/+/+/+/+/+/+/+/+/+/+/+/+/+/+/+/+/+/+/+/A"
+          }
+        }
+      },
+      "expected": {
+        "valid": false,
+        "err": "invalid_request"
+      }
+    },
+    {
+      "id": "arguments-digest-with-unused-bits-set",
+      "input": {
+        "sub_id": {
+          "format": "jwt_id",
+          "iss": "https://auth.example.com",
+          "jti": "0198c7a2-5b1e-7c3d-9f4a-2b6d8e0f1a3c"
+        },
+        "events": {
+          "https://schemas.qauth.dev/secevent/agent-action/v1-rc.0": {
+            "action": "tool.call",
+            "resource": "https://mcp.example.com/",
+            "decision": "allow",
+            "arguments_digest": "sha-256:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAB"
+          }
+        }
+      },
+      "expected": {
+        "valid": false,
+        "err": "invalid_request"
+      },
+      "notes": "The last two bits of 43 characters are not of the hash, and are zero."
+    },
+    {
+      "id": "commits-with-another-action",
+      "input": {
+        "sub_id": {
+          "format": "jwt_id",
+          "iss": "https://auth.example.com",
+          "jti": "0198c7a2-5b1e-7c3d-9f4a-2b6d8e0f1a3c"
+        },
+        "events": {
+          "https://schemas.qauth.dev/secevent/agent-action/v1-rc.0": {
+            "action": "tool.call",
+            "resource": "https://mcp.example.com/",
+            "decision": "allow",
+            "commits": ["0000000000000000000000000000000000000001"]
+          }
+        }
+      },
+      "expected": {
+        "valid": false,
+        "err": "invalid_request"
+      }
+    },
+    {
+      "id": "commits-empty",
+      "input": {
+        "sub_id": {
+          "format": "jwt_id",
+          "iss": "https://auth.example.com",
+          "jti": "0198c7a2-5b1e-7c3d-9f4a-2b6d8e0f1a3c"
+        },
+        "events": {
+          "https://schemas.qauth.dev/secevent/agent-action/v1-rc.0": {
+            "action": "git-push",
+            "resource": "https://git.example.com/acme/widgets",
+            "decision": "allow",
+            "commits": []
+          }
+        }
+      },
+      "expected": {
+        "valid": false,
+        "err": "invalid_request"
+      }
+    },
+    {
+      "id": "commits-of-257-hashes",
+      "input": {
+        "sub_id": {
+          "format": "jwt_id",
+          "iss": "https://auth.example.com",
+          "jti": "0198c7a2-5b1e-7c3d-9f4a-2b6d8e0f1a3c"
+        },
+        "events": {
+          "https://schemas.qauth.dev/secevent/agent-action/v1-rc.0": {
+            "action": "git-push",
+            "resource": "https://git.example.com/acme/widgets",
+            "decision": "allow",
+            "commits": [
+              "0000000000000000000000000000000000000001",
+              "0000000000000000000000000000000000000002",
+              "0000000000000000000000000000000000000003",
+              "0000000000000000000000000000000000000004",
+              "0000000000000000000000000000000000000005",
+              "0000000000000000000000000000000000000006",
+              "0000000000000000000000000000000000000007",
+              "0000000000000000000000000000000000000008",
+              "0000000000000000000000000000000000000009",
+              "000000000000000000000000000000000000000a",
+              "000000000000000000000000000000000000000b",
+              "000000000000000000000000000000000000000c",
+              "000000000000000000000000000000000000000d",
+              "000000000000000000000000000000000000000e",
+              "000000000000000000000000000000000000000f",
+              "0000000000000000000000000000000000000010",
+              "0000000000000000000000000000000000000011",
+              "0000000000000000000000000000000000000012",
+              "0000000000000000000000000000000000000013",
+              "0000000000000000000000000000000000000014",
+              "0000000000000000000000000000000000000015",
+              "0000000000000000000000000000000000000016",
+              "0000000000000000000000000000000000000017",
+              "0000000000000000000000000000000000000018",
+              "0000000000000000000000000000000000000019",
+              "000000000000000000000000000000000000001a",
+              "000000000000000000000000000000000000001b",
+              "000000000000000000000000000000000000001c",
+              "000000000000000000000000000000000000001d",
+              "000000000000000000000000000000000000001e",
+              "000000000000000000000000000000000000001f",
+              "0000000000000000000000000000000000000020",
+              "0000000000000000000000000000000000000021",
+              "0000000000000000000000000000000000000022",
+              "0000000000000000000000000000000000000023",
+              "0000000000000000000000000000000000000024",
+              "0000000000000000000000000000000000000025",
+              "0000000000000000000000000000000000000026",
+              "0000000000000000000000000000000000000027",
+              "0000000000000000000000000000000000000028",
+              "0000000000000000000000000000000000000029",
+              "000000000000000000000000000000000000002a",
+              "000000000000000000000000000000000000002b",
+              "000000000000000000000000000000000000002c",
+              "000000000000000000000000000000000000002d",
+              "000000000000000000000000000000000000002e",
+              "000000000000000000000000000000000000002f",
+              "0000000000000000000000000000000000000030",
+              "0000000000000000000000000000000000000031",
+              "0000000000000000000000000000000000000032",
+              "0000000000000000000000000000000000000033",
+              "0000000000000000000000000000000000000034",
+              "0000000000000000000000000000000000000035",
+              "0000000000000000000000000000000000000036",
+              "0000000000000000000000000000000000000037",
+              "0000000000000000000000000000000000000038",
+              "0000000000000000000000000000000000000039",
+              "000000000000000000000000000000000000003a",
+              "000000000000000000000000000000000000003b",
+              "000000000000000000000000000000000000003c",
+              "000000000000000000000000000000000000003d",
+              "000000000000000000000000000000000000003e",
+              "000000000000000000000000000000000000003f",
+              "0000000000000000000000000000000000000040",
+              "0000000000000000000000000000000000000041",
+              "0000000000000000000000000000000000000042",
+              "0000000000000000000000000000000000000043",
+              "0000000000000000000000000000000000000044",
+              "0000000000000000000000000000000000000045",
+              "0000000000000000000000000000000000000046",
+              "0000000000000000000000000000000000000047",
+              "0000000000000000000000000000000000000048",
+              "0000000000000000000000000000000000000049",
+              "000000000000000000000000000000000000004a",
+              "000000000000000000000000000000000000004b",
+              "000000000000000000000000000000000000004c",
+              "000000000000000000000000000000000000004d",
+              "000000000000000000000000000000000000004e",
+              "000000000000000000000000000000000000004f",
+              "0000000000000000000000000000000000000050",
+              "0000000000000000000000000000000000000051",
+              "0000000000000000000000000000000000000052",
+              "0000000000000000000000000000000000000053",
+              "0000000000000000000000000000000000000054",
+              "0000000000000000000000000000000000000055",
+              "0000000000000000000000000000000000000056",
+              "0000000000000000000000000000000000000057",
+              "0000000000000000000000000000000000000058",
+              "0000000000000000000000000000000000000059",
+              "000000000000000000000000000000000000005a",
+              "000000000000000000000000000000000000005b",
+              "000000000000000000000000000000000000005c",
+              "000000000000000000000000000000000000005d",
+              "000000000000000000000000000000000000005e",
+              "000000000000000000000000000000000000005f",
+              "0000000000000000000000000000000000000060",
+              "0000000000000000000000000000000000000061",
+              "0000000000000000000000000000000000000062",
+              "0000000000000000000000000000000000000063",
+              "0000000000000000000000000000000000000064",
+              "0000000000000000000000000000000000000065",
+              "0000000000000000000000000000000000000066",
+              "0000000000000000000000000000000000000067",
+              "0000000000000000000000000000000000000068",
+              "0000000000000000000000000000000000000069",
+              "000000000000000000000000000000000000006a",
+              "000000000000000000000000000000000000006b",
+              "000000000000000000000000000000000000006c",
+              "000000000000000000000000000000000000006d",
+              "000000000000000000000000000000000000006e",
+              "000000000000000000000000000000000000006f",
+              "0000000000000000000000000000000000000070",
+              "0000000000000000000000000000000000000071",
+              "0000000000000000000000000000000000000072",
+              "0000000000000000000000000000000000000073",
+              "0000000000000000000000000000000000000074",
+              "0000000000000000000000000000000000000075",
+              "0000000000000000000000000000000000000076",
+              "0000000000000000000000000000000000000077",
+              "0000000000000000000000000000000000000078",
+              "0000000000000000000000000000000000000079",
+              "000000000000000000000000000000000000007a",
+              "000000000000000000000000000000000000007b",
+              "000000000000000000000000000000000000007c",
+              "000000000000000000000000000000000000007d",
+              "000000000000000000000000000000000000007e",
+              "000000000000000000000000000000000000007f",
+              "0000000000000000000000000000000000000080",
+              "0000000000000000000000000000000000000081",
+              "0000000000000000000000000000000000000082",
+              "0000000000000000000000000000000000000083",
+              "0000000000000000000000000000000000000084",
+              "0000000000000000000000000000000000000085",
+              "0000000000000000000000000000000000000086",
+              "0000000000000000000000000000000000000087",
+              "0000000000000000000000000000000000000088",
+              "0000000000000000000000000000000000000089",
+              "000000000000000000000000000000000000008a",
+              "000000000000000000000000000000000000008b",
+              "000000000000000000000000000000000000008c",
+              "000000000000000000000000000000000000008d",
+              "000000000000000000000000000000000000008e",
+              "000000000000000000000000000000000000008f",
+              "0000000000000000000000000000000000000090",
+              "0000000000000000000000000000000000000091",
+              "0000000000000000000000000000000000000092",
+              "0000000000000000000000000000000000000093",
+              "0000000000000000000000000000000000000094",
+              "0000000000000000000000000000000000000095",
+              "0000000000000000000000000000000000000096",
+              "0000000000000000000000000000000000000097",
+              "0000000000000000000000000000000000000098",
+              "0000000000000000000000000000000000000099",
+              "000000000000000000000000000000000000009a",
+              "000000000000000000000000000000000000009b",
+              "000000000000000000000000000000000000009c",
+              "000000000000000000000000000000000000009d",
+              "000000000000000000000000000000000000009e",
+              "000000000000000000000000000000000000009f",
+              "00000000000000000000000000000000000000a0",
+              "00000000000000000000000000000000000000a1",
+              "00000000000000000000000000000000000000a2",
+              "00000000000000000000000000000000000000a3",
+              "00000000000000000000000000000000000000a4",
+              "00000000000000000000000000000000000000a5",
+              "00000000000000000000000000000000000000a6",
+              "00000000000000000000000000000000000000a7",
+              "00000000000000000000000000000000000000a8",
+              "00000000000000000000000000000000000000a9",
+              "00000000000000000000000000000000000000aa",
+              "00000000000000000000000000000000000000ab",
+              "00000000000000000000000000000000000000ac",
+              "00000000000000000000000000000000000000ad",
+              "00000000000000000000000000000000000000ae",
+              "00000000000000000000000000000000000000af",
+              "00000000000000000000000000000000000000b0",
+              "00000000000000000000000000000000000000b1",
+              "00000000000000000000000000000000000000b2",
+              "00000000000000000000000000000000000000b3",
+              "00000000000000000000000000000000000000b4",
+              "00000000000000000000000000000000000000b5",
+              "00000000000000000000000000000000000000b6",
+              "00000000000000000000000000000000000000b7",
+              "00000000000000000000000000000000000000b8",
+              "00000000000000000000000000000000000000b9",
+              "00000000000000000000000000000000000000ba",
+              "00000000000000000000000000000000000000bb",
+              "00000000000000000000000000000000000000bc",
+              "00000000000000000000000000000000000000bd",
+              "00000000000000000000000000000000000000be",
+              "00000000000000000000000000000000000000bf",
+              "00000000000000000000000000000000000000c0",
+              "00000000000000000000000000000000000000c1",
+              "00000000000000000000000000000000000000c2",
+              "00000000000000000000000000000000000000c3",
+              "00000000000000000000000000000000000000c4",
+              "00000000000000000000000000000000000000c5",
+              "00000000000000000000000000000000000000c6",
+              "00000000000000000000000000000000000000c7",
+              "00000000000000000000000000000000000000c8",
+              "00000000000000000000000000000000000000c9",
+              "00000000000000000000000000000000000000ca",
+              "00000000000000000000000000000000000000cb",
+              "00000000000000000000000000000000000000cc",
+              "00000000000000000000000000000000000000cd",
+              "00000000000000000000000000000000000000ce",
+              "00000000000000000000000000000000000000cf",
+              "00000000000000000000000000000000000000d0",
+              "00000000000000000000000000000000000000d1",
+              "00000000000000000000000000000000000000d2",
+              "00000000000000000000000000000000000000d3",
+              "00000000000000000000000000000000000000d4",
+              "00000000000000000000000000000000000000d5",
+              "00000000000000000000000000000000000000d6",
+              "00000000000000000000000000000000000000d7",
+              "00000000000000000000000000000000000000d8",
+              "00000000000000000000000000000000000000d9",
+              "00000000000000000000000000000000000000da",
+              "00000000000000000000000000000000000000db",
+              "00000000000000000000000000000000000000dc",
+              "00000000000000000000000000000000000000dd",
+              "00000000000000000000000000000000000000de",
+              "00000000000000000000000000000000000000df",
+              "00000000000000000000000000000000000000e0",
+              "00000000000000000000000000000000000000e1",
+              "00000000000000000000000000000000000000e2",
+              "00000000000000000000000000000000000000e3",
+              "00000000000000000000000000000000000000e4",
+              "00000000000000000000000000000000000000e5",
+              "00000000000000000000000000000000000000e6",
+              "00000000000000000000000000000000000000e7",
+              "00000000000000000000000000000000000000e8",
+              "00000000000000000000000000000000000000e9",
+              "00000000000000000000000000000000000000ea",
+              "00000000000000000000000000000000000000eb",
+              "00000000000000000000000000000000000000ec",
+              "00000000000000000000000000000000000000ed",
+              "00000000000000000000000000000000000000ee",
+              "00000000000000000000000000000000000000ef",
+              "00000000000000000000000000000000000000f0",
+              "00000000000000000000000000000000000000f1",
+              "00000000000000000000000000000000000000f2",
+              "00000000000000000000000000000000000000f3",
+              "00000000000000000000000000000000000000f4",
+              "00000000000000000000000000000000000000f5",
+              "00000000000000000000000000000000000000f6",
+              "00000000000000000000000000000000000000f7",
+              "00000000000000000000000000000000000000f8",
+              "00000000000000000000000000000000000000f9",
+              "00000000000000000000000000000000000000fa",
+              "00000000000000000000000000000000000000fb",
+              "00000000000000000000000000000000000000fc",
+              "00000000000000000000000000000000000000fd",
+              "00000000000000000000000000000000000000fe",
+              "00000000000000000000000000000000000000ff",
+              "0000000000000000000000000000000000000100",
+              "0000000000000000000000000000000000000101"
+            ]
+          }
+        }
+      },
+      "expected": {
+        "valid": false,
+        "err": "invalid_request"
+      }
+    },
+    {
+      "id": "commits-with-a-short-hash",
+      "input": {
+        "sub_id": {
+          "format": "jwt_id",
+          "iss": "https://auth.example.com",
+          "jti": "0198c7a2-5b1e-7c3d-9f4a-2b6d8e0f1a3c"
+        },
+        "events": {
+          "https://schemas.qauth.dev/secevent/agent-action/v1-rc.0": {
+            "action": "git-push",
+            "resource": "https://git.example.com/acme/widgets",
+            "decision": "allow",
+            "commits": ["000000000000000000000000000000000000001"]
+          }
+        }
+      },
+      "expected": {
+        "valid": false,
+        "err": "invalid_request"
+      },
+      "notes": "39 characters."
+    },
+    {
+      "id": "commits-with-an-upper-case-hash",
+      "input": {
+        "sub_id": {
+          "format": "jwt_id",
+          "iss": "https://auth.example.com",
+          "jti": "0198c7a2-5b1e-7c3d-9f4a-2b6d8e0f1a3c"
+        },
+        "events": {
+          "https://schemas.qauth.dev/secevent/agent-action/v1-rc.0": {
+            "action": "git-push",
+            "resource": "https://git.example.com/acme/widgets",
+            "decision": "allow",
+            "commits": ["A000000000000000000000000000000000000001"]
+          }
+        }
+      },
+      "expected": {
+        "valid": false,
+        "err": "invalid_request"
+      }
+    },
+    {
+      "id": "model-of-129-bytes",
+      "input": {
+        "sub_id": {
+          "format": "jwt_id",
+          "iss": "https://auth.example.com",
+          "jti": "0198c7a2-5b1e-7c3d-9f4a-2b6d8e0f1a3c"
+        },
+        "events": {
+          "https://schemas.qauth.dev/secevent/agent-action/v1-rc.0": {
+            "action": "tool.call",
+            "resource": "https://mcp.example.com/",
+            "decision": "allow",
+            "model": "mmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmm"
+          }
+        }
+      },
+      "expected": {
+        "valid": false,
+        "err": "invalid_request"
+      }
+    },
+    {
+      "id": "model-with-a-space",
+      "input": {
+        "sub_id": {
+          "format": "jwt_id",
+          "iss": "https://auth.example.com",
+          "jti": "0198c7a2-5b1e-7c3d-9f4a-2b6d8e0f1a3c"
+        },
+        "events": {
+          "https://schemas.qauth.dev/secevent/agent-action/v1-rc.0": {
+            "action": "tool.call",
+            "resource": "https://mcp.example.com/",
+            "decision": "allow",
+            "model": "example model"
+          }
+        }
+      },
+      "expected": {
+        "valid": false,
+        "err": "invalid_request"
+      }
+    },
+    {
+      "id": "reason-empty",
+      "input": {
+        "sub_id": {
+          "format": "jwt_id",
+          "iss": "https://auth.example.com",
+          "jti": "0198c7a2-5b1e-7c3d-9f4a-2b6d8e0f1a3c"
+        },
+        "events": {
+          "https://schemas.qauth.dev/secevent/agent-action/v1-rc.0": {
+            "action": "tool.call",
+            "resource": "https://mcp.example.com/",
+            "decision": "allow",
+            "reason": ""
+          }
+        }
+      },
+      "expected": {
+        "valid": false,
+        "err": "invalid_request"
+      }
+    },
+    {
+      "id": "reason-of-spaces-alone",
+      "input": {
+        "sub_id": {
+          "format": "jwt_id",
+          "iss": "https://auth.example.com",
+          "jti": "0198c7a2-5b1e-7c3d-9f4a-2b6d8e0f1a3c"
+        },
+        "events": {
+          "https://schemas.qauth.dev/secevent/agent-action/v1-rc.0": {
+            "action": "tool.call",
+            "resource": "https://mcp.example.com/",
+            "decision": "allow",
+            "reason": "   "
+          }
+        }
+      },
+      "expected": {
+        "valid": false,
+        "err": "invalid_request"
+      }
+    },
+    {
+      "id": "reason-of-201-bytes",
+      "input": {
+        "sub_id": {
+          "format": "jwt_id",
+          "iss": "https://auth.example.com",
+          "jti": "0198c7a2-5b1e-7c3d-9f4a-2b6d8e0f1a3c"
+        },
+        "events": {
+          "https://schemas.qauth.dev/secevent/agent-action/v1-rc.0": {
+            "action": "tool.call",
+            "resource": "https://mcp.example.com/",
+            "decision": "allow",
+            "reason": "rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr"
+          }
+        }
+      },
+      "expected": {
+        "valid": false,
+        "err": "invalid_request"
+      }
+    },
+    {
+      "id": "reason-of-202-bytes-in-101-characters",
+      "input": {
+        "sub_id": {
+          "format": "jwt_id",
+          "iss": "https://auth.example.com",
+          "jti": "0198c7a2-5b1e-7c3d-9f4a-2b6d8e0f1a3c"
+        },
+        "events": {
+          "https://schemas.qauth.dev/secevent/agent-action/v1-rc.0": {
+            "action": "tool.call",
+            "resource": "https://mcp.example.com/",
+            "decision": "allow",
+            "reason": "\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9"
+          }
+        }
+      },
+      "expected": {
+        "valid": false,
+        "err": "invalid_request"
+      }
+    },
+    {
+      "id": "reason-with-a-line-feed",
+      "input": {
+        "sub_id": {
+          "format": "jwt_id",
+          "iss": "https://auth.example.com",
+          "jti": "0198c7a2-5b1e-7c3d-9f4a-2b6d8e0f1a3c"
+        },
+        "events": {
+          "https://schemas.qauth.dev/secevent/agent-action/v1-rc.0": {
+            "action": "tool.call",
+            "resource": "https://mcp.example.com/",
+            "decision": "allow",
+            "reason": "Release\nnow"
+          }
+        }
+      },
+      "expected": {
+        "valid": false,
+        "err": "invalid_request"
+      }
+    },
+    {
+      "id": "reason-with-a-bidi-control-character",
+      "input": {
+        "sub_id": {
+          "format": "jwt_id",
+          "iss": "https://auth.example.com",
+          "jti": "0198c7a2-5b1e-7c3d-9f4a-2b6d8e0f1a3c"
+        },
+        "events": {
+          "https://schemas.qauth.dev/secevent/agent-action/v1-rc.0": {
+            "action": "tool.call",
+            "resource": "https://mcp.example.com/",
+            "decision": "allow",
+            "reason": "Release \u202ewon"
+          }
+        }
+      },
+      "expected": {
+        "valid": false,
+        "err": "invalid_request"
+      },
+      "notes": "A right-to-left override."
+    },
+    {
+      "id": "reason-with-a-default-ignorable-character",
+      "input": {
+        "sub_id": {
+          "format": "jwt_id",
+          "iss": "https://auth.example.com",
+          "jti": "0198c7a2-5b1e-7c3d-9f4a-2b6d8e0f1a3c"
+        },
+        "events": {
+          "https://schemas.qauth.dev/secevent/agent-action/v1-rc.0": {
+            "action": "tool.call",
+            "resource": "https://mcp.example.com/",
+            "decision": "allow",
+            "reason": "Release \u26a0\ufe0f"
+          }
+        }
+      },
+      "expected": {
+        "valid": false,
+        "err": "invalid_request"
+      },
+      "notes": "A variation selector."
+    },
+    {
+      "id": "reason-not-in-nfc",
+      "input": {
+        "sub_id": {
+          "format": "jwt_id",
+          "iss": "https://auth.example.com",
+          "jti": "0198c7a2-5b1e-7c3d-9f4a-2b6d8e0f1a3c"
+        },
+        "events": {
+          "https://schemas.qauth.dev/secevent/agent-action/v1-rc.0": {
+            "action": "tool.call",
+            "resource": "https://mcp.example.com/",
+            "decision": "allow",
+            "reason": "Cafe\u0301"
+          }
+        }
+      },
+      "expected": {
+        "valid": false,
+        "err": "invalid_request"
+      },
+      "notes": "An e and a combining acute accent."
+    },
+    {
+      "id": "reason-with-five-marks-on-one-letter",
+      "input": {
+        "sub_id": {
+          "format": "jwt_id",
+          "iss": "https://auth.example.com",
+          "jti": "0198c7a2-5b1e-7c3d-9f4a-2b6d8e0f1a3c"
+        },
+        "events": {
+          "https://schemas.qauth.dev/secevent/agent-action/v1-rc.0": {
+            "action": "tool.call",
+            "resource": "https://mcp.example.com/",
+            "decision": "allow",
+            "reason": "q\u0302\u0302\u0302\u0302\u0302"
+          }
+        }
+      },
+      "expected": {
+        "valid": false,
+        "err": "invalid_request"
+      }
+    },
+    {
+      "id": "member-agent",
+      "input": {
+        "sub_id": {
+          "format": "jwt_id",
+          "iss": "https://auth.example.com",
+          "jti": "0198c7a2-5b1e-7c3d-9f4a-2b6d8e0f1a3c"
+        },
+        "events": {
+          "https://schemas.qauth.dev/secevent/agent-action/v1-rc.0": {
+            "action": "tool.call",
+            "resource": "https://mcp.example.com/",
+            "decision": "allow",
+            "agent": "release-bot"
+          }
+        }
+      },
+      "expected": {
+        "valid": false,
+        "err": "invalid_request"
+      },
+      "notes": "QAuth takes the agent from its own record of the token."
+    },
+    {
+      "id": "member-toe",
+      "input": {
+        "sub_id": {
+          "format": "jwt_id",
+          "iss": "https://auth.example.com",
+          "jti": "0198c7a2-5b1e-7c3d-9f4a-2b6d8e0f1a3c"
+        },
+        "events": {
+          "https://schemas.qauth.dev/secevent/agent-action/v1-rc.0": {
+            "action": "tool.call",
+            "resource": "https://mcp.example.com/",
+            "decision": "allow",
+            "toe": 1798876800
+          }
+        }
+      },
+      "expected": {
+        "valid": false,
+        "err": "invalid_request"
+      },
+      "notes": "A claim of the token, not a member of the event."
+    },
+    {
+      "id": "member-txn",
+      "input": {
+        "sub_id": {
+          "format": "jwt_id",
+          "iss": "https://auth.example.com",
+          "jti": "0198c7a2-5b1e-7c3d-9f4a-2b6d8e0f1a3c"
+        },
+        "events": {
+          "https://schemas.qauth.dev/secevent/agent-action/v1-rc.0": {
+            "action": "tool.call",
+            "resource": "https://mcp.example.com/",
+            "decision": "allow",
+            "txn": "8f14e45f-ceea-467f-a8d5-91c0a7b3d2e1"
+          }
+        }
+      },
+      "expected": {
+        "valid": false,
+        "err": "invalid_request"
+      },
+      "notes": "A claim of the token, not a member of the event."
+    },
+    {
+      "id": "member-unknown",
+      "input": {
+        "sub_id": {
+          "format": "jwt_id",
+          "iss": "https://auth.example.com",
+          "jti": "0198c7a2-5b1e-7c3d-9f4a-2b6d8e0f1a3c"
+        },
+        "events": {
+          "https://schemas.qauth.dev/secevent/agent-action/v1-rc.0": {
+            "action": "tool.call",
+            "resource": "https://mcp.example.com/",
+            "decision": "allow",
+            "severity": "high"
+          }
+        }
+      },
+      "expected": {
+        "valid": false,
+        "err": "invalid_request"
+      }
+    }
+  ]
+}
