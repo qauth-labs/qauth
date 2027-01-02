@@ -324,6 +324,7 @@ describe('what each role loads (the boot-time list)', () => {
       'emailVerificationTokens',
       'oid4vpRequestStates',
       'agentTokenLedger',
+      'agentActions',
     ] as const) {
       expect(api).toContain(name);
     }
@@ -691,7 +692,10 @@ describe('checkServiceRoles', () => {
       signerClientTlsFiles(signerSettings(['api', 'signer']))
     ).toBeUndefined();
     expect(
-      signerClientTlsFiles({ ...splitSettings(['api']), SIGNER_URL: undefined })
+      signerClientTlsFiles({
+        ...splitSettings(['api']),
+        SIGNER_URL: undefined,
+      })
     ).toBeUndefined();
     expect(
       signerClientTlsFiles({
