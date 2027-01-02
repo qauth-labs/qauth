@@ -1,10 +1,7 @@
 import type { AdminApproval } from '@qauth-labs/fastify-plugin-db';
 
-import {
-  type CanonicalRequest,
-  opHashOf,
-  sameDigest,
-} from './canonical-request';
+import { opHashOf, sameDigest } from '../../approvals/op-hash';
+import type { CanonicalRequest } from './canonical-request';
 
 /**
  * THE APPROVAL GATE'S DECISION (ADR-019 Decision 7, issue #512). Pure: the

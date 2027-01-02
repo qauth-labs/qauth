@@ -23,6 +23,7 @@ the JSON Schema files under `apps/docs-site/public/schemas/events/`.
 | `lib/json-schema.ts`        | The published JSON Schema of the envelope and of each type                                               |
 | `lib/docs-page.ts`          | The docs page, rendered from the registry                                                                |
 | `lib/ssf-mapping.ts`        | The SSF events security types are sent as (CAEP 1.0, RISC 1.0, QAuth-defined) and the mapping rules      |
+| `lib/agent-action.ts`       | The event QAuth is to receive of what an agent did (ADR-014 §7): its type, its schema and its claims     |
 | `lib/ssf-docs-page.ts`      | The SSF mapping page `reference/ssf-events`, rendered from the registry                                  |
 | `scripts/export-schemas.ts` | Writes the schema files and the page. The library's only I/O; nothing imports it                         |
 

@@ -251,7 +251,6 @@ describe('the end of an agent type and of an account (#1725, real containers)', 
           jti: null,
           ended_by: 'system',
           reason: 'client_deleted',
-          announced_at: null,
         }))
       )
     );

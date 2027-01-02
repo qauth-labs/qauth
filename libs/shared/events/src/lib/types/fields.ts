@@ -10,6 +10,9 @@ import { extensibleEnum } from '../envelope';
 /** The release the event contract first ships in. Every type defined with it has this `since`. */
 export const FIRST_RELEASE = 'v0.2.0' as const;
 
+/** The release the events about an agent first ship in. */
+export const AGENTS_RELEASE = 'v0.4.1' as const;
+
 /** A machine-readable `snake_case` code, such as an OAuth `error` or a refusal reason. */
 const snakeCode = () =>
   z

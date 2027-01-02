@@ -32,8 +32,8 @@ import {
   startE2eInfrastructure,
 } from '../testing/e2e-harness';
 import { ageAdminAccount } from '../testing/two-admin';
-import type { ApprovalFactor } from './admin/approvals/factor';
 import { API_FAMILY_AUDIENCES } from './api-conventions/families';
+import type { ApprovalFactor } from './approvals/factor';
 import { ADMIN_SCOPE_LIST } from './helpers/admin-scopes';
 
 /**

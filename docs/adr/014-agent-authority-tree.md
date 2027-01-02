@@ -521,7 +521,8 @@
 > - A token that carries `tree_id` and has no row goes on the denylist by itself.
 >
 > Still open: the identifier API and the kill switch, and the `session-revoked` events of
-> a tree and a subtree (#1736). (#1712: the node leg of the identifier API is built.)
+> a tree and a subtree (#1736). (#1712: the node leg of the identifier API is built.
+> #1736: the events are.)
 >
 > **Amended 2027-01-02 (#1712):** the node leg of the identifier API (§6) is built, behind
 > the switch: `POST /agent/v1-rc.0/tokens/{jti}/revoke` and
@@ -639,6 +640,33 @@
 >   says what its document did when QAuth last read it, and a sign-out fetches none.
 > - A sign-out that an admin makes while acting for the person (ADR-019 Decision 7) is not
 >   the person's own, and ends the trees.
+>
+> **Amended 2027-01-02 (#1736):** the `session-revoked` events of a tree and a subtree (§6)
+> are built. What the record left open:
+>
+> - They are told from the rows of `agent_tree_ends`, since triggers and other roles end
+>   trees too: the events and the mark of the row are one transaction. The request that ended
+>   something does it after its commit, and a job of the `api` role finds the rest each
+>   second. An event has the time of the end, also when it is stored later.
+> - In the event store they are `agent.tree_revoked` and `agent.node_revoked`, which every
+>   route delivers, webhooks too.
+> - A node is named by a token it was started or renewed with, and has an event for each of
+>   them that had not expired: a child's `chain` may name either. A token it narrowed for
+>   itself has none. They are told however many they are, and an agent decides how often
+>   it is renewed: a limit would let one renew its first token, and every child it started
+>   with it, out of the signal. Each took a request at the token endpoint, which limits
+>   them, and an event of its own. The request that ends the node waits a second at most.
+> - `initiating_entity` is `user` for the person, `admin` for an admin and `system` for all
+>   else, a client and a node included. A tree that the database ended with its grant has
+>   `system` in its row, so there the reason decides: a withdrawn consent is the person's.
+>   Whoever else withdraws one for them, an admin or an agent, ends the tree by name,
+>   before the database does.
+> - A stream gets them by its rules of before: the event it asked for, and the person it
+>   added, whom a `jwt_id` is matched on. So it learns that an agent of the person ended,
+>   and why, also of one that never called it, and no client is named. The sweep of a
+>   stream's subjects waits until the ends of a person's trees are told of.
+>
+> No other rule changed.
 
 ## Context
 
