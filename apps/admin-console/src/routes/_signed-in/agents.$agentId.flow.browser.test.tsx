@@ -101,6 +101,11 @@ const EVENTS: Steps = {
   ...REVIEW_EVENTS,
   NAVIGATE: LEAVE.NAVIGATE,
   REVOKE: ask(REVOKE),
+  // Of the dialog and of the review alike: the button that asked has the focus again.
+  CANCEL: async (...step) => {
+    await REVIEW_EVENTS['CANCEL']?.(...step);
+    await expect.element(button(REVOKE)).toHaveFocus();
+  },
   DONE: (at, given) =>
     at.answer({
       kind: 'done',
