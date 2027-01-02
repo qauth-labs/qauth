@@ -174,11 +174,11 @@ describe('[POST /oauth/token] RFC 9396 §6 — the rights of a child (GATE 4d)',
       naming([WIDGETS], ['write']),
     ],
   ])(
-    'refuses a right %s, with invalid_authorization_details (§6)',
+    'refuses a right %s, with invalid_authorization_details (§6, §8)',
     refuses('invalid_authorization_details')
   );
 
-  it('gives a child the part its parent names, with the token that caused it (§6, §7)', async () => {
+  it('gives a child the part its parent names, with the token that caused it (§6, §7.1)', async () => {
     const child = await newChild(wideParent, REVIEWER, {
       key: childKey,
       ...naming([WIDGETS], ['read']),
@@ -191,7 +191,7 @@ describe('[POST /oauth/token] RFC 9396 §6 — the rights of a child (GATE 4d)',
     expect(child.claims['authorization_details']).toEqual(given);
   });
 
-  it('refuses an agent that narrows its own token a right the token does not have, with invalid_authorization_details (§6)', async () => {
+  it('refuses an agent that narrows its own token a right the token does not have, with invalid_authorization_details (§6, §8)', async () => {
     await expectRefused(
       await narrow(parent, {
         authorization_details: JSON.stringify([rights([GEARS], ['read'])]),

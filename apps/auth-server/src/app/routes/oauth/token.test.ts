@@ -4101,7 +4101,7 @@ describe('POST /oauth/token route — authorization_code grant', () => {
       expect(ledgerTokens()).toEqual([]);
     });
 
-    it('puts what the person approved the agent for on the token, the answer and the refresh row, and the session in the ledger alone (#1695)', async () => {
+    it('puts what the person approved the agent for on the token, the answer and the refresh row, and the session in the ledger alone (RFC 9396 §7, #1695)', async () => {
       const { locations, actions } = AGENT_TASK;
       // As the database gives the members of an object back.
       const stored = [{ type: AGENT_TASK.type, actions, locations }];
@@ -7951,7 +7951,7 @@ describe('POST /oauth/token route — refresh_token grant', () => {
       expect(issuedLifetime(stub.fastify, await refresh(stub))).toBe(900);
     });
 
-    it('goes on with what the person approved the agent for, whatever the refresh narrows (#1695)', async () => {
+    it('goes on with what the person approved the agent for, whatever the refresh narrows (RFC 9396 §7, #1695)', async () => {
       const stub = treeStub({ authorizationDetails: [AGENT_TASK] });
 
       const answer = await refresh(stub, { resource: undefined });
@@ -11940,14 +11940,17 @@ describe('POST /oauth/token route — token-exchange grant (RFC 8693, ADR-007 §
         {},
         { maxAgentMode: null },
       ],
-    ])('binds the token of %s', async (_what, body, subject, client) => {
-      const { answer, claims } = await exchange(
-        agentTypeStub(subject, client),
-        body
-      );
-      expect(answer).toMatchObject({ token_type: 'DPoP' });
-      expect(claims).toMatchObject(BOUND);
-    });
+    ])(
+      'binds the token of %s (RFC 9449 §5)',
+      async (_what, body, subject, client) => {
+        const { answer, claims } = await exchange(
+          agentTypeStub(subject, client),
+          body
+        );
+        expect(answer).toMatchObject({ token_type: 'DPoP' });
+        expect(claims).toMatchObject(BOUND);
+      }
+    );
 
     // A client may exchange a token that is for it, and userinfo takes one that
     // is for it: neither may get a token that a copy is enough for.
@@ -11975,7 +11978,7 @@ describe('POST /oauth/token route — token-exchange grant (RFC 8693, ADR-007 §
   // GATE 3a — a subject or actor token that was revoked through /oauth/revoke
   // (RFC 7009 jti denylist) must not be exchangeable for a fresh delegated
   // token with a new, non-revoked jti.
-  it('rejects a subject_token whose jti is on the revocation denylist', async () => {
+  it('rejects a subject_token whose jti is on the revocation denylist (RFC 8693 §2.1, §2.2.2)', async () => {
     const { fastify, ctx, subjectPayload } = setupExchangeStub();
     (subjectPayload as { jti?: string }).jti = 'revoked-subject-jti';
     await fastify.redis.set('revoked-access-token:revoked-subject-jti', '1');
@@ -12019,7 +12022,7 @@ describe('POST /oauth/token route — token-exchange grant (RFC 8693, ADR-007 §
     );
   });
 
-  it('rejects an actor_token whose jti is on the revocation denylist', async () => {
+  it('rejects an actor_token whose jti is on the revocation denylist (RFC 8693 §2.1, §2.2.2)', async () => {
     const { fastify, ctx, subjectPayload } = setupExchangeStub();
     const actorPayload = { ...subjectPayload, jti: 'revoked-actor-jti' };
     (
@@ -12130,7 +12133,7 @@ describe('POST /oauth/token route — token-exchange grant (RFC 8693, ADR-007 §
     });
   });
 
-  it('mints a delegated token: sub=user, act.sub=agent, preserved scope+aud', async () => {
+  it('mints a delegated token: sub=user, act.sub=agent, preserved scope+aud (RFC 8693 §2.1, §2.2.1)', async () => {
     // Subject token minted for both a resource and the agent (so GATE 3c binds);
     // with no narrowing requested the delegated aud is preserved verbatim.
     const { fastify, ctx, client, user } = setupExchangeStub({
@@ -12171,7 +12174,7 @@ describe('POST /oauth/token route — token-exchange grant (RFC 8693, ADR-007 §
     expect(result).not.toHaveProperty('refresh_token');
   });
 
-  it('carries the email claims on the delegated token only under the email scope (ANT-2026-2O0T72HY)', async () => {
+  it('carries the email claims on the delegated token only under the email scope (RFC 8693 §6, ANT-2026-2O0T72HY)', async () => {
     const { fastify, ctx } = setupExchangeStub({
       subjectAud: ['https://api.example.com', AGENT_CLIENT_ID],
       subjectScope: 'read:docs email',
@@ -12323,7 +12326,7 @@ describe('POST /oauth/token route — token-exchange grant (RFC 8693, ADR-007 §
     expect(serialized).not.toContain('delegated.jwt');
   });
 
-  it('narrows scope to a subset of the subject token scope', async () => {
+  it('narrows scope to a subset of the subject token scope (RFC 8693 §2.1)', async () => {
     const { fastify, ctx } = setupExchangeStub({
       subjectScope: 'read:docs write:docs',
     });
@@ -12343,20 +12346,26 @@ describe('POST /oauth/token route — token-exchange grant (RFC 8693, ADR-007 §
     expect(fastify.jwtUtils.signAccessToken).not.toHaveBeenCalled();
   });
 
-  it('narrows aud to a requested resource within the subject token audience', async () => {
-    const { fastify, ctx } = setupExchangeStub({
-      subjectAud: ['https://api.example.com/v1', 'https://api2.example.com/v1'],
-    });
-    await invoke(
-      fastify,
-      ctx,
-      exchangeRequest({ resource: ['https://api.example.com/v1'] })
-    );
-    expect(fastify.jwtUtils.signAccessToken).toHaveBeenCalledWith(
-      IN_REQUEST_REALM,
-      expect.objectContaining({ aud: 'https://api.example.com/v1' })
-    );
-  });
+  it.each(['resource', 'audience'])(
+    'narrows aud to a requested %s within the subject token audience (RFC 8693 §2.1)',
+    async (parameter) => {
+      const { fastify, ctx } = setupExchangeStub({
+        subjectAud: [
+          'https://api.example.com/v1',
+          'https://api2.example.com/v1',
+        ],
+      });
+      await invoke(
+        fastify,
+        ctx,
+        exchangeRequest({ [parameter]: ['https://api.example.com/v1'] })
+      );
+      expect(fastify.jwtUtils.signAccessToken).toHaveBeenCalledWith(
+        IN_REQUEST_REALM,
+        expect.objectContaining({ aud: 'https://api.example.com/v1' })
+      );
+    }
+  );
 
   describe('a QAuth API audience (#509)', () => {
     const ACCOUNT_AUDIENCE = 'urn:qauth:aud:account:v1-rc.1';
@@ -12425,7 +12434,7 @@ describe('POST /oauth/token route — token-exchange grant (RFC 8693, ADR-007 §
         ).not.toHaveBeenCalled();
       });
 
-      it('withholds it from an agent whose registration does not list the scope', async () => {
+      it('withholds it from an agent whose registration does not list the scope, and says so in the answer (RFC 8693 §2.2.1)', async () => {
         const { fastify, ctx, client } = setupExchangeStub({
           subjectAud: ACCOUNT_AUDIENCE,
           subjectScope: SCOPE,
@@ -12575,19 +12584,22 @@ describe('POST /oauth/token route — token-exchange grant (RFC 8693, ADR-007 §
     });
   });
 
-  it('rejects a resource/audience outside the subject token audience (invalid_target)', async () => {
-    const { fastify, ctx } = setupExchangeStub({
-      subjectAud: 'https://api.example.com/v1',
-    });
-    await expect(
-      invoke(
-        fastify,
-        ctx,
-        exchangeRequest({ resource: ['https://evil.example.com/v1'] })
-      )
-    ).rejects.toThrow(InvalidTargetError);
-    expect(fastify.jwtUtils.signAccessToken).not.toHaveBeenCalled();
-  });
+  it.each(['resource', 'audience'])(
+    'rejects a target outside the subject token audience, named by %s (invalid_target, RFC 8693 §2.2.2)',
+    async (parameter) => {
+      const { fastify, ctx } = setupExchangeStub({
+        subjectAud: 'https://api.example.com/v1',
+      });
+      await expect(
+        invoke(
+          fastify,
+          ctx,
+          exchangeRequest({ [parameter]: ['https://evil.example.com/v1'] })
+        )
+      ).rejects.toThrow(InvalidTargetError);
+      expect(fastify.jwtUtils.signAccessToken).not.toHaveBeenCalled();
+    }
+  );
 
   it('rejects a non-agent client (unauthorized_client, default-deny)', async () => {
     // Self-asserted is_agent omitted/false → fail-closed rejection (epic #181).
@@ -12609,7 +12621,7 @@ describe('POST /oauth/token route — token-exchange grant (RFC 8693, ADR-007 §
     expect(fastify.jwtUtils.signAccessToken).not.toHaveBeenCalled();
   });
 
-  it('rejects an unsupported subject_token_type (invalid_request)', async () => {
+  it('rejects an unsupported subject_token_type (invalid_request, RFC 8693 §2.1)', async () => {
     const { fastify, ctx } = setupExchangeStub();
     await expect(
       invoke(
@@ -12623,7 +12635,7 @@ describe('POST /oauth/token route — token-exchange grant (RFC 8693, ADR-007 §
     expect(fastify.jwtUtils.verifyOwnAccessToken).not.toHaveBeenCalled();
   });
 
-  it('rejects an unsupported requested_token_type (invalid_request)', async () => {
+  it('rejects an unsupported requested_token_type (invalid_request, RFC 8693 §2.1)', async () => {
     const { fastify, ctx } = setupExchangeStub();
     await expect(
       invoke(
@@ -12637,7 +12649,7 @@ describe('POST /oauth/token route — token-exchange grant (RFC 8693, ADR-007 §
     ).rejects.toThrow(InvalidRequestError);
   });
 
-  it('rejects an unverifiable subject_token (invalid_request)', async () => {
+  it('rejects an unverifiable subject_token (invalid_request, RFC 8693 §2.1, §2.2.2)', async () => {
     const { fastify, ctx } = setupExchangeStub();
     (
       fastify.jwtUtils.verifyOwnAccessToken as unknown as Mock
@@ -12673,14 +12685,55 @@ describe('POST /oauth/token route — token-exchange grant (RFC 8693, ADR-007 §
     expect(fastify.jwtUtils.signAccessToken).not.toHaveBeenCalled();
   });
 
-  it('rejects when actor_token is present without actor_token_type (invalid_request)', async () => {
+  it('rejects when actor_token is present without actor_token_type (invalid_request, RFC 8693 §2.1)', async () => {
     const { fastify, ctx } = setupExchangeStub();
     await expect(
       invoke(fastify, ctx, exchangeRequest({ actor_token: 'actor.jwt' }))
     ).rejects.toThrow(InvalidRequestError);
   });
 
-  it('rejects when the subject user is disabled (invalid_request)', async () => {
+  it('rejects an actor_token of another type than an access token (invalid_request)', async () => {
+    const { fastify, ctx } = setupExchangeStub();
+    await expect(
+      invoke(
+        fastify,
+        ctx,
+        exchangeRequest({
+          actor_token: 'actor.jwt',
+          actor_token_type: 'urn:ietf:params:oauth:token-type:jwt',
+        })
+      )
+    ).rejects.toThrow(InvalidRequestError);
+    expect(fastify.jwtUtils.verifyOwnAccessToken).not.toHaveBeenCalled();
+  });
+
+  it('rejects an unverifiable actor_token (invalid_request, RFC 8693 §2.1, §2.2.2)', async () => {
+    const { fastify, ctx, subjectPayload } = setupExchangeStub();
+    (
+      fastify.jwtUtils.verifyOwnAccessToken as unknown as Mock
+    ).mockImplementation((_realm: unknown, token: string) =>
+      token === 'actor.jwt'
+        ? Promise.reject(
+            new JWTInvalidError(
+              'Invalid JWT token: signature verification failed'
+            )
+          )
+        : Promise.resolve(subjectPayload)
+    );
+    await expect(
+      invoke(
+        fastify,
+        ctx,
+        exchangeRequest({
+          actor_token: 'actor.jwt',
+          actor_token_type: ACCESS_TOKEN_TYPE,
+        })
+      )
+    ).rejects.toThrow(InvalidRequestError);
+    expect(fastify.jwtUtils.signAccessToken).not.toHaveBeenCalled();
+  });
+
+  it('rejects when the subject user is disabled (invalid_request, RFC 8693 §2.1)', async () => {
     const { fastify, ctx } = setupExchangeStub({ userEnabled: false });
     await expect(invoke(fastify, ctx, exchangeRequest())).rejects.toThrow(
       InvalidRequestError
@@ -12733,7 +12786,7 @@ describe('POST /oauth/token route — token-exchange grant (RFC 8693, ADR-007 §
   // A subject token another client was issued before that client was last
   // suspended stays refused once the suspension lifts (#1111), as one of a
   // disabled user's is.
-  it('rejects a subject_token issued before its client was last suspended (invalid_request, #1111)', async () => {
+  it('rejects a subject_token issued before its client was last suspended (invalid_request, RFC 8693 §2.1, #1111)', async () => {
     const suspendedAt = Date.now() - 60_000;
     const exchange = async (iatMs: number) => {
       const { fastify, ctx, client, user, subjectPayload } =
@@ -12821,7 +12874,7 @@ describe('POST /oauth/token route — token-exchange grant (RFC 8693, ADR-007 §
     );
   });
 
-  it('accepts and verifies an actor_token; the event names the agent as the actor', async () => {
+  it('accepts and verifies an actor_token; the event names the agent as the actor (RFC 8693 §2.1)', async () => {
     const { fastify, ctx } = setupExchangeStub();
     // Subject + actor tokens both verify; actor identity in `act` is still the
     // authenticated agent's client_id, not the actor token's self-declaration.
@@ -12881,7 +12934,7 @@ describe('POST /oauth/token route — token-exchange grant (RFC 8693, ADR-007 §
     ).not.toContain('actor-service');
   });
 
-  it('rejects when the subject_token was not minted for this agent (binding, invalid_request)', async () => {
+  it('rejects when the subject_token was not minted for this agent (binding, invalid_request, RFC 8693 §2.1)', async () => {
     // Subject token aud does NOT contain the requesting agent's client_id.
     // Closes "any user's token + any agent client_id mints delegation".
     const { fastify, ctx } = setupExchangeStub({
@@ -12940,7 +12993,7 @@ describe('POST /oauth/token route — token-exchange grant (RFC 8693, ADR-007 §
     expect(fastify.jwtUtils.signAccessToken).not.toHaveBeenCalled();
   });
 
-  it('clamps the delegated token lifespan to the subject token remaining lifetime', async () => {
+  it('clamps the delegated token lifespan to the subject token remaining lifetime, and answers it as expires_in (RFC 8693 §2.2.1)', async () => {
     // Subject token expires in 120s; configured lifespan is 900s → clamp to 120.
     const exp = Math.floor(Date.now() / 1000) + 120;
     const { fastify, ctx } = setupExchangeStub({ subjectExp: exp });
@@ -12994,7 +13047,7 @@ describe('POST /oauth/token route — token-exchange grant (RFC 8693, ADR-007 §
     expect(fastify.jwtUtils.getAccessTokenLifespan).not.toHaveBeenCalled();
   });
 
-  it('emits the bare `invalid_request` error code via InvalidRequestError (RFC 6749 §5.2)', async () => {
+  it('emits the bare `invalid_request` error code via InvalidRequestError, with an error_description (RFC 6749 §5.2, RFC 8693 §2.2.2)', async () => {
     // The wire `error` field must be the bare token; detail goes in
     // error_description. InvalidRequestError.message is exactly "invalid_request".
     const { fastify, ctx } = setupExchangeStub();
@@ -14888,7 +14941,7 @@ describe('POST /oauth/token — ID-JAG MINT (token exchange, ADR-011)', () => {
     expect(JSON.stringify(claims)).not.toContain(TREE_ID);
   });
 
-  it('mints an ID-JAG with the exact spec claim set and `token_type: "N_A"`', async () => {
+  it('mints an ID-JAG with the exact spec claim set and `token_type: "N_A"` (RFC 8693 §2.2.1, §3)', async () => {
     mockEnv['ID_JAG_ENABLED'] = true;
     // The subject token's scope is inside the agent's registered scopes, so
     // the assertion carries all of it (GATE 4a and GATE 4d both hold).

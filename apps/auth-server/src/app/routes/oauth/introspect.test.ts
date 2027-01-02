@@ -2591,7 +2591,7 @@ describe('POST /oauth/introspect — a token of an Authority Tree (ADR-014 §2, 
     ]);
   });
 
-  it('answers what the person approved the agent for, as the token carries it (#1695)', async () => {
+  it('answers what the person approved the agent for, as the token carries it (RFC 9396 §9.2, #1695)', async () => {
     const authorizationDetails = [
       { type: 'https://schemas.qauth.dev/agent-task/v1-rc.0', purpose: 'Look' },
     ];
@@ -2701,7 +2701,7 @@ describe('POST /oauth/introspect — a token of an Authority Tree (ADR-014 §2, 
     }
   );
 
-  it('reads no ledger for a caller that may not introspect the token', async () => {
+  it('answers a caller that may not introspect the token with active false, and reads no ledger (RFC 7662 §2.2)', async () => {
     const { findPath, introspect } = await setup({ caller: STRANGER });
 
     expect(await introspect()).toStrictEqual({ active: false });
