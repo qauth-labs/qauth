@@ -695,6 +695,8 @@ describe('each service role on a database user of its own (#498)', () => {
             },
           ],
           ['POST', `${path}/deactivate`, {}],
+          // And the end of every session of it (#1704).
+          ['POST', `${path}/revoke`, {}],
           // The person's agent sessions (#1713), of which there is none.
           ['GET', `${ACCOUNT}/agent-sessions`, {}],
           ['POST', `${ACCOUNT}/agent-sessions/${realmId}/revoke`, {}],
@@ -1386,6 +1388,55 @@ describe('each service role on a database user of its own (#498)', () => {
       ).items.filter(({ user }) => user.id === signedIn);
       expect(own, state).toHaveLength(count);
     }
+
+    // The agents of a user, and the end of every live tree of one (#1704): the
+    // admin user holds nothing on the ledger, and does both through functions.
+    const agent = await fixture.app.repositories.agents.create(realm.id, {
+      handle: 'admin-stopped-bot',
+      displayName: 'Stopped bot',
+      ownerUserId: signedIn,
+    });
+    if (typeof agent === 'string') throw new Error(agent);
+    const jti = randomUUID();
+    await fixture.app.repositories.agentTokenLedger.insert({
+      jti,
+      treeId: randomUUID(),
+      nodeId: randomUUID(),
+      realmId: realm.id,
+      userId: signedIn,
+      agentId: agent.id,
+      clientId: 'release-lead',
+      kind: 'root',
+      scope: [],
+      aud: [],
+      depth: 0,
+      issuedAt: Date.now(),
+      expiresAt: Date.now() + 600_000,
+    });
+    const agentsOf = `/admin/v1-rc.0/realms/${realm.id}/users/${signedIn}/agents`;
+    const owned = await send('GET', agentsOf);
+    expect(owned.statusCode, owned.body).toBe(200);
+    expect(owned.json()).toMatchObject({
+      items: [{ id: agent.id, liveSessions: 1 }],
+    });
+    const stopped = await send(
+      'POST',
+      `/admin/v1-rc.0/realms/${realm.id}/agents/${agent.id}/revoke`,
+      {},
+      {
+        'if-match': '*',
+        'qauth-approval': await approved('agents.revoke', {
+          agentId: agent.id,
+        }),
+      }
+    );
+    expect(stopped.statusCode, stopped.body).toBe(200);
+    expect(stopped.json()).toMatchObject({ endedSessions: 1, endedNodes: 1 });
+    await vi.waitFor(async () => {
+      expect(
+        await fixture?.app.redis.exists(`revoked-access-token:${jti}`)
+      ).toBe(1);
+    });
 
     // The pipeline audited every call, in the admin user's transactions.
     const { rows } = await fixture.app.dbPool.query<{ count: number }>(
