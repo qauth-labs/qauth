@@ -103,8 +103,8 @@ Every HTTP route takes untrusted input. The routes live in
 | Management API      | `/api/clients` (list, create, read, update, delete, regenerate secret), `/api/clients/:clientId/api-keys`                                                                                                                                                                                               |
 | Challenge endpoint  | `POST /oauth/authorize-challenge`, while `FIRST_PARTY_LOGIN_ENABLED` is on                                                                                                                                                                                                                              |
 | Device flow         | `POST /oauth/device_authorization`, the code-entry page `GET /device`, and the device grant at the token endpoint                                                                                                                                                                                       |
-| Account API         | `/account/v1-rc.1/*`: the signed-in person, for their own account                                                                                                                                                                                                                                       |
-| Authority Tree API  | `POST /agent/v1-rc.0/tokens/:jti/revoke`, `POST /agent/v1-rc.0/sessions/:tree_id/revoke`: a node of a tree, for itself and what is below it, while `AUTHORITY_TREE_ENABLED` is on                                                                                                                       |
+| Account API         | `/account/v1-rc.1/*`: the signed-in person, for their own account, and for their agents while `AUTHORITY_TREE_ENABLED` is on                                                                                                                                                                            |
+| Authority Tree API  | `/agent/v1-rc.0/*`: a node of a tree, for itself and what is below it, while `AUTHORITY_TREE_ENABLED` is on ([each route](#the-routes-of-the-tree))                                                                                                                                                     |
 | Developer API       | `/developer/v1-rc.1/*`: a developer, for the clients and resource servers they own                                                                                                                                                                                                                      |
 | Admin API           | `/admin/v1-rc.0/*`, on its own listener, while `ADMIN_API_ENABLED` is on                                                                                                                                                                                                                                |
 | SSF transmitter     | `/ssf/*`: a receiver client that holds `ssf:stream`, which may hold a poll open for 20 seconds (`POST /ssf/poll/:stream_id`), and `GET /ssf/jwks.json` for anyone, while `SSF_TRANSMITTER_ENABLED` is on                                                                                                |
@@ -132,8 +132,8 @@ Other untrusted input:
 - **Wallet presentations.** SD-JWT VCs, key-binding JWTs, key attestations and
   `x5c` chains, posted to `/oid4vp/response`.
 - **Tokens and assertions.** Access tokens on every protected route, refresh
-  tokens, client assertions, ID-JAG assertions, workload tokens and subject or
-  actor tokens in a token exchange.
+  tokens, client assertions, ID-JAG assertions, workload tokens, and the subject
+  tokens, actor tokens and spawn assertions of a token exchange.
 - **Cookies and form fields** a browser posts to the Interaction API and the
   verification form, including the CSRF values.
 - **Dynamic Client Registration bodies.**
@@ -151,20 +151,189 @@ it may still ask about.
 ## Default-off surfaces are in scope when enabled
 
 Some surfaces are off by default. Review them as if the operator turned them
-on, and name the switch in the report.
+on, and name the switch in the report. A route that only a switch turns on is in
+the table of [the Authority Tree's routes](#the-routes-of-the-tree), or in the row
+of its switch here; `apps/docs-checks` fails on one that is in neither.
 
-| Switch                                      | Default | Surface                                                                                                                         |
-| ------------------------------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------- |
-| `WALLET_FEDERATION_ENABLED`                 | `false` | Wallet sign-in over OID4VP 1.0: the Interaction API's wallet steps, `/interaction/v1-rc.0/wallet/*`, `/oid4vp/*`, account links |
-| `HYBRID_SIGNING_ENABLED`                    | `true`  | Hybrid signing, P-384 + ML-DSA-87 + SLH-DSA-SHA2-128f by default (`SIGNING_ALGORITHM_MODE`). On by default since 0.2.11 (#1195) |
-| `ID_JAG_ENABLED` + `ID_JAG_TRUSTED_ISSUERS` | `false` | Enterprise-managed authorization: consuming and minting ID-JAG                                                                  |
-| `CIMD_ENABLED`                              | `true`  | Client ID Metadata Documents. On by default; per realm since #534                                                               |
-| `ADMIN_API_ENABLED`                         | `false` | The admin API and its listener                                                                                                  |
-| `FIRST_PARTY_LOGIN_ENABLED`                 | `false` | The authorization challenge endpoint, for first-party apps (ADR-017)                                                            |
-| `SSF_TRANSMITTER_ENABLED`                   | `false` | The SSF transmitter; each realm has a switch of its own too                                                                     |
-| `PLUGIN_API_ENABLED`                        | `false` | Upstream sign-in plugins outside QAuth's first-party list. A first-party one needs only `AUTH_METHOD_PLUGINS`                   |
-| `WEBAUTHN_ENABLED`                          | `false` | Passkeys: sign-in, enrolment, and the approval of admin operations                                                              |
-| `DPOP_ENABLED`                              | `false` | DPoP-bound tokens (RFC 9449). The admin API requires it                                                                         |
+| Switch                                            | Default | Surface                                                                                                                                                            |
+| ------------------------------------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `WALLET_FEDERATION_ENABLED`                       | `false` | Wallet sign-in over OID4VP 1.0: the Interaction API's wallet steps, `/interaction/v1-rc.0/wallet/*`, `/oid4vp/*`, account links                                    |
+| `AUTHORITY_TREE_ENABLED`                          | `false` | [The Authority Tree](#the-authority-tree): agents that start agents, what a person sees and ends of them, and what a token exchange takes. It needs `DPOP_ENABLED` |
+| `HYBRID_SIGNING_ENABLED`                          | `true`  | Hybrid signing, P-384 + ML-DSA-87 + SLH-DSA-SHA2-128f by default (`SIGNING_ALGORITHM_MODE`). On by default since 0.2.11 (#1195)                                    |
+| `ID_JAG_ENABLED` + `ID_JAG_TRUSTED_ISSUERS`       | `false` | Enterprise-managed authorization: consuming and minting ID-JAG                                                                                                     |
+| `CIMD_ENABLED`                                    | `true`  | Client ID Metadata Documents. On by default; per realm since #534                                                                                                  |
+| `ADMIN_API_ENABLED`                               | `false` | The admin API and its listener                                                                                                                                     |
+| `FIRST_PARTY_LOGIN_ENABLED`                       | `false` | The authorization challenge endpoint, `/oauth/authorize-challenge`, for first-party apps (ADR-017)                                                                 |
+| `SSF_TRANSMITTER_ENABLED`                         | `false` | The SSF transmitter, `/ssf/*` and `/.well-known/ssf-configuration`; each realm has a switch of its own too                                                         |
+| `PLUGIN_API_ENABLED`                              | `false` | Upstream sign-in plugins outside QAuth's first-party list. A first-party one needs only `AUTH_METHOD_PLUGINS`                                                      |
+| `WEBAUTHN_ENABLED`                                | `false` | Passkeys: sign-in, enrolment, and the approval of admin operations                                                                                                 |
+| `WEBAUTHN_APPLE_APP_IDS`, `WEBAUTHN_ANDROID_APPS` | empty   | The documents that say which apps share the passkeys of the host, `/.well-known/apple-app-site-association` and `/.well-known/assetlinks.json`                     |
+| `DPOP_ENABLED`                                    | `false` | DPoP-bound tokens (RFC 9449). The admin API requires it                                                                                                            |
+
+## The Authority Tree
+
+While `AUTHORITY_TREE_ENABLED` is on, the access that an agent has for a person is a
+tree. An agent may start others below it, each with a part of what it has itself, and
+the end of one ends all that is below it. A tree starts in one of two ways. A person
+approves an agent, which is then the root. Or an agent exchanges a token that is in no
+tree, such as one that an ordinary app got for the person and that names the agent in
+its audience: that starts a tree with no consent screen and no refresh token. The
+records are [ADR-014](../adr/014-agent-authority-tree.md),
+[ADR-015](../adr/015-agent-tree-hardening.md) and
+[ADR-016](../adr/016-agent-platform-bindings.md).
+
+[What holds each threat and decision](./authority-tree-tests.md) names, for each
+threat and decision of those records, the test that holds it, the issue that will
+bring it or the risk that stays. Start a review of the tree there.
+
+The server's half is on `main`: the tokens, the ledger that has a row for each of
+them, starting an agent, introspection, the three ways to end one, and the agents
+that a person owns. The rest is not: the broker that will hold the keys on a
+developer's machine, the credential service, the reports of what agents did, remote
+approval, and a tree that is rooted in an agent a person owns. Nothing here promises
+anything about those.
+
+### Boundaries inside a tree
+
+- **The person and their agents.** A token of a tree has the person as its `sub`,
+  and is never the person. The APIs that manage something refuse it, and the routes
+  of a node refuse the person's token.
+- **One node and another.** A node is an agent under one DPoP key in a tree, and a
+  token that is bound to no key is a node by itself. The root is the exception: its
+  refresh token is bound to its client and not to a key, so a refresh may prove another
+  key and stays in the node. All machines that run one agent type share its
+  `client_id`, and may share the key of its client assertion, so neither tells two
+  nodes apart. `tree_id` and `jti` are names that every resource server reads, and
+  confer nothing.
+- **An agent type and its operator.** An operator alone sets the `max_agent_mode`
+  that makes a client an agent type, the rights it is registered for and the types it
+  may start, through the admin API, a realm file or the seed command. No registration,
+  metadata document or request of a client or a developer sets one of these. What an
+  agent says of its task is its own word.
+- **The ledger and the denylist.** The ledger in PostgreSQL decides what is alive, at
+  the token endpoint, at introspection and at the routes of a node. Userinfo and the
+  other routes that take a token ask the denylist in Redis alone. It follows the
+  ledger, and a job repairs it every ten seconds.
+- **QAuth and a resource server.** A resource server reads all of a token that is
+  sent to it, what the root may do at other places included. One that verifies
+  tokens by itself learns of an end only when the token expires.
+- **A tree and another authorization server.** While `ID_JAG_ENABLED` is on, an agent
+  client without a `max_agent_mode` may exchange a token of a tree for an ID-JAG. That
+  names no tree, and what the other server gives for it is outside the tree. An agent
+  type gets none.
+- **The machine an agent runs on.** QAuth does not reach there. Until the broker is
+  built, an agent keeps its own keys.
+
+### The routes of the tree
+
+Each of these is there only while the switch is on. A path with the switch off is
+answered as one that does not exist.
+
+| Route                                                                                                     | Who calls it                                                            |
+| --------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------- |
+| `GET /account/v1-rc.1/agents`, `POST /account/v1-rc.1/agents`                                             | A person, for the agents they own. A verified account alone creates one |
+| `GET /account/v1-rc.1/agents/{agentId}`, `PATCH /account/v1-rc.1/agents/{agentId}`                        | The owner of the agent                                                  |
+| `POST /account/v1-rc.1/agents/{agentId}/deactivate`, `POST /account/v1-rc.1/agents/{agentId}/reactivate`  | The owner of the agent                                                  |
+| `GET /account/v1-rc.1/agent-sessions`, `GET /account/v1-rc.1/agent-sessions/{treeId}`                     | The person a tree acts for                                              |
+| `GET /account/v1-rc.1/agent-sessions/{treeId}/nodes/{nodeId}/tokens`                                      | The person the tree acts for                                            |
+| `POST /account/v1-rc.1/agent-sessions/{treeId}/revoke`, `POST /account/v1-rc.1/agent-tokens/{jti}/revoke` | The person the tree acts for, who ends all of it or a part              |
+| `POST /agent/v1-rc.0/sessions/{tree_id}/revoke`                                                           | The root of the tree                                                    |
+| `POST /agent/v1-rc.0/tokens/{jti}/revoke`                                                                 | A node, for itself or one below it                                      |
+
+`apps/docs-checks` holds the table to the API document: it fails on a route of the
+tree that is not in it. Input that enters elsewhere is added to the list below by hand.
+The socket of the broker will be such input, and so will a route that the tree adds to
+the admin API, which has a document of its own. Today the list has the routes that are
+always there and read something of the tree, and only while the switch is on. The
+fields that make an agent type are the exception: an operator sets them whether it is
+on or not.
+
+- `/oauth/authorize` reads `authorization_details`, what an agent asks to do and
+  where, and `qauth_binding_code`, which the person compares with the session of
+  the agent. Both are shown on the consent screen.
+- `POST /interaction/v1-rc.0/:id/answer` takes the person's answer to that screen,
+  which starts the tree.
+- `/oauth/token` reads `spawn_assertion`, the statement by which an agent starts
+  another, and the `authorization_details` of a token exchange.
+- `/oauth/introspect` and `/oauth/revoke` take a token of a tree. One answers with
+  its place in the tree, the other ends its node.
+- `/oauth/userinfo` takes the token of a root.
+- The client routes of the admin API, the import of a realm file and the seed command
+  take `max_agent_mode`. A realm file and the seed command also take `spawn_allowlist`
+  and `registered_rights`.
+
+### The settings of the tree
+
+| Setting                             | What it opens or bounds                                                                                               |
+| ----------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| `AUTHORITY_TREE_ENABLED`            | All of it. Off, its default, a token exchange refuses a token of a tree, and a refresh of one ends the tree for good  |
+| `AGENT_BEARER_LEAF_RESOURCES`       | The resources for which an agent type gets a token without a key. A copy of such a token works there until it expires |
+| `AGENT_RESOURCE_REVOCATION_WINDOWS` | The resources for which a token of a tree lives shorter than elsewhere                                                |
+| `AGENT_TREE_MAX_LIVE_NODES`         | How many live nodes one tree may have, and so what a stolen key can start in it                                       |
+| `AGENT_LEDGER_RETENTION_DAYS`       | How long the ledger keeps the row of a token that has expired                                                         |
+
+### What QAuth promises about a tree
+
+With the switch on, a break of any of these is a finding too:
+
+- An agent that a person approves gets a tree only through the consent screen, each
+  time, whatever consent is stored. The screen shows all that the tree may ever do.
+- A node never gets more than the one that started it has: no scope, audience or right
+  beyond it, and no longer life. Nor does it get, when it is started or narrows its
+  token, what its type is not registered for at that moment. A refresh of the root adds
+  nothing that the person did not approve.
+- A token that is bound to a key is exchanged for no token under another key, unless
+  the holder of its key signed for that token and that new key. The statement is good
+  once.
+- An agent type authenticates only by a client assertion for the issuer alone, and
+  the key it signs that with gets no token on its own.
+- Each token of a tree has a row in the ledger. One whose row cannot be written is
+  not handed out. The token endpoint, introspection and the routes of a node refuse one
+  without a row.
+- The end of a node ends every node below it, and the end of the root ends the tree
+  with its refresh token. From then on introspection calls their tokens inactive, and
+  none of them gets another. A resource server that verifies tokens by itself takes
+  one until it expires: 300 seconds at most, 900 in `development`.
+- Whatever revokes the refresh token of the root ends the tree.
+- A node is ended by the client its tokens were issued to, by itself, by a node above
+  it or by the person it acts for. Anybody else who names it or sends its token ends
+  nothing, and is not told whether there was something to end.
+- QAuth writes the chain of agents in `act` and in the ledger, and takes no part of
+  it from a request.
+- A token of a tree manages nothing: the account, developer and admin APIs refuse
+  it.
+- While the switch is off, the token and introspection endpoints answer as they did
+  before the tree was built, but for the tokens that an earlier tree left.
+
+These limits are known, and a report of one is not a finding:
+
+- An agent that holds a token of an ordinary app, with itself in the audience, starts a
+  new tree with each exchange of it until that token expires. The person who ends one
+  such tree does not stop the next, and `AGENT_TREE_MAX_LIVE_NODES` counts each tree
+  alone. What ends the approval of the app, such as a withdrawn consent, ends no such
+  tree. The call that ends every session of a person (#1727) will refuse such a token.
+- Whoever has both the key of an agent type's assertions and the refresh token of a
+  root can go on as that root from any machine, under a key of their own, until the
+  tree is ended.
+- A right that an operator takes away from an agent type stays on the tokens that have
+  it, and a root gets it again at each refresh until its grant ends. A lowered
+  `max_agent_mode` or a cleared `is_agent` ends no live node (#1725).
+- The deletion of a client or of an account ends its refresh tokens without the
+  walk of the tree, so its agents go on until their access tokens expire (#1725).
+- A token without `authorization_details` has no rights, and still has its scopes: an
+  exchange that names none gives one. A resource server that goes by the rights must
+  refuse it. `resource-guard` does not read them.
+- Userinfo takes a token of an ended tree until the denylist has it, and one that has
+  lost its row in the ledger.
+- What another authorization server gave for an ID-JAG of a tree goes on after the end
+  of that tree.
+- An approval that gave no refresh token has no grant that could end. Its tree goes
+  on after a withdrawn consent until its access tokens expire, or until the person
+  ends it.
+- A public client that says it is an agent proves nothing by its `client_id`, so
+  whoever holds an access token of its tree can end the tree.
+- An agent client without a `max_agent_mode` may get tokens that are bound to no
+  key. Each agent in the audience of one may exchange it without a statement.
 
 ## What matters most and least
 
@@ -228,7 +397,8 @@ A break of any of these is a finding:
   minted from it. Access tokens already issued are not reached: they stay valid
   until they expire unless revoked by value, at `/oauth/revoke` (current design,
   recorded in ADR-014), by a replay of the grant they came from, or with the
-  node of an Authority Tree they belong to, at `/oauth/revoke` or `/agent/v1-rc.0`.
+  node of an Authority Tree they belong to
+  ([below](#what-qauth-promises-about-a-tree)).
 - A disabled user gets no tokens.
 - A client an operator suspended gets no authorization codes and cannot
   authenticate, whatever its owner's `enabled` says. Only an operator lifts a

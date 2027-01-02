@@ -14,6 +14,9 @@ renders the ADRs and the security records from these files, in place, so
   QAuth.
 - [Threat model](./security/threat-model.md): what QAuth promises, where
   untrusted input enters, and how findings are rated.
+- [Authority Tree: what holds each threat and decision](./security/authority-tree-tests.md):
+  for each threat and decision of its records, the test that holds it, the issue
+  that will bring it or the risk that stays.
 - [Security Gate Review — PQC Hybrid Signing](./security/005-pqc-hybrid-signing-review.md):
   the review of the post-quantum signing surface and its pre-default-on
   checklist.
