@@ -362,6 +362,13 @@ cites a registered spec section counts as evidence for that row. On the same ser
 delurio replay the protocol flows that have a binding, which holds each state to the answer its flow
 graph gives (`graphs/README.md`, "What CI runs").
 
+Before that the job starts the same image a second time, with `AUTHORITY_TREE_ENABLED=true` and a
+database and a Redis database of its own (`scripts/authority-tree-server/server.sh`), and runs the
+suite's Vitest project `authority-tree` against it: what agents are given and refused, as a client
+meets it. The first server shows what a default deployment hides, so the two never share a run. The
+project refuses a server that does not advertise `authorization_details_types_supported`, and its
+report joins the matrix too.
+
 Four rules keep it honest:
 
 - **It shares no code with the server.** `nx lint` fails an import of any workspace project into

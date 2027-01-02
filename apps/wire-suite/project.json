@@ -51,7 +51,7 @@
         "forwardAllArgs": true
       },
       "metadata": {
-        "description": "Run the black-box wire suite against a running QAuth (ADR-018 \u00a75). Talks to the server only over HTTP. Needs QAUTH_BASE_URL, the seeded client id and secret, and QAUTH_WIRE_ALLOW_WRITES=1, because it creates users. Never cached: its input is a live server, not files. See apps/wire-suite/README.md."
+        "description": "Run the black-box wire suite against a running QAuth (ADR-018 \u00a75). Talks to the server only over HTTP. Needs QAUTH_BASE_URL, the seeded client id and secret, and QAUTH_WIRE_ALLOW_WRITES=1, because it creates users. The Vitest project authority-tree runs only when QAUTH_WIRE_AUTHORITY_TREE_BASE_URL names a second server, with the Authority Tree on, and is skipped otherwise (#1728). Never cached: its input is a live server, not files. See apps/wire-suite/README.md."
       }
     }
   }
