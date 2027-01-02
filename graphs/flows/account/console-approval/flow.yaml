@@ -1,0 +1,457 @@
+# The account console's wait for a passkey approval (#1665; ADR-014 Decisions 15 and 17, ADR-019 Decision 7): what the action
+# route does when the account API answers a change with 403 approval_required, and what the page does until the person has
+# answered on the realm's own page.
+#
+# - The run that gets that answer, and everything else the action route does, is account.console-fresh-authentication. This
+#   flow begins where the run found that the change needs an approval. No section of the console has such a change yet; the
+#   first ones bring their own actions, which declare the approval they need (apps/account-console/src/server/account-actions.ts).
+# - The console's server files the approval for exactly the call it will repeat, and keeps the action under a random id for
+#   the person and the console session they started it from. The browser holds the id, the address of the approval page and
+#   when it ends, never the approval's id or the input, which may be a key.
+# - The approval page is the realm's (core.account-approval), in a tab of its own or on another device, so nothing tells
+#   this page when the person has answered: it asks the route again every few seconds. The server reads where the approval
+#   stands, and repeats the change once when it is approved. An address that is not on the realm's origin is never shown.
+# - The approval is used once. A repeat the account API refuses with approval_required again, because what it changes
+#   changed meanwhile, is not sent round: the person starts the change again.
+# - Each answer is a 200 with a `kind`, as in account.console-fresh-authentication, and the exit is named after it.
+schema: delurio-graph/0
+kind: flow
+id: account.console-approval
+status: captured
+title: Wait in the console for the passkey approval of a change, and make the change once
+summary: >-
+  The account API refused a change for want of the person's passkey approval. The console files the approval of exactly
+  that change, keeps the change on its server, and shows the person the link to the realm's approval page. The page asks
+  again every few seconds. Once the person has approved, the console repeats the change with the approval, once. A change
+  that was declined, ran out, or no longer fits what was approved is not made, and the page says why. The person can call
+  the change off while it waits, which takes the approval back.
+
+scope:
+  shows: one change, from the account API's approval_required to the answer that ends the wait
+  world: open # what is not drawn is not ruled out; only `outOfView` and `assertions` are binding
+  outOfView:
+    - 'the run before it, and every other answer of the action route (account.console-fresh-authentication)'
+    - "the approval page itself, and the account API's rules of an approval (core.account-approval,
+      authority-tree.file-approval, authority-tree.approved-operation)"
+    - 'a page that is left or closed: it asks no more, and the kept change is dropped a minute after the approval ended'
+    - 'a page that gets no answer from the console: it asks again until the approval ends, and then says the change may
+      have been made'
+
+context:
+  # What the account API makes of the filing.
+  filed:
+    values: [usable, elsewhere]
+    initial: any
+    say:
+      usable: "a pending approval, whose page is on the realm's origin"
+      elsewhere: 'an answer the console cannot read, or a page on any other origin'
+  refusal:
+    values: [noPasskey, notVerified, other]
+    initial: any
+    say:
+      noPasskey: 'passkey_required: the account holds no passkey that can approve'
+      notVerified: 'account_not_verified'
+      other: 'any other problem the API names'
+  # Whether the kept change is there for this person and this browser.
+  kept:
+    values: [there, gone]
+    initial: any
+    say:
+      there: 'the id names a change this person started in this browser, and nothing took it'
+      gone: >-
+        it names none: it was made or called off already, it is another person's or another browser's, or its approval
+        ended more than a minute ago
+  approval:
+    values: [pending, approved, declined, used, over, unreadable]
+    initial: any
+    say:
+      pending: 'it waits for the person'
+      approved: 'the person approved the change'
+      declined: 'the person declined it'
+      used: 'it was used, and not by this change'
+      over: 'it expired or was taken back'
+      unreadable: 'the answer does not say where it stands'
+  time:
+    values: [within, past]
+    initial: any
+    say:
+      within: "the approval's five minutes are not over"
+      past: "they are, by the console's clock"
+  # Whether something took the change while the API was asked.
+  meanwhile:
+    values: [nothing, taken]
+    initial: any
+    say:
+      nothing: 'the change is still kept'
+      taken: 'another tab made it, the person called it off, or a new sign-in took it over'
+  changeMade: { values: [false, true], initial: false }
+  askedFor: { values: [false, true], initial: false }
+
+guards:
+  pageElsewhere: "filed == 'elsewhere'"
+  keptGone: "kept == 'gone'"
+  takenMeanwhile: "meanwhile == 'taken'"
+  isApproved: "approval == 'approved'"
+  isDeclined: "approval == 'declined'"
+  isUsed: "approval == 'used'"
+  isOver: "approval == 'over'"
+  isUnreadable: "approval == 'unreadable'"
+  timeOver: "time == 'past'"
+
+effects:
+  ask: { set: { askedFor: true } }
+  makeChange: { set: { changeMade: true } }
+  # what the person, another tab or the clock may have changed by the next time the page asks
+  moveOn: { havoc: [kept, approval, time, meanwhile] }
+
+failures:
+  filing:
+    from: accountApi
+    refused: [passkey_required, account_not_verified, bad_request, not_found]
+    unanswered: [network, timeout, undeclared_answer]
+  readingApproval:
+    from: accountApi
+    gone: [not_found]
+    session: [session_ended, unauthorized]
+    refused: [forbidden, bad_request]
+    unread: [network, timeout, server_error, too_many_requests]
+  repeating:
+    from: accountApi
+    approvalRequired: [approval_required]
+    freshSignIn: [insufficient_user_authentication]
+    session: [session_ended, unauthorized]
+    refused: [forbidden, not_found, bad_request, conflict, server_error]
+  withdrawing:
+    from: accountApi
+    refused: [not_found, conflict, network, timeout, server_error]
+
+# The main story: the person approves on the realm's page, and the change is made.
+main:
+  given:
+    filed: usable
+    refusal: noPasskey
+    kept: there
+    approval: approved
+    time: within
+    meanwhile: nothing
+  events: [RUN, DONE, ASK, DONE, DONE]
+
+initial: idle
+states:
+  idle:
+    title: A change the account API refused for want of an approval
+    source: apps/account-console/src/server/account-actions.ts:813
+    on:
+      RUN:
+        target: filing
+        say: 'the change ran without an approval, and the API answered approval_required: nothing changed'
+        source: apps/account-console/src/server/account-actions.ts:822
+      BACK:
+        target: findingAfterSignIn
+        say: >-
+          the person is back from a sign-in the repeat had asked for, and said yes to the change
+          (account.console-fresh-authentication)
+        source: apps/account-console/src/server/account-actions.ts:1006
+
+  filing:
+    title: File the approval of exactly this change
+    description: With the operation, the path parameters, the query and the body the repeat will send, from one place.
+    source: apps/account-console/src/server/account-actions.ts:742
+    invoke: { external: accountApi }
+    on:
+      DONE:
+        - guard: pageElsewhere
+          target: refused.no_page
+          say: "the answer is no pending approval, or its page is not on the realm's origin"
+          source: apps/account-console/src/server/account-actions.ts:754
+        - target: waiting
+          effect: [ask]
+          say: 'the change is kept with the approval'
+          source: apps/account-console/src/server/account-actions.ts:756
+      FAIL.refused:
+        target: refused.filing
+        say: 'the API says why it files none'
+        source: apps/account-console/src/server/account-actions.ts:751
+      FAIL.unanswered:
+        target: refused.no_page
+        say: 'no answer the console can read: nothing changed, whatever became of the approval'
+        source: apps/account-console/src/server/account-actions.ts:754
+
+  waiting:
+    title: Show the link to the approval page, and wait
+    description: >-
+      Nothing has changed. The page is never opened for the person: they go to it themselves, so a page that asks for
+      their passkey is one they opened.
+    source: apps/account-console/src/components/approval-round.tsx:136
+    response:
+      status: 200
+      body:
+        kind: approve
+        id: the id the change is kept under
+        name: the action's name
+        url: the approval page on the realm's origin
+        expiresAt: when the approval ends
+    on:
+      OPEN:
+        target: waiting
+        say: 'the person opens the approval page in a tab of its own'
+      ASK:
+        target: findingKept
+        effect: [moveOn]
+        say: 'a few seconds have passed, and the page asks again'
+        source: apps/account-console/src/components/approval-round.tsx:79
+      CANCEL:
+        target: findingToCancel
+        effect: [moveOn]
+        say: 'the person calls the change off'
+
+  findingKept:
+    title: Find the kept change
+    source: apps/account-console/src/server/account-actions.ts:963
+    always:
+      - guard: keptGone
+        target: closed.gone
+        say: "gone, another person's or another browser's: one answer"
+        source: apps/account-console/src/server/account-actions.ts:974
+      - target: readingApproval
+        say: 'it waits for its approval'
+
+  readingApproval:
+    title: Read where the approval stands
+    source: apps/account-console/src/server/account-actions.ts:994
+    invoke: { external: accountApi }
+    on:
+      DONE:
+        - guard: takenMeanwhile
+          target: closed.meanwhile
+          say: 'the change was taken while the API answered'
+          source: apps/account-console/src/server/account-actions.ts:998
+        - guard: isApproved
+          target: repeating
+          say: 'approved: the change is no longer kept, so no second ask finds it'
+          source: apps/account-console/src/server/account-actions.ts:1003
+        - guard: isDeclined
+          target: refused.declined
+          say: 'declined'
+          source: apps/account-console/src/server/account-actions.ts:663
+        - guard: isUsed
+          target: refused.used
+          say: 'used, and not by this change'
+          source: apps/account-console/src/server/account-actions.ts:666
+        - guard: isOver
+          target: refused.expired
+          say: 'expired or taken back'
+          source: apps/account-console/src/server/account-actions.ts:669
+        - guard: isUnreadable
+          target: refused.unreadable
+          say: 'the answer does not say'
+          source: apps/account-console/src/server/account-actions.ts:674
+        - guard: timeOver
+          target: refused.expired
+          say: 'pending, and its time is over'
+          source: apps/account-console/src/server/account-actions.ts:661
+        - target: waiting
+          say: 'it still waits for the person'
+          source: apps/account-console/src/server/account-actions.ts:999
+      FAIL.gone:
+        target: refused.expired
+        say: 'the API no longer has it'
+        source: apps/account-console/src/server/account-actions.ts:640
+      FAIL.session:
+        target: signed_out.read
+        say: 'the session ended'
+        source: apps/account-console/src/server/account-actions.ts:639
+      FAIL.refused:
+        target: refused.read
+        say: 'the API refuses the read'
+        source: apps/account-console/src/server/account-actions.ts:649
+      FAIL.unread:
+        - guard: timeOver
+          target: refused.expired
+          say: 'nothing could be read, and the time is over'
+          source: apps/account-console/src/server/account-actions.ts:661
+        - target: waiting
+          say: 'a read that failed for a moment says nothing of the approval'
+          source: apps/account-console/src/server/account-actions.ts:661
+
+  repeating:
+    title: Make the change with the approval, once
+    source: apps/account-console/src/server/account-actions.ts:809
+    invoke: { external: accountApi }
+    on:
+      DONE:
+        target: done
+        effect: [makeChange]
+        say: 'the change is made'
+      FAIL.approvalRequired:
+        target: refused.another_call
+        say: 'what was approved no longer fits: no second approval is asked for'
+        source: apps/account-console/src/server/account-actions.ts:816
+      FAIL.freshSignIn:
+        target: sign_in_again
+        say: 'the change needs a recent sign-in too: it is kept with its approval'
+        source: apps/account-console/src/server/account-actions.ts:875
+      FAIL.session:
+        target: signed_out.change
+        say: 'the session ended'
+        source: apps/account-console/src/server/account-actions.ts:883
+      FAIL.refused:
+        target: refused.change
+        say: 'the API refuses the change for a reason of its own'
+
+  findingAfterSignIn:
+    title: Find the change again after the sign-in
+    source: apps/account-console/src/server/account-actions.ts:1006
+    always:
+      - guard: keptGone
+        target: closed.gone
+        say: 'gone'
+        source: apps/account-console/src/server/account-actions.ts:974
+      - guard: timeOver
+        target: refused.expired
+        say: 'the sign-in outlasted the approval'
+        source: apps/account-console/src/server/account-actions.ts:1014
+      - target: repeating
+        say: 'the approval still counts'
+        source: apps/account-console/src/server/account-actions.ts:1038
+
+  findingToCancel:
+    title: Find the change to call off
+    source: apps/account-console/src/server/account-actions.ts:976
+    always:
+      - guard: keptGone
+        target: closed.gone
+        say: 'gone: it may have been made'
+        source: apps/account-console/src/server/account-actions.ts:974
+      - target: withdrawing
+        say: 'it is dropped'
+        source: apps/account-console/src/server/account-actions.ts:979
+
+  withdrawing:
+    title: Take the approval back
+    description: So that nobody gives it any more. Nothing runs with it either way, and it ends by itself.
+    source: apps/account-console/src/server/account-actions.ts:982
+    invoke: { external: accountApi }
+    on:
+      DONE:
+        target: cancelled
+        say: 'taken back'
+      FAIL.refused:
+        target: cancelled
+        say: 'it could not be taken back: the change is dropped all the same'
+
+  # Exits
+
+  done:
+    type: final
+    title: Say that the change is made
+    source: apps/account-console/src/server/account-actions.ts:898
+    response: { status: 200, body: { kind: done, name: the action's name } }
+
+  cancelled:
+    type: final
+    title: Say that nothing was changed
+    source: apps/account-console/src/server/account-actions.ts:984
+    response: { status: 200, body: { kind: cancelled } }
+
+  closed.gone:
+    type: final
+    title: Say that the change no longer waits
+    response: { status: 200, body: { kind: closed } }
+
+  closed.meanwhile:
+    type: final
+    title: Say that the change no longer waits, once the API answered
+    response: { status: 200, body: { kind: closed } }
+
+  sign_in_again:
+    type: final
+    title: Send the person to sign in again, with the change and its approval kept
+    description: account.console-fresh-authentication draws the sign-in and the question after it.
+    response:
+      status: 200
+      body:
+        { kind: signInAgain, url: the console's sign-in for the max age asked }
+
+  signed_out.read:
+    type: final
+    title: Say that the person was signed out, at a read
+    response: { status: 200, body: { kind: signedOut } }
+
+  signed_out.change:
+    type: final
+    title: Say that the person was signed out, at the change
+    response: { status: 200, body: { kind: signedOut } }
+
+  refused.filing:
+    type: final
+    title: Say why no approval was filed
+    response:
+      status: 200
+      body: { kind: refused, status: the status of the problem, code: its code }
+
+  refused.no_page:
+    type: final
+    title: Say that no approval could be had
+    response:
+      status: 200
+      body: { kind: refused, status: 502, code: approval_unavailable }
+
+  refused.declined:
+    type: final
+    title: Say that the change was declined
+    response:
+      status: 200
+      body: { kind: refused, status: 403, code: approval_declined }
+
+  refused.used:
+    type: final
+    title: Say that the approval was used already
+    response:
+      status: 200
+      body: { kind: refused, status: 409, code: approval_used }
+
+  refused.expired:
+    type: final
+    title: Say that the approval ran out or was taken back
+    response:
+      status: 200
+      body: { kind: refused, status: 410, code: approval_expired }
+
+  refused.unreadable:
+    type: final
+    title: Say that the approval cannot be read
+    response:
+      status: 200
+      body: { kind: refused, status: 502, code: approval_unavailable }
+
+  refused.read:
+    type: final
+    title: Say why the approval could not be read
+    response:
+      status: 200
+      body: { kind: refused, status: the status of the problem, code: its code }
+
+  refused.another_call:
+    type: final
+    title: Say that the approval does not fit the change any more
+    response:
+      status: 200
+      body: { kind: refused, status: 403, code: approval_required }
+
+  refused.change:
+    type: final
+    title: Say why the change was not made
+    response:
+      status: 200
+      body: { kind: refused, status: the status of the problem, code: its code }
+
+assertions:
+  - id: no-change-without-an-approval
+    never: "changeMade and approval != 'approved' and askedFor"
+    say: 'The change is repeated only once the API says the person approved it'
+    source: apps/account-console/src/server/account-actions.ts:1002
+  - id: a-called-off-change-is-not-made
+    never: "state == 'cancelled' and changeMade"
+    say: 'A change the person called off is not made, whether or not its approval could be taken back'
+    source: apps/account-console/src/server/account-actions.ts:979

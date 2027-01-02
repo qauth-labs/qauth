@@ -112,6 +112,8 @@ scope:
     - "the shell on a page of an action's own that could not load: nobody would see the answer, so it shows the way to
       the page again (as on open_page) in place of the question, and the action stays kept"
     - 'the kept actions of this process (in its memory): their bounds, and that a process that restarts keeps none'
+    - "a change that needs the person's passkey approval (#1665): the account API answers approval_required, and the action
+      waits for the approval as account.console-approval draws"
     - "the refresh of the session's access token behind each call, which ends the session when the realm refuses its
       refresh token"
 
