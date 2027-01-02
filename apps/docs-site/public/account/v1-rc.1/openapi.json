@@ -11307,6 +11307,238 @@
         }
       }
     },
+    "/account/v1-rc.1/agent-sessions/revoke-all": {
+      "post": {
+        "operationId": "account.agentSessions.revokeAll",
+        "summary": "End every agent session",
+        "description": "End every live session of the person at once, for somebody who no longer trusts their agents: every node of each and its refresh token, and every refresh token of an agent that is in no session. What an agent was given before then starts no session afterwards, neither a code nor an access token: the person approves it anew. An access token of an agent in no session works until it expires. The person’s browser sessions and their other apps go on. It must not wait, so it asks for no fresh sign-in, and no rate limit counts or refuses a call with a good token. `too_many_requests` is for calls without one, by address. `service_unavailable` as for one session: everything has ended, and the same call sent again answers counts of 0. Served while `AUTHORITY_TREE_ENABLED` is on.\n\nToken: audience `urn:qauth:aud:account:v1-rc.1`; no fresh authentication; an act-chain token is refused.",
+        "tags": [
+          "Agent sessions"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "dpopAuth": []
+          }
+        ],
+        "x-qauth-stability": "experimental",
+        "x-qauth-class": "write",
+        "x-qauth-permission": "agentSessions.write",
+        "x-qauth-audience": "urn:qauth:aud:account:v1-rc.1",
+        "x-qauth-fresh-authentication": "none",
+        "x-qauth-act-chain": "refused",
+        "responses": {
+          "200": {
+            "description": "What ended.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentSessionsEnd"
+                },
+                "example": {
+                  "endedSessions": 3,
+                  "endedNodes": 5,
+                  "lastTokenExpiresAt": "2027-01-05T08:05:00Z"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request: `bad_request`.",
+            "x-qauth-problem-codes": [
+              "bad_request"
+            ],
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "examples": {
+                  "bad_request": {
+                    "$ref": "#/components/examples/bad_request"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized: `unauthorized` or `access_token_expired` or `invalid_access_token` or `invalid_dpop_proof`.",
+            "x-qauth-problem-codes": [
+              "unauthorized",
+              "access_token_expired",
+              "invalid_access_token",
+              "invalid_dpop_proof"
+            ],
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              },
+              "WWW-Authenticate": {
+                "$ref": "#/components/headers/Challenge"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "examples": {
+                  "unauthorized": {
+                    "$ref": "#/components/examples/unauthorized"
+                  },
+                  "access_token_expired": {
+                    "$ref": "#/components/examples/access_token_expired"
+                  },
+                  "invalid_access_token": {
+                    "$ref": "#/components/examples/invalid_access_token"
+                  },
+                  "invalid_dpop_proof": {
+                    "$ref": "#/components/examples/invalid_dpop_proof"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden: `forbidden` or `delegated_token_refused`.",
+            "x-qauth-problem-codes": [
+              "forbidden",
+              "delegated_token_refused"
+            ],
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              },
+              "WWW-Authenticate": {
+                "$ref": "#/components/headers/ScopeChallenge"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "examples": {
+                  "forbidden": {
+                    "$ref": "#/components/examples/forbidden"
+                  },
+                  "delegated_token_refused": {
+                    "$ref": "#/components/examples/delegated_token_refused"
+                  }
+                }
+              }
+            }
+          },
+          "421": {
+            "description": "Misdirected Request: `misdirected_request`.",
+            "x-qauth-problem-codes": [
+              "misdirected_request"
+            ],
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "examples": {
+                  "misdirected_request": {
+                    "$ref": "#/components/examples/misdirected_request"
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests: `too_many_requests`.",
+            "x-qauth-problem-codes": [
+              "too_many_requests"
+            ],
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              },
+              "Retry-After": {
+                "$ref": "#/components/headers/RetryAfter"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "examples": {
+                  "too_many_requests": {
+                    "$ref": "#/components/examples/too_many_requests"
+                  }
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error: `internal_error`.",
+            "x-qauth-problem-codes": [
+              "internal_error"
+            ],
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "examples": {
+                  "internal_error": {
+                    "$ref": "#/components/examples/internal_error"
+                  }
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable: `service_unavailable`.",
+            "x-qauth-problem-codes": [
+              "service_unavailable"
+            ],
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "examples": {
+                  "service_unavailable": {
+                    "$ref": "#/components/examples/service_unavailable"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/account/v1-rc.1/agent-tokens/{jti}/revoke": {
       "post": {
         "operationId": "account.agentTokens.revoke",
@@ -15394,6 +15626,40 @@
           }
         },
         "required": [
+          "endedNodes",
+          "lastTokenExpiresAt"
+        ],
+        "additionalProperties": false
+      },
+      "AgentSessionsEnd": {
+        "type": "object",
+        "description": "What the end of everything ended.",
+        "properties": {
+          "endedSessions": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 2147483647,
+            "description": "How many sessions ended: every one that was live. 0 when none was. An agent that held a refresh token in no session lost that too, and is not counted."
+          },
+          "endedNodes": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 2147483647,
+            "description": "How many nodes of those sessions ended, counted as for one session."
+          },
+          "lastTokenExpiresAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "maxLength": 30,
+            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?Z$",
+            "description": "When the last token of those sessions expires; `null` when no session ended. QAuth refuses them from now on. Until then a resource server that checks a token by its signature alone may take one."
+          }
+        },
+        "required": [
+          "endedSessions",
           "endedNodes",
           "lastTokenExpiresAt"
         ],
