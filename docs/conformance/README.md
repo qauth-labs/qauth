@@ -26,10 +26,11 @@ job summary, so every PR shows the delta without downloading anything.
 
 ## Running it
 
-The gate joins two reports: the in-repo unit suite, and the
+The gate joins three reports: the in-repo unit suite's, and two of the
 [wire suite](../../apps/wire-suite/README.md), which tests the built server over
-HTTP. Each suite runs once, with two reporters; the JSON report is what the gate
-reads.
+HTTP: one of a server with its switches at their defaults, and one of a server
+with the Authority Tree on. Each runs once, with two reporters; the JSON report is
+what the gate reads.
 
 ```bash
 pnpm exec vitest run --config vitest.unit.config.mts --coverage --reporter=default \
@@ -39,7 +40,11 @@ pnpm exec vitest run --config vitest.unit.config.mts --coverage --reporter=defau
 pnpm exec nx run wire-suite:run -- --reporter=default \
   --reporter=json --outputFile.json="$PWD/dist/wire-report.json"
 
-pnpm spec-matrix    # node scripts/spec-matrix.mjs --vitest-report dist/vitest-report.json --vitest-report dist/wire-report.json --out-dir dist/conformance, then pnpm wire-coverage
+# Against a server with the Authority Tree on (the same README).
+pnpm exec nx run wire-suite:run -- --project authority-tree --reporter=default \
+  --reporter=json --outputFile.json="$PWD/dist/wire-authority-tree-report.json"
+
+pnpm spec-matrix    # node scripts/spec-matrix.mjs with a --vitest-report for each of the three, --out-dir dist/conformance, then pnpm wire-coverage
 ```
 
 `--vitest-report` may be given any number of times. A test in any of the reports
@@ -50,7 +55,7 @@ Exit codes: `0` clean, `1` gate failure, `2` input error. A missing, empty or
 shape-changed report is an **input error**, never a clean matrix — certification
 evidence that fails open is worse than no evidence at all. Each report is checked
 on its own: a broken wire report exits `2` even when the unit report is fine, so
-the matrix can never pass on one suite while the other silently dropped out.
+the matrix can never pass on one suite while another silently dropped out.
 
 ## Operations: the wire coverage gate
 

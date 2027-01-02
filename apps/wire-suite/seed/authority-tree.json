@@ -1,0 +1,104 @@
+{
+  "realm": "master",
+  "clients": [
+    {
+      "client_id": "lead",
+      "name": "Wire suite lead",
+      "description": "An agent type that starts reviewers and leads. Provisioned for the black-box wire suite (apps/wire-suite). Never seed this into a deployment that serves real users.",
+      "is_agent": true,
+      "max_agent_mode": "admin",
+      "spawn_allowlist": ["lead", "reviewer"],
+      "registered_rights": {
+        "git": {
+          "actions": ["read", "write"],
+          "locations": [
+            "https://git.example.com/acme/widgets",
+            "https://git.example.com/acme/gears"
+          ]
+        }
+      },
+      "grant_types": [
+        "authorization_code",
+        "refresh_token",
+        "urn:ietf:params:oauth:grant-type:token-exchange"
+      ],
+      "response_types": ["code"],
+      "scopes": [
+        "openid",
+        "read:notes",
+        "write:notes",
+        "agent:readonly",
+        "agent:admin"
+      ],
+      "audience": [
+        "lead",
+        "reviewer",
+        "solo",
+        "https://api.example.com/notes",
+        "https://api.example.com/tasks"
+      ],
+      "redirect_uris": ["http://127.0.0.1:9/wire-suite/lead-callback"],
+      "require_pkce": true,
+      "token_endpoint_auth_method": "private_key_jwt"
+    },
+    {
+      "client_id": "reviewer",
+      "name": "Wire suite reviewer",
+      "description": "An agent type that starts nothing and is registered for no write scope and no write action. It lists agent:admin, which its max_agent_mode forbids: the wire suite asks for it. Never seed this into a deployment that serves real users.",
+      "is_agent": true,
+      "max_agent_mode": "readonly",
+      "spawn_allowlist": [],
+      "registered_rights": {
+        "git": {
+          "actions": ["read"],
+          "locations": [
+            "https://git.example.com/acme/widgets",
+            "https://git.example.com/acme/gears"
+          ]
+        }
+      },
+      "grant_types": [
+        "authorization_code",
+        "refresh_token",
+        "urn:ietf:params:oauth:grant-type:token-exchange"
+      ],
+      "response_types": ["code"],
+      "scopes": ["openid", "read:notes", "agent:readonly", "agent:admin"],
+      "redirect_uris": ["http://127.0.0.1:9/wire-suite/reviewer-callback"],
+      "require_pkce": true,
+      "token_endpoint_auth_method": "private_key_jwt"
+    },
+    {
+      "client_id": "solo",
+      "name": "Wire suite solo",
+      "description": "An agent type with an empty spawn_allowlist whose own name is in the audience of its tokens. Provisioned for the black-box wire suite (apps/wire-suite). Never seed this into a deployment that serves real users.",
+      "is_agent": true,
+      "max_agent_mode": "readonly",
+      "spawn_allowlist": [],
+      "grant_types": [
+        "authorization_code",
+        "refresh_token",
+        "urn:ietf:params:oauth:grant-type:token-exchange"
+      ],
+      "response_types": ["code"],
+      "scopes": ["openid", "read:notes"],
+      "audience": ["solo", "https://api.example.com/notes"],
+      "redirect_uris": ["http://127.0.0.1:9/wire-suite/solo-callback"],
+      "require_pkce": true,
+      "token_endpoint_auth_method": "private_key_jwt"
+    },
+    {
+      "client_id": "notes-api",
+      "name": "Wire suite notes API",
+      "description": "No agent: the resource server of https://api.example.com/notes, which introspects the tokens made for it, and the client the run's account is signed up through. Provisioned for the black-box wire suite (apps/wire-suite). Never seed this into a deployment that serves real users.",
+      "grant_types": ["authorization_code"],
+      "response_types": ["code"],
+      "scopes": ["openid"],
+      "audience": ["https://api.example.com/notes"],
+      "redirect_uris": ["http://127.0.0.1:9/wire-suite/notes-callback"],
+      "require_pkce": true,
+      "token_endpoint_auth_method": "private_key_jwt",
+      "hosted_flows": ["register"]
+    }
+  ]
+}
