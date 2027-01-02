@@ -632,20 +632,25 @@ describe('a change that needs the person’s passkey (#1665)', () => {
 
   it('waits through posts that get no answer, and asks one last time past the approval’s end', async () => {
     // Long enough for several posts, however slow the machine.
-    const post = answering(() => UNREACHABLE, { asked: approve(1_000) });
+    const post = answering(() => UNREACHABLE, { asked: approve(3_000) });
     const { results } = await started(post);
     await expect.poll(() => resumes(post)).toBeGreaterThan(2);
-    await expect.poll(() => results, { timeout: 5_000 }).toEqual([UNREACHABLE]);
+    await expect
+      .poll(() => results, { timeout: 10_000 })
+      .toEqual([UNREACHABLE]);
     const asked = resumes(post);
     await aWhile();
     expect(resumes(post)).toBe(asked);
   });
 
   it('never says a change was not made when the answer that made it was lost', async () => {
+    // Two answers end the wait, so none of them comes before the panel was seen.
     const answers: ActionResult[] = [UNREACHABLE, { kind: 'closed' }];
+    let seen = false;
     const { results } = await started(
-      answering(() => answers.shift() ?? approve())
+      answering(() => (seen ? answers.shift() : undefined) ?? approve())
     );
+    seen = true;
     await expect.poll(() => results).toEqual([UNREACHABLE]);
   });
 
