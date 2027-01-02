@@ -1,4 +1,5 @@
 export * from './lib/admin-diff';
+export * from './lib/agent-action';
 export * from './lib/always-on';
 export * from './lib/artifacts';
 export * from './lib/definition';

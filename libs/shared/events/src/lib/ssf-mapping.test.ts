@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
 
+import { QAUTH_AGENT_ACTION } from './agent-action';
 import {
   defineEventType,
   type EventTypeDefinition,
@@ -705,6 +706,10 @@ describe('the mapping table of #540', () => {
         event.uri
       ).toBeDefined();
     }
+    // The one QAuth receives (#1658), which ADR-014 §7 names by an address.
+    expect(QAUTH_AGENT_ACTION).toMatch(
+      /^https:\/\/schemas\.qauth\.dev\/secevent\/[a-z-]+\/v[1-9][0-9]*-rc\.(0|[1-9][0-9]*)$/
+    );
   });
 
   it('maps only to events that are listed, and lists every QAuth-defined one in use', () => {
