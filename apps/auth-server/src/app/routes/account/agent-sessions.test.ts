@@ -539,6 +539,25 @@ describe('one session', () => {
     });
   });
 
+  it('says that the end of the root’s grant ended it, and of which kind (#1711)', async () => {
+    const { treeId } = await family();
+    for (const row of store.rows)
+      Object.assign(row, {
+        revokedAt: Date.now(),
+        revokedBy: 'system',
+        revokeReason: 'consent_revoked',
+      });
+
+    const { session, nodes } = await read(treeId);
+
+    expect(session).toMatchObject({ state: 'ended', liveNodes: 0 });
+    for (const node of nodes)
+      expect(node).toMatchObject({
+        endedBy: { type: 'system' },
+        endReason: 'consent_revoked',
+      });
+  });
+
   it('shows the 20 newest of 25 tokens of a node, and lists them all over two pages', async () => {
     const { treeId, lead, root } = await family();
     const newer: (typeof root.jti)[] = [root.jti];

@@ -681,8 +681,39 @@ export interface AgentNode {
     /** For `node`: its id. */
     nodeId?: string;
   } | null;
-  /** Why it was ended; `null` when nothing but time ended it. `client_revocation`: a client revoked a token of its own (RFC 7009). `owner_revocation`: the person ended it through this API. */
-  endReason: 'client_revocation' | 'owner_revocation' | (string & {});
+  /** Why it was ended; `null` when nothing but time ended it. `client_revocation`: a client revoked a token of its own (RFC 7009). `owner_revocation`: the person ended it through this API. Any other value says what the refresh token of the session was revoked for, which ends the whole session: `consent_revoked`, for one, when access of the app was withdrawn. `endedBy` is then `system`, whoever did that. */
+  endReason:
+    | 'client_revocation'
+    | 'owner_revocation'
+    | 'code_replay'
+    | 'device_code_replay'
+    | 'replay_detected'
+    | 'consent_revoked'
+    | 'client_access_revoked'
+    | 'session_ended'
+    | 'logout'
+    | 'admin_signed_out'
+    | 'realm_signed_out'
+    | 'password_changed'
+    | 'password_reset'
+    | 'identifier_changed'
+    | 'new_credential_removed'
+    | 'credentials_removed'
+    | 'linked_account_removed'
+    | 'account_disabled'
+    | 'user_disabled'
+    | 'issued_before_disablement'
+    | 'client_suspended'
+    | 'issued_before_client_suspension'
+    | 'cimd_client_id_mismatch'
+    | 'first_party_profile_removed'
+    | 'administrative_consent_lapsed'
+    | 'key_retired'
+    | 'family_expired'
+    | 'authority_tree_off'
+    | 'rotated'
+    | 'unknown'
+    | (string & {});
   /** Its 20 newest tokens, newest first. `account.agentSessions.nodeTokens.list` lists every one. */
   tokens: AgentToken[];
   /** How many tokens it has. A token is kept for 90 days after it expired, unless the operator set another time. */
