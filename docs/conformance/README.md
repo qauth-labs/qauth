@@ -123,6 +123,13 @@ When the gate reports such a row as unproven it names the pattern, so the fix â€
 cite the test that really proves the sentence, or correct the pattern â€” is
 obvious from the annotation alone.
 
+A row may hold in several places: two endpoints, or two kinds of client. Give it
+a **list** of patterns then. Each pattern needs a passing test of its own, and the
+matrix names one test for each. With one pattern `a|b` either test is enough, so
+the row would stay proven after the test of one of the places is gone. Write
+`a|b` inside a pattern only for two tests of the same place, such as a unit test
+and a wire test.
+
 ### The four statuses
 
 The distinctions carry the whole value of the document.

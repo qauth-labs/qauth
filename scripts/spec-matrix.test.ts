@@ -547,6 +547,67 @@ describe('spec-matrix — evidenceMatch narrows what counts as proof', () => {
     expect(result.stderr).toContain('unproven: rfc9999 §2');
   });
 
+  it('wants a passing test for each pattern of a list, and names the one it lacks (#1753)', () => {
+    const here = 'does it at the first endpoint (RFC 9999 §2)';
+    const there = 'does it at the second endpoint (RFC 9999 §2)';
+    const rows = [
+      row({ evidenceMatch: ['first endpoint', 'second endpoint'] }),
+    ];
+
+    const one = run({
+      rows,
+      reportBody: report([{ fullName: here }, { fullName: here }]),
+    });
+    expect(one.status).toBe(EXIT_GATE);
+    expect(one.stderr).toContain('unproven: rfc9999 §2');
+    expect(one.stderr).toContain('matches its evidenceMatch `second endpoint`');
+
+    const skipped = run({
+      rows,
+      reportBody: report([
+        { fullName: here },
+        { fullName: there, status: 'skipped' },
+      ]),
+    });
+    expect(skipped.status).toBe(EXIT_GATE);
+    expect(skipped.stderr).toContain(
+      `its only citing tests did not pass (skipped: ${there})`
+    );
+
+    const both = run({
+      rows,
+      reportBody: report([{ fullName: here }]),
+      extraReports: [report([{ fullName: there }])],
+    });
+    expect(both.status).toBe(EXIT_OK);
+    // The Evidence column names a test of each place.
+    expect(readFileSync(join(both.outDir, 'matrix.md'), 'utf8')).toContain(
+      `2 test(s), e.g. ${here}; ${there} |`
+    );
+  });
+
+  it.each([
+    ['an empty list', [], 'must be a non-empty regular-expression'],
+    ['an empty pattern', ['fixture', ''], 'must be a non-empty'],
+    ['a number', ['fixture', 9999], 'must be a non-empty'],
+    [
+      'a pattern that will not compile',
+      ['fixture', '([unterminated'],
+      'not a valid regular expression',
+    ],
+  ])(
+    'exits 1 on a list that holds or is %s, though a test matches the rest of it',
+    (_what, evidenceMatch, problem) => {
+      const result = run({
+        rows: [row({ evidenceMatch })],
+        reportBody: report([{ fullName: CITING }]),
+      });
+
+      expect(result.status).toBe(EXIT_GATE);
+      expect(result.stderr).toContain(problem);
+    }
+  );
+
   it('exits 1 when evidenceMatch is put on a row that is not `covered`', () => {
     const result = run({
       rows: [
