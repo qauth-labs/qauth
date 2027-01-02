@@ -46,6 +46,7 @@ import { serviceAccounts } from '../schema/service-accounts';
 import { sessionClients } from '../schema/sessions';
 import { tokenMappers } from '../schema/token-mappers';
 import { authorizationCodes, refreshTokens } from '../schema/tokens';
+import { lockClientsForEnd } from './client-end-locks';
 import { withLongStatement } from './long-statement';
 import { returnedRow } from './returned-row';
 import { scanUnshowableRedirectUris } from './unshowable-redirect-uris';
@@ -53,6 +54,31 @@ import { scanUnshowableRedirectUris } from './unshowable-redirect-uris';
 /** The client row `id` names in `realmId`: a client of another realm matches nothing (#489). */
 function clientOfRealm(realmId: string, id: string) {
   return and(eq(oauthClients.realmId, realmId), eq(oauthClients.id, id));
+}
+
+/** The columns whose write may end nodes of Authority Trees, by a trigger (migration 0156, #1725). */
+const NODE_ENDING_COLUMNS = ['isAgent', 'maxAgentMode', 'suspended'] as const;
+
+/**
+ * Run `write`, which writes `data` to the client of the realm, in `tx` or outside
+ * one. When `data` names one of {@link NODE_ENDING_COLUMNS}, in a transaction that
+ * holds the client's token lock first ({@link lockClientsForEnd}).
+ */
+function writeClient<T>(
+  defaultDb: DbClient,
+  tx: DbClient | undefined,
+  client: { readonly realmId: string; readonly id: string },
+  data: Readonly<
+    Partial<Record<(typeof NODE_ENDING_COLUMNS)[number], unknown>>
+  >,
+  write: (invoker: DbClient) => Promise<T>
+): Promise<T> {
+  if (NODE_ENDING_COLUMNS.every((column) => data[column] === undefined))
+    return write(tx ?? defaultDb);
+  return withLongStatement(defaultDb, tx, async (invoker) => {
+    await lockClientsForEnd(invoker, clientOfRealm(client.realmId, client.id));
+    return write(invoker);
+  });
 }
 
 /** The authentication methods that check a client secret. */
@@ -665,16 +691,23 @@ export function createOAuthClientsRepository(
       data: AdminUpdateOAuthClient,
       tx?: DbClient
     ): Promise<OAuthClient> {
-      const invoker = tx ?? defaultDb;
-      const [client] = await invoker
-        .update(oauthClients)
-        .set({
-          ...withRetiredSecrets(adminColumnsOf(data)),
-          unusedSince: null,
-          updatedAt: Date.now(),
-        })
-        .where(clientOfRealm(realmId, id))
-        .returning();
+      const columns = adminColumnsOf(data);
+      const [client] = await writeClient(
+        defaultDb,
+        tx,
+        { realmId, id },
+        columns,
+        (invoker) =>
+          invoker
+            .update(oauthClients)
+            .set({
+              ...withRetiredSecrets(columns),
+              unusedSince: null,
+              updatedAt: Date.now(),
+            })
+            .where(clientOfRealm(realmId, id))
+            .returning()
+      );
       if (!client) {
         throw new NotFoundError('OAuthClient', id);
       }
@@ -694,16 +727,23 @@ export function createOAuthClientsRepository(
       data: ImportUpdateOAuthClient,
       tx?: DbClient
     ): Promise<OAuthClient> {
-      const invoker = tx ?? defaultDb;
-      const [client] = await invoker
-        .update(oauthClients)
-        .set({
-          ...withRetiredSecrets(importColumnsOf(data)),
-          unusedSince: null,
-          updatedAt: Date.now(),
-        })
-        .where(clientOfRealm(realmId, id))
-        .returning();
+      const columns = importColumnsOf(data);
+      const [client] = await writeClient(
+        defaultDb,
+        tx,
+        { realmId, id },
+        columns,
+        (invoker) =>
+          invoker
+            .update(oauthClients)
+            .set({
+              ...withRetiredSecrets(columns),
+              unusedSince: null,
+              updatedAt: Date.now(),
+            })
+            .where(clientOfRealm(realmId, id))
+            .returning()
+      );
       if (!client) {
         throw new NotFoundError('OAuthClient', id);
       }
@@ -924,7 +964,6 @@ export function createOAuthClientsRepository(
       data: UpdateOAuthClient,
       tx?: DbClient
     ): Promise<OAuthClient> {
-      const invoker = tx ?? defaultDb;
       const updateData = {
         ...withRetiredSecrets(withoutFirstPartyColumns(data)),
         unusedSince: null,
@@ -932,11 +971,18 @@ export function createOAuthClientsRepository(
       };
 
       try {
-        const [client] = await invoker
-          .update(oauthClients)
-          .set(updateData)
-          .where(clientOfRealm(realmId, id))
-          .returning();
+        const [client] = await writeClient(
+          defaultDb,
+          tx,
+          { realmId, id },
+          data,
+          (invoker) =>
+            invoker
+              .update(oauthClients)
+              .set(updateData)
+              .where(clientOfRealm(realmId, id))
+              .returning()
+        );
 
         if (!client) {
           throw new NotFoundError('OAuthClient', id);
@@ -954,8 +1000,26 @@ export function createOAuthClientsRepository(
       }
     },
 
+    async lockForNodesEnd(
+      realmId: string,
+      clientIds: readonly string[],
+      tx: DbClient
+    ): Promise<void> {
+      if (clientIds.length === 0) return;
+      await lockClientsForEnd(
+        tx,
+        and(
+          eq(oauthClients.realmId, realmId),
+          inArray(oauthClients.clientId, [...clientIds])
+        )
+      );
+    },
+
     /**
-     * Delete an OAuth client of the realm by ID
+     * Delete an OAuth client of the realm by ID. Its nodes in Authority Trees end
+     * with it, by a trigger (migration 0156, #1725); a caller's `tx` must be READ
+     * COMMITTED, and not hold the client's row `FOR UPDATE`, which a rotation
+     * under way waits for.
      *
      * @param realmId - Realm the request was resolved to
      * @param id - OAuth client ID
@@ -964,11 +1028,16 @@ export function createOAuthClientsRepository(
      */
     async delete(realmId: string, id: string, tx?: DbClient): Promise<boolean> {
       // The delete cascades to every token, code and consent of the client.
-      const [client] = await withLongStatement(defaultDb, tx, (invoker) =>
-        invoker
-          .delete(oauthClients)
-          .where(clientOfRealm(realmId, id))
-          .returning()
+      const [client] = await withLongStatement(
+        defaultDb,
+        tx,
+        async (invoker) => {
+          await lockClientsForEnd(invoker, clientOfRealm(realmId, id));
+          return invoker
+            .delete(oauthClients)
+            .where(clientOfRealm(realmId, id))
+            .returning();
+        }
       );
       return !!client;
     },

@@ -130,11 +130,13 @@ describe('createUsersRepository — malformed ids', () => {
     await expect(users.lockForDeletion(REALM_ID, id, db)).resolves.toBe(false);
     await expect(users.deleteAccount(REALM_ID, id, db)).resolves.toBe(false);
 
-    expect(queries.map((query) => query.text)).toEqual([
+    // The token locks come before (`client-end-locks.test.ts`).
+    const calls = queries.filter(({ text }) => text.includes('"users_'));
+    expect(calls.map((query) => query.text)).toEqual([
       'select "id" from "users_lock_for_deletion"($1::uuid, $2::uuid)',
       'select "id" from "users_delete_account"($1::uuid, $2::uuid)',
     ]);
-    for (const query of queries) expect(query.values).toEqual([REALM_ID, id]);
+    for (const query of calls) expect(query.values).toEqual([REALM_ID, id]);
   });
 
   it('asks and deletes a person’s own account through the definer functions of migration 0120, by the realm (#692)', async () => {
@@ -180,11 +182,12 @@ describe('createUsersRepository — malformed ids', () => {
       users.endUnclaimed(REALM_ID, 'not-an-id', 'ada@example.com', db)
     ).resolves.toBeNull();
 
-    expect(queries.map((query) => query.text)).toEqual([
+    const calls = queries.filter(({ text }) => text.includes('"users_'));
+    expect(calls.map((query) => query.text)).toEqual([
       'select "id" from "users_lock_unclaimed"($1::uuid, $2::uuid, $3::varchar)',
       'select "id", "successor" from "users_end_unclaimed"($1::uuid, $2::uuid, $3::varchar)',
     ]);
-    for (const query of queries)
+    for (const query of calls)
       expect(query.values).toEqual([REALM_ID, id, 'ada@example.com']);
   });
 

@@ -1210,6 +1210,20 @@ export interface OAuthClientsRepository extends RealmScopedRepository<
   createByAdmin(data: NewOAuthClient, tx?: DbClient): Promise<OAuthClient>;
 
   /**
+   * Take the locks that {@link delete}, and an update of `isAgent`,
+   * `maxAgentMode` or `suspended`, takes before it writes, for every client of
+   * the realm in `clientIds` at once (#1725). Such a write may end nodes of
+   * Authority Trees, and holds their trees until `tx` ends. So a transaction that
+   * writes several clients calls this first, before any row of a token is locked
+   * and any event is recorded.
+   */
+  lockForNodesEnd(
+    realmId: string,
+    clientIds: readonly string[],
+    tx: DbClient
+  ): Promise<void>;
+
+  /**
    * Update a client as the admin API does (#632): the columns of
    * {@link AdminUpdateOAuthClient} only, every other key dropped.
    *
