@@ -862,7 +862,8 @@ export const oauthClients = pgTable(
      * lets it report nothing.
      *
      * OPERATOR-SET, NOT SELF-ASSERTED, exactly like `max_agent_mode`: only the seed
-     * manifest writes it, and never for a public client. Dynamic registration,
+     * manifest writes it, and refuses it on a public client. An admin may make a client
+     * public later, and its list stays: who reads it asks that too. Dynamic registration,
      * `POST /api/clients` and CIMD materialisation pin it to NULL, and
      * `UpdateOAuthClient` excludes it.
      */

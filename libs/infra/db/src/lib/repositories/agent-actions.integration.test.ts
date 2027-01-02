@@ -270,7 +270,8 @@ describe('what agents did, as others report it (real Postgres, #1678)', () => {
       await createRealmsRepository(db()).create({ name: 'other' })
     ).id;
     const { jti } = await mint({ realmId: elsewhere });
-    for (const subject of [randomUUID(), jti])
+    // A sender may name any text.
+    for (const subject of [randomUUID(), jti, 'no-uuid', `${jti}\n`])
       expect(await actions.insert(report(subject))).toBe('unknown_subject');
 
     const { rows: count } = await pool().query(
@@ -380,6 +381,7 @@ describe('what agents did, as others report it (real Postgres, #1678)', () => {
     expect(await ledger.deleteEndedTrees(PURGE)).toBe(1);
 
     expect((await rows()).map(({ setJti }) => setJti)).toEqual(['goes-on']);
+    expect(await actions.insert(report(ended.jti))).toBe('unknown_subject');
   });
 
   it('deletes in a tree that goes on what was received past the retention, in batches, and keeps the newer', async () => {
@@ -409,44 +411,23 @@ describe('what agents did, as others report it (real Postgres, #1678)', () => {
     ]);
   });
 
-  it('leaves no action behind when a report comes while its tree is deleted', async () => {
-    const ended = await mint({ expiresAt: OLD });
-    let purge: Promise<number> | undefined;
+  it('waits for nothing that holds the root of the tree, and holds no mint and no end of it up', async () => {
+    const root = await mint();
     await db().transaction(async (tx) => {
-      expect(await actions.insert(report(ended.jti), tx)).toBe('stored');
-      purge = ledger.deleteEndedTrees(PURGE);
-      // The report holds the row of its token, which is the root here: the purge
-      // passes the tree over and does not wait.
-      expect(await purge).toBe(0);
-    });
-    const child = await mint({
-      treeId: ended.treeId,
-      kind: 'spawn',
-      parentJti: ended.jti,
-      parentNodeId: ended.nodeId,
-      depth: 1,
-      expiresAt: OLD,
+      await ledger.lockRoot(realmId, root.treeId, tx);
+      expect(await actions.insert(report(root.jti))).toBe('stored');
     });
     await db().transaction(async (tx) => {
-      expect(await actions.insert(report(child.jti), tx)).toBe('stored');
-      purge = ledger.deleteEndedTrees(PURGE);
-      // Until it waits for this transaction.
-      await expect
-        .poll(
-          async () =>
-            (
-              await pool().query(
-                `SELECT 1 FROM pg_stat_activity
-                  WHERE datname = current_database() AND wait_event_type = 'Lock'`
-              )
-            ).rowCount
-        )
-        .toBe(1);
+      expect(await actions.insert(report(root.jti), tx)).toBe('stored');
+      await db().transaction(async (other) => {
+        // Fail, and do not hang, where the report holds the row.
+        await other.execute(`SET LOCAL lock_timeout = '5s'`);
+        expect(
+          await ledger.lockRoot(realmId, root.treeId, other)
+        ).toMatchObject({ jti: root.jti });
+      });
     });
-
-    expect(await purge).toBe(2);
-    expect(await rows()).toEqual([]);
-    expect(await actions.insert(report(child.jti))).toBe('unknown_subject');
+    expect(await rows()).toHaveLength(2);
   });
 
   it('keeps its rows when the account is deleted, as the ledger does, and loses them with the realm', async () => {

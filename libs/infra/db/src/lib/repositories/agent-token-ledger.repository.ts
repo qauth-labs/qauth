@@ -612,8 +612,8 @@ export function createAgentTokenLedgerRepository(
         const deleted = await tx
           .delete(agentTokenLedger)
           .where(inArray(agentTokenLedger.treeId, trees));
-        // After the tokens: a report locks the row of its token, so one that was
-        // being stored is there by now, and a later one finds no token.
+        // After the tokens, without which no later report is stored. One that had
+        // found its token before may be missed here, and goes by its own age.
         await tx
           .delete(agentActions)
           .where(inArray(agentActions.treeId, trees));

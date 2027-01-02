@@ -51,6 +51,10 @@ export interface AgentActionsRepository {
   /**
    * Store a report, once for each transmitter, signer and `setJti` of the realm. The
    * token may have expired or been revoked.
+   *
+   * It waits for no mint, end or purge of the tree, and holds none up. So a report
+   * that comes in the moment its tree is purged may stay behind the tree, until
+   * {@link deleteOld} takes it.
    */
   insert(report: NewAgentAction, tx?: DbClient): Promise<AgentActionInsertion>;
 
@@ -80,6 +84,9 @@ export interface AgentActionsRepository {
     readonly limit: number;
   }): Promise<number>;
 }
+
+const UUID_PATTERN =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** The database's clock, one for every node that stores a report. */
 const NOW_MS = sql<number>`(extract(epoch from clock_timestamp()) * 1000)::bigint`;
@@ -113,42 +120,38 @@ export function createAgentActionsRepository(
       .limit(limit);
 
   return {
-    async insert(report, tx) {
-      const store = async (
-        invoker: DbClient
-      ): Promise<AgentActionInsertion> => {
-        // The lock is for the purge, which deletes the tokens of a tree before its
-        // actions: either it waits and finds this one, or no token is found here.
-        const [subject] = await invoker
-          .select({
-            treeId: agentTokenLedger.treeId,
-            agentId: agentTokenLedger.agentId,
-            userId: agentTokenLedger.userId,
-          })
-          .from(agentTokenLedger)
-          .where(
-            and(
-              eq(agentTokenLedger.realmId, report.realmId),
-              eq(agentTokenLedger.jti, report.subjectJti)
-            )
+    async insert(report, tx = defaultDb) {
+      // The `jti` of an event is any text, and a token's is a UUID.
+      if (!UUID_PATTERN.test(report.subjectJti)) return 'unknown_subject';
+      // Without a lock: the root's row is what every mint and every end of the tree
+      // locks, and whoever sends reports one after another could hold them off.
+      const [subject] = await tx
+        .select({
+          treeId: agentTokenLedger.treeId,
+          agentId: agentTokenLedger.agentId,
+          userId: agentTokenLedger.userId,
+        })
+        .from(agentTokenLedger)
+        .where(
+          and(
+            eq(agentTokenLedger.realmId, report.realmId),
+            eq(agentTokenLedger.jti, report.subjectJti)
           )
-          .for('key share');
-        if (subject === undefined) return 'unknown_subject';
-        const { rowCount } = await invoker
-          .insert(agentActions)
-          // The ledger's last, so that nothing a caller adds stands before it.
-          .values({ ...report, ...subject, receivedAt: NOW_MS })
-          .onConflictDoNothing({
-            target: [
-              realmId,
-              agentActions.transmitterClientId,
-              agentActions.signerJkt,
-              agentActions.setJti,
-            ],
-          });
-        return rowCount === 1 ? 'stored' : 'duplicate';
-      };
-      return tx ? store(tx) : defaultDb.transaction(store);
+        );
+      if (subject === undefined) return 'unknown_subject';
+      const { rowCount } = await tx
+        .insert(agentActions)
+        // The ledger's last, so that nothing a caller adds stands before it.
+        .values({ ...report, ...subject, receivedAt: NOW_MS })
+        .onConflictDoNothing({
+          target: [
+            realmId,
+            agentActions.transmitterClientId,
+            agentActions.signerJkt,
+            agentActions.setJti,
+          ],
+        });
+      return rowCount === 1 ? 'stored' : 'duplicate';
     },
 
     pageByTree: (ofRealm, ofTree, page, tx = defaultDb) =>
