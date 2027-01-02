@@ -211,6 +211,46 @@
       }
     },
     {
+      "id": "sub-id-with-an-iss-of-2048-characters",
+      "input": {
+        "sub_id": {
+          "format": "jwt_id",
+          "iss": "https://auth.example.com/iiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiii",
+          "jti": "0198c7a2-5b1e-7c3d-9f4a-2b6d8e0f1a3c"
+        },
+        "events": {
+          "https://schemas.qauth.dev/secevent/agent-action/v1-rc.0": {
+            "action": "tool.call",
+            "resource": "https://mcp.example.com/",
+            "decision": "allow"
+          }
+        }
+      },
+      "expected": {
+        "valid": true
+      }
+    },
+    {
+      "id": "sub-id-with-a-jti-of-255-characters",
+      "input": {
+        "sub_id": {
+          "format": "jwt_id",
+          "iss": "https://auth.example.com",
+          "jti": "jjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjj"
+        },
+        "events": {
+          "https://schemas.qauth.dev/secevent/agent-action/v1-rc.0": {
+            "action": "tool.call",
+            "resource": "https://mcp.example.com/",
+            "decision": "allow"
+          }
+        }
+      },
+      "expected": {
+        "valid": true
+      }
+    },
+    {
       "id": "action-of-64-characters",
       "input": {
         "sub_id": {
@@ -592,6 +632,27 @@
       }
     },
     {
+      "id": "model-with-every-kind-of-character",
+      "input": {
+        "sub_id": {
+          "format": "jwt_id",
+          "iss": "https://auth.example.com",
+          "jti": "0198c7a2-5b1e-7c3d-9f4a-2b6d8e0f1a3c"
+        },
+        "events": {
+          "https://schemas.qauth.dev/secevent/agent-action/v1-rc.0": {
+            "action": "tool.call",
+            "resource": "https://mcp.example.com/",
+            "decision": "allow",
+            "model": "Az09._:/-"
+          }
+        }
+      },
+      "expected": {
+        "valid": true
+      }
+    },
+    {
       "id": "reason-of-200-bytes",
       "input": {
         "sub_id": {
@@ -739,7 +800,7 @@
         "sub_id": {
           "format": "iss_sub",
           "iss": "https://auth.example.com",
-          "sub": "0198c7a2-5b1e-7c3d-9f4a-2b6d8e0f1a3c"
+          "jti": "0198c7a2-5b1e-7c3d-9f4a-2b6d8e0f1a3c"
         },
         "events": {
           "https://schemas.qauth.dev/secevent/agent-action/v1-rc.0": {
@@ -800,6 +861,48 @@
         "sub_id": {
           "format": "jwt_id",
           "iss": "",
+          "jti": "0198c7a2-5b1e-7c3d-9f4a-2b6d8e0f1a3c"
+        },
+        "events": {
+          "https://schemas.qauth.dev/secevent/agent-action/v1-rc.0": {
+            "action": "tool.call",
+            "resource": "https://mcp.example.com/",
+            "decision": "allow"
+          }
+        }
+      },
+      "expected": {
+        "valid": false,
+        "err": "invalid_request"
+      }
+    },
+    {
+      "id": "sub-id-with-an-iss-of-2049-characters",
+      "input": {
+        "sub_id": {
+          "format": "jwt_id",
+          "iss": "https://auth.example.com/iiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiii",
+          "jti": "0198c7a2-5b1e-7c3d-9f4a-2b6d8e0f1a3c"
+        },
+        "events": {
+          "https://schemas.qauth.dev/secevent/agent-action/v1-rc.0": {
+            "action": "tool.call",
+            "resource": "https://mcp.example.com/",
+            "decision": "allow"
+          }
+        }
+      },
+      "expected": {
+        "valid": false,
+        "err": "invalid_request"
+      }
+    },
+    {
+      "id": "sub-id-with-a-control-character-in-iss",
+      "input": {
+        "sub_id": {
+          "format": "jwt_id",
+          "iss": "https://auth.example.com\u0000",
           "jti": "0198c7a2-5b1e-7c3d-9f4a-2b6d8e0f1a3c"
         },
         "events": {
@@ -1419,6 +1522,28 @@
       "notes": "The last two bits of 43 characters are not of the hash, and are zero."
     },
     {
+      "id": "arguments-digest-with-a-line-feed-at-its-end",
+      "input": {
+        "sub_id": {
+          "format": "jwt_id",
+          "iss": "https://auth.example.com",
+          "jti": "0198c7a2-5b1e-7c3d-9f4a-2b6d8e0f1a3c"
+        },
+        "events": {
+          "https://schemas.qauth.dev/secevent/agent-action/v1-rc.0": {
+            "action": "tool.call",
+            "resource": "https://mcp.example.com/",
+            "decision": "allow",
+            "arguments_digest": "sha-256:XlX2AxiJtJE-FsvoAFc4wvXxNQ7iZwKbjdTT3FW1des\n"
+          }
+        }
+      },
+      "expected": {
+        "valid": false,
+        "err": "invalid_request"
+      }
+    },
+    {
       "id": "commits-with-another-action",
       "input": {
         "sub_id": {
@@ -1766,6 +1891,51 @@
       "notes": "39 characters."
     },
     {
+      "id": "commits-with-a-hash-of-41-characters",
+      "input": {
+        "sub_id": {
+          "format": "jwt_id",
+          "iss": "https://auth.example.com",
+          "jti": "0198c7a2-5b1e-7c3d-9f4a-2b6d8e0f1a3c"
+        },
+        "events": {
+          "https://schemas.qauth.dev/secevent/agent-action/v1-rc.0": {
+            "action": "git-push",
+            "resource": "https://git.example.com/acme/widgets",
+            "decision": "allow",
+            "commits": ["00000000000000000000000000000000000000001"]
+          }
+        }
+      },
+      "expected": {
+        "valid": false,
+        "err": "invalid_request"
+      },
+      "notes": "A hash has 40 or 64 characters, and none between."
+    },
+    {
+      "id": "commits-with-a-line-feed-after-a-hash",
+      "input": {
+        "sub_id": {
+          "format": "jwt_id",
+          "iss": "https://auth.example.com",
+          "jti": "0198c7a2-5b1e-7c3d-9f4a-2b6d8e0f1a3c"
+        },
+        "events": {
+          "https://schemas.qauth.dev/secevent/agent-action/v1-rc.0": {
+            "action": "git-push",
+            "resource": "https://git.example.com/acme/widgets",
+            "decision": "allow",
+            "commits": ["0000000000000000000000000000000000000001\n"]
+          }
+        }
+      },
+      "expected": {
+        "valid": false,
+        "err": "invalid_request"
+      }
+    },
+    {
       "id": "commits-with-an-upper-case-hash",
       "input": {
         "sub_id": {
@@ -1801,6 +1971,28 @@
             "resource": "https://mcp.example.com/",
             "decision": "allow",
             "model": "mmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmm"
+          }
+        }
+      },
+      "expected": {
+        "valid": false,
+        "err": "invalid_request"
+      }
+    },
+    {
+      "id": "model-with-a-line-feed-at-its-end",
+      "input": {
+        "sub_id": {
+          "format": "jwt_id",
+          "iss": "https://auth.example.com",
+          "jti": "0198c7a2-5b1e-7c3d-9f4a-2b6d8e0f1a3c"
+        },
+        "events": {
+          "https://schemas.qauth.dev/secevent/agent-action/v1-rc.0": {
+            "action": "tool.call",
+            "resource": "https://mcp.example.com/",
+            "decision": "allow",
+            "model": "example-model\n"
           }
         }
       },

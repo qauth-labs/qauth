@@ -67,7 +67,11 @@ export const agentActionSchema = z
   .strictObject({
     /** What was done, such as `git-push`. */
     action: z.string().regex(/^[a-z][a-z0-9._:-]{0,63}$/),
-    /** What it was done to: the resource's identifier, or a place within it. */
+    /**
+     * What it was done to: the resource's identifier, or a place within it. Unlike
+     * `tool`, it may hold what prints nothing: it is required, and refusing it loses
+     * the report. Whatever shows it makes such a character visible.
+     */
     resource: text(2048),
     /** Whether the sender let it happen. */
     decision: z.enum(['allow', 'deny']),
@@ -90,9 +94,9 @@ export const agentActionSchema = z
       .string()
       .regex(/^sha-256:[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$/)
       .optional(),
-    /** The commits a push sent. */
+    /** The commits of a push, also of one that was denied or failed. */
     commits: z
-      // The bound comes first: Zod then counts a list before it reads one hash of it.
+      // Zod counts a list that is too long and reads no hash of it.
       .array(z.string().regex(/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/))
       .max(256)
       .min(1)
