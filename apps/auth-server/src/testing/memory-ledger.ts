@@ -12,6 +12,11 @@ export type LedgerRow = NonNullable<Awaited<ReturnType<Ledger['findByJti']>>>;
 type Tree = Awaited<ReturnType<Ledger['pageTrees']>>[number];
 type Node = Awaited<ReturnType<Ledger['pageNodes']>>['nodes'][number];
 
+/** `REPLACED_TOKEN_REASON` of the database: one token was replaced, and its node goes on. */
+const REPLACED_TOKEN_REASON = 'refresh_repeated' satisfies NonNullable<
+  LedgerRow['revokeReason']
+>;
+
 export interface MemoryLedger {
   /** Every row, in the order they were written. */
   readonly rows: LedgerRow[];
@@ -28,6 +33,8 @@ export interface MemoryLedger {
     | 'lockByJti'
     | 'lockRoot'
     | 'endTree'
+    | 'findUnusedRefresh'
+    | 'revokeUnusedRefresh'
     | 'describeEnd'
     | 'listRevoked'
     | 'pageTrees'
@@ -58,6 +65,17 @@ export function memoryLedger(
     b.issuedAt - a.issuedAt || (a.jti < b.jti ? 1 : -1);
   const isLive = (now: number) => (row: LedgerRow) =>
     row.revokedAt === null && row.expiresAt > now;
+  /** A row that says whether its node has ended: not that of a token a repeated refresh replaced. */
+  const saysOfNode = (row: LedgerRow) =>
+    row.revokeReason !== REPLACED_TOKEN_REASON;
+  const unusedRefresh = (realmId: string, jti: string) => {
+    const row = byJti(realmId, jti);
+    return row?.kind === 'refresh' &&
+      row.revokedAt === null &&
+      !rows.some(({ parentJti }) => parentJti === jti)
+      ? row
+      : undefined;
+  };
   const lastExpiry = (of: readonly LedgerRow[]) =>
     Math.max(...of.map((row) => row.expiresAt));
 
@@ -111,7 +129,8 @@ export function memoryLedger(
     return [...new Set(inTree.map((row) => row.nodeId))].map((nodeId): Node => {
       const tokens = inTree.filter((row) => row.nodeId === nodeId);
       const sorted = [...tokens].sort(newestFirst);
-      const named = sorted.find((row) => row.kind !== 'narrow') ?? sorted[0];
+      const saying = sorted.filter(saysOfNode);
+      const named = saying.find((row) => row.kind !== 'narrow') ?? saying[0];
       if (named === undefined) throw new Error('a node has a token');
       const live = tokens.some(isLive(now));
       return {
@@ -126,7 +145,7 @@ export function memoryLedger(
         startedAt: Math.min(...tokens.map((row) => row.issuedAt)),
         endedAt: named.revokedAt ?? (live ? null : lastExpiry(tokens)),
         endedBy: named.revokedBy ?? null,
-        endReason: named.revokeReason ?? null,
+        endReason: (named.revokeReason ?? null) as Node['endReason'],
         tokens: sorted.slice(0, newest),
         tokenCount: tokens.length,
       };
@@ -261,7 +280,9 @@ export function memoryLedger(
             clientId: named.clientId,
             parentNodeId: named.parentNodeId,
             depth: named.depth,
-            revoked: tokens.some((row) => row.revokedAt !== null),
+            revoked: tokens.some(
+              (row) => row.revokedAt !== null && saysOfNode(row)
+            ),
             expiresAt: Math.max(...tokens.map((row) => row.expiresAt)),
           }
         );
@@ -307,6 +328,18 @@ export function memoryLedger(
           });
         if (whole && root !== undefined) families.delete(treeId);
         return answer('end tree', tx, marked.length);
+      },
+      findUnusedRefresh: (realmId, jti, tx) =>
+        answer('find unused refresh', tx, unusedRefresh(realmId, jti)),
+      revokeUnusedRefresh: (realmId, jti, tx) => {
+        const row = unusedRefresh(realmId, jti);
+        if (row !== undefined)
+          Object.assign(row, {
+            revokedAt: Date.now(),
+            revokedBy: 'system',
+            revokeReason: REPLACED_TOKEN_REASON,
+          });
+        return answer('revoke unused refresh', tx, row !== undefined);
       },
       listRevoked: ({ now, tree, after, limit }, tx) => {
         const revoked = rows

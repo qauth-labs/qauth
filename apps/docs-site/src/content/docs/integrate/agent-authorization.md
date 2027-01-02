@@ -3,7 +3,7 @@ title: Agent Authorization
 description: How an AI agent acts on behalf of a user — the is_agent client type, RFC 8693 token exchange, scope modes, step-up authentication, and per-agent audit.
 sidebar:
   order: 6
-lastVerified: '2027-01-01'
+lastVerified: '2027-01-02'
 ---
 
 > ADR-007 §2 · epic #181 · the agent-native authorization layer.
@@ -280,6 +280,39 @@ Another key is `invalid_request`, unless the agent that holds the token
 [signed for it](#start-another-agent), and no proof is `invalid_dpop_proof`. A refresh may
 prove another key, and the new token is then bound to that one: what protects the
 refresh token is the client assertion.
+
+### When the answer of a refresh is lost
+
+A process sleeps or changes networks, and the answer of a refresh never arrives. QAuth may
+have rotated the refresh token by then, and the one you hold is the old one. With the
+Authority Tree on, the agent the person approved sends it again:
+
+- **the same refresh token, under the same DPoP key**;
+- a new client assertion and a new proof, each with a `jti` of its own, as in every request;
+- within **60 seconds** of the first refresh, however often you repeat it;
+- **one request at a time**. Give the first one some seconds to fail, and close its
+  connection before you send the next. QAuth may still be working on it: a request that
+  gets to the token only after you used the answer of the next one is a replay.
+
+The answer is a new pair, for the scopes and resources the first request left. The pair you
+never got is dead: its access token is inactive at once, and nothing is exchanged from it.
+Should both answers arrive after all, use the later one and drop the other. To ask for more
+scope than the first request left is `invalid_scope`, and ends nothing.
+
+Everything else is a second use of a refresh token, which looks like theft: it ends
+[the whole tree](#when-the-approval-ends) and is refused with `invalid_grant`. That is a
+repeat after the 60 seconds, under another key or without a proof, one of an older refresh
+token, and one after something came of the first answer: its refresh token was used, or an
+agent was started or a token narrowed with its access token. So when a minute has passed
+without an answer, do not send the old token: ask the person again.
+
+For an agent in no tree, and for every other client, a refresh token that was used is used
+up, and a repeat ends its whole family
+([Refresh Token](/integrate/oauth-flow/#refresh-token-rotation)).
+
+The operator sees each repeat as the event
+[`token.refresh_repeated`](/reference/events/#tokenrefresh_repeated-v1-rc0). Many of them
+from one agent mean that answers get lost on their way to it.
 
 ### A token for a resource that takes only `Bearer`
 
@@ -969,11 +1002,12 @@ them again. Besides you, this ends it:
   withdraws the consent or signs out everywhere to end an agent;
 - an admin takes your access away, disables the account or signs it out, signs the whole
   realm out, retires a signing key in an emergency, or suspends the client;
-- a refresh token that was used already, or the authorization code, is sent a second time;
+- a refresh token that was used already, or the authorization code, is sent a second time,
+  but for the [repeat of a refresh whose answer was lost](#when-the-answer-of-a-refresh-is-lost);
 - you refresh after the sign-in has reached the realm's longest lifetime.
 
 A refresh ends nothing: you have the new refresh token by then. So store it before you
-use it, and never send the old one again. An approval that gave no refresh token has
+use it, and send the old one again only when no answer came. An approval that gave no refresh token has
 nothing that could end before its tokens do. Its tree is over when they expire, or when
 you revoke one. And when a client or an account is deleted its refresh tokens go with it,
 unrevoked: the agents it started work on until their access tokens expire.
@@ -1360,7 +1394,7 @@ refused with `invalid_grant`, the agent asks the person again, at
 ## 5. Per-agent action audit
 
 Every agent-attributable action is recorded as an event in the event store
-(`token.issued`, `token.request_failed`, `step_up.elevated`; see
+(`token.issued`, `token.refresh_repeated`, `token.request_failed`, `step_up.elevated`; see
 [Events](/reference/events/)). The agent attribution lives in the envelope and
 the event's `data`:
 

@@ -733,6 +733,9 @@ already-rotated token revokes the entire token family, and the access tokens
 issued in it. That holds for as long
 as the family has a live token: the hourly `purge-expired` job deletes a family
 only once its newest token has expired, rotated tokens included.
+One case is no replay: an AI agent in an Authority Tree may repeat a refresh
+[whose answer was lost](/integrate/agent-authorization/#when-the-answer-of-a-refresh-is-lost)
+within a minute, under the same DPoP key.
 
 ```bash
 curl -s -X POST http://localhost:3000/oauth/token \

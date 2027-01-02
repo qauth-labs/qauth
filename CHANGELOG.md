@@ -246,6 +246,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   ([upgrade note](https://docs.qauth.dev/operate/upgrades/#an-agents-tree-ends-with-its-approval)).
   [When the approval ends](https://docs.qauth.dev/integrate/agent-authorization/#when-the-approval-ends)
   lists what does it.
+- **An agent repeats a refresh whose answer was lost** ([#1729], ADR-015 Decision 2). With
+  `AUTHORITY_TREE_ENABLED` on, the agent a person approved sends the same refresh token again
+  within 60 seconds, under the same DPoP key, and gets a new pair. Before, that ended the
+  whole Authority Tree as theft. The repeat passes every check of a refresh, and gives no
+  more scope than the first one left. The pair that never arrived is dead. Once anything came of it, a
+  refresh, another agent or a narrowed token, a repeat is a replay and ends the tree, and so
+  it is after the minute, under another key or without a proof. The new event
+  `token.refresh_repeated` names the family and the seconds since the first refresh.
+  Migration 0156 adds a nullable column to `refresh_tokens`, and no grant is needed
+  ([upgrade note](https://docs.qauth.dev/operate/upgrades/#an-agent-may-repeat-a-refresh-whose-answer-was-lost)).
+  With the switch off, its default, and for every other client, nothing changes.
+  [When the answer of a refresh is lost](https://docs.qauth.dev/integrate/agent-authorization/#when-the-answer-of-a-refresh-is-lost)
+  says what an agent does.
 - **An agent ends itself, or one it started, by its name** ([#1712], ADR-014 §6, ADR-015
   Decisions 3, 4 and 6). With `AUTHORITY_TREE_ENABLED` on,
   `POST /agent/v1-rc.0/tokens/{jti}/revoke` ends the agent that has the access token `jti`
@@ -11677,6 +11690,7 @@ It adds migrations 0068 and 0069.
 [#1713]: https://github.com/qauth-labs/qauth/issues/1713
 [#1714]: https://github.com/qauth-labs/qauth/issues/1714
 [#1724]: https://github.com/qauth-labs/qauth/issues/1724
+[#1729]: https://github.com/qauth-labs/qauth/issues/1729
 [#1811]: https://github.com/qauth-labs/qauth/issues/1811
 [#1837]: https://github.com/qauth-labs/qauth/issues/1837
 [#1848]: https://github.com/qauth-labs/qauth/issues/1848

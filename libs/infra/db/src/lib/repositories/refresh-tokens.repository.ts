@@ -29,6 +29,7 @@ import type {
   NewRefreshToken,
   RealmFamiliesRevocation,
   RefreshFamilyRevocation,
+  RefreshRotation,
   RefreshToken,
   RefreshTokensRepository,
 } from '../../types';
@@ -446,6 +447,43 @@ export function createRefreshTokensRepository(
         .returning();
 
       return token;
+    },
+
+    async lockRotation(
+      token: RefreshToken,
+      tx: DbClient
+    ): Promise<RefreshRotation | undefined> {
+      if (token.treeId === null) return undefined;
+      await lockUserTokens(tx, 'rotate', token.userId);
+      await lockClientTokens(tx, 'issue', token.oauthClientId);
+
+      const [rotated] = await tx
+        .select({
+          at: refreshTokens.revokedAt,
+          reason: refreshTokens.revokedReason,
+        })
+        .from(refreshTokens)
+        .where(
+          and(eq(refreshTokens.id, token.id), eq(refreshTokens.revoked, true))
+        )
+        .for('update');
+      if (rotated?.at == null || rotated.reason !== 'rotated') return undefined;
+
+      // A statement of its own, whose snapshot is from after the lock above: the
+      // request that held it may have stored the successor a moment ago.
+      const [successor] = await tx
+        .select()
+        .from(refreshTokens)
+        .where(
+          and(
+            eq(refreshTokens.treeId, token.treeId),
+            eq(refreshTokens.familyId, token.familyId),
+            eq(refreshTokens.previousTokenHash, token.tokenHash),
+            eq(refreshTokens.revoked, false)
+          )
+        )
+        .for('update');
+      return successor && { rotatedAt: rotated.at, successor };
     },
 
     async lockForRevocation(userId: string, tx: DbClient): Promise<void> {

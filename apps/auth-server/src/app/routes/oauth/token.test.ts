@@ -1,4 +1,4 @@
-import { generateKeyPairSync } from 'node:crypto';
+import { generateKeyPairSync, randomUUID } from 'node:crypto';
 
 import {
   createTestSigner,
@@ -146,6 +146,7 @@ import { testPolicyStore } from '../../../testing/realm-policies';
 import { supplyRequestRealm, testRealm } from '../../../testing/request-realm';
 import {
   recordTreeToken,
+  RefreshUsedError,
   TreeEndedError,
 } from '../../helpers/agent-token-ledger';
 import {
@@ -183,6 +184,7 @@ const IN_REQUEST_REALM = expect.objectContaining({ id: REALM.id });
 const TOKEN_ISSUED = 'urn:qauth:event:token.issued:v1-rc.0';
 const TOKEN_REQUEST_FAILED = 'urn:qauth:event:token.request_failed:v1-rc.0';
 const TOKEN_FAMILY_REVOKED = 'urn:qauth:event:token.family_revoked:v1-rc.0';
+const TOKEN_REFRESH_REPEATED = 'urn:qauth:event:token.refresh_repeated:v1-rc.0';
 
 /**
  * The key of every test client below that lists the admin API's audience:
@@ -267,6 +269,9 @@ const TREE_ID = '6f1c2a7e-3b4d-4e5f-9a6b-7c8d9e0f1a2b';
 const RANDOM_UUID = expect.stringMatching(
   /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/
 );
+
+/** The `jti` the stub reads in every access token it signed. */
+const NEW_ACCESS_JTI = randomUUID();
 
 /** The payload of each access token the stub signed. */
 function signedAccessTokens(
@@ -504,6 +509,9 @@ function createFastifyStub() {
         // Rotation's compare-and-set: resolves the revoked row when this
         // request won the race, undefined when the token was already rotated.
         revokeIfActive: vi.fn().mockResolvedValue({ id: 'rotated-row' }),
+        // What a rotated token of a tree was rotated into (#1729): nothing
+        // live unless a test says so, so its second use is a replay.
+        lockRotation: vi.fn().mockResolvedValue(undefined),
         revokeFamily: vi.fn().mockResolvedValue(0),
         revokeFamilyByAuthorizationCode: vi
           .fn()
@@ -559,6 +567,8 @@ function createFastifyStub() {
       isHybridSigningEnabled: () => false,
       signIdToken: vi.fn(),
       verifyOwnAccessToken: vi.fn(),
+      // The access token a rotation in a tree stores beside its refresh token (#1729).
+      decodeTokenUnsafe: vi.fn(() => ({ jti: NEW_ACCESS_JTI })),
       generateRefreshToken: vi.fn(),
       hashRefreshToken: vi.fn().mockImplementation((t: string) => `hash:${t}`),
       getAccessTokenLifespan: vi.fn().mockReturnValue(900),
@@ -7436,6 +7446,7 @@ describe('POST /oauth/token route — refresh_token grant', () => {
     ]);
     const storedToken = {
       id: 'token-uuid-rt-1',
+      tokenHash: `hash:${REFRESH_TOKEN_HEX}`,
       userId: user.id,
       oauthClientId: confidentialClient.id,
       familyId: REFRESH_FAMILY_ID,
@@ -7712,6 +7723,340 @@ describe('POST /oauth/token route — refresh_token grant', () => {
         ]);
       }
     );
+
+    describe('sent again after its answer was lost (ADR-015 Decision 2, #1729)', () => {
+      const LOST_JTI = '0199f2b4-7c3e-4a51-9d2b-3a6c8e1f0a98';
+
+      /** The refresh token of the lost answer, as the rotation stored it. */
+      const successor = (stub: ReturnType<typeof treeStub>, id = 'lost') => ({
+        ...stub.storedToken,
+        id,
+        tokenHash: `hash-of-${id}`,
+        previousTokenHash: stub.storedToken.tokenHash,
+        treeId: TREE_ID,
+        grantedAud: [A, B],
+        scopes: ['read:foo'],
+        accessTokenJti: LOST_JTI,
+      });
+      type Successor = ReturnType<typeof successor>;
+
+      /**
+       * A tree whose refresh token was rotated 20 seconds ago under {@link PROOF_KEY}.
+       * `lives` gives the live token each time the family is read, the last one for good.
+       */
+      function lostStub({
+        lives = (stub) => [successor(stub)],
+        unused = { jti: LOST_JTI, instanceJkt: PROOF_KEY },
+        presented = {},
+      }: {
+        lives?: (
+          stub: ReturnType<typeof treeStub>
+        ) => (Partial<Successor> | undefined)[];
+        unused?: { jti: string; instanceJkt: string | null } | null;
+        presented?: Record<string, unknown>;
+      } = {}) {
+        const rotatedAt = Date.now() - 20_000;
+        const stub = treeStub({
+          revoked: true,
+          revokedAt: rotatedAt,
+          revokedReason: 'rotated',
+          ...presented,
+        });
+        const { lockRotation } = stub.fastify.repositories
+          .refreshTokens as unknown as { lockRotation: Mock };
+        const live = lives(stub);
+        for (const [n, token] of live.entries()) {
+          const rotation = token && { rotatedAt, successor: token };
+          if (n === live.length - 1) lockRotation.mockResolvedValue(rotation);
+          else lockRotation.mockResolvedValueOnce(rotation);
+        }
+        const listRevoked = vi.fn(async () => []);
+        Object.assign(stub.fastify.repositories, {
+          agentTokenLedger: {
+            findUnusedRefresh: vi.fn(async () => unused ?? undefined),
+            listRevoked,
+          },
+        });
+        return { ...stub, lockRotation, listRevoked };
+      }
+
+      function expectReplay(fastify: FastifyInstance): void {
+        expect(
+          fastify.repositories.refreshTokens.revokeFamily
+        ).toHaveBeenCalledExactlyOnceWith(
+          REFRESH_FAMILY_ID,
+          'replay_detected',
+          expect.anything()
+        );
+        expect(emittedData(TOKEN_REQUEST_FAILED)).toEqual([
+          expect.objectContaining({
+            error: 'invalid_grant',
+            reason: 'refresh_replay',
+          }),
+        ]);
+        expect(emittedData(TOKEN_ISSUED)).toEqual([]);
+        expect(emittedData(TOKEN_REFRESH_REPEATED)).toEqual([]);
+      }
+
+      it('replaces the pair of the lost answer, with what that one was for', async () => {
+        const stub = lostStub();
+
+        const answer = await refresh(stub, {}, true);
+
+        expect(answer).toMatchObject({
+          access_token: 'new.access.jwt',
+          refresh_token: 'new-refresh-token',
+          scope: 'read:foo',
+        });
+        const { revokeIfActive, revokeFamily } =
+          stub.fastify.repositories.refreshTokens;
+        const tx = issuedEventTransaction();
+        expect(revokeIfActive).toHaveBeenCalledExactlyOnceWith(
+          'lost',
+          'rotated',
+          tx
+        );
+        expect(revokeFamily).not.toHaveBeenCalled();
+        expect(issued(stub.fastify).row).toMatchObject({
+          familyId: REFRESH_FAMILY_ID,
+          treeId: TREE_ID,
+          grantedAud: [A, B],
+          scopes: ['read:foo'],
+          // The presented token's, so that the next repeat finds this one.
+          previousTokenHash: `hash:${REFRESH_TOKEN_HEX}`,
+          accessTokenJti: NEW_ACCESS_JTI,
+        });
+        expect(ledgerTokens()).toMatchObject([
+          {
+            proofKey: PROOF_KEY,
+            mint: { kind: 'refresh', replaces: LOST_JTI },
+          },
+        ]);
+        // Judged once before the checks, and once more in the transaction.
+        expect(stub.lockRotation.mock.calls.map(([token]) => token.id)).toEqual(
+          ['token-uuid-rt-1', 'token-uuid-rt-1']
+        );
+        expect(stub.lockRotation.mock.calls[1]?.[1]).toBe(tx);
+      });
+
+      it('records how long ago the first rotation was, with the tokens, and names no token', async () => {
+        await refresh(lostStub(), {}, true);
+
+        expect(emittedData(TOKEN_REFRESH_REPEATED)).toEqual([
+          { refreshFamilyId: REFRESH_FAMILY_ID, secondsSinceRotation: 20 },
+        ]);
+        expect(emittedData(TOKEN_ISSUED)).toHaveLength(1);
+        const recorded = emitUserEventMock.mock.calls.find(
+          ([, type]) => type === TOKEN_REFRESH_REPEATED
+        );
+        expect(recorded?.[3]).toMatchObject({
+          tx: issuedEventTransaction(),
+          userId: 'user-uuid-rt',
+          clientId: 'confidential-client',
+        });
+      });
+
+      it('puts what it replaced on the denylist, and answers also when that fails', async () => {
+        const stub = lostStub();
+        await refresh(stub, {}, true);
+        expect(stub.listRevoked).toHaveBeenCalledExactlyOnceWith(
+          expect.objectContaining({
+            tree: { realmId: REALM.id, treeId: TREE_ID },
+          })
+        );
+
+        const down = lostStub();
+        down.listRevoked.mockRejectedValue(new Error('Connection is closed.'));
+        expect(await refresh(down, {}, true)).toHaveProperty('refresh_token');
+        expect(down.fastify.log.warn).toHaveBeenCalledOnce();
+      });
+
+      it('asks no ordinary refresh for the denylist, and stores the access token of each in a tree', async () => {
+        const stub = lostStub({ presented: { revoked: false } });
+        await refresh(stub, {}, true);
+        expect(stub.lockRotation).not.toHaveBeenCalled();
+        expect(stub.listRevoked).not.toHaveBeenCalled();
+        expect(issued(stub.fastify).row).toMatchObject({
+          accessTokenJti: NEW_ACCESS_JTI,
+        });
+        expect(ledgerTokens()).toMatchObject([
+          { mint: { kind: 'refresh', replaces: undefined } },
+        ]);
+
+        const treeless = treeStub({ treeId: null, grantedAud: null });
+        await refresh(treeless, {}, true);
+        expect(issued(treeless.fastify).row).toMatchObject({
+          accessTokenJti: null,
+        });
+      });
+
+      it('holds it to the scope the first request left, and ends nothing for more', async () => {
+        const stub = lostStub();
+
+        await expect(
+          refresh(stub, { scope: 'read:foo write:foo' }, true)
+        ).rejects.toThrow(InvalidScopeError);
+
+        expectNothingSpent(stub.fastify);
+      });
+
+      it('refuses it for a disabled account as any refresh, and revokes the live token', async () => {
+        const stub = lostStub();
+        (
+          stub.fastify.repositories.users.findById as unknown as Mock
+        ).mockResolvedValue({ ...stub.user, enabled: false });
+
+        await expect(refresh(stub, {}, true)).rejects.toThrow(
+          InvalidGrantError
+        );
+
+        expect(
+          stub.fastify.repositories.refreshTokens.revoke
+        ).toHaveBeenCalledExactlyOnceWith('lost', 'user_disabled');
+        expect(emittedData(TOKEN_REQUEST_FAILED)).toEqual([
+          expect.objectContaining({ reason: 'user_disabled' }),
+        ]);
+      });
+
+      it.each([
+        [
+          'the family has no live token that replaced it',
+          { lives: () => [undefined] },
+          true,
+        ],
+        ['a token was made from the access token', { unused: null }, true],
+        [
+          'the first request proved another key',
+          { unused: { jti: LOST_JTI, instanceJkt: 'o'.repeat(43) } },
+          true,
+        ],
+        [
+          'neither request proved a key',
+          { unused: { jti: LOST_JTI, instanceJkt: null } },
+          false,
+        ],
+        [
+          'an earlier release rotated it',
+          {
+            lives: (stub: ReturnType<typeof treeStub>) => [
+              { ...successor(stub), accessTokenJti: null as never },
+            ],
+          },
+          true,
+        ],
+        ['the family is of no tree', { presented: { treeId: null } }, true],
+      ] satisfies [string, Parameters<typeof lostStub>[0], boolean][])(
+        'is a replay when %s',
+        async (_case, lost, prove) => {
+          const stub = lostStub(lost);
+
+          await expect(refresh(stub, {}, prove)).rejects.toThrow(
+            InvalidGrantError
+          );
+
+          expectReplay(stub.fastify);
+          expect(stub.fastify.jwtUtils.signAccessToken).not.toHaveBeenCalled();
+        }
+      );
+
+      it('is a replay while the tree is off, and nothing is asked', async () => {
+        const stub = lostStub();
+        mockEnv['AUTHORITY_TREE_ENABLED'] = false;
+
+        await expect(refresh(stub, {}, true)).rejects.toThrow(
+          InvalidGrantError
+        );
+
+        expectReplay(stub.fastify);
+        expect(stub.lockRotation).not.toHaveBeenCalled();
+      });
+
+      it('goes on from the live token when another request rotated the presented one first, with one proof for both', async () => {
+        const stub = lostStub({ presented: { revoked: false } });
+        (
+          stub.fastify.repositories.refreshTokens
+            .revokeIfActive as unknown as Mock
+        ).mockResolvedValueOnce(undefined);
+        const request = withProof(stub.fastify, refreshRequest());
+        const verifyRequest = vi.spyOn(
+          defined(stub.fastify.dpop ?? undefined),
+          'verifyRequest'
+        );
+        await tokenRoute(stub.fastify);
+
+        const answer = await defined(stub.ctx.handler)(request, createReply());
+
+        expect(answer).toMatchObject({ scope: 'read:foo' });
+        expect(verifyRequest).toHaveBeenCalledOnce();
+        const { revokeIfActive, revokeFamily, create } =
+          stub.fastify.repositories.refreshTokens;
+        expect(
+          (revokeIfActive as unknown as Mock).mock.calls.map(([id]) => id)
+        ).toEqual(['token-uuid-rt-1', 'lost']);
+        expect(revokeFamily).not.toHaveBeenCalled();
+        expect(create).toHaveBeenCalledOnce();
+        // The token of the lost race is never recorded, and the second is signed anew.
+        expect(signedAccessTokens(stub.fastify)).toMatchObject([
+          { scope: 'read:foo write:foo' },
+          { scope: 'read:foo' },
+        ]);
+        expect(ledgerTokens()).toHaveLength(1);
+      });
+
+      it('takes the token that another repeat stored meanwhile, without a second signature', async () => {
+        const stub = lostStub({
+          lives: (one) => [successor(one), successor(one, 'later')],
+        });
+
+        await refresh(stub, {}, true);
+
+        expect(
+          stub.fastify.repositories.refreshTokens.revokeIfActive
+        ).toHaveBeenCalledExactlyOnceWith(
+          'later',
+          'rotated',
+          expect.anything()
+        );
+        expect(signedAccessTokens(stub.fastify)).toHaveLength(1);
+      });
+
+      it('starts over when that one narrowed the grant, and never gives more than it left', async () => {
+        const stub = lostStub({
+          lives: (one) => [
+            { ...successor(one), scopes: ['read:foo', 'write:foo'] },
+            successor(one, 'later'),
+          ],
+        });
+
+        const answer = await refresh(stub, {}, true);
+
+        expect(answer).toMatchObject({ scope: 'read:foo' });
+        expect(
+          signedAccessTokens(stub.fastify).map(({ scope }) => scope)
+        ).toEqual(['read:foo write:foo', 'read:foo']);
+        expect(
+          stub.fastify.repositories.refreshTokens.create
+        ).toHaveBeenCalledExactlyOnceWith(
+          expect.objectContaining({ scopes: ['read:foo'] }),
+          expect.anything()
+        );
+      });
+
+      it('is a replay when an agent was started with the access token while it was judged', async () => {
+        const stub = lostStub();
+        const ledger = stub.fastify.repositories.agentTokenLedger;
+        recordTreeTokenMock.mockImplementationOnce(async () => {
+          vi.mocked(ledger.findUnusedRefresh).mockResolvedValue(undefined);
+          throw new RefreshUsedError();
+        });
+
+        await expect(refresh(stub, {}, true)).rejects.toThrow(
+          InvalidGrantError
+        );
+
+        expectReplay(stub.fastify);
+      });
+    });
 
     it('issues no audience added to the client since, and none taken off it, and keeps what was granted', async () => {
       const stub = treeStub({}, { audience: [LATER, B] });

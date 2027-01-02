@@ -22,9 +22,10 @@ import { alias } from 'drizzle-orm/pg-core';
 import type { DbClient } from '../../types';
 import { agentTokenLedger } from '../schema/agent-token-ledger';
 import {
+  type AgentNodeEndReason,
   type AgentTreeEndedBy,
-  type AgentTreeEndReason,
   agentTreeEnds,
+  REPLACED_TOKEN_REASON,
 } from '../schema/agent-tree-ends';
 import { refreshTokens } from '../schema/tokens';
 import { type AgentTreeReads, createAgentTreeReads } from './agent-tree-reads';
@@ -49,7 +50,10 @@ export interface AgentNode extends Pick<
   AgentTokenLedgerRow,
   'nodeId' | 'clientId' | 'parentNodeId' | 'depth'
 > {
-  /** Whether any of its tokens was revoked: revoking a node revokes all it has (ADR-014 §6). */
+  /**
+   * Whether any of its tokens was revoked: revoking a node revokes all it has
+   * (ADR-014 §6). One that the repeat of a refresh replaced does not count (#1729).
+   */
   readonly revoked: boolean;
   /** When the last of its tokens expires, in epoch ms. */
   readonly expiresAt: number;
@@ -89,7 +93,7 @@ export interface AgentTreeEnding {
   /** The token the caller named, for the record. */
   readonly jti?: string;
   readonly endedBy: AgentTreeEndedBy;
-  readonly reason: AgentTreeEndReason;
+  readonly reason: AgentNodeEndReason;
   /** When it ends, in epoch ms; now unless it says otherwise. */
   readonly at?: number;
 }
@@ -126,7 +130,8 @@ export interface AgentLedgerPurge {
  * record of what ended in it, `agent_tree_ends` (#1702).
  *
  * A mint locks its tree's root row first ({@link lockRoot}), then its parent's
- * row ({@link lockByJti}), and inserts in the same transaction. An end
+ * row ({@link lockByJti}), and inserts in the same transaction. The repeat of a
+ * refresh revokes the token it replaces there ({@link revokeUnusedRefresh}). An end
  * ({@link endTree}) and the purges take the root rows' locks too, so none ends or
  * deletes under a mint. What a person reads of their own trees is in
  * `agent-tree-reads.ts`.
@@ -227,6 +232,34 @@ export interface AgentTokenLedgerRepository extends AgentTreeReads {
   endTree(ending: AgentTreeEnding, tx: DbClient): Promise<number>;
 
   /**
+   * The realm's row of a token that a refresh issued and that nothing has come of
+   * (ADR-015 Decision 2, #1729): it is not revoked, and no token was made from it.
+   * `undefined` for every other token. Whether the client or anyone else called a
+   * resource with it is not known here.
+   */
+  findUnusedRefresh(
+    realmId: string,
+    jti: string,
+    tx?: DbClient
+  ): Promise<AgentTokenLedgerRow | undefined>;
+
+  /**
+   * Revoke the token that {@link findUnusedRefresh} finds, as the one that the
+   * repeat of its refresh replaces: its row alone, with no record in
+   * `agent_tree_ends`, since its node goes on.
+   *
+   * Lock the tree's root row first ({@link lockRoot}): no mint can then make a
+   * token from it between the question and the write.
+   *
+   * @returns whether it did; `false` when the token is not such a one any more.
+   */
+  revokeUnusedRefresh(
+    realmId: string,
+    jti: string,
+    tx: DbClient
+  ): Promise<boolean>;
+
+  /**
    * The revoked tokens that have not expired, a page at a time, the first to
    * expire first: those that belong on the denylist.
    */
@@ -312,6 +345,20 @@ export function createAgentTokenLedgerRepository(
     );
   const rootOf = (realmId: string, treeId: string) =>
     and(ofTree(realmId, treeId), eq(agentTokenLedger.kind, 'root'));
+  const unusedRefreshOf = (realmId: string, jti: string, invoker: DbClient) => {
+    const made = alias(agentTokenLedger, 'made');
+    return and(
+      rowOf(realmId, jti),
+      eq(agentTokenLedger.kind, 'refresh'),
+      isNull(agentTokenLedger.revokedAt),
+      notExists(
+        invoker
+          .select({ one: sql`1` })
+          .from(made)
+          .where(eq(made.parentJti, jti))
+      )
+    );
+  };
 
   return {
     ...createAgentTreeReads(defaultDb),
@@ -410,7 +457,7 @@ export function createAgentTokenLedgerRepository(
     },
 
     async findNode(realmId, { treeId, instanceJkt }, tx = defaultDb) {
-      const { revokedAt, expiresAt, kind } = agentTokenLedger;
+      const { revokedAt, revokeReason, expiresAt, kind } = agentTokenLedger;
       const [node] = await tx
         .select({
           nodeId: agentTokenLedger.nodeId,
@@ -418,7 +465,8 @@ export function createAgentTokenLedgerRepository(
           parentNodeId: agentTokenLedger.parentNodeId,
           depth: agentTokenLedger.depth,
           // Of every token of the key, though one row is returned.
-          revoked: sql<boolean>`bool_or(${revokedAt} is not null) over ()`,
+          revoked: sql<boolean>`bool_or(${revokedAt} is not null
+            and ${revokeReason} is distinct from ${REPLACED_TOKEN_REASON}) over ()`,
           expiresAt: sql`max(${expiresAt}) over ()`.mapWith(Number),
         })
         .from(agentTokenLedger)
@@ -470,6 +518,26 @@ export function createAgentTokenLedgerRepository(
         ) as "marked"
       `);
       return returnedRow(rows, 'agentTokenLedger.endTree').marked;
+    },
+
+    async findUnusedRefresh(realmId, jti, tx = defaultDb) {
+      const [row] = await tx
+        .select()
+        .from(agentTokenLedger)
+        .where(unusedRefreshOf(realmId, jti, tx));
+      return row;
+    },
+
+    async revokeUnusedRefresh(realmId, jti, tx) {
+      const { rowCount } = await tx
+        .update(agentTokenLedger)
+        .set({
+          revokedAt: Date.now(),
+          revokedBy: 'system',
+          revokeReason: REPLACED_TOKEN_REASON,
+        })
+        .where(unusedRefreshOf(realmId, jti, tx));
+      return rowCount === 1;
     },
 
     async listRevoked({ now, tree, after, limit }, tx = defaultDb) {

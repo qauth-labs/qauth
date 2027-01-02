@@ -631,6 +631,16 @@ export const refreshTokens = pgTable(
       AgentTaskDetail[]
     >(),
     /**
+     * The `jti` of the access token a rotation in an Authority Tree issued with
+     * this token (ADR-015 Decision 2, #1729): its row in `agent_token_ledger`. A
+     * client that lost the answer sends the rotated token again, and this says
+     * which access token nobody has used yet.
+     *
+     * NULL for the first token of a family, for a family of no tree, and for a
+     * token that an earlier release rotated: a repeat is then a replay.
+     */
+    accessTokenJti: uuid('access_token_jti'),
+    /**
      * The authorization code whose redemption issued this token (ADR-017
      * Decision 10, issue #627). Set only on the first token of a family the
      * code exchange starts; rotations leave it NULL and share the family's
