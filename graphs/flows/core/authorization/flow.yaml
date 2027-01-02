@@ -84,7 +84,7 @@ scope:
       step cannot show whole, refused after every check of the request and before its account is read (#1714), both with
       that switch on alone: authority-tree.root-ceiling draws them'
     - 'the agent_id of an agent type, with that switch on alone (#1696): its form is read right after the qauth_binding_code,
-      and whether the person may root a tree in the agent once they signed in, before the consent and the step-up gate.
+      and whether the person may root a tree in the agent once the step-up gate asks for no sign-in, before the consent.
       authority-tree.root-agent draws it'
     - 'a session that ends between the listing of the accounts of the browser and its use: the request goes on with
       none, to the sign-in, or to login_required under prompt=none, in the words of a hinted account when a login_hint
@@ -1005,7 +1005,7 @@ states:
       login_required, and a consent it needs answers consent_required, with step_up.required recorded. Otherwise a
       fresh sign-in comes first, then the consent (step_up.required is recorded for both, for the consent when the
       request widens a prior grant).
-    source: apps/auth-server/src/app/helpers/authorization-request.ts:845
+    source: apps/auth-server/src/app/helpers/authorization-request.ts:817
     always:
       - guard: hintedSilently and (needsFreshLogin or consentMissing)
         target: refusingHintedAccount
@@ -1016,7 +1016,7 @@ states:
         say: >-
           prompt=none, and the sign-in is too old for what is asked or does not meet the client's own policy, for a
           client an operator provisioned
-        source: apps/auth-server/src/app/helpers/authorization-request.ts:896
+        source: apps/auth-server/src/app/helpers/authorization-request.ts:868
       - guard: silent and needsFreshLogin
         target: login_required.fresh_login_shown
         say: >-
@@ -1026,7 +1026,7 @@ states:
       - guard: silent and consentMissing and operatorClient
         target: consent_required.prompt_none
         say: 'prompt=none, and no consent covers the request, for a client an operator provisioned'
-        source: apps/auth-server/src/app/helpers/authorization-request.ts:907
+        source: apps/auth-server/src/app/helpers/authorization-request.ts:879
       - guard: silent and consentMissing
         target: consent_required.prompt_none_shown
         say: 'prompt=none, and no consent covers the request, for a client no operator provisioned'
@@ -1036,14 +1036,14 @@ states:
         say: >-
           the sign-in is too old for what is asked, or does not meet the client's own policy: the person signs in
           again, under that policy
-        source: apps/auth-server/src/app/helpers/authorization-request.ts:936
+        source: apps/auth-server/src/app/helpers/authorization-request.ts:908
       - guard: consentMissing
         target: consentNeeded
         say: 'no consent covers the request: the person is asked'
-        source: apps/auth-server/src/app/helpers/authorization-request.ts:966
+        source: apps/auth-server/src/app/helpers/authorization-request.ts:968
       - target: mintingCode
         say: 'the sign-in is fresh enough and a consent covers the request'
-        source: apps/auth-server/src/app/helpers/authorization-request.ts:1013
+        source: apps/auth-server/src/app/helpers/authorization-request.ts:1015
 
   mintingCode:
     title: Mint the authorization code under the consent and the session
@@ -1054,7 +1054,7 @@ states:
       consent let through; authorization.completed. The code binds the client, the user, the redirect URI, the PKCE
       challenge, the nonce, the scopes, the resources, the DPoP key and the session. A refusal is answered, once,
       as a request arriving after the sign-out or the revocation would be.
-    source: apps/auth-server/src/app/helpers/authorization-request.ts:1013
+    source: apps/auth-server/src/app/helpers/authorization-request.ts:1015
     invoke: { action: AuthorizationCode.mint }
     on:
       DONE:
@@ -1075,14 +1075,14 @@ states:
         - guard: silent and operatorClient
           target: login_required.session_ended
           say: 'the session ended under the request, under prompt=none, for a client an operator provisioned'
-          source: apps/auth-server/src/app/helpers/authorization-request.ts:1118
+          source: apps/auth-server/src/app/helpers/authorization-request.ts:1120
         - guard: silent
           target: login_required.session_ended_shown
           say: 'the session ended under the request, under prompt=none, for a client no operator provisioned'
           source: apps/auth-server/src/app/helpers/authorization-error.ts:152
         - target: signInNeeded
           say: 'the session ended under the request: the person signs in again'
-          source: apps/auth-server/src/app/helpers/authorization-request.ts:1130
+          source: apps/auth-server/src/app/helpers/authorization-request.ts:1132
       FAIL.consentWithdrawn:
         - guard: hintedSilently
           target: refusingHintedAccount
@@ -1091,14 +1091,14 @@ states:
         - guard: silent and operatorClient
           target: consent_required.consent_withdrawn
           say: 'the consent was revoked under the request, under prompt=none, for a client an operator provisioned'
-          source: apps/auth-server/src/app/helpers/authorization-request.ts:1147
+          source: apps/auth-server/src/app/helpers/authorization-request.ts:1149
         - guard: silent
           target: consent_required.consent_withdrawn_shown
           say: 'the consent was revoked under the request, under prompt=none, for a client no operator provisioned'
           source: apps/auth-server/src/app/helpers/authorization-error.ts:152
         - target: consentNeeded
           say: 'the consent was revoked under the request: the person is asked again'
-          source: apps/auth-server/src/app/helpers/authorization-request.ts:1159
+          source: apps/auth-server/src/app/helpers/authorization-request.ts:1161
       FAIL.server:
         - guard: finishing
           target: server_error.store_after_sign_in
@@ -2403,7 +2403,7 @@ states:
     title: Tell the client prompt=none cannot give the fresh sign-in the request needs
     redirect: error
     code: login_required
-    source: apps/auth-server/src/app/helpers/authorization-request.ts:896
+    source: apps/auth-server/src/app/helpers/authorization-request.ts:868
     response:
       status: 302
       headers:
@@ -2432,7 +2432,7 @@ states:
     title: Tell the client prompt=none cannot ask for the consent the request needs
     redirect: error
     code: consent_required
-    source: apps/auth-server/src/app/helpers/authorization-request.ts:907
+    source: apps/auth-server/src/app/helpers/authorization-request.ts:879
     response:
       status: 302
       headers:
@@ -2461,7 +2461,7 @@ states:
     title: Tell the client under prompt=none that the session ended under the request
     redirect: error
     code: login_required
-    source: apps/auth-server/src/app/helpers/authorization-request.ts:1118
+    source: apps/auth-server/src/app/helpers/authorization-request.ts:1120
     response:
       status: 302
       headers:
@@ -2490,7 +2490,7 @@ states:
     title: Tell the client under prompt=none that the consent was revoked under the request
     redirect: error
     code: consent_required
-    source: apps/auth-server/src/app/helpers/authorization-request.ts:1147
+    source: apps/auth-server/src/app/helpers/authorization-request.ts:1149
     response:
       status: 302
       headers:
@@ -2906,13 +2906,13 @@ assertions:
   - id: no-code-without-consent
     never: 'codeMinted and consentMissing'
     say: 'A code is minted only under a stored or administrative consent that covers the request'
-    source: apps/auth-server/src/app/helpers/authorization-request.ts:1021
+    source: apps/auth-server/src/app/helpers/authorization-request.ts:1023
   - id: no-code-on-a-stale-sign-in
     never: 'codeMinted and needsFreshLogin'
     say: >-
       No code is minted on a sign-in older than what the request or its scopes ask for, nor on one that does not meet
       the client's own sign-in policy
-    source: apps/auth-server/src/app/helpers/authorization-request.ts:936
+    source: apps/auth-server/src/app/helpers/authorization-request.ts:908
   - id: no-code-for-a-refused-request
     never: "codeMinted and (overAgentCap or audienceUnlisted or resources != 'inForce' or (finishing and since != 'unchanged'))"
     say: >-

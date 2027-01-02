@@ -33,6 +33,9 @@ scope:
     - 'the sign-in before the agent is asked for, whose interaction holds the parameter and shows none of it
       (core.authorization)'
     - 'the other answers of the consent step and the other checks of an allowed one (core.consent)'
+    - 'a request with prompt=none, which is told consent_required or login_required of every agent alike, before anything is
+      asked of it (core.authorization)'
+    - 'a handle that no agent has any more once the person allows it: refused then as an unknown agent is at the endpoint'
     - 'a request whose client is no agent type any more once the person allows it, which is refused then as at the endpoint'
     - 'a change of the agent between the two checks of the code grant: the second one answers as the first would have'
     - 'the later tokens of the tree (core.token, authority-tree.spawn): each row in the ledger copies the agent of the root,
@@ -196,9 +199,10 @@ states:
   askingWhoseAgent:
     title: Ask whether the person may root a tree in the agent
     description: >-
-      decideAuthorization asks it of the person who signed in, before the step-up gate and the consent (findRootAgent). An
+      decideAuthorization asks it of the person who signed in, once the request wants no new sign-in, and before the consent
+      (findRootAgent). An
       owner who is not verified is recorded as user.agent_ownership_refused { action: agent_root } too.
-    source: apps/auth-server/src/app/helpers/authorization-request.ts:762
+    source: apps/auth-server/src/app/helpers/authorization-request.ts:938
     always:
       - guard: unknown
         target: invalid_request.agent_unknown
@@ -227,7 +231,7 @@ states:
       - target: showingAgent
         effect: [show]
         say: 'the consent step names the agent; an agent client always gets the step (ADR-015 Decision 11)'
-        source: apps/auth-server/src/app/helpers/authorization-request.ts:990
+        source: apps/auth-server/src/app/helpers/authorization-request.ts:992
 
   showingAgent:
     title: Show the person which agent it is

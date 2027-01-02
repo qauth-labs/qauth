@@ -103,10 +103,10 @@ import { emitUserEvent, type UserEventOptions } from './user-events';
  *    client's `redirect_uri`.
  * 2. {@link decideAuthorization}, for the browser session the request comes
  *    with (or none): `prompt=none` without a session, the agent scope cap, the
- *    scope allowlist, the QAuth API audiences, the agent the request names
- *    (#1696), the consent, the step-up gate, `prompt=none` again, and, when
- *    nothing is left for the person to do, the authorization code, minted in one
- *    transaction with the consent re-read.
+ *    scope allowlist, the QAuth API audiences, the stored consent, the step-up
+ *    gate, `prompt=none` again, the agent the request names (#1696), the consent,
+ *    and, when nothing is left for the person to do, the authorization code,
+ *    minted in one transaction with the consent re-read.
  *
  * Neither writes the reply: each returns what the request comes to, and the
  * caller answers it. Where the person must act ({@link AuthorizationOutcome}
@@ -678,10 +678,10 @@ export type AuthorizationOutcome =
  * the code when nothing is left for the person to do.
  *
  * The checks run in the endpoint's order and each event is the endpoint's: the
- * agent scope cap, the scope allowlist, the QAuth API audiences, the agent the
- * request names (#1696), the stored or administrative consent, the step-up gate,
- * the client's own sign-in policy (#1511), `prompt=none`, then the code, minted
- * under the consent and the session, both re-read in its transaction.
+ * agent scope cap, the scope allowlist, the QAuth API audiences, the stored or
+ * administrative consent, the step-up gate, the client's own sign-in policy
+ * (#1511), `prompt=none`, the agent the request names (#1696), then the code,
+ * minted under the consent and the session, both re-read in its transaction.
  * A request with `prompt=none` never comes to `sign_in` or `consent`: it gets
  * the matching OpenID Connect error instead.
  */
@@ -755,34 +755,6 @@ export async function decideAuthorization(
     userEvent
   );
   if (clientRefusal !== null) return { kind: 'error', params: clientRefusal };
-
-  // ADR-014 §13 (#1696): whether the person may root a tree in the agent the
-  // request names, for what it asks for. Before the consent, which would name it,
-  // and before any question to the person.
-  const named = await findRootAgent(request, target.agentName, {
-    realmId: realm.id,
-    userId,
-    scopes: scopesOfParameter(query.scope),
-  });
-  if (named.refused !== undefined) {
-    const { error, reason, problem } = named.refused;
-    await emitUserEvent(
-      request,
-      'urn:qauth:event:authorization.failed:v1-rc.0',
-      { error, reason },
-      userEvent
-    );
-    return {
-      kind: 'error',
-      params: {
-        error,
-        error_description: problem,
-        state: state ?? undefined,
-        iss,
-      },
-    };
-  }
-  const { agent } = named;
 
   const { resources, scopes, registered, ceiling } = await requestedGrant(
     fastify,
@@ -957,6 +929,36 @@ export async function decideAuthorization(
     );
     return { kind: 'sign_in' };
   }
+
+  // ADR-014 §13 (#1696): whether the person may root a tree in the agent the
+  // request names, for what it asks for. Before the consent, which would name it,
+  // and only once nothing above is left to ask: a request that asks for a new
+  // sign-in is about who signs in then, and one that may show no page is told the
+  // same of every agent, so that no client asks unseen whose an agent is.
+  const named = await findRootAgent(request, target.agentName, {
+    realmId: realm.id,
+    userId,
+    scopes: scopesOfParameter(query.scope),
+  });
+  if (named.refused !== undefined) {
+    const { error, reason, problem } = named.refused;
+    await emitUserEvent(
+      request,
+      'urn:qauth:event:authorization.failed:v1-rc.0',
+      { error, reason },
+      userEvent
+    );
+    return {
+      kind: 'error',
+      params: {
+        error,
+        error_description: problem,
+        state: state ?? undefined,
+        iss,
+      },
+    };
+  }
+  const { agent } = named;
 
   // Re-consent when the request elevates scope or explicitly asks for it,
   // even if a prior grant would otherwise let us skip the screen — a

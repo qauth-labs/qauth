@@ -102,7 +102,7 @@ states:
     title: Tell the client prompt=none found no consent
     redirect: error
     code: consent_required
-    source: apps/auth-server/src/app/helpers/authorization-request.ts:894
+    source: apps/auth-server/src/app/helpers/authorization-request.ts:866
     response:
       status: 302
       headers:

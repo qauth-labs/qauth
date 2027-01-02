@@ -410,7 +410,7 @@ states:
         say: >-
           decideAuthorization answers consent for a signed-in browser session (core.authorization, consentNeeded): at
           /oauth/authorize, or at the finish of a sign-in interaction of the request
-        source: apps/auth-server/src/app/helpers/authorization-request.ts:990
+        source: apps/auth-server/src/app/helpers/authorization-request.ts:992
 
   # The start (authorizationInteractionStart)
 

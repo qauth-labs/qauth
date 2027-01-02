@@ -4564,6 +4564,7 @@ describe('/oauth/authorize — authorization_details says what an agent asks to 
       method = 'GET',
       query = {},
       repositories = {},
+      authTime = Date.now(),
     }: {
       readonly client?: typeof CLIENT;
       readonly signedIn?: boolean;
@@ -4571,6 +4572,8 @@ describe('/oauth/authorize — authorization_details says what an agent asks to 
       readonly query?: Readonly<Record<string, unknown>>;
       /** What the realm holds beside what every case needs. */
       readonly repositories?: Readonly<Record<string, unknown>>;
+      /** When the person of the browser's session signed in. */
+      readonly authTime?: number;
     } = {}
   ) {
     const { fastify, ctx, sessions } = makeFastify();
@@ -4583,6 +4586,7 @@ describe('/oauth/authorize — authorization_details says what an agent asks to 
       sid: 'sid-agent-task',
       realmId: REALM.id,
       userId: 'user-1',
+      authTime,
     });
     const { reply, state } = createReply();
     const parameters = {
@@ -5041,14 +5045,67 @@ describe('/oauth/authorize — authorization_details says what an agent asks to 
       ]);
     });
 
-    it('asks for the consent whatever is stored for the client, and answers prompt=none with consent_required', async () => {
-      const { state } = await askNaming('release-bot', {
-        query: { prompt: 'none' },
-      });
-      expect(refusedAtRedirectUri(state)).toMatchObject({
-        error: 'consent_required',
-      });
+    /** Each agent the person can root no tree in, and one whose ceiling is lower than the request. */
+    const NOT_ALLOWED: readonly [
+      string,
+      NonNullable<Parameters<typeof askNaming>[1]>,
+    ][] = [
+      ['another-bot', {}],
+      ['release-bot', { agent: { ownerUserId: 'user-2' } }],
+      ['release-bot', { agent: { active: false } }],
+      ['release-bot', { verified: false }],
+      [
+        'release-bot',
+        { agent: { rootCeiling: { scopes: ['email'], rights: {} } } },
+      ],
+    ];
+
+    it('answers prompt=none with consent_required for every agent alike, and asks nothing of it', async () => {
+      const answers = new Set<string | undefined>();
+      for (const [name, options] of [
+        ['release-bot', {}] as const,
+        ...NOT_ALLOWED,
+      ]) {
+        emitUserEventMock.mockClear();
+        const { state } = await askNaming(name, {
+          ...options,
+          query: { prompt: 'none' },
+        });
+        expect(refusedAtRedirectUri(state)).toMatchObject({
+          error: 'consent_required',
+        });
+        answers.add(state.redirected);
+        expect(
+          emitUserEventMock.mock.calls.map(([, type]) => type)
+        ).not.toContain(FAILED);
+      }
+      expect(answers.size).toBe(1);
     });
+
+    it.each([
+      ['prompt=login', { prompt: 'login' }],
+      ['max_age', { max_age: 60 }],
+    ])(
+      'gives the sign-in that %s asks for before it asks whose the agent is',
+      async (_how, query) => {
+        // The session may be another person's, and the agent's owner signs in next.
+        for (const [name, options] of NOT_ALLOWED) {
+          emitUserEventMock.mockClear();
+          const { state } = await askNaming(name, {
+            ...options,
+            query,
+            authTime: Date.now() - 600_000,
+          });
+          expectSignIn(state);
+          expect(startedInteraction().request).toMatchObject({
+            agent_id: name,
+          });
+          expect(
+            emitUserEventMock.mock.calls.map(([, type]) => type)
+          ).not.toContain(FAILED);
+        }
+      }
+    );
 
     it.each([
       ['in neither form', 'Release Bot', AGENT_TYPE, 'malformed'],

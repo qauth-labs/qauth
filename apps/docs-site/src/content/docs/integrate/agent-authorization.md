@@ -507,7 +507,8 @@ first one, each refresh, and those of every agent yours starts. Introspection na
   An agent without a scope in its root ceiling can be given no access at all.
 - **Do not send `authorization_details` with it yet.** A later release takes the two
   together ([#1705](https://github.com/qauth-labs/qauth/issues/1705)).
-- **The person is asked each time**, whatever they remembered for your client before.
+- **The person is asked each time**, whatever they remembered for your client before. So
+  `prompt=none` never gives a code, and says nothing of the agent.
 - Leave `agent_id` out and nothing changes: introspection then has no `agent`.
 
 | What happened                                                                                                                             | What you get                                                                                                     |
@@ -516,7 +517,7 @@ first one, each refresh, and those of every agent yours starts. Introspection na
 | `authorization_details` comes with it.                                                                                                    | `invalid_authorization_details`, before the person signs in.                                                     |
 | The realm has no such agent, it is not this person's, it is not active, or the person's account is not verified.                          | `invalid_request` after the sign-in. You are not told which of them it is; the operator finds it in the event.   |
 | A requested scope is not in the agent's root ceiling.                                                                                     | `invalid_scope` after the sign-in.                                                                               |
-| While the person was reading, they deactivated the agent or took a requested scope out of its root ceiling.                               | The same error as above, and no code.                                                                            |
+| While the person was reading, they deactivated the agent, took a requested scope out of its root ceiling, or changed the handle you sent. | The same error as above, and no code.                                                                            |
 | While the person was reading, the agent got another name or picture, or its handle became another agent's.                                | Nothing at once: the person is asked again on a new screen, and a code comes once they allow that one.           |
 | After the person allowed it and before you redeemed the code, they deactivated the agent or took a granted scope out of its root ceiling. | `invalid_grant`, or `invalid_scope` for the root ceiling, from the token endpoint. The code is spent: ask again. |
 
