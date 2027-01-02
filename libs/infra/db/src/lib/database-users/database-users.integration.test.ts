@@ -397,6 +397,45 @@ describe('the roles’ database users (real Postgres, #498)', () => {
     expect(await ledger.deleteEndedTrees(purge)).toBe(1);
   });
 
+  it('lets web, api and admin end a tree through the function alone, and api purge the record (#1702)', async () => {
+    const realmId = await seedRealm();
+    const tree = '0199f9a0-11aa-7b22-8c33-4d44e55f6601';
+    const end = (role: DatabaseRole) =>
+      roleUser(role).query(
+        `SELECT agent_tree_end('${realmId}', '${tree}', NULL, NULL, 'system', 'client_revocation', 3) AS marked`
+      );
+    for (const role of ['web', 'api', 'admin'] as const) {
+      await roleUser('api').query(`INSERT INTO agent_token_ledger
+          (jti, tree_id, node_id, realm_id, user_id, kind, client_id, scope, aud, depth, issued_at, expires_at)
+        VALUES (uuidv7(), '${tree}', uuidv7(), '${realmId}', uuidv7(), 'root', 'agent', '[]', '[]', 0, 1, 2)`);
+      expect((await end(role)).rows, role).toEqual([{ marked: 1 }]);
+      await roleUser('api').query('DELETE FROM agent_token_ledger');
+    }
+    for (const role of ['signer', 'delivery'] as const)
+      expect(await sqlState(end(role)), role).toBe(DENIED);
+
+    for (const role of DATABASE_ROLES) {
+      for (const statement of [
+        'UPDATE agent_tree_ends SET announced_at = 3',
+        `INSERT INTO agent_tree_ends (tree_id, realm_id, user_id, whole_tree, ended_by, reason, ended_at)
+           VALUES (uuidv7(), '${realmId}', uuidv7(), true, 'system', 'client_revocation', 3)`,
+        ...(role === 'api'
+          ? []
+          : ['SELECT * FROM agent_tree_ends', 'DELETE FROM agent_tree_ends']),
+      ])
+        expect(
+          await sqlState(roleUser(role).query(statement)),
+          `${role}: ${statement}`
+        ).toBe(DENIED);
+    }
+    const ledger = createAgentTokenLedgerRepository(
+      drizzle(roleUser('api')) as unknown as Database
+    );
+    expect(
+      await ledger.deleteOldEnds({ expiredBefore: PUBLISH_AT, limit: 10 })
+    ).toBe(3);
+  });
+
   it('lets api keep the agents of a realm, web show one and admin see who owns one, and nothing more (#1654, #1664)', async () => {
     const realmId = await seedRealm();
     const { rows: users } = await owner().query<{ id: string }>(

@@ -14,16 +14,21 @@ const DAY = 24 * 60 * 60_000;
 
 /** A job over a ledger that deletes these many rows, one number a batch, then nothing. */
 function setup(
-  { trees = [], rows = [] }: { trees?: number[]; rows?: number[] } = {},
+  {
+    trees = [],
+    rows = [],
+    ends = [],
+  }: { trees?: number[]; rows?: number[]; ends?: number[] } = {},
   retentionDays = 90,
   signal = new AbortController().signal
 ) {
   const deleteEndedTrees = vi.fn(async () => trees.shift() ?? 0);
   const deleteOldRows = vi.fn(async () => rows.shift() ?? 0);
+  const deleteOldEnds = vi.fn(async () => ends.shift() ?? 0);
   const info = vi.fn();
   const job = createAgentLedgerPurgeJob(
     {
-      agentTokenLedger: { deleteEndedTrees, deleteOldRows },
+      agentTokenLedger: { deleteEndedTrees, deleteOldRows, deleteOldEnds },
     } as unknown as AgentLedgerPurgeRepositories,
     retentionDays
   );
@@ -33,7 +38,7 @@ function setup(
       now: () => NOW,
       log: { info } as unknown as FastifyBaseLogger,
     });
-  return { job, run, deleteEndedTrees, deleteOldRows, info };
+  return { job, run, deleteEndedTrees, deleteOldRows, deleteOldEnds, info };
 }
 
 // Which rows go is SQL, proved against Postgres in the repository's
@@ -46,9 +51,9 @@ describe('agent-ledger-purge (#1672)', () => {
     expect(job.intervalMs).toBe(60 * 60_000);
   });
 
-  it('deletes the ended trees, then the old rows, each in batches until none is left', async () => {
-    const { run, deleteEndedTrees, deleteOldRows, info } = setup(
-      { trees: [250, 3], rows: [1000, 1] },
+  it('deletes the ended trees, then the old rows and the old records of an end, each in batches until none is left', async () => {
+    const { run, deleteEndedTrees, deleteOldRows, deleteOldEnds, info } = setup(
+      { trees: [250, 3], rows: [1000, 1], ends: [1000, 2] },
       7
     );
 
@@ -61,12 +66,17 @@ describe('agent-ledger-purge (#1672)', () => {
     expect(deleteOldRows.mock.calls).toEqual(
       Array(3).fill([{ ...past, limit: AGENT_LEDGER_PURGE_ROWS }])
     );
+    expect(deleteOldEnds.mock.calls).toEqual(
+      Array(3).fill([
+        { expiredBefore: past.expiredBefore, limit: AGENT_LEDGER_PURGE_ROWS },
+      ])
+    );
     // An old row of a tree that ended goes with its tree.
     expect(deleteEndedTrees.mock.invocationCallOrder[2]).toBeLessThan(
       deleteOldRows.mock.invocationCallOrder[0] ?? 0
     );
     expect(info).toHaveBeenCalledExactlyOnceWith(
-      { deleted: { endedTrees: 253, oldRows: 1001 } },
+      { deleted: { endedTrees: 253, oldRows: 1001, oldEnds: 1002 } },
       'agent ledger purged'
     );
   });

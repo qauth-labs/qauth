@@ -104,6 +104,17 @@ describe('the grants map (#498)', () => {
     });
   });
 
+  it('gives the record of what ended in a tree to the purge job of api, and the function that ends it to each role that ends grants (#1702)', () => {
+    expect(TABLE_GRANTS['agent_tree_ends']).toEqual({
+      api: ['SELECT', 'DELETE'],
+    });
+    expect(
+      FUNCTION_GRANTS[
+        '"agent_tree_end"(uuid, uuid, uuid, uuid, text, text, bigint)'
+      ]
+    ).toEqual(['web', 'api', 'admin']);
+  });
+
   it('lets api keep the agents, web show one and admin see who owns one, deletes none, and keeps the retired handles from every role (#1654, #1664)', () => {
     expect(TABLE_GRANTS['agents']).toEqual({
       web: ['SELECT'],

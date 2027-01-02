@@ -199,6 +199,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   ([upgrade note](https://docs.qauth.dev/operate/upgrades/#a-trees-access-tokens-live-at-most-five-minutes)).
   [Token checks](https://docs.qauth.dev/operate/token-checks/#the-window-of-an-agents-token)
   says how long a revocation takes, and what to know before you list a resource.
+- **Revoking an agent's token ends the agent with everything it started** ([#1702],
+  ADR-014 §6, ADR-015 Decision 1). With `AUTHORITY_TREE_ENABLED` on, `/oauth/revoke`
+  takes an access token that carries `tree_id` for its node: every token got under the
+  same key in the tree ends, and so does every agent below it. A token of the agent the
+  person approved ends the whole tree and its refresh token. The tokens are inactive at
+  introspection at once, and nothing is exchanged or refreshed from them. **An agent that
+  revokes a token it narrowed for itself ends itself**, since that one is of its own node.
+  Where the tokens have ended in the database and Redis then takes no entry of the
+  denylist, the answer is `503` with `Retry-After: 5`, and the client sends the request
+  again. The new job `agent-denylist-repair` writes the denylist every ten
+  seconds from what the ledger has ended. Each end is one row of the new table
+  `agent_tree_ends`, kept for `AGENT_LEDGER_RETENTION_DAYS`. Migration 0153 adds the table
+  and the function `agent_tree_end`; where you apply the roles' grants by hand, apply
+  [the new ones](https://docs.qauth.dev/operate/upgrades/#ending-an-agent-with-everything-it-started).
+  Revoking a refresh token still ends its own family alone. With the switch off, its
+  default, nothing changes.
+  [End an agent and everything it started](https://docs.qauth.dev/integrate/agent-authorization/#end-an-agent-and-everything-it-started)
+  has the details.
 - **Introspection says where an agent's token comes from** ([#1690], ADR-014 §2,
   §6). With `AUTHORITY_TREE_ENABLED` on, the answer about an active token that
   carries `tree_id` has five more members: `jti`, `tree_id`, `token_use`, the
@@ -11594,6 +11612,7 @@ It adds migrations 0068 and 0069.
 [#1700]: https://github.com/qauth-labs/qauth/issues/1700
 [#1887]: https://github.com/qauth-labs/qauth/issues/1887
 [#1701]: https://github.com/qauth-labs/qauth/issues/1701
+[#1702]: https://github.com/qauth-labs/qauth/issues/1702
 [#1710]: https://github.com/qauth-labs/qauth/issues/1710
 [#1703]: https://github.com/qauth-labs/qauth/issues/1703
 [#1714]: https://github.com/qauth-labs/qauth/issues/1714

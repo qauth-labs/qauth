@@ -4,7 +4,7 @@ import { stepUrn } from '@qauth-labs/shared-interaction-contract';
 import { defined } from '@qauth-labs/shared-testing/defined';
 import type { AgentRights } from '@qauth-labs/shared-validation';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
-import { expect } from 'vitest';
+import { expect, onTestFinished, vi } from 'vitest';
 
 import { dpopProof, type DpopTestKey, sendWithDpopNonce } from './admin-dpop';
 import {
@@ -594,6 +594,21 @@ export async function buildTree<Name extends string>(
     built[name] = { ...tokens, client, key, claims, row };
   }
   return built as Record<Name, BuiltToken>;
+}
+
+/**
+ * Redis takes no entry of the denylist until the function it gives is called, or
+ * the test ends. The server of a suite runs its jobs, and the one that repairs the
+ * denylist writes every revoked row there within ten seconds (#1702): a test of what
+ * the ledger alone says keeps it from doing so.
+ */
+export function denylistIsDown(app: FastifyInstance): () => void {
+  const failing = vi.spyOn(app.redis, 'pipeline').mockImplementation(() => {
+    throw new Error('Connection is closed.');
+  });
+  const isBack = () => failing.mockRestore();
+  onTestFinished(isBack);
+  return isBack;
 }
 
 /** The kind of every row of the ledger, sorted. */

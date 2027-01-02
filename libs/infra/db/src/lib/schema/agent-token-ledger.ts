@@ -12,6 +12,7 @@ import {
   uuid,
 } from 'drizzle-orm/pg-core';
 
+import type { AgentTreeEndedBy, AgentTreeEndReason } from './agent-tree-ends';
 import { realms } from './core';
 import { agentTokenKindEnum } from './enums';
 import { isListOfStrings } from './sql-helpers';
@@ -86,10 +87,13 @@ export const agentTokenLedger = pgTable(
     /** When the token was issued and when it expires, in epoch ms. */
     issuedAt: bigint('issued_at', { mode: 'number' }).notNull(),
     expiresAt: bigint('expires_at', { mode: 'number' }).notNull(),
-    /** When it was revoked, in epoch ms, by whom and why; NULL while it is not. */
+    /**
+     * When it was revoked, in epoch ms, by whom and why; NULL while it is not.
+     * The function `agent_tree_end` alone writes them (#1702).
+     */
     revokedAt: bigint('revoked_at', { mode: 'number' }),
-    revokedBy: text('revoked_by'),
-    revokeReason: text('revoke_reason'),
+    revokedBy: text('revoked_by').$type<AgentTreeEndedBy>(),
+    revokeReason: text('revoke_reason').$type<AgentTreeEndReason>(),
   },
   (t) => [
     index('idx_agent_token_ledger_tree_id').on(t.treeId),
@@ -110,6 +114,10 @@ export const agentTokenLedger = pgTable(
     index('idx_agent_token_ledger_tree_instance').on(t.treeId, t.instanceJkt),
     // The purge reads the rows past the retention alone.
     index('idx_agent_token_ledger_expires_at').on(t.expiresAt),
+    // The revoked tokens that have not expired, which belong on the denylist.
+    index('idx_agent_token_ledger_revoked_expires_at')
+      .on(t.expiresAt)
+      .where(sql`${t.revokedAt} IS NOT NULL`),
     check(
       'agent_token_ledger_parent_of_derived',
       sql`${t.kind} NOT IN ('root', 'refresh') OR (${t.parentNodeId} IS NULL AND ${t.parentJti} IS NULL)`

@@ -1622,7 +1622,8 @@ export async function app(fastify: FastifyInstance, opts: AppOptions) {
   }
 
   // Background jobs (ADR-019 Decision 8): purge-expired, the SSF subject
-  // sweep (#540) and the purge of the agent token ledger (#1672) on `api`, the
+  // sweep (#540), the purge of the agent token ledger (#1672) and the repair of
+  // the denylist from it (#1702) on `api`, the
   // session expiry and purge (#550) on `web`,
   // which mark lapsed sessions and keep ended ones for
   // SESSION_RETENTION_DAYS, the approval expiry (#901) and purge (#903) on

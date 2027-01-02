@@ -1,0 +1,330 @@
+# How the client of an agent's token ends its authority while the Authority Tree is on (AUTHORITY_TREE_ENABLED, off by
+# default; ADR-014 §6, ADR-015 Decision 1, #1702): RFC 7009's revocation endpoint, for an access token that carries a
+# tree_id. Not the token ends but its node, with everything below it: every token the node's key held before and after,
+# every agent it started, and theirs. Under the root's node that is the whole tree, its refresh token with it.
+#
+# - The flow draws what is the tree's own. How the client authenticates, and how a refresh token is revoked, is as for any
+#   client, and is not drawn.
+# - Ending is one database function, agent_tree_end. Whatever ends authority in a tree calls it.
+# - The ledger decides: from its commit on, introspection has each ended token inactive and no mint goes on from one. The
+#   denylist in the cache follows, for what asks the cache alone. Where it cannot be written, the job agent-denylist-repair
+#   writes it within ten seconds of the cache coming back.
+# - A named guard of delurio-graph/0 is a bare expression and cannot carry `source:`, so each guard's anchor is the
+#   `source:` of the transition it decides: the line of the check.
+schema: delurio-graph/0
+kind: flow
+id: authority-tree.revocation
+status: captured
+domain: qauth
+title: Revoke an agent's token with everything under it
+summary: >-
+  A client revokes an access token of its own. While the Authority Tree is on and the token is in a tree, its node ends
+  with every node below it, and the token of the root's node ends the whole tree and its refresh token. The answer is the
+  same empty 200 for a token that was live, one that had ended and one of another client, so it tells nobody what a token
+  is. When the tokens have ended and the cache cannot be told, the client is asked to try again.
+
+scope:
+  shows: 'the revocation of one access token, from the check whose it is to the answer'
+  world: open # what is not drawn is not ruled out; only `outOfView` and `assertions` are binding
+  outOfView:
+    - 'the authentication of the client, its limits and the requests it refuses'
+    - 'a refresh token: it ends its family, and the tree of that family goes on until its tokens expire'
+    - 'a token that is not valid, has expired or is of another realm, which is answered as one of another client'
+    - 'a key store that cannot be read, which is answered 503 before anything is revoked'
+
+claims:
+  api:
+    - POST /oauth/revoke
+
+context:
+  treeOn:
+    values: [true, false]
+    initial: any
+    say:
+      true: 'AUTHORITY_TREE_ENABLED is on'
+      false: 'it is off, as it is by default: a token is revoked by itself'
+  token:
+    values: [ofNode, ofRoot, outsideTree, notInLedger, ofAnotherClient]
+    initial: any
+    say:
+      ofNode: 'a token of a node below the root, the first one of it or a later one'
+      ofRoot: "a token of the root's node, its first one or one a refresh gave"
+      outsideTree: 'a token without a tree_id'
+      notInLedger: 'a token with a tree_id that the ledger has no row of'
+      ofAnotherClient: 'a token that was issued to another client'
+  endedBefore:
+    values: [true, false]
+    initial: any
+    say:
+      true: 'everything it would end has ended already'
+      false: 'something it would end is live'
+  # what the request has done so far, for the assertions
+  ended:
+    values: [none, token, node, tree]
+    initial: none
+    say:
+      none: 'it has ended nothing'
+      token: 'the token alone is on the denylist'
+      node: 'the node and everything below it is revoked in the ledger'
+      tree: 'the whole tree is, and its refresh token with it'
+  denylisted:
+    values: [true, false]
+    initial: false
+    say:
+      true: 'every ended token that has not expired is on the denylist'
+      false: 'the denylist may lack one'
+
+guards:
+  ofAnotherClient: "token == 'ofAnotherClient'"
+  revokedByItself: "not treeOn or token == 'outsideTree'"
+  notInLedger: "token == 'notInLedger'"
+  endedBefore: 'endedBefore'
+  ofRoot: "token == 'ofRoot'"
+
+effects:
+  endNode: { set: { ended: node } }
+  endTree: { set: { ended: tree } }
+  denylistToken: { set: { ended: token, denylisted: true } }
+  denylist: { set: { denylisted: true } }
+
+failures:
+  readingRow: { from: agentTokenLedger, server: [server_error] }
+  ending: { from: agentTreeEnd, server: [server_error] }
+  denylisting: { from: tokenDenylist, unavailable: [temporarily_unavailable] }
+  denylistingToken: { from: tokenDenylist, server: [server_error] }
+
+# The main story: an agent ends one it started, and the ones that one started.
+main:
+  given: { treeOn: true, token: ofNode, endedBefore: false }
+  events: [REVOKE_TOKEN, DONE, DONE, DONE]
+
+initial: idle
+states:
+  idle:
+    title: Wait for a revocation
+    source: apps/auth-server/src/app/routes/oauth/revoke.ts:252
+    on:
+      REVOKE_TOKEN:
+        target: checkingToken
+        say: 'a client sends an access token it wants ended'
+        source: apps/auth-server/src/app/routes/oauth/revoke.ts:252
+
+  checkingToken:
+    title: Ask whose token it is, and whether it is in a tree
+    source: apps/auth-server/src/app/routes/oauth/revoke.ts:426
+    always:
+      - guard: ofAnotherClient
+        target: nothing_revoked.another_client
+        say: 'it is not its to revoke'
+        source: apps/auth-server/src/app/routes/oauth/revoke.ts:426
+      - guard: revokedByItself
+        target: denylistingToken
+        say: 'nothing hangs on it, or the server does not ask'
+        source: apps/auth-server/src/app/routes/oauth/revoke.ts:436
+      - target: readingRow
+        say: 'it is a token of a tree'
+        source: apps/auth-server/src/app/routes/oauth/revoke.ts:437
+
+  readingRow:
+    title: Find the node of the token in the ledger
+    source: apps/auth-server/src/app/routes/oauth/revoke.ts:478
+    invoke: { external: agentTokenLedger }
+    on:
+      DONE:
+        - guard: notInLedger
+          target: denylistingToken
+          say: 'the ledger does not know it, so there is no node to end'
+          source: apps/auth-server/src/app/routes/oauth/revoke.ts:482
+        - target: ending
+          say: 'the node is known'
+          source: apps/auth-server/src/app/routes/oauth/revoke.ts:484
+      FAIL.server:
+        target: server_error.ledger
+        say: 'the ledger cannot be read'
+        source: apps/auth-server/src/app/routes/oauth/revoke.ts:478
+
+  ending:
+    title: End the node and everything below it
+    description: >-
+      One transaction. First the token lock of the person, so a refresh under way commits before. Then agent_tree_end
+      locks the tree's live refresh tokens and the root row, which every mint locks first, so no child can appear any more.
+      It marks each token of the node and of every node below it that is not marked yet, and for the root's node the whole
+      tree, whose refresh token it revokes. What it marked gives one row of agent_tree_ends, and the event token.revoked
+      commits with it. Everything that had ended stays as it was, and the event then names no person.
+    source: libs/infra/db/drizzle/0153_agent_tree_ends.sql
+    invoke: { external: agentTreeEnd }
+    on:
+      DONE:
+        - guard: endedBefore
+          target: denylisting
+          say: 'there was nothing left to end: a second request, or one that was answered 503'
+          source: apps/auth-server/src/app/routes/oauth/revoke.ts:498
+        - guard: ofRoot
+          target: denylisting
+          effect: [endTree]
+          say: 'the whole tree has ended'
+          source: apps/auth-server/src/app/helpers/agent-tree-end.ts:43
+        - target: denylisting
+          effect: [endNode]
+          say: 'the node has ended with everything below it, and the rest of the tree goes on'
+          source: apps/auth-server/src/app/helpers/agent-tree-end.ts:43
+      FAIL.server:
+        target: server_error.ledger
+        say: 'the walk or the event failed, and nothing has ended'
+        source: apps/auth-server/src/app/routes/oauth/revoke.ts:484
+
+  denylisting:
+    title: Put the ended tokens on the denylist
+    description: >-
+      After the commit, every revoked token of the tree that has not expired, in one pipeline, each for the rest of its
+      life. A request that ended nothing does it too: the one before may have failed here.
+    source: apps/auth-server/src/app/helpers/agent-tree-end.ts:60
+    invoke: { external: tokenDenylist }
+    on:
+      DONE:
+        - guard: endedBefore
+          target: revoked.before
+          effect: [denylist]
+          say: 'nothing was left to end'
+          source: apps/auth-server/src/app/routes/oauth/revoke.ts:502
+        - guard: ofRoot
+          target: revoked.tree
+          effect: [denylist]
+          say: 'no token of the tree works any more'
+          source: apps/auth-server/src/app/routes/oauth/revoke.ts:502
+        - target: revoked.node
+          effect: [denylist]
+          say: 'no token of the node or below it works any more'
+          source: apps/auth-server/src/app/routes/oauth/revoke.ts:502
+      FAIL.unavailable:
+        target: temporarily_unavailable.token_denylist
+        say: 'the cache takes no write'
+        source: apps/auth-server/src/app/helpers/agent-tree-end.ts:66
+
+  denylistingToken:
+    title: Put the one token on the denylist
+    source: apps/auth-server/src/app/routes/oauth/revoke.ts:446
+    invoke: { external: tokenDenylist }
+    on:
+      DONE:
+        target: revoked.token
+        effect: [denylistToken]
+        say: 'the token does not work any more'
+        source: apps/auth-server/src/app/routes/oauth/revoke.ts:450
+      FAIL.server:
+        target: server_error.token_denylist
+        say: 'the cache takes no write'
+        source: apps/auth-server/src/app/routes/oauth/revoke.ts:446
+
+  # Exits: RFC 7009 §2.2, the same answer whatever was revoked
+
+  revoked.node:
+    type: final
+    title: Answer that the token is revoked, with its node
+    source: apps/auth-server/src/app/routes/oauth/revoke.ts:278
+    response:
+      status: 200
+      headers:
+        Content-Length: '0'
+      body: ''
+
+  revoked.tree:
+    type: final
+    title: Answer that the token is revoked, with its whole tree
+    source: apps/auth-server/src/app/routes/oauth/revoke.ts:278
+    response:
+      status: 200
+      headers:
+        Content-Length: '0'
+      body: ''
+
+  revoked.before:
+    type: final
+    title: Answer a second revocation like the first
+    description: No second row of agent_tree_ends, and an event that names no person.
+    source: apps/auth-server/src/app/routes/oauth/revoke.ts:278
+    response:
+      status: 200
+      headers:
+        Content-Length: '0'
+      body: ''
+
+  revoked.token:
+    type: final
+    title: Answer that the one token is revoked
+    source: apps/auth-server/src/app/routes/oauth/revoke.ts:278
+    response:
+      status: 200
+      headers:
+        Content-Length: '0'
+      body: ''
+
+  nothing_revoked.another_client:
+    type: final
+    title: Answer the same for a token of another client
+    description: Nothing has changed, and the answer does not say so.
+    source: apps/auth-server/src/app/routes/oauth/revoke.ts:278
+    response:
+      status: 200
+      headers:
+        Content-Length: '0'
+      body: ''
+
+  # Exits: a store fails
+
+  temporarily_unavailable.token_denylist:
+    type: final
+    title: Ask to try again while the denylist cannot be written
+    description: >-
+      The tokens have ended in the ledger. The client has to take them for live until it is answered 200 (RFC 7009 §2.2.1).
+    code: temporarily_unavailable
+    source: apps/auth-server/src/app/helpers/agent-tree-end.ts:71
+    response:
+      status: 503
+      headers:
+        Content-Type: application/json; charset=utf-8
+        Cache-Control: no-store
+        Retry-After: '5'
+      body:
+        error: temporarily_unavailable
+
+  server_error.ledger:
+    type: final
+    title: Fail when the ledger fails
+    code: server_error
+    source: apps/auth-server/src/app/plugins/error-handler.ts:759
+    response:
+      status: 500
+      headers:
+        Content-Type: application/json; charset=utf-8
+        Cache-Control: no-store
+      body:
+        error: server_error
+
+  server_error.token_denylist:
+    type: final
+    title: Fail when the denylist cannot be written for a token by itself
+    description: Nothing is revoked, and no event says it was.
+    code: server_error
+    source: apps/auth-server/src/app/plugins/error-handler.ts:759
+    response:
+      status: 500
+      headers:
+        Content-Type: application/json; charset=utf-8
+        Cache-Control: no-store
+      body:
+        error: server_error
+
+assertions:
+  - id: nobody-ends-a-token-of-another-client
+    never: "ended != 'none' and token == 'ofAnotherClient'"
+    say: 'A client ends only what hangs on a token of its own'
+    source: apps/auth-server/src/app/routes/oauth/revoke.ts:426
+  - id: a-tree-ends-by-its-root-alone
+    never: "ended == 'tree' and token != 'ofRoot'"
+    say: "The whole tree ends by a token of the root's node, and by no other"
+    source: libs/infra/db/drizzle/0153_agent_tree_ends.sql
+  - id: nothing-of-a-tree-ends-while-it-is-off
+    never: "ended in ['node', 'tree'] and not treeOn"
+    say: 'With the Authority Tree off, a revocation ends one token, as before'
+    source: apps/auth-server/src/app/routes/oauth/revoke.ts:436

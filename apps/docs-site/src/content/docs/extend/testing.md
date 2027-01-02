@@ -71,8 +71,8 @@ each state the flows' bindings lead to, and compares only the fixture page it is
 
 **`apps/auth-server`'s route tests do not boot the app.** Read one before you trust one — take
 `apps/auth-server/src/app/routes/oauth/revoke.test.ts`. It mocks the environment module wholesale
-(`apps/auth-server/src/app/routes/oauth/revoke.test.ts:50`) and builds a hand-written stand-in for
-the Fastify instance (`apps/auth-server/src/app/routes/oauth/revoke.test.ts:87`) whose
+(`apps/auth-server/src/app/routes/oauth/revoke.test.ts:62`) and builds a hand-written stand-in for
+the Fastify instance (`apps/auth-server/src/app/routes/oauth/revoke.test.ts:84`) whose
 `withTypeProvider().post()` simply captures the handler function so the test can call it directly.
 Repositories, the password hasher, and the JWT utilities are all `vi.fn()` stubs.
 

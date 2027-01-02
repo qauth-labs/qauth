@@ -358,8 +358,9 @@ If you need such a resource only now and then, name your other resources with
 | verifies the token itself                                        | until it expires: at most the lifetime above                                 |
 | [introspects it](/operate/token-checks/#the-introspection-cache) | for as long as the resource keeps the answer: at most 60 seconds by our rule |
 
-The second line is for a token that was itself revoked. When the person withdraws the
-consent, or the token yours was made from is revoked, yours is not
+The second line is for a token that was ended, by itself or
+[with the agent that started yours](#end-an-agent-and-everything-it-started). When the
+person withdraws the consent, or the refresh token is revoked, yours is not
 ([what a revocation reaches](/integrate/oauth-flow/#what-revocation-reaches)): it works
 at both until it expires.
 
@@ -626,7 +627,8 @@ other token carries the claim: not the ID token, an ID-JAG, or a token of the
 
 Once a tree has ended, it gives no more tokens: a refresh in it is refused with
 `invalid_grant`, and an exchange of one of its tokens with `invalid_request`.
-The agent then asks the person again.
+The agent then asks the person again. An agent ends its tree, or a part of it, by
+[revoking a token](#end-an-agent-and-everything-it-started).
 
 A resource server that introspects such a token learns the tree, and the tokens
 and agents it came through
@@ -890,6 +892,59 @@ named, without saying which right it was. The event `token.request_failed` has t
 `outside_registered_rights`, `authorization_details_not_agent_type` for an agent without a
 `max_agent_mode`, or `authorization_details_not_narrow` for one that names rights of
 another agent's token without an assertion of that one.
+
+### End an agent and everything it started
+
+With the Authority Tree on, revoking an access token of a tree at
+[`/oauth/revoke`](/integrate/oauth-flow/#token-revocation-rfc-7009) ends its
+**node**: every token that was got under the same key in this tree, before and after a
+renewal, and every agent below it. Their tokens are inactive at introspection at
+once, and nothing is exchanged or renewed from them again. The rest of the tree goes
+on.
+
+| You revoke an access token of                               | What ends                                                           |
+| ----------------------------------------------------------- | ------------------------------------------------------------------- |
+| an agent that was started                                   | that agent, and every agent it started, and theirs                  |
+| the agent the person approved, its first or a refreshed one | the whole tree, its refresh token with it: the person approves anew |
+
+**Do not revoke a token you narrowed to tidy up.** A token that an agent exchanges
+for itself under its own key, such as one for a single resource, is another token of
+the same node. To revoke it is to end yourself, with everything you started, and in
+the agent the person approved that is the whole tree. Let such a token expire: it
+never outlives the one it was made from. A token that was exchanged with no key is a
+node by itself, and ends alone with what was made from it.
+
+Only the client a token was issued to revokes it. An agent cannot end one it started
+by that one's token, which it never holds: it ends with the agent that started it. A
+public client proves nothing by its `client_id`, so whoever holds one of its access
+tokens, such as a server it calls, can end its tree. An agent that an operator gave a
+mode always authenticates.
+
+**To end a whole tree, revoke an access token that has not expired.** An expired one
+ends nothing and is answered `200` too, as RFC 7009 has it. When yours is over, refresh
+first and revoke the new one. Revoking the _refresh_ token ends that token alone for
+now: the access tokens of the tree, and the agents it started, work on until they
+expire.
+
+**Only `200` says that it is done.** A `503` `temporarily_unavailable` or a `500` may
+come before anything has ended, or after all of it has and only QAuth's cache could not
+be told. Send the request again until it is answered `200`, after `Retry-After` where
+there is one, and with a new client assertion each time if you authenticate by one.
+
+That `200` counts only if the token had not expired when you sent the request. If it
+expires while you try, nothing may have ended: refresh, and revoke the new token. When
+the refresh is refused with `invalid_grant`, the tree cannot be renewed: it has ended
+already, or it ends with the last of its access tokens.
+
+What an ended token still reaches:
+
+- A resource server that verifies tokens itself takes one until it expires, as
+  [always](/operate/token-checks/).
+- QAuth's own endpoints, such as userinfo, ask the cache. Where the answer was `503`,
+  they take one until the cache is repaired, which QAuth does by itself, or until it
+  expires.
+- An ID-JAG that was handed to another authorization server works there until it
+  expires, and so does what that server gave for it.
 
 ### Security model (default-deny)
 

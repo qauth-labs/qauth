@@ -202,6 +202,14 @@ Turned on, it does this so far:
   has no row, is answered `{ "active": false }`. The answer about an active one
   says which tree and node it belongs to and which tokens it comes from
   ([what a resource server sees](/operate/token-checks/#what-the-answer-says-of-an-agents-token)).
+- A client that revokes an access token of a tree ends its node with every node below
+  it, and with the root's node the whole tree and its refresh token
+  ([what ends](/integrate/agent-authorization/#end-an-agent-and-everything-it-started)).
+  The rows are marked in `agent_token_ledger` with when, by whom and why, and each end
+  is one row of `agent_tree_ends`, which is kept for `AGENT_LEDGER_RETENTION_DAYS`. The
+  tokens then go on the denylist in Redis. Where Redis does not take them, the
+  [`agent-denylist-repair` job](/operate/observability/#background-jobs) writes them
+  within ten seconds of its coming back.
 - Grants from before the switch, and those of a client that says it is an agent
   only since the approval, stay as they are: no `tree_id`, and an audience that
   follows the client's. An agent approved in the five minutes before the switch,

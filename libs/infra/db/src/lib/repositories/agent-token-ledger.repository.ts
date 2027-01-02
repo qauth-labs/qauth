@@ -1,5 +1,6 @@
 import {
   and,
+  asc,
   countDistinct,
   desc,
   eq,
@@ -8,6 +9,7 @@ import {
   inArray,
   type InferInsertModel,
   type InferSelectModel,
+  isNotNull,
   isNull,
   lt,
   ne,
@@ -19,8 +21,13 @@ import { alias } from 'drizzle-orm/pg-core';
 
 import type { DbClient } from '../../types';
 import { agentTokenLedger } from '../schema/agent-token-ledger';
+import {
+  type AgentTreeEndedBy,
+  type AgentTreeEndReason,
+  agentTreeEnds,
+} from '../schema/agent-tree-ends';
 import { refreshTokens } from '../schema/tokens';
-import { withLongStatement } from './long-statement';
+import { allowLongStatement, withLongStatement } from './long-statement';
 import { returnedRow } from './returned-row';
 
 /** A row of the agent token ledger. */
@@ -69,6 +76,35 @@ export interface AgentTokenPath extends Pick<
   readonly narrows: number;
 }
 
+/** What ends in a tree, by whose hand and why (ADR-014 §6, #1702). */
+export interface AgentTreeEnding {
+  readonly realmId: string;
+  readonly treeId: string;
+  /** The node that ends with everything below it. Without one, or with the root's, the whole tree ends. */
+  readonly nodeId?: string;
+  /** The token the caller named, for the record. */
+  readonly jti?: string;
+  readonly endedBy: AgentTreeEndedBy;
+  readonly reason: AgentTreeEndReason;
+}
+
+/** A revoked token that has not expired: what the denylist needs of it. */
+export type RevokedAgentToken = Pick<
+  AgentTokenLedgerRow,
+  'jti' | 'realmId' | 'clientId' | 'expiresAt'
+>;
+
+/** Which revoked tokens to read, a page at a time. */
+export interface RevokedAgentTokensPage {
+  /** The time to judge by whether a token is still unexpired, in epoch ms. */
+  readonly now: number;
+  /** One tree of a realm; every tree without it. */
+  readonly tree?: { readonly realmId: string; readonly treeId: string };
+  /** The last token of the page before. */
+  readonly after?: Pick<RevokedAgentToken, 'expiresAt' | 'jti'>;
+  readonly limit: number;
+}
+
 /** What one batch of a purge of the ledger takes. */
 export interface AgentLedgerPurge {
   /** A row whose token expired before this, in epoch ms, is past the retention. */
@@ -80,11 +116,13 @@ export interface AgentLedgerPurge {
 }
 
 /**
- * The agent token ledger (ADR-014 §2, #1672): `agent_token_ledger`.
+ * The agent token ledger (ADR-014 §2, #1672): `agent_token_ledger`, and the
+ * record of what ended in it, `agent_tree_ends` (#1702).
  *
  * A mint locks its tree's root row first ({@link lockRoot}), then its parent's
- * row ({@link lockByJti}), and inserts in the same transaction. The purges
- * take the root rows' locks too, so none deletes under a mint.
+ * row ({@link lockByJti}), and inserts in the same transaction. An end
+ * ({@link endTree}) and the purges take the root rows' locks too, so none ends or
+ * deletes under a mint.
  */
 export interface AgentTokenLedgerRepository {
   /**
@@ -165,6 +203,29 @@ export interface AgentTokenLedgerRepository {
   ): Promise<number>;
 
   /**
+   * End a node with everything below it, or the whole tree, whose refresh tokens
+   * end with it (ADR-014 §6, #1702): the database function `agent_tree_end`. It
+   * records the end in `agent_tree_ends`.
+   *
+   * Hold the person's token lock exclusively first
+   * (`refreshTokens.lockForRevocation`), in a READ COMMITTED transaction. The
+   * denylist is the caller's to write, after `tx` has committed.
+   *
+   * @returns how many tokens it marked revoked: 0 when all of it had ended
+   *   before, or the realm has no such tree or node.
+   */
+  endTree(ending: AgentTreeEnding, tx: DbClient): Promise<number>;
+
+  /**
+   * The revoked tokens that have not expired, a page at a time, the first to
+   * expire first: those that belong on the denylist.
+   */
+  listRevoked(
+    page: RevokedAgentTokensPage,
+    tx?: DbClient
+  ): Promise<RevokedAgentToken[]>;
+
+  /**
    * Delete one batch of the trees that ended: every token of the tree expired
    * before `expiredBefore`, and no unexpired, unrevoked refresh token names it.
    * The rows of a tree go together. `limit` counts trees.
@@ -182,6 +243,16 @@ export interface AgentTokenLedgerRepository {
    * @returns how many rows it deleted: 0 when none is left to delete.
    */
   deleteOldRows(purge: AgentLedgerPurge): Promise<number>;
+
+  /**
+   * Delete one batch of the records in `agent_tree_ends` from before
+   * `expiredBefore`, announced or not.
+   *
+   * @returns how many it deleted: 0 when none is left to delete.
+   */
+  deleteOldEnds(
+    purge: Pick<AgentLedgerPurge, 'expiredBefore' | 'limit'>
+  ): Promise<number>;
 }
 
 /**
@@ -366,6 +437,38 @@ export function createAgentTokenLedgerRepository(
       return row?.nodes ?? 0;
     },
 
+    async endTree({ realmId, treeId, nodeId, jti, endedBy, reason }, tx) {
+      // An agent decides how many rows its tree has: nothing counts its narrows.
+      // So no limit meant for a request may keep the tree from ending, nor a purge
+      // that holds its root.
+      await allowLongStatement(tx);
+      const { rows } = await tx.execute<{ marked: number }>(sql`
+        select "agent_tree_end"(
+          ${realmId}::uuid, ${treeId}::uuid, ${nodeId ?? null}::uuid, ${jti ?? null}::uuid,
+          ${endedBy}::text, ${reason}::text, ${Date.now()}::bigint
+        ) as "marked"
+      `);
+      return returnedRow(rows, 'agentTokenLedger.endTree').marked;
+    },
+
+    async listRevoked({ now, tree, after, limit }, tx = defaultDb) {
+      const { jti, realmId, clientId, expiresAt, revokedAt } = agentTokenLedger;
+      return tx
+        .select({ jti, realmId, clientId, expiresAt })
+        .from(agentTokenLedger)
+        .where(
+          and(
+            isNotNull(revokedAt),
+            gt(expiresAt, now),
+            tree && ofTree(tree.realmId, tree.treeId),
+            after &&
+              sql`(${expiresAt}, ${jti}) > (${after.expiresAt}::bigint, ${after.jti}::uuid)`
+          )
+        )
+        .orderBy(asc(expiresAt), asc(jti))
+        .limit(limit);
+    },
+
     async deleteEndedTrees({ expiredBefore, now, limit }) {
       // A tree may hold many rows, and they go in one statement.
       return withLongStatement(defaultDb, undefined, async (tx) => {
@@ -459,6 +562,21 @@ export function createAgentTokenLedgerRepository(
            where "old"."jti" = any(${sql.param(old.map((row) => row.jti))}::uuid[])
              and not exists (select 1 from "kept" where "kept"."jti" = "old"."jti")
         `);
+        return rowCount ?? 0;
+      });
+    },
+
+    async deleteOldEnds({ expiredBefore, limit }) {
+      return withLongStatement(defaultDb, undefined, async (tx) => {
+        const old = tx
+          .select({ id: agentTreeEnds.id })
+          .from(agentTreeEnds)
+          .where(lt(agentTreeEnds.endedAt, expiredBefore))
+          .orderBy(agentTreeEnds.endedAt)
+          .limit(limit);
+        const { rowCount } = await tx
+          .delete(agentTreeEnds)
+          .where(inArray(agentTreeEnds.id, old));
         return rowCount ?? 0;
       });
     },

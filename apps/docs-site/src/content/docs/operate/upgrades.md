@@ -4723,6 +4723,42 @@ migration, and with the switch off, its default, nothing changes.
   `invalid_request`.
 - A client of the token endpoint may see the new error `invalid_authorization_details`.
 
+### Ending an agent with everything it started
+
+With `AUTHORITY_TREE_ENABLED` on, revoking an access token that carries `tree_id` ends
+more than that token: its node, every node below it, and with the root's node the whole
+tree and its refresh token
+([#1702](https://github.com/qauth-labs/qauth/issues/1702),
+[what ends](/integrate/agent-authorization/#end-an-agent-and-everything-it-started)).
+With the switch off, its default, `/oauth/revoke` answers and revokes as before.
+
+- **An agent that revokes the tokens it narrowed ends itself.** They are tokens of its
+  own node. Look for such a clean-up in your agents before you run this release with the
+  switch on, and let those tokens expire instead.
+- **Run this release on every node.** A node of an earlier release still revokes the one
+  token alone.
+
+Migration 0153 adds the table `agent_tree_ends`, the function `agent_tree_end` and an
+index on `agent_token_ledger`. Building the index reads that table once, and the mints of
+a tree wait meanwhile. The previous release keeps running on the new schema.
+
+The new job `agent-denylist-repair` runs every ten seconds on the `api` role, with the
+switch off too, and reads one index. The hourly `agent-ledger-purge` now deletes old rows
+of `agent_tree_ends` as well. A deployment whose roles connect as one database user needs
+nothing, nor does one whose migration runner grants the roles' users (`DB_USER_*`). One
+that applies the grants by hand does so after the migration and before the new version
+starts, by running `db:grants` or with these statements:
+
+```sql
+GRANT SELECT, DELETE ON TABLE "agent_tree_ends" TO <api_role>;
+GRANT EXECUTE ON FUNCTION "agent_tree_end"(uuid, uuid, uuid, uuid, text, text, bigint)
+  TO <web_role>, <api_role>, <admin_role>;
+```
+
+Without them `agent-ledger-purge` fails with `permission denied` each hour once it comes
+to that table, and, with the switch on, revoking a token of a tree is answered
+`500 server_error` and ends nothing.
+
 ### The `admin` role needs two new grants for admin credentials
 
 Migration 0137 adds the functions `admin_enrolments_withdraw` and

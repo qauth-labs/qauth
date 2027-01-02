@@ -15,7 +15,7 @@ import { REDIS_KEYS } from '../constants/redis-keys';
  *
  * This lives in the auth-server layer (not @qauth-labs/server-jwt) deliberately:
  * the JWT lib stays pure and side-effect free; the store dependency belongs to
- * the application. Both helpers fail SAFE — see the per-function notes.
+ * the application. The helpers fail SAFE — see the per-function notes.
  */
 
 /**
@@ -51,19 +51,53 @@ export async function revokeJti(
   ttlSeconds: number,
   owner?: RevokedTokenOwner
 ): Promise<void> {
-  if (!jti || ttlSeconds <= 0) return;
-  // SET with EX (ioredis `setex`). The denylist reads only the key's presence
-  // and TTL; the value names the token's owner for the search box (#607).
-  // Rounded up so a sub-second remaining lifetime still denylists.
+  const entry = denylistEntry({ jti, ttlSeconds, owner });
+  if (entry !== undefined) await fastify.redis.setex(...entry);
+}
+
+/** An access token to put on the denylist, as {@link revokeJti} takes it. */
+export interface RevokedToken {
+  readonly jti: string;
+  readonly ttlSeconds: number;
+  readonly owner?: RevokedTokenOwner;
+}
+
+/**
+ * {@link revokeJti} for many tokens at once, in one pipeline.
+ *
+ * @throws Error when any of them could not be written. Those that were stay, and
+ *   writing an entry again does no harm.
+ */
+export async function revokeJtis(
+  { redis }: Pick<FastifyInstance, 'redis'>,
+  tokens: readonly RevokedToken[]
+): Promise<void> {
+  const entries = tokens
+    .map(denylistEntry)
+    .filter((entry) => entry !== undefined);
+  if (entries.length === 0) return;
+  const pipeline = redis.pipeline();
+  for (const entry of entries) pipeline.setex(...entry);
+  const results = await pipeline.exec();
+  const failed = results?.find(([error]) => error !== null)?.[0];
+  if (failed) throw failed;
+}
+
+/** What `SETEX` writes for a revoked token; `undefined` for one that has expired. */
+function denylistEntry({
+  jti,
+  ttlSeconds,
+  owner,
+}: RevokedToken): [key: string, seconds: number, value: string] | undefined {
+  if (!jti || ttlSeconds <= 0) return undefined;
+  // The denylist reads only the key's presence and TTL; the value names the
+  // token's owner for the search box (#607). Rounded up so a sub-second
+  // remaining lifetime still denylists.
   const value =
     owner === undefined
       ? OWNERLESS_MARKER
       : JSON.stringify({ realmId: owner.realmId, clientId: owner.clientId });
-  await fastify.redis.setex(
-    REDIS_KEYS.REVOKED_ACCESS_TOKEN(jti),
-    Math.ceil(ttlSeconds),
-    value
-  );
+  return [REDIS_KEYS.REVOKED_ACCESS_TOKEN(jti), Math.ceil(ttlSeconds), value];
 }
 
 /**

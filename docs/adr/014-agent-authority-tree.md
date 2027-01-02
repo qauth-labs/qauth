@@ -15,7 +15,8 @@
 > its root's `aud` and on the consent step (§11, #1687), the spawn assertion and GATE 3d
 > (§4, #1694), the actors of `act` and what an exchange adds to them (§3, §4, #1700), the
 > `authorization_details` of a child and of a narrow with GATE 4d's rights half
-> (§4(d), §5, #1710), and its scope half on the delegation branch (§4(d), #753). Parts it builds on have shipped: DPoP, client
+> (§4(d), §5, #1710), its scope half on the delegation branch (§4(d), #753), and the
+> cascade of RFC 7009 revocation (§6, #1702). Parts it builds on have shipped: DPoP, client
 > assertions at introspection and revocation, passkeys, security-event streams
 > and `resource-guard`. Every fork takes the fail-closed option, every new
 > surface is inert until an operator provisions
@@ -488,6 +489,33 @@
 >   reason, and names no right.
 >
 > An agent's `root_ceiling` (§13) is not built. No other rule changed.
+>
+> **Amended 2027-01-01 (#1702):** the walk of §6 is built, behind the switch, with
+> `POST /oauth/revoke` as its first caller. What the record left open:
+>
+> - The walk is one database function, `agent_tree_end`, since the sign-in pages and the
+>   admin API end grants too and hold no grant on the ledger. It locks the tree's live
+>   refresh tokens, then the root row, which every mint locks first. No child can appear
+>   after that, so one read of the tree finds them all, and no order of marking is needed.
+> - It marks each row of a node that is not marked yet, those of expired tokens too: a
+>   mint asks the root's first row and any row of a node whether it is revoked.
+> - The root's node is known by its `node_id`. An end of it, or of a tree named without a
+>   node, is the whole tree's.
+> - Each walk that marked something is one row of `agent_tree_ends`: what was named, by
+>   whom and why, and whether the whole tree ended. It is kept for
+>   `AGENT_LEDGER_RETENTION_DAYS`.
+> - A node is a key, not a token. So a client that revokes a token it narrowed for itself
+>   ends its own node. The agent guide says so.
+> - A public client has its `client_id` alone to name itself with, so whoever holds an
+>   access token of such an agent can end its tree. An agent type authenticates (§1).
+> - The repair job runs every ten seconds on the `api` role, also with the switch off.
+>   The 503 covers the write of the denylist alone: with Redis down altogether, the
+>   request fails before the walk and ends nothing.
+> - A token that carries `tree_id` and has no row goes on the denylist by itself.
+>
+> Still open: the end of a tree with its refresh family (ADR-015 Decision 1, #1711), so a
+> revoked refresh token leaves the tree's access tokens; the identifier API and the kill
+> switch; and the `session-revoked` events of a tree and a subtree (#1736).
 
 ## Context
 

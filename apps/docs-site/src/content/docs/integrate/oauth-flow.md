@@ -1618,8 +1618,11 @@ token was already expired, already revoked, or simply never existed (RFC 7009
 §2.2). That is deliberate: a distinguishable response would let a caller probe
 which tokens are valid. The non-200 outcomes are `invalid_client` (§2.2.1)
 when client authentication fails, and `503` `temporarily_unavailable` with
-`Retry-After` when the server cannot check the token now: it may still be valid,
-so send the request again.
+`Retry-After` when the server cannot check the client or the token now, or cannot tell
+its cache that the tokens of an
+[agent's tree](/integrate/agent-authorization/#end-an-agent-and-everything-it-started)
+have ended: the token may still be valid, so send the request again, with a new client
+assertion if it had one.
 
 Revoking a refresh token also revokes its whole rotation family, so a stolen
 descendant cannot be replayed. When it was the last live refresh token of a
@@ -1631,20 +1634,22 @@ that session are told by back-channel logout. A browser's session stays.
 
 Every way of ending a grant stops new tokens being minted from it:
 
-| Revocation                                                          | Ends                                                                                                                                                                       |
-| ------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `/oauth/revoke` with a refresh token                                | That token's whole rotation family                                                                                                                                         |
-| A replayed refresh token, or a replayed authorization code          | The whole rotation family, and every access token issued in it or from the code, and those an agent exchanged for them (denylisted by `jti` until they would have expired) |
-| `/oauth/revoke` with an access token                                | That access token (denylisted by `jti` until it would have expired)                                                                                                        |
-| Consent revocation (`DELETE /account/v1-rc.1/consents/{consentId}`) | The user's refresh tokens and unredeemed authorization codes for that client                                                                                               |
-| "Sign out everywhere" (`POST /account/v1-rc.1/sessions/end-all`)    | The user's hosted browser sessions, refresh tokens and unredeemed authorization codes at every client; no access token                                                     |
-| `/oauth/end-session` ([RP-initiated logout](#rp-initiated-logout))  | One browser session and its unredeemed authorization codes; no refresh token                                                                                               |
+| Revocation                                                                                                                                                      | Ends                                                                                                                                                                       |
+| --------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `/oauth/revoke` with a refresh token                                                                                                                            | That token's whole rotation family                                                                                                                                         |
+| A replayed refresh token, or a replayed authorization code                                                                                                      | The whole rotation family, and every access token issued in it or from the code, and those an agent exchanged for them (denylisted by `jti` until they would have expired) |
+| `/oauth/revoke` with an access token                                                                                                                            | That access token (denylisted by `jti` until it would have expired)                                                                                                        |
+| The same, with an access token that carries `tree_id`, while the [Authority Tree](/integrate/agent-authorization/#end-an-agent-and-everything-it-started) is on | Every token of its agent and of each agent below it, and for the agent the person approved the whole tree and its refresh token                                            |
+| Consent revocation (`DELETE /account/v1-rc.1/consents/{consentId}`)                                                                                             | The user's refresh tokens and unredeemed authorization codes for that client                                                                                               |
+| "Sign out everywhere" (`POST /account/v1-rc.1/sessions/end-all`)                                                                                                | The user's hosted browser sessions, refresh tokens and unredeemed authorization codes at every client; no access token                                                     |
+| `/oauth/end-session` ([RP-initiated logout](#rp-initiated-logout))                                                                                              | One browser session and its unredeemed authorization codes; no refresh token                                                                                               |
 
 **Otherwise, access tokens already issued under the grant are not reached.**
 They are stateless JWTs and stay valid until `exp` wherever they are accepted:
 at resource servers that verify them locally, at introspection, at
 `/oauth/userinfo`, and as a token-exchange `subject_token`. Only an access token
-revoked by value, at `/oauth/revoke`, or by a replay of the grant it came from,
+revoked at `/oauth/revoke`, by value or with the agent it belongs to, or by a replay
+of the grant it came from,
 is refused before then, and only where the denylist is consulted: introspection,
 userinfo, token exchange and QAuth's own bearer-protected routes, not a resource
 server that verifies the JWT locally. A replay revokes the access tokens QAuth

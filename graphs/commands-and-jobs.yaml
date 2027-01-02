@@ -9,8 +9,14 @@
 #   adds one fails `graphs:claims`.
 
 jobs: # SERVER_JOBS, apps/auth-server/src/app/jobs
+  agent-denylist-repair:
+    noGraph: >-
+      one write, in pages, that puts the revoked tokens of an Authority Tree on the denylist again;
+      authority-tree.revocation draws the request that does it first
   agent-ledger-purge:
-    noGraph: "deletes the rows of an Authority Tree's ledger whose tokens expired long ago and that no live token needs"
+    noGraph: >-
+      deletes the rows of an Authority Tree's ledger whose tokens expired long ago and that no live token needs, and the
+      old records of what ended in one
   approval-expiry:
     noGraph: 'one write that closes the approvals past their time, which are refused from that moment without it'
   approval-purge:
