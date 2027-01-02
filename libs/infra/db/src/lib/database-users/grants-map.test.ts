@@ -104,9 +104,9 @@ describe('the grants map (#498)', () => {
     });
   });
 
-  it('gives the record of what ended in a tree to the purge job of api, and the function that ends it to each role that ends grants (#1702)', () => {
+  it('gives the record of what ended in a tree to the jobs of api that tell of it and purge it (#1736), and the function that ends it to each role that ends grants (#1702)', () => {
     expect(TABLE_GRANTS['agent_tree_ends']).toEqual({
-      api: ['SELECT', 'DELETE'],
+      api: ['SELECT', 'UPDATE', 'DELETE'],
     });
     expect(
       FUNCTION_GRANTS[

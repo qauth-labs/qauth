@@ -4,12 +4,17 @@ import { canonicalizeJson } from '@qauth-labs/fastify-plugin-db';
 import type { FastifyInstance } from 'fastify';
 
 /**
- * THE FACTOR THAT APPROVES (ADR-019 Decision 7, ADR-014 §14, issue #512).
+ * THE FACTOR THAT APPROVES (ADR-019 Decision 7, ADR-014 §14, issues #512 and
+ * #1655).
  *
- * The approval engine does not know which factor approves. A factor makes a
+ * An approval engine does not know which factor approves. A factor makes a
  * challenge for one approver and one approval, and verifies the approver's
  * answer to it, returning the id of the credential that gave it. The engine
- * stores that id with the approval and in the admin audit row.
+ * stores that id with the approval and in its audit row.
+ *
+ * Each kind of approval keeps its own table, request and page (the admin API's
+ * are in `admin/approvals/`), and has a factor built for its own
+ * {@link ApprovalPurpose}.
  *
  * The passkey factor (WebAuthn, #623, `webauthn-factor.ts`) is the only one
  * a deployment uses: a server with passkeys on (`WEBAUTHN_ENABLED`) builds
@@ -19,12 +24,23 @@ import type { FastifyInstance } from 'fastify';
  * production image or build.
  *
  * Binding: a factor's challenge is derived from the approval's `op_hash`
- * ({@link approvalChallengeOf}), with the approval id, the approver and a
- * nonce of the factor's, so an answer given for one approval, or by one
- * approver, approves nothing else. A factor makes each challenge single use.
+ * ({@link approvalChallengeOf}), with the factor's purpose, the approval id,
+ * the approver and a nonce of the factor's, so an answer given for one
+ * approval, for one kind of approval, or by one approver, approves nothing
+ * else. A factor makes each challenge single use.
  */
 
-/** The account that approves: a human admin, of the realm it lives in. */
+/**
+ * What a factor's challenges are made for: the name of one kind of approval,
+ * which no other kind has. Each digest of a factor names what it is for with
+ * it, in a versioned QAuth identifier (ADR-018 §5): the challenge as
+ * `<purpose>-challenge/1-rc.0` ({@link approvalChallengeOf}), and the place the
+ * passkey factor keeps a waiting challenge in as `<purpose>-ceremony/1-rc.0`.
+ * So an answer given for one kind of approval never serves another kind.
+ */
+export type ApprovalPurpose = `qauth-${string}`;
+
+/** The account that approves, of the realm it lives in. */
 export interface Approver {
   /** The realm the approver's account lives in. */
   readonly realmId: string;
@@ -36,7 +52,7 @@ export interface ApprovalForFactor {
   readonly id: string;
   /** The realm the operation acts on. */
   readonly realmId: string;
-  /** SHA-256 of the canonical request with the server's nonce. */
+  /** SHA-256 of the approved request with the server's nonce (`opHashOf`). */
   readonly opHash: Buffer;
   /**
    * When the approval expires, epoch milliseconds: a factor takes no answer
@@ -118,9 +134,6 @@ export class ApprovalFactorError extends Error {
   override readonly name = 'ApprovalFactorError';
 }
 
-/** What the challenge digest is for: a versioned QAuth identifier (ADR-018 §5). */
-export const APPROVAL_CHALLENGE_PURPOSE = 'qauth-approval-challenge/1-rc.0';
-
 /**
  * The challenge a factor has an approver sign: SHA-256 over the RFC 8785 form
  * of the purpose, the approval id, its realm, its `op_hash`, the approver and
@@ -128,6 +141,7 @@ export const APPROVAL_CHALLENGE_PURPOSE = 'qauth-approval-challenge/1-rc.0';
  * its own challenge from this.
  */
 export function approvalChallengeOf(
+  purpose: ApprovalPurpose,
   approval: ApprovalForFactor,
   approver: Approver,
   nonce: Buffer
@@ -135,7 +149,7 @@ export function approvalChallengeOf(
   return createHash('sha256')
     .update(
       canonicalizeJson({
-        purpose: APPROVAL_CHALLENGE_PURPOSE,
+        purpose: `${purpose}-challenge/1-rc.0`,
         approvalId: approval.id,
         realmId: approval.realmId,
         opHash: approval.opHash.toString('base64url'),

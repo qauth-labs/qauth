@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   approvalChallengeOf,
   ApprovalFactorError,
-} from '../app/admin/approvals/factor';
+} from '../app/approvals/factor';
 import { createTestApprovalFactor } from './approval-factor';
 
 /**
@@ -14,6 +14,7 @@ import { createTestApprovalFactor } from './approval-factor';
  * for, once, and the factor is never built in production.
  */
 
+const PURPOSE = 'qauth-test-approval';
 const expiresAt = Date.now() + 600_000;
 const approvalA = {
   id: 'approval-a',
@@ -74,12 +75,12 @@ describe('the test approval factor (#512)', () => {
   it('derives the challenge from op_hash, and refuses the answer once the approval holds another', async () => {
     const changed = { ...approvalA, opHash: randomBytes(32) };
     const nonce = randomBytes(32);
-    expect(approvalChallengeOf(changed, alice, nonce)).not.toEqual(
-      approvalChallengeOf(approvalA, alice, nonce)
+    expect(approvalChallengeOf(PURPOSE, changed, alice, nonce)).not.toEqual(
+      approvalChallengeOf(PURPOSE, approvalA, alice, nonce)
     );
-    expect(approvalChallengeOf({ ...approvalA }, alice, nonce)).toEqual(
-      approvalChallengeOf(approvalA, alice, nonce)
-    );
+    expect(
+      approvalChallengeOf(PURPOSE, { ...approvalA }, alice, nonce)
+    ).toEqual(approvalChallengeOf(PURPOSE, approvalA, alice, nonce));
 
     const { factor, answer } = createTestApprovalFactor();
     const challenge = await factor.createChallenge(approvalA, alice);

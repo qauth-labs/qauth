@@ -35,6 +35,24 @@ export function parseOperation(operation: Operation): {
   };
 }
 
+/**
+ * `operation` with a value in place of each `{parameter}` of its path, to send it. A
+ * test's title keeps the one the document lists.
+ *
+ * @throws when `values` lacks a parameter of the path
+ */
+export function operationAt(
+  operation: Operation,
+  values: Readonly<Record<string, string>>
+): Operation {
+  return operation.replace(/\{([^{}]+)\}/g, (_parameter, name: string) => {
+    const value = values[name];
+    if (value === undefined)
+      throw new Error(`${operation} needs a value for its parameter ${name}`);
+    return encodeURIComponent(value);
+  }) as Operation;
+}
+
 /** The absolute URL of an operation's path on the server under test, or on the one at `baseUrl`. */
 export function operationUrl(
   operation: Operation,

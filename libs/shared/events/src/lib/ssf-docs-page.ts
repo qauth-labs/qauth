@@ -1,3 +1,5 @@
+import { z } from 'zod';
+
 import type { EventTypeDefinition, SsfMemberSource } from './definition';
 import { headingAnchor, tableCell, typeHeading } from './docs-page';
 import {
@@ -17,7 +19,7 @@ import {
  */
 
 /** The date the page's hand-written prose was last checked; change it with the prose. */
-export const SSF_EVENTS_PAGE_LAST_VERIFIED = '2026-10-31';
+export const SSF_EVENTS_PAGE_LAST_VERIFIED = '2027-01-02';
 
 const code = (value: string) => `\`${value}\``;
 
@@ -50,11 +52,13 @@ function subjectCell(definition: EventTypeDefinition): string {
     default:
       if (definition.subject === 'client')
         return 'the client, `uri` or `opaque`';
-      // With a session, see the Subjects section: the user, or the user
-      // and the session the event names.
-      return mapping?.session === undefined
-        ? 'the user, `iss_sub`'
-        : 'the user, `iss_sub` or `complex`';
+      if (mapping?.token !== undefined) return 'the token, `jwt_id`';
+      if (mapping?.session === undefined) return 'the user, `iss_sub`';
+      // See the Subjects section: the user and the session the event names, or
+      // the user alone where the type may leave the session out.
+      return definition.data.shape[mapping.session] instanceof z.ZodOptional
+        ? 'the user, `iss_sub` or `complex`'
+        : 'the session of the user, `complex`';
   }
 }
 
@@ -91,10 +95,14 @@ function membersCell(definition: EventTypeDefinition): string {
   const members = Object.entries(mapping?.members ?? {}).map(([name, source]) =>
     memberSource(name, source)
   );
+  const initiating = mapping?.initiatingEntity;
   members.push(
-    mapping?.initiatingEntity === undefined
+    initiating === undefined
       ? '`initiating_entity` from the actor'
-      : `${code('initiating_entity')}: ${json(mapping.initiatingEntity)}`
+      : memberSource(
+          'initiating_entity',
+          typeof initiating === 'object' ? initiating : { value: initiating }
+        )
   );
   return members.join('; ');
 }
@@ -208,13 +216,19 @@ It carries no \`sub\` and no \`exp\` (SSF 1.0 §4.1.2, §4.1.7). Its header name
     `## Common members`,
     `Every mapped event carries \`event_timestamp\`, the time the event happened in seconds (CAEP
 1.0 §2). It carries \`initiating_entity\` when QAuth knows who invoked it: ${INITIATING_ENTITIES_DOC}
-A mapping may fix it instead, as the replay policy does.`,
+A mapping may fix it instead, as the replay policy does, or read it from the event, as the end of an
+Authority Tree does.`,
     `## Subjects`,
     `- A user is \`iss_sub\`: the realm's issuer and the user's id.
-- A user's session is a \`complex\` subject (SSF 1.0 §3.2): \`user\` as above, and \`session\` as
+- A user's session is a \`complex\` subject (SSF 1.0 §3.3): \`user\` as above, and \`session\` as
   \`opaque\` with the session id, the \`sid\` the user's ID tokens carry. A \`user.signed_out\`
   that ended one session names it so, and a receiver ends that session alone; one that ended every
   session of the user names the user alone. A stream that added the user receives both.
+- An Authority Tree, the session of an agent that acts for a user, is \`complex\` too: \`user\` as
+  above, and \`session\` as \`opaque\` with the \`tree_id\` its tokens carry.
+- A node of an Authority Tree is \`jwt_id\` (SSF 1.0 §3.5.1): the realm's issuer and the \`jti\` of a
+  token of the node. That it stands for the node and for everything below it is QAuth's reading of
+  the event. A stream that added the user receives it: the token itself is not a subject to add.
 - A client is \`uri\` when its \`client_id\` is an absolute URI, as an agent client's Client ID
   Metadata Document URL is, and \`opaque\` with the \`client_id\` otherwise.
 - A key is \`opaque\` with its \`kid\`.

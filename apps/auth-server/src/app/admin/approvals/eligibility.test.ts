@@ -1,12 +1,12 @@
 import type { FastifyInstance } from 'fastify';
 import { describe, expect, it, vi } from 'vitest';
 
+import type { ApprovalFactor } from '../../approvals/factor';
 import {
   approverJudge,
   eligibleApproverCount,
   eligibleApprovers,
 } from './eligibility';
-import type { ApprovalFactor } from './factor';
 import { loadApprover } from './two-admin';
 
 /**

@@ -14,8 +14,8 @@ import {
   OAUTH_FORM_BODY_LIMIT_BYTES,
 } from '../../constants';
 import {
-  denylistTree,
   endTree,
+  settleTree,
   TREE_END_TRANSACTION,
 } from '../../helpers/agent-tree-end';
 import { endBrowserSession } from '../../helpers/browser-session';
@@ -273,7 +273,7 @@ export default async function (fastify: FastifyInstance) {
       // Last, since it answers 503 with all the rest done. Also where nothing was
       // left to end: that is a client's retry after the 503.
       if (revoked?.treeId !== undefined)
-        await denylistTree(fastify, {
+        await settleTree(fastify, {
           realmId: realm.id,
           treeId: revoked.treeId,
         });

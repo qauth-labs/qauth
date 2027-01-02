@@ -271,6 +271,36 @@ describe('JobRunner', () => {
     await instance.stop();
   });
 
+  it('logs the start and the end of a quiet job at debug, and its failure as any other', async () => {
+    const clock = createManualClock();
+    let fails = false;
+    const { runner: instance, lines } = runner(clock, memoryLock().lock, {
+      jobs: [
+        job({
+          quiet: true,
+          run: async () => {
+            if (fails) throw new Error('no');
+          },
+        }),
+      ],
+    });
+
+    instance.start();
+    await clock.advanceTo(INTERVAL);
+    const levels = lines
+      .filter(({ msg }) => msg.startsWith('job run '))
+      .map(({ level, msg }) => [level, msg]);
+    fails = true;
+    await clock.advanceTo(2 * INTERVAL);
+
+    expect(levels).toEqual([
+      ['debug', 'job run started'],
+      ['debug', 'job run finished'],
+    ]);
+    expect(messages(lines, 'job run failed')[0]?.level).toBe('error');
+    await instance.stop();
+  });
+
   it('logs the start, the end and the duration of a run, and counts it', async () => {
     const clock = createManualClock();
     const gate = deferred();

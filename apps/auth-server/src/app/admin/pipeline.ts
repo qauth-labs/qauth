@@ -25,6 +25,7 @@ import type {
 import { decodeProtectedHeader } from 'jose';
 
 import { DPOP_SECURITY_SCHEME } from '../api-conventions/family-documents';
+import { opHashOf } from '../approvals/op-hash';
 import { InsufficientUserAuthenticationError } from '../helpers/account-operation-errors';
 import {
   type AdminAuthority,
@@ -69,7 +70,6 @@ import {
 import {
   type CanonicalRequest,
   canonicalRequest,
-  opHashOf,
 } from './approvals/canonical-request';
 import { eligibleApprovers } from './approvals/eligibility';
 import { auditApproval } from './approvals/engine';

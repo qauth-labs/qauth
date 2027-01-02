@@ -196,7 +196,6 @@ describe('with AUTHORITY_TREE_ENABLED=true (#1702, real containers)', () => {
         whole_tree: false,
         ended_by: `client:${AGENT.id}`,
         reason: 'client_revocation',
-        announced_at: null,
       },
     ]);
     // The root goes on.
@@ -704,7 +703,6 @@ describe('with AUTHORITY_TREE_ENABLED=true (#1702, real containers)', () => {
             whole_tree: true,
             ended_by: 'system',
             reason,
-            announced_at: null,
           },
         ]);
       }

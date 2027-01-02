@@ -26,7 +26,7 @@
         "{workspaceRoot}/apps/docs-site/public/openapi.json"
       ],
       "metadata": {
-        "description": "The suite's own unit tests: the configuration guard, the helpers, and the check that every /oauth/* and /.well-known/* operation of the published OpenAPI document has a wire test. Needs no server. The OpenAPI document is an input because the coverage check reads it."
+        "description": "The suite's own unit tests: the configuration guard, the helpers, and the check that every /oauth/* and /.well-known/* operation of the published OpenAPI document, and every route of the Authority Tree, has a wire test. Needs no server. The OpenAPI document is an input because the coverage check reads it."
       }
     },
     "lint": {

@@ -25,6 +25,11 @@ import {
 } from '../../api-conventions/cursor';
 import { pageQuerySchema, pageSchema } from '../../api-conventions/paging';
 import {
+  CanonicalRequestError,
+  newApprovalNonce,
+  opHashOf,
+} from '../../approvals/op-hash';
+import {
   type AdminOperation,
   classifyRequest,
   OPERATION_ID_PATTERN,
@@ -48,13 +53,7 @@ import {
   requestAdminCaller,
   type RouteSchemaPart,
 } from '../pipeline';
-import {
-  canonicalRequest,
-  CanonicalRequestError,
-  MAX_FILED_MEMBERS,
-  newApprovalNonce,
-  opHashOf,
-} from './canonical-request';
+import { canonicalRequest, MAX_FILED_MEMBERS } from './canonical-request';
 import { renderOperation } from './display';
 import {
   approverJudge,

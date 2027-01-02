@@ -265,7 +265,9 @@ The rules:
 
 CI holds the first rule. `scripts/wire-coverage.mjs` reads the OpenAPI document and the wire
 suite's report, and fails when a stable operation has no passing test that tags it. An
-experimental operation is exempt: a default deployment does not serve it. The stable operations
+experimental operation is exempt: a default deployment does not serve it. The Authority Tree's own
+routes (`/agent/`, `/agent-sessions`, `/agent-tokens`) are experimental and need a tagged test all
+the same, in `suites/authority-tree/`, or the suite's unit tests fail. The stable operations
 that have no wire test yet are listed in `apps/wire-suite/exempt-operations.json`, each with a
 reason and an issue. **That list may only shrink.** CI fails a pull request that adds an entry,
 and the pull request that gives an operation its wire test removes the operation's entry. After a
