@@ -119,18 +119,18 @@ export async function endEveryTree(
   },
   tx: EventTransaction
 ): Promise<EndedAgents> {
-  const { users, refreshTokens, agentTokenLedger } = repositories;
-  await users.lockForAgentSessionsRevoked(realmId, userId, tx);
-  await refreshTokens.lockForRevocation(userId, tx);
+  await repositories.users.lockForAgentSessionsRevoked(realmId, userId, tx);
+  await repositories.refreshTokens.lockForRevocation(userId, tx);
   const at = Date.now();
-  await users.recordAgentSessionsRevoked(realmId, userId, at, tx);
-  await refreshTokens.lockClientsForRevocation(userId, tx);
-  const families = await refreshTokens.revokeAgentFamiliesOutsideTrees(
-    userId,
-    reason,
-    tx
-  );
-  const ended = await agentTokenLedger.endTreesOf(
+  await repositories.users.recordAgentSessionsRevoked(realmId, userId, at, tx);
+  await repositories.refreshTokens.lockClientsForRevocation(userId, tx);
+  const families =
+    await repositories.refreshTokens.revokeAgentFamiliesOutsideTrees(
+      userId,
+      reason,
+      tx
+    );
+  const ended = await repositories.agentTokenLedger.endTreesOf(
     { realmId, userId, endedBy, reason, at },
     tx
   );
