@@ -4911,6 +4911,38 @@ changes. Every other caller is answered as before.
 - A node of an earlier release ignores the two headers and answers without the keys and the
   scopes.
 
+### Receivers hear that an agent's session ended
+
+Each end of an
+[Authority Tree](/operate/clients/#agent-clients-and-the-authority-tree), or of a node of
+one, is now an event, `agent.tree_revoked` or `agent.node_revoked`, which the
+[SSF transmitter](/operate/ssf-transmitter/) sends as CAEP `session-revoked`
+([#1736](https://github.com/qauth-labs/qauth/issues/1736),
+[what a receiver does with it](/operate/token-checks/#signals-shorten-the-window)). A
+deployment that never turned `AUTHORITY_TREE_ENABLED` on has no tree, and nothing is sent.
+
+- **A receiver of `session-revoked` meets two new subjects.** In a `complex` one the
+  `session` may now be the `tree_id` of an agent's tokens, and not only a `sid`. And there is
+  `jwt_id`, which names one token. A receiver that reads the `user` of a `complex` subject
+  alone ends more than it has to. Look at yours before you turn the switch on.
+- **Trees that ended before this release are told of as well**, once, when the first node
+  runs it: only a deployment that ran a build of `main` has any.
+
+Migration 0158 adds one index to `agent_tree_ends`, and the previous release keeps running on
+the new schema. The new job `agent-end-announcement` looks for such ends every second on the
+`api` role, with the switch off too, and reads that index, which is empty most of the time. A
+deployment whose roles connect as one database user needs nothing, nor does one whose
+migration runner grants the roles' users (`DB_USER_*`). One that applies the grants by hand
+does so after the migration and before the new version starts, by running `db:grants` or with
+this statement:
+
+```sql
+GRANT UPDATE ON TABLE "agent_tree_ends" TO <api_role>;
+```
+
+Without it nobody is told, and the job fails with `permission denied` every second while there
+is an end to tell of.
+
 ### The `admin` role needs two new grants for admin credentials
 
 Migration 0137 adds the functions `admin_enrolments_withdraw` and

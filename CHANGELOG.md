@@ -293,6 +293,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   end the person's agents, and so does a sign-out an admin makes while acting for them.
   With the switch off, its default, a sign-out ends every refresh token as before
   ([upgrade note](https://docs.qauth.dev/operate/upgrades/#a-person-who-signs-out-keeps-their-agents)).
+- **A receiver of shared signals hears that an agent's session ended** ([#1736], ADR-014
+  §6). Each end in an Authority Tree, whatever caused it, is a new event once, within about two
+  seconds: `agent.tree_revoked` for a whole tree, and `agent.node_revoked` for each live token
+  of an agent that ended with everything it started. The SSF transmitter sends both as CAEP
+  `session-revoked`, with who ended it and why. The subject of a tree is the person with the
+  `tree_id` as the session, and that of an agent in it is `jwt_id` with the `jti` of its token.
+  They reach each stream that asked for `session-revoked` and added the person. **A receiver
+  that takes the `session` of a subject for a `sid` meets a `tree_id` there now**
+  ([what to do with it](https://docs.qauth.dev/operate/token-checks/#signals-shorten-the-window)).
+  The new job `agent-end-announcement` looks every second for ends nobody was told of.
+  Migration 0158 adds an index; where you apply the roles' grants by hand, the `api` role
+  needs [a new one](https://docs.qauth.dev/operate/upgrades/#receivers-hear-that-an-agents-session-ended).
+  Where an admin withdraws the consent an agent's tree grew from, `agent_tree_ends` and the
+  account API now say `admin`, no longer `system`.
 - **An agent ends itself, or one it started, by its name** ([#1712], ADR-014 §6, ADR-015
   Decisions 3, 4 and 6). With `AUTHORITY_TREE_ENABLED` on,
   `POST /agent/v1-rc.0/tokens/{jti}/revoke` ends the agent that has the access token `jti`
@@ -11722,6 +11736,7 @@ It adds migrations 0068 and 0069.
 [#1712]: https://github.com/qauth-labs/qauth/issues/1712
 [#1703]: https://github.com/qauth-labs/qauth/issues/1703
 [#1713]: https://github.com/qauth-labs/qauth/issues/1713
+[#1736]: https://github.com/qauth-labs/qauth/issues/1736
 [#1727]: https://github.com/qauth-labs/qauth/issues/1727
 [#1726]: https://github.com/qauth-labs/qauth/issues/1726
 [#1714]: https://github.com/qauth-labs/qauth/issues/1714

@@ -181,6 +181,10 @@ deleted, the tree ends with it.**
   revoked with it. Two paths answer 503: RFC 7009 revocation and a consent its
   person withdraws. An admin's call is answered by what it committed, and
   like every other path it leaves the denylist to the repair job.
+- _Amended 2027-01-02 (#1736):_ An admin who withdraws a person's consent ends the
+  tree by name, in the same transaction and before the trigger does, so its record
+  says `admin:<id>`. As `system` it read like the person's own withdrawal, and the
+  `session-revoked` of it would say that the person did it.
 - Deleting a client (`apps/auth-server/src/app/routes/clients/index.ts:645`)
   writes no revocation: foreign keys delete its refresh tokens and consents
   (`libs/infra/db/src/lib/schema/tokens.ts:169`,
