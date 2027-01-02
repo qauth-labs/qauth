@@ -38,7 +38,9 @@
  * than a requirement — OIDC Core §2 declares the whole ID Token claim set. A
  * row may therefore carry `evidenceMatch`, a pattern the citing test's
  * `fullName` must ALSO match before it counts as proof of that row, so the
- * Evidence column names a test that really proves the sentence beside it.
+ * Evidence column names a test that really proves the sentence beside it. A list
+ * of patterns asks for a passing test of each, for a row that holds in several
+ * places.
  *
  * Every report given is read and validated on its own, and a missing, empty
  * or shape-changed one fails the run with exit 2 even when the others are
@@ -440,11 +442,17 @@ function citationProves(citedSection, rowSection) {
  * only ever REMOVE evidence, never add it, so a row that carries one is
  * strictly harder to prove than one that does not.
  *
- * Returns `null` when the row declares no narrowing.
+ * A list of patterns is stricter still (#1753): each needs a passing test that
+ * matches it. One pattern `a|b` is proven by either test, so a row that holds in
+ * two places would stay proven once the test of one of them is gone.
+ *
+ * Returns `null` when the row declares no narrowing, and its patterns otherwise.
  */
 function compileEvidenceMatch(row) {
   if (row?.evidenceMatch === undefined) return null;
-  return new RegExp(row.evidenceMatch, 'i');
+  return [row.evidenceMatch]
+    .flat()
+    .map((source) => ({ source, pattern: new RegExp(source, 'i') }));
 }
 
 // ---------------------------------------------------------------------------
@@ -539,9 +547,13 @@ function validateRow(spec, row, index) {
         '"evidenceMatch" narrows which citing tests count as proof, so it only means anything on a "covered" row'
       );
     }
-    if (typeof row.evidenceMatch !== 'string' || row.evidenceMatch === '') {
+    const sources = [row.evidenceMatch].flat();
+    if (
+      sources.length === 0 ||
+      sources.some((source) => typeof source !== 'string' || source === '')
+    ) {
       fail(
-        '"evidenceMatch" must be a non-empty regular-expression source string'
+        '"evidenceMatch" must be a non-empty regular-expression source string, or a non-empty list of them'
       );
     } else {
       try {
@@ -648,14 +660,14 @@ function buildMatrix(specs, assertions, matcher) {
       findings.push(...rowFindings);
       if (rowFindings.length > 0 && !STATUSES.has(row?.status)) return;
 
-      // A broken `evidenceMatch` must never widen the evidence back out, so a
-      // pattern that will not compile matches nothing at all. `validateRow`
-      // has already raised the finding that explains why.
+      // A broken `evidenceMatch` must never widen the evidence back out, so one
+      // that will not compile, or an empty list, matches nothing at all.
+      // `validateRow` has already raised the finding that explains why.
       let narrow;
       try {
         narrow = compileEvidenceMatch(row);
       } catch {
-        narrow = /(?!)/;
+        narrow = [];
       }
 
       const proving = [];
@@ -667,24 +679,51 @@ function buildMatrix(specs, assertions, matcher) {
           // whether this ROW may lean on it, and must not turn a sibling row's
           // legitimate test into an orphan.
           citation.matched = true;
-          if (narrow && !narrow.test(citation.fullName)) continue;
+          if (
+            narrow &&
+            !narrow.some(({ pattern }) => pattern.test(citation.fullName))
+          )
+            continue;
           if (citation.status === 'passed') proving.push(citation);
           else skipped.push(citation);
         }
       }
 
-      if (row?.status === 'covered' && proving.length === 0) {
+      // One test for each pattern: what the Evidence column names, and, where a
+      // pattern has none, what is still to prove.
+      const named = (narrow ?? [{ pattern: /(?:)/ }]).map(({ pattern }) =>
+        proving.find((citation) => pattern.test(citation.fullName))
+      );
+      const unproven = (narrow ?? []).filter((_, i) => named[i] === undefined);
+
+      if (
+        row?.status === 'covered' &&
+        (proving.length === 0 || unproven.length > 0)
+      ) {
         const line = typeof row.id === 'string' ? findRowLine(spec, row.id) : 1;
-        const pinned = narrow
-          ? ` and matches its evidenceMatch \`${row.evidenceMatch}\``
-          : '';
-        const detail =
-          skipped.length > 0
-            ? `its only citing tests did not pass (${skipped
-                .map((c) => `${c.status}: ${c.fullName}`)
-                .slice(0, 3)
-                .join('; ')})`
-            : `no passing test in the report cites it${pinned}`;
+        const failing = skipped.filter(
+          ({ fullName }) =>
+            !narrow || unproven.some(({ pattern }) => pattern.test(fullName))
+        );
+        // The patterns that no test matches at all, failing ones included.
+        const unmatched = unproven.filter(
+          ({ pattern }) => !failing.some((c) => pattern.test(c.fullName))
+        );
+        const details = [];
+        if (failing.length > 0)
+          details.push(
+            `its only citing tests did not pass (${failing
+              .map((c) => `${c.status}: ${c.fullName}`)
+              .slice(0, 3)
+              .join('; ')})`
+          );
+        for (const { source } of unmatched)
+          details.push(
+            `no passing test in the report cites it and matches its evidenceMatch \`${source}\``
+          );
+        if (details.length === 0)
+          details.push('no passing test in the report cites it');
+        const detail = details.join(', and ');
         findings.push(
           new Finding({
             file: spec.file,
@@ -705,6 +744,11 @@ function buildMatrix(specs, assertions, matcher) {
           file: c.file,
           wire: WIRE_TEST_FILE.test(c.file),
         })),
+        namedTests: [
+          ...new Set(named.filter(Boolean).map(({ fullName }) => fullName)),
+        ],
+        unprovenPatterns:
+          row?.status === 'covered' ? unproven.map(({ source }) => source) : [],
         nonPassingTests: skipped.map((c) => ({
           fullName: c.fullName,
           file: c.file,
@@ -861,7 +905,10 @@ function renderMarkdown(matrix, meta) {
           : row.provingTests.length === 0
             ? '**none**'
             : `${row.provingTests.length} test(s)${wireEvidence(row.provingTests)}, ` +
-              `e.g. ${escapeCell(row.provingTests[0].fullName)}`;
+              `e.g. ${row.namedTests.join('; ')}` +
+              row.unprovenPatterns
+                .map((source) => `; **none** for \`${source}\``)
+                .join('');
       out.push(
         `| §${row.section} | ${row.level} | ${STATUS_LABEL[row.status]} | ` +
           `${escapeCell(row.quote)} | ${escapeCell(evidence)} |`

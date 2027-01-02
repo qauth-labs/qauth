@@ -1,0 +1,243 @@
+{
+  "specId": "rfc9396",
+  "note": "Hand-authored. `quote` is verbatim from https://www.rfc-editor.org/rfc/rfc9396 with line wrapping and the marks of a list removed and nothing else changed. The rows hold while `AUTHORITY_TREE_ENABLED` is on; with it off, its default, no endpoint reads the parameter and discovery lists no type. An ID-JAG that carries the claim is refused either way (ADR-011). One type is supported, `https://schemas.qauth.dev/agent-task/v1-rc.0`, and QAuth defines how two objects of it compare, since §6.1 leaves that to the type (ADR-014 §5): `locations` and `actions` are sets of exact strings, and one object of the subject token must hold all the locations and all the actions of each object asked for. What the type itself asks of its fields is QAuth's and has no row. Nor has a rule without a BCP 14 keyword, which is all of §6 and §6.1, the member `authorization_details_types_supported` (§10) and the string comparison of §12; the tests that prove those cite their sections, and the §8 rows say what a refused comparison answers. What §2.1, §2.2 and §3.1 recommend to an API designer, or allow one, has none either.",
+  "requirements": [
+    {
+      "id": "rfc9396-2-type",
+      "section": "2",
+      "level": "REQUIRED",
+      "quote": "type: An identifier for the authorization details type as a string. The value of the type field determines the allowable contents of the object that contains it. The value is unique for the described API in the context of the AS. This field is REQUIRED.",
+      "applies": "`parseAgentTaskRequest` (libs/shared/validation/src/lib/agent-task.ts), for every object. The one type supported is `https://schemas.qauth.dev/agent-task/v1-rc.0`.",
+      "status": "covered",
+      "evidenceMatch": "parseAgentTaskRequest refuses no type"
+    },
+    {
+      "id": "rfc9396-2-same-type",
+      "section": "2",
+      "level": "MAY",
+      "quote": "An authorization_details array MAY contain multiple entries of the same type.",
+      "applies": "One to eight objects of the one type, in at most 4096 bytes.",
+      "status": "covered",
+      "evidenceMatch": "takes eight objects of its one type"
+    },
+    {
+      "id": "rfc9396-3-pushed-requests",
+      "section": "3",
+      "level": "MAY",
+      "quote": "In case of authorization requests as defined in [RFC6749], implementers MAY consider using pushed authorization requests [RFC9126] to improve the security, privacy, and reliability of the flow.",
+      "applies": "GET and POST /oauth/authorize, which take `authorization_details` as a parameter of the request.",
+      "status": "waived",
+      "reason": "QAuth has no pushed authorization request endpoint. The 1.0 plan has one, together with request objects, as a part of OpenID Federation. Until then `authorization_details` go through the browser, in at most 4096 bytes, and a request in a form body keeps them out of the URL.",
+      "decision": "docs/adr/018-1-0-scope-and-stability.md",
+      "revisit": "2027-03-31"
+    },
+    {
+      "id": "rfc9396-3_1-both-processed",
+      "section": "3.1",
+      "level": "MUST",
+      "quote": "The AS MUST process both sets of requirements in combination with each other for the given authorization request.",
+      "applies": "GET and POST /oauth/authorize. The token has the scopes and the details that the person allowed, and neither narrows the other. `resource` has no effect on the details (§3.2).",
+      "status": "covered",
+      "evidenceMatch": "are the same scopes, agent types, places, actions"
+    },
+    {
+      "id": "rfc9396-3_1-merged-consent",
+      "section": "3.1",
+      "level": "MUST",
+      "quote": "When gathering user consent, the AS MUST present the merged set of requirements represented by the authorization request.",
+      "applies": "The consent step of the Interaction API: the scopes, and in `agent.tree` every location and action with the agent's own words. The person allows all of it or none.",
+      "status": "covered",
+      "evidenceMatch": [
+        "shows all of it on the consent step, beside the scopes",
+        "are the same scopes, agent types, places, actions"
+      ]
+    },
+    {
+      "id": "rfc9396-5-refuse",
+      "section": "5",
+      "level": "MUST",
+      "quote": "The AS MUST refuse to process any unknown authorization details type or authorization details not conforming to the respective type definition.",
+      "applies": "`parseAgentTaskRequest` and `parseAgentTaskPart` (libs/shared/validation/src/lib/agent-task.ts), at the authorization endpoint and on a token exchange. One object that does not conform refuses the whole request. The authorization endpoint also refuses the parameter of a client that is no agent type, and more than the operator registered the agent type for.",
+      "status": "covered",
+      "evidenceMatch": [
+        "parseAgentTaskRequest refuses one good and one unknown object",
+        "sends a request with a caused_by, which the server alone writes back",
+        "refuses a child another type"
+      ]
+    },
+    {
+      "id": "rfc9396-5-where-not-read",
+      "section": "5",
+      "level": "MUST",
+      "quote": "The AS MUST refuse to process any unknown authorization details type or authorization details not conforming to the respective type definition.",
+      "applies": "The device authorization endpoint, the authorization challenge endpoint, and POST /oauth/token on the client credentials, JWT bearer and device code grants and on a CI job's token exchange.",
+      "status": "waived",
+      "reason": "These do not know the parameter and ignore it, as RFC 6749 §3.2 has a server do with a parameter it does not recognize. None of them serves an agent type while the Authority Tree is on, and no other client may have `authorization_details`. The token has none and its answer shows none, so a client that sent some can see that they were not granted. What the JWT bearer grant does refuse is an assertion that carries them as a claim.",
+      "decision": "#1753",
+      "revisit": "2027-03-31"
+    },
+    {
+      "id": "rfc9396-5-invalid-authorization-details",
+      "section": "5",
+      "level": "MUST",
+      "quote": "The AS MUST abort processing and respond with an error invalid_authorization_details to the client if any of the following are true of the objects in the authorization_details structure: contains an unknown authorization details type value, is an object of known type but containing unknown fields, contains fields of the wrong type for the authorization details type, contains fields with invalid values for the authorization details type, or is missing required fields for the authorization details type.",
+      "applies": "The authorization endpoint, which answers at the client's redirect URI before anybody signs in. Each of the five conditions has its own test.",
+      "status": "covered",
+      "evidenceMatch": [
+        "refuses another type at the redirect URI",
+        "sends a request with an unknown type back",
+        "refuses an object with an unknown field at the redirect URI",
+        "refuses a field of the wrong type at the redirect URI",
+        "refuses a field with an invalid value at the redirect URI",
+        "refuses an object without a field it needs at the redirect URI"
+      ]
+    },
+    {
+      "id": "rfc9396-7-returned",
+      "section": "7",
+      "level": "MUST",
+      "quote": "In addition to the token response parameters as defined in [RFC6749], the AS MUST also return the authorization_details as granted by the resource owner and assigned to the respective access token.",
+      "applies": "The three grants of an agent type. A code and a refresh token give all that the person approved. An exchange gives what it names, and a token whose exchange named none has none. The answer and the token say the same; what neither has is the next row's.",
+      "status": "covered",
+      "evidenceMatch": [
+        "puts what the person approved the agent for on the token|carries the rights the person allowed",
+        "goes on with what the person approved the agent for, whatever the refresh narrows",
+        "gives a child what its parent named|gives a child the part its parent names"
+      ]
+    },
+    {
+      "id": "rfc9396-7-omitted",
+      "section": "7",
+      "level": "MAY",
+      "quote": "The AS MAY omit values in the authorization_details to the client.",
+      "applies": "One member of a root's request, `session_ref`, the client's own name for its session. The person sees it and the ledger keeps it, and no token and no answer has it. An object that held nothing else is left out with it.",
+      "status": "covered",
+      "evidenceMatch": "the session in the ledger alone"
+    },
+    {
+      "id": "rfc9396-7_1-enriched",
+      "section": "7.1",
+      "level": "MAY",
+      "quote": "The authorization details attached to the access token MAY differ from what the client requests.",
+      "applies": "In one member: the server writes `caused_by`, the `jti` of the parent's token, into each object of a child's token. A client that sends it is refused. Nothing else is added anywhere.",
+      "status": "covered",
+      "evidenceMatch": "which token caused it|the token that caused it"
+    },
+    {
+      "id": "rfc9396-8-exchange",
+      "section": "8",
+      "level": "MUST",
+      "quote": "The Token Error Response MUST conform to the rules given in Section 5.",
+      "applies": "A token exchange, the one grant that reads `authorization_details`, from the parameter or from the spawn assertion: what does not conform to the type, and what is more than the subject token holds or the agent type is registered for, is `invalid_authorization_details`. QAuth defines the comparison: exact strings, with no normalization (§12), all of each object inside one object of the subject token.",
+      "status": "covered",
+      "evidenceMatch": [
+        "refuses a child a place in another case",
+        "refuses a leaf the place of one object with the action of another",
+        "refuses a leaf another type",
+        "refuses an agent that narrows its own token a right the token does not have"
+      ]
+    },
+    {
+      "id": "rfc9396-8-other-grants",
+      "section": "8",
+      "level": "MUST",
+      "quote": "The Token Error Response MUST conform to the rules given in Section 5.",
+      "applies": "POST /oauth/token on the authorization code and refresh token grants, and on two exchanges: for an ID-JAG, and with a `spawn_assertion`, which has `authorization_details` of its own.",
+      "status": "waived",
+      "reason": "On these requests the parameter itself is refused, whatever it holds, with `invalid_request`: a code and a refresh token give back all that the person approved, an ID-JAG carries none, and what a child may do is its parent's to say, in the assertion. It is refused and not ignored, so that no client takes its token for narrower than it is, and the code or the refresh token stays good. A narrower token comes from an exchange.",
+      "decision": "docs/adr/014-agent-authority-tree.md",
+      "revisit": "2027-03-31"
+    },
+    {
+      "id": "rfc9396-9-available",
+      "section": "9",
+      "level": "MUST",
+      "quote": "In order to enable the RS to enforce the authorization details as approved in the authorization process, the AS MUST make this data available to the RS.",
+      "applies": "Both ways the section names: the claim of the access token and the introspection response.",
+      "status": "covered",
+      "evidenceMatch": [
+        "are carried as they are, in a top-level claim",
+        "answers what the person approved the agent for, as the token carries it"
+      ]
+    },
+    {
+      "id": "rfc9396-9-where",
+      "section": "9",
+      "level": "MAY",
+      "quote": "The AS MAY add the authorization_details field to access tokens in JSON Web Token (JWT) format or to token introspection responses.",
+      "applies": "QAuth does both.",
+      "status": "covered",
+      "evidenceMatch": [
+        "are carried as they are, in a top-level claim",
+        "answers what the person approved the agent for, as the token carries it"
+      ]
+    },
+    {
+      "id": "rfc9396-9_1-claim",
+      "section": "9.1",
+      "level": "RECOMMENDED",
+      "quote": "If the access token is a JWT [RFC7519], the AS is RECOMMENDED to add the authorization details object, filtered to the specific audience, as a top-level claim.",
+      "applies": "`signAccessToken` (libs/server/jwt/src/lib/jwt-service.ts). That the claim is not filtered is the next row's.",
+      "status": "covered",
+      "evidenceMatch": "are carried as they are, in a top-level claim"
+    },
+    {
+      "id": "rfc9396-9_1-filtered",
+      "section": "9.1",
+      "level": "RECOMMENDED",
+      "quote": "If the access token is a JWT [RFC7519], the AS is RECOMMENDED to add the authorization details object, filtered to the specific audience, as a top-level claim.",
+      "applies": "The claim of every token that has `authorization_details`.",
+      "status": "waived",
+      "reason": "The claim and the introspection response hold every object, for every audience. To filter them QAuth needs a map from a `location` to a resource server, which nothing holds yet. Until then the resource servers of one token learn of each other's locations. An agent can name fewer objects for a token by an exchange.",
+      "decision": "docs/adr/014-agent-authority-tree.md",
+      "revisit": "2027-03-31"
+    },
+    {
+      "id": "rfc9396-9_2-top-level-member",
+      "section": "9.2",
+      "level": "MUST",
+      "quote": "If the AS includes authorization detail information for the token in its response, the information MUST be conveyed with authorization_details as a top-level member of the introspection response JSON object.",
+      "applies": "POST /oauth/introspect (apps/auth-server/src/app/routes/oauth/introspect.ts).",
+      "status": "covered",
+      "evidenceMatch": "answers what the person approved the agent for, as the token carries it"
+    },
+    {
+      "id": "rfc9396-9_2-same-structure",
+      "section": "9.2",
+      "level": "MUST",
+      "quote": "The authorization_details member MUST contain the same structure defined in Section 2, potentially filtered and extended for the RS making the introspection request.",
+      "applies": "POST /oauth/introspect: the array of the access token's claim, as it is.",
+      "status": "covered",
+      "evidenceMatch": "answers what the person approved the agent for, as the token carries it"
+    },
+    {
+      "id": "rfc9396-10-client-metadata",
+      "section": "10",
+      "level": "MAY",
+      "quote": "Clients MAY indicate the authorization details types they will use when requesting authorization with the client registration metadata parameter authorization_details_types, which is a JSON array.",
+      "status": "n/a",
+      "reason": "A choice of the client. QAuth's registration does not know the member and ignores it. What an agent type may ask for is the operator's `registered_rights`, which no client can set. Discovery lists the one type in `authorization_details_types_supported` while the Authority Tree is on."
+    },
+    {
+      "id": "rfc9396-12-request-integrity",
+      "section": "12",
+      "level": "MUST",
+      "quote": "If the integrity of the authorization_details is a concern, clients MUST protect authorization_details against tampering and swapping.",
+      "applies": "An authorization request, which the browser carries.",
+      "status": "n/a",
+      "reason": "An obligation on the client. QAuth does not yet take either of the two ways the section gives it, a signed request object and a `request_uri`, and discovery says so (the row on pushed authorization requests, §3). Until then a changed request can ask for no more than the operator registered the agent type for, the person reads every right before they allow it, and the token response tells the client what was granted."
+    },
+    {
+      "id": "rfc9396-12-sanitize",
+      "section": "12",
+      "level": "MUST",
+      "quote": "The AS MUST properly sanitize and handle the data passed in the authorization_details in order to prevent injection attacks.",
+      "applies": "The type bounds every string and refuses control, bidi and invisible characters in `purpose`; no value is repaired. The consent page shows each string as text.",
+      "status": "covered",
+      "evidenceMatch": [
+        "a purpose is refused with a bidi override",
+        "shows markup and a bidi control character of every string as text"
+      ]
+    }
+  ]
+}

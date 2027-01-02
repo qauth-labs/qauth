@@ -266,6 +266,12 @@ export interface CimdClientInsert {
    */
   registeredRights: Record<string, never>;
   /**
+   * No resource to report about (ADR-014 §7, #1678): a document cannot name one.
+   * Pinned for a new row; `upsertCimdClient` leaves the column out of its conflict
+   * set.
+   */
+  eventAudiences: null;
+  /**
    * Not DPoP-bound (RFC 9449 §5.2, #480): only the seed manifest marks a
    * client as always using DPoP, and a document cannot. Pinned for a new row;
    * `upsertCimdClient` leaves the column out of its conflict set, so an
@@ -563,6 +569,7 @@ export function toCimdClientInsert(
     idJagTargets: [],
     spawnAllowlist: [],
     registeredRights: {},
+    eventAudiences: null,
     dpopBoundAccessTokens: false,
     verifiedDomain: null,
     // The document's `scope` grants nothing: a CIMD client's scopes are the
