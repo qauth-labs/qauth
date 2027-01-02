@@ -115,6 +115,12 @@ describe('the grants map (#498)', () => {
     ).toEqual(['web', 'api', 'admin']);
   });
 
+  it('lets api record the requests for credentials and purge them, and nobody change one (#1716)', () => {
+    expect(TABLE_GRANTS['credential_vends']).toEqual({
+      api: ['SELECT', 'INSERT', 'DELETE'],
+    });
+  });
+
   it('lets admin alone ask how many nodes a change would end (#1725)', () => {
     expect(
       FUNCTION_GRANTS['"agent_nodes_ending"(uuid, text[], text[])']

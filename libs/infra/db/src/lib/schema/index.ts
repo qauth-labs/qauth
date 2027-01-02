@@ -10,6 +10,7 @@ export * from './audit';
 export * from './auth-method-plugins';
 export * from './consents';
 export * from './core';
+export * from './credential-vends';
 export * from './deployment-nodes';
 export * from './enums';
 export * from './event-deliveries';

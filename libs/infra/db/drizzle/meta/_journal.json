@@ -1114,6 +1114,13 @@
       "when": 1798877709154,
       "tag": "0158_agent_client_end",
       "breakpoints": true
+    },
+    {
+      "idx": 159,
+      "version": "7",
+      "when": 1798888673206,
+      "tag": "0159_credential_vends",
+      "breakpoints": true
     }
   ]
 }

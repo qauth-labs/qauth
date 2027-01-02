@@ -26,6 +26,7 @@ import {
   createAuditLogsRepository,
   createAuthorizationCodesRepository,
   createBackchannelLogoutClientsRepository,
+  createCredentialVendsRepository,
   createDatabase,
   createDeploymentNodesRepository,
   createEmailVerificationTokensRepository,
@@ -65,6 +66,7 @@ import {
   createUsersRepository,
   createWebhookDestinationsRepository,
   createWebhookSubscriptionsRepository,
+  type CredentialVendsRepository,
   type Database,
   type DatabasePool,
   type DeploymentNodesRepository,
@@ -264,6 +266,7 @@ declare module 'fastify' {
        * `AGENT_LEDGER_RETENTION_DAYS`.
        */
       agentTokenLedger: AgentTokenLedgerRepository;
+      credentialVends: CredentialVendsRepository;
       /**
        * The agents of each realm (ADR-014 §13, #1654): each a record a person
        * owns, which a tree can root in.
@@ -428,6 +431,7 @@ const ALL_REPOSITORIES: Readonly<Record<RepositoryName, true>> = {
   adminApprovals: true,
   adminActSessions: true,
   agentTokenLedger: true,
+  credentialVends: true,
   agents: true,
   agentAvatars: true,
   agentBindings: true,
@@ -577,6 +581,7 @@ export const databasePlugin = fp<DatabasePluginOptions>(
       adminApprovals: () => createAdminApprovalsRepository(database.db),
       adminActSessions: () => createAdminActSessionsRepository(database.db),
       agentTokenLedger: () => createAgentTokenLedgerRepository(database.db),
+      credentialVends: () => createCredentialVendsRepository(database.db),
       agents: () => createAgentsRepository(database.db),
       agentAvatars: () => createAgentAvatarsRepository(database.db),
       agentBindings: () => createAgentBindingsRepository(database.db),
