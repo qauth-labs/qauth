@@ -166,7 +166,7 @@
       "aliases": ["RFC 7009"],
       "increment": 8,
       "sealed": false,
-      "scopeNote": "The revocation endpoint after #626: what it revokes (§2) and how it finds the token (§2.1). Other sections are unwritten, so the spec stays unsealed."
+      "scopeNote": "The revocation endpoint after #626: what it revokes (§2), a token of an Authority Tree included, and how it finds the token (§2.1). Other sections are unwritten, so the spec stays unsealed."
     },
     {
       "id": "rfc7662",
@@ -211,7 +211,25 @@
       "aliases": ["RFC 9449"],
       "increment": 11,
       "sealed": false,
-      "scopeNote": "DPoP at the authorization challenge endpoint and at the token endpoint for its codes (#716): the proof's checks (§4.3), the token response (§5), the authorization server's nonces (§8) and no way around them (§11.3). The protected resources (§7, §9), the client's sentences and the metadata (§5.1, §5.2) have no row yet, so the spec stays unsealed."
+      "scopeNote": "DPoP at the authorization challenge endpoint and at the token endpoint for its codes (#716), and for an agent type of the Authority Tree at the token endpoint and at the routes of its nodes (#1753): the proof's checks (§4.3), the token response (§5), the authorization server's nonces (§8) and no way around them (§11.3). The protected resources' own rules (§7, §9), the client's sentences and the metadata (§5.1, §5.2) have no row yet, so the spec stays unsealed."
+    },
+    {
+      "id": "rfc8693",
+      "name": "RFC 8693 — OAuth 2.0 Token Exchange",
+      "url": "https://www.rfc-editor.org/rfc/rfc8693",
+      "aliases": ["RFC 8693"],
+      "increment": 12,
+      "sealed": false,
+      "scopeNote": "Every BCP 14 requirement on an authorization server: the request (§2.1), the answers (§2.2.1, §2.2.2), the token type identifiers (§3) and the privacy of the tokens (§6), with §4.1's rule for the consumer of a delegated token. Known limits: an agent's `subject_token` and `actor_token` are access tokens of the same realm and nothing else; `resource` and `audience` may each be repeated up to ten times, and name only what the subject token is for; the actor is always the client that authenticated. Sections 2.2, 4.2 to 4.4 and 5 state no BCP 14 requirement, so a citation of one of them has no row and the spec stays unsealed."
+    },
+    {
+      "id": "rfc9396",
+      "name": "RFC 9396 — OAuth 2.0 Rich Authorization Requests",
+      "url": "https://www.rfc-editor.org/rfc/rfc9396",
+      "aliases": ["RFC 9396"],
+      "increment": 12,
+      "sealed": false,
+      "scopeNote": "Every BCP 14 requirement on an authorization server, while the Authority Tree is on: the array (§2), the authorization request and its consent (§3, §3.1), the refusals (§5, §8), the token response (§7, §7.1), the resource servers' view (§9, §9.1, §9.2), the client metadata (§10) and injection (§12). Known limits: one type is supported, `https://schemas.qauth.dev/agent-task/v1-rc.0`, and QAuth defines its comparison, which §6.1 leaves to the type; there is no pushed authorization request; the token endpoint reads `authorization_details` on a token exchange alone. §6 and §6.1 use no BCP 14 keyword, so the tests that cite them have no row and the spec stays unsealed."
     }
   ]
 }

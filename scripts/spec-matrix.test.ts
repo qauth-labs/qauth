@@ -798,3 +798,52 @@ describe('spec-matrix — the citation-coverage figures it derives', () => {
     );
   });
 });
+
+/**
+ * The sections of the RFCs whose rows #1753 wrote or changed, as each one's table
+ * of contents numbers them. An RFC never changes, so neither does its list. A row
+ * of a section that is not there could be cited, and proven, all the same: the
+ * joiner compares numbers and reads no specification.
+ */
+const SECTIONS: Record<string, string> = {
+  rfc7009:
+    '1 1.1 2 2.1 2.2 2.2.1 2.3 3 4 4.1 4.1.1 4.1.2 4.1.2.1 4.1.2.2 5 6 7 7.1 7.2',
+  rfc7662: '1 1.1 1.2 2 2.1 2.2 2.3 3 3.1 3.1.1 3.1.2 4 5 6 6.1 6.2',
+  rfc8693:
+    '1 1.1 1.2 1.3 2 2.1 2.1.1 2.2 2.2.1 2.2.2 2.3 3 4 4.1 4.2 4.3 4.4 5 6 7 7.1 7.2 7.3 7.4 7.5 8 8.1 8.2',
+  rfc9396:
+    '1 1.1 2 2.1 2.2 3 3.1 3.2 4 5 6 6.1 7 7.1 8 9 9.1 9.2 10 11 11.1 11.2 11.3 11.4 12 13 14 14.1 14.2 14.3 14.4 14.5 14.6 15 15.1 15.2',
+  rfc9449:
+    '1 1.1 2 3 4 4.1 4.2 4.3 5 5.1 5.2 6 6.1 6.2 7 7.1 7.2 7.3 8 8.1 8.2 9 10 10.1 11 11.1 11.2 11.3 11.4 11.5 11.6 11.7 11.8 11.9 11.10 11.11 12 12.1 12.2 12.3 12.4 12.5 12.6 12.7 12.7.1 12.8 12.9 12.10 13 13.1 13.2',
+};
+
+describe('the requirement rows of this repository', () => {
+  const rowsOf = (specId: string) =>
+    (
+      JSON.parse(
+        readFileSync(
+          join(HERE, `../docs/conformance/requirements/${specId}.json`),
+          'utf8'
+        )
+      ) as { requirements: { id: string; section: string }[] }
+    ).requirements;
+
+  it.each(Object.entries(SECTIONS))(
+    'name only sections that %s has (#1753)',
+    (specId, sections) => {
+      const rows = rowsOf(specId);
+      expect(rows.length).toBeGreaterThan(0);
+
+      const known = new Set(sections.split(' '));
+      expect(
+        rows.filter(({ section }) => !known.has(section)).map(({ id }) => id)
+      ).toEqual([]);
+      // The id of a row carries its section, and no two rows share one.
+      for (const { id, section } of rows)
+        expect(id).toMatch(
+          new RegExp(`^${specId}-${section.replaceAll('.', '_')}-`)
+        );
+      expect(new Set(rows.map(({ id }) => id)).size).toBe(rows.length);
+    }
+  );
+});

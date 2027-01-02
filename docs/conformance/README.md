@@ -412,3 +412,46 @@ The rows are proven by the unit tests of the verifier, its nonces, the error
 handler, the two routes and the `auth_session` store. The container-backed
 suites prove the same end to end, but integration suites are not in the reports
 the gate reads.
+
+## Scope of increment 12 — token exchange and authorization details (#1753)
+
+Registered, both unsealed: **RFC 8693** and **RFC 9396**. Each has a row for
+every BCP 14 requirement on an authorization server, and one more that QAuth
+meets as the taker of a token: RFC 8693 §4.1's rule for the consumer of an `act`
+claim. What only a client, a resource server or an API designer owes has a row
+where QAuth's behaviour is worth knowing, as `n/a` or `waived`.
+
+Some rules of the two use no BCP 14 keyword, and so have no row: RFC 8693's form
+of the `act` claim and its `may_act`, and all of RFC 9396 §6, §6.1 and the
+discovery member of §10. The tests that prove them still cite them, and show up
+under "Citations with no row". Nor is there a row for what is QAuth's own or a
+draft's: `spawn_assertion`, `qauth_delegation` and what the `agent-task` type asks
+of its fields.
+
+What the rows say QAuth does not do:
+
+- An `actor_token` is taken as an access token of the same realm and in no other
+  form, and it never names the actor. The actor is the client that authenticated.
+- `resource` and `audience` may each be repeated up to ten times.
+- An earlier actor of an `act` chain can refuse a token: an administrator
+  anywhere in it, and a chain of more than four. It never admits one.
+- There is no pushed authorization request and no request object.
+- The token endpoint reads `authorization_details` on a token exchange alone. On
+  the code and the refresh token grant it refuses the parameter with
+  `invalid_request`; the endpoints and grants that serve no agent type ignore it.
+- `authorization_details` are not filtered to the audience of a token.
+
+RFC 9396's rows hold while `AUTHORITY_TREE_ENABLED` is on. They know one type,
+`https://schemas.qauth.dev/agent-task/v1-rc.0`, and the comparison that QAuth
+defines for it ([ADR-014](../adr/014-agent-authority-tree.md) §5), since §6.1
+leaves that to each type.
+
+Six older rows hold for the Authority Tree too, and each now asks for a passing
+test of the tree beside the ones it had: `rfc7009-2-refresh-token-revocation`,
+`rfc7662-2_2-inactive-when-not-allowed`, `rfc9449-4_3-checks`,
+`rfc9449-5-token-type`, `rfc9449-8-nonce-mismatch` and
+`rfc9449-11_3-no-downgrade`.
+
+The rows are proven by unit tests and by the wire suite's run against a server
+with the Authority Tree on. `scripts/spec-matrix.test.ts` holds the sections that
+the rows of the five RFCs name to the sections those RFCs have.
