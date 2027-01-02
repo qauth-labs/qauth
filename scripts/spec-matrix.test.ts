@@ -561,6 +561,11 @@ describe('spec-matrix — evidenceMatch narrows what counts as proof', () => {
     expect(one.status).toBe(EXIT_GATE);
     expect(one.stderr).toContain('unproven: rfc9999 §2');
     expect(one.stderr).toContain('matches its evidenceMatch `second endpoint`');
+    expect(one.stderr).not.toContain('`first endpoint`');
+    // Nor does the matrix show the row as proven.
+    expect(readFileSync(join(one.outDir, 'matrix.md'), 'utf8')).toContain(
+      `2 test(s), e.g. ${here}; **none** for \`second endpoint\` |`
+    );
 
     const skipped = run({
       rows,
@@ -572,6 +577,20 @@ describe('spec-matrix — evidenceMatch narrows what counts as proof', () => {
     expect(skipped.status).toBe(EXIT_GATE);
     expect(skipped.stderr).toContain(
       `its only citing tests did not pass (skipped: ${there})`
+    );
+
+    // A skipped test of one place hides no other that has none.
+    const two = run({
+      rows: [
+        row({ evidenceMatch: ['first', 'second endpoint', 'third endpoint'] }),
+      ],
+      reportBody: report([
+        { fullName: here },
+        { fullName: there, status: 'skipped' },
+      ]),
+    });
+    expect(two.stderr).toContain(
+      `did not pass (skipped: ${there}), and no passing test in the report cites it and matches its evidenceMatch \`third endpoint\``
     );
 
     const both = run({

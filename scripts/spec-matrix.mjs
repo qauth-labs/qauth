@@ -442,9 +442,9 @@ function citationProves(citedSection, rowSection) {
  * only ever REMOVE evidence, never add it, so a row that carries one is
  * strictly harder to prove than one that does not.
  *
- * A list of patterns is stricter still (#1753): each needs a passing test of its
- * own. One pattern `a|b` is proven by either test, so a row that holds in two
- * places would stay proven once the test of one of them is gone.
+ * A list of patterns is stricter still (#1753): each needs a passing test that
+ * matches it. One pattern `a|b` is proven by either test, so a row that holds in
+ * two places would stay proven once the test of one of them is gone.
  *
  * Returns `null` when the row declares no narrowing, and its patterns otherwise.
  */
@@ -701,22 +701,29 @@ function buildMatrix(specs, assertions, matcher) {
         (proving.length === 0 || unproven.length > 0)
       ) {
         const line = typeof row.id === 'string' ? findRowLine(spec, row.id) : 1;
-        const pinned = unproven.length
-          ? ` and matches its evidenceMatch ${unproven
-              .map(({ source }) => `\`${source}\``)
-              .join(' or ')}`
-          : '';
         const failing = skipped.filter(
           ({ fullName }) =>
             !narrow || unproven.some(({ pattern }) => pattern.test(fullName))
         );
-        const detail =
-          failing.length > 0
-            ? `its only citing tests did not pass (${failing
-                .map((c) => `${c.status}: ${c.fullName}`)
-                .slice(0, 3)
-                .join('; ')})`
-            : `no passing test in the report cites it${pinned}`;
+        // The patterns that no test matches at all, failing ones included.
+        const unmatched = unproven.filter(
+          ({ pattern }) => !failing.some((c) => pattern.test(c.fullName))
+        );
+        const details = [];
+        if (failing.length > 0)
+          details.push(
+            `its only citing tests did not pass (${failing
+              .map((c) => `${c.status}: ${c.fullName}`)
+              .slice(0, 3)
+              .join('; ')})`
+          );
+        for (const { source } of unmatched)
+          details.push(
+            `no passing test in the report cites it and matches its evidenceMatch \`${source}\``
+          );
+        if (details.length === 0)
+          details.push('no passing test in the report cites it');
+        const detail = details.join(', and ');
         findings.push(
           new Finding({
             file: spec.file,
@@ -740,6 +747,8 @@ function buildMatrix(specs, assertions, matcher) {
         namedTests: [
           ...new Set(named.filter(Boolean).map(({ fullName }) => fullName)),
         ],
+        unprovenPatterns:
+          row?.status === 'covered' ? unproven.map(({ source }) => source) : [],
         nonPassingTests: skipped.map((c) => ({
           fullName: c.fullName,
           file: c.file,
@@ -896,7 +905,10 @@ function renderMarkdown(matrix, meta) {
           : row.provingTests.length === 0
             ? '**none**'
             : `${row.provingTests.length} test(s)${wireEvidence(row.provingTests)}, ` +
-              `e.g. ${row.namedTests.join('; ')}`;
+              `e.g. ${row.namedTests.join('; ')}` +
+              row.unprovenPatterns
+                .map((source) => `; **none** for \`${source}\``)
+                .join('');
       out.push(
         `| §${row.section} | ${row.level} | ${STATUS_LABEL[row.status]} | ` +
           `${escapeCell(row.quote)} | ${escapeCell(evidence)} |`
