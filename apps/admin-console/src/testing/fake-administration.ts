@@ -28,6 +28,7 @@
  * answers. Erasable TypeScript only, for Node's type stripping. Never shipped.
  */
 
+import { agentsTitleOf, createFakeAgents } from './fake-agents.ts';
 import { createFakeBrandLogos, type FakePicture } from './fake-brand-logos.ts';
 import { clientsTitleOf, createFakeClients } from './fake-clients.ts';
 import { createFakeEvents, EVENT_TYPES } from './fake-events.ts';
@@ -229,6 +230,10 @@ export interface FakeAdministrationOptions {
   readonly twoServiceAccounts?: boolean;
   /** See {@link FakeUsersOptions.askedMeanwhile}. */
   readonly askedMeanwhile?: boolean;
+  /** Whether the server's Authority Tree is on, and serves the agents of a user (#1730). Default `true`. */
+  readonly authorityTree?: boolean;
+  /** The signed-in admin holds the role `viewer` alone: they may end no agent's sessions. Default `false`. */
+  readonly viewer?: boolean;
 }
 
 /** The operator realm's second security admin, who approves once a week has passed. */
@@ -804,6 +809,17 @@ export function createFakeAdministration(
     profileFields,
     askedMeanwhile: options.askedMeanwhile === true,
   });
+  // The users' agents, while the Authority Tree is on (#1730).
+  const agents =
+    options.authorityTree === false
+      ? undefined
+      : createFakeAgents({
+          operatorRealmId,
+          tenantRealmId,
+          hasUser: (realmId, userId) =>
+            users.accounts(realmId).some((user) => user['id'] === userId),
+          mayRevoke: options.viewer !== true,
+        });
   // Every realm's sessions, the accounts' own while they are live, and its sign-outs (#1510).
   const realmSessions = createFakeRealmSessions({
     operatorRealmId,
@@ -1415,8 +1431,8 @@ export function createFakeAdministration(
     if (logo !== undefined) return read(logo.operation, logo.run);
     // A realm's keys and its sessions (#1510), its realm file (#707), its events (#706), its
     // clients (#701), its scope catalog (#702), its token mappers (#704), its identity providers
-    // (#714), its webhooks (#1509), its resource servers (#705), its roles and groups (#683), then
-    // its accounts (#681).
+    // (#714), its webhooks (#1509), its resource servers (#705), its roles and groups (#683), its
+    // users' agents (#1730), then its accounts (#681).
     return (
       keys.route(method, rest, realmId, body, headers) ??
       realmSessions.route(
@@ -1463,6 +1479,13 @@ export function createFakeAdministration(
         query ?? new URLSearchParams()
       ) ??
       rolesGroups.route(method, rest, realmId, body, headers, query) ??
+      agents?.route(
+        method,
+        rest,
+        realmId,
+        headers,
+        query ?? new URLSearchParams()
+      ) ??
       users.route(method, rest, realmId, body, headers, query)
     );
   }
@@ -1549,17 +1572,21 @@ export function createFakeAdministration(
           clientsTitleOf(operation) ??
           keysTitleOf(operation) ??
           realmSessionsTitleOf(operation) ??
-          realmFilesTitleOf(operation)),
+          realmFilesTitleOf(operation) ??
+          agentsTitleOf(operation)),
     approvalsRequired,
     approverOf,
-    fieldsOf: (operation, params) =>
-      Object.entries(params).map(([name, value]) => ({
+    fieldsOf: (operation, params) => {
+      if (operation === 'agents.revoke')
+        return agents?.fieldsOf(params['agentId'] ?? '') ?? [];
+      return Object.entries(params).map(([name, value]) => ({
         // The credential a removal names: a passkey's, or another's (#682).
         label:
           name === 'credentialId' && operation !== 'users.passkeys.delete'
             ? 'Credential'
             : (FIELD_LABELS[name] ?? name),
         value,
-      })),
+      }));
+    },
   };
 }

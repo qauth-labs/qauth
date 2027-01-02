@@ -852,6 +852,12 @@ question below.
     _Amended 2027-01-02 (#1704):_ revoke-by-agent is the operation `agents.revoke`, with a
     permission of its own, `agents.security`. The view is `users.agents.list`, with
     `agents.read`, which filing that approval needs too, since it shows the agent.
+    _Amended 2027-01-02 (#1730):_ the view has three more reads under `agents.read`: one agent
+    with its public names on other platforms (`agents.get`), its picture (`agents.avatar.get`) and
+    its live trees (`agents.sessions.list`). Of a tree they say the agent type, when it
+    started and ends, and how many nodes are live. What a node holds or is for stays the
+    owner's alone, so the admin role reads the ledger through two functions that do not return
+    it (migration 0164).
 11. **Sign-out and an agent client's family with no `tree_id` yet.** Options:
     end it, as ADR-014 decision 1's text does; spare it, as "agents survive
     the browser logout" reads. **Default:** end it; the option would change

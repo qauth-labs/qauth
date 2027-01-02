@@ -1,4 +1,4 @@
-import { and, eq, sql } from 'drizzle-orm';
+import { and, eq, inArray, sql } from 'drizzle-orm';
 
 import type { DbClient } from '../../types';
 import { agentAvatars } from '../schema/agents';
@@ -43,6 +43,12 @@ export interface AgentAvatarsRepository {
     agentId: string,
     tx?: DbClient
   ): Promise<AgentAvatarSummary | undefined>;
+  /** What the avatar of each of `agentIds` is, by agent; one without an avatar is left out (#1730). */
+  findForAgents(
+    realmId: string,
+    agentIds: readonly string[],
+    tx?: DbClient
+  ): Promise<ReadonlyMap<string, AgentAvatarSummary>>;
   /** The PNG of the agent's avatar and its SHA-256, or `undefined`. */
   findImage(
     realmId: string,
@@ -109,6 +115,21 @@ export function createAgentAvatarsRepository(
         .where(ofAgent(realmId, agentId))
         .limit(1);
       return row;
+    },
+
+    async findForAgents(realmId, agentIds, tx) {
+      const ids = agentIds.filter(isUuid);
+      if (!isUuid(realmId) || ids.length === 0) return new Map();
+      const rows = await (tx ?? defaultDb)
+        .select({ agentId: agentAvatars.agentId, ...SUMMARY })
+        .from(agentAvatars)
+        .where(
+          and(
+            eq(agentAvatars.realmId, realmId),
+            inArray(agentAvatars.agentId, ids)
+          )
+        );
+      return new Map(rows.map(({ agentId, ...avatar }) => [agentId, avatar]));
     },
 
     async findImage(realmId, agentId, tx) {

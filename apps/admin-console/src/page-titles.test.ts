@@ -42,6 +42,7 @@ const PAGES: readonly {
       'Sessions · Account',
       'Consents · Account',
       'Linked accounts · Account',
+      'Agents · Account',
       'Roles · Account',
       'Groups · Account',
     ],

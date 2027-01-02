@@ -3346,6 +3346,114 @@ test.describe('the admin console’s account data tabs', () => {
   });
 });
 
+// #1730: the end of an agent's sessions, end to end with JavaScript on, under the console's own policy:
+// an operator-realm admin opens Grace Hopper's agents, whose picture the console's own origin serves,
+// opens the one with two live sessions, and ends them: the confirmation, the diff and the step-up. The
+// page loads again, says so, links the owner's account and each agent type, and shows no session; nor
+// does it once loaded anew. The admin is one of the check's own, at a realm of their own, so the pages
+// other checks open keep theirs. What an approver is shown is the auth server's to test.
+const CONSOLE_AGENT = TARGETS.find(
+  (target) => target.id === 'admin-console/agent'
+);
+const AGENTS_OWNER_ID = 'e1000000-0000-4000-8000-000000000001';
+
+test.describe('the admin console’s agents', () => {
+  test.skip(
+    CONSOLE_AGENT === undefined,
+    'the admin console is not among the apps checked'
+  );
+  const agent = CONSOLE_AGENT as NonNullable<typeof CONSOLE_AGENT>;
+
+  test('ends an agent’s two live sessions through the step-up, and shows none afterwards', async ({
+    context,
+    page,
+  }) => {
+    const { origin, pathname } = new URL(agent.url);
+    const policy = await watchPolicy(page);
+    const tab = `/users/${AGENTS_OWNER_ID}?tab=agents`;
+    await page.goto(`${origin}/__checks/person?to=${encodeURIComponent(tab)}`, {
+      waitUntil: 'networkidle',
+    });
+    await expect(
+      page.getByRole('link', { name: 'Agents', exact: true })
+    ).toHaveAttribute('aria-current', 'page');
+    await expect(page.locator('[data-agent]')).toHaveCount(2);
+    const picture = page.locator('[data-agent] img');
+    await expect(picture).toHaveCount(1);
+    await expect
+      .poll(() =>
+        picture.evaluate((img) => (img as HTMLImageElement).naturalWidth)
+      )
+      .toBeGreaterThan(0);
+
+    await Promise.all([
+      page.waitForURL((url) => url.pathname === pathname),
+      page.getByRole('link', { name: 'Release bot' }).click(),
+    ]);
+    await page.waitForLoadState('networkidle');
+    const sessions = page.locator('[data-agent-session]');
+    await expect(sessions).toHaveCount(2);
+
+    // The confirmation first: nothing is sent yet.
+    await page
+      .getByRole('button', { name: "Revoke this agent's sessions" })
+      .click();
+    const confirm = page.getByRole('alertdialog', {
+      name: 'Revoke the sessions of Release bot?',
+    });
+    await expect(confirm).toContainText('This cannot be undone');
+    await confirm
+      .getByRole('button', { name: 'Revoke sessions', exact: true })
+      .click();
+
+    // The diff: every live session and node, to none, tightening, a security change.
+    const row = page
+      .getByRole('table', { name: 'The changes this save makes' })
+      .locator('tr[data-path="sessions"]');
+    await expect(row).toContainText('2 sessions with 3 live nodes');
+    await expect(row).toHaveAttribute('data-direction', 'tightening');
+    await expect(row).toHaveAttribute('data-class', 'security');
+
+    // The step-up: the approval is filed, and given on its page with the passkey.
+    await page.getByRole('button', { name: 'Save changes' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Approve this change' });
+    await dialog.getByRole('button', { name: 'Continue to approval' }).click();
+    const [approvalPage] = await Promise.all([
+      context.waitForEvent('page'),
+      dialog.getByRole('link', { name: 'Open the approval page' }).click(),
+    ]);
+    await expect(approvalPage.locator('body')).toContainText(
+      'End every session of an agent'
+    );
+    await approvalPage
+      .getByRole('button', { name: 'Approve with a passkey' })
+      .click();
+    await expect(approvalPage.getByRole('status')).toContainText('approved');
+    await approvalPage.close();
+
+    await page.waitForURL(/[?&]done=revoked/, { timeout: 30_000 });
+    await page.waitForLoadState('networkidle');
+    const outcome = page.locator('[data-outcome]');
+    await expect(outcome).toContainText(
+      'Every live session of the agent has ended.'
+    );
+    await expect(
+      outcome.getByRole('link', { name: "The owner's account" })
+    ).toHaveAttribute('href', `/users/${AGENTS_OWNER_ID}`);
+    await expect(
+      outcome.getByRole('link', { name: 'Agent type report-agent' })
+    ).toHaveAttribute('href', /^\/clients\/[0-9a-f-]{36}\?tab=danger$/);
+    await expect(sessions).toHaveCount(0);
+
+    await page.goto(`${origin}${pathname}`, { waitUntil: 'networkidle' });
+    await expect(outcome).toHaveCount(0);
+    await expect(sessions).toHaveCount(0);
+
+    const violations = await policy.read();
+    expect(violations, describeViolations(violations)).toEqual([]);
+  });
+});
+
 // #700: required actions, end to end with JavaScript on, under the console's own policy, on
 // Acme: an operator-realm admin opens the Required actions tab of Christine Darden, Acme's account
 // that no registered page shows, requires an authenticator app's set-up of her (its diff, a write

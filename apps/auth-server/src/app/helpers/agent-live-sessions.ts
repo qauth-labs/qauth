@@ -22,3 +22,24 @@ export const liveSessionsOf = (
     agents.map(({ id }) => id),
     tx
   );
+
+/**
+ * How many live Authority Trees root in the agent of `realm`, and how many live nodes
+ * they have together (#1730), for its page in the admin console and the approver of
+ * their end. Read in one statement, so the two agree. Only the admin API may call it.
+ */
+export const liveTotalsOf = (
+  { repositories }: Pick<FastifyInstance, 'repositories'>,
+  realm: { readonly id: string; readonly ssoMaxLifespan: number | null },
+  agentId: string,
+  tx?: EventTransaction
+): Promise<{ readonly trees: number; readonly nodes: number }> =>
+  repositories.agentTokenLedger.countLiveOfAgent(
+    {
+      realmId: realm.id,
+      agentId,
+      now: Date.now(),
+      ssoMaxLifespan: realm.ssoMaxLifespan,
+    },
+    tx
+  );

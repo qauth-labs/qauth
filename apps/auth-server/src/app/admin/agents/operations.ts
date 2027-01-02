@@ -11,13 +11,16 @@ import type {
   RenderedOperation,
   RenderInput,
 } from '../../helpers/admin-operations';
-import { liveSessionsOf } from '../../helpers/agent-live-sessions';
+import { liveTotalsOf } from '../../helpers/agent-live-sessions';
 
 /**
  * THE ADMIN API'S OPERATIONS ON THE AGENTS OF A REALM (ADR-014 §13, ADR-015 question 10,
- * ADR-019 Decision 7, #1704), while `AUTHORITY_TREE_ENABLED` is on.
+ * ADR-019 Decision 7, #1704, #1730), while `AUTHORITY_TREE_ENABLED` is on.
  *
- * - `users.agents.list` reads the agents a user owns (`agents.read`).
+ * - `users.agents.list` reads the agents a user owns (`agents.read`), and `agents.get`
+ *   one of them, with its public names on other platforms. `agents.sessions.list` reads
+ *   its live sessions, and `agents.avatar.get` its picture, which a private profile
+ *   shows to nobody else. All four need `agents.read` alone.
  * - `agents.revoke` ends every live Authority Tree of one agent: a security operation
  *   with the effect `authority-tree-power`, reserved in `admin-operations-reserved.ts`.
  *   It needs `agents.security`, and filing its approval, which shows the agent,
@@ -25,12 +28,16 @@ import { liveSessionsOf } from '../../helpers/agent-live-sessions';
  *   agent needs no say over the accounts and reads none.
  *
  * The approval binds the realm and the agent, which the request names, and the agent's
- * owner. An approver is shown which agent that is, and how many live sessions it had.
+ * owner. An approver is shown which agent that is, and how many live sessions and nodes
+ * it had.
  */
 
 /** The ids of the operations on agents. */
 export const AGENT_OPERATION_IDS = Object.freeze({
   list: 'users.agents.list',
+  get: 'agents.get',
+  listSessions: 'agents.sessions.list',
+  getAvatar: 'agents.avatar.get',
   revoke: 'agents.revoke',
 } as const);
 
@@ -41,6 +48,7 @@ export interface AgentToRevoke {
   readonly active: boolean;
   readonly ownerUserId: string;
   readonly liveSessions: number;
+  readonly liveNodes: number;
 }
 
 /**
@@ -84,10 +92,10 @@ export async function loadAgentToRevoke(
         )
       : undefined;
   if (agent === undefined) throw new NotFoundError('Agent', String(agentId));
-  const live = await liveSessionsOf(
+  const live = await liveTotalsOf(
     request.server,
     caller.targetRealm,
-    [agent],
+    agent.id,
     tx
   );
   return {
@@ -95,7 +103,8 @@ export async function loadAgentToRevoke(
     handle: agent.handle,
     active: agent.active,
     ownerUserId: agent.ownerUserId,
-    liveSessions: live.get(agent.id) ?? 0,
+    liveSessions: live.trees,
+    liveNodes: live.nodes,
   };
 }
 
@@ -125,6 +134,10 @@ function renderRevocation(input: RenderInput): RenderedOperation {
         label: 'live sessions when this was filed',
         value: String(agent.liveSessions),
       },
+      {
+        label: 'live nodes when this was filed',
+        value: String(agent.liveNodes),
+      },
       { label: 'effect', value: AGENT_REVOCATION_EFFECT },
     ],
   };
@@ -139,7 +152,31 @@ export const AGENT_OPERATION_DEFINITIONS: readonly AdminOperationDefinition[] =
       effects: [],
       permissions: ['agents.read'],
       description:
-        'List the agents a user owns, newest first: each one’s names, whether it is active and its profile public, the most a tree of it may ask for, and how many live sessions it has.',
+        'List the agents a user owns, newest first: each one’s names, its picture’s digest, whether it is active and its profile public, the most a tree of it may ask for, and how many live sessions it has.',
+    },
+    {
+      id: AGENT_OPERATION_IDS.get,
+      class: 'read',
+      effects: [],
+      permissions: ['agents.read'],
+      description:
+        'Read one agent: what the list of a user’s agents shows of it, its owner, its public name on each other platform, and how many live nodes its sessions have.',
+    },
+    {
+      id: AGENT_OPERATION_IDS.listSessions,
+      class: 'read',
+      effects: [],
+      permissions: ['agents.read'],
+      description:
+        'List the live sessions of an agent, newest first: the agent type of each, when it started, when its approval ends, and how many live nodes it has. What a node holds or is for is its owner’s alone to read.',
+    },
+    {
+      id: AGENT_OPERATION_IDS.getAvatar,
+      class: 'read',
+      effects: [],
+      permissions: ['agents.read'],
+      description:
+        'Read an agent’s picture: its metadata and the stored PNG, as base64, also where the agent’s profile is private.',
     },
     {
       id: AGENT_OPERATION_IDS.revoke,

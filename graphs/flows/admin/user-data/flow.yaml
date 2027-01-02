@@ -185,23 +185,23 @@ states:
       users.get, then the tab's list, a page of 200: users.sessions.list on the Sessions tab, most recently used
       first; users.consents.list on the Consents tab, newest first; users.linkedAccounts.list on the Linked accounts
       tab. The Overview reads none of them.
-    source: apps/admin-console/src/server/users.ts:485
+    source: apps/admin-console/src/server/users.ts:497
     always:
       - guard: onSessions
         target: sessionsShown
         say: 'the page is opened with ?tab=sessions'
-        source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:472
+        source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:478
       - guard: onConsents
         target: consentsShown
         say: 'the page is opened with ?tab=consents'
-        source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:487
+        source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:493
       - guard: onLinked
         target: linkedShown
         say: 'the page is opened with ?tab=linked-accounts'
-        source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:499
+        source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:505
       - target: overviewShown
         say: 'the page is opened with no tab: its Overview'
-        source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:517
+        source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:531
 
   sessionsShown:
     title: Show the account's Sessions tab
@@ -227,7 +227,7 @@ states:
       NAVIGATE:
         target: left
         say: 'the admin leaves the tab, by another tab, All users or the navigation'
-        source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:385
+        source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:391
 
   consentsShown:
     title: Show the account's Consents tab
@@ -248,7 +248,7 @@ states:
       NAVIGATE:
         target: left
         say: 'the admin leaves the tab, by another tab, All users or the navigation'
-        source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:385
+        source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:391
 
   linkedShown:
     title: Show the account's Linked accounts tab
@@ -277,7 +277,7 @@ states:
       NAVIGATE:
         target: left
         say: 'the admin leaves the Overview, by a tab, All users or the navigation'
-        source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:385
+        source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:391
 
   exporting:
     title: Download the account's data
@@ -343,10 +343,10 @@ states:
         - guard: onSessions
           target: sessionsShown
           say: 'the admin presses Back to editing: nothing is sent'
-          source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:420
+          source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:426
         - target: consentsShown
           say: 'the admin presses Back to editing: nothing is sent'
-          source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:420
+          source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:426
 
   sending:
     title: Run the write through the step-up function
@@ -361,10 +361,10 @@ states:
         - guard: ending
           target: sessionEnded
           say: 'the session ended: the console loads the tab again with ?done=session-ended'
-          source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:250
+          source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:254
         - target: consentRevoked
           say: 'the consent was revoked: the console loads the tab again with ?done=consent-revoked'
-          source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:250
+          source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:254
       FAIL.notRun:
         target: sendNotMade
         say: >-
@@ -388,10 +388,10 @@ states:
         - guard: onSessions
           target: sessionsShown
           say: 'the admin goes back'
-          source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:420
+          source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:426
         - target: consentsShown
           say: 'the admin goes back'
-          source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:420
+          source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:426
 
   steppingUp:
     title: Run the sign-out through the step-up
@@ -405,7 +405,7 @@ states:
       DONE:
         target: signedOut
         say: 'the account was signed out everywhere: the console loads the tab again with ?done=signed-out'
-        source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:250
+        source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:254
       FAIL.notRun:
         target: notMade
         say: >-
@@ -416,7 +416,7 @@ states:
         target: accountMoved
         effect: [markMoved]
         say: 'the admin API answers 412: the account changed since the page read its version, so the review closes'
-        source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:260
+        source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:264
 
   notMade:
     title: Say the sign-out was not made
@@ -432,7 +432,7 @@ states:
       CANCEL:
         target: sessionsShown
         say: 'the admin goes back'
-        source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:420
+        source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:426
 
   accountMoved:
     title: Say the account changed since the page loaded
@@ -440,13 +440,13 @@ states:
       The review is gone, and the page says the account changed since it loaded, so the sign-out was not made, with a
       link that loads the tab again. Until then Sign out everywhere is disabled; End session, which names no
       version, stays offered.
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:403
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:409
     on:
       RELOAD:
         target: opening
         effect: [readAgain]
         say: 'the admin follows Load the page again: the tab reads the account as it now stands, with its version'
-        source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:408
+        source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:414
       END_SESSION:
         target: confirming
         guard: canEnd
@@ -456,14 +456,14 @@ states:
       NAVIGATE:
         target: left
         say: 'the admin leaves the tab'
-        source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:385
+        source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:391
 
   # The outcomes.
 
   sessionEnded:
     type: final
     title: Say the session was ended, on the Sessions tab loaded again
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:654
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:670
     response:
       body:
         outcome: >-
@@ -474,7 +474,7 @@ states:
   signedOut:
     type: final
     title: Say the account was signed out everywhere, on the Sessions tab loaded again
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:658
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:674
     response:
       body:
         outcome: >-
@@ -484,7 +484,7 @@ states:
   consentRevoked:
     type: final
     title: Say the consent was revoked, on the Consents tab loaded again
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:660
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:676
     response:
       body:
         outcome: >-

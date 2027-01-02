@@ -28,6 +28,7 @@ import {
   ScreenHeading,
   useUtcTime,
 } from '../../components/administration';
+import { AgentsTab } from '../../components/agents';
 import {
   ConsoleShell,
   headTranslator,
@@ -70,7 +71,7 @@ const user = createServerOnlyFn(loadUser);
 const MAX_NAME_LENGTH = 255;
 
 /**
- * An account's page, `/users/<id>` (#681, ADR-020 §3), in eight tabs: the
+ * An account's page, `/users/<id>` (#681, ADR-020 §3), in nine tabs: the
  * overview; the credentials tab (`?tab=credentials`, #682), which shows
  * how the account signs in and recovers (its sign-in methods without a
  * secret, its recovery codes, its set-up or reset link without the link, its
@@ -82,7 +83,10 @@ const MAX_NAME_LENGTH = 255;
  * accounts tabs (`?tab=sessions`, `?tab=consents`, `?tab=linked-accounts`,
  * #699), which list the account's live sessions and end one or all, list the
  * clients it consented to and revoke one, and list its upstream and wallet
- * accounts (`components/user-data.tsx`); and the Roles and Groups tabs
+ * accounts (`components/user-data.tsx`); the Agents tab (`?tab=agents`, #1730),
+ * which lists the agents the account owns, each linked to its page
+ * (`components/agents.tsx`), and is there only while the server's Authority
+ * Tree is on; and the Roles and Groups tabs
  * (`?tab=roles`, `?tab=groups`, #683), which show the roles it holds, directly
  * or through a group, and the groups it belongs to, and assign or remove one
  * (`components/user-access.tsx`). The overview shows the account's facts
@@ -379,7 +383,9 @@ function UserScreen({
       />
       <nav aria-label={t('admin.users.tabs')}>
         <ul className="border-border flex flex-wrap gap-x-6 gap-y-2 border-b">
-          {USER_TABS.map((entry) => (
+          {USER_TABS.filter(
+            (entry) => entry !== 'agents' || data.hasAgents
+          ).map((entry) => (
             <li key={entry}>
               <a
                 href={userHref(view, account.id, entry)}
@@ -504,6 +510,14 @@ function UserScreen({
           }
           credentialsHref={userHref(view, account.id, 'credentials')}
         />
+      ) : tab === 'agents' && data.agents !== null ? (
+        <AgentsTab
+          list={data.agents}
+          view={view}
+          nextHref={(cursor) =>
+            userHref(view, account.id, 'agents', { cursor })
+          }
+        />
       ) : tab === 'credentials' ? (
         <CredentialsTab
           account={account}
@@ -595,6 +609,8 @@ function tabName(t: Translator['t'], tab: UserTab): string {
       return t('admin.users.tab.consents');
     case 'linked-accounts':
       return t('admin.users.tab.linked-accounts');
+    case 'agents':
+      return t('admin.users.tab.agents');
     case 'roles':
       return t('admin.users.tab.roles');
     case 'groups':

@@ -267,9 +267,11 @@ on or not.
   token and the DPoP proof by which an agent shows which node it is.
 - `/oauth/userinfo` takes the token of a root.
 - `GET /admin/v1-rc.0/realms/{realmId}/users/{userId}/agents` lists the agents of a user to
-  an admin, and `POST /admin/v1-rc.0/realms/{realmId}/agents/{agentId}/revoke` ends every
-  tree of one. They need the permissions `agents.read` and `agents.security`, and the
-  second an approval for that agent. Both are there only while the switch is on.
+  an admin, and under `/admin/v1-rc.0/realms/{realmId}/agents/{agentId}` are one agent, its
+  picture (`/avatar`) and its live trees (`/sessions`). They need the permission `agents.read`,
+  which every built-in role has, and no answer says what a node holds or is for. `POST …/revoke`
+  there ends every tree of the agent: it needs `agents.security`, and an approval for that
+  agent. All are there only while the switch is on.
 - The client routes of the admin API, the import of a realm file and the seed command
   take `max_agent_mode`. A realm file and the seed command also take `spawn_allowlist`
   and `registered_rights`, and `event_audiences`, the resources a client may report about.

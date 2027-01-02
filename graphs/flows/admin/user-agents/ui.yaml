@@ -1,0 +1,549 @@
+# A user's agents in the admin console, as the console draws them (#1730; ADR-014 §13, ADR-020 Appendix "The user's
+# agents"): the Agents tab of an account's page (apps/admin-console/src/components/agents.tsx, on
+# apps/admin-console/src/routes/_signed-in/users_.$userId.tsx) and an agent's page
+# (apps/admin-console/src/routes/_signed-in/agents.$agentId.tsx), with the confirmation
+# (apps/admin-console/src/components/user-credentials.tsx) and the change review every administration screen shares
+# (apps/admin-console/src/components/administration.tsx).
+#
+# - Both pages load on the server, and every way between them is a link. The end runs in the page's script, so it needs
+#   JavaScript (no `script`).
+# - The confirmation is the design system's Dialog as an alert dialog (libs/ui/src/interactive/dialog.tsx), labelled by
+#   its title and described by its body; it traps the focus, and gives it back to the button that opened it when it
+#   closes.
+# - The diff and the step-up dialog over it are the design system's DiffBeforeSave and StepUpDialog, drawn by
+#   flows/admin/settings-change/ui.yaml; here the diff's table and its two buttons stand for them.
+# - A row is drawn once per agent or session; here one row of each stands for them. A picture has no text of its own: the
+#   name is beside it.
+# - Not drawn: the shell (flows/admin/server-info/ui.yaml), the account's heading and its other tabs (their own flows),
+#   the agent's facts one by one, its names on other platforms, the lines every agent type is named by but its host
+#   (flows/admin/user-data/ui.yaml), the next page's link, and what a page says when the admin API refused or failed a
+#   read.
+schema: delurio-graph/0
+kind: ui
+id: admin.user-agents
+flow: admin.user-agents
+status: captured
+title: The Agents tab of an account's page, and an agent's page, in the admin console
+catalog: catalog/en.json
+locales: [en]
+kit: ../../../kits/libs-ui
+task: { key: UserAgents.task }
+changes: { key: UserAgents.changes }
+samples:
+  person: Grace Hopper
+  name: Release bot
+  handle: release-bot
+  realm: Operator
+  count: '2'
+  nodes: '2'
+  host: reports.example.com
+  clientId: report-agent
+  time: 'December 28, 2026 at 9:30 AM'
+  reason: denied
+  errorCode: not_found
+
+# Cancel, Escape and Back to editing give the focus back to the button that opened the dialog (`returnsFocus` and the back
+# button's `whenGone`); a confirm gives it to the review. The agent's page, opened by a link, leaves it where a page load
+# does.
+focus:
+  reviewing: reviewHeading
+  sessionsRevoked: doneNotice
+  nothingLive: doneNotice
+
+nodes:
+  page:
+    type: page
+    component: Page
+    frame: never
+    in:
+      [
+        agentsShown,
+        agentShown,
+        confirming,
+        reviewing,
+        steppingUp,
+        notMade,
+        sessionsRevoked,
+        nothingLive,
+        noAgentsTab,
+        agentNotFound,
+      ]
+    source: apps/admin-console/src/routes/_signed-in/agents.$agentId.tsx:80
+  # The way back: from the account's page and from no agent, All users; from an agent, its owner's agents.
+  allUsersLink:
+    type: action
+    component: LinkButton
+    role: link
+    name: { key: UserAgents.allUsers }
+    text: { key: UserAgents.allUsers }
+    emits: NAVIGATE
+    in: [agentsShown, noAgentsTab, agentNotFound]
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:138
+  # The tab itself, marked aria-current="page". Without the Authority Tree the page has none.
+  tabAgents:
+    type: action
+    component: LinkButton
+    role: link
+    name: { key: UserAgents.tabAgents }
+    text: { key: UserAgents.tabAgents }
+    emits: NAVIGATE
+    in: [agentsShown]
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:391
+  agentsHeading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: UserAgents.agentsHeading }
+    in: [agentsShown]
+    source: apps/admin-console/src/components/agents.tsx:121
+  agentsBody:
+    type: text
+    component: Text
+    text: { key: UserAgents.agentsBody }
+    in: [agentsShown]
+    source: apps/admin-console/src/components/agents.tsx:124
+  agentsNone:
+    type: text
+    component: Text
+    text: { key: UserAgents.agentsNone }
+    when: noAgent
+    in: [agentsShown]
+    source: apps/admin-console/src/components/agents.tsx:130
+  # One agent of the list: its name, which opens its page, its handle, its state and who sees its profile, and its sessions.
+  agentLink:
+    type: action
+    component: LinkButton
+    role: link
+    name: { key: UserAgents.agentName, params: { name: name } }
+    text: { key: UserAgents.agentName, params: { name: name } }
+    emits: OPEN_AGENT
+    when: agentHeld
+    in: [agentsShown]
+    source: apps/admin-console/src/components/agents.tsx:149
+  agentHandle:
+    type: text
+    component: Text
+    text: { key: UserAgents.agentHandle, params: { handle: handle } }
+    when: agentHeld
+    in: [agentsShown]
+    source: apps/admin-console/src/components/agents.tsx:160
+  agentState:
+    type: text
+    component: Text
+    text:
+      {
+        oneOf:
+          [
+            UserAgents.activePublic,
+            UserAgents.activePrivate,
+            UserAgents.inactivePublic,
+            UserAgents.inactivePrivate,
+          ],
+      }
+    when: agentHeld
+    in: [agentsShown]
+    source: apps/admin-console/src/components/agents.tsx:163
+  agentSessions:
+    type: text
+    component: Text
+    text: { key: UserAgents.liveSessions, params: { count: count } }
+    when: agentHeld
+    in: [agentsShown]
+    source: apps/admin-console/src/components/agents.tsx:166
+
+  # The agent's page.
+  ownerAgentsLink:
+    type: action
+    component: LinkButton
+    role: link
+    name: { key: UserAgents.ownerAgents, params: { person: person } }
+    text: { key: UserAgents.ownerAgents, params: { person: person } }
+    emits: NAVIGATE
+    in:
+      [agentShown, reviewing, steppingUp, notMade, sessionsRevoked, nothingLive]
+    source: apps/admin-console/src/routes/_signed-in/agents.$agentId.tsx:197
+  agentHeading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: UserAgents.agentName, params: { name: name } }
+    in:
+      [
+        agentShown,
+        confirming,
+        reviewing,
+        steppingUp,
+        notMade,
+        sessionsRevoked,
+        nothingLive,
+      ]
+    source: apps/admin-console/src/routes/_signed-in/agents.$agentId.tsx:205
+  notFoundHeading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: UserAgents.notFoundHeading }
+    in: [agentNotFound]
+    source: apps/admin-console/src/routes/_signed-in/agents.$agentId.tsx:98
+  notFoundBody:
+    type: text
+    component: Text
+    text: { key: UserAgents.notFoundBody, params: { realm: realm } }
+    in: [agentNotFound]
+    source: apps/admin-console/src/routes/_signed-in/agents.$agentId.tsx:99
+  # What the end before this page load did: a success alert that takes the focus.
+  doneNotice:
+    type: status
+    component: Status
+    role: status
+    tone: success
+    text: { oneOf: [UserAgents.doneRevoked, UserAgents.doneNothingLive] }
+    in: [sessionsRevoked, nothingLive]
+    source: apps/admin-console/src/routes/_signed-in/agents.$agentId.tsx:298
+  doneAgain:
+    type: text
+    component: Text
+    text: { key: UserAgents.doneAgain }
+    in: [sessionsRevoked, nothingLive]
+    source: apps/admin-console/src/routes/_signed-in/agents.$agentId.tsx:301
+  doneOwnerLink:
+    type: action
+    component: LinkButton
+    role: link
+    name: { key: UserAgents.doneOwner }
+    text: { key: UserAgents.doneOwner }
+    emits: NAVIGATE
+    in: [sessionsRevoked, nothingLive]
+    source: apps/admin-console/src/routes/_signed-in/agents.$agentId.tsx:304
+  # One link for each agent type the ended sessions were of.
+  doneTypeLink:
+    type: action
+    component: LinkButton
+    role: link
+    name: { key: UserAgents.agentType, params: { clientId: clientId } }
+    text: { key: UserAgents.agentType, params: { clientId: clientId } }
+    emits: NAVIGATE
+    in: [sessionsRevoked]
+    source: apps/admin-console/src/routes/_signed-in/agents.$agentId.tsx:322
+  doneTypesLink:
+    type: action
+    component: LinkButton
+    role: link
+    name: { key: UserAgents.doneTypes }
+    text: { key: UserAgents.doneTypes }
+    emits: NAVIGATE
+    in: [nothingLive]
+    source: apps/admin-console/src/routes/_signed-in/agents.$agentId.tsx:311
+  detailsHeading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: UserAgents.detailsHeading }
+    in:
+      [
+        agentShown,
+        confirming,
+        reviewing,
+        steppingUp,
+        notMade,
+        sessionsRevoked,
+        nothingLive,
+      ]
+    source: apps/admin-console/src/routes/_signed-in/agents.$agentId.tsx:360
+  ownerLink:
+    type: action
+    component: LinkButton
+    role: link
+    name: { key: UserAgents.owner, params: { person: person } }
+    text: { key: UserAgents.owner, params: { person: person } }
+    emits: NAVIGATE
+    in:
+      [agentShown, reviewing, steppingUp, notMade, sessionsRevoked, nothingLive]
+    source: apps/admin-console/src/routes/_signed-in/agents.$agentId.tsx:383
+  namesHeading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: UserAgents.namesHeading }
+    in:
+      [
+        agentShown,
+        confirming,
+        reviewing,
+        steppingUp,
+        notMade,
+        sessionsRevoked,
+        nothingLive,
+      ]
+    source: apps/admin-console/src/routes/_signed-in/agents.$agentId.tsx:441
+  sessionsHeading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: UserAgents.sessionsHeading }
+    in:
+      [
+        agentShown,
+        confirming,
+        reviewing,
+        steppingUp,
+        notMade,
+        sessionsRevoked,
+        nothingLive,
+      ]
+    source: apps/admin-console/src/components/agents.tsx:207
+  sessionsNone:
+    type: text
+    component: Text
+    text: { key: UserAgents.sessionsNone }
+    when: "sessions == 'none' or state == 'sessionsRevoked'"
+    in:
+      [
+        agentShown,
+        confirming,
+        reviewing,
+        steppingUp,
+        notMade,
+        sessionsRevoked,
+        nothingLive,
+      ]
+    source: apps/admin-console/src/components/agents.tsx:219
+  # One live session: the agent type by the host the server verified, its start, the end of its approval, its live nodes.
+  sessionType:
+    type: text
+    component: Text
+    text: { key: UserAgents.sessionHost, params: { host: host } }
+    when: someLive
+    in: [agentShown, confirming, reviewing, steppingUp, notMade]
+    source: apps/admin-console/src/components/agents.tsx:233
+  sessionStarted:
+    type: text
+    component: Text
+    text: { key: UserAgents.sessionStarted, params: { time: time } }
+    when: someLive
+    in: [agentShown, confirming, reviewing, steppingUp, notMade]
+    source: apps/admin-console/src/components/agents.tsx:235
+  sessionEnds:
+    type: text
+    component: Text
+    text:
+      {
+        oneOf:
+          [
+            UserAgents.sessionEnds,
+            UserAgents.sessionNoEnd,
+            UserAgents.sessionEndsWithToken,
+          ],
+      }
+    when: someLive
+    in: [agentShown, confirming, reviewing, steppingUp, notMade]
+    source: apps/admin-console/src/components/agents.tsx:240
+  sessionNodes:
+    type: text
+    component: Text
+    text: { key: UserAgents.sessionNodes, params: { nodes: nodes } }
+    when: someLive
+    in: [agentShown, confirming, reviewing, steppingUp, notMade]
+    source: apps/admin-console/src/components/agents.tsx:243
+  sessionTypeLink:
+    type: action
+    component: LinkButton
+    role: link
+    name: { key: UserAgents.agentType, params: { clientId: clientId } }
+    text: { key: UserAgents.agentType, params: { clientId: clientId } }
+    emits: NAVIGATE
+    when: someLive
+    in: [agentShown, reviewing, steppingUp, notMade]
+    source: apps/admin-console/src/components/agents.tsx:255
+  revokeHeading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: UserAgents.revokeHeading }
+    in:
+      [
+        agentShown,
+        confirming,
+        reviewing,
+        steppingUp,
+        notMade,
+        sessionsRevoked,
+        nothingLive,
+      ]
+    source: apps/admin-console/src/routes/_signed-in/agents.$agentId.tsx:246
+  revokeBody:
+    type: text
+    component: Text
+    text: { key: UserAgents.revokeBody }
+    in:
+      [
+        agentShown,
+        confirming,
+        reviewing,
+        steppingUp,
+        notMade,
+        sessionsRevoked,
+        nothingLive,
+      ]
+    source: apps/admin-console/src/routes/_signed-in/agents.$agentId.tsx:249
+  # Only for an admin who may run agents.revoke; the others read why there is none.
+  revokeButton:
+    type: action
+    component: Button
+    role: button
+    intent: destructive
+    tone: danger
+    name: { key: UserAgents.revoke }
+    text: { key: UserAgents.revoke }
+    emits: REVOKE
+    when: mayEnd
+    in: [agentShown, confirming, sessionsRevoked, nothingLive]
+    source: apps/admin-console/src/routes/_signed-in/agents.$agentId.tsx:258
+  # The same button under an open review, where it takes no focus back.
+  revokeButtonOff:
+    type: action
+    component: Button
+    role: button
+    intent: destructive
+    tone: danger
+    name: { key: UserAgents.revoke }
+    text: { key: UserAgents.revoke }
+    emits: REVOKE
+    when: mayEnd
+    in: [reviewing, steppingUp, notMade]
+    disabledIn: [reviewing, steppingUp, notMade]
+    source: apps/admin-console/src/routes/_signed-in/agents.$agentId.tsx:258
+  notAllowed:
+    type: text
+    component: Text
+    text: { key: UserAgents.notAllowed }
+    when: mayNotEnd
+    in: [agentShown]
+    source: apps/admin-console/src/routes/_signed-in/agents.$agentId.tsx:262
+
+  # The confirmation: an alert dialog with Cancel and the end.
+  confirmDialog:
+    type: page
+    component: Page
+    role: alertdialog
+    name: { labelledBy: confirmTitle }
+    in: [confirming]
+    source: libs/ui/src/interactive/dialog.tsx:51
+  confirmTitle:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: UserAgents.confirmTitle, params: { name: name } }
+    in: [confirming]
+    source: apps/admin-console/src/routes/_signed-in/agents.$agentId.tsx:267
+  confirmBody:
+    type: text
+    component: Text
+    text: { key: UserAgents.effect }
+    in: [confirming]
+    source: apps/admin-console/src/routes/_signed-in/agents.$agentId.tsx:272
+  cancelButton:
+    type: action
+    component: Button
+    role: button
+    intent: dismiss
+    name: { key: UserAgents.cancel }
+    text: { key: UserAgents.cancel }
+    emits: CANCEL
+    in: [confirming]
+    source: apps/admin-console/src/components/user-credentials.tsx:1047
+  confirmButton:
+    type: action
+    component: Button
+    role: button
+    intent: confirm
+    tone: danger
+    name: { key: UserAgents.confirm }
+    text: { key: UserAgents.confirm }
+    emits: CONFIRM
+    in: [confirming]
+    source: apps/admin-console/src/components/user-credentials.tsx:1050
+
+  # The review: what the end does, its diff, then Save, through the step-up.
+  reviewHeading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: UserAgents.reviewHeading }
+    in: [reviewing, steppingUp, notMade]
+    source: apps/admin-console/src/components/administration.tsx:180
+  reviewNote:
+    type: text
+    component: Text
+    text: { key: UserAgents.effect }
+    in: [reviewing, steppingUp, notMade]
+    source: apps/admin-console/src/routes/_signed-in/agents.$agentId.tsx:228
+  changesTable:
+    type: list
+    component: List
+    role: table
+    name: { key: UserAgents.changesCaption }
+    in: [reviewing, steppingUp, notMade]
+    source: libs/ui/src/interactive/diff-before-save.tsx:197
+  saveButton:
+    type: action
+    component: Button
+    role: button
+    intent: confirm
+    name: { key: UserAgents.save }
+    text: { key: UserAgents.save }
+    emits: SAVE
+    in: [reviewing, steppingUp, notMade]
+    disabledIn: [steppingUp]
+    source: libs/ui/src/interactive/diff-before-save.tsx:301
+  backButton:
+    type: action
+    component: Button
+    role: button
+    intent: dismiss
+    name: { key: UserAgents.backToEditing }
+    text: { key: UserAgents.backToEditing }
+    emits: CANCEL
+    whenGone: revokeButton
+    in: [reviewing, steppingUp, notMade]
+    disabledIn: [steppingUp]
+    source: libs/ui/src/interactive/diff-before-save.tsx:293
+  # Why the end did not run: the approval closed, the admin API refused it, a fresh sign-in, or the session ended.
+  notMadeAlert:
+    type: alert
+    component: Alert
+    role: alert
+    tone: warning
+    text:
+      {
+        oneOf:
+          [
+            UserAgents.closed,
+            UserAgents.refusedChange,
+            UserAgents.signInAgain,
+            UserAgents.signedOut,
+          ],
+      }
+    in: [notMade]
+    source: apps/admin-console/src/components/administration.tsx:193
+
+edges:
+  - { labelledBy: [confirmDialog, confirmTitle] }
+  # By Cancel and Escape. A confirm opens the review, which takes the focus, and turns the opener off.
+  - { returnsFocus: [confirmDialog, revokeButton] }
+
+rules:
+  - id: confirmed-before-reviewed
+    rule: >-
+      The diff opens only once the admin confirmed the end in its alert dialog; Cancel and Escape close the dialog and
+      send nothing.
+  - id: through-the-step-up
+    rule: >-
+      An agent's sessions end only through the step-up, with a fresh passkey and an approval, and with a second admin's
+      where the realm's two-admin rule asks for it.
+  - id: a-private-agent-is-marked
+    rule: 'An agent with a private profile is shown, and its state says that only its owner and admins see the profile.'
+  - id: nothing-of-a-node
+    rule: >-
+      No page shows a node's key thumbprint, scopes or purpose, or the id the agent gave its own session: they are for
+      the person it acts for alone (ADR-014 §2).

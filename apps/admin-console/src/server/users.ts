@@ -8,6 +8,7 @@ import {
   type SecurityMap,
   securityOf,
 } from './administration';
+import { AGENTS_PAGE, loadUserAgents } from './agents';
 import {
   loadConsoleView,
   logged,
@@ -146,7 +147,7 @@ const DONE_VALUES = [
 const DONE_SET: ReadonlySet<string> = new Set(DONE_VALUES);
 
 /**
- * The tabs of an account's page (#682, #683, #699, #700): the overview
+ * The tabs of an account's page (#682, #683, #699, #700, #1730): the overview
  * (`/users/<id>`), with its facts, attributes, names, switch, export and
  * deletion; the credentials tab (`?tab=credentials`), with its sign-in
  * methods, recovery codes, set-up or reset link, address and enterprise
@@ -156,10 +157,11 @@ const DONE_SET: ReadonlySet<string> = new Set(DONE_VALUES);
  * live sessions, the end of one and the sign-out everywhere; the Consents tab
  * (`?tab=consents`), the clients it consented to, and the revocation of one;
  * the Linked accounts tab (`?tab=linked-accounts`), its upstream and wallet
- * accounts, read only; the Roles tab (`?tab=roles`), every role it holds,
- * directly or through a group, and its direct roles' assignment and removal;
- * and the Groups tab (`?tab=groups`), the groups it belongs to, and joining
- * and leaving one.
+ * accounts, read only; the Agents tab (`?tab=agents`, #1730), the agents the
+ * account owns, each linked to its page, while the server's Authority Tree is
+ * on; the Roles tab (`?tab=roles`), every role it holds, directly or through a
+ * group, and its direct roles' assignment and removal; and the Groups tab
+ * (`?tab=groups`), the groups it belongs to, and joining and leaving one.
  */
 export type UserTab =
   | 'overview'
@@ -168,10 +170,11 @@ export type UserTab =
   | 'sessions'
   | 'consents'
   | 'linked-accounts'
+  | 'agents'
   | 'roles'
   | 'groups';
 
-/** The tabs, in the page's order. */
+/** The tabs, in the page's order. The Agents tab is there while the Authority Tree is on. */
 export const USER_TABS: readonly UserTab[] = [
   'overview',
   'credentials',
@@ -179,6 +182,7 @@ export const USER_TABS: readonly UserTab[] = [
   'sessions',
   'consents',
   'linked-accounts',
+  'agents',
   'roles',
   'groups',
 ];
@@ -194,8 +198,8 @@ export function userTabOf(url: URL | undefined): UserTab {
 }
 
 /**
- * A page of one of the account's lists (#699, #700): its sessions, its
- * consents, its linked accounts or its required actions, as the admin API answers them. A refusal or a failure
+ * A page of one of the account's lists (#699, #700, #1730): its sessions, its
+ * consents, its linked accounts, its agents or its required actions, as the admin API answers them. A refusal or a failure
  * is the tab's alone: the rest of the page is shown.
  */
 export type TabList<T> =
@@ -254,6 +258,10 @@ export type UserView =
       readonly consents: TabList<AdminSchemas.AdminUserConsent> | null;
       /** The account's upstream and wallet accounts, on the Linked accounts tab; `null` on the others. */
       readonly linkedAccounts: TabList<AdminSchemas.AdminUserLinkedAccount> | null;
+      /** Whether the page has an Agents tab: the admin API serves agents while the Authority Tree is on. */
+      readonly hasAgents: boolean;
+      /** The agents the account owns, on the Agents tab; `null` on the others. */
+      readonly agents: TabList<AdminSchemas.AdminUserAgent> | null;
       /** The actions the account's next sign-in asks of the person, on the Required actions tab; `null` on the others. */
       readonly requiredActions: TabList<AdminSchemas.AdminUserRequiredAction> | null;
       /** What the change before this page load did. */
@@ -481,6 +489,10 @@ export async function loadUsers(): Promise<UsersView> {
  * a change made since the page loaded is refused, never overwritten, and the
  * tab `?tab=` names. An id the realm does not hold is not found, as the admin
  * API answers it: another realm's account included.
+ *
+ * Whether the page has an Agents tab is the admin API's answer for the account's
+ * agents, so each tab asks for one, and the Agents tab for its page (#1730). With
+ * none, `?tab=agents` is the overview.
  */
 export async function loadUser(userId: string): Promise<UserView> {
   const view = await loadConsoleView();
@@ -492,13 +504,21 @@ export async function loadUser(userId: string): Promise<UserView> {
       path: { realmId: view.selected.id, userId: userId.toLowerCase() },
     });
     const done = doneOf(url);
-    const tab = userTabOf(url);
+    const path = { realmId: view.selected.id, userId: answer.data.id };
+    const cursor = cursorOf(url);
+    const asked = userTabOf(url);
+    const agents = await loadUserAgents(
+      admin,
+      path,
+      asked === 'agents'
+        ? { limit: AGENTS_PAGE, ...(cursor === undefined ? {} : { cursor }) }
+        : { limit: 1 }
+    );
+    const tab = asked === 'agents' && agents === null ? 'overview' : asked;
     const access =
       tab === 'roles' || tab === 'groups'
         ? await loadAccess(admin, view.selected.id, answer.data.id, tab)
         : null;
-    const path = { realmId: view.selected.id, userId: answer.data.id };
-    const cursor = cursorOf(url);
     return {
       kind: 'shown',
       realm: view.selected,
@@ -530,6 +550,8 @@ export async function loadUser(userId: string): Promise<UserView> {
               'the console could not read the account’s linked accounts'
             )
           : null,
+      hasAgents: agents !== null,
+      agents: tab === 'agents' ? agents : null,
       requiredActions:
         tab === 'required-actions'
           ? await tabList(

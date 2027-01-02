@@ -27,18 +27,27 @@ import {
   requestAdminCaller,
 } from '../pipeline';
 import {
+  adminAgentAvatarImageSchema,
   adminAgentRevocationSchema,
+  adminAgentSchema,
+  adminAgentSessionSchema,
   adminUserAgentSchema,
+  pageAgentSessionsForAdmin,
   pageAgentsForAdmin,
+  readAgentAvatarForAdmin,
+  readAgentForAdmin,
 } from './agents';
 import { AGENT_OPERATION_IDS, agentRevocationVersion } from './operations';
 
 /**
  * THE ROUTES OF THE ADMIN API'S OPERATIONS ON AGENTS (ADR-014 §13, ADR-015 question 10,
- * #1704), under `/admin/v1-rc.0/realms/{realmId}`:
+ * #1704, #1730), under `/admin/v1-rc.0/realms/{realmId}`:
  *
- *   GET  …/users/{userId}/agents    — users.agents.list
- *   POST …/agents/{agentId}/revoke  — agents.revoke, If-Match, an approval
+ *   GET  …/users/{userId}/agents      — users.agents.list
+ *   GET  …/agents/{agentId}           — agents.get
+ *   GET  …/agents/{agentId}/sessions  — agents.sessions.list, the live ones
+ *   GET  …/agents/{agentId}/avatar    — agents.avatar.get, the PNG as base64
+ *   POST …/agents/{agentId}/revoke    — agents.revoke, If-Match, an approval
  *
  * Registered only while `AUTHORITY_TREE_ENABLED` is on: with the switch off each is a
  * path that does not exist, as on the account API.
@@ -52,8 +61,10 @@ import { AGENT_OPERATION_IDS, agentRevocationVersion } from './operations';
  */
 
 const REALM_PATH = '/admin/v1-rc.0/realms/:realmId';
+const AGENT_PATH = `${REALM_PATH}/agents/:agentId`;
 
 const realmParams = z.object({ realmId: pathIdSchema });
+const agentParams = realmParams.extend({ agentId: pathIdSchema });
 
 const revocationHeaders = z.looseObject({
   'if-match': z.string().meta({
@@ -78,14 +89,16 @@ type AgentOperations = Record<keyof typeof AGENT_OPERATION_IDS, AdminOperation>;
 function agentOperations({
   adminApi: { registry },
 }: FastifyInstance): AgentOperations | undefined {
-  const list = registry.get(AGENT_OPERATION_IDS.list);
-  const revoke = registry.get(AGENT_OPERATION_IDS.revoke);
-  if (list === undefined && revoke === undefined) return undefined;
-  if (list === undefined || revoke === undefined)
+  const entries = Object.entries(AGENT_OPERATION_IDS).map(
+    ([key, id]) => [key, registry.get(id)] as const
+  );
+  const held = entries.filter(([, operation]) => operation !== undefined);
+  if (held.length === 0) return undefined;
+  if (held.length < entries.length)
     throw new Error(
       'The admin operation registry holds only some operations on agents'
     );
-  return { list, revoke };
+  return Object.fromEntries(held) as AgentOperations;
 }
 
 /** Register the routes behind the admin pipeline. */
@@ -109,7 +122,7 @@ export async function agentRoutes(fastify: FastifyInstance): Promise<void> {
         ...common,
         summary: "List a user's agents",
         description:
-          "The agents the user owns (#1704), active or not, newest first, one page at a time: each one's handle, display name and description, whether its profile is public, the root ceiling its owner set, and how many live agent sessions it has. An agent with a private profile is shown too. What a session did or holds is its user's alone to read. Served while AUTHORITY_TREE_ENABLED is on. 404 for an account the realm does not hold.",
+          "The agents the user owns (#1704), active or not, newest first, one page at a time: each one's handle, display name and description, what its picture is, whether its profile is public, the root ceiling its owner set, and how many live agent sessions it has. An agent with a private profile is shown too. What a session did or holds is its user's alone to read. Served while AUTHORITY_TREE_ENABLED is on. 404 for an account the realm does not hold.",
         'x-qauth-errors': [400, 401, 403, 404],
         params: realmParams.extend({ userId: pathIdSchema }),
         querystring: pageQuerySchema,
@@ -130,8 +143,94 @@ export async function agentRoutes(fastify: FastifyInstance): Promise<void> {
     }
   );
 
+  typed.get(
+    AGENT_PATH,
+    {
+      config: { operation: operations.get.id },
+      schema: {
+        ...operationSchemaExtensions(operations.get),
+        ...common,
+        summary: 'Read an agent',
+        description:
+          'One agent of the realm (#1730): what users.agents.list shows of it, the account that owns it, its public name on each other platform that gave it one, and how many nodes of its live agent sessions hold a token that works. caller says whether the caller may end those sessions. An agent with a private profile is shown too. Of the identity it acts as on a platform it says the public name alone. Served while AUTHORITY_TREE_ENABLED is on. 404 for an agent the realm does not have.',
+        'x-qauth-errors': [400, 401, 403, 404],
+        params: agentParams,
+        response: { 200: adminAgentSchema },
+      },
+    },
+    async (request, reply) => {
+      const agent = await readAgentForAdmin(
+        request.server,
+        requestAdminCaller(request),
+        request.params.agentId,
+        adminTransaction(request)
+      );
+      reply.header('cache-control', 'no-store');
+      return agent;
+    }
+  );
+
+  typed.get(
+    `${AGENT_PATH}/sessions`,
+    {
+      config: { operation: operations.listSessions.id },
+      schema: {
+        ...operationSchemaExtensions(operations.listSessions),
+        ...common,
+        summary: 'List the live sessions of an agent',
+        description:
+          'The live agent sessions that root in the agent (#1730), newest first, one page at a time: each is an Authority Tree, with the agent type that started it, when it started, when what its owner approved ends, and how many of its nodes hold a token that works. They are the sessions liveSessions counts and agents.revoke ends. What a node holds is for the person it acts for alone: no key, no scope, no purpose and no id the agent gave its own session is in the answer. Served while AUTHORITY_TREE_ENABLED is on. 404 for an agent the realm does not have.',
+        'x-qauth-errors': [400, 401, 403, 404],
+        params: agentParams,
+        querystring: pageQuerySchema,
+        response: { 200: pageSchema(adminAgentSessionSchema) },
+      },
+    },
+    async (request, reply) => {
+      const { limit, cursor } = request.query;
+      const page = await pageAgentSessionsForAdmin(
+        request.server,
+        requestAdminCaller(request).targetRealm,
+        request.params.agentId,
+        { limit, cursor },
+        adminTransaction(request)
+      );
+      reply.header('cache-control', 'no-store');
+      return page;
+    }
+  );
+
+  typed.get(
+    `${AGENT_PATH}/avatar`,
+    {
+      config: { operation: operations.getAvatar.id },
+      schema: {
+        ...operationSchemaExtensions(operations.getAvatar),
+        ...common,
+        summary: "Read an agent's picture",
+        description:
+          "The agent's picture (#1730): what it is and the stored PNG, as base64. One whose agent has a private profile is answered too. Served while AUTHORITY_TREE_ENABLED is on. 404 when the agent has none, and for an agent the realm does not have.",
+        'x-qauth-errors': [400, 401, 403, 404],
+        params: agentParams,
+        response: { 200: adminAgentAvatarImageSchema },
+      },
+    },
+    async (request, reply) => {
+      const avatar = await readAgentAvatarForAdmin(
+        request.server,
+        requestAdminCaller(request).targetRealm.id,
+        request.params.agentId,
+        adminTransaction(request)
+      );
+      reply
+        .header('etag', `"${avatar.sha256}"`)
+        .header('cache-control', 'no-store');
+      return avatar;
+    }
+  );
+
   typed.post(
-    `${REALM_PATH}/agents/:agentId/revoke`,
+    `${AGENT_PATH}/revoke`,
     {
       config: { operation: operations.revoke.id },
       schema: {
@@ -141,7 +240,7 @@ export async function agentRoutes(fastify: FastifyInstance): Promise<void> {
         description:
           "Ends every live Authority Tree that roots in the agent (#1704), as its owner can: every token of each is revoked, its refresh token with it, and an unredeemed authorization code for the agent is spent, in one transaction. From then on introspection has each of the tokens inactive, and no refresh and no exchange goes on from one. The agent and its owner stay as they are, and the owner may approve it again. The owner's list of agent sessions says that an admin ended them, and not which. Recorded as user.agent_authority_ended with the reason admin_revocation. An agent with no live session answers counts of 0, and where no code was spent either, nothing is recorded as changed. A security operation with the effect authority-tree-power (ADR-019 Decision 7): it needs agents.security and an approval, filed with approvals.create for this realm and this agent; where the realm's mandatory set lists the operation, two admins approve. If-Match is * (428 without it; 412 when the agent changes hands during the call). An approval filed before it changed hands is good for nothing: 403 approval_required. The list of revoked tokens is written after the answer's commit; while it cannot be, a job writes it once it can. Served while AUTHORITY_TREE_ENABLED is on. 404 for an agent the realm does not have. It takes no body, or an empty object.",
         'x-qauth-errors': [400, 401, 403, 404, 412, 428],
-        params: realmParams.extend({ agentId: pathIdSchema }),
+        params: agentParams,
         headers: revocationHeaders,
         body: revocationBody,
         response: { 200: adminAgentRevocationSchema },

@@ -14,7 +14,8 @@
 #   Roles and Groups tabs of an account's page flows/admin/roles, flows/admin/groups and flows/admin/user-access (#683),
 #   and the Sessions, Consents and Linked accounts tabs of an account's page and its export flows/admin/user-data (#699),
 #   and the Required actions tab of an account's page and a group's required-action job
-#   flows/admin/user-required-actions (#700), and the realm settings pages (/settings/login, /settings/sessions,
+#   flows/admin/user-required-actions (#700), and the Agents tab of an account's page and an agent's page
+#   flows/admin/user-agents (#1730), and the realm settings pages (/settings/login, /settings/sessions,
 #   /settings/email, /settings/retention, /settings/brand and /settings/localization) flows/admin/realm-settings and
 #   the security headers page flows/admin/security-headers (#695), and the sign-in policy pages (/settings/sign-in,
 #   /settings/password, /settings/brute-force, /settings/environment and /settings/self-registration)
@@ -36,10 +37,11 @@
 #   flows/admin/webhook-create, and a webhook's page flows/admin/webhook (its Settings tab) and
 #   flows/admin/webhook-deliveries (its Deliveries tab) (#1509), and the realm sessions page
 #   flows/admin/realm-sessions, and the keys page and a key's page flows/admin/realm-keys (#1510).
-# - An account's page has eight tabs, links that load the page again: the Overview (/users/{userId}), the Credentials
+# - An account's page has nine tabs, links that load the page again: the Overview (/users/{userId}), the Credentials
 #   tab (?tab=credentials), the Required actions tab (?tab=required-actions), the Sessions tab (?tab=sessions), the
-#   Consents tab (?tab=consents), the Linked accounts tab (?tab=linked-accounts), the Roles tab (?tab=roles) and the
-#   Groups tab (?tab=groups), each drawn as a page of its own. A group's page shows its required-action job on the
+#   Consents tab (?tab=consents), the Linked accounts tab (?tab=linked-accounts), the Agents tab (?tab=agents), the
+#   Roles tab (?tab=roles) and the Groups tab (?tab=groups), each drawn as a page of its own. The Agents tab is there
+#   while the server's Authority Tree is on (AUTHORITY_TREE_ENABLED), which no fact of a persona says, so it is drawn. A group's page shows its required-action job on the
 #   same page (?job=).
 # - A client's page has seven tabs, links that load the page again, drawn like an account's: the Settings tab
 #   (/clients/{clientId}), the Access tab (?tab=access), the Credentials tab (?tab=credentials), the Sessions tab
@@ -71,7 +73,7 @@ catalog: catalog/en.json
 summary: >-
   The pages an admin manages a realm in: the overview, which names the realm the pages act on, the realm's accounts
   and each account's page, with its overview, its credentials, its sessions, its consents, its linked accounts, its
-  roles and its groups, the realm's roles and its
+  agents, each with its page, its roles and its groups, the realm's roles and its
   flat groups, each with its page, the realm's sessions, with the sign-out of the whole realm, the realm's clients, a new client and each client's page, with its settings, its
   access, its credentials, its sessions, its roles, its token mappers and its danger zone, the realm's scope catalog and each scope's page, with its settings and its token mappers, its resource servers, with the queue of those waiting for approval, and each resource server's page, its identity providers, a new one and each provider's page, with its settings and its claim mappers, its user events and its admin
   events, its webhooks, a new one and each webhook's page, with its settings and its deliveries, its keys and each key's page, the approval requests,
@@ -139,21 +141,21 @@ pages:
     title: Nav.user
     kind: screen
     frame: shell
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:107
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:111
   # The Credentials tab of an account's page (#682): how the account signs in and recovers, and its changes.
   userCredentials:
     route: /users/{userId}?tab=credentials
     title: Nav.userCredentials
     kind: screen
     frame: shell
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:507
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:521
   # The Required actions tab of an account's page (#700): what its next sign-in asks of the person, and their changes.
   userRequiredActions:
     route: /users/{userId}?tab=required-actions
     title: Nav.userRequiredActions
     kind: screen
     frame: shell
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:458
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:464
   # The Roles and Groups tabs of an account's page (#683): the roles it holds and the groups it belongs to, and their
   # changes.
   userRoles:
@@ -161,13 +163,13 @@ pages:
     title: Nav.userRoles
     kind: screen
     frame: shell
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:438
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:444
   userGroups:
     route: /users/{userId}?tab=groups
     title: Nav.userGroups
     kind: screen
     frame: shell
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:448
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:454
   # The Sessions, Consents and Linked accounts tabs of an account's page (#699): its live sessions, the apps it
   # consented to and its upstream and wallet accounts, and their changes.
   userSessions:
@@ -175,19 +177,32 @@ pages:
     title: Nav.userSessions
     kind: screen
     frame: shell
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:472
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:478
   userConsents:
     route: /users/{userId}?tab=consents
     title: Nav.userConsents
     kind: screen
     frame: shell
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:487
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:493
   userLinkedAccounts:
     route: /users/{userId}?tab=linked-accounts
     title: Nav.userLinkedAccounts
     kind: screen
     frame: shell
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:499
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:505
+  # The Agents tab of an account's page (#1730), and the page of each agent, with its live sessions and their end.
+  userAgents:
+    route: /users/{userId}?tab=agents
+    title: Nav.userAgents
+    kind: screen
+    frame: shell
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:513
+  agent:
+    route: /agents/{agentId}
+    title: Nav.agent
+    kind: screen
+    frame: shell
+    source: apps/admin-console/src/routes/_signed-in/agents.$agentId.tsx:59
   # The realm's roles and flat groups (#683), and the page of each.
   roles:
     route: /roles
@@ -1054,13 +1069,14 @@ entries:
         userSessions,
         userConsents,
         userLinkedAccounts,
+        userAgents,
         userRoles,
         userGroups,
       ]
     to: users
     how: link
     label: Nav.backToUsers
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:134
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:138
   # The tabs of an account's page.
   - from:
       [
@@ -1069,13 +1085,14 @@ entries:
         userSessions,
         userConsents,
         userLinkedAccounts,
+        userAgents,
         userRoles,
         userGroups,
       ]
     to: userCredentials
     how: link
     label: Nav.credentialsTab
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:385
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:391
   - from:
       [
         userCredentials,
@@ -1083,13 +1100,14 @@ entries:
         userSessions,
         userConsents,
         userLinkedAccounts,
+        userAgents,
         userRoles,
         userGroups,
       ]
     to: user
     how: link
     label: Nav.overviewTab
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:385
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:391
   - from:
       [
         user,
@@ -1098,12 +1116,13 @@ entries:
         userSessions,
         userConsents,
         userLinkedAccounts,
+        userAgents,
         userGroups,
       ]
     to: userRoles
     how: link
     label: Nav.rolesTab
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:385
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:391
   - from:
       [
         user,
@@ -1112,25 +1131,27 @@ entries:
         userSessions,
         userConsents,
         userLinkedAccounts,
+        userAgents,
         userRoles,
       ]
     to: userGroups
     how: link
     label: Nav.groupsTab
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:385
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:391
   - from:
       [
         user,
         userCredentials,
         userConsents,
         userLinkedAccounts,
+        userAgents,
         userRoles,
         userGroups,
       ]
     to: userSessions
     how: link
     label: Nav.sessionsTab
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:385
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:391
   - from:
       [
         user,
@@ -1138,13 +1159,14 @@ entries:
         userRequiredActions,
         userSessions,
         userLinkedAccounts,
+        userAgents,
         userRoles,
         userGroups,
       ]
     to: userConsents
     how: link
     label: Nav.consentsTab
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:385
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:391
   - from:
       [
         user,
@@ -1152,13 +1174,14 @@ entries:
         userRequiredActions,
         userSessions,
         userConsents,
+        userAgents,
         userRoles,
         userGroups,
       ]
     to: userLinkedAccounts
     how: link
     label: Nav.linkedAccountsTab
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:385
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:391
   - from:
       [
         user,
@@ -1166,13 +1189,73 @@ entries:
         userSessions,
         userConsents,
         userLinkedAccounts,
+        userAgents,
         userRoles,
         userGroups,
       ]
     to: userRequiredActions
     how: link
     label: Nav.requiredActionsTab
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:385
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:391
+  - from:
+      [
+        user,
+        userCredentials,
+        userRequiredActions,
+        userSessions,
+        userConsents,
+        userLinkedAccounts,
+        userRoles,
+        userGroups,
+      ]
+    to: userAgents
+    how: link
+    label: Nav.agentsTab
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:391
+  # An agent's page: each agent of the tab opens it. It leads back to its owner, and on to the agent types of its
+  # sessions; after an end, to where an agent type is suspended, or to the realm's clients.
+  - from: userAgents
+    to: agent
+    how: link
+    label: Nav.openAgent
+    data: true
+    source: apps/admin-console/src/components/agents.tsx:149
+  - from: agent
+    to: userAgents
+    how: link
+    label: Nav.backToAgents
+    data: true
+    source: apps/admin-console/src/routes/_signed-in/agents.$agentId.tsx:197
+  - from: agent
+    to: user
+    how: link
+    label: Nav.openOwner
+    data: true
+    source: apps/admin-console/src/routes/_signed-in/agents.$agentId.tsx:383
+  - from: agent
+    to: client
+    how: link
+    label: Nav.openAgentType
+    data: true
+    source: apps/admin-console/src/components/agents.tsx:255
+  - from: agent
+    to: clientDanger
+    how: link
+    label: Nav.openEndedType
+    data: true
+    source: apps/admin-console/src/routes/_signed-in/agents.$agentId.tsx:322
+  - from: agent
+    to: clients
+    how: link
+    label: Nav.openAgentTypes
+    data: true
+    source: apps/admin-console/src/routes/_signed-in/agents.$agentId.tsx:311
+  - from: agent
+    to: users
+    how: link
+    label: Nav.backToUsers
+    data: true
+    source: apps/admin-console/src/routes/_signed-in/agents.$agentId.tsx:87
   # The Linked accounts tab sends the admin to the Credentials tab to unlink one.
   - from: userLinkedAccounts
     to: userCredentials
@@ -1914,6 +1997,16 @@ goals:
     page: userLinkedAccounts
     for: [operatorAdmin, realmLocalAdmin]
     within: 3
+  - id: admin-reaches-an-accounts-agents
+    say: "An admin opens an account's Agents tab from the list in three clicks"
+    page: userAgents
+    for: [operatorAdmin, realmLocalAdmin]
+    within: 3
+  - id: admin-reaches-an-agent
+    say: 'An admin who knows the owner of an agent opens its page, where its sessions are ended, in four clicks'
+    page: agent
+    for: [operatorAdmin, realmLocalAdmin]
+    within: 4
   - id: admin-reaches-an-accounts-required-actions
     say: "An admin opens an account's Required actions tab from the list in three clicks"
     page: userRequiredActions

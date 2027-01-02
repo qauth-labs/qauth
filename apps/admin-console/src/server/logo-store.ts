@@ -13,6 +13,7 @@ import { hasPngSignature, LOGO_MAX_BYTES } from './logo-image';
 /**
  * WHAT THE CONSOLE'S LOGO ROUTES SHARE, on the server only: a realm's brand
  * logos (`brand-logo.ts`, #695) and a client's logo (`client-logo.ts`, #1511).
+ * An agent's picture (`agent-avatar.ts`, #1730) is answered here too, and never changed.
  * The admin API checks an upload, re-encodes it and stores only what it
  * re-encoded; uploading or removing one is a write, with no approval and no
  * passkey.
@@ -140,13 +141,15 @@ const plain = (status: number, body: string) =>
  * Answer a stored logo's PNG, which `read` gives as the admin API's base64; the not-found page
  * when there is none; `401` for a request with no session; `403` for one no page of the console
  * made. The page names the logo's SHA-256 in the address (`?v=`), so a new upload is a new
- * address; the answer is still `private, no-store`, so no cache keeps a picture after a removal.
+ * address; the answer is still `private, no-store`, so no cache keeps a picture after a removal,
+ * unless `cacheControl` says otherwise.
  */
 export async function answerLogoImage(
   request: Request,
   read: () => Promise<string>,
   traceId: string,
-  locale: string
+  locale: string,
+  cacheControl = 'private, no-store'
 ): Promise<Response> {
   if (!fromOwnPagesOrTyped(request)) return plain(403, 'Forbidden.');
   try {
@@ -165,7 +168,7 @@ export async function answerLogoImage(
         'content-type': 'image/png',
         'content-length': String(bytes.length),
         'content-disposition': 'inline',
-        'cache-control': 'private, no-store',
+        'cache-control': cacheControl,
         'x-content-type-options': 'nosniff',
       },
     });

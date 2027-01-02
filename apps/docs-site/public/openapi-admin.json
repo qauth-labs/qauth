@@ -29181,7 +29181,7 @@
       "get": {
         "operationId": "users.agents.list",
         "summary": "List a user's agents",
-        "description": "The agents the user owns (#1704), active or not, newest first, one page at a time: each one's handle, display name and description, whether its profile is public, the root ceiling its owner set, and how many live agent sessions it has. An agent with a private profile is shown too. What a session did or holds is its user's alone to read. Served while AUTHORITY_TREE_ENABLED is on. 404 for an account the realm does not hold.",
+        "description": "The agents the user owns (#1704), active or not, newest first, one page at a time: each one's handle, display name and description, what its picture is, whether its profile is public, the root ceiling its owner set, and how many live agent sessions it has. An agent with a private profile is shown too. What a session did or holds is its user's alone to read. Served while AUTHORITY_TREE_ENABLED is on. 404 for an account the realm does not hold.",
         "parameters": [
           {
             "schema": {
@@ -29259,6 +29259,403 @@
                     "nextCursor"
                   ],
                   "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "421": {
+            "description": "Misdirected Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/v1-rc.0/realms/{realmId}/agents/{agentId}": {
+      "get": {
+        "operationId": "agents.get",
+        "summary": "Read an agent",
+        "description": "One agent of the realm (#1730): what users.agents.list shows of it, the account that owns it, its public name on each other platform that gave it one, and how many nodes of its live agent sessions hold a token that works. caller says whether the caller may end those sessions. An agent with a private profile is shown too. Of the identity it acts as on a platform it says the public name alone. Served while AUTHORITY_TREE_ENABLED is on. 404 for an agent the realm does not have.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "in": "path",
+            "name": "realmId",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "in": "path",
+            "name": "agentId",
+            "required": true
+          }
+        ],
+        "security": [
+          {
+            "dpopAuth": []
+          }
+        ],
+        "x-qauth-class": "read",
+        "x-qauth-permission": "agents.read",
+        "x-qauth-stability": "experimental",
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminAgent"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "421": {
+            "description": "Misdirected Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/v1-rc.0/realms/{realmId}/agents/{agentId}/sessions": {
+      "get": {
+        "operationId": "agents.sessions.list",
+        "summary": "List the live sessions of an agent",
+        "description": "The live agent sessions that root in the agent (#1730), newest first, one page at a time: each is an Authority Tree, with the agent type that started it, when it started, when what its owner approved ends, and how many of its nodes hold a token that works. They are the sessions liveSessions counts and agents.revoke ends. What a node holds is for the person it acts for alone: no key, no scope, no purpose and no id the agent gave its own session is in the answer. Served while AUTHORITY_TREE_ENABLED is on. 404 for an agent the realm does not have.",
+        "parameters": [
+          {
+            "schema": {
+              "default": 50,
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 200
+            },
+            "in": "query",
+            "name": "limit",
+            "required": false
+          },
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 512
+            },
+            "in": "query",
+            "name": "cursor",
+            "required": false
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "in": "path",
+            "name": "realmId",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "in": "path",
+            "name": "agentId",
+            "required": true
+          }
+        ],
+        "security": [
+          {
+            "dpopAuth": []
+          }
+        ],
+        "x-qauth-class": "read",
+        "x-qauth-permission": "agents.read",
+        "x-qauth-stability": "experimental",
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/AdminAgentSession"
+                      }
+                    },
+                    "nextCursor": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "items",
+                    "nextCursor"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "421": {
+            "description": "Misdirected Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/v1-rc.0/realms/{realmId}/agents/{agentId}/avatar": {
+      "get": {
+        "operationId": "agents.avatar.get",
+        "summary": "Read an agent's picture",
+        "description": "The agent's picture (#1730): what it is and the stored PNG, as base64. One whose agent has a private profile is answered too. Served while AUTHORITY_TREE_ENABLED is on. 404 when the agent has none, and for an agent the realm does not have.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "in": "path",
+            "name": "realmId",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "in": "path",
+            "name": "agentId",
+            "required": true
+          }
+        ],
+        "security": [
+          {
+            "dpopAuth": []
+          }
+        ],
+        "x-qauth-class": "read",
+        "x-qauth-permission": "agents.read",
+        "x-qauth-stability": "experimental",
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminAgentAvatarImage"
                 }
               }
             }
@@ -38369,6 +38766,34 @@
         "additionalProperties": false,
         "description": "One account's data: its profile and attributes, its credentials, its invitation and its recovery codes as users.get shows them, its active consents and its linked accounts. It holds no secret value: no password hash, no one-time password secret, no key, no recovery code and no link."
       },
+      "AdminAgentAvatar": {
+        "type": "object",
+        "properties": {
+          "width": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991,
+            "description": "Its width, in pixels."
+          },
+          "height": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991,
+            "description": "Its height, in pixels."
+          },
+          "sha256": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$",
+            "description": "The lower-case hex SHA-256 of the stored image."
+          }
+        },
+        "required": [
+          "width",
+          "height",
+          "sha256"
+        ],
+        "additionalProperties": false
+      },
       "AdminUserAgent": {
         "type": "object",
         "properties": {
@@ -38392,6 +38817,17 @@
               "string",
               "null"
             ]
+          },
+          "avatar": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AdminAgentAvatar"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Its picture, which agents.avatar.get answers; null for none."
           },
           "profileVisibility": {
             "type": "string",
@@ -38482,12 +38918,369 @@
           "handle",
           "displayName",
           "description",
+          "avatar",
           "profileVisibility",
           "active",
           "rootCeiling",
           "liveSessions",
           "createdAt",
           "updatedAt"
+        ],
+        "additionalProperties": false
+      },
+      "AdminAgent": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "description": "What agents.revoke names."
+          },
+          "handle": {
+            "type": "string",
+            "description": "The agent's name in the realm."
+          },
+          "displayName": {
+            "type": "string",
+            "description": "The name its owner gave it, as display text."
+          },
+          "description": {
+            "description": "What its owner says it does, as display text; null for none.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "avatar": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AdminAgentAvatar"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Its picture, which agents.avatar.get answers; null for none."
+          },
+          "profileVisibility": {
+            "type": "string",
+            "enum": [
+              "public",
+              "private"
+            ],
+            "description": "Who may see its profile. An admin sees the agent either way."
+          },
+          "active": {
+            "type": "boolean",
+            "description": "Whether a new Authority Tree may root in it."
+          },
+          "rootCeiling": {
+            "type": "object",
+            "properties": {
+              "scopes": {
+                "maxItems": 64,
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "maxLength": 128,
+                  "pattern": "^[!#$%&'()*+,\\-./0-9:;=?@A-Z[\\]^_`a-z{|}~]+$"
+                }
+              },
+              "rights": {
+                "type": "object",
+                "propertyNames": {
+                  "type": "string",
+                  "pattern": "^[a-z0-9][a-z0-9-]{0,31}$"
+                },
+                "additionalProperties": {
+                  "type": "object",
+                  "properties": {
+                    "locations": {
+                      "maxItems": 64,
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "maxLength": 512,
+                        "pattern": "^[!-;=?-~]+$"
+                      }
+                    },
+                    "actions": {
+                      "maxItems": 64,
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "maxLength": 128,
+                        "pattern": "^[!-;=?-~]+$"
+                      }
+                    }
+                  },
+                  "required": [
+                    "locations",
+                    "actions"
+                  ],
+                  "additionalProperties": false
+                },
+                "maxProperties": 16
+              }
+            },
+            "required": [
+              "scopes",
+              "rights"
+            ],
+            "additionalProperties": false
+          },
+          "liveSessions": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991,
+            "description": "How many live Authority Trees root in it."
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+          },
+          "ownerUserId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "description": "The account that owns it."
+          },
+          "platformNames": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "platform": {
+                  "type": "string",
+                  "description": "The name of the platform's credential adapter."
+                },
+                "name": {
+                  "type": "string",
+                  "description": "What the platform publicly calls the identity the agent acts as there, as display text."
+                }
+              },
+              "required": [
+                "platform",
+                "name"
+              ],
+              "additionalProperties": false
+            },
+            "description": "Its public name on each platform that gave it one, by platform."
+          },
+          "liveNodes": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991,
+            "description": "How many nodes of its live Authority Trees hold a token that works."
+          },
+          "caller": {
+            "type": "object",
+            "properties": {
+              "mayRevoke": {
+                "type": "boolean",
+                "description": "Whether the caller's role on the realm and their token let them run agents.revoke, which still needs its approval."
+              }
+            },
+            "required": [
+              "mayRevoke"
+            ],
+            "additionalProperties": false,
+            "description": "What the caller may do to the agent."
+          }
+        },
+        "required": [
+          "id",
+          "handle",
+          "displayName",
+          "description",
+          "avatar",
+          "profileVisibility",
+          "active",
+          "rootCeiling",
+          "liveSessions",
+          "createdAt",
+          "updatedAt",
+          "ownerUserId",
+          "platformNames",
+          "liveNodes",
+          "caller"
+        ],
+        "additionalProperties": false
+      },
+      "AdminAgentType": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "cimd",
+              "admin_registered",
+              "federation",
+              "unverified"
+            ]
+          },
+          "verifiedDomain": {
+            "type": "object",
+            "properties": {
+              "host": {
+                "type": "string"
+              },
+              "registrableDomain": {
+                "type": "string"
+              },
+              "sharedHosting": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "host",
+              "registrableDomain",
+              "sharedHosting"
+            ],
+            "additionalProperties": false
+          },
+          "declaredName": {
+            "type": "string"
+          },
+          "newClient": {
+            "type": "boolean"
+          },
+          "client_id": {
+            "type": "string",
+            "description": "The client's public OAuth client_id: a URL for a client whose metadata document the server fetched."
+          },
+          "id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The client, as clients.get names it; null once it is deleted."
+          }
+        },
+        "required": [
+          "kind",
+          "newClient",
+          "client_id",
+          "id"
+        ],
+        "additionalProperties": false,
+        "description": "The agent type that started the session: a client, named by the client display rules."
+      },
+      "AdminAgentSession": {
+        "type": "object",
+        "properties": {
+          "treeId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "description": "The tree_id of the Authority Tree the session is."
+          },
+          "agentType": {
+            "$ref": "#/components/schemas/AdminAgentType"
+          },
+          "startedAt": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+          },
+          "liveNodes": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991,
+            "description": "How many of its nodes hold a token that works. An ID-JAG is no node that works, and is not counted."
+          },
+          "refreshFamily": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "endsAt": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "format": "date-time",
+                        "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "When it gets no new token any more, whatever it does; null when nothing sets such an end."
+                  }
+                },
+                "required": [
+                  "endsAt"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The refresh token that keeps it going; null when it has none that works, so it ends with its last token."
+          }
+        },
+        "required": [
+          "treeId",
+          "agentType",
+          "startedAt",
+          "liveNodes",
+          "refreshFamily"
+        ],
+        "additionalProperties": false,
+        "description": "A live session of an agent. It says nothing of what a node of it holds: not its key, its scopes or its purpose, nor the id the agent gave its own session. Those are for the person it acts for alone."
+      },
+      "AdminAgentAvatarImage": {
+        "type": "object",
+        "properties": {
+          "width": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991,
+            "description": "Its width, in pixels."
+          },
+          "height": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991,
+            "description": "Its height, in pixels."
+          },
+          "sha256": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$",
+            "description": "The lower-case hex SHA-256 of the stored image."
+          },
+          "mediaType": {
+            "type": "string",
+            "const": "image/png"
+          },
+          "image": {
+            "type": "string",
+            "format": "base64",
+            "contentEncoding": "base64",
+            "pattern": "^$|^(?:[0-9a-zA-Z+/]{4})*(?:(?:[0-9a-zA-Z+/]{2}==)|(?:[0-9a-zA-Z+/]{3}=))?$",
+            "description": "The stored PNG, as base64."
+          }
+        },
+        "required": [
+          "width",
+          "height",
+          "sha256",
+          "mediaType",
+          "image"
         ],
         "additionalProperties": false
       },

@@ -6,6 +6,7 @@ import {
   refreshFamilyEnded,
   refreshTokenExpiresAt,
   rotatedRefreshTokenExpiresAt,
+  treeFamilyEnd,
 } from './refresh-family';
 
 const MINUTE = 60_000;
@@ -41,6 +42,31 @@ describe('refreshFamilyEnd (#552)', () => {
     expect(refreshFamilyEnd(START, ONE_HOUR, START + MINUTE, 'user')).toBe(
       START + MINUTE
     );
+  });
+});
+
+describe('treeFamilyEnd (#1713, #1730)', () => {
+  const family = {
+    createdAt: START,
+    sessionExpiresAt: null,
+    tokenExpiresAt: START + 10 * MINUTE,
+  };
+  const browserBased = {
+    tokenEndpointAuthMethod: 'none',
+    redirectUris: ['https://app.example.com/cb'],
+  };
+  const confidential = { tokenEndpointAuthMethod: 'private_key_jwt' };
+
+  it('ends as any family does, for a client that may slide and for one that is deleted', () => {
+    for (const client of [confidential, undefined]) {
+      expect(treeFamilyEnd(family, null, client)).toBeNull();
+      expect(treeFamilyEnd(family, ONE_HOUR, client)).toBe(START + 60 * MINUTE);
+    }
+  });
+
+  it('ends with its token for a browser-based client, or sooner with the family', () => {
+    expect(treeFamilyEnd(family, null, browserBased)).toBe(START + 10 * MINUTE);
+    expect(treeFamilyEnd(family, 60, browserBased)).toBe(START + MINUTE);
   });
 });
 

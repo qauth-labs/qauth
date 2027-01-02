@@ -140,10 +140,14 @@ export function requiredRealmArgument(db: DbClient): void {
   void agents.update(ID, { active: false }, 1);
   // @ts-expect-error an agent's avatar is looked up in a realm (#1654)
   void avatars.findImage(ID);
+  // @ts-expect-error the avatars of several agents are looked up in a realm (#1730)
+  void avatars.findForAgents([ID]);
   // @ts-expect-error an agent's avatar is deleted in a realm (#1654)
   void avatars.delete(ID);
   // @ts-expect-error an agent's bindings are those of a realm (#1654)
   void bindings.listByAgent(ID);
+  // @ts-expect-error an agent's public names are looked up in a realm (#1730)
+  void bindings.listPublicNames(ID);
   // @ts-expect-error a binding is removed in a realm (#1654)
   void bindings.delete(ID, OTHER_ID);
 
@@ -364,6 +368,10 @@ const CALLS: readonly RealmScopedCall[] = [
     (db) => createAgentAvatarsRepository(db).find(REALM_ID, ID),
   ],
   [
+    'agentAvatars.findForAgents',
+    (db) => createAgentAvatarsRepository(db).findForAgents(REALM_ID, [ID]),
+  ],
+  [
     'agentAvatars.findImage',
     (db) => createAgentAvatarsRepository(db).findImage(REALM_ID, ID),
   ],
@@ -389,6 +397,10 @@ const CALLS: readonly RealmScopedCall[] = [
   [
     'agentBindings.listByAgent',
     (db) => createAgentBindingsRepository(db).listByAgent(REALM_ID, ID),
+  ],
+  [
+    'agentBindings.listPublicNames',
+    (db) => createAgentBindingsRepository(db).listPublicNames(REALM_ID, ID),
   ],
   [
     'agentBindings.find',

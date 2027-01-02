@@ -30,6 +30,13 @@ export interface NewAgentBinding {
   readonly proof: Record<string, unknown>;
 }
 
+/** What an agent is publicly called on another platform. */
+export interface AgentPlatformName {
+  readonly platform: string;
+  /** The name the platform gave the identity the agent acts as there. */
+  readonly name: string;
+}
+
 /** The agent bindings repository (#1654). Every method takes the realm first. */
 export interface AgentBindingsRepository {
   /** The bindings of the agent, by platform. */
@@ -38,6 +45,16 @@ export interface AgentBindingsRepository {
     agentId: string,
     tx?: DbClient
   ): Promise<AgentBindingRecord[]>;
+  /**
+   * The agent's public name on each platform that gave it one, by platform (#1730). It
+   * reads no other column than the role `admin` may: neither which upstream identity
+   * and key a binding mints from nor what the platform answered.
+   */
+  listPublicNames(
+    realmId: string,
+    agentId: string,
+    tx?: DbClient
+  ): Promise<AgentPlatformName[]>;
   /** The agent's binding on the platform, or `undefined`. */
   find(
     realmId: string,
@@ -92,6 +109,21 @@ export function createAgentBindingsRepository(
         .from(agentBindings)
         .where(ofAgent(realmId, agentId))
         .orderBy(asc(agentBindings.platform));
+    },
+
+    async listPublicNames(realmId, agentId, tx) {
+      if (!isUuid(realmId) || !isUuid(agentId)) return [];
+      const rows = await (tx ?? defaultDb)
+        .select({
+          platform: agentBindings.platform,
+          name: agentBindings.externalLogin,
+        })
+        .from(agentBindings)
+        .where(ofAgent(realmId, agentId))
+        .orderBy(asc(agentBindings.platform));
+      return rows.flatMap(({ platform, name }) =>
+        name === null || name === '' ? [] : [{ platform, name }]
+      );
     },
 
     async find(realmId, agentId, platform, tx) {

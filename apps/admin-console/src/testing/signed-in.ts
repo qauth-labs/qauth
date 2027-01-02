@@ -60,6 +60,8 @@ export async function createSignedInApp(
       | 'eligibleApprovers'
       | 'realmPageSize'
       | 'simpleMode'
+      | 'authorityTree'
+      | 'viewer'
     >
   > & {
     /** The most requests one admin keeps waiting for approvals. */

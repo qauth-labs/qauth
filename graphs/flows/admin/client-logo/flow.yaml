@@ -172,7 +172,7 @@ states:
       LOAD_PICTURE:
         target: checkingSite
         say: "the page's picture of a stored logo loads /clients/<id>/logo"
-        source: apps/admin-console/src/server/handler.ts:491
+        source: apps/admin-console/src/server/handler.ts:494
       LOAD_SERVED:
         target: checkingAddress
         say: "a request loads the realm's address of a logo, /interaction/v1-rc.0/client/<id>/logo/<sha256>"
@@ -419,15 +419,15 @@ states:
 
   checkingSite:
     title: Serve the picture only to the console's own pages, or to the admin's own hand
-    source: apps/admin-console/src/server/logo-store.ts:151
+    source: apps/admin-console/src/server/logo-store.ts:154
     always:
       - guard: ownSite
         target: readingPicture
         say: 'Sec-Fetch-Site is same-origin, or none for an address the admin typed'
-        source: apps/admin-console/src/server/logo-store.ts:127
+        source: apps/admin-console/src/server/logo-store.ts:128
       - target: forbidden.other_site
         say: 'another site asks for it, or the browser names no site: nothing is read'
-        source: apps/admin-console/src/server/logo-store.ts:151
+        source: apps/admin-console/src/server/logo-store.ts:154
 
   readingPicture:
     title: Read the stored logo through the admin API, as the signed-in admin
@@ -440,24 +440,24 @@ states:
       DONE:
         target: logo_picture.served
         say: 'the admin API answers the stored PNG'
-        source: apps/admin-console/src/server/logo-store.ts:162
+        source: apps/admin-console/src/server/logo-store.ts:165
       FAIL.signedOut:
         target: sign_in_required.no_session
         say: 'the request has no session, or the admin API refused its token with 401'
-        source: apps/admin-console/src/server/logo-store.ts:174
+        source: apps/admin-console/src/server/logo-store.ts:177
       FAIL.absent:
         target: logo_picture.none
         say: 'the client has no logo (404), or the admin may not read it (403)'
-        source: apps/admin-console/src/server/logo-store.ts:177
+        source: apps/admin-console/src/server/logo-store.ts:180
       FAIL.failed:
         target: logo_picture.failed
         say: 'any other refusal or failure, or an answer that is no PNG, logged by what it is'
-        source: apps/admin-console/src/server/logo-store.ts:184
+        source: apps/admin-console/src/server/logo-store.ts:187
 
   logo_picture.served:
     type: final
     title: Answer the stored PNG from the console's origin
-    source: apps/admin-console/src/server/logo-store.ts:162
+    source: apps/admin-console/src/server/logo-store.ts:165
     response:
       status: 200
       headers:
@@ -470,7 +470,7 @@ states:
   logo_picture.none:
     type: final
     title: Answer the not-found page for a client with no logo
-    source: apps/admin-console/src/server/logo-store.ts:181
+    source: apps/admin-console/src/server/logo-store.ts:184
     response:
       status: 404
       headers:
@@ -481,7 +481,7 @@ states:
   logo_picture.failed:
     type: final
     title: Answer the unavailable page when the logo could not be read
-    source: apps/admin-console/src/server/logo-store.ts:184
+    source: apps/admin-console/src/server/logo-store.ts:187
     response:
       status: 502
       headers:
@@ -492,7 +492,7 @@ states:
   forbidden.other_site:
     type: final
     title: Refuse a picture another site asks for
-    source: apps/admin-console/src/server/logo-store.ts:151
+    source: apps/admin-console/src/server/logo-store.ts:154
     response:
       status: 403
       headers:
@@ -503,7 +503,7 @@ states:
   sign_in_required.no_session:
     type: final
     title: Refuse the picture to a request with no session
-    source: apps/admin-console/src/server/logo-store.ts:174
+    source: apps/admin-console/src/server/logo-store.ts:177
     response:
       status: 401
       headers:
@@ -597,7 +597,7 @@ assertions:
   - id: picture-only-to-own-pages
     never: "state == 'readingPicture' and site == 'other'"
     say: 'No logo is read for a request another site made'
-    source: apps/admin-console/src/server/logo-store.ts:151
+    source: apps/admin-console/src/server/logo-store.ts:154
   - id: only-the-logo-the-digest-names
     never: "state == 'served_logo.found' and address != 'current'"
     say: "The realm's address of a logo answers the one its digest names and no other, so its answer never changes"

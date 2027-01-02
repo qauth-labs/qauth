@@ -84,7 +84,7 @@ function Confirmation({
 }
 
 /** The link to a list's next page, or nothing on its last. */
-function NextPage({
+export function NextPage({
   nextCursor,
   href,
 }: {

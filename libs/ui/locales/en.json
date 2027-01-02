@@ -9059,6 +9059,10 @@
     "message": "Linked accounts",
     "description": "The tab of an account's page with its upstream identity providers and wallets, read only (#699)."
   },
+  "admin.users.tab.agents": {
+    "message": "Agents",
+    "description": "The tab of an account's page with the agents it owns (#1730)."
+  },
   "admin.users.tab.roles": {
     "message": "Roles",
     "description": "The tab of an account's page with every role it holds, directly or through a group, and the assignment and removal of its direct roles (#683)."
@@ -10782,6 +10786,218 @@
   "admin.users.groups.leave-effect": {
     "message": "The account no longer holds what this group gives it: {role}, unless it holds a role directly or through another group.",
     "description": "Above the diff of an account taken out of a group that gives it roles. {role} is the list of roles."
+  },
+  "admin.agents.title": {
+    "message": "Agent",
+    "description": "The title of an agent's page in the admin console (#1730)."
+  },
+  "admin.agents.heading": {
+    "message": "Agents",
+    "description": "The heading of an account's Agents tab (#1730)."
+  },
+  "admin.agents.body": {
+    "message": "The agents this account owns, newest first. An agent is a record with an owner; a program that acts for its owner under that name runs in a session of it. Open one to see its live sessions and to end them.",
+    "description": "What the Agents tab of an account's page shows (#1730)."
+  },
+  "admin.agents.none": {
+    "message": "The account owns no agent.",
+    "description": "Shown on the Agents tab when the account owns no agent (#1730)."
+  },
+  "admin.agents.refused": {
+    "message": "Your role does not let you see this account's agents.",
+    "description": "Shown when the admin API refuses an account's agents to the signed-in admin (#1730)."
+  },
+  "admin.agents.refused-one": {
+    "message": "Your role does not let you see this agent.",
+    "description": "Shown on an agent's page when the admin API refuses it to the signed-in admin (#1730)."
+  },
+  "admin.agents.active": {
+    "message": "Active",
+    "description": "The state of an agent in which a new session may start (#1730)."
+  },
+  "admin.agents.inactive": {
+    "message": "Inactive: it starts no new session",
+    "description": "The state of an agent its owner deactivated (#1730)."
+  },
+  "admin.agents.public": {
+    "message": "Public profile",
+    "description": "Said of an agent whose profile anyone may see (#1730)."
+  },
+  "admin.agents.private": {
+    "message": "Private profile: only its owner and admins see it",
+    "description": "Marks an agent whose profile is private, which an admin sees all the same (#1730)."
+  },
+  "admin.agents.live-sessions": {
+    "message": "{count, plural, =0 {No live session} one {# live session} other {# live sessions}}",
+    "description": "How many live sessions an agent has, in the list of an account's agents (#1730)."
+  },
+  "admin.agents.back": {
+    "message": "Agents of {person}",
+    "description": "The link from an agent's page to the Agents tab of its owner. {person} is the owner's name, address or account ID (#1730)."
+  },
+  "admin.agents.page-body": {
+    "message": "An agent of a user of {realm}. Its owner approves each of its sessions, and can end them too.",
+    "description": "The introduction of an agent's page. {realm} is the realm's name (#1730)."
+  },
+  "admin.agents.not-found.heading": {
+    "message": "Agent not found",
+    "description": "The heading of an agent's page for an id the realm has no agent for (#1730)."
+  },
+  "admin.agents.not-found.body": {
+    "message": "{realm} has no agent with this ID, or agents are switched off on this server.",
+    "description": "Shown for an id the realm has no agent for, and while the server's Authority Tree is off. {realm} is the realm's name (#1730)."
+  },
+  "admin.agents.details": {
+    "message": "Details",
+    "description": "The heading of an agent's facts on its page (#1730)."
+  },
+  "admin.agents.handle": {
+    "message": "Handle",
+    "description": "The name of an agent that is unique in the realm (#1730)."
+  },
+  "admin.agents.id": {
+    "message": "Agent ID",
+    "description": "The identifier of an agent (#1730)."
+  },
+  "admin.agents.owner": {
+    "message": "Owner",
+    "description": "The account that owns an agent (#1730)."
+  },
+  "admin.agents.description": {
+    "message": "Description",
+    "description": "What its owner says an agent does (#1730)."
+  },
+  "admin.agents.no-description": {
+    "message": "None",
+    "description": "Shown in place of an agent's description when its owner wrote none (#1730)."
+  },
+  "admin.agents.state": {
+    "message": "State",
+    "description": "The field that says whether an agent is active (#1730)."
+  },
+  "admin.agents.visibility": {
+    "message": "Profile",
+    "description": "The field that says who may see an agent's profile (#1730)."
+  },
+  "admin.agents.created": {
+    "message": "Created",
+    "description": "When an agent was created (#1730)."
+  },
+  "admin.agents.names.heading": {
+    "message": "Names on other platforms",
+    "description": "The heading of an agent's public names on other platforms (#1730)."
+  },
+  "admin.agents.names.body": {
+    "message": "What each platform the agent is linked to calls it there. People see its work under these names.",
+    "description": "What the public names of an agent are (#1730)."
+  },
+  "admin.agents.names.none": {
+    "message": "The agent has no name on another platform.",
+    "description": "Shown when no other platform gave the agent a name (#1730)."
+  },
+  "admin.agents.sessions.heading": {
+    "message": "Live sessions",
+    "description": "The heading of an agent's live sessions on its page (#1730)."
+  },
+  "admin.agents.sessions.body": {
+    "message": "The sessions that act for the owner under this agent now, newest first. A session is a tree of nodes: the agent its owner approved, and each agent that one started. What a node may do, and why it was started, is for the owner alone to see.",
+    "description": "What an agent's live sessions are, and what the page does not show of them (#1730)."
+  },
+  "admin.agents.sessions.none": {
+    "message": "The agent has no live session.",
+    "description": "Shown when an agent has no live session (#1730)."
+  },
+  "admin.agents.sessions.refused": {
+    "message": "Your role does not let you see this agent's sessions.",
+    "description": "Shown when the admin API refuses an agent's sessions to the signed-in admin (#1730)."
+  },
+  "admin.agents.sessions.started": {
+    "message": "Started {time}",
+    "description": "When an agent's session started. {time} is a date and time in UTC (#1730)."
+  },
+  "admin.agents.sessions.ends": {
+    "message": "The approval ends {time}",
+    "description": "When what the owner approved for an agent's session ends at the latest. {time} is a date and time in UTC (#1730)."
+  },
+  "admin.agents.sessions.no-end": {
+    "message": "The approval has no end date",
+    "description": "Said of an agent's session that goes on for as long as it is used (#1730)."
+  },
+  "admin.agents.sessions.ends-with-token": {
+    "message": "It ends with its last token, which it cannot renew",
+    "description": "Said of an agent's session without a refresh token that works (#1730)."
+  },
+  "admin.agents.sessions.nodes": {
+    "message": "{count, plural, =0 {No live node now} one {# live node} other {# live nodes}}",
+    "description": "How many nodes of an agent's session hold a token that works. A session may have none for a moment and get a new token (#1730)."
+  },
+  "admin.agents.sessions.id": {
+    "message": "Tree ID: {treeId}",
+    "description": "The identifier of an agent's session, its tree_id (#1730)."
+  },
+  "admin.agents.type": {
+    "message": "Agent type {clientId}",
+    "description": "The link to the client that is the agent type of a session. {clientId} is its client ID (#1730)."
+  },
+  "admin.agents.revoke.heading": {
+    "message": "End every session",
+    "description": "The heading of the section of an agent's page that ends its live sessions (#1730)."
+  },
+  "admin.agents.revoke.body": {
+    "message": "Ends every live session of the agent at once. The agent and its owner's account stay as they are. A security operation: it needs your passkey and an approval.",
+    "description": "What ending an agent's sessions does, and what it needs (#1730)."
+  },
+  "admin.agents.revoke.open": {
+    "message": "Revoke this agent's sessions",
+    "description": "The button that opens the confirmation of ending an agent's sessions (#1730)."
+  },
+  "admin.agents.revoke.not-allowed": {
+    "message": "Your role does not let you end them.",
+    "description": "Shown in place of the button when the signed-in admin may not end an agent's sessions (#1730)."
+  },
+  "admin.agents.revoke.confirm-title": {
+    "message": "Revoke the sessions of {name}?",
+    "description": "The title of the confirmation before an agent's sessions end. {name} is the agent's name (#1730)."
+  },
+  "admin.agents.revoke.effect": {
+    "message": "Every live session of the agent ends, those that start until then included, and none of its tokens can be renewed. An app that checks a token without asking QAuth may take it until it expires, minutes later. This cannot be undone.",
+    "description": "What ending an agent's sessions does, in its confirmation and above its diff (#1730)."
+  },
+  "admin.agents.revoke.confirm": {
+    "message": "Revoke sessions",
+    "description": "The button of the confirmation that opens the diff of the end of an agent's sessions (#1730)."
+  },
+  "admin.agents.revoke.review": {
+    "message": "Review the end of the sessions",
+    "description": "The heading of the diff of the end of an agent's sessions (#1730)."
+  },
+  "admin.agents.revoke.field": {
+    "message": "Live sessions",
+    "description": "The field of the diff of the end of an agent's sessions (#1730)."
+  },
+  "admin.agents.revoke.count": {
+    "message": "{sessions, plural, =0 {None} one {# session with {nodes, plural, one {# live node} other {# live nodes}}} other {# sessions with {nodes, plural, one {# live node} other {# live nodes}}}}",
+    "description": "How many live sessions an agent has and how many live nodes they have, before and after their end (#1730)."
+  },
+  "admin.agents.done.revoked": {
+    "message": "Every live session of the agent has ended.",
+    "description": "Said once an agent's sessions were ended (#1730)."
+  },
+  "admin.agents.done.nothing-live": {
+    "message": "The agent had no live session, so nothing was live to end.",
+    "description": "Said after the end of an agent's sessions that found none live (#1730)."
+  },
+  "admin.agents.done.again": {
+    "message": "Its owner can start a new session, unless their account or the agent type is disabled too.",
+    "description": "What ending an agent's sessions does not stop, above the links to the account and the agent type (#1730)."
+  },
+  "admin.agents.done.owner": {
+    "message": "The owner's account",
+    "description": "The link to the page of the account that owns the agent, where an admin disables it (#1730)."
+  },
+  "admin.agents.done.types": {
+    "message": "The realm's agent types",
+    "description": "The link to the realm's clients that are agent types, when no session was shown whose type could be linked (#1730)."
   },
   "admin.realm-settings.integer": {
     "message": "Enter a whole number from {min} to {max}.",

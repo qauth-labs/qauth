@@ -59,7 +59,7 @@ nodes:
       - linkSent
       - linkCopied
     frame: never
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:131
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:135
   # The way back to the list.
   backLink:
     type: action
@@ -81,7 +81,7 @@ nodes:
       - accountMoved
       - linkSent
       - linkCopied
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:134
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:138
   # What the change before this page load did: a success alert that takes the focus.
   doneNotice:
     type: status
@@ -90,7 +90,7 @@ nodes:
     tone: success
     text: { oneOf: [UserSignInLink.doneSent, UserSignInLink.doneCopied] }
     in: [linkSent, linkCopied]
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:399
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:405
   serviceAccountNotice:
     type: status
     component: Status
@@ -99,7 +99,7 @@ nodes:
     text: { key: UserSignInLink.serviceAccount }
     when: "kind == 'serviceAccount'"
     in: [tabShown]
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:401
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:407
 
   # The copied link, shown once.
   copiedNotice:
@@ -389,7 +389,7 @@ nodes:
         steppingUp,
         copyNotMade,
       ]
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:424
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:430
   changesTable:
     type: list
     component: List
@@ -476,7 +476,7 @@ nodes:
     tone: warning
     text: { key: UserSignInLink.moved }
     in: [accountMoved]
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:404
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:410
   reloadLink:
     type: action
     component: LinkButton
@@ -485,7 +485,7 @@ nodes:
     text: { key: UserSignInLink.reload }
     emits: RELOAD
     in: [accountMoved]
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:408
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:414
 
 rules:
   - id: one-address-alone

@@ -348,6 +348,10 @@ const HAVING = new Map<string, Partial<FakeOperatorRealmOptions>>(
     approvesLater: { decidesApprovals: 'approved', decidesAfter: 5000 },
     /** Each approval is denied as soon as it is filed. */
     denies: { decidesApprovals: 'denied' },
+    /** The server's Authority Tree is off: it serves no agent of a user. */
+    treeOff: { authorityTree: false },
+    /** The admin holds the role `viewer` alone. */
+    viewer: { viewer: true },
     /** Someone else asks each required action of an account just before the admin does. */
     askedMeanwhile: { askedMeanwhile: true },
   })

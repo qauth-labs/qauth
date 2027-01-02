@@ -36,6 +36,8 @@ export interface MemoryLedger {
     | 'endTreesOf'
     | 'endTreesOfAgent'
     | 'countLiveTreesOfAgents'
+    | 'countLiveOfAgent'
+    | 'pageLiveTreesOfAgent'
     | 'findUnusedRefresh'
     | 'revokeUnusedRefresh'
     | 'describeEnd'
@@ -215,6 +217,33 @@ export function memoryLedger(
       )
       .map(({ treeId }) => treeId)
       .sort();
+
+  /** The same trees as an admin sees them, newest first. */
+  const shownTreesOfAgent = ({
+    realmId,
+    agentId,
+    now,
+    ssoMaxLifespan,
+  }: Parameters<Ledger['pageLiveTreesOfAgent']>[0]) =>
+    liveTreesOfAgent(realmId, agentId, now)
+      .flatMap((treeId) =>
+        treesOf({
+          realmId,
+          userId: rootOf(realmId, treeId)?.userId ?? '',
+          now,
+          ssoMaxLifespan,
+        }).filter((tree) => tree.treeId === treeId)
+      )
+      .map(({ treeId, clientId, startedAt, liveNodes, refreshFamily }) => ({
+        treeId,
+        clientId,
+        startedAt,
+        liveNodes,
+        refreshFamily,
+      }))
+      .sort(
+        (a, b) => b.startedAt - a.startedAt || (a.treeId < b.treeId ? 1 : -1)
+      );
 
   /** The rows of `sorted` after the one `is` finds, or all of them when there is no such. */
   const following = <T>(sorted: readonly T[], is?: (row: T) => boolean): T[] =>
@@ -422,6 +451,22 @@ export function memoryLedger(
               liveTreesOfAgent(realmId, id, now).length,
             ])
           )
+        ),
+      countLiveOfAgent: (of, tx) => {
+        const trees = shownTreesOfAgent(of);
+        return answer('count live of agent', tx, {
+          trees: trees.length,
+          nodes: trees.reduce((sum, { liveNodes }) => sum + liveNodes, 0),
+        });
+      },
+      pageLiveTreesOfAgent: (of, { limit, after }, tx) =>
+        answer(
+          'page live trees of agent',
+          tx,
+          following(
+            shownTreesOfAgent(of),
+            after && (({ treeId }) => treeId === after.id)
+          ).slice(0, limit)
         ),
       findUnusedRefresh: (realmId, jti, tx) =>
         answer('find unused refresh', tx, unusedRefresh(realmId, jti)),

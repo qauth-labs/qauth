@@ -725,19 +725,43 @@ describe('the roles’ database users (real Postgres, #498)', () => {
       ).toMatchObject({ id: agent.id });
     });
 
+    // What the agent's page in the admin console reads of its live trees (#1730).
+    const ofAgent = {
+      realmId,
+      agentId: agent.id,
+      now: 1,
+      ssoMaxLifespan: null,
+    };
+    await owner().query(
+      `INSERT INTO agent_token_ledger
+         (jti, tree_id, node_id, realm_id, user_id, agent_id, kind, client_id, scope, aud, depth, issued_at, expires_at)
+       VALUES (uuidv7(), uuidv7(), uuidv7(), $1, $2, $3, 'root', 'agent', '[]', '[]', 0, 1, 2)`,
+      [realmId, userId, agent.id]
+    );
+    const adminLedger = createAgentTokenLedgerRepository(on('admin'));
+    expect(
+      await adminLedger.pageLiveTreesOfAgent(ofAgent, { limit: 10 })
+    ).toMatchObject([{ clientId: 'agent', startedAt: 1, liveNodes: 1 }]);
+    expect(await adminLedger.countLiveOfAgent(ofAgent)).toEqual({
+      trees: 1,
+      nodes: 1,
+    });
+
     const calls = {
       agents_lock: `SELECT agents_lock('${realmId}', '${agent.id}')`,
       agent_trees_end: `SELECT * FROM agent_trees_end('${realmId}', '${agent.id}', 'system', 'admin_revocation', 1)`,
       agent_trees_count: `SELECT * FROM agent_trees_count('${realmId}', ARRAY['${agent.id}']::uuid[], 1, NULL)`,
       agent_tokens_revoked: `SELECT * FROM agent_tokens_revoked('${realmId}', '${agent.id}', 1, NULL, NULL, 1)`,
       agent_trees_live: `SELECT * FROM agent_trees_live('${realmId}', ARRAY['${agent.id}']::uuid[], 1, 1, NULL)`,
+      agent_live_sessions: `SELECT * FROM agent_live_sessions('${realmId}', '${agent.id}', 1, NULL, NULL, NULL, 1)`,
+      agent_live_totals: `SELECT * FROM agent_live_totals('${realmId}', '${agent.id}', 1, NULL)`,
     };
     for (const role of DATABASE_ROLES)
       for (const [name, statement] of Object.entries(calls)) {
         const may =
           name !== 'agent_trees_live' &&
           (role === 'admin' ||
-            role === 'api' ||
+            (role === 'api' && !name.startsWith('agent_live_')) ||
             (role === 'web' && name === 'agents_lock'));
         if (may) continue;
         expect(
@@ -857,7 +881,7 @@ describe('the roles’ database users (real Postgres, #498)', () => {
       platform: 'github',
       externalId: '1',
       upstreamId: null,
-      externalLogin: null,
+      externalLogin: 'release-bot[bot]',
       externalEmail: null,
       adapterRef: 'main',
       proof: {},
@@ -890,6 +914,37 @@ describe('the roles’ database users (real Postgres, #498)', () => {
       await createAgentAvatarsRepository(on('web')).findImage(realmId, agent.id)
     ).toMatchObject({ sha256: avatar.sha256 });
 
+    // What the admin role shows on the agent's page (#1730): of a binding, the public
+    // name alone.
+    const shown = createAgentAvatarsRepository(on('admin'));
+    expect(await shown.findForAgents(realmId, [agent.id])).toMatchObject(
+      new Map([[agent.id, { sha256: avatar.sha256, size: 3 }]])
+    );
+    expect(await shown.findImage(realmId, agent.id)).toMatchObject({
+      sha256: avatar.sha256,
+    });
+    expect(
+      await createAgentBindingsRepository(on('admin')).listPublicNames(
+        realmId,
+        agent.id
+      )
+    ).toEqual([{ platform: 'github', name: 'release-bot[bot]' }]);
+    for (const column of [
+      'id',
+      'external_id',
+      'upstream_id',
+      'external_email',
+      'adapter_ref',
+      'proof',
+      'bound_at',
+    ])
+      expect(
+        await sqlState(
+          roleUser('admin').query(`SELECT ${column} FROM agent_bindings`)
+        ),
+        column
+      ).toBe(DENIED);
+
     expect(await avatars.delete(realmId, agent.id)).toMatchObject({ size: 3 });
     expect(await bindings.delete(realmId, agent.id, defined(binding).id)).toBe(
       true
@@ -904,8 +959,13 @@ describe('the roles’ database users (real Postgres, #498)', () => {
         api: 'SELECT INSERT UPDATE',
         admin: 'SELECT',
       },
-      agent_avatars: { web: 'SELECT', api: 'SELECT INSERT UPDATE DELETE' },
-      agent_bindings: { api: 'SELECT INSERT DELETE' },
+      agent_avatars: {
+        web: 'SELECT',
+        api: 'SELECT INSERT UPDATE DELETE',
+        admin: 'SELECT',
+      },
+      // admin: the columns of a public name alone, as above.
+      agent_bindings: { api: 'SELECT INSERT DELETE', admin: 'SELECT' },
       agent_handles_retired: {},
     };
     const statements = {
