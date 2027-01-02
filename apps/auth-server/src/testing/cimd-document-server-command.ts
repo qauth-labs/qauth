@@ -36,12 +36,16 @@ interface Target {
   readonly port: number;
 }
 
-/** The status the server answers with, or `undefined` when nothing listens there. */
+/**
+ * The status the server answers with, `undefined` when nothing listens there, or
+ * `reset` when the connection was cut: a server that closes does that to one it
+ * had not taken yet, just before nothing listens.
+ */
 function ask(
   target: Target,
   method: 'GET' | 'POST',
   path: string
-): Promise<number | undefined> {
+): Promise<number | 'reset' | undefined> {
   return new Promise((resolve, reject) => {
     const req = request(
       {
@@ -61,19 +65,19 @@ function ask(
     req.on('timeout', () =>
       req.destroy(new Error('the document server does not answer'))
     );
-    req.on('error', (error: NodeJS.ErrnoException) =>
-      error.code === 'ECONNREFUSED' ? resolve(undefined) : reject(error)
-    );
+    req.on('error', (error: NodeJS.ErrnoException) => {
+      if (error.code === 'ECONNREFUSED') resolve(undefined);
+      else if (error.code === 'ECONNRESET') resolve('reset');
+      else reject(error);
+    });
     req.end();
   });
 }
 
 async function waitUntil(target: Target, answers: boolean): Promise<void> {
   const deadline = Date.now() + DEADLINE_MS;
-  while (
-    ((await ask(target, 'GET', '/valid/ready.json')) === 200) !==
-    answers
-  ) {
+  const awaited = answers ? 200 : undefined;
+  while ((await ask(target, 'GET', '/valid/ready.json')) !== awaited) {
     if (Date.now() > deadline) {
       throw new Error(
         `no ${answers ? 'answer from' : 'end of'} the document server at ${target.address}:${target.port}`
@@ -115,7 +119,8 @@ async function run(): Promise<void> {
 
   switch (command) {
     case 'start': {
-      if ((await ask(target, 'GET', '/valid/ready.json')) !== undefined) return;
+      const status = await ask(target, 'GET', '/valid/ready.json');
+      if (typeof status === 'number') return;
       // The same runtime, with the loader tsx gave this process, running on its own.
       const args = [
         ...process.execArgv,

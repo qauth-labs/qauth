@@ -28,6 +28,7 @@ import {
   codeForm,
   createTreeWorld,
   denylistIsDown,
+  ends,
   exchangeForm,
   expectRefusal,
   post,
@@ -35,6 +36,7 @@ import {
   refreshForm,
   refreshRowOf,
   setAudience,
+  standing,
   type Tokens,
   tokensOf,
   TREE_SETTINGS,
@@ -127,36 +129,6 @@ async function revoked(...args: Parameters<typeof revoke>): Promise<void> {
   const response = await revoke(...args);
   expect(response.statusCode, response.body).toBe(200);
   expect(response.body).toBe('');
-}
-
-/** Which of `tokens` introspection has active, and which the denylist holds, by name. */
-async function standing<Name extends string>(
-  app: FastifyInstance,
-  tokens: Readonly<Record<Name, BuiltToken>>
-): Promise<{ active: string[]; denied: string[] }> {
-  const active: string[] = [];
-  const denied: string[] = [];
-  for (const [name, token] of Object.entries<BuiltToken>(tokens)) {
-    const response = await post(
-      app,
-      token.client,
-      { token: token.access_token },
-      { url: '/oauth/introspect' }
-    );
-    expect(response.statusCode, response.body).toBe(200);
-    if (response.json<{ active: boolean }>().active) active.push(name);
-    if (await isJtiRevoked(app, String(token.claims['jti']))) denied.push(name);
-  }
-  return { active, denied };
-}
-
-/** The records of what ended, oldest first. */
-async function ends(app: FastifyInstance) {
-  const { rows } = await app.dbPool.query<Record<string, unknown>>(
-    `SELECT tree_id, realm_id, user_id, node_id, jti, whole_tree, ended_by, reason, announced_at
-       FROM agent_tree_ends ORDER BY id`
-  );
-  return rows;
 }
 
 /** How many rows `table` has for which `condition` holds. */

@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://docs.qauth.dev/schemas/events/token.revoked.v1-rc.0.json",
   "title": "urn:qauth:event:token.revoked:v1-rc.0",
-  "description": "The token.revoked event, v1-rc.0. A client revoked a token at the RFC 7009 revocation endpoint.",
+  "description": "The token.revoked event, v1-rc.0. A client revoked a token at the RFC 7009 revocation endpoint, or a node of an Authority Tree ended itself, a node below it or its tree.",
   "type": "object",
   "properties": {
     "id": {

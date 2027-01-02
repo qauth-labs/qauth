@@ -205,6 +205,9 @@ Turned on, it does this so far:
 - A client that revokes an access token of a tree ends its node with every node below
   it, and with the root's node the whole tree and its refresh token
   ([what ends](/integrate/agent-authorization/#end-an-agent-and-everything-it-started)).
+  A node ends itself or one below it
+  [by its name](/integrate/agent-authorization/#end-an-agent-by-its-name), with a token and
+  a key of its own. No node ends one above it or beside it.
   The rows are marked in `agent_token_ledger` with when, by whom and why, and each end
   is one row of `agent_tree_ends`, which is kept for `AGENT_LEDGER_RETENTION_DAYS`. The
   tokens then go on the denylist in Redis. Where Redis does not take them, the

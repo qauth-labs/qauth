@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { generateKeyPair, SignJWT } from 'jose';
 
 import { type SeededClient, wireConfig } from '../config';
+import { CLIENT_ASSERTION_TYPE } from '../helpers/client-assertion';
 
 /**
  * The clients a test may use.
@@ -39,10 +40,6 @@ export function basicAuthorization(client: SeededClient): string {
   const credentials = `${encode(client.id)}:${encode(client.secret)}`;
   return `Basic ${Buffer.from(credentials, 'utf8').toString('base64')}`;
 }
-
-/** The RFC 7523 §2.2 `client_assertion_type` of a JWT client assertion. */
-export const CLIENT_ASSERTION_TYPE =
-  'urn:ietf:params:oauth:client-assertion-type:jwt-bearer';
 
 /**
  * The members of an RFC 7523 §2.2 client assertion that names `client` and the

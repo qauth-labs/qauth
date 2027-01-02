@@ -420,7 +420,8 @@ export const tokenRevoked = defineEventType({
   version: 1,
   rc: 0,
   title: 'Token revoked',
-  description: 'A client revoked a token at the RFC 7009 revocation endpoint.',
+  description:
+    'A client revoked a token at the RFC 7009 revocation endpoint, or a node of an Authority Tree ended itself, a node below it or its tree.',
   category: 'user',
   severity: 'info',
   since: FIRST_RELEASE,
@@ -442,7 +443,7 @@ export const tokenRevoked = defineEventType({
     members: { token_type_hint: { data: 'typeHint' } },
   },
   ssfNote:
-    'Sent only when the revoked token was a user’s: the event’s subject. A revocation that matched no token of the client, or a refresh token whose family was revoked already, records the event without one, and no stream receives it.',
+    'Sent only when the revoked token was a user’s: the event’s subject. A revocation that matched no token of the client, a refresh token whose family was revoked already, or a node’s request that ended nothing, records the event without one, and no stream receives it.',
 });
 
 export const tokenRevocationFailed = defineEventType({
@@ -451,7 +452,7 @@ export const tokenRevocationFailed = defineEventType({
   rc: 0,
   title: 'Token revocation refused',
   description:
-    'The revocation endpoint refused a request, for example on failed client authentication.',
+    'The revocation endpoint, or the API of the nodes of an Authority Tree, refused a request, for example on failed client authentication.',
   category: 'user',
   severity: 'warning',
   since: FIRST_RELEASE,

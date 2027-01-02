@@ -16,7 +16,15 @@ import {
   serializerCompiler,
   validatorCompiler,
 } from 'fastify-type-provider-zod';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  expectTypeOf,
+  it,
+  vi,
+} from 'vitest';
 
 vi.mock('../../../config/env', () => ({
   env: { NODE_ENV: 'test', AUTHORITY_TREE_ENABLED: true },
@@ -27,7 +35,10 @@ import { httpAnswer } from '../../../testing/http-answer';
 import { type LedgerRow, memoryLedger } from '../../../testing/memory-ledger';
 import { supplyRequestRealm, testRealm } from '../../../testing/request-realm';
 import { API_FAMILY_AUDIENCES } from '../../api-conventions/families';
-import { NEWEST_TOKENS } from '../../helpers/account-agent-sessions';
+import {
+  type AgentSessionNode,
+  NEWEST_TOKENS,
+} from '../../helpers/account-agent-sessions';
 import { tokenRealm } from '../../helpers/realm-url';
 import { requestRealm } from '../../helpers/request-realm';
 import errorHandler from '../../plugins/error-handler';
@@ -556,6 +567,17 @@ describe('one session', () => {
         endedBy: { type: 'system' },
         endReason: 'consent_revoked',
       });
+  });
+
+  it('has every reason of the ledger in the contract', () => {
+    // A reason the ledger gets is a type error here until the contract names it.
+    expectTypeOf<
+      (typeof contract.AGENT_SESSION_END_REASONS)[number]
+    >().toEqualTypeOf<NonNullable<AgentSessionNode['endReason']>>();
+    expect(contract.ACCOUNT_OPENAPI).toHaveProperty(
+      'components.schemas.AgentNode.properties.endReason.x-extensible-enum',
+      [...contract.AGENT_SESSION_END_REASONS]
+    );
   });
 
   it('shows the 20 newest of 25 tokens of a node, and lists them all over two pages', async () => {

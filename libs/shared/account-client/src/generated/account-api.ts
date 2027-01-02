@@ -674,16 +674,17 @@ export interface AgentNode {
   endedAt: string | null;
   /** Who or what ended it; `null` when nothing but time did. */
   endedBy: {
-    /** The person themself, a client that revoked a token of its own, another node of the session, an admin, or QAuth. */
+    /** The person themself, a client that revoked a token of its own, a node of the session, itself or one above it, an admin, or QAuth. */
     type: 'user' | 'client' | 'node' | 'admin' | 'system';
     /** For `client`: its OAuth `client_id`. A console makes it a link only when it is an `https` URL. */
     client_id?: string;
     /** For `node`: its id. */
     nodeId?: string;
   } | null;
-  /** Why it was ended; `null` when nothing but time ended it. `client_revocation`: a client revoked a token of its own (RFC 7009). `owner_revocation`: the person ended it through this API. Any other value says what the refresh token of the session was revoked for, which ends the whole session: `consent_revoked`, for one, when access of the app was withdrawn. `endedBy` is then `system`, whoever did that. */
+  /** Why it was ended; `null` when nothing but time ended it. `client_revocation`: a client revoked a token of its own (RFC 7009). `node_revocation`: a node of the session ended it, itself or one above it. `owner_revocation`: the person ended it through this API. Any other value says what the refresh token of the session was revoked for, which ends the whole session: `consent_revoked`, for one, when access of the app was withdrawn. `endedBy` is then `system`, whoever did that. */
   endReason:
     | 'client_revocation'
+    | 'node_revocation'
     | 'owner_revocation'
     | 'code_replay'
     | 'device_code_replay'
@@ -713,7 +714,8 @@ export interface AgentNode {
     | 'authority_tree_off'
     | 'rotated'
     | 'unknown'
-    | (string & {});
+    | (string & {})
+    | null;
   /** Its 20 newest tokens, newest first. `account.agentSessions.nodeTokens.list` lists every one. */
   tokens: AgentToken[];
   /** How many tokens it has. A token is kept for 90 days after it expired, unless the operator set another time. */

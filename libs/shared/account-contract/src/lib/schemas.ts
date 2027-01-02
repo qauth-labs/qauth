@@ -1201,6 +1201,7 @@ export const AGENT_NODE_NEWEST_TOKENS = 20;
  */
 export const AGENT_SESSION_END_REASONS = [
   'client_revocation',
+  'node_revocation',
   'owner_revocation',
   'code_replay',
   'device_code_replay',
@@ -1427,7 +1428,7 @@ export const agentNodeSchema = object(
       {
         type: closedEnum(
           ['user', 'client', 'node', 'admin', 'system'],
-          'The person themself, a client that revoked a token of its own, another node of the session, an admin, or QAuth.'
+          'The person themself, a client that revoked a token of its own, a node of the session, itself or one above it, an admin, or QAuth.'
         ),
         client_id: clientId('For `client`: its OAuth `client_id`.'),
         nodeId: uuid('For `node`: its id.'),
@@ -1440,7 +1441,7 @@ export const agentNodeSchema = object(
         AGENT_SESSION_END_REASONS,
         '^[a-z][a-z_]*$',
         64,
-        'Why it was ended; `null` when nothing but time ended it. `client_revocation`: a client revoked a token of its own (RFC 7009). `owner_revocation`: the person ended it through this API. Any other value says what the refresh token of the session was revoked for, which ends the whole session: `consent_revoked`, for one, when access of the app was withdrawn. `endedBy` is then `system`, whoever did that.'
+        'Why it was ended; `null` when nothing but time ended it. `client_revocation`: a client revoked a token of its own (RFC 7009). `node_revocation`: a node of the session ended it, itself or one above it. `owner_revocation`: the person ended it through this API. Any other value says what the refresh token of the session was revoked for, which ends the whole session: `consent_revoked`, for one, when access of the app was withdrawn. `endedBy` is then `system`, whoever did that.'
       )
     ),
     tokens: array(

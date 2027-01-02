@@ -24,6 +24,8 @@ import { realms } from './core';
 export const AGENT_TREE_END_REASONS = [
   // The client of a token revoked it (RFC 7009).
   'client_revocation',
+  // A node ended itself, one below it or its tree (#1712).
+  'node_revocation',
   // The person whose tree it is ended it in the account API (#1713).
   'owner_revocation',
   // A code or a refresh token was used a second time.
@@ -70,8 +72,8 @@ export const AGENT_TREE_END_REASONS = [
 export type AgentTreeEndReason = (typeof AGENT_TREE_END_REASONS)[number];
 
 /**
- * Who ended it: a person, a client by its `client_id`, a node of the tree, an
- * admin, or QAuth itself. What `agent_token_ledger.revoked_by` and
+ * Who ended it: a person, a client by its `client_id`, a node of the tree by its
+ * `node_id`, an admin, or QAuth itself. What `agent_token_ledger.revoked_by` and
  * `agent_tree_ends.ended_by` hold.
  */
 export type AgentTreeEndedBy =

@@ -32,7 +32,7 @@
     "dependency-checks": "node scripts/dependency-checks/check.mjs",
     "format": "oxfmt",
     "format:check": "oxfmt --check",
-    "spec-matrix": "node scripts/spec-matrix.mjs --vitest-report dist/vitest-report.json --vitest-report dist/wire-report.json --out-dir dist/conformance && pnpm run wire-coverage",
+    "spec-matrix": "node scripts/spec-matrix.mjs --vitest-report dist/vitest-report.json --vitest-report dist/wire-report.json --vitest-report dist/wire-authority-tree-report.json --out-dir dist/conformance && pnpm run wire-coverage",
     "wire-coverage": "node scripts/wire-coverage.mjs --vitest-report dist/wire-report.json",
     "stable-surface": "node scripts/stable-surface/check.mjs",
     "experimental-status": "node scripts/experimental-status.mjs",

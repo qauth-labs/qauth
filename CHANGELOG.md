@@ -246,6 +246,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   ([upgrade note](https://docs.qauth.dev/operate/upgrades/#an-agents-tree-ends-with-its-approval)).
   [When the approval ends](https://docs.qauth.dev/integrate/agent-authorization/#when-the-approval-ends)
   lists what does it.
+- **An agent ends itself, or one it started, by its name** ([#1712], ADR-014 §6, ADR-015
+  Decisions 3, 4 and 6). With `AUTHORITY_TREE_ENABLED` on,
+  `POST /agent/v1-rc.0/tokens/{jti}/revoke` ends the agent that has the access token `jti`
+  with everything below it, when it is the caller or below the caller, and
+  `POST /agent/v1-rc.0/sessions/{tree_id}/revoke` ends the whole tree for the agent the
+  person approved. So the program that runs a tree can cut an agent whose process is gone,
+  without the token it never held. A request carries a client assertion of the agent's
+  type, one of its own access tokens under `DPoP` and a proof of that token's key; a
+  secret, a `Bearer` token and a request without a proof are `401`. **Every agent that
+  proves itself is answered the same empty `200`**, also for an id that is unknown or not
+  below it, which ends nothing. Each route takes 60 calls a minute from an address and 30
+  from the agents of one type in one tree. Both are experimental, and `404` with the switch
+  off, its default.
+  [End an agent by its name](https://docs.qauth.dev/integrate/agent-authorization/#end-an-agent-by-its-name)
+  has the request.
 - **Introspection says where an agent's token comes from** ([#1690], ADR-014 §2,
   §6). With `AUTHORITY_TREE_ENABLED` on, the answer about an active token that
   carries `tree_id` has five more members: `jti`, `tree_id`, `token_use`, the
@@ -11644,6 +11659,7 @@ It adds migrations 0068 and 0069.
 [#1702]: https://github.com/qauth-labs/qauth/issues/1702
 [#1710]: https://github.com/qauth-labs/qauth/issues/1710
 [#1711]: https://github.com/qauth-labs/qauth/issues/1711
+[#1712]: https://github.com/qauth-labs/qauth/issues/1712
 [#1703]: https://github.com/qauth-labs/qauth/issues/1703
 [#1713]: https://github.com/qauth-labs/qauth/issues/1713
 [#1714]: https://github.com/qauth-labs/qauth/issues/1714

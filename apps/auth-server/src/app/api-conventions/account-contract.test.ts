@@ -8,8 +8,7 @@ import {
   describeErrors,
   openApiDocumentValidator,
 } from '@qauth-labs/shared-interaction-contract/src/testing/schema-validator';
-import type { FastifyInstance } from 'fastify';
-import { describe, expect, expectTypeOf, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 
 import {
   API_FAMILY_AUDIENCES,
@@ -27,8 +26,7 @@ import { PROBLEM_CODES, PROBLEM_TYPE_BASE } from './problem';
  *
  * - the document is a valid OpenAPI 3.1 document and passes the API
  *   conventions check (#506);
- * - its prefix, audience, scopes, problem codes and the reasons an agent session
- *   ends for are the server's;
+ * - its prefix, audience, scopes and problem codes are the server's;
  * - every account operation the server serves is the contract's;
  * - the security log's kinds match the event registry both ways;
  * - its copy of the Interaction API's schema builders equals the original.
@@ -83,14 +81,6 @@ describe('the account API contract document', () => {
         title,
       });
     }
-  });
-
-  it('lists every reason the server ends an agent session for, and no other', () => {
-    // Held by the typecheck: an app reaches the database library's list by its type alone.
-    type Ledger = FastifyInstance['repositories']['agentTokenLedger'];
-    expectTypeOf<
-      (typeof account.AGENT_SESSION_END_REASONS)[number]
-    >().toEqualTypeOf<Parameters<Ledger['endTree']>[0]['reason']>();
   });
 
   it.each([

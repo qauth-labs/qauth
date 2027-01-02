@@ -4805,6 +4805,19 @@ its refresh tokens in one fails when it commits, and nothing is revoked. A node 
 previous release fails the same way where you set a stricter default, so remove that
 default first.
 
+### An agent ends another by its name
+
+With `AUTHORITY_TREE_ENABLED` on, the `api` role serves two new paths,
+`/agent/v1-rc.0/tokens/{jti}/revoke` and `/agent/v1-rc.0/sessions/{tree_id}/revoke`
+([#1712](https://github.com/qauth-labs/qauth/issues/1712),
+[how](/integrate/agent-authorization/#end-an-agent-by-its-name)). There is no migration and
+no new grant, and with the switch off, its default, both answer `404`.
+
+- **A reverse proxy that sends paths to each role by a list needs `/agent/`** for the `api`
+  role. One that sends every other path there, as the reference proxy does, needs nothing.
+- A node of an earlier release answers `404`. Run this release on every node before your
+  agents count on it.
+
 ### The `admin` role needs two new grants for admin credentials
 
 Migration 0137 adds the functions `admin_enrolments_withdraw` and
