@@ -303,7 +303,8 @@ const plain = (
  *    (`realm-file.ts`, #707), and `GET /settings/brand/logo/<scheme>`,
  *    `GET /clients/<id>/logo` and `GET /agents/<id>/avatar`, a stored logo's or
  *    picture's PNG (`brand-logo.ts`, #695; `client-logo.ts`, #1511;
- *    `agent-avatar.ts`, #1730), each made from the console's own pages or typed by the admin (`Sec-Fetch-Site`), for a signed-in admin.
+ *    `agent-avatar.ts`, #1730), each made from the console's own pages or typed
+ *    by the admin (`Sec-Fetch-Site`), for a signed-in admin.
  * 10. Everything else is a page: `render` answers it, `no-store`. When another
  *    site opened it (`Sec-Fetch-Site: cross-site` or `same-site`) and the request has a session,
  *    a page with a link to it comes first, which calls no API (`arrival.ts`); the
