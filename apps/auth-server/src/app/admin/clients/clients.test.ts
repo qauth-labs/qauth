@@ -14,10 +14,14 @@ import {
   OPERATION_REGISTRY,
 } from '../../helpers/admin-operations';
 import { RESERVED_OPERATIONS } from '../../helpers/admin-operations-reserved';
+import { renderOperation } from '../approvals/display';
 import type { AdminRateLimitCheck } from '../pipeline';
 import {
   CLIENT_HEADER_LINES,
   clientChangeLines,
+  clientCreateLines,
+  CREATE_HEADER_LINES,
+  LINES_MAX,
   shownValue,
 } from './approval-lines';
 import {
@@ -36,6 +40,7 @@ import {
   CLIENT_OPERATION_IDS,
   type ClientCheckContext,
   clientSettingsProblems,
+  type ClientUpdateState,
   refuseDocumentClient,
 } from './operations';
 import { previewClientPatch } from './preview';
@@ -98,6 +103,9 @@ function clientRow(overrides: Record<string, unknown> = {}): OAuthClientRecord {
     environment: 'production',
     isAgent: false,
     maxAgentMode: null,
+    spawnAllowlist: [],
+    registeredRights: {},
+    eventAudiences: null,
     verifiedDomain: null,
     firstPartyProfile: null,
     firstPartyPolicy: null,
@@ -163,7 +171,7 @@ const operation = (id: string) => {
 };
 
 /** What `id` shows an approver of `body` against `state`. */
-const render = (id: string, body: unknown, state?: AdminClient) => {
+const render = (id: string, body: unknown, state?: ClientUpdateState) => {
   const entry = operation(id);
   if (entry.render === undefined) throw new Error(`${id} renders nothing`);
   return entry.render({
@@ -217,6 +225,9 @@ describe('the client field table (#632)', () => {
       idTokenSignedResponseAlg: 'write',
       isAgent: 'security',
       maxAgentMode: 'security',
+      spawnAllowlist: 'security',
+      registeredRights: 'security',
+      eventAudiences: 'security',
       verifiedDomain: 'security',
       firstPartyProfile: 'security',
       firstPartyPolicy: 'security',
@@ -1869,6 +1880,533 @@ describe('the preview of a client update (#632)', () => {
       ['redirectUris', 'loosening', 'security', true],
       ['environment', 'loosening', 'security', true],
     ]);
+  });
+});
+
+describe('what an operator gives an agent type, and who may report on agents (#1741)', () => {
+  const RIGHTS = {
+    github: {
+      actions: ['contents:read', 'pulls:write'],
+      locations: ['https://git.example.com/acme/widgets'],
+    },
+    linear: { actions: ['issues:read'] },
+  };
+  const NOTES = 'https://notes.example.com/api';
+  const agentType = (changes: Record<string, unknown> = {}) =>
+    client({
+      clientId: 'lead',
+      name: 'Lead',
+      isAgent: true,
+      maxAgentMode: 'exec',
+      tokenEndpointAuthMethod: 'private_key_jwt',
+      jwksUri: 'https://lead.example.com/jwks.json',
+      spawnAllowlist: ['reviewer'],
+      registeredRights: RIGHTS,
+      ...changes,
+    });
+  const agentTypes = new Set(['lead', 'reviewer', 'tester']);
+  /** Where the patch `body` of `state` is refused, each with the start of why. */
+  const refused = (
+    state: AdminClient,
+    body: Record<string, unknown>,
+    checks: ClientCheckContext = { ...context, agentTypes }
+  ) =>
+    clientSettingsProblems(applyClientPatch(state, body), checks).map(
+      ({ pointer, message }) => [pointer, message.split(':')[0]]
+    );
+  const NO_TYPE = 'names no agent type';
+
+  it.each<[string, AdminClient, Record<string, unknown>, string]>([
+    [
+      'added',
+      agentType(),
+      { spawnAllowlist: ['reviewer', 'tester'] },
+      'loosening',
+    ],
+    ['taken off', agentType(), { spawnAllowlist: [] }, 'tightening'],
+    [
+      'a right added',
+      agentType(),
+      { registeredRights: { jira: { actions: ['x'] } } },
+      'loosening',
+    ],
+    [
+      'a right taken away',
+      agentType(),
+      { registeredRights: { linear: null } },
+      'tightening',
+    ],
+    [
+      'the places unbound',
+      agentType(),
+      { registeredRights: { github: { locations: null } } },
+      'loosening',
+    ],
+    [
+      'the places bound',
+      agentType(),
+      { registeredRights: { linear: { locations: [] } } },
+      'tightening',
+    ],
+    [
+      'a resource to report about',
+      client(),
+      { eventAudiences: [NOTES] },
+      'loosening',
+    ],
+    [
+      'none to report about',
+      client({ eventAudiences: [NOTES] }),
+      { eventAudiences: null },
+      'tightening',
+    ],
+  ])(
+    'makes every change a security change, whatever its direction: %s',
+    (_what, state, body, direction) => {
+      const preview = previewClientPatch(
+        OPERATION_REGISTRY,
+        { realmId: REALM, clientId: CLIENT },
+        body,
+        state
+      );
+      expect(preview.classification).toMatchObject({
+        class: 'security',
+        effects: ['token-content'],
+        permissions: ['clients.security', 'clients.read'],
+      });
+      expect(preview.changes).toMatchObject([
+        { path: Object.keys(body)[0], direction, secret: false },
+      ]);
+    }
+  );
+
+  it('merges the rights adapter by adapter (RFC 7396), and null takes all of them', () => {
+    const rights = (body: unknown) =>
+      applyClientPatch(agentType(), { registeredRights: body }).client
+        .registeredRights;
+    expect(
+      rights({
+        github: { actions: ['contents:read'], locations: null },
+        linear: null,
+        jira: { actions: [], locations: [] },
+      })
+    ).toEqual({
+      github: { actions: ['contents:read'] },
+      jira: { actions: [], locations: [] },
+    });
+    expect(rights({})).toEqual(RIGHTS);
+    expect(rights(null)).toEqual({});
+    const body = clientPatchBodySchema();
+    expect(
+      body.safeParse({
+        registeredRights: { github: { locations: null }, linear: null },
+      }).success
+    ).toBe(true);
+    for (const registeredRights of [
+      { GitHub: null },
+      { github: { actions: null } },
+      { github: { scopes: [] } },
+      { github: { actions: ['with space'] } },
+      { github: { actions: ['a', 'a'] } },
+    ])
+      expect(
+        body.safeParse({ registeredRights }).success,
+        JSON.stringify(registeredRights)
+      ).toBe(false);
+  });
+
+  it('holds what a patch of the rights makes to the rules of the whole', () => {
+    expect(
+      refused(agentType(), { registeredRights: { jira: { locations: [] } } })
+    ).toMatchObject([['/registeredRights/jira/actions', expect.any(String)]]);
+    const fifteen = Object.fromEntries(
+      Array.from({ length: 15 }, (_, i) => [`a-${i}`, { actions: [] }])
+    );
+    expect(refused(agentType(), { registeredRights: fifteen })).toMatchObject([
+      ['/registeredRights', 'names more than 16 credential adapters'],
+    ]);
+    expect(
+      refused(agentType(), { registeredRights: { ...fifteen, github: null } })
+    ).toEqual([]);
+  });
+
+  it('takes the types and the rights on an agent type alone', () => {
+    const plain = client();
+    expect(refused(plain, { spawnAllowlist: ['reviewer'] })).toEqual([
+      [
+        '/spawnAllowlist',
+        'lists agent types to start on a client that is no agent type',
+      ],
+    ]);
+    expect(refused(plain, { registeredRights: RIGHTS })).toEqual([
+      [
+        '/registeredRights',
+        'registers rights for a client that is no agent type',
+      ],
+    ]);
+    // One that says it is an agent, and has no mode, is none.
+    expect(
+      refused(client({ isAgent: true }), { spawnAllowlist: ['reviewer'] })
+    ).toHaveLength(1);
+    expect(
+      refused(plain, { spawnAllowlist: [], registeredRights: {} })
+    ).toEqual([]);
+    // All of it at once, in the change that makes it one.
+    expect(
+      refused(plain, {
+        isAgent: true,
+        maxAgentMode: 'readonly',
+        spawnAllowlist: ['reviewer'],
+        registeredRights: RIGHTS,
+      })
+    ).toEqual([]);
+  });
+
+  it('takes an entry only when it is an agent type of the realm, and only asks when the list is named', () => {
+    const state = agentType({ spawnAllowlist: ['gone', 'reviewer'] });
+    expect(
+      refused(state, { spawnAllowlist: ['gone', 'reviewer', 'elsewhere'] })
+    ).toEqual([
+      ['/spawnAllowlist/0', NO_TYPE],
+      ['/spawnAllowlist/2', NO_TYPE],
+    ]);
+    // An entry that stopped being one holds off no other change, a lower mode above all.
+    expect(refused(state, { maxAgentMode: 'readonly' })).toEqual([]);
+    expect(
+      refused(state, { spawnAllowlist: ['reviewer', 'reviewer'] })
+    ).toEqual([]);
+  });
+
+  it('takes the types and the rights away with what makes the client an agent type, unless the patch names them', () => {
+    for (const body of [{ isAgent: false }, { maxAgentMode: null }]) {
+      const { client: after } = applyClientPatch(agentType(), body);
+      expect(after).toMatchObject({ spawnAllowlist: [], registeredRights: {} });
+      expect(refused(agentType(), body)).toEqual([]);
+      expect(
+        render(CLIENT_OPERATION_IDS.update, body, agentType()).fields?.map(
+          ({ label }) => label
+        )
+      ).toEqual(
+        expect.arrayContaining([
+          'spawnAllowlist removed',
+          'registeredRights linear action removed',
+        ])
+      );
+    }
+    expect(
+      refused(agentType(), { isAgent: false, spawnAllowlist: ['reviewer'] })
+    ).toMatchObject([['/spawnAllowlist', expect.any(String)]]);
+    // A lower mode leaves an agent type, and what it has.
+    expect(
+      applyClientPatch(agentType(), { maxAgentMode: 'readonly' }).client
+    ).toMatchObject({ spawnAllowlist: ['reviewer'], registeredRights: RIGHTS });
+  });
+
+  it('fits what a client loses in one approval, however much it held', () => {
+    const entries = (count: number, of: (i: number) => string) =>
+      Array.from({ length: count }, (_, i) => of(i));
+    const held = agentType({
+      spawnAllowlist: entries(50, (i) => `type-${i}`),
+      registeredRights: Object.fromEntries(
+        entries(16, (i) => `adapter-${i}`).map((adapter) => [
+          adapter,
+          {
+            actions: entries(64, (i) => `action:${i}`),
+            locations: entries(64, (i) => `https://${adapter}.example/${i}`),
+          },
+        ])
+      ),
+    });
+    for (const body of [{ isAgent: false }, { maxAgentMode: null }]) {
+      const applied = applyClientPatch(held, body);
+      expect(() => assertShownInFull(patch(body), held, applied)).not.toThrow();
+      expect(
+        render(CLIENT_OPERATION_IDS.update, body, held).fields?.slice(-2)
+      ).toEqual([
+        {
+          label: 'spawnAllowlist',
+          before: '50 entries',
+          value: 'none: every one of them is removed',
+        },
+        {
+          label: 'registeredRights',
+          before: expect.stringMatching(
+            /^1024 actions and 1024 locations of adapter-0, adapter-1, .*adapter-9$/
+          ),
+          value: 'none: every one of them is removed',
+        },
+      ]);
+    }
+    const reporter = client({
+      eventAudiences: entries(60, (i) => `https://notes.example/${i}`),
+    });
+    const open = { tokenEndpointAuthMethod: 'none' };
+    expect(
+      render(CLIENT_OPERATION_IDS.update, open, reporter).fields
+    ).toContainEqual({
+      label: 'eventAudiences',
+      before: '60 entries',
+      value: 'none: every one of them is removed',
+    });
+    // What stays in part, or is gained, is shown entry by entry, or not filed.
+    for (const body of [
+      { registeredRights: { 'adapter-0': null } },
+      { spawnAllowlist: ['type-0'] },
+    ])
+      expect(() =>
+        assertShownInFull(patch(body), held, applyClientPatch(held, body))
+      ).toThrow(expect.objectContaining({ statusCode: 422 }));
+  });
+
+  it('shows a list an earlier release left stored as gained, when a change gives it effect again', () => {
+    const left = agentType({ maxAgentMode: null });
+    const body = { maxAgentMode: 'exec' };
+    const preview = previewClientPatch(
+      OPERATION_REGISTRY,
+      { realmId: REALM, clientId: CLIENT },
+      body,
+      left
+    );
+    expect(preview.changes).toMatchObject([
+      { path: 'maxAgentMode', before: null, after: 'exec' },
+      {
+        path: 'spawnAllowlist',
+        before: [],
+        after: ['reviewer'],
+        direction: 'loosening',
+      },
+      {
+        path: 'registeredRights',
+        before: {},
+        after: RIGHTS,
+        direction: 'loosening',
+      },
+    ]);
+    const labels = (state: AdminClient, patched: unknown) =>
+      render(CLIENT_OPERATION_IDS.update, patched, state).fields?.map(
+        ({ label }) => label
+      );
+    expect(labels(left, body)).toEqual(
+      expect.arrayContaining([
+        'spawnAllowlist added',
+        'registeredRights github action added',
+      ])
+    );
+    // Naming the very list that is stored hides it no more than leaving it out.
+    expect(labels(left, { ...body, spawnAllowlist: ['reviewer'] })).toContain(
+      'spawnAllowlist added'
+    );
+    // Taken away in the same change, it is shown to go.
+    expect(labels(left, { ...body, spawnAllowlist: [] })).toContain(
+      'spawnAllowlist removed'
+    );
+    const open = client({
+      tokenEndpointAuthMethod: 'none',
+      eventAudiences: [NOTES],
+    });
+    expect(
+      labels(open, { tokenEndpointAuthMethod: 'client_secret_basic' })
+    ).toContain('eventAudiences added');
+  });
+
+  it('lets only a confidential client report on agents, and takes the list away from one made public', () => {
+    const reporter = client({ eventAudiences: [NOTES] });
+    expect(
+      refused(client({ tokenEndpointAuthMethod: 'none' }), {
+        eventAudiences: [NOTES],
+      })
+    ).toEqual([
+      ['/eventAudiences', 'lets a public client report what an agent did'],
+    ]);
+    expect(
+      applyClientPatch(reporter, { tokenEndpointAuthMethod: 'none' }).client
+        .eventAudiences
+    ).toEqual([]);
+    expect(
+      refused(reporter, {
+        tokenEndpointAuthMethod: 'none',
+        eventAudiences: [NOTES],
+      })
+    ).toMatchObject([['/eventAudiences', expect.any(String)]]);
+    const body = clientPatchBodySchema();
+    expect(body.safeParse({ eventAudiences: [NOTES] }).success).toBe(true);
+    for (const entry of ['notes', 'urn:qauth:aud:admin:v1-rc.0', `${NOTES}#a`])
+      expect(body.safeParse({ eventAudiences: [entry] }).success, entry).toBe(
+        false
+      );
+  });
+
+  it('refuses a URL with a user name or password, which no realm file could hold', () => {
+    const url = 'https://reader:s3cret@git.example.com/acme';
+    for (const [state, body, pointer] of [
+      [
+        agentType(),
+        { registeredRights: { github: { locations: [url] } } },
+        '/registeredRights/github/locations/0',
+      ],
+      [client(), { eventAudiences: [NOTES, url] }, '/eventAudiences/1'],
+    ] as const) {
+      const problems = clientSettingsProblems(applyClientPatch(state, body), {
+        ...context,
+        agentTypes,
+      });
+      expect(problems.map((problem) => problem.pointer)).toEqual([pointer]);
+      expect(JSON.stringify(problems)).not.toContain('s3cret');
+    }
+    // A creation reads no state to be checked against, so its body is refused
+    // before an approval that would show the password is filed.
+    const { error } = clientCreateBodySchema().safeParse({
+      name: 'Lead',
+      tokenEndpointAuthMethod: 'private_key_jwt',
+      grantTypes: ['authorization_code'],
+      registeredRights: { tracker: { actions: ['a'], locations: [url] } },
+      eventAudiences: [NOTES, url],
+    });
+    expect(error?.issues.map((issue) => issue.path)).toEqual([
+      ['registeredRights', 'tracker', 'locations', 0],
+      ['eventAudiences', 1],
+    ]);
+    expect(JSON.stringify(error)).not.toContain('s3cret');
+  });
+
+  it('shows an approver each type with its name, and each action and place, added and removed', () => {
+    const names = {
+      reviewer: 'Code reviewer',
+      tester: 'Test runner',
+      long: 'ş'.repeat(200),
+    };
+    const shown = render(
+      CLIENT_OPERATION_IDS.update,
+      {
+        spawnAllowlist: ['tester', 'long'],
+        registeredRights: {
+          github: {
+            actions: ['contents:read', 'contents:write'],
+            locations: null,
+          },
+          jira: { actions: ['issues:read'], locations: ['https://j.example'] },
+          linear: null,
+        },
+      },
+      {
+        ...agentType({ spawnAllowlist: ['reviewer', 'gone'] }),
+        agentTypeNames: names,
+      }
+    );
+    expect(shown.fields?.slice(CLIENT_HEADER_LINES)).toEqual([
+      { label: 'spawnAllowlist removed', value: 'reviewer (Code reviewer)' },
+      {
+        label: 'spawnAllowlist removed',
+        value: 'gone (no agent type of the realm now)',
+      },
+      { label: 'spawnAllowlist added', value: 'tester (Test runner)' },
+      {
+        label: 'spawnAllowlist added',
+        value: 'long (its name is too long to show here)',
+      },
+      {
+        label: 'registeredRights github',
+        before: 'only the places listed',
+        value: 'every place',
+      },
+      { label: 'registeredRights github action removed', value: 'pulls:write' },
+      {
+        label: 'registeredRights github action added',
+        value: 'contents:write',
+      },
+      {
+        label: 'registeredRights github location removed',
+        value: 'https://git.example.com/acme/widgets',
+      },
+      {
+        label: 'registeredRights jira',
+        before: 'no right of this adapter',
+        value: 'only the places listed',
+      },
+      { label: 'registeredRights jira action added', value: 'issues:read' },
+      {
+        label: 'registeredRights jira location added',
+        value: 'https://j.example',
+      },
+      {
+        label: 'registeredRights linear',
+        before: 'every place',
+        value: 'no right of this adapter',
+      },
+      { label: 'registeredRights linear action removed', value: 'issues:read' },
+    ]);
+  });
+
+  it('shows an approver a registration the same way, and files none it cannot show whole', () => {
+    const create = {
+      name: 'Lead',
+      tokenEndpointAuthMethod: 'private_key_jwt',
+      grantTypes: ['authorization_code'],
+      isAgent: true,
+      maxAgentMode: 'exec',
+      spawnAllowlist: ['reviewer'],
+      registeredRights: { tracker: { actions: ['a', 'b'], locations: [] } },
+    };
+    expect(
+      clientCreateLines(create, CREATE_HEADER_LINES).fields.slice(-5)
+    ).toEqual([
+      { label: 'maxAgentMode', value: 'exec' },
+      { label: 'spawnAllowlist', value: 'reviewer' },
+      { label: 'registeredRights tracker', value: 'no place' },
+      { label: 'registeredRights tracker action added', value: 'a' },
+      { label: 'registeredRights tracker action added', value: 'b' },
+    ]);
+    // As the approval is filed: it takes no `before` of an operation that reads no state.
+    expect(
+      renderOperation(
+        {
+          operationId: CLIENT_OPERATION_IDS.create,
+          request: {
+            method: 'POST',
+            params: { realmId: REALM },
+            query: {},
+            body: create,
+          },
+          reason: null,
+        },
+        OPERATION_REGISTRY
+      ).fields
+    ).toContainEqual({ label: 'registeredRights tracker', value: 'no place' });
+    const body = clientCreateBodySchema();
+    expect(body.safeParse(create).success).toBe(true);
+    expect(
+      body.safeParse({
+        ...create,
+        registeredRights: {
+          tracker: {
+            actions: Array.from({ length: LINES_MAX }, (_, i) => `a:${i}`),
+          },
+        },
+      }).success
+    ).toBe(false);
+  });
+
+  it('binds an approval to the client, whatever its agent types are called', () => {
+    const update = operation(CLIENT_OPERATION_IDS.update);
+    const state = agentType();
+    expect(
+      update.stateVersion?.({ ...state, agentTypeNames: { reviewer: 'R' } })
+    ).toBe(adminClientVersion(state));
+    for (const changed of [
+      { spawnAllowlist: [] },
+      { registeredRights: {} },
+      { eventAudiences: [NOTES] },
+    ])
+      expect(adminClientVersion(agentType(changed))).not.toBe(
+        adminClientVersion(state)
+      );
+  });
+
+  it('shows stored rights it cannot read as none', () => {
+    expect(
+      agentType({ registeredRights: { github: ['contents:read'] } })
+        .registeredRights
+    ).toEqual({});
   });
 });
 

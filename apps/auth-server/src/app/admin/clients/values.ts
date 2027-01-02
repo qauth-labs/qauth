@@ -1,5 +1,6 @@
 import { CLIENT_SIGN_IN_POLICY_SCHEMA } from '@qauth-labs/fastify-plugin-realm-policy';
 import {
+  agentRightsSchema,
   boundedArray,
   boundedRecord,
   CLIENT_JWK_MAX_MEMBERS,
@@ -8,6 +9,8 @@ import {
   FIRST_PARTY_PROFILES,
   FIRST_PARTY_REASON_MAX_LENGTH,
   idTokenSignedResponseAlgSchema,
+  protectedResourceIndicatorProblem,
+  SPAWN_ALLOWLIST_MAX_ENTRIES,
 } from '@qauth-labs/shared-validation';
 import { z } from 'zod';
 
@@ -60,6 +63,20 @@ export const firstPartyFlowsSchema = boundedArray(
   z.array(z.enum(FIRST_PARTY_FLOWS)).min(1),
   FIRST_PARTY_FLOWS.length
 );
+
+/** A client_id, as the realm file takes one. */
+const clientIdToken = z.string().min(1).max(255);
+
+/** A resource a client may report about (ADR-014 §7), by the rules of a registered resource. */
+const eventAudience = z.string().superRefine((value, context) => {
+  const problem = protectedResourceIndicatorProblem(value);
+  if (problem !== undefined) {
+    context.addIssue({
+      code: 'custom',
+      message: `an entry of eventAudiences ${problem}`,
+    });
+  }
+});
 
 /**
  * A public JWK: a key with a private member is refused here, before an
@@ -122,6 +139,12 @@ export const CLIENT_VALUE_SCHEMAS = {
   environment: z.enum(ENVIRONMENTS),
   isAgent: z.boolean(),
   maxAgentMode: z.enum(AGENT_MODES),
+  spawnAllowlist: boundedArray(
+    z.array(clientIdToken),
+    SPAWN_ALLOWLIST_MAX_ENTRIES
+  ),
+  registeredRights: agentRightsSchema,
+  eventAudiences: boundedArray(z.array(eventAudience), CLIENT_LIST_MAX),
   verifiedDomain: z.string().min(1).max(253),
   firstPartyProfile: z.enum(FIRST_PARTY_PROFILES),
   firstPartyPolicy: z.strictObject({

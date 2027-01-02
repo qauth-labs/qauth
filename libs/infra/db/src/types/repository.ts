@@ -71,9 +71,10 @@ export type NewOAuthClient = InferInsertModel<typeof oauthClients>;
  * clear it could obtain the bearer tokens its operator meant to refuse. And
  * `clientCredentialsScopes` (#891): an owner who could clear it could mint
  * tokens without a user for the scopes its users grant it. And
- * `spawnAllowlist` (#1687) and `registeredRights` (#1701): only a realm file's
- * entry says which agent types an agent type may start, and the most it may hold.
- * And `eventAudiences` (#1678): only an operator says what a client may report.
+ * `spawnAllowlist` (#1687) and `registeredRights` (#1701): only an operator says
+ * which agent types an agent type may start, and the most it may hold, in the
+ * admin API (`AdminUpdateOAuthClient`) or a realm file.
+ * And `eventAudiences` (#1678), what a client may report, for the same reason.
  */
 export type UpdateOAuthClient = Partial<
   Omit<
@@ -133,12 +134,13 @@ export type UpdateOAuthClient = Partial<
  * The columns the admin API's client operations write (#632, ADR-019
  * Decision 7): a client's settings, its operator-set trust (the first-party
  * profile, its policy and reason, the verified domain, DPoP binding, the
- * `client_credentials` scopes, the agent fields, the environment), its own
- * token lifetimes and introspection budget (#750), its own sign-in policy
+ * `client_credentials` scopes, the agent fields, with the agent types an agent
+ * type may start and the rights it may hold, the resources the client may report
+ * about (#1741), the environment), its own token lifetimes and introspection budget (#750), its own sign-in policy
  * (#1511), and its suspension.
  * Left out: the identity and ownership of the row, its secret (rotated by
  * DEV-04), and what only the seed manifest writes (ID-JAG
- * targets, the agent types an agent type may start and the rights it may hold, the resources it may report about, passkey origins, hosted flows, the registration challenge, the
+ * targets, passkey origins, hosted flows, the registration challenge, the
  * audience, the management API's allowlist) or what records how it was made (`metadata`,
  * `dynamicRegisteredAt`, `provisionedByOperator`). The repository drops any
  * other key at run time too.
@@ -165,6 +167,9 @@ export type AdminUpdateOAuthClient = Partial<
     | 'environment'
     | 'isAgent'
     | 'maxAgentMode'
+    | 'spawnAllowlist'
+    | 'registeredRights'
+    | 'eventAudiences'
     | 'verifiedDomain'
     | 'firstPartyProfile'
     | 'firstPartyPolicy'
@@ -186,7 +191,7 @@ export type AdminUpdateOAuthClient = Partial<
  * file's client entry, which is the whole client as the seed manifest writes
  * it. The admin API's columns but the lifetimes, the introspection budget
  * and the suspension, which a realm file does not carry, and what only the seed manifest wrote before
- * (the ID-JAG targets, the agent types an agent type may start and the rights it may hold, the resources a client may report about, the passkey
+ * (the ID-JAG targets, the passkey
  * origins, the hosted flows, the registration challenge, the audience, the management API's allowlist). Left out: the identity and ownership
  * of the row, its secret, its suspension and how it was made. The repository
  * drops any other key at run time too.
@@ -238,6 +243,12 @@ export interface RealmClientFilter {
    * case-insensitively and literally: `%`, `_` and a backslash match themselves.
    */
   readonly search?: string;
+  /**
+   * Keep only the agent types (`isAgentType`), or with `false` only the other
+   * clients (#1741): what a `spawnAllowlist` may name is found in a realm of any
+   * size, among however many clients registered themselves.
+   */
+  readonly agentType?: boolean;
 }
 
 /**

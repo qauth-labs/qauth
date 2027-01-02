@@ -38,6 +38,33 @@ schemas:
       additionalProperties: false
     maxProperties: 16
     source: libs/shared/validation/src/lib/agent-rights.ts
+  AgentRightsPatch:
+    type: object
+    propertyNames:
+      type: string
+      pattern: "^[a-z0-9][a-z0-9-]{0,31}$"
+    additionalProperties:
+      anyOf:
+        - type: object
+          properties:
+            actions:
+              maxItems: 64
+              type: array
+              items: { type: string, pattern: "^[!-~]{1,128}$" }
+              uniqueItems: true
+              $comment: "unrepresentable: refinement"
+            locations:
+              anyOf:
+                - maxItems: 64
+                  type: array
+                  items: { type: string, pattern: "^[!-~]{1,512}$" }
+                  uniqueItems: true
+                  $comment: "unrepresentable: refinement"
+                - { type: "null" }
+          additionalProperties: false
+        - { type: "null" }
+    maxProperties: 32
+    source: libs/shared/validation/src/lib/agent-rights.ts
   AgentRootCeiling:
     type: object
     properties:

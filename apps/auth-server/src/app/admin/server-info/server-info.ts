@@ -42,6 +42,12 @@ export interface ServerInfo {
   readonly version: string;
   /** Every deployment switch, in the configuration registry's order. */
   readonly switches: DeploymentSwitch[];
+  /**
+   * `AGENT_BEARER_LEAF_RESOURCES` (ADR-014 §3, #1741): the resources at which an
+   * agent's token is bound to no key. No switch and no setting of a client, so
+   * an operator who reads what an agent type may do finds it here.
+   */
+  readonly agentBearerLeafResources: string[];
   /** The experimental features this deployment turns on, in the registry's order. */
   readonly experimental: EnabledExperimentalFeature[];
 }
@@ -97,10 +103,12 @@ export function buildServerInfo(input: {
   readonly registry: readonly ConfigKey[];
   readonly config: Readonly<Record<string, unknown>>;
   readonly experimental: readonly ExperimentalItem[];
+  readonly agentBearerLeafResources: readonly string[];
 }): ServerInfo {
   return {
     version: input.version,
     switches: deploymentSwitches(input.registry, input.config),
+    agentBearerLeafResources: [...input.agentBearerLeafResources],
     experimental: input.experimental.map((item) => ({
       feature: item.id,
       title: item.title,

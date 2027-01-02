@@ -82,6 +82,9 @@ export type ClientField =
   | 'firstPartyPolicy'
   | 'isAgent'
   | 'maxAgentMode'
+  | 'spawnAllowlist'
+  | 'registeredRights'
+  | 'eventAudiences'
   | 'tokenEndpointAuthMethod'
   | 'jwksUri'
   | 'jwks';
@@ -114,6 +117,9 @@ export const CLIENT_FIELD_DOCS: Readonly<Record<ClientField, string>> = {
   firstPartyPolicy: `${FIRST_PARTY_DOCS}#settings`,
   isAgent: `${AGENT_DOCS}#1-agent-client-type-is_agent`,
   maxAgentMode: `${AGENT_DOCS}#3-scope-modes-readonly--admin--exec`,
+  spawnAllowlist: `${CLIENTS_DOCS}#which-agents-an-agent-type-may-start`,
+  registeredRights: `${CLIENTS_DOCS}#what-an-agent-type-may-ever-hold`,
+  eventAudiences: `${CLIENTS_DOCS}#who-may-report-what-an-agent-did`,
   tokenEndpointAuthMethod: `${OAUTH_DOCS}#client-authentication-with-private_key_jwt-rfc-7523-22`,
   jwksUri: `${OAUTH_DOCS}#client-authentication-with-private_key_jwt-rfc-7523-22`,
   jwks: `${OAUTH_DOCS}#client-authentication-with-private_key_jwt-rfc-7523-22`,
@@ -142,6 +148,9 @@ const FIELD_DEFAULTS: Partial<Readonly<Record<ClientField, unknown>>> = {
   firstPartyPolicy: null,
   isAgent: false,
   maxAgentMode: null,
+  spawnAllowlist: [],
+  registeredRights: {},
+  eventAudiences: [],
   jwksUri: null,
   jwks: null,
 };
@@ -215,6 +224,12 @@ export function useClientFieldLabel(): (path: string) => string | undefined {
         return t('admin.clients.field.agent');
       case 'maxAgentMode':
         return t('admin.clients.field.agent-mode');
+      case 'spawnAllowlist':
+        return t('admin.clients.field.spawn-allowlist');
+      case 'registeredRights':
+        return t('admin.clients.field.registered-rights');
+      case 'eventAudiences':
+        return t('admin.clients.field.event-audiences');
       case 'tokenEndpointAuthMethod':
         return t('admin.clients.field.auth-method');
       case 'jwksUri':
@@ -284,6 +299,12 @@ function useClientFieldSummary(): (field: ClientField) => string {
         return t('admin.clients.summary.agent');
       case 'maxAgentMode':
         return t('admin.clients.summary.agent-mode');
+      case 'spawnAllowlist':
+        return t('admin.clients.summary.spawn-allowlist');
+      case 'registeredRights':
+        return t('admin.clients.summary.registered-rights');
+      case 'eventAudiences':
+        return t('admin.clients.summary.event-audiences');
       case 'tokenEndpointAuthMethod':
         return t('admin.clients.summary.auth-method');
       case 'jwksUri':
@@ -468,7 +489,7 @@ export function TextControl({
 }
 
 /** A field of one entry a line. */
-function LinesControl({
+export function LinesControl({
   field,
   value,
   onChange,
@@ -695,7 +716,9 @@ export type ClientFormProblem =
   | { readonly kind: 'required' }
   | { readonly kind: 'whole-number' }
   | { readonly kind: 'longer-than-realm'; readonly seconds: number }
-  | { readonly kind: 'keys' };
+  | { readonly kind: 'keys' }
+  | { readonly kind: 'adapter-name' }
+  | { readonly kind: 'adapter-twice'; readonly adapter: string };
 
 /**
  * What the Settings tab's draft gets wrong before anything is asked (#701, ADR-020 Appendix): a
@@ -786,7 +809,7 @@ export function settingsPatchOf(
 }
 
 /** A form's reason as its field shows it. */
-function useProblemText(): (problem: ClientFormProblem) => string {
+export function useProblemText(): (problem: ClientFormProblem) => string {
   const { t, formatNumber } = useTranslator();
   return (problem) => {
     switch (problem.kind) {
@@ -800,6 +823,12 @@ function useProblemText(): (problem: ClientFormProblem) => string {
         });
       case 'keys':
         return t('admin.clients.problem.keys');
+      case 'adapter-name':
+        return t('admin.clients.problem.adapter-name');
+      case 'adapter-twice':
+        return t('admin.clients.problem.adapter-twice', {
+          adapter: problem.adapter,
+        });
     }
   };
 }
@@ -1107,8 +1136,7 @@ export interface AccessDraft {
   readonly flows: readonly string[];
   readonly emailCodeAfterPassword: boolean;
   readonly pkceRequired: boolean;
-  readonly isAgent: boolean;
-  readonly maxAgentMode: string;
+  readonly eventAudiences: string;
 }
 
 export function accessDraftOf(client: AdminSchemas.AdminClient): AccessDraft {
@@ -1126,8 +1154,7 @@ export function accessDraftOf(client: AdminSchemas.AdminClient): AccessDraft {
     emailCodeAfterPassword:
       client.firstPartyPolicy?.emailCodeAfterPassword ?? false,
     pkceRequired: client.firstPartyPolicy?.pkceRequired ?? true,
-    isAgent: client.isAgent,
-    maxAgentMode: client.maxAgentMode ?? '',
+    eventAudiences: client.eventAudiences.join('\n'),
   };
 }
 
@@ -1246,16 +1273,17 @@ export function accessPatchOf(
     if (!sameValue(policy, client.firstPartyPolicy))
       patch['firstPartyPolicy'] = policy;
   }
-  if (draft.isAgent !== client.isAgent) patch['isAgent'] = draft.isAgent;
-  const mode = draft.maxAgentMode === '' ? null : draft.maxAgentMode;
-  if (mode !== client.maxAgentMode) patch['maxAgentMode'] = mode;
+  const eventAudiences = linesIn(draft.eventAudiences);
+  if (!sameValue(eventAudiences, client.eventAudiences))
+    patch['eventAudiences'] = eventAudiences;
   return patch;
 }
 
 /**
  * The Access tab's form: the redirect and post-logout URIs, the flows (the device grant and
  * ID-JAG only where the deployment has them), the scopes, PKCE and DPoP, first-party trust and the
- * agent fields. PAR and JAR come with federation (#726), and the form says so.
+ * resources the client may report on (#1741), which no public client has. PAR and JAR come with
+ * federation (#726), and the form says so.
  */
 export function ClientAccessForm({
   client,
@@ -1467,43 +1495,21 @@ export function ClientAccessForm({
           )}
         />
       ) : null}
-      <ClientSettingRow
-        field="isAgent"
-        value={client.isAgent}
-        control={(field) => (
-          <CheckControl
-            field={field}
-            checked={draft.isAgent}
-            onChange={(value) => set('isAgent', value)}
-            disabled={locked}
-          >
-            {t('admin.clients.agent.check')}
-          </CheckControl>
-        )}
-      />
-      {draft.isAgent ? (
+      {client.tokenEndpointAuthMethod === 'none' &&
+      client.eventAudiences.length === 0 ? null : (
         <ClientSettingRow
-          field="maxAgentMode"
-          value={client.maxAgentMode}
+          field="eventAudiences"
+          value={client.eventAudiences}
           control={(field) => (
-            <SelectControl
+            <LinesControl
               field={field}
-              value={draft.maxAgentMode}
-              onChange={(value) => set('maxAgentMode', value)}
+              value={draft.eventAudiences}
+              onChange={(value) => set('eventAudiences', value)}
               disabled={locked}
-              options={[
-                { value: '', label: t('admin.clients.agent-mode.none') },
-                {
-                  value: 'readonly',
-                  label: t('admin.clients.agent-mode.readonly'),
-                },
-                { value: 'admin', label: t('admin.clients.agent-mode.admin') },
-                { value: 'exec', label: t('admin.clients.agent-mode.exec') },
-              ]}
             />
           )}
         />
-      ) : null}
+      )}
       <NotYet heading={t('admin.clients.access.not-yet')}>
         {t('admin.clients.access.par-jar')}
       </NotYet>
@@ -1934,13 +1940,13 @@ export function ClientKeysForm({
 
 /**
  * A change's preview as the review shows it: the admin API's, with the sign-in policy, which is
- * several settings in one field, in the words of `signInText`, and an empty agent mode as
- * `noAgentMode`, the form's own word for it.
+ * several settings in one field, in the words of `signInText`, and the agent fields in those of
+ * `agentText`: an empty mode by the form's own word for it, the agent types by their names.
  */
 export function clientPreviewOf(
   preview: AdminSchemas.AdminChangePreview,
   signInText: (policy: unknown) => string,
-  noAgentMode: string
+  agentText: (path: string, value: unknown) => unknown
 ): ChangePreviewData {
   return {
     class: preview.class,
@@ -1949,22 +1955,15 @@ export function clientPreviewOf(
     eligibleApprovers: preview.eligibleApprovers,
     endingAgentNodes: preview.endingAgentNodes,
     changes: preview.changes.map((change) => {
-      switch (change.path) {
-        case 'signInPolicy':
-          return {
-            ...change,
-            before: signInText(change.before),
-            after: signInText(change.after),
-          };
-        case 'maxAgentMode':
-          return {
-            ...change,
-            before: change.before ?? noAgentMode,
-            after: change.after ?? noAgentMode,
-          };
-        default:
-          return { ...change };
-      }
+      const shown =
+        change.path === 'signInPolicy'
+          ? signInText
+          : (value: unknown) => agentText(change.path, value);
+      return {
+        ...change,
+        before: shown(change.before),
+        after: shown(change.after),
+      };
     }),
   };
 }

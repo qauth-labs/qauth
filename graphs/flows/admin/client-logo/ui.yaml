@@ -49,7 +49,7 @@ nodes:
       - client_logo_section.refused
       - client_logo_section.failed
     frame: never
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:483
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:493
   sectionHeading:
     type: text
     component: Heading

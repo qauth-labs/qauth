@@ -53,6 +53,7 @@ const PAGES: readonly {
     titles: [
       'Settings · Client',
       'Access · Client',
+      'Agent · Client',
       'Credentials · Client',
       'Sessions · Client',
       'Roles · Client',

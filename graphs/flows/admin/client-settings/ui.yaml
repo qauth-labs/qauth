@@ -1,7 +1,8 @@
-# A client's page of the admin console, with its Settings and Access tabs and the Credentials tab's key form (#701,
-# #1511; ADR-020 §3 and Appendix), as the console draws them
+# A client's page of the admin console, with its Settings, Access and Agent tabs and the Credentials tab's key form (#701,
+# #1511, #1741; ADR-020 §3 and Appendix), as the console draws them
 # (apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx), with the forms
-# (apps/admin-console/src/components/clients.tsx, apps/admin-console/src/components/client-sign-in.tsx), the setting rows every settings screen shares
+# (apps/admin-console/src/components/clients.tsx, apps/admin-console/src/components/client-agent.tsx,
+# apps/admin-console/src/components/client-sign-in.tsx), the setting rows every settings screen shares
 # (SettingRow in apps/admin-console/src/components/realm-policy.tsx) and the change review every administration screen
 # shares (apps/admin-console/src/components/administration.tsx).
 #
@@ -12,13 +13,14 @@
 #   opens no step-up dialog.
 # - Each field is a setting row: its label, a summary of what it does, a link to its documentation, the value the
 #   client holds and its control; an error under it names what it takes. Here the name, the access token lifetime,
-#   the MFA of the client's own sign-in policy, the redirect URIs and the authentication method stand for the fields of
-#   the four forms.
+#   the MFA of the client's own sign-in policy, the redirect URIs, the agent's mode, an agent it may start, an adapter with
+#   its actions and the authentication method stand for the fields of the five forms.
 # - The Settings tab draws its two forms one under the other, each with its own Review the change; here the one the
 #   admin changes is drawn.
 # - The client's facts are a list of terms and values; times are said in UTC.
 # - Not drawn: the shell (flows/admin/server-info/ui.yaml); the facts one by one; the other fields of the forms; the
-#   Access tab's note of what is not on the page yet; the Settings tab's logo (flows/admin/client-logo/ui.yaml); the
+#   Access tab's note of what is not on the page yet; the Agent tab's stored JSON, which its heading opens, its buttons
+#   that add and remove an adapter, and what it says to a client that is no agent with a mode; the Settings tab's logo (flows/admin/client-logo/ui.yaml); the
 #   Credentials tab's secrets
 #   (flows/admin/client-secrets/ui.yaml); and the focus as a review opens, which goes to the region around it, a node
 #   with no role or name of its own.
@@ -27,7 +29,7 @@ kind: ui
 id: admin.client-settings
 flow: admin.client-settings
 status: captured
-title: A client's page of the admin console, with its Settings and Access tabs and its key form
+title: A client's page of the admin console, with its Settings, Access and Agent tabs and its key form
 catalog: catalog/en.json
 locales: [en]
 kit: ../../../kits/libs-ui
@@ -40,6 +42,9 @@ samples:
   reason: denied
   seconds: '3,600'
   methods: Password
+  agentName: Code reviewer
+  agentClientId: code-reviewer
+  adapter: github
   mfa: Optional
   min: '60'
   max: '300'
@@ -69,7 +74,7 @@ nodes:
         clientNotFound,
       ]
     frame: never
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:135
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:142
   # The way back to the list.
   backLink:
     type: action
@@ -92,20 +97,20 @@ nodes:
         updated,
         clientNotFound,
       ]
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:137
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:144
   notFoundHeading:
     type: text
     component: Heading
     role: heading
     text: { key: ClientSettings.notFoundHeading }
     in: [clientNotFound]
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:150
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:157
   notFoundBody:
     type: text
     component: Text
     text: { key: ClientSettings.notFoundBody, params: { realm: realm } }
     in: [clientNotFound]
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:151
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:158
   clientHeading:
     type: text
     component: Heading
@@ -124,7 +129,7 @@ nodes:
         clientMoved,
         updated,
       ]
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:338
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:348
   clientBody:
     type: text
     component: Text
@@ -142,7 +147,7 @@ nodes:
         clientMoved,
         updated,
       ]
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:339
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:349
   # What the change before this page load did: a success alert that takes the focus.
   doneNotice:
     type: status
@@ -151,7 +156,7 @@ nodes:
     tone: success
     text: { key: ClientSettings.doneUpdated }
     in: [updated]
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:1227
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:1245
   # A client registered from its metadata document: read-only, with a link to its document when it is https.
   cimdNotice:
     type: status
@@ -161,7 +166,7 @@ nodes:
     text: { key: ClientSettings.cimd }
     when: cimd
     in: [clientShown]
-    source: apps/admin-console/src/components/clients.tsx:1974
+    source: apps/admin-console/src/components/clients.tsx:1973
   cimdLink:
     type: action
     component: LinkButton
@@ -170,7 +175,7 @@ nodes:
     text: { key: ClientSettings.cimdLink }
     when: cimd
     in: [clientShown]
-    source: apps/admin-console/src/components/clients.tsx:1979
+    source: apps/admin-console/src/components/clients.tsx:1978
   # The page holds no version of the client: it changes nothing.
   staleNotice:
     type: alert
@@ -180,7 +185,7 @@ nodes:
     text: { key: ClientSettings.stale }
     when: "version == 'none'"
     in: [clientShown]
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:357
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:367
   # The client changed since the page loaded: a preview read another version, or a save was refused (412).
   movedNotice:
     type: alert
@@ -190,7 +195,7 @@ nodes:
     text: { key: ClientSettings.moved }
     when: wasMoved
     in: [reviewing, saving, steppingUp, notMade, clientMoved]
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:344
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:354
   reloadLink:
     type: action
     component: LinkButton
@@ -200,7 +205,7 @@ nodes:
     emits: RELOAD
     when: wasMoved
     in: [notMade, clientMoved]
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:346
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:356
   # Why the preview could not be had.
   previewAlert:
     type: alert
@@ -217,7 +222,7 @@ nodes:
           ],
       }
     in: [previewFailed]
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:359
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:369
   factsHeading:
     type: text
     component: Heading
@@ -236,7 +241,7 @@ nodes:
         clientMoved,
         updated,
       ]
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:377
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:387
   # The tabs: a navigation landmark of links, the current one marked.
   tabs:
     type: list
@@ -256,7 +261,7 @@ nodes:
         clientMoved,
         updated,
       ]
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:440
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:450
 
   # The tab's form, of which the Settings tab has two: disabled while a preview or a review is open, while the page holds no current version, and for a
   # client registered from its document.
@@ -271,6 +276,7 @@ nodes:
             ClientSettings.settingsHeading,
             ClientSettings.signInHeading,
             ClientSettings.accessHeading,
+            ClientSettings.agentHeading,
             ClientSettings.keysHeading,
           ],
       }
@@ -287,7 +293,7 @@ nodes:
         clientMoved,
         updated,
       ]
-    source: apps/admin-console/src/components/clients.tsx:841
+    source: apps/admin-console/src/components/clients.tsx:870
   signInBody:
     type: text
     component: Text
@@ -313,9 +319,9 @@ nodes:
     role: alert
     tone: danger
     text: { key: ClientSettings.problemSummary }
-    when: "form in ['settings', 'signIn']"
+    when: "form in ['settings', 'signIn', 'agent']"
     in: [formRefused]
-    source: apps/admin-console/src/components/clients.tsx:906
+    source: apps/admin-console/src/components/clients.tsx:935
   unchangedAlert:
     type: status
     component: Status
@@ -324,7 +330,7 @@ nodes:
     text: { key: ClientSettings.unchanged }
     when: saidUnchanged
     in: [clientShown, formRefused]
-    source: apps/admin-console/src/components/clients.tsx:908
+    source: apps/admin-console/src/components/clients.tsx:937
   nameField:
     type: field
     component: TextField
@@ -348,7 +354,7 @@ nodes:
     disabledIn:
       [previewing, reviewing, saving, steppingUp, notMade, clientMoved]
     disabledWhen: "cimd or version == 'none'"
-    source: apps/admin-console/src/components/clients.tsx:918
+    source: apps/admin-console/src/components/clients.tsx:947
   accessLifetimeField:
     type: field
     component: TextField
@@ -372,7 +378,7 @@ nodes:
     disabledIn:
       [previewing, reviewing, saving, steppingUp, notMade, clientMoved]
     disabledWhen: "cimd or version == 'none'"
-    source: apps/admin-console/src/components/clients.tsx:1012
+    source: apps/admin-console/src/components/clients.tsx:1041
   # The realm's lifetime the field may not exceed, or that it is the realm's to say.
   accessLifetimeHelp:
     type: text
@@ -396,7 +402,7 @@ nodes:
         clientMoved,
         updated,
       ]
-    source: apps/admin-console/src/components/clients.tsx:1019
+    source: apps/admin-console/src/components/clients.tsx:1048
   # Under a field that does not pass, what it takes.
   fieldError:
     type: text
@@ -409,15 +415,24 @@ nodes:
             ClientSettings.wholeNumber,
             ClientSettings.longerThanRealm,
             ClientSettings.keysInvalid,
+            ClientSettings.adapterName,
+            ClientSettings.adapterTwice,
             ClientSettings.chooseOne,
             ClientSettings.methodNotAllowed,
             ClientSettings.looser,
             ClientSettings.secondsBetween,
           ],
-        params: { seconds: seconds, methods: methods, min: min, max: max },
+        params:
+          {
+            seconds: seconds,
+            methods: methods,
+            min: min,
+            max: max,
+            adapter: adapter,
+          },
       }
     in: [formRefused]
-    source: apps/admin-console/src/components/clients.tsx:431
+    source: apps/admin-console/src/components/clients.tsx:452
   # The MFA of the client's own policy: the realm's, which it names, or one at least as strict.
   mfaSelect:
     type: field
@@ -465,7 +480,130 @@ nodes:
     disabledIn:
       [previewing, reviewing, saving, steppingUp, notMade, clientMoved]
     disabledWhen: "cimd or version == 'none'"
-    source: apps/admin-console/src/components/clients.tsx:1291
+    source: apps/admin-console/src/components/clients.tsx:1319
+  # The Agent tab: what an agent of the client may do (#1741). Drawn for an agent with a mode: any other client is
+  # offered neither the agents nor the rights, and the form says why.
+  agentBody:
+    type: text
+    component: Text
+    text: { key: ClientSettings.agentBody }
+    when: "form == 'agent'"
+    in:
+      [
+        clientShown,
+        formRefused,
+        previewing,
+        previewFailed,
+        reviewing,
+        saving,
+        steppingUp,
+        notMade,
+        clientMoved,
+        updated,
+      ]
+    source: apps/admin-console/src/components/client-agent.tsx:398
+  agentModeSelect:
+    type: field
+    component: Select
+    role: combobox
+    text: { key: ClientSettings.fieldAgentMode }
+    value: { key: ClientSettings.agentModeAdmin }
+    when: "form == 'agent'"
+    in:
+      [
+        clientShown,
+        formRefused,
+        previewing,
+        previewFailed,
+        reviewing,
+        saving,
+        steppingUp,
+        notMade,
+        clientMoved,
+        updated,
+      ]
+    disabledIn:
+      [previewing, reviewing, saving, steppingUp, notMade, clientMoved]
+    disabledWhen: "cimd or version == 'none'"
+    source: apps/admin-console/src/components/client-agent.tsx:433
+  # One choice for each agent type of the realm, by its name and client ID.
+  spawnChoice:
+    type: field
+    component: Checkbox
+    role: checkbox
+    text:
+      {
+        key: ClientSettings.agentType,
+        params: { agentName: agentName, agentClientId: agentClientId },
+      }
+    checked: true
+    when: "form == 'agent'"
+    in:
+      [
+        clientShown,
+        formRefused,
+        previewing,
+        previewFailed,
+        reviewing,
+        saving,
+        steppingUp,
+        notMade,
+        clientMoved,
+        updated,
+      ]
+    disabledIn:
+      [previewing, reviewing, saving, steppingUp, notMade, clientMoved]
+    disabledWhen: "cimd or version == 'none'"
+    source: apps/admin-console/src/components/client-agent.tsx:461
+  # One group of fields for each credential adapter: its name, its actions, and its locations where it has a bound.
+  adapterNameField:
+    type: field
+    component: TextField
+    role: textbox
+    text: { key: ClientSettings.fieldAdapter }
+    value: { key: ClientSettings.adapter, params: { adapter: adapter } }
+    when: "form == 'agent'"
+    in:
+      [
+        clientShown,
+        formRefused,
+        previewing,
+        previewFailed,
+        reviewing,
+        saving,
+        steppingUp,
+        notMade,
+        clientMoved,
+        updated,
+      ]
+    disabledIn:
+      [previewing, reviewing, saving, steppingUp, notMade, clientMoved]
+    disabledWhen: "cimd or version == 'none'"
+    source: apps/admin-console/src/components/client-agent.tsx:282
+  adapterActionsField:
+    type: field
+    component: TextField
+    role: textbox
+    text: { key: ClientSettings.fieldActions }
+    value: { literal: '' }
+    when: "form == 'agent'"
+    in:
+      [
+        clientShown,
+        formRefused,
+        previewing,
+        previewFailed,
+        reviewing,
+        saving,
+        steppingUp,
+        notMade,
+        clientMoved,
+        updated,
+      ]
+    disabledIn:
+      [previewing, reviewing, saving, steppingUp, notMade, clientMoved]
+    disabledWhen: "cimd or version == 'none'"
+    source: apps/admin-console/src/components/client-agent.tsx:298
   authMethodSelect:
     type: field
     component: Select
@@ -489,7 +627,7 @@ nodes:
     disabledIn:
       [previewing, reviewing, saving, steppingUp, notMade, clientMoved]
     disabledWhen: "cimd or version == 'none'"
-    source: apps/admin-console/src/components/clients.tsx:1868
+    source: apps/admin-console/src/components/clients.tsx:1874
   reviewButton:
     type: action
     component: Button
@@ -514,7 +652,7 @@ nodes:
     disabledIn:
       [previewing, reviewing, saving, steppingUp, notMade, clientMoved]
     disabledWhen: "cimd or version == 'none'"
-    source: apps/admin-console/src/components/clients.tsx:847
+    source: apps/admin-console/src/components/clients.tsx:876
 
   # The review of the change, then the step-up (flows/admin/settings-change/ui.yaml).
   reviewHeading:
@@ -599,6 +737,10 @@ rules:
     rule: >-
       A change the preview calls a security change runs through the step-up, with a fresh passkey and an approval; a
       write saves at once.
+  - id: agents-and-rights-by-name
+    rule: >-
+      The Agent tab offers the realm's own agent types alone, each by its name and client ID, and the review names each
+      one and each right a change adds or takes away, and how many running agents a lower mode stops.
   - id: lifetimes-within-the-realms
     rule: >-
       A token lifetime longer than the realm's is refused in the form, under its field, before any preview; the field

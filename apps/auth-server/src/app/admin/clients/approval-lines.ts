@@ -1,5 +1,7 @@
 import { isDeepStrictEqual } from 'node:util';
 
+import type { AgentRights } from '@qauth-labs/shared-validation';
+
 import type { RenderedField } from '../../helpers/admin-operations';
 import {
   CLIENT_FIELDS,
@@ -7,6 +9,7 @@ import {
   type ClientFieldProblem,
   declinesDpopDefault,
   reviewedClientFields,
+  reviewedState,
 } from './fields';
 import type { AdminClient } from './representation';
 
@@ -97,6 +100,8 @@ const LIST_FIELDS: ReadonlySet<ClientFieldName> = new Set<ClientFieldName>([
   'clientCredentialsScopes',
   'grantTypes',
   'responseTypes',
+  'spawnAllowlist',
+  'eventAudiences',
 ]);
 
 const listOf = (value: unknown): unknown[] =>
@@ -150,6 +155,115 @@ class LineCollector {
   }
 }
 
+/**
+ * The names of the agent types a change lists, by `client_id`: an approver
+ * reads who may be started, and a `client_id` alone may be a UUID.
+ */
+export type AgentTypeNames = Readonly<Record<string, string>>;
+
+/**
+ * An entry of `spawnAllowlist`: its `client_id` with the name of the agent type
+ * it is, where both fit one line. The `client_id` is what the list holds, so it
+ * comes first and is never left out.
+ */
+function spawnEntry(entry: unknown, names: AgentTypeNames): string {
+  const clientId = shownValue(entry);
+  if (!Object.hasOwn(names, clientId))
+    return `${clientId} (no agent type of the realm now)`;
+  const named = `${clientId} (${names[clientId]})`;
+  return fitsLine(named)
+    ? named
+    : `${clientId} (its name is too long to show here)`;
+}
+
+/** One adapter's part of an agent type's rights, or nothing of it. */
+function rightsEntry(
+  rights: unknown,
+  adapter: string
+): Partial<AgentRights[string]> | undefined {
+  if (typeof rights !== 'object' || rights === null) return undefined;
+  const entry = Object.hasOwn(rights, adapter)
+    ? (rights as Record<string, unknown>)[adapter]
+    : undefined;
+  return typeof entry === 'object' && entry !== null ? entry : undefined;
+}
+
+/** The bound an entry sets on the places, as a line says it. */
+function placesBound(entry: Partial<AgentRights[string]> | undefined): string {
+  if (entry === undefined) return 'no right of this adapter';
+  if (entry.locations === undefined || entry.locations === null)
+    return 'every place';
+  return entry.locations.length === 0 ? 'no place' : 'only the places listed';
+}
+
+/**
+ * The lines of a change of an agent type's rights (ADR-014 §5), adapter by
+ * adapter: what the bound on its places becomes, where that changes, then each
+ * action and place it loses and gains. An adapter without `locations` has every
+ * place, so that bound is a line of its own: no entry says it.
+ */
+function rightsLines(before: unknown, after: unknown): RenderedField[] {
+  const adapters = [
+    ...new Set([...Object.keys(before ?? {}), ...Object.keys(after ?? {})]),
+  ].sort();
+  return adapters.flatMap((adapter) => {
+    const was = rightsEntry(before, adapter);
+    const now = rightsEntry(after, adapter);
+    const label = `registeredRights ${adapter}`;
+    const lines: RenderedField[] = [];
+    if (placesBound(was) !== placesBound(now)) {
+      lines.push({ label, before: placesBound(was), value: placesBound(now) });
+    }
+    for (const [what, from, to] of [
+      ['action', was?.actions, now?.actions],
+      ['location', was?.locations, now?.locations],
+    ] as const) {
+      for (const entry of missingFrom(listOf(to), listOf(from)))
+        lines.push({
+          label: `${label} ${what} removed`,
+          value: shownValue(entry),
+        });
+      for (const entry of missingFrom(listOf(from), listOf(to)))
+        lines.push({
+          label: `${label} ${what} added`,
+          value: shownValue(entry),
+        });
+    }
+    return lines;
+  });
+}
+
+/**
+ * The one line of a list of an agent type, or of a reporting client, that the
+ * change takes away whole (#1741), or nothing where some of it stays. It says
+ * all there is to approve, since nothing is granted and nothing is left.
+ */
+function takenWholeLine(
+  name: ClientFieldName,
+  state: AdminClient,
+  client: AdminClient
+): RenderedField | undefined {
+  const value = 'none: every one of them is removed';
+  if (name === 'spawnAllowlist' || name === 'eventAudiences') {
+    return client[name].length === 0
+      ? { label: name, before: `${state[name].length} entries`, value }
+      : undefined;
+  }
+  if (
+    name !== 'registeredRights' ||
+    Object.keys(client.registeredRights).length > 0
+  )
+    return undefined;
+  const entries = Object.values(state.registeredRights);
+  const count = (of: (entry: AgentRights[string]) => unknown) =>
+    entries.reduce((sum, entry) => sum + listOf(of(entry)).length, 0);
+  return {
+    label: name,
+    before: `${count((entry) => entry.actions)} actions and ${count((entry) => entry.locations)} locations of ${Object.keys(state.registeredRights).sort().join(', ')}`,
+    value,
+  };
+}
+
 /** A list or key set that is set where it was null, or the reverse. */
 function presenceLine(
   name: ClientFieldName,
@@ -169,17 +283,44 @@ function presenceLine(
  * a list as the entries it removes and adds, a key set as its keys, any
  * other field beside the value it replaces. A client that becomes
  * `native_backend` without the DPoP that profile has by default says so, even
- * where the stored value stays `false` (`declinesDpopDefault`).
+ * where the stored value stays `false` (`declinesDpopDefault`), and a list that
+ * takes effect again is shown as added (`reviewedState`). An agent type of
+ * `spawnAllowlist` is shown with its name, from `names`.
+ *
+ * Where that is more than an approval shows, a list of an agent type or of a
+ * reporting client that is taken away whole is one line (`takenWholeLine`): the
+ * longest may not keep a client from losing what it may do.
  */
 export function clientChangeLines(
   state: AdminClient,
   client: AdminClient,
-  headerLines: number
+  headerLines: number,
+  names: AgentTypeNames = {}
+): ClientChangeLines {
+  const each = changeLines(state, client, headerLines, names, false);
+  return each.problems.length === 0
+    ? each
+    : changeLines(state, client, headerLines, names, true);
+}
+
+/** {@link clientChangeLines}, with each list taken away whole on one line where `short`. */
+function changeLines(
+  state: AdminClient,
+  client: AdminClient,
+  headerLines: number,
+  names: AgentTypeNames,
+  short: boolean
 ): ClientChangeLines {
   const lines = new LineCollector();
+  const shownState = reviewedState(state, client);
   for (const name of reviewedClientFields(state, client)) {
-    const before = state[name];
+    const before = shownState[name];
     const after = client[name];
+    const whole = short ? takenWholeLine(name, state, client) : undefined;
+    if (whole !== undefined) {
+      lines.add(name, whole);
+      continue;
+    }
     if (
       name === 'dpopBoundAccessTokens' &&
       declinesDpopDefault(state, client)
@@ -191,19 +332,27 @@ export function clientChangeLines(
       });
       continue;
     }
+    if (name === 'registeredRights') {
+      for (const line of rightsLines(before, after)) lines.add(name, line);
+      continue;
+    }
     if (LIST_FIELDS.has(name) || name === 'jwks') {
       const entries = name === 'jwks' ? keysOf : listOf;
       const label = name === 'jwks' ? 'jwks key' : name;
+      const shown =
+        name === 'spawnAllowlist'
+          ? (entry: unknown) => spawnEntry(entry, names)
+          : shownValue;
       if (before === null || after === null)
         lines.add(name, presenceLine(name, before, after));
       for (const entry of missingFrom(entries(after), entries(before))) {
         lines.add(name, {
           label: `${label} removed`,
-          value: shownValue(entry),
+          value: shown(entry),
         });
       }
       for (const entry of missingFrom(entries(before), entries(after))) {
-        lines.add(name, { label: `${label} added`, value: shownValue(entry) });
+        lines.add(name, { label: `${label} added`, value: shown(entry) });
       }
       continue;
     }
@@ -232,6 +381,13 @@ export function clientCreateLines(
   for (const name of Object.keys(CLIENT_FIELDS) as ClientFieldName[]) {
     if (!Object.hasOwn(named, name)) continue;
     const value = named[name];
+    if (name === 'registeredRights') {
+      // A creation replaces nothing, and its approval is bound to no state: a
+      // line with a `before` is one no approval could be filed with (#902).
+      for (const { before: _none, ...line } of rightsLines({}, value))
+        lines.add(name, line);
+      continue;
+    }
     if ((LIST_FIELDS.has(name) || name === 'jwks') && value !== null) {
       const entries = name === 'jwks' ? keysOf(value) : listOf(value);
       for (const entry of entries) {

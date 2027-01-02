@@ -2,13 +2,16 @@ import {
   clientSignInPolicyIssues,
   type RealmSignInSettings,
 } from '@qauth-labs/fastify-plugin-realm-policy';
+import { urlCredentialPaths } from '@qauth-labs/realm-file';
 import { InvalidClientError, NotFoundError } from '@qauth-labs/shared-errors';
 import {
   AGENT_TYPE_RULE_SETTINGS,
+  agentRightsSchema,
   agentTypeProblems,
   backchannelLogoutUriProblem,
   firstPartyPolicySchema,
   InvalidVerifiedDomainError,
+  isAgentType,
   isNativeBrowserLegRedirectUri,
   normaliseVerifiedDomain,
 } from '@qauth-labs/shared-validation';
@@ -38,6 +41,12 @@ import { tokenLifetimesOf } from '../../helpers/realm-policy-readers';
 import type { RealmRow } from '../../helpers/request-realm';
 import { refuseAdminClientAuthority } from '../administration/operations';
 import {
+  eventAudiencesProblem,
+  registeredRightsProblem,
+  spawnAllowlistProblems,
+} from './agent-type-rules';
+import {
+  type AgentTypeNames,
   CLIENT_HEADER_LINES,
   type ClientChangeLines,
   clientChangeLines,
@@ -202,6 +211,60 @@ export interface ClientCheckContext {
    * (#1673), and has DPoP on by default (`ClientPatchOptions`, #1691).
    */
   readonly authorityTreeEnabled: boolean;
+  /**
+   * The agent types there are once the change is made, among those the client's
+   * `spawnAllowlist` names ({@link listedAgentTypes}): an entry is one of them
+   * (#1741). Left out where something else holds the list to the realm: an
+   * import's plan does, by what the whole file makes of it.
+   */
+  readonly agentTypes?: ReadonlySet<string>;
+}
+
+/**
+ * The agent types of the realm among those `before` and `after` list in
+ * `spawnAllowlist`, by `client_id`, each with its name, once the client is
+ * `after`: a client may name itself in the change that makes it an agent type.
+ */
+export async function listedAgentTypes(
+  server: StateServer,
+  realmId: string,
+  before: AdminClient,
+  after: AdminClient,
+  tx?: Transaction
+): Promise<AgentTypeNames> {
+  const rows = await server.repositories.oauthClients.agentTypesAmong(
+    realmId,
+    [...before.spawnAllowlist, ...after.spawnAllowlist],
+    tx
+  );
+  const names = new Map(rows.map(({ clientId, name }) => [clientId, name]));
+  if (isAgentType(after)) names.set(after.client_id, after.name);
+  else names.delete(after.client_id);
+  return Object.fromEntries(names);
+}
+
+/** The members of a client that an operator writes resources in by their URL (#1741). */
+type ResourceMember = 'registeredRights' | 'eventAudiences';
+
+/**
+ * Each URL with a user name or password among the places of an agent type's
+ * rights and the resources a client may report about. They are secrets, which an
+ * approval would show to all who read it, and a realm file refuses such a URL,
+ * so the realm could not be exported. No message repeats the URL.
+ */
+export function urlCredentialProblems(
+  settings: Partial<Record<ResourceMember, unknown>>
+): {
+  readonly path: readonly [ResourceMember, ...(string | number)[]];
+  readonly message: string;
+}[] {
+  return (['registeredRights', 'eventAudiences'] as const).flatMap((member) =>
+    urlCredentialPaths(settings[member]).map((path) => ({
+      path: [member, ...path] as const,
+      message:
+        'carries a user name or password, which are secrets: write the URL without them',
+    }))
+  );
 }
 
 /** The context of the checks, for the realm `realm` of the request. */
@@ -464,6 +527,42 @@ export function clientSettingsProblems(
     }
   }
 
+  // ADR-014 §5, §7 and §11 (#1741), by the functions a realm file is held to. An
+  // entry of the list is looked at when the patch names the list: one that
+  // stopped being an agent type blocks no other change of the client.
+  if (named('spawnAllowlist', 'isAgent', 'maxAgentMode')) {
+    for (const { place, message } of spawnAllowlistProblems(
+      client,
+      named('spawnAllowlist') ? context.agentTypes : undefined
+    )) {
+      refuse(
+        place === undefined ? '/spawnAllowlist' : `/spawnAllowlist/${place}`,
+        message
+      );
+    }
+  }
+  if (named('registeredRights', 'isAgent', 'maxAgentMode')) {
+    const problem = registeredRightsProblem(client);
+    if (problem !== undefined) refuse('/registeredRights', problem);
+  }
+  if (named('registeredRights')) {
+    // A patch is merged into what is stored, so the whole is checked here.
+    const { error } = agentRightsSchema.safeParse(client.registeredRights);
+    for (const issue of error?.issues ?? []) {
+      refuse(
+        ['/registeredRights', ...issue.path.map(String)].join('/'),
+        issue.message
+      );
+    }
+  }
+  if (named('eventAudiences', 'tokenEndpointAuthMethod')) {
+    const problem = eventAudiencesProblem(client);
+    if (problem !== undefined) refuse('/eventAudiences', problem);
+  }
+  for (const { path, message } of urlCredentialProblems(client)) {
+    if (named(path[0])) refuse(`/${path.join('/')}`, message);
+  }
+
   // ADR-019 Decision 6 (#593): only an operator-provisioned client takes one.
   if (named('verifiedDomain') && client.verifiedDomain !== null) {
     try {
@@ -683,6 +782,15 @@ async function clientOfRequest(
 }
 
 /**
+ * What `clients.update` reads: the client, and the names of the agent types its
+ * change lists, which its approver is shown (#1741). The names are no part of
+ * the client, so not of the version a change is bound to either.
+ */
+export type ClientUpdateState = AdminClient & {
+  readonly agentTypeNames?: AgentTypeNames;
+};
+
+/**
  * `clients.update`'s `loadState`: the client the path names, once the patch
  * is checked against it. A CIMD client and a service account's (#522) are
  * refused with 409, a patch the checks refuse with 422, and a change of a
@@ -692,7 +800,7 @@ async function clientOfRequest(
 async function loadClientUpdateState(
   request: FastifyRequest,
   input: ClassifyInput
-): Promise<AdminClient> {
+): Promise<ClientUpdateState> {
   const state = await clientOfRequest(
     request,
     input,
@@ -703,10 +811,48 @@ async function loadClientUpdateState(
   await refuseServiceAccountClient(request, caller.targetRealm.id, state.id);
   const context = await clientCheckContext(request, caller.targetRealm);
   const applied = applyClientPatch(state, input.body, context);
-  assertClientSettings(applied, context);
-  assertShownInFull(input, state, applied);
+  const agentTypeNames = await assertChangedClient(
+    request,
+    caller.targetRealm.id,
+    state,
+    applied,
+    context,
+    request.adminPipeline?.transaction
+  );
+  assertShownInFull(input, state, applied, agentTypeNames);
   await refuseAdminClientChange(request, state, applied.client);
-  return state;
+  return { ...state, agentTypeNames };
+}
+
+/**
+ * Hold the change `applied` of the client `state` to the checks, with the agent
+ * types its list names read in `tx`, and answer their names. `all` for a
+ * creation, whose `state` is a client at every default.
+ *
+ * @throws UnprocessableContentError naming each refused member
+ */
+export async function assertChangedClient(
+  request: FastifyRequest,
+  realmId: string,
+  state: AdminClient,
+  applied: AppliedClientPatch,
+  context: ClientCheckContext,
+  tx?: Transaction,
+  all = false
+): Promise<AgentTypeNames> {
+  const names = await listedAgentTypes(
+    request.server,
+    realmId,
+    state,
+    applied.client,
+    tx
+  );
+  assertClientSettings(
+    applied,
+    { ...context, agentTypes: new Set(Object.keys(names)) },
+    all
+  );
+  return names;
 }
 
 /** The message of a security change too large to show an approver in full. */
@@ -723,13 +869,15 @@ export const CLIENT_CHANGE_NOT_SHOWN_MESSAGE =
 export function assertShownInFull(
   input: ClassifyInput,
   state: AdminClient,
-  applied: AppliedClientPatch
+  applied: AppliedClientPatch,
+  names: AgentTypeNames = {}
 ): void {
   if (classifyClientPatch(input, state).class !== 'security') return;
   const { problems } = clientChangeLines(
     state,
     applied.client,
-    CLIENT_HEADER_LINES
+    CLIENT_HEADER_LINES,
+    names
   );
   if (problems.length > 0) {
     throw new UnprocessableContentError(
@@ -899,6 +1047,12 @@ export function classifyClientSecretDelete(state: AdminClient): Classification {
 const clientStateVersion = (state: unknown): string =>
   adminClientVersion(state as AdminClient);
 
+/** The version of what `clients.update` read: the client's, whatever its agent types are called. */
+function clientUpdateStateVersion(state: unknown): string {
+  const { agentTypeNames: _names, ...client } = state as ClientUpdateState;
+  return adminClientVersion(client);
+}
+
 /** The client an approval is about, as its first lines (`CLIENT_HEADER_LINES`). */
 function clientLines(client: AdminClient): RenderedField[] {
   return [
@@ -930,11 +1084,12 @@ function shownLines(lines: ClientChangeLines): readonly RenderedField[] {
  * What an approver is shown of a client update: the client, and each field
  * the patch changes against the client as it stood when the approval was
  * filed (`RenderInput.state`): a list as each entry it removes and adds, a
- * key set as its keys, any other field beside the value it replaces. Every
- * value is shown whole (`./approval-lines.ts`).
+ * key set as its keys, any other field beside the value it replaces, and an
+ * agent type the client may start with its name. Every value is shown whole
+ * (`./approval-lines.ts`).
  */
 function renderClientUpdate(input: RenderInput): RenderedOperation {
-  const state = input.state as AdminClient | undefined;
+  const state = input.state as ClientUpdateState | undefined;
   if (state === undefined) {
     throw new Error(
       'A client update is shown against the client it was filed against'
@@ -942,7 +1097,7 @@ function renderClientUpdate(input: RenderInput): RenderedOperation {
   }
   const { client } = applyClientPatch(state, input.body);
   const fields = shownLines(
-    clientChangeLines(state, client, CLIENT_HEADER_LINES)
+    clientChangeLines(state, client, CLIENT_HEADER_LINES, state.agentTypeNames)
   );
   return {
     title: 'Change the settings of a client',
@@ -1183,7 +1338,7 @@ export const CLIENT_OPERATION_DEFINITIONS: readonly AdminOperationDefinition[] =
       description:
         "Change a client with a JSON Merge Patch against the version it names; each field it changes needs what the client field table says, and every change of a client that holds an admin scope is a security change that needs admins.security too, and that no admin makes who holds less than the realm's admins; a security change needs an approval; a CIMD client and a service account's are refused; it answers the client, so it needs clients.read too.",
       loadState: loadClientUpdateState,
-      stateVersion: clientStateVersion,
+      stateVersion: clientUpdateStateVersion,
       classify: (request: ClassifyInput, state: unknown) =>
         classifyClientPatch(request, state as AdminClient),
       render: renderClientUpdate,

@@ -37,8 +37,9 @@ import { ADMIN_SCOPE_LIST } from './helpers/admin-scopes';
  * developer's own; the write scope refused every security field; a client
  * lifetime longer than the realm's refused; a CIMD client read-only, its
  * refusal naming the document; no answer carrying a secret hash; a client
- * of another realm not found; and a registration, a security change, a
- * suspension and a deletion filed, approved and run.
+ * of another realm not found; a registration, a security change, a
+ * suspension and a deletion filed, approved and run; and what an agent type may
+ * start and hold given only once approved (#1741).
  *
  * Locally the suite skips when no Docker daemon is reachable; on CI it fails
  * (`requireDockerOrSkip`).
@@ -426,6 +427,28 @@ describe('the admin client operations (#632, real containers)', () => {
     expect(
       searched.json<{ items: ClientBody[] }>().items.map((item) => item.id)
     ).toEqual([operated.id]);
+
+    // The agent types alone, or every other client (#1741).
+    const agentType = await storedClient(realm.id, {
+      isAgent: true,
+      maxAgentMode: 'readonly',
+    });
+    const withoutMode = await storedClient(realm.id, { isAgent: true });
+    const ofType = async (is: boolean) =>
+      (
+        await send(
+          'GET',
+          `${clientsPath(realm.id)}?agentType=${String(is)}&limit=100`,
+          viewer.token
+        )
+      )
+        .json<{ items: ClientBody[] }>()
+        .items.map((item) => item.id);
+    expect(await ofType(true)).toEqual([agentType.id]);
+    expect(await ofType(false)).toEqual(
+      expect.arrayContaining([owned.id, operated.id, withoutMode.id])
+    );
+    expect(await ofType(false)).not.toContain(agentType.id);
 
     // The developer API lists the developer's own client, and only it.
     const developerToken = await signTestAccessToken(
@@ -997,6 +1020,142 @@ describe('the admin client operations (#632, real containers)', () => {
       'urn:qauth:event:client.suspension_lifted:v1-rc.0',
       'urn:qauth:event:client.deleted:v1-rc.0',
     ]);
+  });
+
+  // Acceptance criteria of #1741: who an agent type may start, what it may hold.
+  it('gives an agent type the types it may start and its rights once approved, each type shown by name and client_id, and none of another realm (#1741)', async () => {
+    const realm = await defaultRealm();
+    const securityAdmin = await adminWith('security-admin');
+    const agentType = {
+      provisionedByOperator: true,
+      isAgent: true,
+      maxAgentMode: 'readonly',
+    };
+    const lead = await storedClient(realm.id, { ...agentType, name: 'Lead' });
+    const reviewer = await storedClient(realm.id, {
+      ...agentType,
+      name: 'Code reviewer',
+    });
+    const elsewhere = await storedClient(await otherRealm(), {
+      ...agentType,
+      name: 'Another realm’s reviewer',
+    });
+    const ordinary = await storedClient(realm.id, {
+      provisionedByOperator: true,
+    });
+    const given = async (id: string) => {
+      const { rows } = await app().dbPool.query(
+        'SELECT spawn_allowlist, registered_rights, event_audiences FROM oauth_clients WHERE id = $1',
+        [id]
+      );
+      return rows[0];
+    };
+    const NOTHING = {
+      spawn_allowlist: [],
+      registered_rights: {},
+      event_audiences: null,
+    };
+    const rights = {
+      github: {
+        actions: ['contents:read'],
+        locations: ['https://git.example.com/acme/widgets'],
+      },
+    };
+    const body = {
+      spawnAllowlist: [reviewer.clientId],
+      registeredRights: rights,
+    };
+    const etag = await etagOf(realm.id, lead.id, securityAdmin);
+
+    // Without an approval: the step-up challenge, and nothing stored.
+    const unapproved = await patchClient(
+      realm.id,
+      lead.id,
+      securityAdmin,
+      { spawnAllowlist: [reviewer.clientId] },
+      etag
+    );
+    expect(unapproved.statusCode, unapproved.body).toBe(403);
+    expect(unapproved.json()).toMatchObject({ code: 'approval_required' });
+    expect(await given(lead.id)).toEqual(NOTHING);
+
+    // A type of another realm, a client that is no agent type, and either
+    // member on one: refused, and never filed.
+    for (const [client, refused, pointer] of [
+      [lead, { spawnAllowlist: [elsewhere.clientId] }, '/spawnAllowlist/0'],
+      [lead, { spawnAllowlist: [ordinary.clientId] }, '/spawnAllowlist/0'],
+      [ordinary, { spawnAllowlist: [reviewer.clientId] }, '/spawnAllowlist'],
+      [ordinary, { registeredRights: rights }, '/registeredRights'],
+    ] as const) {
+      const answer = await patchClient(
+        realm.id,
+        client.id,
+        securityAdmin,
+        refused,
+        await etagOf(realm.id, client.id, securityAdmin)
+      );
+      expect(answer.statusCode, answer.body).toBe(422);
+      expect(answer.json()).toMatchObject({ errors: [{ pointer }] });
+      const filed = await send(
+        'POST',
+        `/admin/v1-rc.0/realms/${realm.id}/approvals`,
+        securityAdmin.token,
+        {
+          operation: 'clients.update',
+          params: { clientId: client.id },
+          body: refused,
+        }
+      );
+      expect(filed.statusCode, filed.body).toBe(422);
+      expect(await given(client.id)).toEqual(NOTHING);
+    }
+
+    const approvalId = await fileAndApprove(
+      realm.id,
+      securityAdmin,
+      'clients.update',
+      { clientId: lead.id },
+      body
+    );
+    const approval = await send(
+      'GET',
+      `/admin/v1-rc.0/realms/${realm.id}/approvals/${approvalId}`,
+      securityAdmin.token
+    );
+    expect(approval.statusCode, approval.body).toBe(200);
+    expect(
+      approval.json<{ display: { fields: unknown[] } }>().display.fields
+    ).toEqual(
+      expect.arrayContaining([
+        {
+          label: 'spawnAllowlist added',
+          value: `${reviewer.clientId} (Code reviewer)`,
+        },
+        {
+          label: 'registeredRights github action added',
+          value: 'contents:read',
+        },
+        {
+          label: 'registeredRights github location added',
+          value: 'https://git.example.com/acme/widgets',
+        },
+      ])
+    );
+    const done = await patchClient(
+      realm.id,
+      lead.id,
+      securityAdmin,
+      body,
+      etag,
+      { 'qauth-approval': approvalId }
+    );
+    expect(done.statusCode, done.body).toBe(200);
+    expect(done.json()).toMatchObject({ ...body, eventAudiences: [] });
+    expect(await given(lead.id)).toEqual({
+      spawn_allowlist: [reviewer.clientId],
+      registered_rights: rights,
+      event_audiences: null,
+    });
   });
 
   it('ends the agent nodes of a client it lowers, suspends or deletes, and says how many before a change (#1725)', async () => {

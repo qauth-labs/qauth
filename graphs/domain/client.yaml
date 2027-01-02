@@ -9,6 +9,13 @@
 # function oauth_clients_end_agent_nodes, libs/infra/db/drizzle/0158_agent_client_end.sql). Each AgentTokenLedger row of them
 # is then revoked by system, and one AgentTreeEnd for each says why. Where that fails, the write does as well. Lifting a
 # suspension and raising a mode end nothing, and neither does a metadata document that stops declaring is_agent.
+#
+# What an operator gives an agent type is spawnAllowlist, the agent types it may start, and registeredRights, the most it
+# may hold (ADR-014 §5 and §11); eventAudiences is what a client may report the actions of agents for (§7). The admin API
+# (clients.create, clients.update) and a realm file write them, each change a security change (#1741), and no client or
+# developer does. Both refuse the first two on a client that is no agent type, an entry of the first that is no agent type
+# of the realm, and the third on a public client. An update that makes the client none of these, and does not name them,
+# takes them away with it.
 schema: delurio-graph/0
 kind: domain
 id: qauth
@@ -160,7 +167,7 @@ actions:
   Client.registerDynamic:
     # internal: the write core.registration-dcr ends with. POST /oauth/register, drawn there, is open to anyone the realm
     # lets register; the policy above says what a developer's token adds
-    source: libs/infra/db/src/lib/repositories/oauth-clients.repository.ts:368
+    source: libs/infra/db/src/lib/repositories/oauth-clients.repository.ts:371
     body:
       type: object
       required:
@@ -214,7 +221,7 @@ actions:
 
   Client.upsertFromMetadataDocument:
     # internal: invoked by core.registration-cimd, with no route and no actor policy
-    source: libs/infra/db/src/lib/repositories/oauth-clients.repository.ts:875
+    source: libs/infra/db/src/lib/repositories/oauth-clients.repository.ts:883
     body:
       type: object
       required:

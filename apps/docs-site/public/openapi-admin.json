@@ -11335,7 +11335,7 @@
       "get": {
         "operationId": "clients.list",
         "summary": "List the clients of a realm",
-        "description": "Every client of the realm, whoever owns it (a developer, an operator, the client itself), newest first, one page at a time. q keeps the clients whose client_id or name holds it. The developer API's list, of a developer's own clients only, is not this one.",
+        "description": "Every client of the realm, whoever owns it (a developer, an operator, the client itself), newest first, one page at a time. q keeps the clients whose client_id or name holds it, agentType the agent types or every other client. The developer API's list, of a developer's own clients only, is not this one.",
         "parameters": [
           {
             "schema": {
@@ -11368,6 +11368,19 @@
             "name": "q",
             "required": false,
             "description": "Only the clients whose client_id or name holds this text, case ignored; % and _ match themselves."
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "true",
+                "false"
+              ]
+            },
+            "in": "query",
+            "name": "agentType",
+            "required": false,
+            "description": "true: only the agent types, the agent clients with a maxAgentMode, which a spawnAllowlist may name; false: only the other clients."
           },
           {
             "schema": {
@@ -11474,7 +11487,7 @@
       "post": {
         "operationId": "clients.create",
         "summary": "Register a client",
-        "description": "Registers a client no developer owns, provisioned by the operator: the server generates its id and client_id, and for client_secret_basic and client_secret_post its secret, which this answer carries once. A security operation: it needs clients.security and an approval, filed with approvals.create for this body. The checks of every registration path apply, the first-party rules (ADR-017 Decision 2) and the client token lifetimes too (422 naming each field).",
+        "description": "Registers a client no developer owns, provisioned by the operator: the server generates its id and client_id, and for client_secret_basic and client_secret_post its secret, which this answer carries once. A security operation: it needs clients.security and an approval, filed with approvals.create for this body. The checks of every registration path apply, the first-party rules (ADR-017 Decision 2), the rules of an agent type (ADR-014 §1, §5 and §11) and the client token lifetimes too (422 naming each field).",
         "requestBody": {
           "required": true,
           "content": {
@@ -11734,7 +11747,7 @@
       "patch": {
         "operationId": "clients.update",
         "summary": "Change a client",
-        "description": "A JSON Merge Patch (RFC 7396) of the client, judged on the patched client field by field, as the client field table says: changing the redirect URIs, the post-logout redirect URIs, the authentication method or keys, first-party trust, the verified domain or the agent fields, adding a grant type or a qauth: scope, setting a back-channel logout URI, widening the client_credentials scopes, switching PKCE or DPoP off, a laxer environment, a longer token lifetime and a sign-in policy that asks for less need clients.security and an approval; every other change clients.write. Any change of a client that holds an admin scope (qauth:admin:*), or gets one, is a security change that also needs admins.security, and is refused (403) when an admin of the realm holds more than the caller. A client's token lifetime is never longer than the realm's, and its sign-in policy never looser (422). Lowering maxAgentMode, or clearing isAgent, ends at once every live node of the client in an Authority Tree that holds a mode above the one it keeps, with everything that node started (ADR-015 Decision 2); clients.preview says how many. If-Match names the ETag of the client (428 without it, 412 when it moved). A CIMD client is read-only: 409, naming its document. A service account's client is not changed: 409.",
+        "description": "A JSON Merge Patch (RFC 7396) of the client, judged on the patched client field by field, as the client field table says: changing the redirect URIs, the post-logout redirect URIs, the authentication method or keys, first-party trust, the verified domain, the agent fields (isAgent, maxAgentMode, spawnAllowlist, registeredRights) or the resources the client may report about (eventAudiences), adding a grant type or a qauth: scope, setting a back-channel logout URI, widening the client_credentials scopes, switching PKCE or DPoP off, a laxer environment, a longer token lifetime and a sign-in policy that asks for less need clients.security and an approval; every other change clients.write. Any change of a client that holds an admin scope (qauth:admin:*), or gets one, is a security change that also needs admins.security, and is refused (403) when an admin of the realm holds more than the caller. A client's token lifetime is never longer than the realm's, and its sign-in policy never looser (422). spawnAllowlist and registeredRights are taken only on an agent type, an agent client with a maxAgentMode, each entry of the list an agent type of the realm, and eventAudiences only on a confidential client (422); a patch that makes the client none of these, and does not name them, takes them away with it. Lowering maxAgentMode, or clearing isAgent, ends at once every live node of the client in an Authority Tree that holds a mode above the one it keeps, with everything that node started (ADR-015 Decision 2); clients.preview says how many. If-Match names the ETag of the client (428 without it, 412 when it moved). A CIMD client is read-only: 409, naming its document. A service account's client is not changed: 409.",
         "requestBody": {
           "required": true,
           "content": {
@@ -23407,7 +23420,7 @@
       "post": {
         "operationId": "realms.imports.apply",
         "summary": "Apply the import of a realm file",
-        "description": "Applies the plan the dry run answered for the same file and prune flag, which planDigest and If-Match name: the plan is made again from the file against the realm as it stands, and when its digest differs the answer is 409 plan_changed and nothing is applied. Each change needs the permissions the dry run lists for it, and the import needs them all, with realms.import.plan, realms.read, clients.read, resourceServers.read, scopes.read, roles.read, groups.read, mappers.read, upstreamProviders.read and upstreamProviders.mappers.read: a caller who lacks one is refused the whole import (403). A plan with a security change needs qauth:admin:security and an approval (403 approval_required), filed with approvals.create for this request, whose canonical request holds the file and the digest; where the realm makes any operation's second approval mandatory, an import of a security change needs a second admin's too. A plan with no security change needs only qauth:admin:write. The realm's policies are applied first, through the policy store at the plan's base version, then its clients, then the resources the operator registers, then its scope catalog, then its roles, then those its clients hold as themselves, then its groups, then its token mappers, then its identity providers, in one transaction: a failure anywhere applies nothing. A created client is managed by the operator, owned by no developer, and when it authenticates with a client secret gets a new one, answered once in createdClientSecrets: only its hash is stored, and no log or audit row holds it. A secret the realm needs (secretsToSet) is set on the realm, never by an import. The addresses of an identity provider the import adds or changes are checked as upstreamProviders.create checks them (422), a provider is never given a client secret, and deleting one ends the link of every account linked to it. A client the import writes must pass the checks clients.create and clients.update make, those of its values included (422), a resource it registers, or whose access_token_signing_alg it changes, needs the realm's active key of that algorithm (422), checked again as the import is applied, and a member no admin operation writes yet (audience, spawn_allowlist, registered_rights, event_audiences, id_jag_targets, webauthn_allowed_origins, hosted_flows, registration_challenge) is neither changed nor set on a created client through this operation (422): the seed manifest sets them on the host, and a security plan whose every line the approval page cannot show in full is refused (422): import it in smaller files. The audit row holds the plan, every change with its values as the plan shows them, and which clients were given a secret. Applying the same file again answers an empty plan and changes nothing. A realm with more than 10000 clients is refused (422). A promotion (source instead of file) is applied the same way, with the same selection: its plan is made again from the sandbox as it stands, so a sandbox change that changes what the plan applies changes the digest (409 plan_changed), while a change to a value the promotion withholds and does not select applies nothing and changes no digest; its audit row also names the source, both realms, the selected paths and how many values it withheld. A selected path the sandbox no longer offers then is no refusal: the plan differs, and the apply answers 409 plan_changed.",
+        "description": "Applies the plan the dry run answered for the same file and prune flag, which planDigest and If-Match name: the plan is made again from the file against the realm as it stands, and when its digest differs the answer is 409 plan_changed and nothing is applied. Each change needs the permissions the dry run lists for it, and the import needs them all, with realms.import.plan, realms.read, clients.read, resourceServers.read, scopes.read, roles.read, groups.read, mappers.read, upstreamProviders.read and upstreamProviders.mappers.read: a caller who lacks one is refused the whole import (403). A plan with a security change needs qauth:admin:security and an approval (403 approval_required), filed with approvals.create for this request, whose canonical request holds the file and the digest; where the realm makes any operation's second approval mandatory, an import of a security change needs a second admin's too. A plan with no security change needs only qauth:admin:write. The realm's policies are applied first, through the policy store at the plan's base version, then its clients, then the resources the operator registers, then its scope catalog, then its roles, then those its clients hold as themselves, then its groups, then its token mappers, then its identity providers, in one transaction: a failure anywhere applies nothing. A created client is managed by the operator, owned by no developer, and when it authenticates with a client secret gets a new one, answered once in createdClientSecrets: only its hash is stored, and no log or audit row holds it. A secret the realm needs (secretsToSet) is set on the realm, never by an import. The addresses of an identity provider the import adds or changes are checked as upstreamProviders.create checks them (422), a provider is never given a client secret, and deleting one ends the link of every account linked to it. A client the import writes must pass the checks clients.create and clients.update make, those of its values included (422), a resource it registers, or whose access_token_signing_alg it changes, needs the realm's active key of that algorithm (422), checked again as the import is applied, and a member no admin operation writes yet (audience, id_jag_targets, webauthn_allowed_origins, hosted_flows, registration_challenge) is neither changed nor set on a created client through this operation (422): the seed manifest sets them on the host, and a security plan whose every line the approval page cannot show in full is refused (422): import it in smaller files. The audit row holds the plan, every change with its values as the plan shows them, and which clients were given a secret. Applying the same file again answers an empty plan and changes nothing. A realm with more than 10000 clients is refused (422). A promotion (source instead of file) is applied the same way, with the same selection: its plan is made again from the sandbox as it stands, so a sandbox change that changes what the plan applies changes the digest (409 plan_changed), while a change to a value the promotion withholds and does not select applies nothing and changes no digest; its audit row also names the source, both realms, the selected paths and how many values it withheld. A selected path the sandbox no longer offers then is no refusal: the plan differs, and the apply answers 409 plan_changed.",
         "requestBody": {
           "required": true,
           "content": {
@@ -28074,7 +28087,7 @@
       "get": {
         "operationId": "serverInfo.get",
         "summary": "Read what describes the deployment",
-        "description": "Answers the QAuth release the deployment runs, its deployment switches (each on or off, read-only) and the experimental features it turns on, as the node that served the call runs them. The answer describes the whole deployment, so only an admin of the operator realm may read it: a realm-local admin is refused. It needs serverInfo.read.",
+        "description": "Answers the QAuth release the deployment runs, its deployment switches (each on or off, read-only), the resources that take an agent’s token only as Bearer (AGENT_BEARER_LEAF_RESOURCES, read-only) and the experimental features it turns on, as the node that served the call runs them. The answer describes the whole deployment, so only an admin of the operator realm may read it: a realm-local admin is refused. It needs serverInfo.read.",
         "parameters": [
           {
             "schema": {
@@ -32569,6 +32582,89 @@
               }
             ]
           },
+          "spawnAllowlist": {
+            "anyOf": [
+              {
+                "maxItems": 16,
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 255
+                }
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "registeredRights": {
+            "anyOf": [
+              {
+                "type": "object",
+                "propertyNames": {
+                  "type": "string",
+                  "pattern": "^[a-z0-9][a-z0-9-]{0,31}$"
+                },
+                "additionalProperties": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "actions": {
+                          "maxItems": 64,
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "pattern": "^[!-~]{1,128}$"
+                          },
+                          "uniqueItems": true
+                        },
+                        "locations": {
+                          "anyOf": [
+                            {
+                              "maxItems": 64,
+                              "type": "array",
+                              "items": {
+                                "type": "string",
+                                "pattern": "^[!-~]{1,512}$"
+                              },
+                              "uniqueItems": true
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        }
+                      },
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "maxProperties": 32
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "eventAudiences": {
+            "anyOf": [
+              {
+                "maxItems": 50,
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "verifiedDomain": {
             "anyOf": [
               {
@@ -32934,6 +33030,57 @@
               "admin",
               "exec"
             ]
+          },
+          "spawnAllowlist": {
+            "maxItems": 16,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255
+            }
+          },
+          "registeredRights": {
+            "type": "object",
+            "propertyNames": {
+              "type": "string",
+              "pattern": "^[a-z0-9][a-z0-9-]{0,31}$"
+            },
+            "additionalProperties": {
+              "type": "object",
+              "properties": {
+                "actions": {
+                  "maxItems": 64,
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "pattern": "^[!-~]{1,128}$"
+                  },
+                  "uniqueItems": true
+                },
+                "locations": {
+                  "maxItems": 64,
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "pattern": "^[!-~]{1,512}$"
+                  },
+                  "uniqueItems": true
+                }
+              },
+              "required": [
+                "actions"
+              ],
+              "additionalProperties": false
+            },
+            "maxProperties": 16
+          },
+          "eventAudiences": {
+            "maxItems": 50,
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           },
           "verifiedDomain": {
             "type": "string",
@@ -33968,6 +34115,56 @@
               }
             ]
           },
+          "spawnAllowlist": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The agent types an agent of the client may start (ADR-014 §11), by client_id, itself among them when it may start its own type; empty when it starts none. A name and no reference: an entry that is no agent type any more stays, and gives nothing. Only on an agent type: an agent client with a maxAgentMode."
+          },
+          "registeredRights": {
+            "type": "object",
+            "propertyNames": {
+              "type": "string",
+              "pattern": "^[a-z0-9][a-z0-9-]{0,31}$"
+            },
+            "additionalProperties": {
+              "type": "object",
+              "properties": {
+                "actions": {
+                  "maxItems": 64,
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "pattern": "^[!-~]{1,128}$"
+                  },
+                  "uniqueItems": true
+                },
+                "locations": {
+                  "maxItems": 64,
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "pattern": "^[!-~]{1,512}$"
+                  },
+                  "uniqueItems": true
+                }
+              },
+              "required": [
+                "actions"
+              ],
+              "additionalProperties": false
+            },
+            "maxProperties": 16,
+            "description": "The most an agent of the client may ever hold, whatever a person approves (ADR-014 §5): for each credential adapter its actions and, where they are bounded, its locations. An adapter it does not name gives nothing; one without locations has every place, and one with an empty list none. Only on an agent type."
+          },
+          "eventAudiences": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The resources the client may report the actions of agents for (ADR-014 §7), each as the aud of a token names it; empty when it reports nothing. Never on a public client."
+          },
           "verifiedDomain": {
             "description": "The domain an operator verified for the client (ADR-019 Decision 6), which every screen that names the client shows first.",
             "type": [
@@ -34135,6 +34332,9 @@
           "environment",
           "isAgent",
           "maxAgentMode",
+          "spawnAllowlist",
+          "registeredRights",
+          "eventAudiences",
           "verifiedDomain",
           "firstPartyProfile",
           "firstPartyPolicy",
@@ -38142,6 +38342,56 @@
               }
             ]
           },
+          "spawnAllowlist": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The agent types an agent of the client may start (ADR-014 §11), by client_id, itself among them when it may start its own type; empty when it starts none. A name and no reference: an entry that is no agent type any more stays, and gives nothing. Only on an agent type: an agent client with a maxAgentMode."
+          },
+          "registeredRights": {
+            "type": "object",
+            "propertyNames": {
+              "type": "string",
+              "pattern": "^[a-z0-9][a-z0-9-]{0,31}$"
+            },
+            "additionalProperties": {
+              "type": "object",
+              "properties": {
+                "actions": {
+                  "maxItems": 64,
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "pattern": "^[!-~]{1,128}$"
+                  },
+                  "uniqueItems": true
+                },
+                "locations": {
+                  "maxItems": 64,
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "pattern": "^[!-~]{1,512}$"
+                  },
+                  "uniqueItems": true
+                }
+              },
+              "required": [
+                "actions"
+              ],
+              "additionalProperties": false
+            },
+            "maxProperties": 16,
+            "description": "The most an agent of the client may ever hold, whatever a person approves (ADR-014 §5): for each credential adapter its actions and, where they are bounded, its locations. An adapter it does not name gives nothing; one without locations has every place, and one with an empty list none. Only on an agent type."
+          },
+          "eventAudiences": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The resources the client may report the actions of agents for (ADR-014 §7), each as the aud of a token names it; empty when it reports nothing. Never on a public client."
+          },
           "verifiedDomain": {
             "description": "The domain an operator verified for the client (ADR-019 Decision 6), which every screen that names the client shows first.",
             "type": [
@@ -38313,6 +38563,9 @@
           "environment",
           "isAgent",
           "maxAgentMode",
+          "spawnAllowlist",
+          "registeredRights",
+          "eventAudiences",
           "verifiedDomain",
           "firstPartyProfile",
           "firstPartyPolicy",
@@ -45001,6 +45254,13 @@
             },
             "description": "Every deployment switch, in the configuration registry’s order."
           },
+          "agentBearerLeafResources": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The resources of AGENT_BEARER_LEAF_RESOURCES, each as the aud of a token names it: a token an agent type narrows to one of them alone is bound to no DPoP key. Empty when every token of an agent type is bound to its key. Read-only."
+          },
           "experimental": {
             "type": "array",
             "items": {
@@ -45012,10 +45272,11 @@
         "required": [
           "version",
           "switches",
+          "agentBearerLeafResources",
           "experimental"
         ],
         "additionalProperties": false,
-        "description": "What describes the whole deployment: its release, its deployment switches and its experimental features."
+        "description": "What describes the whole deployment: its release, its deployment switches, the resources that take an agent’s token only as Bearer and its experimental features."
       },
       "AdminUpstreamProviderPage": {
         "type": "object",

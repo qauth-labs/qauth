@@ -221,6 +221,9 @@ const ADMIN_UPDATE_COLUMNS: ReadonlySet<string> = new Set<
   'environment',
   'isAgent',
   'maxAgentMode',
+  'spawnAllowlist',
+  'registeredRights',
+  'eventAudiences',
   'verifiedDomain',
   'firstPartyProfile',
   'firstPartyPolicy',
@@ -609,7 +612,8 @@ export function createOAuthClientsRepository(
      * One page of every OAuth client of the realm, whoever owns it (#632):
      * the admin API's list, newest first by `created_at` and then `id`.
      * `filter.search` keeps the clients whose `client_id` or name holds it,
-     * case-insensitively, its `%`, `_` and backslash taken literally. Never
+     * case-insensitively, its `%`, `_` and backslash taken literally;
+     * `filter.agentType` the agent types, or every other client (#1741). Never
      * called by a developer route (ADR-012 Decision 4).
      */
     async pageByRealm(
@@ -636,6 +640,10 @@ export function createOAuthClientsRepository(
                   sql`${oauthClients.clientId} ILIKE ${search} ESCAPE '\\'`,
                   sql`${oauthClients.name} ILIKE ${search} ESCAPE '\\'`
                 ),
+            // `isAgentType`: the column holds only the modes it knows.
+            filter.agentType === undefined
+              ? undefined
+              : sql`(${oauthClients.isAgent} AND ${oauthClients.maxAgentMode} IS NOT NULL) = ${filter.agentType}`,
             after === undefined
               ? undefined
               : or(

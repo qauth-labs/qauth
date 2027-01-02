@@ -400,6 +400,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   table and the column, and where you apply the roles' grants by hand, the `api` role needs
   a new one, or that job fails
   ([upgrade note](https://docs.qauth.dev/operate/upgrades/#what-agents-did-as-others-report-it)).
+- **An operator sets in the admin API and the console what an agent type may do**
+  ([#1741], ADR-014 §1, §5, §7, §11; ADR-019 Decision 7). `clients.create` and
+  `clients.update` take `spawnAllowlist`, the agent types it may start,
+  `registeredRights`, the most it may ever hold, and `eventAudiences`, the resources a
+  client may report about. Only the seed manifest set them before, and an import through
+  the admin API, which refused a change of one, applies it now. Every change needs
+  `clients.security` and a passkey approval, one that takes something away too, and the
+  approver of an update reads each agent type by its `client_id` and name, and each action and place
+  on a line of its own. The client's page has an **Agent** tab: its mode, the realm's agent types to choose from,
+  a group of fields for each credential adapter, and the stored values as JSON.
+  The rules are the realm file's: the first two only on an agent type, an entry only when it
+  is an agent type of the realm, the third never on a public client. **A client that stops being
+  an agent type loses both lists in the same change**, where it kept them before.
+  `clients.list` takes `agentType`, and the server info shows
+  `AGENT_BEARER_LEAF_RESOURCES`, which stays a setting of the deployment
+  ([upgrade note](https://docs.qauth.dev/operate/upgrades/#what-an-agent-type-may-do-is-set-in-the-admin-api-too)).
 - **An operator says the most an agent type may ever hold** ([#1701], ADR-014 §4(d),
   §5). An agent writes the request the person reads, so the person's approval alone
   is no bound. A realm file's client takes `registered_rights`: for each credential
@@ -11800,6 +11816,7 @@ It adds migrations 0068 and 0069.
 [#1726]: https://github.com/qauth-labs/qauth/issues/1726
 [#1714]: https://github.com/qauth-labs/qauth/issues/1714
 [#1725]: https://github.com/qauth-labs/qauth/issues/1725
+[#1741]: https://github.com/qauth-labs/qauth/issues/1741
 [#1724]: https://github.com/qauth-labs/qauth/issues/1724
 [#1729]: https://github.com/qauth-labs/qauth/issues/1729
 [#1811]: https://github.com/qauth-labs/qauth/issues/1811

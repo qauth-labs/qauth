@@ -210,10 +210,11 @@ describe('a signed-in operator-realm admin', () => {
     expect(response.headers.get('cache-control')).toBe('no-store');
     const html = await response.text();
     expect(html).toContain('<title>Server info · Admin console</title>');
-    // The version, the switches (read-only) and the experimental features.
+    // The version, the switches and the Bearer resources (read-only), and the experimental features.
     expect(html).toContain('0.4.0-rc.1');
     expect(html).toContain('ADMIN_API_ENABLED');
     expect(html).toContain('WALLET_FEDERATION_ENABLED');
+    expect(html).toContain('https://mcp.example.com/notes');
     expect(html).toContain('Plugin API');
     expect(html).toContain(
       'https://docs.qauth.dev/reference/experimental-features/#plugin-api'

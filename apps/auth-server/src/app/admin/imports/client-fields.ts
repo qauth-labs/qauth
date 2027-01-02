@@ -25,6 +25,7 @@ import { AGENT_MODES } from '../../helpers/scope-modes';
 import type { ChangeDirection } from '../change-preview';
 import {
   ADMIN_CLIENT_PERMISSION,
+  agentRightsDirection,
   classificationOfClientChange,
   type ClientFieldName,
   declinesDpopDefault,
@@ -55,11 +56,9 @@ import {
  *   client that holds an admin scope). The roles the client holds as itself
  *   (#1511) are `clients.serviceAccountRoles.assign`'s and `.remove`'s: a
  *   security change needing `roles.security`. A member no admin operation writes
- *   yet (the audience, the agent types an agent type may start and the rights
- *   it may hold, the resources a client may report about, the ID-JAG targets, the
- *   passkey origins, the hosted flows, the registration challenge, the management
- *   API's allowlist) fails closed: every
- *   change of it is a security change with the effect `token-content`, needing
+ *   yet (the audience, the ID-JAG targets, the passkey origins, the hosted
+ *   flows, the registration challenge, the management API's allowlist) fails
+ *   closed: every change of it is a security change with the effect `token-content`, needing
  *   `clients.security`.
  * - **Which way it moves.** The directions of #518's table: a list tightens
  *   with fewer entries and loosens with one added; the rights of an agent type
@@ -241,32 +240,6 @@ const storedAgentRights = (rights: AgentRights | undefined): AgentRights =>
         },
       ])
   );
-
-/**
- * The rights of an agent type (ADR-014 §5): they tighten when each adapter
- * left had every action and every place it has now, where an entry without
- * `locations` has every place. Any other change loosens.
- */
-function agentRightsDirection(
-  before: unknown,
-  after: unknown
-): ChangeDirection {
-  if (isDeepStrictEqual(before, after)) return 'neutral';
-  const was = new Map(Object.entries(before as AgentRights));
-  const within = Object.entries(after as AgentRights).every(
-    ([adapter, { actions, locations }]) => {
-      const held = was.get(adapter);
-      return (
-        held !== undefined &&
-        entriesDirection(held.actions, actions) !== 'loosening' &&
-        (held.locations === undefined ||
-          (locations !== undefined &&
-            entriesDirection(held.locations, locations) !== 'loosening'))
-      );
-    }
-  );
-  return within ? 'tightening' : 'loosening';
-}
 
 /**
  * Which way a value moves on a scale from the laxest to the strictest. An
@@ -479,18 +452,18 @@ export const IMPORT_CLIENT_FIELDS = Object.freeze({
     direction: agentModeDirection,
   },
   spawn_allowlist: {
-    // No admin operation writes it yet (#1741), so every change fails closed.
+    admin: 'spawnAllowlist',
     stored: (entry) => listOrEmpty(entry.spawn_allowlist),
     direction: entriesDirection,
   },
   registered_rights: {
-    // No admin operation writes it yet (#1741), so every change fails closed.
+    admin: 'registeredRights',
     stored: (entry) => storedAgentRights(entry.registered_rights),
     direction: agentRightsDirection,
   },
   event_audiences: {
-    // No admin operation writes it yet (#1741), so every change fails closed. An
-    // empty list or none: the client reports nothing.
+    admin: 'eventAudiences',
+    // An empty list or none: the client reports nothing.
     stored: (entry) =>
       entry.event_audiences === undefined || entry.event_audiences.length === 0
         ? null
@@ -655,7 +628,8 @@ export function storedClientOf(entry: RealmFileClient): StoredClient {
 /**
  * The admin API's client representation of a stored entry, as far as the
  * client field table reads it: every member the table maps, the first-party
- * policy and the sign-in policy in the representation's member names. The read-only members, which
+ * policy and the sign-in policy in the representation's member names, and no
+ * resource to report about as the empty list it shows. The read-only members, which
  * no change touches, are left at placeholders. The apply (#531) checks a
  * client it writes through it, as `clients.create` and `clients.update` check
  * theirs.
@@ -689,7 +663,8 @@ export function adminViewOf(client: StoredClient): AdminClient {
       view[admin] = signInPolicyOfEntry(
         client[name] as RealmFileClient['sign_in_policy'] | null
       );
-    } else view[admin] = client[name];
+    } else if (name === 'event_audiences') view[admin] = client[name] ?? [];
+    else view[admin] = client[name];
   }
   return view as AdminClient;
 }

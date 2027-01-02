@@ -345,7 +345,7 @@ describe('the agent types a client of the file may start (#1687)', () => {
   } as unknown as Parameters<typeof withSpawnTargets>[0];
 
   const ordinary = (client_id: string) => entry({ client_id });
-  const NO_TYPE = 'names no agent type (is_agent with a max_agent_mode)';
+  const NO_TYPE = 'names no agent type';
   const ON_NONE =
     'lists agent types to start on a client that is no agent type';
 

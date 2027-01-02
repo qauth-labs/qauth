@@ -28,8 +28,8 @@ export const ROLE_HEALTH_SNIPPET =
 /**
  * The server info page, `/server-info` (#677): what the whole deployment
  * runs, read with `serverInfo.get`. An operator-realm admin sees the
- * version, the deployment switches (read-only), the experimental features
- * that are on, and the installed plugins and the health of each role, which
+ * version, the deployment switches and the resources that take an agent's token
+ * as Bearer (both read-only), the experimental features that are on, and the installed plugins and the health of each role, which
  * show an empty state until the server reports them. A realm-local admin sees
  * that it is the operator realm's (ADR-020 §3): the admin API refuses it to
  * them.
@@ -109,7 +109,8 @@ function ServerInfoBody({ info }: { readonly info: ServerInfoView }) {
       </Alert>
     );
   }
-  const { version, switches, experimental } = info.info;
+  const { version, switches, agentBearerLeafResources, experimental } =
+    info.info;
   return (
     <>
       <Text>{t('admin.server-info.body')}</Text>
@@ -164,6 +165,29 @@ function ServerInfoBody({ info }: { readonly info: ServerInfoView }) {
             ))}
           </tbody>
         </table>
+      </section>
+
+      <section aria-labelledby="bearer-heading" className="flex flex-col gap-3">
+        <Heading level={2} id="bearer-heading">
+          {t('admin.server-info.bearer.heading')}
+        </Heading>
+        {agentBearerLeafResources.length === 0 ? (
+          <Text>{t('admin.server-info.bearer.none')}</Text>
+        ) : (
+          <>
+            <Text>{t('admin.server-info.bearer.body')}</Text>
+            <ul
+              aria-labelledby="bearer-heading"
+              className="flex flex-col gap-1"
+            >
+              {agentBearerLeafResources.map((resource) => (
+                <li key={resource}>
+                  <code className="font-mono break-all">{resource}</code>
+                </li>
+              ))}
+            </ul>
+          </>
+        )}
       </section>
 
       <section

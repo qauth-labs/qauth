@@ -55,6 +55,23 @@ const rightList = (maxLength: number) =>
     })
     .meta({ uniqueItems: true });
 
+const actionList = rightList(128);
+const locationList = rightList(512);
+
+/** `entry` by the name of a credential adapter, for at most `max` of them. */
+const byAdapter = <T extends z.ZodType>(entry: T, max: number) =>
+  boundedRecord(
+    z.record(z.string().regex(CREDENTIAL_ADAPTER_NAME_PATTERN), entry, {
+      // The issue of a name is the record's, which says no more than "invalid".
+      error: ({ code }) =>
+        code === 'invalid_key'
+          ? 'a credential adapter is named with 1 to 32 lower-case letters, digits and hyphens, and starts with no hyphen'
+          : undefined,
+    }),
+    max,
+    `names more than ${max} credential adapters`
+  );
+
 /**
  * What an agent may hold, by the name of a credential adapter. An adapter it
  * does not name gives nothing, so `{}` gives no right at all.
@@ -62,26 +79,31 @@ const rightList = (maxLength: number) =>
  * An entry without `locations` sets no bound on the places; one with an empty
  * list allows none.
  */
-export const agentRightsSchema = boundedRecord(
-  z.record(
-    z.string().regex(CREDENTIAL_ADAPTER_NAME_PATTERN),
-    z.strictObject({
-      actions: rightList(128),
-      locations: rightList(512).optional(),
-    }),
-    {
-      // The issue of a name is the record's, which says no more than "invalid".
-      error: ({ code }) =>
-        code === 'invalid_key'
-          ? 'a credential adapter is named with 1 to 32 lower-case letters, digits and hyphens, and starts with no hyphen'
-          : undefined,
-    }
-  ),
-  AGENT_RIGHTS_MAX_ADAPTERS,
-  `names more than ${AGENT_RIGHTS_MAX_ADAPTERS} credential adapters`
+export const agentRightsSchema = byAdapter(
+  z.strictObject({
+    actions: actionList,
+    locations: locationList.optional(),
+  }),
+  AGENT_RIGHTS_MAX_ADAPTERS
 );
 
 export type AgentRights = z.infer<typeof agentRightsSchema>;
+
+/**
+ * A JSON Merge Patch (RFC 7396) of an {@link AgentRights}: `null` takes an
+ * adapter away, or the bound an adapter has on its places. It may name every
+ * adapter there is and as many new ones. What it makes is held to
+ * {@link agentRightsSchema}.
+ */
+export const agentRightsPatchSchema = byAdapter(
+  z
+    .strictObject({
+      actions: actionList.optional(),
+      locations: locationList.nullable().optional(),
+    })
+    .nullable(),
+  2 * AGENT_RIGHTS_MAX_ADAPTERS
+);
 
 /** The rights one object of `authorization_details` asks for. */
 export type AgentTaskRights = Pick<AgentTaskDetail, 'actions' | 'locations'>;

@@ -785,6 +785,7 @@ export async function createFakeOperatorRealm(
               'Let users sign in with a Verifiable Credential wallet.',
           },
         ],
+        agentBearerLeafResources: ['https://mcp.example.com/notes'],
         experimental: [
           {
             feature: 'plugin-api',

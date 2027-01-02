@@ -4,6 +4,7 @@ import {
   NotFoundError,
   PreconditionFailedError,
 } from '@qauth-labs/shared-errors';
+import { agentRightsPatchSchema } from '@qauth-labs/shared-validation';
 import type {
   FastifyInstance,
   FastifyPluginAsync,
@@ -77,7 +78,7 @@ import {
   type PatchableClientField,
 } from './fields';
 import {
-  assertClientSettings,
+  assertChangedClient,
   assertShownInFull,
   CLIENT_OPERATION_IDS,
   clientCheckContext,
@@ -85,6 +86,7 @@ import {
   refuseAdminClientChange,
   refuseDocumentClient,
   refuseServiceAccountClient,
+  urlCredentialProblems,
 } from './operations';
 import { previewClientPatch } from './preview';
 import {
@@ -175,6 +177,10 @@ const listQuery = pageQuerySchema.extend({
     description:
       'Only the clients whose client_id or name holds this text, case ignored; % and _ match themselves.',
   }),
+  agentType: z.enum(['true', 'false']).optional().meta({
+    description:
+      'true: only the agent types, the agent clients with a maxAgentMode, which a spawnAllowlist may name; false: only the other clients.',
+  }),
 });
 
 /** The members a create cannot leave out: they have no default. */
@@ -188,9 +194,10 @@ const REQUIRED_ON_CREATE: ReadonlySet<string> = new Set<PatchableClientField>([
  * The body of a client update: a JSON Merge Patch (RFC 7396) of the
  * patchable members, each optional, and no other member (400 for one). `null`
  * gives a member its default; `name`, `tokenEndpointAuthMethod` and
- * `grantTypes` have none (422). `firstPartyPolicy` and `signInPolicy` are
- * merged member by member, a `null` member of the first taking its default
- * and one of the second left to the realm.
+ * `grantTypes` have none (422). `firstPartyPolicy`, `signInPolicy` and
+ * `registeredRights` are merged member by member, a `null` member of the first
+ * taking its default, one of the second left to the realm, and an adapter of
+ * the third taken away.
  */
 export function clientPatchBodySchema(): z.ZodType {
   const shape: Record<string, z.ZodType> = {};
@@ -204,7 +211,9 @@ export function clientPatchBodySchema(): z.ZodType {
           })
         : name === 'signInPolicy'
           ? signInPolicyPatchSchema
-          : CLIENT_VALUE_SCHEMAS[name];
+          : name === 'registeredRights'
+            ? agentRightsPatchSchema
+            : CLIENT_VALUE_SCHEMAS[name];
     shape[name] = value.nullable().optional();
   }
   return z.strictObject(shape).meta({ id: 'AdminClientPatch' });
@@ -220,7 +229,7 @@ export function clientCreateBodySchema(): z.ZodType {
   }
   // A registration is a security operation: its approver is shown every
   // setting whole (`./approval-lines.ts`), so one that would not fit is
-  // refused here, before it is filed.
+  // refused here, before it is filed, and so is a URL with a password.
   return z
     .strictObject(shape)
     .superRefine((body, context) => {
@@ -231,6 +240,9 @@ export function clientCreateBodySchema(): z.ZodType {
           message: problem.message,
           path: problem.pointer === '' ? [] : [problem.pointer.slice(1)],
         });
+      }
+      for (const { path, message } of urlCredentialProblems(body)) {
+        context.addIssue({ code: 'custom', message, path: [...path] });
       }
     })
     .meta({ id: 'AdminClientCreateRequest' });
@@ -339,6 +351,11 @@ function columnsOf(client: AdminClient) {
     environment: client.environment,
     isAgent: client.isAgent,
     maxAgentMode: client.maxAgentMode,
+    spawnAllowlist: client.spawnAllowlist,
+    registeredRights: client.registeredRights,
+    // NULL is the column's nothing, as the seed manifest and an import write it.
+    eventAudiences:
+      client.eventAudiences.length === 0 ? null : client.eventAudiences,
     verifiedDomain: client.verifiedDomain,
     firstPartyProfile: client.firstPartyProfile,
     firstPartyPolicy: storedFirstPartyPolicy(
@@ -516,6 +533,9 @@ function newClientTemplate(): AdminClient {
     environment: 'production',
     isAgent: false,
     maxAgentMode: null,
+    spawnAllowlist: [],
+    registeredRights: {},
+    eventAudiences: [],
     verifiedDomain: null,
     firstPartyProfile: null,
     firstPartyPolicy: null,
@@ -589,7 +609,7 @@ export const clientRoutes: FastifyPluginAsync = async (fastify) => {
         ...common,
         summary: 'List the clients of a realm',
         description:
-          "Every client of the realm, whoever owns it (a developer, an operator, the client itself), newest first, one page at a time. q keeps the clients whose client_id or name holds it. The developer API's list, of a developer's own clients only, is not this one.",
+          "Every client of the realm, whoever owns it (a developer, an operator, the client itself), newest first, one page at a time. q keeps the clients whose client_id or name holds it, agentType the agent types or every other client. The developer API's list, of a developer's own clients only, is not this one.",
         'x-qauth-errors': [400, 401, 403, 404],
         params: realmParams,
         querystring: listQuery,
@@ -599,7 +619,7 @@ export const clientRoutes: FastifyPluginAsync = async (fastify) => {
     async (request, reply) => {
       const realmId = requestAdminCaller(request).targetRealm.id;
       const tx = adminTransaction(request);
-      const { limit, cursor, q } = request.query;
+      const { limit, cursor, q, agentType } = request.query;
       const page = await readPage(
         {
           list: CLIENT_LIST,
@@ -615,7 +635,12 @@ export const clientRoutes: FastifyPluginAsync = async (fastify) => {
           request.server.repositories.oauthClients.pageByRealm(
             realmId,
             keyset,
-            q === undefined ? {} : { search: q },
+            {
+              ...(q === undefined ? {} : { search: q }),
+              ...(agentType === undefined
+                ? {}
+                : { agentType: agentType === 'true' }),
+            },
             tx
           )
       );
@@ -660,7 +685,7 @@ export const clientRoutes: FastifyPluginAsync = async (fastify) => {
         ...common,
         summary: 'Register a client',
         description:
-          'Registers a client no developer owns, provisioned by the operator: the server generates its id and client_id, and for client_secret_basic and client_secret_post its secret, which this answer carries once. A security operation: it needs clients.security and an approval, filed with approvals.create for this body. The checks of every registration path apply, the first-party rules (ADR-017 Decision 2) and the client token lifetimes too (422 naming each field).',
+          'Registers a client no developer owns, provisioned by the operator: the server generates its id and client_id, and for client_secret_basic and client_secret_post its secret, which this answer carries once. A security operation: it needs clients.security and an approval, filed with approvals.create for this body. The checks of every registration path apply, the first-party rules (ADR-017 Decision 2), the rules of an agent type (ADR-014 §1, §5 and §11) and the client token lifetimes too (422 naming each field).',
         'x-qauth-errors': [400, 401, 403, 404, 422],
         params: realmParams,
         body: clientCreateBodySchema(),
@@ -683,12 +708,17 @@ export const clientRoutes: FastifyPluginAsync = async (fastify) => {
               : [],
           };
       const context = await clientCheckContext(request, realm);
-      const applied = applyClientPatch(
-        newClientTemplate(),
-        withDefaults,
-        context
+      const template = newClientTemplate();
+      const applied = applyClientPatch(template, withDefaults, context);
+      await assertChangedClient(
+        request,
+        realm.id,
+        template,
+        applied,
+        context,
+        tx,
+        true
       );
-      assertClientSettings(applied, context, true);
       const settings = applied.client;
 
       // A secret for a client that authenticates with one, answered once; a
@@ -770,7 +800,7 @@ export const clientRoutes: FastifyPluginAsync = async (fastify) => {
         ...common,
         summary: 'Change a client',
         description:
-          "A JSON Merge Patch (RFC 7396) of the client, judged on the patched client field by field, as the client field table says: changing the redirect URIs, the post-logout redirect URIs, the authentication method or keys, first-party trust, the verified domain or the agent fields, adding a grant type or a qauth: scope, setting a back-channel logout URI, widening the client_credentials scopes, switching PKCE or DPoP off, a laxer environment, a longer token lifetime and a sign-in policy that asks for less need clients.security and an approval; every other change clients.write. Any change of a client that holds an admin scope (qauth:admin:*), or gets one, is a security change that also needs admins.security, and is refused (403) when an admin of the realm holds more than the caller. A client's token lifetime is never longer than the realm's, and its sign-in policy never looser (422). Lowering maxAgentMode, or clearing isAgent, ends at once every live node of the client in an Authority Tree that holds a mode above the one it keeps, with everything that node started (ADR-015 Decision 2); clients.preview says how many. If-Match names the ETag of the client (428 without it, 412 when it moved). A CIMD client is read-only: 409, naming its document. A service account's client is not changed: 409.",
+          "A JSON Merge Patch (RFC 7396) of the client, judged on the patched client field by field, as the client field table says: changing the redirect URIs, the post-logout redirect URIs, the authentication method or keys, first-party trust, the verified domain, the agent fields (isAgent, maxAgentMode, spawnAllowlist, registeredRights) or the resources the client may report about (eventAudiences), adding a grant type or a qauth: scope, setting a back-channel logout URI, widening the client_credentials scopes, switching PKCE or DPoP off, a laxer environment, a longer token lifetime and a sign-in policy that asks for less need clients.security and an approval; every other change clients.write. Any change of a client that holds an admin scope (qauth:admin:*), or gets one, is a security change that also needs admins.security, and is refused (403) when an admin of the realm holds more than the caller. A client's token lifetime is never longer than the realm's, and its sign-in policy never looser (422). spawnAllowlist and registeredRights are taken only on an agent type, an agent client with a maxAgentMode, each entry of the list an agent type of the realm, and eventAudiences only on a confidential client (422); a patch that makes the client none of these, and does not name them, takes them away with it. Lowering maxAgentMode, or clearing isAgent, ends at once every live node of the client in an Authority Tree that holds a mode above the one it keeps, with everything that node started (ADR-015 Decision 2); clients.preview says how many. If-Match names the ETag of the client (428 without it, 412 when it moved). A CIMD client is read-only: 409, naming its document. A service account's client is not changed: 409.",
         'x-qauth-errors': [400, 401, 403, 404, 409, 412, 415, 422, 428],
         consumes: [MERGE_PATCH_MEDIA_TYPE],
         params: clientParams,
@@ -795,7 +825,14 @@ export const clientRoutes: FastifyPluginAsync = async (fastify) => {
       await refuseServiceAccountClient(request, realmId, row.id);
       const context = await clientCheckContext(request, caller.targetRealm);
       const applied = applyClientPatch(state, request.body, context);
-      assertClientSettings(applied, context);
+      await assertChangedClient(
+        request,
+        realmId,
+        state,
+        applied,
+        context,
+        adminTransaction(request)
+      );
       requireWithin(
         {
           method: 'PATCH',
@@ -878,7 +915,14 @@ export const clientRoutes: FastifyPluginAsync = async (fastify) => {
       await refuseServiceAccountClient(request, realmId, state.id);
       const context = await clientCheckContext(request, caller.targetRealm);
       const applied = applyClientPatch(state, request.body, context);
-      assertClientSettings(applied, context);
+      const agentTypeNames = await assertChangedClient(
+        request,
+        realmId,
+        state,
+        applied,
+        context,
+        tx
+      );
       // Refused as the save is: an approver could not be shown it whole.
       assertShownInFull(
         {
@@ -888,7 +932,8 @@ export const clientRoutes: FastifyPluginAsync = async (fastify) => {
           body: request.body,
         },
         state,
-        applied
+        applied,
+        agentTypeNames
       );
       const { registry } = request.server.adminApi;
       const preview = previewClientPatch(

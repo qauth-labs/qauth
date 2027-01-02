@@ -20,8 +20,9 @@ import { buildServerInfo } from './server-info';
  * issue #677).
  *
  * `GET /admin/v1-rc.0/realms/{realmId}/server-info` answers the release this
- * deployment runs, its deployment switches and its experimental features, as
- * the admin console's server-info screen shows them.
+ * deployment runs, its deployment switches, the resources that take an agent's
+ * token only as Bearer (#1741) and its experimental features, as the admin
+ * console's server-info screen shows them.
  *
  * - The admin pipeline decides who may read it: `serverInfo.read` is
  *   operator-realm only, so a realm-local admin is refused (403) on its own
@@ -31,7 +32,8 @@ import { buildServerInfo } from './server-info';
  *   different switches answers what the node that served the call runs. The
  *   deployment-wide settings compare equal on every node of one release
  *   (#499), and a switch is one of those.
- * - No secret is answered: the switches are on/off keys, never a value.
+ * - No secret is answered: the switches are on/off keys, never a value, and the
+ *   resources are the names tokens carry in `aud`.
  */
 
 /** The path of the server info, as the admin listener routes it. */
@@ -86,6 +88,11 @@ const serverInfoSchema = z
       .describe(
         'Every deployment switch, in the configuration registry’s order.'
       ),
+    agentBearerLeafResources: z
+      .array(z.string())
+      .describe(
+        'The resources of AGENT_BEARER_LEAF_RESOURCES, each as the aud of a token names it: a token an agent type narrows to one of them alone is bound to no DPoP key. Empty when every token of an agent type is bound to its key. Read-only.'
+      ),
     experimental: z
       .array(experimentalSchema)
       .describe(
@@ -95,7 +102,7 @@ const serverInfoSchema = z
   .meta({
     id: 'AdminServerInfo',
     description:
-      'What describes the whole deployment: its release, its deployment switches and its experimental features.',
+      'What describes the whole deployment: its release, its deployment switches, the resources that take an agent’s token only as Bearer and its experimental features.',
   });
 
 /**
@@ -125,7 +132,7 @@ export const serverInfoRoutes: FastifyPluginAsync = async (fastify) => {
         security: [{ [ADMIN_SECURITY_SCHEME]: [] }],
         summary: 'Read what describes the deployment',
         description:
-          'Answers the QAuth release the deployment runs, its deployment switches (each on or off, read-only) and the experimental features it turns on, as the node that served the call runs them. The answer describes the whole deployment, so only an admin of the operator realm may read it: a realm-local admin is refused. It needs serverInfo.read.',
+          'Answers the QAuth release the deployment runs, its deployment switches (each on or off, read-only), the resources that take an agent’s token only as Bearer (AGENT_BEARER_LEAF_RESOURCES, read-only) and the experimental features it turns on, as the node that served the call runs them. The answer describes the whole deployment, so only an admin of the operator realm may read it: a realm-local admin is refused. It needs serverInfo.read.',
         'x-qauth-errors': [400, 401, 403, 404],
         params: realmParams,
         response: { 200: serverInfoSchema },
@@ -138,6 +145,7 @@ export const serverInfoRoutes: FastifyPluginAsync = async (fastify) => {
         registry: CONFIG_KEY_REGISTRY,
         config: env,
         experimental: listEnabledExperimental(),
+        agentBearerLeafResources: env.AGENT_BEARER_LEAF_RESOURCES,
       });
     }
   );

@@ -12,7 +12,9 @@
  * its deletion is; it can still be suspended and enabled. A client holds at
  * most two secrets (409 for a third) and never none (409 for the last one). A
  * token lifetime longer than the realm's is 422, as a sign-in policy looser
- * than the realm's is; one that only asks for more is a write. A role is given
+ * than the realm's is; one that only asks for more is a write. The agent types a
+ * client may start and its rights are an agent type's alone, and each entry of the
+ * first is an agent type of the realm (422, #1741). A role is given
  * to the service account of a client with the `client_credentials` grant
  * alone (409 for any other). Ending one session or
  * revoking one refresh family only takes access away, so each is a write;
@@ -37,6 +39,8 @@ export const DOCS_APP_ID = 'c1000000-0000-4000-8000-000000000001';
 export const BILLING_PORTAL_ID = 'c1000000-0000-4000-8000-000000000002';
 export const CIMD_CLIENT_UUID = 'c1000000-0000-4000-8000-000000000004';
 export const REPORT_AGENT_ID = 'c1000000-0000-4000-8000-000000000005';
+/** Another agent type of the operator realm, which the report agent may start (#1741). */
+export const CODE_REVIEWER_ID = 'c1000000-0000-4000-8000-000000000007';
 /** The machine client whose service account holds two roles (#1511). */
 export const NIGHTLY_EXPORT_ID = 'c1000000-0000-4000-8000-000000000006';
 /** Acme's clients, which the end-to-end checks change: no registered page shows them. */
@@ -44,6 +48,9 @@ export const ACME_PORTAL_ID = 'c1000000-0000-4000-8000-000000000011';
 export const ACME_MOBILE_ID = 'c1000000-0000-4000-8000-000000000012';
 /** Acme's machine client, whose service account holds no role until a check gives it one (#1511). */
 export const ACME_SYNC_ID = 'c1000000-0000-4000-8000-000000000013';
+/** Acme's two agent types, the first of which a check lets start the second (#1741). */
+export const ACME_AGENT_ID = 'c1000000-0000-4000-8000-000000000014';
+export const ACME_TESTER_ID = 'c1000000-0000-4000-8000-000000000015';
 
 /** The grants the deployment's discovery lists: no ID-JAG, which is off. */
 export const ADVERTISED_GRANT_TYPES: readonly string[] = [
@@ -195,6 +202,9 @@ const PATCHABLE = new Set([
   'environment',
   'isAgent',
   'maxAgentMode',
+  'spawnAllowlist',
+  'registeredRights',
+  'eventAudiences',
   'verifiedDomain',
   'firstPartyProfile',
   'firstPartyPolicy',
@@ -223,6 +233,9 @@ const DEFAULTS: Readonly<Record<string, unknown>> = {
   environment: 'production',
   isAgent: false,
   maxAgentMode: null,
+  spawnAllowlist: [],
+  registeredRights: {},
+  eventAudiences: [],
   verifiedDomain: null,
   firstPartyProfile: null,
   firstPartyPolicy: null,
@@ -287,12 +300,54 @@ function looserSignIn(before: FakeSignIn, after: FakeSignIn): string[] {
   ];
 }
 
+/** An agent's modes, the least first. */
+const AGENT_MODES = ['readonly', 'admin', 'exec'];
+
+/** An agent type: an agent with a mode, which alone starts others and holds rights (#1741). */
+const isAgentType = (fields: Record<string, unknown>) =>
+  fields['isAgent'] === true && fields['maxAgentMode'] !== null;
+
+interface FakeRights {
+  readonly actions: readonly string[];
+  readonly locations?: readonly string[];
+}
+
+/** Whether `after` gives an agent type a right `before` did not: no list of places is every place. */
+function widensRights(
+  before: Readonly<Record<string, FakeRights>>,
+  after: Readonly<Record<string, FakeRights>>
+): boolean {
+  const gains = (was: readonly string[], now: readonly string[]) =>
+    now.some((entry) => !was.includes(entry));
+  return Object.entries(after).some(([adapter, { actions, locations }]) => {
+    const held = before[adapter];
+    return (
+      held === undefined ||
+      gains(held.actions, actions) ||
+      (held.locations !== undefined &&
+        (locations === undefined || gains(held.locations, locations)))
+    );
+  });
+}
+
 /** Whether `after` gives the client more than `before`: a list that gains, a switch turned off. */
 function loosens(path: string, before: unknown, after: unknown): boolean {
   if (path === 'signInPolicy') {
     const policy = (value: unknown) =>
       (value as FakeSignIn | null) ?? NO_SIGN_IN;
     return looserSignIn(policy(before), policy(after)).length > 0;
+  }
+  if (path === 'registeredRights') {
+    return widensRights(
+      before as Record<string, FakeRights>,
+      after as Record<string, FakeRights>
+    );
+  }
+  if (path === 'maxAgentMode') {
+    return (
+      AGENT_MODES.indexOf(after as string) >
+      AGENT_MODES.indexOf(before as string)
+    );
   }
   if (Array.isArray(before) && Array.isArray(after)) {
     return after.some((entry) => !before.some((held) => same(held, entry)));
@@ -350,6 +405,9 @@ function fieldsOf(
     environment: 'production',
     isAgent: false,
     maxAgentMode: null,
+    spawnAllowlist: [],
+    registeredRights: {},
+    eventAudiences: [],
     verifiedDomain: null,
     firstPartyProfile: null,
     firstPartyPolicy: null,
@@ -429,6 +487,35 @@ const secret = (
   label,
   createdAt,
   lastUsedAt,
+});
+
+/** An agent type that starts no other and may ask for no right. */
+const agentType = (
+  realmId: string,
+  id: string,
+  client_id: string,
+  name: string
+): FakeClient => ({
+  id,
+  realmId,
+  fields: fieldsOf({
+    id,
+    client_id,
+    name,
+    tokenEndpointAuthMethod: 'private_key_jwt',
+    jwksUri: `https://${client_id}.example.com/jwks.json`,
+    redirectUris: [`https://${client_id}.example.com/callback`],
+    scopes: ['openid', 'agent:readonly'],
+    isAgent: true,
+    maxAgentMode: 'readonly',
+    dpopBoundAccessTokens: true,
+    createdAt: '2026-11-02T08:00:00.000Z',
+    updatedAt: '2026-11-02T08:00:00.000Z',
+  }),
+  version: 1,
+  secrets: [],
+  sessions: [],
+  families: [],
 });
 
 export function createFakeClients(options: FakeClientsOptions): FakeClients {
@@ -552,7 +639,16 @@ export function createFakeClients(options: FakeClientsOptions): FakeClients {
         redirectUris: [],
         scopes: ['openid', 'agent:readonly'],
         isAgent: true,
-        maxAgentMode: 'readonly',
+        maxAgentMode: 'admin',
+        // The second is a client that is gone.
+        spawnAllowlist: ['code-reviewer', 'old-tester'],
+        registeredRights: {
+          github: {
+            actions: ['contents:read', 'pull_requests:write'],
+            locations: ['https://git.example.com/acme/widgets'],
+          },
+          linear: { actions: ['issues:read'] },
+        },
         dpopBoundAccessTokens: true,
         environment: 'development',
         createdAt: '2026-11-07T08:00:00.000Z',
@@ -563,6 +659,7 @@ export function createFakeClients(options: FakeClientsOptions): FakeClients {
       sessions: [],
       families: [],
     },
+    agentType(op, CODE_REVIEWER_ID, 'code-reviewer', 'Code reviewer'),
     {
       id: NIGHTLY_EXPORT_ID,
       realmId: op,
@@ -652,6 +749,8 @@ export function createFakeClients(options: FakeClientsOptions): FakeClients {
       sessions: [],
       families: [],
     },
+    agentType(acme, ACME_AGENT_ID, 'acme-agent', 'Acme agent'),
+    agentType(acme, ACME_TESTER_ID, 'acme-tester', 'Acme tester'),
   ];
 
   const etagOf = (held: FakeClient) => `"client-${held.id}-${held.version}"`;
@@ -772,6 +871,73 @@ export function createFakeClients(options: FakeClientsOptions): FakeClients {
     return same(after, NO_SIGN_IN) ? null : after;
   }
 
+  /**
+   * The agent fields as `patch` leaves them in `after` (#1741): the rights merged adapter by
+   * adapter, and both lists gone with what makes the client an agent type unless the patch names
+   * them; or a refusal that names the field.
+   */
+  function patchedAgent(
+    held: FakeClient,
+    patch: Record<string, unknown>,
+    after: Record<string, unknown>
+  ): Response | undefined {
+    const refuse = (pointer: string, message: string) =>
+      new Response(
+        JSON.stringify({
+          type: 'https://docs.qauth.dev/problems/unprocessable_content',
+          title: 'Unprocessable Content',
+          status: 422,
+          code: 'unprocessable_content',
+          errors: [{ pointer, message }],
+        }),
+        { status: 422, headers: { 'content-type': 'application/problem+json' } }
+      );
+    const named = patch['registeredRights'];
+    if (typeof named === 'object' && named !== null) {
+      const rights = structuredClone(held.fields['registeredRights']) as Record<
+        string,
+        Record<string, unknown>
+      >;
+      for (const [adapter, entry] of Object.entries(
+        named as Record<string, Record<string, unknown> | null>
+      )) {
+        if (entry === null) {
+          delete rights[adapter];
+          continue;
+        }
+        rights[adapter] = Object.fromEntries(
+          Object.entries({ ...rights[adapter], ...entry }).filter(
+            ([, list]) => list !== null
+          )
+        );
+      }
+      after['registeredRights'] = rights;
+    }
+    if (isAgentType(after)) {
+      const listed = (patch['spawnAllowlist'] ?? []) as string[];
+      const place = listed.findIndex(
+        (clientId) =>
+          clientId !== held.fields['client_id'] &&
+          !clients.some(
+            (entry) =>
+              entry.realmId === held.realmId &&
+              entry.fields['client_id'] === clientId &&
+              isAgentType(entry.fields)
+          )
+      );
+      return place === -1
+        ? undefined
+        : refuse(`/spawnAllowlist/${place}`, 'names no agent type');
+    }
+    for (const member of ['spawnAllowlist', 'registeredRights']) {
+      if (patch[member] === undefined || patch[member] === null)
+        after[member] = structuredClone(DEFAULTS[member]);
+      else if (Object.keys(after[member] as object).length > 0)
+        return refuse(`/${member}`, 'the client is no agent type');
+    }
+    return undefined;
+  }
+
   /** What a patch would store, or a refusal: the handler's rules, which the preview applies too. */
   function patched(
     held: FakeClient,
@@ -807,7 +973,11 @@ export function createFakeClients(options: FakeClientsOptions): FakeClients {
     ) {
       return unprocessable();
     }
-    return lifetimeRefusal(held.realmId, after) ?? after;
+    return (
+      patchedAgent(held, patch, after) ??
+      lifetimeRefusal(held.realmId, after) ??
+      after
+    );
   }
 
   /** The admin API's preview of a patch: each member it changes, before and after. */
@@ -854,6 +1024,13 @@ export function createFakeClients(options: FakeClientsOptions): FakeClients {
       twoAdmin: security ? 'recommended' : null,
       eligibleApprovers: security ? 1 : null,
       changes,
+      // An agent type that is lowered has one agent at work above the mode it keeps (#1725).
+      ...(isAgentType(held.fields) &&
+      (after['isAgent'] !== true ||
+        AGENT_MODES.indexOf(after['maxAgentMode'] as string) <
+          AGENT_MODES.indexOf(held.fields['maxAgentMode'] as string))
+        ? { endingAgentNodes: 1 }
+        : {}),
     };
   }
 
@@ -949,8 +1126,14 @@ export function createFakeClients(options: FakeClientsOptions): FakeClients {
     if (id === undefined && method === 'GET') {
       return read('clients.list', () => {
         const q = query.get('q')?.toLowerCase() ?? '';
+        const agentTypes = query.get('agentType');
         const listed = clients
           .filter((held) => held.realmId === realmId)
+          .filter(
+            (held) =>
+              agentTypes === null ||
+              isAgentType(held.fields) === (agentTypes === 'true')
+          )
           .filter(
             (held) =>
               q === '' ||

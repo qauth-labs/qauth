@@ -6,6 +6,7 @@ import {
 } from '@qauth-labs/fastify-plugin-realm-policy';
 import {
   AGENT_TYPE_RULE_SETTINGS,
+  type AgentRights,
   firstPartyPolicySchema,
   isAgentType,
   isReservedQauthScope,
@@ -47,8 +48,9 @@ import {
  * - `security`: every change is a security change, `qauth:admin:security`
  *   and an approval, with the field's effects: the redirect URIs, the
  *   post-logout redirect URIs, how the client authenticates and its keys,
- *   first-party trust, the verified domain, the agent-type fields and the
- *   grant and response types a client may add.
+ *   first-party trust, the verified domain, the agent-type fields, the
+ *   resources the client may report about and the grant and response types a
+ *   client may add.
  * - `security-when`: a change is a security change when the field's own
  *   rule says (`securityWhen`), and a write otherwise: switching PKCE or
  *   DPoP off, a looser environment, a longer token lifetime, a wider
@@ -165,6 +167,32 @@ function agentModeDirection(before: unknown, after: unknown): ChangeDirection {
   const now = agentModeRank(after);
   if (now === was) return 'neutral';
   return now > was ? 'loosening' : 'tightening';
+}
+
+/**
+ * The rights of an agent type (ADR-014 §5): they tighten when each adapter
+ * left had every action and every place it has now, where an entry without
+ * `locations` has every place. Any other change loosens.
+ */
+export function agentRightsDirection(
+  before: unknown,
+  after: unknown
+): ChangeDirection {
+  if (isDeepStrictEqual(before, after)) return 'neutral';
+  const was = new Map(Object.entries(before as AgentRights));
+  const within = Object.entries(after as AgentRights).every(
+    ([adapter, { actions, locations }]) => {
+      const held = was.get(adapter);
+      return (
+        held !== undefined &&
+        listDirection(held.actions, actions) !== 'loosening' &&
+        (held.locations === undefined ||
+          (locations !== undefined &&
+            listDirection(held.locations, locations) !== 'loosening'))
+      );
+    }
+  );
+  return within ? 'tightening' : 'loosening';
 }
 
 const loosens =
@@ -322,6 +350,21 @@ export const CLIENT_FIELDS = Object.freeze({
     'The most an agent may do: every change changes what its tokens may carry.',
     agentModeDirection
   ),
+  spawnAllowlist: SECURITY_FIELD(
+    ['token-content'],
+    'The agent types an agent of the client may start (ADR-014 §11): every change decides who may take part in the trees it starts.',
+    listDirection
+  ),
+  registeredRights: SECURITY_FIELD(
+    ['token-content'],
+    'The most an agent of the client may hold, whatever a person approves (ADR-014 §5): every change decides what its tokens may carry.',
+    agentRightsDirection
+  ),
+  eventAudiences: SECURITY_FIELD(
+    ['token-content'],
+    'The resources the client may report the actions of agents for (ADR-014 §7): every change decides whose word a person reads of their agents.',
+    listDirection
+  ),
   verifiedDomain: SECURITY_FIELD(
     ['token-content'],
     'The domain every screen shows first for the client (ADR-019 Decision 6): every change is a security change.'
@@ -422,6 +465,9 @@ export const CLIENT_FIELD_DEFAULTS: Readonly<
   environment: 'production',
   isAgent: false,
   maxAgentMode: null,
+  spawnAllowlist: [],
+  registeredRights: {},
+  eventAudiences: [],
   verifiedDomain: null,
   firstPartyProfile: null,
   firstPartyPolicy: null,
@@ -506,6 +552,11 @@ export interface AppliedClientPatch {
  *   read, and go without: they take `null` for the `false` it is elsewhere, and
  *   so never ask for less than the change needs. The token endpoint binds an
  *   agent type whatever is stored.
+ * - What only an agent type has goes with it (#1741): a patch that says what
+ *   the client is, and leaves it no agent type, takes away the types it may
+ *   start and the rights it may hold, unless the patch names them (the check
+ *   then refuses them). So does one that makes a client public with the
+ *   resources it may report about.
  * - The back-channel logout URI says who set it: `admin`.
  */
 export function applyClientPatch(
@@ -544,6 +595,8 @@ export function applyClientPatch(
     'scopes',
     'grantTypes',
     'clientCredentialsScopes',
+    'spawnAllowlist',
+    'eventAudiences',
   ]) {
     if (named.has(list) && Array.isArray(client[list])) {
       client[list] = [...new Set(client[list] as unknown[])];
@@ -603,6 +656,19 @@ export function applyClientPatch(
       (agentType && AGENT_TYPE_RULE_SETTINGS.some((name) => named.has(name)));
   if (takesDpopDefault) client['dpopBoundAccessTokens'] = true;
 
+  const ceases =
+    (named.has('isAgent') || named.has('maxAgentMode')) &&
+    !isAgentType(client as AdminClient);
+  if (ceases && !named.has('spawnAllowlist')) client['spawnAllowlist'] = [];
+  if (ceases && !named.has('registeredRights')) client['registeredRights'] = {};
+  if (
+    named.has('tokenEndpointAuthMethod') &&
+    client['tokenEndpointAuthMethod'] === 'none' &&
+    !named.has('eventAudiences')
+  ) {
+    client['eventAudiences'] = [];
+  }
+
   if (client['backchannelLogoutUri'] !== state.backchannelLogoutUri) {
     client['backchannelLogoutUriSource'] =
       client['backchannelLogoutUri'] === null ? null : 'admin';
@@ -642,15 +708,48 @@ export function declinesDpopDefault(
 }
 
 /**
+ * `before` as a review of the change to `after` shows it (#1741). An earlier
+ * release left `spawnAllowlist` and `registeredRights` stored on a client that
+ * stopped being an agent type, and `eventAudiences` on one made public, where
+ * they do nothing. A change that makes such a client an agent type, or
+ * confidential, gives them effect again without moving the stored value, so a
+ * review shows all there is then as gained.
+ */
+export function reviewedState(
+  before: AdminClient,
+  after: AdminClient
+): AdminClient {
+  const agentType = !isAgentType(before) && isAgentType(after);
+  const confidential =
+    before.tokenEndpointAuthMethod === 'none' &&
+    after.tokenEndpointAuthMethod !== 'none';
+  return {
+    ...before,
+    ...(agentType && after.spawnAllowlist.length > 0
+      ? { spawnAllowlist: [] }
+      : {}),
+    ...(agentType && Object.keys(after.registeredRights).length > 0
+      ? { registeredRights: {} }
+      : {}),
+    ...(confidential && after.eventAudiences.length > 0
+      ? { eventAudiences: [] }
+      : {}),
+  };
+}
+
+/**
  * The fields a review of the change from `before` to `after` shows, in table
- * order: those it changes, and `dpopBoundAccessTokens` where it declines the
- * profile's default ({@link declinesDpopDefault}).
+ * order: those it changes or gives effect ({@link reviewedState}), and
+ * `dpopBoundAccessTokens` where it declines the profile's default
+ * ({@link declinesDpopDefault}).
  */
 export function reviewedClientFields(
   before: AdminClient,
   after: AdminClient
 ): ClientFieldName[] {
-  const changed = new Set(changedClientFields(before, after));
+  const changed = new Set(
+    changedClientFields(reviewedState(before, after), after)
+  );
   if (declinesDpopDefault(before, after)) changed.add('dpopBoundAccessTokens');
   return (Object.keys(CLIENT_FIELDS) as ClientFieldName[]).filter((name) =>
     changed.has(name)
@@ -850,8 +949,9 @@ function memberOf(pointer: string): string {
  * is in, so a member the table does not hold, a read-only one included,
  * fails the request closed (`classifyByField`), and every member the patched
  * client holds differently besides, which the patch did not name but its
- * rules changed; each member is classified by its change on the patched
- * client ({@link classificationOfClientChange}), and the update always needs
+ * rules changed or gave effect ({@link reviewedState}); each member is
+ * classified by its change on the patched client
+ * ({@link classificationOfClientChange}), and the update always needs
  * `clients.read` too: it answers the client.
  */
 export function classifyClientPatch(
@@ -859,13 +959,14 @@ export function classifyClientPatch(
   state: AdminClient
 ): Classification {
   const { client } = applyClientPatch(state, request.body);
+  const before = reviewedState(state, client);
   const fields: Record<string, FieldRule<AdminClient>> = {};
   for (const name of PATCHABLE_CLIENT_FIELDS) {
-    fields[name] = () => classificationOfClientChange(name, state, client);
+    fields[name] = () => classificationOfClientChange(name, before, client);
   }
   const members = new Set([
     ...mergePatchLeafPaths(request.body).map(memberOf),
-    ...changedClientFields(state, client),
+    ...changedClientFields(before, client),
   ]);
   return mergeClassifications([
     READ,

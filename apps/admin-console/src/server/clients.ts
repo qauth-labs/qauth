@@ -26,7 +26,8 @@ import { offeredRoles } from './roles-groups';
  * (`clients.list`), one client with its version (`clients.get` and its ETag)
  * and what its tab shows: its logo (#1511, `client-logo.ts`), its secrets, its
  * sessions and refresh families, its client roles with the roles its service
- * account holds (#1511), or its token mappers (#704, `mappers.ts`). Beside a
+ * account holds (#1511), its token mappers (#704, `mappers.ts`), or the
+ * realm's agent types it may be let start (#1741). Beside a
  * client, the realm's own limits its settings stay within: the environment
  * ceiling, the token lifetimes and the sign-in policy (`realms.get`), and the
  * grants the deployment advertises in its discovery document, so a screen
@@ -58,6 +59,7 @@ export const CLIENTS_OPERATIONS = [
 export const CLIENT_TABS = [
   'settings',
   'access',
+  'agent',
   'credentials',
   'sessions',
   'roles',
@@ -288,6 +290,14 @@ export type ClientTabData =
       readonly logo: ClientLogoView | null;
     }
   | {
+      readonly tab: 'agent';
+      /**
+       * The realm's agent types, which the client may be let start (#1741), by name; `null` when
+       * the admin API did not answer them.
+       */
+      readonly agentTypes: readonly AgentTypeChoice[] | null;
+    }
+  | {
       readonly tab: 'credentials';
       /** The secrets of a client that authenticates with one; `null` for any other. */
       readonly secrets: ClientTabPage<SecretItem> | null;
@@ -307,6 +317,12 @@ export type ClientTabData =
     }
   /** The client's token mappers, in the order they apply, and what their editor offers (#704). */
   | { readonly tab: 'mappers'; readonly mappers: MappersPanel };
+
+/** An agent type of the realm, as the Agent tab offers it. */
+export type AgentTypeChoice = Pick<
+  AdminSchemas.AdminClient,
+  'client_id' | 'name'
+>;
 
 /**
  * The roles a client holds as itself (#1511, `clients.serviceAccountRoles.list`), and what the
@@ -501,6 +517,44 @@ async function heldServiceRoles(
   }
 }
 
+/** The most pages of agent types the Agent tab reads: more than a person picks from. */
+const AGENT_TYPE_PAGES = 5;
+
+/**
+ * The realm's agent types (`clients.list` with `agentType=true`), by name, or `null` when the admin
+ * API refuses or fails: the tab then still shows what the client may start, by client_id.
+ */
+async function offeredAgentTypes(
+  admin: Admin,
+  realmId: string
+): Promise<readonly AgentTypeChoice[] | null> {
+  const types: AgentTypeChoice[] = [];
+  try {
+    let cursor: string | undefined;
+    for (let read = 0; read < AGENT_TYPE_PAGES; read += 1) {
+      const { items, nextCursor } = (
+        await admin.clients.list({
+          path: { realmId },
+          query: {
+            agentType: 'true',
+            limit: LIST_LIMIT,
+            ...(cursor === undefined ? {} : { cursor }),
+          },
+        })
+      ).data;
+      types.push(...items.map(({ client_id, name }) => ({ client_id, name })));
+      if (nextCursor === null) break;
+      cursor = nextCursor;
+    }
+  } catch (error) {
+    throwIfSignedOut(error);
+    if (!isRealmRefused(error))
+      logged(error, 'the console could not read the realm’s agent types');
+    return null;
+  }
+  return types.sort((a, b) => a.name.localeCompare(b.name, 'en'));
+}
+
 /** The realm's clients (`clients.list`), newest first, a page at a time, searched and filtered. */
 export async function loadClients(): Promise<ClientsView> {
   const view = await loadConsoleView();
@@ -573,6 +627,8 @@ async function tabDataOf(
             ? await loadClientLogo(admin, realmId, client.id)
             : null,
       };
+    case 'agent':
+      return { tab, agentTypes: await offeredAgentTypes(admin, realmId) };
     case 'credentials':
       return {
         tab,

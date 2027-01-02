@@ -47,7 +47,8 @@ and the rest) answers `400`.
 
 `clients.list` answers every client of the realm, newest first, one page at a
 time (`limit`, `cursor`). `q` keeps the clients whose `client_id` or name
-holds the text, case ignored. `clients.get` answers one client with its
+holds the text, case ignored, and `agentType=true` the agent types, `agentType=false` every other
+client. `clients.get` answers one client with its
 `ETag`, which a change, a suspension, a deletion and lifting a suspension
 name in `If-Match`.
 
@@ -262,11 +263,13 @@ takes a token only from a client the token's `aud` names. `spawn_allowlist` is
 where you say which agent types those may be. It is asked again at each start: the
 agent that starts another signs for it, and the server takes that only for a type on
 the list ([how](/integrate/agent-authorization/#start-another-agent)).
-The list is a member of a client in the
-[realm file](/reference/realm-file/#clients), so the
-[seed command](/operate/docker/#first-party-clients-adr-017) writes it. The admin
-API and the admin console do not show or change it yet: an import's dry run names
-the change, and its apply refuses it.
+You set it as `spawnAllowlist` of `clients.create` and `clients.update`, on the client's
+**Agent** tab in the admin console, which offers the realm's agent types by name, or as a member
+of a client in the [realm file](/reference/realm-file/#clients), which an import and the
+[seed command](/operate/docker/#first-party-clients-adr-017) write. Every change needs
+`clients.security` and an approval, one that takes a type off too. The approver of a
+`clients.update` reads each type by its `client_id` and name, and of a `clients.create` or an
+import by its `client_id`.
 
 ```json
 {
@@ -292,7 +295,8 @@ the change, and its apply refuses it.
   refused with `actor_unauthorized`. It leaves the `aud` at the agent's next refresh.
 - **An entry that is no agent type any more gives nothing.** It stays in the list
   and is left out of each token, until it is an agent type again. A file that
-  still names it is refused. So is one that names a client of the file which the
+  still names it is refused, and so is a `spawnAllowlist` you send with it: take it off. Any
+  other change of the client goes through. Refused too is one that names a client of the file which the
   seed command skips or refuses, unless the realm holds it as an agent type.
 - **Without a list nothing changes**, and the agent starts nobody that its
   `audience` does not name. It cannot exchange its own token for a narrower one
@@ -304,9 +308,24 @@ The person approves what an agent asks to do, but the agent writes what the pers
 reads. `registered_rights` is your bound on it: for each credential adapter, the
 `actions` an agent of this type may ever hold and, if you want, the `locations` it
 may hold them at. A request for more is refused before the person sees it. It is a
-member of a client in the [realm file](/reference/realm-file/#clients), and as with
-`spawn_allowlist` the seed command writes it, and the admin API and the admin
-console do not show or change it yet.
+member of a client in the [realm file](/reference/realm-file/#clients), `registeredRights` in the
+admin API, and a group of fields for each adapter on the client's **Agent** tab, with one action
+or location on each line. As with `spawn_allowlist`, every change needs `clients.security` and an
+approval, whose page lists each action and location it adds or takes away.
+
+A patch merges adapter by adapter: `null` takes an adapter away, and `"locations": null` lifts the
+bound on its places. A list you name replaces the one there is.
+
+```json
+{
+  "registeredRights": {
+    "github": { "actions": ["contents:read"] },
+    "linear": null
+  }
+}
+```
+
+Here is the whole of it in a realm file:
 
 ```json
 {
@@ -407,10 +426,9 @@ person the agent acts for. **No endpoint takes such an event yet**
 nothing until then.
 
 `event_audiences` is where you say which resources a client may report about. It is a
-member of a client in the seed manifest, and the
-[seed command](/operate/docker/#first-party-clients-adr-017) alone writes it. The admin
-API and the admin console do not show or change it yet: an import's dry run names the
-change, and its apply refuses it.
+member of a client in the [realm file](/reference/realm-file/#clients), `eventAudiences` in the
+admin API, and **Resources it may report on** on the client's **Access** tab. Every change needs
+`clients.security` and an approval.
 
 ```json
 {
@@ -428,10 +446,10 @@ change, and its apply refuses it.
 - **List only what this client serves.** A report is to be taken when the `aud` of the
   agent's token holds one of the entries. So a client with a resource of another server on
   its list could report on the tokens that were meant for that one.
-- **Without the member a client may report nothing**, and the seed command refuses it on a
-  public client, which proves nothing by its `client_id`. Take it off before you make a
-  client public in the admin console: the list stays there and is exported, and
-  [an import refuses it](/reference/realm-file/#clients).
+- **Without the member a client may report nothing**, and it is refused on a public client,
+  which proves nothing by its `client_id`. When you make a client public in the admin console or
+  with `clients.update`, its list goes in the same change, and the review and the approval show
+  it.
 - **A report is its sender's word.** QAuth will check who signed it and which token it is
   about, and nothing else in it, and will decide nothing by it. It is no event of the event
   store, so no webhook, SSF stream or telemetry export sends it on.
@@ -454,7 +472,8 @@ the patch makes:
 | a sign-in policy of its own that asks for more                       | `clients.write`                    |
 | the redirect URIs, the post-logout redirect URIs                     | `clients.security` and an approval |
 | the authentication method, `jwks`, `jwksUri`                         | `clients.security` and an approval |
-| first-party trust, the verified domain, the agent fields             | `clients.security` and an approval |
+| first-party trust, the verified domain, the agent fields²            | `clients.security` and an approval |
+| `eventAudiences`, the resources the client may report about          | `clients.security` and an approval |
 | a grant or response type added, a `qauth:` scope added               | `clients.security` and an approval |
 | a back-channel logout URI set, the `client_credentials` list widened | `clients.security` and an approval |
 | a laxer environment, PKCE or DPoP switched off, a longer lifetime    | `clients.security` and an approval |
@@ -464,6 +483,11 @@ the patch makes:
 ¹ A scope added to a first-party client needs `clients.security` and an
 approval, since no person is asked to consent to it, and so does one that
 widens what the client gets with `client_credentials`.
+
+² `isAgent`, `maxAgentMode`, [`spawnAllowlist`](#which-agents-an-agent-type-may-start) and
+[`registeredRights`](#what-an-agent-type-may-ever-hold). The last two are an agent type's alone: a
+patch that leaves the client none, with `isAgent: false` or `maxAgentMode: null`, takes them away
+too, unless it names them and is refused (`422`).
 
 A patch of both kinds needs both permissions, and one approval. Every patch
 needs `clients.read` too: it answers the client.
@@ -519,11 +543,13 @@ The approval holds only for the client as it stood when it was filed: any
 change in between answers `412`.
 
 An approver is shown every change whole: a list as each entry it removes and
-adds, a key set as each key, any other field beside the value it replaces.
+adds, the rights of an agent type as each action and location, a key set as each key, any other field beside the value it replaces.
 A change that needs approval and cannot be shown that way answers `422`
 before it is filed: a value longer than one line of an approval shows (about
 1000 characters), or more lines than the 50 an approval holds, the
 client's name and owner among them. File it as smaller changes.
+A `spawnAllowlist`, `registeredRights` or `eventAudiences` that the change empties is one line where
+its entries do not fit, so you can always take them away at once.
 A registration answers `400` for the same reason. Removing first-party trust revokes every
 refresh token of the client.
 

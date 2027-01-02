@@ -4401,6 +4401,7 @@ test.describe('the admin console’s client screens', () => {
   const ACME_PORTAL = 'c1000000-0000-4000-8000-000000000011';
   const ACME_MOBILE = 'c1000000-0000-4000-8000-000000000012';
   const ACME_SYNC = 'c1000000-0000-4000-8000-000000000013';
+  const ACME_AGENT = 'c1000000-0000-4000-8000-000000000014';
   const CIMD_CLIENT = 'c1000000-0000-4000-8000-000000000004';
 
   /** Save the change under review and open its step-up dialog: Continue starts it. */
@@ -4627,6 +4628,63 @@ test.describe('the admin console’s client screens', () => {
     expect(violations, describeViolations(violations)).toEqual([]);
   });
 
+  // #1741: the agent an agent may start is chosen and reviewed by its name, with a right of its own,
+  // and a passkey approves both. A retry may find them stored: each is then taken off first.
+  test('lets an agent start another and hold a right, each named in the diff, once approved', async ({
+    page,
+    context,
+  }) => {
+    test.setTimeout(120_000);
+    const origin = new URL(client.url).origin;
+    expect(
+      (await page.request.post(`${origin}/__checks/sign-in`)).status()
+    ).toBe(204);
+    const policy = await watchPolicy(page);
+    const form = page.getByRole('form', { name: 'Agent' });
+    const tester = form.getByRole('checkbox', {
+      name: 'Acme tester (acme-tester)',
+    });
+    const diff = page.getByRole('table', {
+      name: 'The changes this save makes',
+    });
+    const types = diff.locator('tr[data-path="spawnAllowlist"]');
+    const rights = diff.locator('tr[data-path="registeredRights"]');
+
+    await page.goto(
+      `${origin}/clients/${ACME_AGENT}?realm=${ACME_REALM_ID}&tab=agent`,
+      { waitUntil: 'networkidle' }
+    );
+    const stored = form.getByRole('button', { name: 'Remove tracker' });
+    if ((await stored.count()) > 0) await stored.click();
+    else {
+      await form.getByRole('button', { name: 'Add an adapter' }).click();
+      await form
+        .getByRole('textbox', { name: 'Credential adapter' })
+        .fill('tracker');
+      await form
+        .getByRole('textbox', { name: 'Actions, one on each line' })
+        .fill('contents:read');
+      await form
+        .getByRole('textbox', { name: 'Locations, one on each line' })
+        .fill('https://git.example.com/acme/widgets');
+    }
+    await tester.click();
+    await form.getByRole('button', { name: 'Review the change' }).click();
+    await expect(types).toContainText('Acme tester (acme-tester)');
+    await expect(types).toHaveAttribute('data-class', 'security');
+    await expect(rights).toContainText('tracker: contents:read');
+    await expect(rights).toContainText(
+      'tracker: at https://git.example.com/acme/widgets'
+    );
+    await expect(rights).toHaveAttribute('data-class', 'security');
+    await saveAndContinue(page);
+    await approveWithPasskey(page, context);
+    await settled(page, 'updated');
+
+    const violations = await policy.read();
+    expect(violations, describeViolations(violations)).toEqual([]);
+  });
+
   // #1511: a role given to a machine client's own service account, then taken away, each approved
   // with a passkey. A retry may find it held already.
   test('gives a client’s service account a role, and takes it away', async ({
@@ -4675,7 +4733,7 @@ test.describe('the admin console’s client screens', () => {
       (await page.request.post(`${origin}/__checks/sign-in`)).status()
     ).toBe(204);
     const policy = await watchPolicy(page);
-    for (const tab of ['settings', 'access', 'credentials']) {
+    for (const tab of ['settings', 'access', 'agent', 'credentials']) {
       await page.goto(`${origin}/clients/${CIMD_CLIENT}?tab=${tab}`, {
         waitUntil: 'networkidle',
       });
