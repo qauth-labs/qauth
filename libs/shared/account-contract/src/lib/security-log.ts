@@ -232,7 +232,7 @@ export const NOT_IN_SECURITY_LOG: Readonly<Record<string, string>> = {
   'user.account_set_up':
     'The first set-up of an account an admin created, before it ever signed in: a passkey set up so is the `credential_added` entry (`user.credential_added`), and a first password, like a registration’s, has none.',
   'user.agent_ownership_refused':
-    'A refused agent registration or creation changes nothing on the account; the answer to the request says so.',
+    'A refused agent registration, creation or grant changes nothing on the account; the answer to the request says so.',
   'user.agent_created':
     'An agent is a record the account owns, not a way into it: no credential or grant changed, and the person’s list of agents shows it.',
   'user.agent_changed':

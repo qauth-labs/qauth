@@ -1068,12 +1068,14 @@ export const userIdJagSubjectUnlinked = defineEventType({
 
 /**
  * What QAuth refused an account because it is not a verified owner (ADR-015
- * Decision 8, #846): the registration of an agent client, or the creation of an
- * agent (#1664). The other routes of the Authority Tree (#721) add theirs.
+ * Decision 8, #846): the registration of an agent client, the creation of an
+ * agent (#1664), or a tree that roots in one (#1696). The other routes of the
+ * Authority Tree (#721) add theirs.
  */
 export const AGENT_OWNERSHIP_ACTIONS = [
   'client_registration',
   'agent_creation',
+  'agent_root',
 ] as const;
 
 /**
@@ -1113,7 +1115,7 @@ export const userAgentOwnershipRefused = defineEventType({
   subject: 'user',
   data: z.strictObject({
     action: extensibleEnum(AGENT_OWNERSHIP_ACTIONS).describe(
-      '`client_registration`: an RFC 7591 dynamic registration of an agent client (`is_agent: true`) with the account’s developer access token, which would have made the account the client’s owner. `agent_creation`: the creation of an agent through the account API (`account.agents.create`), which the account would have owned. The set may grow in a minor release.'
+      '`client_registration`: an RFC 7591 dynamic registration of an agent client (`is_agent: true`) with the account’s developer access token, which would have made the account the client’s owner. `agent_creation`: the creation of an agent through the account API (`account.agents.create`), which the account would have owned. `agent_root`: a grant whose Authority Tree would have been rooted in an agent the account owns, when the person signed in for it, allowed it or the code was redeemed. The set may grow in a minor release.'
     ),
     reason: extensibleEnum(AGENT_OWNERSHIP_REFUSAL_REASONS).describe(
       '`no_primary_identity`: the account has no primary credential (it was removed). `account_not_verified`: its primary identity is not proved by its kind’s rule (a password whose mailbox code was never entered, a passkey registered without user verification, an upstream identity whose provider’s verified switch is off or that the realm no longer offers, or a type with no proof); `primaryIdentity` says which kind. The set may grow in a minor release.'
