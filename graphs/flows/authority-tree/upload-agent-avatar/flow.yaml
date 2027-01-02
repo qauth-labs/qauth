@@ -4,7 +4,8 @@
 # - No token of an agent changes what its person knows it by: one of an Authority Tree and one with an act chain are
 #   refused first. It needs no fresh sign-in, as a change of the agent's name needs none.
 # - The token is checked and the call counted before the body is read, so neither a caller without a token nor one past
-#   the limit makes the server read a picture.
+#   the limit makes the server read a picture. A body takes as long as its sender likes, so the token is checked once
+#   more right before the write, all but its proof, which is good for one check.
 # - What is stored is never what was sent: the picture thread, which also checks the logos an admin uploads, writes the
 #   pixels as a new PNG (apps/auth-server/src/app/admin/images/png-upload.ts).
 # - It replaces the avatar the agent has, whichever that is. The removal is one delete, with an event of its own and no
@@ -20,7 +21,7 @@ summary: >-
   The owner of an agent gives it a picture. The token is checked and the call counted before the body is read. A picture
   that is too large is refused unread, and another person's agent reads as one that does not exist, before the picture
   thread decodes anything. The thread refuses what is no PNG and what is over the bounds, and writes the rest again from
-  its pixels alone. Under the agent's row lock that PNG takes the place of the avatar before it, and the upload is
+  its pixels alone. A token that ended in the meantime stores nothing. Under the agent's row lock that PNG takes the place of the avatar before it, and the upload is
   recorded by the agent and the picture's SHA-256.
 
 scope:
@@ -73,6 +74,12 @@ context:
     say:
       own: 'the id names an agent of the person'
       missing: "it names nothing, or another person's agent"
+  standing:
+    values: [stands, ended]
+    initial: stands
+    say:
+      stands: 'the token is as good as when the request came'
+      ended: 'it expired or was revoked since, its key was denied, its account disabled or its client suspended'
   decoded: { values: [false, true], initial: false }
   written: { values: [false, true], initial: false }
 
@@ -85,10 +92,11 @@ guards:
   missingAgent: "agent == 'missing'"
   notPng: "picture == 'notPng'"
   outOfBounds: "picture == 'outOfBounds'"
+  tokenEnded: "standing == 'ended'"
 
 effects:
   startThread: { set: { decoded: true } }
-  readAgain: { havoc: [agent] }
+  readAgain: { havoc: [standing, agent] }
   write: { set: { written: true } }
 
 failures:
@@ -97,6 +105,7 @@ failures:
     from: pictureThread
     busy: [service_unavailable]
     server: [server_error]
+  checkingTokenAgain: { from: tokenStanding, server: [server_error] }
   storing: { from: AgentAvatar.put, server: [5xx] }
 
 # The main story: the owner gives their agent a picture.
@@ -107,7 +116,7 @@ main:
     body: fits
     picture: good
     agent: own
-  events: [UPLOAD, DONE, DONE, DONE]
+  events: [UPLOAD, DONE, DONE, DONE, DONE]
 
 initial: idle
 states:
@@ -157,32 +166,33 @@ states:
   checkingBody:
     title: Read the body and check what it holds
     description: >-
-      The route reads a body of at most the base64 of 512 KiB and a little JSON around it. The size of a picture that
-      fits in there is counted from its base64, before it is decoded.
+      The route reads a body of at most the base64 of 512 KiB and a little JSON around it: a larger one is refused
+      unread, whatever it holds. The size of a picture that fits in there is counted from its base64, once its body
+      is known to hold one and before it is decoded.
     source: apps/auth-server/src/app/routes/account/agent-avatars.ts:106
     always:
-      - guard: tooLarge
-        target: content_too_large.picture
-        say: 'the body, or the picture in it, is over the limit'
-        source: apps/auth-server/src/app/helpers/account-agent-avatars.ts:72
       - guard: bodyRefused
         target: validation_error.body
         say: 'the body is no picture as base64'
         source: apps/auth-server/src/app/routes/account/agent-avatars.ts:117
+      - guard: tooLarge
+        target: content_too_large.picture
+        say: 'the body, or the picture in it, is over the limit'
+        source: apps/auth-server/src/app/helpers/account-agent-avatars.ts:73
       - target: findingAgent
         say: 'the body fits'
 
   findingAgent:
     title: Find the agent among the person's own
     description: Before the picture is decoded, so an id that names no agent of theirs costs no work.
-    source: apps/auth-server/src/app/helpers/account-agent-avatars.ts:73
+    source: apps/auth-server/src/app/helpers/account-agent-avatars.ts:74
     invoke: { external: agentStore }
     on:
       DONE:
         - guard: missingAgent
           target: not_found.agent
           say: "no agent of the person has that id: another person's reads the same"
-          source: apps/auth-server/src/app/helpers/account-agent-avatars.ts:78
+          source: apps/auth-server/src/app/helpers/account-agent-avatars.ts:79
         - target: encodingAgain
           effect: [startThread]
           say: "it is the person's"
@@ -193,22 +203,22 @@ states:
   encodingAgain:
     title: Check the picture and write it again on the picture thread
     description: >-
-      One thread of the process does one picture at a time, and the realms take turns. It refuses what is no PNG and
-      what is over the bounds before it inflates anything, decodes the pixels, and writes them as a PNG with no chunk
-      beside them: no text, no EXIF, no colour profile.
-    source: apps/auth-server/src/app/helpers/account-agent-avatars.ts:79
+      One thread of the process does one picture at a time, and the realms take turns. It refuses another format and a
+      picture with too many pixels before it inflates anything, decodes the pixels, and writes them as a PNG with no
+      chunk beside them: no text, no EXIF, no colour profile.
+    source: apps/auth-server/src/app/helpers/account-agent-avatars.ts:80
     invoke: { external: pictureThread }
     on:
       DONE:
         - guard: notPng
           target: unprocessable_content.not_png
           say: 'it is another format, or a PNG that is broken'
-          source: apps/auth-server/src/app/helpers/account-agent-avatars.ts:53
+          source: apps/auth-server/src/app/helpers/account-agent-avatars.ts:54
         - guard: outOfBounds
           target: unprocessable_content.out_of_bounds
           say: 'it has too many pixels, or is too large once it is written again'
-          source: apps/auth-server/src/app/helpers/account-agent-avatars.ts:53
-        - target: storing
+          source: apps/auth-server/src/app/helpers/account-agent-avatars.ts:54
+        - target: checkingTokenAgain
           effect: [readAgain]
           say: 'the picture as the thread wrote it, with its SHA-256'
       FAIL.busy:
@@ -219,23 +229,43 @@ states:
         target: server_error.picture_thread
         say: 'the thread fails or is past its deadline: the next picture starts another'
 
+  checkingTokenAgain:
+    title: Check that the token still holds
+    description: >-
+      The token was checked before the body came. Once more: its expiry, its revocation, the key that signed it, its
+      account and its client.
+    source: apps/auth-server/src/app/helpers/family-token-standing.ts:40
+    invoke: { external: tokenStanding }
+    on:
+      DONE:
+        - guard: tokenEnded
+          target: invalid_access_token.ended
+          say: 'it ended while the picture came or was written again'
+          source: apps/auth-server/src/app/helpers/family-token-standing.ts:52
+        - target: storing
+          say: 'it holds'
+          source: apps/auth-server/src/app/helpers/account-agent-avatars.ts:108
+      FAIL.server:
+        target: server_error.token_standing
+        say: 'the denylist or the database cannot be read: nothing is stored'
+
   storing:
     title: Put the picture in the place of the one before
     description: >-
       In one transaction: the agent's row is locked among the person's own, so two uploads follow one another; the PNG
       takes the place of the avatar there is, if any; and user.agent_avatar_uploaded is recorded.
-    source: apps/auth-server/src/app/helpers/account-agent-avatars.ts:105
+    source: apps/auth-server/src/app/helpers/account-agent-avatars.ts:109
     invoke: { action: AgentAvatar.put }
     on:
       DONE:
         - guard: missingAgent
           target: not_found.agent_gone
           say: 'the agent is not the person’s any more'
-          source: apps/auth-server/src/app/helpers/account-agent-avatars.ts:112
+          source: apps/auth-server/src/app/helpers/account-agent-avatars.ts:116
         - target: uploaded
           effect: [write]
           say: 'the avatar and its event are there'
-          source: apps/auth-server/src/app/helpers/account-agent-avatars.ts:128
+          source: apps/auth-server/src/app/helpers/account-agent-avatars.ts:132
       FAIL.server:
         target: server_error.store
         say: 'the database fails: the avatar before it stays'
@@ -260,6 +290,19 @@ states:
   invalid_access_token.of_tree:
     type: final
     title: Refuse a token of an Authority Tree
+    response:
+      status: 401
+      headers:
+        WWW-Authenticate: the challenge of an invalid token
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#invalid-access-token
+        status: 401
+        code: invalid_access_token
+        trace_id: the request id
+
+  invalid_access_token.ended:
+    type: final
+    title: Refuse a token that ended before the picture was stored
     response:
       status: 401
       headers:
@@ -395,6 +438,13 @@ states:
       status: 500
       body: the error handler's problem document, with the trace id
 
+  server_error.token_standing:
+    type: final
+    title: Fail when the token cannot be checked again
+    response:
+      status: 500
+      body: the error handler's problem document, with the trace id
+
   server_error.store:
     type: final
     title: Fail on a database error at the write
@@ -407,14 +457,18 @@ assertions:
     never: "written and token != 'own'"
     say: 'Neither a token of a tree nor one with an act chain changes what its person knows an agent by'
     source: apps/auth-server/src/app/helpers/family-token.ts:161
+  - id: no-write-for-a-token-that-ended
+    never: "written and standing == 'ended'"
+    say: 'Who loses the token while the upload runs stores nothing with it'
+    source: apps/auth-server/src/app/helpers/account-agent-avatars.ts:108
   - id: only-the-owners-agent
     never: "written and agent == 'missing'"
     say: 'A person gives a picture only to an agent of their own'
-    source: apps/auth-server/src/app/helpers/account-agent-avatars.ts:112
+    source: apps/auth-server/src/app/helpers/account-agent-avatars.ts:116
   - id: only-a-png-within-the-bounds
     never: "written and picture != 'good'"
     say: 'Nothing but a PNG that the picture thread wrote is stored'
-    source: apps/auth-server/src/app/helpers/account-agent-avatars.ts:79
+    source: apps/auth-server/src/app/helpers/account-agent-avatars.ts:80
   - id: no-thread-for-a-refused-call
     never: "decoded and (token != 'own' or calls == 'over' or body == 'refused' or picture == 'tooLarge')"
     say: 'A call over the limit, like every other that is refused before, never reaches the picture thread'

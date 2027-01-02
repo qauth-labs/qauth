@@ -114,7 +114,7 @@ actions:
       has the handle, or one that is gone had it last; the agent was bound to a platform once, and keeps its handle.
 
   AgentAvatar.put:
-    source: apps/auth-server/src/app/helpers/account-agent-avatars.ts:105
+    source: apps/auth-server/src/app/helpers/account-agent-avatars.ts:109
     body:
       type: object
       required: [realmId, ownerUserId, agentId, width, height, image, sha256]
@@ -134,7 +134,7 @@ actions:
     note: It writes nothing when no agent of the person has the id.
 
   AgentAvatar.delete:
-    source: apps/auth-server/src/app/helpers/account-agent-avatars.ts:150
+    source: apps/auth-server/src/app/helpers/account-agent-avatars.ts:154
     body:
       type: object
       required: [realmId, ownerUserId, agentId]

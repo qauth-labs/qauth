@@ -14,6 +14,7 @@ import {
 } from '../admin/images/png-upload';
 import { type AgentOwner, eventOptions } from './account-agents';
 import { UnprocessableContentError } from './api-request-errors';
+import { assertFamilyTokenStands } from './family-token-standing';
 import { ContentTooLargeError } from './interaction-errors';
 import { emitUserEvent } from './user-events';
 
@@ -87,6 +88,7 @@ async function reencodedAvatar(
  * @throws NotFoundError when the person owns no such agent
  * @throws UnprocessableContentError for what is no PNG, or one over the bounds
  * @throws TemporarilyUnavailableError while too many pictures of the realm wait
+ * @throws JWTExpiredError or JWTInvalidError for a token that ended meanwhile
  */
 export async function putOwnAgentAvatar(
   request: FastifyRequest,
@@ -102,6 +104,8 @@ export async function putOwnAgentAvatar(
       throw avatarRefusal(error);
     }
   );
+  // The guard ran before the body came, and the thread took its time.
+  await assertFamilyTokenStands(request);
   return server.db.transaction(async (tx) => {
     const agent = await server.repositories.agents.lockOwned(
       realmId,

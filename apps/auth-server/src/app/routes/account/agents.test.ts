@@ -140,6 +140,10 @@ let verified: boolean;
 let sessionEndedAt: number | null;
 /** Whether the accounts are still there when a creation locks its owner's. */
 let accountThere: boolean;
+/** What ended since a token was signed: the token itself, its key, its account or its client. */
+let ended: Partial<
+  Record<'token' | 'signingKey' | 'account' | 'client', boolean>
+>;
 /** How many agents each account owns beside those in `agents`. */
 let ownedElsewhere: number;
 const routes: RouteOptions[] = [];
@@ -251,6 +255,7 @@ beforeEach(async () => {
   ownedElsewhere = 0;
   sessionEndedAt = null;
   accountThere = true;
+  ended = {};
   routes.length = 0;
   signer = createTestSigner();
   await signer.addRealm({
@@ -283,13 +288,14 @@ beforeEach(async () => {
       findById: async (_realmId: string, id: string) => ({
         id,
         realmId: REALM.id,
-        enabled: true,
+        enabled: ended.account !== true,
       }),
     },
     oauthClients: {
       findByClientId: async (_realmId: string, clientId: string) => ({
         clientId,
         enabled: true,
+        suspended: ended.client === true,
         createdAt: 0,
       }),
     },
@@ -316,6 +322,13 @@ beforeEach(async () => {
   } as never);
   app.decorate('db', {
     transaction: (work: (tx: unknown) => Promise<unknown>) => work({}),
+  } as never);
+  app.decorate('redis', {
+    exists: async () => (ended.token === true ? 1 : 0),
+  } as never);
+  app.decorate('keyDenylist', {
+    isCurrent: () => true,
+    isDenied: () => ended.signingKey === true,
   } as never);
   supplyRequestRealm(app, REALM);
   await app.register(jwtPlugin, {
@@ -1079,6 +1092,35 @@ describe('the picture of an agent', () => {
     expect(thread.pictures).toBe(0);
   });
 
+  it.each([
+    ['is revoked', () => void (ended = { token: true })],
+    ['has lost its signing key', () => void (ended = { signingKey: true })],
+    ['names a disabled account', () => void (ended = { account: true })],
+    ['names a suspended client', () => void (ended = { client: true })],
+    [
+      'has expired',
+      () => {
+        const later = Date.now() + 3_600_000;
+        vi.spyOn(Date, 'now').mockReturnValue(later);
+      },
+    ],
+  ])(
+    'is not stored with a token that, once the picture is written again, %s',
+    async (_what, end) => {
+      const { path } = await created();
+      thread.meanwhile = end;
+      const response = await call('POST', `${path}/avatar`, {
+        body: pictured(rgbaPng(4, 4)),
+      });
+      vi.restoreAllMocks();
+      expect(response.statusCode, response.body).toBe(401);
+      expect(response.headers['www-authenticate']).toContain('invalid_token');
+      expect(thread.pictures).toBe(1);
+      expect(avatars.size).toBe(0);
+      expect(typesOf(events)).toEqual(['user.agent_created']);
+    }
+  );
+
   it('is not read of a caller the guard refuses: the answer is the guard’s, however large the body', async () => {
     const { path } = await created();
     const body = pictured(Buffer.alloc(AGENT_AVATAR_UPLOAD_BODY_LIMIT));
@@ -1484,6 +1526,15 @@ describe('the walks of the flows', () => {
       ]);
     });
 
+    it('stores nothing for a token that ended meanwhile', async () => {
+      thread.meanwhile = () => void (ended = { token: true });
+      await walked({}, 'invalid_access_token.ended', () => send(), [
+        'UPLOAD',
+        'DONE',
+        { event: 'DONE', then: { standing: 'ended' } },
+      ]);
+    });
+
     it('stores nothing while the thread is busy, or something fails', async () => {
       const { agents: agentStore, agentAvatars } = app.repositories;
       const found = failOnce(agentStore, 'findOwned');
@@ -1507,9 +1558,19 @@ describe('the walks of the flows', () => {
       ]);
       thread.fails = undefined;
 
+      const standing = failOnce(app.redis, 'exists');
+      await walked({}, 'server_error.token_standing', () => send(), [
+        'UPLOAD',
+        'DONE',
+        'DONE',
+        'FAIL.server',
+      ]);
+      expect(standing.failed()).toBe(true);
+
       const stored = failOnce(agentAvatars, 'put');
       await walked({}, 'server_error.store', () => send(), [
         'UPLOAD',
+        'DONE',
         'DONE',
         'DONE',
         'FAIL.server',

@@ -107,7 +107,7 @@ export function registerAccountAgentAvatarRoutes(
       // Before the body is read, as it may be large: a caller without a fitting
       // token, or past the limit, sends it for nothing. In `preParsing`, not
       // `onRequest`: the count by address is an `onRequest` hook that runs after
-      // a route's own.
+      // a route's own. What the token is once the body is in, the write checks.
       preParsing: upload.guard,
       schema: {
         description: `Give one of the token's user's agents a picture, in the place of the one it has, if any. It is a PNG of at most ${AGENT_AVATAR_MAX_UPLOAD_BYTES} bytes, as base64 in a JSON body: a larger body or picture is 413. The server stores a PNG it writes itself from the pixels alone, with no other chunk of the file, and answers the size and the SHA-256 of that one. What is no PNG, or a broken one, is 422, and so is one with a side over ${AGENT_AVATAR_MAX_DIMENSION} pixels or one that is over 512 KiB once it is written again; \`errors\` names \`/image\`. 503 with \`Retry-After\` while too many pictures wait. An act-chain token is refused. An agent of another user is 404.`,

@@ -212,7 +212,7 @@ async function assertFamilyClaims(
  * it and under its issuer (#491), so a token of a `client_id` that two realms
  * enable passes only at the realm that minted it.
  */
-async function assertSubjectOfRealm(
+export async function assertSubjectOfRealm(
   request: FastifyRequest,
   claims: JWTPayload & { sub: string },
   subjects: ReadonlySet<FamilySubjectKind>
