@@ -27,7 +27,10 @@ import { httpAnswer } from '../../../testing/http-answer';
 import { type LedgerRow, memoryLedger } from '../../../testing/memory-ledger';
 import { supplyRequestRealm, testRealm } from '../../../testing/request-realm';
 import { API_FAMILY_AUDIENCES } from '../../api-conventions/families';
-import { NEWEST_TOKENS } from '../../helpers/account-agent-sessions';
+import {
+  type AgentSessionNode,
+  NEWEST_TOKENS,
+} from '../../helpers/account-agent-sessions';
 import { tokenRealm } from '../../helpers/realm-url';
 import { requestRealm } from '../../helpers/request-realm';
 import errorHandler from '../../plugins/error-handler';
@@ -537,6 +540,19 @@ describe('one session', () => {
       state: 'ended',
       endReason: 'client_revocation',
     });
+  });
+
+  it('has every reason of the ledger in the contract', () => {
+    // A reason the ledger gets is a type error here until it is named.
+    const reasons: Record<NonNullable<AgentSessionNode['endReason']>, true> = {
+      client_revocation: true,
+      node_revocation: true,
+      owner_revocation: true,
+    };
+    expect(contract.ACCOUNT_OPENAPI).toHaveProperty(
+      'components.schemas.AgentNode.properties.endReason.x-extensible-enum',
+      Object.keys(reasons)
+    );
   });
 
   it('shows the 20 newest of 25 tokens of a node, and lists them all over two pages', async () => {

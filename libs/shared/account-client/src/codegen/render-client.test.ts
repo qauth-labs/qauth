@@ -78,6 +78,9 @@ describe('the generator', () => {
     expect(
       typeOf({ type: 'string', 'x-extensible-enum': ['a', 'b'] }, 'x')
     ).toBe("'a' | 'b' | (string & {})");
+    expect(
+      typeOf({ type: ['string', 'null'], 'x-extensible-enum': ['a', 'b'] }, 'x')
+    ).toBe("'a' | 'b' | (string & {}) | null");
     expect(typeOf({ type: ['string', 'null'], maxLength: 3 }, 'x')).toBe(
       'string | null'
     );

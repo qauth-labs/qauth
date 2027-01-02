@@ -686,7 +686,8 @@ export interface AgentNode {
     | 'client_revocation'
     | 'node_revocation'
     | 'owner_revocation'
-    | (string & {});
+    | (string & {})
+    | null;
   /** Its 20 newest tokens, newest first. `account.agentSessions.nodeTokens.list` lists every one. */
   tokens: AgentToken[];
   /** How many tokens it has. A token is kept for 90 days after it expired, unless the operator set another time. */
