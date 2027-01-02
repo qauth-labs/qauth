@@ -656,8 +656,13 @@ describe('with AUTHORITY_TREE_ENABLED=true (#1704, real containers)', () => {
         ['STOP', 'DONE']
       );
       expect(after.json()).toEqual(NOTHING);
+      // One reading introspects every token: on a busy runner that alone takes longer
+      // than the second a poll has by default.
       await expect
-        .poll(async () => (await standing(app, tokens)).denied)
+        .poll(async () => (await standing(app, tokens)).denied, {
+          timeout: 10_000,
+          interval: 100,
+        })
         .toEqual(OF_THE_BOT);
       expect(await endEvents()).toHaveLength(1);
     });
