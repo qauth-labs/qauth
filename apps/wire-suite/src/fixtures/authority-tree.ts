@@ -154,12 +154,14 @@ export interface RootRequest {
   /** The one resource it is for; without one, all of its client's `audience`. */
   readonly resource?: string;
   readonly details?: readonly Rights[];
+  /** The agent of the person's own that it names, by its handle or its id. */
+  readonly agentId?: string;
 }
 
 /** The authorization request of an agent. */
 export function rootRequest(
   client: TreeClient,
-  { scope = client.scope, resource, details }: RootRequest = {}
+  { scope = client.scope, resource, details, agentId }: RootRequest = {}
 ): AuthorizationRequest {
   return authorizationRequest(
     {
@@ -169,6 +171,7 @@ export function rootRequest(
       ...(details === undefined
         ? {}
         : { authorization_details: JSON.stringify(details) }),
+      ...(agentId === undefined ? {} : { agent_id: agentId }),
     },
     client,
     authorityTreeConfig().baseUrl
