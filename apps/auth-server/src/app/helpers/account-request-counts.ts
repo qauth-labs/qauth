@@ -17,6 +17,11 @@ declare module 'fastify' {
      * answers 429 all the same, and its OpenAPI operation says so.
      */
     countedByPlugin?: boolean;
+    /**
+     * With {@link countedByPlugin}: a request with a token the realm signed is neither
+     * counted nor refused. Only one without it is, for its address.
+     */
+    uncountedWithToken?: boolean;
   }
 }
 
@@ -37,6 +42,8 @@ declare module 'fastify' {
  *
  * Only the token's signature, expiry and issuer are read here; the route's
  * guard makes every check, and a revoked token still counts for its sign-in.
+ *
+ * One route counts no request with such a token ({@link EMERGENCY_ROUTE_CONFIG}).
  */
 
 /** The configuration of an account route: the plugin counts it, not the general limit. */
@@ -44,6 +51,16 @@ export const ACCOUNT_ROUTE_CONFIG = {
   surface: 'api',
   rateLimit: false,
   countedByPlugin: true,
+} as const;
+
+/**
+ * The configuration of the emergency stop (#1727), which must not wait (ADR-014
+ * decision 1, ADR-015 Decision 6): no limit refuses the person, whatever they, or
+ * anyone at their address, used up before, and the call uses nothing up.
+ */
+export const EMERGENCY_ROUTE_CONFIG = {
+  ...ACCOUNT_ROUTE_CONFIG,
+  uncountedWithToken: true,
 } as const;
 
 /** The count of the sign-in a verified token names, or the address's when `caller` is absent. */
@@ -92,9 +109,13 @@ export function registerAccountRequestCounts(fastify: FastifyInstance): void {
     'onRequest',
     async (request: FastifyRequest, reply: FastifyReply) => {
       // A route with a limit of its own (the realm's texts) counts there.
-      if (request.routeOptions.config.rateLimit !== false) return;
+      const { rateLimit, uncountedWithToken } = request.routeOptions.config;
+      if (rateLimit !== false) return;
       const caller = await callerOf(request);
-      if (caller !== undefined) callers.set(request, caller);
+      if (caller !== undefined) {
+        if (uncountedWithToken === true) return;
+        callers.set(request, caller);
+      }
       const count = await counted(request);
       if (count.isAllowed) return;
       reply

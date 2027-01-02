@@ -85,6 +85,10 @@ let events: StoredEvent[];
 let denylist: Set<string>;
 /** Whether the cache takes writes. */
 let cacheIsUp: boolean;
+/** The refresh families of Ada's agents that are in no session. */
+let familiesOutside: number;
+/** When each person last ended everything, in epoch ms. */
+let endedEverythingAt: Map<string, number>;
 const routes: RouteOptions[] = [];
 
 beforeEach(async () => {
@@ -92,6 +96,8 @@ beforeEach(async () => {
   events = [];
   denylist = new Set();
   cacheIsUp = true;
+  familiesOutside = 0;
+  endedEverythingAt = new Map();
   routes.length = 0;
   signer = createTestSigner();
   await signer.addRealm({
@@ -110,8 +116,22 @@ beforeEach(async () => {
   };
   app.decorate('repositories', {
     agentTokenLedger: store.ledger,
-    refreshTokens: { lockForRevocation: async () => undefined },
+    refreshTokens: {
+      lockForRevocation: async () => undefined,
+      lockClientsForRevocation: async () => undefined,
+      revokeAgentFamiliesOutsideTrees: async (userId: string) => {
+        const revoked = userId === ADA ? familiesOutside : 0;
+        familiesOutside -= revoked;
+        return revoked;
+      },
+    },
     users: {
+      lockForAgentSessionsRevoked: async () => undefined,
+      recordAgentSessionsRevoked: async (
+        _realmId: string,
+        id: string,
+        at: number
+      ) => void endedEverythingAt.set(id, at),
       findById: async (_realmId: string, id: string) => ({
         id,
         realmId: REALM.id,
@@ -143,11 +163,13 @@ beforeEach(async () => {
     transaction: async (work: (tx: object) => Promise<unknown>) => {
       const before = store.rows.map((row) => ({ ...row }));
       const recorded = events.length;
+      const times = new Map(endedEverythingAt);
       try {
         return await work({});
       } catch (error) {
         store.rows.splice(0, store.rows.length, ...before);
         events.length = recorded;
+        endedEverythingAt = times;
         throw error;
       }
     },
@@ -262,6 +284,12 @@ const endedSession = (treeId: string, bearer?: string) =>
     `/agent-sessions/${treeId}/revoke`,
     bearer
   );
+const endedEverything = (bearer?: string) =>
+  answered(
+    'account.agentSessions.revokeAll',
+    '/agent-sessions/revoke-all',
+    bearer
+  );
 const endedNode = (jti: string, bearer?: string) =>
   answered('account.agentTokens.revoke', `/agent-tokens/${jti}/revoke`, bearer);
 
@@ -321,7 +349,7 @@ async function family(rest: Partial<LedgerRow> = {}) {
   return { treeId, lead, reviewer, helper, root, child, renewed, grandchild };
 }
 
-/** The five routes, on a session and one of its tokens. */
+/** The six routes, on a session and one of its tokens. */
 const ROUTES = ({ treeId, lead, root }: Awaited<ReturnType<typeof family>>) =>
   [
     ['GET', '/agent-sessions'],
@@ -329,6 +357,7 @@ const ROUTES = ({ treeId, lead, root }: Awaited<ReturnType<typeof family>>) =>
     ['GET', `/agent-sessions/${treeId}/nodes/${lead}/tokens`],
     ['POST', `/agent-sessions/${treeId}/revoke`],
     ['POST', `/agent-tokens/${root.jti}/revoke`],
+    ['POST', '/agent-sessions/revoke-all'],
   ] as const;
 
 const NOTHING = { endedNodes: 0, lastTokenExpiresAt: null };
@@ -352,8 +381,9 @@ describe('the contract', () => {
           permission: schema['x-qauth-permission'],
           freshAuthentication: schema['x-qauth-fresh-authentication'],
           actChain: schema['x-qauth-act-chain'],
-          // With the other calls of the sign-in.
+          // With the other calls of the sign-in, but for the emergency stop.
           counted: route.config?.countedByPlugin,
+          uncountedWithToken: route.config?.uncountedWithToken === true,
         };
       });
     const specified = contract.ACCOUNT_OPERATIONS.filter(
@@ -368,11 +398,12 @@ describe('the contract', () => {
       freshAuthentication: operation.freshAuthentication,
       actChain: operation.actChain,
       counted: true,
+      uncountedWithToken: operation.id === 'account.agentSessions.revokeAll',
     }));
     const byId = (a: { id: unknown }, b: { id: unknown }) =>
       String(a.id).localeCompare(String(b.id));
     expect(served.sort(byId)).toEqual(specified.sort(byId));
-    expect(served).toHaveLength(5);
+    expect(served).toHaveLength(6);
     expect(NEWEST_TOKENS).toBe(contract.AGENT_NODE_NEWEST_TOKENS);
   });
 });
@@ -756,6 +787,132 @@ describe('an end', () => {
     expect(
       (await call('POST', '/agent-tokens/some-token/revoke')).json()
     ).toMatchObject({ code: 'validation_error' });
+  });
+});
+
+describe('the end of every session (#1727)', () => {
+  const ALL_NOTHING = { endedSessions: 0, ...NOTHING };
+  const ENDED_ALL = 'urn:qauth:event:user.agent_sessions_ended:v1-rc.0';
+
+  it('takes every live session of the person and no other, keeps the time, and is one event with counts and no token', async () => {
+    const first = await family();
+    const second = await family({ expiresAt: Date.now() + 9 * MINUTE });
+    await endedNode(second.grandchild.jti);
+    const ranOut = await family({ expiresAt: Date.now() - MINUTE });
+    const bobs = await family({ userId: BOB });
+    familiesOutside = 1;
+    events = [];
+    denylist.clear();
+    const before = Date.now();
+
+    expect(await endedEverything()).toEqual({
+      endedSessions: 2,
+      endedNodes: 5,
+      lastTokenExpiresAt: at(second.root.expiresAt),
+    });
+
+    const treesOf = (rows: readonly LedgerRow[]) =>
+      new Set(rows.map(({ treeId }) => treeId));
+    expect(treesOf(ended())).toEqual(new Set([first.treeId, second.treeId]));
+    expect(treesOf(store.rows.filter((row) => row.revokedAt === null))).toEqual(
+      new Set([ranOut.treeId, bobs.treeId])
+    );
+    // The token that had ended before is there again.
+    expect(denylist).toEqual(new Set(ended().map(({ jti }) => jti)));
+    expect(endedEverythingAt.get(ADA)).toBeGreaterThanOrEqual(before);
+    expect(events).toMatchObject([
+      {
+        type: ENDED_ALL,
+        subject: { id: ADA },
+        data: { endedSessions: 2, endedNodes: 5, endedRefreshFamilies: 1 },
+      },
+    ]);
+    for (const { jti, treeId } of store.rows) {
+      expect(JSON.stringify(events)).not.toContain(jti);
+      expect(JSON.stringify(events)).not.toContain(treeId);
+    }
+  });
+
+  it('keeps the time also when nothing was live, and records only an end of something', async () => {
+    expect(await endedEverything()).toEqual(ALL_NOTHING);
+    expect(endedEverythingAt.has(ADA)).toBe(true);
+    expect(events).toEqual([]);
+
+    familiesOutside = 2;
+    expect(await endedEverything()).toEqual(ALL_NOTHING);
+    expect(events).toMatchObject([
+      { data: { endedSessions: 0, endedNodes: 0, endedRefreshFamilies: 2 } },
+    ]);
+  });
+
+  const { id, walk } = flowWalks('authority-tree/end-all-agent-sessions');
+
+  describe(id, () => {
+    const walked = (
+      given: Readonly<Record<string, string>>,
+      ends: string,
+      bearer?: string,
+      walkEvents: readonly string[] = ['END_ALL']
+    ) =>
+      walk({ given, events: walkEvents, ends }, async () =>
+        httpAnswer(await call('POST', '/agent-sessions/revoke-all', bearer))
+      );
+
+    it('ends the sessions, an agent in none, and nothing a second time', async () => {
+      await family();
+      await walked({ live: 'sessions' }, 'ended.sessions');
+      familiesOutside = 1;
+      await walked({ live: 'outside' }, 'ended.outside');
+      await walked({ live: 'nothing' }, 'nothing_ended.none_live');
+    });
+
+    it('ends nothing for an agent’s token and for an admin’s', async () => {
+      const { treeId } = await family();
+      await walked(
+        { token: 'ofTree' },
+        'invalid_access_token.of_tree',
+        await token(ADA, { treeId })
+      );
+      await walked(
+        { token: 'delegated' },
+        'delegated_token_refused.act_chain',
+        await token(ADA, { act: { sub: 'admin' } })
+      );
+      expect(ended()).toEqual([]);
+      expect(endedEverythingAt.size).toBe(0);
+    });
+
+    it('answers 503 once all has ended and the cache takes no write, and counts of 0 when asked again', async () => {
+      await family();
+      await family();
+      cacheIsUp = false;
+      await walked({}, 'service_unavailable.token_denylist', undefined, [
+        'END_ALL',
+        'DONE',
+        'FAIL.unavailable',
+      ]);
+      expect(ended()).toHaveLength(store.rows.length);
+      expect(endedEverythingAt.has(ADA)).toBe(true);
+      expect(denylist.size).toBe(0);
+
+      cacheIsUp = true;
+      await walked({ live: 'nothing' }, 'nothing_ended.none_live');
+      expect(denylist.size).toBe(store.rows.length);
+      expect(events).toHaveLength(1);
+    });
+
+    it('ends nothing and keeps no time while the database fails', async () => {
+      await family();
+      const fault = failOnce(store.ledger, 'endTreesOf');
+      await walked({}, 'server_error.store', undefined, [
+        'END_ALL',
+        'FAIL.server',
+      ]);
+      expect(fault.failed()).toBe(true);
+      expect(ended()).toEqual([]);
+      expect(endedEverythingAt.size).toBe(0);
+      expect(events).toEqual([]);
+    });
   });
 });
 

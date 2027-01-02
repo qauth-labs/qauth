@@ -13,6 +13,7 @@ vi.mock('../../../config/env', () => ({
 import { supplyRequestRealm, testRealm } from '../../../testing/request-realm';
 import {
   ACCOUNT_ROUTE_CONFIG,
+  EMERGENCY_ROUTE_CONFIG,
   registerAccountRequestCounts,
 } from '../../helpers/account-request-counts';
 import { realmRateLimitKey } from '../../helpers/realm-rate-limit';
@@ -65,6 +66,11 @@ describe('the account API’s request counts', () => {
         { config: ACCOUNT_ROUTE_CONFIG },
         async () => ({})
       );
+      account.post(
+        '/account/stop',
+        { config: EMERGENCY_ROUTE_CONFIG },
+        async () => ({})
+      );
     });
     await app.ready();
   });
@@ -73,10 +79,10 @@ describe('the account API’s request counts', () => {
     await app.close();
   });
 
-  const call = (token?: string) =>
+  const call = (token?: string, url = '/account/anything') =>
     app.inject({
       method: 'POST',
-      url: '/account/anything',
+      url,
       payload: { a: 1 },
       ...(token === undefined
         ? {}
@@ -98,6 +104,22 @@ describe('the account API’s request counts', () => {
     for (let n = 0; n < LIMIT; n += 1) await call('good:ada::other-app');
     expect((await call('good:ada::other-app')).statusCode).toBe(429);
     expect((await call('good:ada::console')).statusCode).toBe(200);
+  });
+
+  it('neither counts nor refuses the emergency stop of a person with a good token (#1727)', async () => {
+    const stop = (token?: string) => call(token, '/account/stop');
+    for (let n = 0; n < 2 * LIMIT; n += 1)
+      expect((await stop('good:ada:s1')).statusCode).toBe(200);
+    // It used nothing up.
+    for (let n = 0; n < LIMIT; n += 1)
+      expect((await call('good:ada:s1')).statusCode).toBe(200);
+    expect((await call('good:ada:s1')).statusCode).toBe(429);
+    for (let n = 0; n < LIMIT; n += 1) await stop('forged');
+    expect((await stop('forged')).statusCode).toBe(429);
+    expect((await stop()).statusCode).toBe(429);
+
+    const answer = await stop('good:ada:s1');
+    expect(answer.statusCode).toBe(200);
   });
 
   it('counts requests without a good token for the address, and then reads no body', async () => {

@@ -77,7 +77,64 @@ export async function endTreeCounted(
   );
   return marked === 0
     ? { nodes: 0, lastExpiresAt: null }
-    : repositories.agentTokenLedger.describeEnd({ ...ending, at }, tx);
+    : repositories.agentTokenLedger.describeEnd(
+        {
+          realmId: ending.realmId,
+          treeIds: [ending.treeId],
+          endedBy: ending.endedBy,
+          at,
+        },
+        tx
+      );
+}
+
+/** What the end of everything a person's agents hold ended. */
+export interface EndedAgents extends EndedNodes {
+  readonly trees: number;
+  /** The refresh families of agents that were in no tree. */
+  readonly families: number;
+}
+
+/**
+ * End everything a person's agents hold (ADR-014 §6, ADR-015 Decision 1, #1727), in a
+ * {@link TREE_END_TRANSACTION}: every live tree, and every refresh family of an agent
+ * in none. Its time is kept with the account, and what an agent was given before that
+ * starts no tree any more (`agentSessionsEndedSince`, `account-validity.ts`).
+ *
+ * The locks, in the order of `agent-token-ledger.ts`: the account's row; the person's
+ * token lock, which a grant that starts a tree holds shared, so either its tree is
+ * found here or it finds the time; each client's; then the rows of the tokens, tree by
+ * tree. The time is read under the person's lock, so that no token issued before the
+ * lock is newer than it.
+ */
+export async function endEveryTree(
+  { repositories }: Pick<FastifyInstance, 'repositories'>,
+  {
+    realmId,
+    userId,
+    endedBy,
+    reason,
+  }: Pick<Ending, 'realmId' | 'endedBy' | 'reason'> & {
+    readonly userId: string;
+  },
+  tx: EventTransaction
+): Promise<EndedAgents> {
+  const { users, refreshTokens, agentTokenLedger } = repositories;
+  await users.lockForAgentSessionsRevoked(realmId, userId, tx);
+  await refreshTokens.lockForRevocation(userId, tx);
+  const at = Date.now();
+  await users.recordAgentSessionsRevoked(realmId, userId, at, tx);
+  await refreshTokens.lockClientsForRevocation(userId, tx);
+  const families = await refreshTokens.revokeAgentFamiliesOutsideTrees(
+    userId,
+    reason,
+    tx
+  );
+  const ended = await agentTokenLedger.endTreesOf(
+    { realmId, userId, endedBy, reason, at },
+    tx
+  );
+  return { ...ended, families };
 }
 
 /**
@@ -88,15 +145,26 @@ export async function endTreeCounted(
  * @throws {TemporarilyUnavailableError} when the denylist could not be written
  *   (RFC 7009 §2.2.1)
  */
-export async function denylistTree(
+export const denylistTree = (
   fastify: FastifyInstance,
   tree: { readonly realmId: string; readonly treeId: string }
+): Promise<void> => denylistOf(fastify, { tree });
+
+/** {@link denylistTree} for every tree of one person, for {@link endEveryTree}. */
+export const denylistPerson = (
+  fastify: FastifyInstance,
+  person: { readonly realmId: string; readonly userId: string }
+): Promise<void> => denylistOf(fastify, { person });
+
+async function denylistOf(
+  fastify: FastifyInstance,
+  whose: Pick<Parameters<typeof denylistRevoked>[1], 'tree' | 'person'>
 ): Promise<void> {
   try {
-    await denylistRevoked(fastify, { now: Date.now(), tree });
+    await denylistRevoked(fastify, { now: Date.now(), ...whose });
   } catch (err) {
     fastify.log.error(
-      { err, ...tree },
+      { err, ...whose.tree, ...whose.person },
       'Could not put the ended tokens of an Authority Tree on the denylist; the agent-denylist-repair job does it.'
     );
     throw new TemporarilyUnavailableError(DENYLIST_RETRY_AFTER_SECONDS, {

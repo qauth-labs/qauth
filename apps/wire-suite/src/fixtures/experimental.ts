@@ -17,6 +17,7 @@ export const EXPERIMENTAL_OPERATIONS: readonly string[] = [
   'GET /account/v1-rc.1/agent-sessions/{treeId}',
   'GET /account/v1-rc.1/agent-sessions/{treeId}/nodes/{nodeId}/tokens',
   'POST /account/v1-rc.1/agent-sessions/{treeId}/revoke',
+  'POST /account/v1-rc.1/agent-sessions/revoke-all',
   'POST /account/v1-rc.1/agent-tokens/{jti}/revoke',
   'GET /account/v1-rc.1/agents',
   'POST /account/v1-rc.1/agents',

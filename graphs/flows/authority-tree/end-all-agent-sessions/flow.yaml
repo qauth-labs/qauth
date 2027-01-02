@@ -1,0 +1,281 @@
+# How a person ends everything their agents hold with one call to the account API, while the Authority Tree is on
+# (AUTHORITY_TREE_ENABLED, off by default; #1727, ADR-014 §6 and decision 1, ADR-015 Decisions 1 and 6): POST
+# /account/v1-rc.1/agent-sessions/revoke-all.
+#
+# - It is the end of one session (authority-tree.end-agent-session) for every live one of the person, and the end of each
+#   refresh token that an agent holds in no session.
+# - It keeps the time. What an agent was given before it starts no session afterwards: core.token refuses its code,
+#   core.device-grant its device code, and core.token-exchange a token that is in no session.
+# - It must not wait. It asks for no fresh sign-in, and no count of requests holds up a person with a good token.
+# - Nothing is named, so there is nothing that is not theirs. What is live is asked under the person's token lock.
+schema: delurio-graph/0
+kind: flow
+id: authority-tree.end-all-agent-sessions
+status: captured
+domain: qauth
+title: End every agent session
+summary: >-
+  A person who no longer trusts their agents ends all of them at once. In one transaction the time is kept with the
+  account, each refresh token of an agent in no session is revoked, and every live session ends, with one event for all of
+  it. The ended tokens then go on the denylist. The answer says how many sessions and nodes ended and when the last of
+  their tokens expires. When everything has ended and the cache cannot be told, the person is asked to try again, and the
+  next call answers that nothing was left to end.
+
+scope:
+  shows: 'the end of everything, from the request with a token of the account API to the answer'
+  world: open # what is not drawn is not ruled out; only `outOfView` and `assertions` are binding
+  outOfView:
+    - 'with AUTHORITY_TREE_ENABLED off, its default, the path answers as one that does not exist'
+    - "the account API's count of requests: it leaves out a request with a token the realm signed, and answers 429 to one
+      without, by its address, before the guard would answer 401"
+    - "the account API's token guard, which answers a missing, invalid or foreign token and a missing scope"
+    - 'an access token of an agent in no session: it has no row in the ledger, so it works until it expires, though it
+      starts no session any more'
+    - 'an ordinary app of the person, and their browser sessions: the call touches none of them'
+
+claims:
+  api:
+    - POST /account/v1-rc.1/agent-sessions/revoke-all
+
+context:
+  token:
+    values: [own, ofTree, delegated]
+    initial: any
+    say:
+      own: "the person's own token, however old its sign-in is"
+      ofTree: 'a token of an Authority Tree (tree_id)'
+      delegated: 'a token with an act chain (RFC 8693) and no tree_id, such as an admin has'
+  live:
+    values: [sessions, outside, nothing]
+    initial: any
+    say:
+      sessions: 'a session of the person is live: a token of it works, or its refresh token gets a new one'
+      outside: 'none is, and an agent holds a refresh token in no session'
+      nothing: 'no agent holds anything that works, as after an earlier call'
+  # what the request has done so far, for the assertions
+  ended:
+    values: [true, false]
+    initial: false
+    say:
+      true: 'every live session is revoked in the ledger, and every refresh token of an agent'
+      false: 'nothing is'
+  timeKept:
+    values: [true, false]
+    initial: false
+    say:
+      true: 'the account has the time of this call, which later grants are held to'
+      false: 'it has the time of an earlier one, or none'
+  denylisted:
+    values: [true, false]
+    initial: false
+    say:
+      true: "every ended token of the person's sessions that has not expired is on the denylist"
+      false: 'the denylist may lack one'
+
+guards:
+  ofTree: "token == 'ofTree'"
+  delegated: "token == 'delegated'"
+  sessionsLive: "live == 'sessions'"
+  outsideLive: "live == 'outside'"
+
+effects:
+  endAll: { set: { ended: true, timeKept: true } }
+  denylist: { set: { denylisted: true } }
+
+failures:
+  ending: { from: agentTreesEnd, server: [5xx] }
+  denylisting: { from: tokenDenylist, unavailable: [service_unavailable] }
+
+# The main story: a person with live sessions ends them all.
+main:
+  given: { token: own, live: sessions }
+  events: [END_ALL, DONE, DONE]
+
+initial: idle
+states:
+  idle:
+    title: Wait for the request to end everything
+    source: apps/auth-server/src/app/routes/account/agent-sessions.ts:604
+    on:
+      END_ALL:
+        target: checkingTree
+        say: 'POST /agent-sessions/revoke-all, with a token of the account API and no body'
+        source: apps/auth-server/src/app/routes/account/agent-sessions.ts:604
+
+  checkingTree:
+    title: Refuse a token of an Authority Tree
+    source: apps/auth-server/src/app/helpers/family-token.ts:161
+    always:
+      - guard: ofTree
+        target: invalid_access_token.of_tree
+        say: 'the token carries tree_id'
+        source: apps/auth-server/src/app/helpers/family-token.ts:161
+      - target: checkingToken
+        say: "the token is in no tree, its subject is an active user of the realm, and it holds the family's write scope"
+
+  checkingToken:
+    title: Refuse an act-chain token
+    source: apps/auth-server/src/app/helpers/account-operation-guard.ts:409
+    always:
+      - guard: delegated
+        target: delegated_token_refused.act_chain
+        say: 'a token with an act chain'
+        source: apps/auth-server/src/app/helpers/account-operation-guard.ts:410
+      - target: ending
+        say: "the person's own token: the end asks for no fresh sign-in"
+        source: apps/auth-server/src/app/helpers/account-operation-guard.ts:420
+
+  ending:
+    title: Keep the time, and end everything that is live
+    description: >-
+      One transaction. First the account's row and the token lock of the person: a grant that starts a session holds that
+      lock shared, so its session is found here, or it finds the time. Then the time, the refresh tokens of agents in no
+      session, and agent_tree_end for each live session, by tree_id. user.agent_sessions_ended commits with it, with the
+      counts and no token. An end that ended nothing keeps the time all the same and records nothing.
+    source: apps/auth-server/src/app/helpers/agent-tree-end.ts:123
+    invoke: { external: agentTreesEnd }
+    on:
+      DONE:
+        target: denylisting
+        effect: [endAll]
+        say: 'nothing of an agent of the person is live, and the account has the time'
+        source: apps/auth-server/src/app/helpers/account-agent-sessions.ts:207
+      FAIL.server:
+        target: server_error.store
+        say: 'the walk or the event failed, and nothing has ended'
+        source: apps/auth-server/src/app/helpers/account-agent-sessions.ts:196
+
+  denylisting:
+    title: Put the ended tokens on the denylist
+    description: >-
+      After the commit, every revoked token of the person's sessions that has not expired, each for the rest of its life.
+      A request that ended nothing does it too: the one before may have failed here.
+    source: apps/auth-server/src/app/helpers/account-agent-sessions.ts:221
+    invoke: { external: tokenDenylist }
+    on:
+      DONE:
+        - guard: sessionsLive
+          target: ended.sessions
+          effect: [denylist]
+          say: 'no token of a session works any more'
+          source: apps/auth-server/src/app/helpers/account-agent-sessions.ts:222
+        - guard: outsideLive
+          target: ended.outside
+          effect: [denylist]
+          say: 'no session was live, and no agent holds a refresh token any more'
+          source: apps/auth-server/src/app/helpers/account-agent-sessions.ts:222
+        - target: nothing_ended.none_live
+          effect: [denylist]
+          say: 'nothing was left to end: a second request, or one that was answered 503'
+          source: apps/auth-server/src/app/helpers/account-agent-sessions.ts:222
+      FAIL.unavailable:
+        target: service_unavailable.token_denylist
+        say: 'the cache takes no write'
+        source: apps/auth-server/src/app/helpers/agent-tree-end.ts:170
+
+  # Exits
+
+  ended.sessions:
+    type: final
+    title: Answer what the end of everything ended
+    source: apps/auth-server/src/app/routes/account/agent-sessions.ts:617
+    response:
+      status: 200
+      headers:
+        Cache-Control: no-store
+      body:
+        endedSessions: how many sessions were live
+        endedNodes: how many nodes of them had not ended
+        lastTokenExpiresAt: when the last of their tokens expires, or null when none was still valid
+
+  ended.outside:
+    type: final
+    title: Answer counts of 0 when only agents in no session lost their refresh token
+    description: 'The event counts them (endedRefreshFamilies); the answer is about sessions.'
+    source: apps/auth-server/src/app/routes/account/agent-sessions.ts:617
+    response:
+      status: 200
+      headers:
+        Cache-Control: no-store
+      body:
+        endedSessions: 0
+        endedNodes: 0
+        lastTokenExpiresAt: null
+
+  nothing_ended.none_live:
+    type: final
+    title: Answer counts of 0 when nothing was live
+    description: 'The time is kept all the same, and no event is recorded.'
+    source: apps/auth-server/src/app/routes/account/agent-sessions.ts:617
+    response:
+      status: 200
+      headers:
+        Cache-Control: no-store
+      body:
+        endedSessions: 0
+        endedNodes: 0
+        lastTokenExpiresAt: null
+
+  invalid_access_token.of_tree:
+    type: final
+    title: Refuse a token of an Authority Tree
+    response:
+      status: 401
+      headers:
+        WWW-Authenticate: the challenge of an invalid token
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#invalid-access-token
+        status: 401
+        code: invalid_access_token
+        trace_id: the request id
+
+  delegated_token_refused.act_chain:
+    type: final
+    title: Refuse an act-chain token
+    description: request.account_operation_refused is recorded with the reason delegated_token.
+    response:
+      status: 403
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#delegated-token-refused
+        status: 403
+        code: delegated_token_refused
+        trace_id: the request id
+
+  service_unavailable.token_denylist:
+    type: final
+    title: Ask to try again while the denylist cannot be written
+    description: >-
+      Everything has ended in the ledger: introspection has every token of a session inactive. The job
+      agent-denylist-repair writes the denylist within ten seconds of the cache coming back.
+    source: apps/auth-server/src/app/helpers/agent-tree-end.ts:170
+    response:
+      status: 503
+      headers:
+        Retry-After: '5'
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#service-unavailable
+        status: 503
+        code: service_unavailable
+        trace_id: the request id
+
+  server_error.store:
+    type: final
+    title: Fail when the database fails
+    description: Nothing has ended, and no time is kept.
+    response:
+      status: 500
+      body: the error handler's problem document, with the trace id
+
+assertions:
+  - id: no-agent-ends-everything
+    never: "ended and token != 'own'"
+    say: 'Neither a token of a tree nor one with an act chain ends anything here'
+    source: apps/auth-server/src/app/helpers/family-token.ts:161
+  - id: no-end-without-its-time
+    never: 'ended and not timeKept'
+    say: 'What ends here cannot come back by an older code or token: the time commits with the end'
+    source: apps/auth-server/src/app/helpers/agent-tree-end.ts:123
+  - id: a-200-has-told-the-denylist
+    never: "state in ['ended.sessions', 'ended.outside', 'nothing_ended.none_live'] and not denylisted"
+    say: 'The person is told that it is done only once every checker of a token can know it'
+    source: apps/auth-server/src/app/helpers/account-agent-sessions.ts:221

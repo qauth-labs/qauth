@@ -723,6 +723,7 @@ describe('act-chain tokens for admins acting for a user (#523, real containers)'
         ['GET', `${sessions}/${id}/nodes/${id}/tokens`],
         ['POST', `${sessions}/${id}/revoke`],
         ['POST', `/account/v1-rc.1/agent-tokens/${id}/revoke`],
+        ['POST', `${sessions}/revoke-all`],
       ] as const) {
         const response = await accountCall(method, path, accessToken);
         expect(response.statusCode, `${method} ${path}`).toBe(403);
