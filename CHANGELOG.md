@@ -103,6 +103,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   deactivation and reactivation is an event. The six operations are marked
   `experimental` in the contract, which now names the stability of each operation.
   While the switch is off, its default, they answer as a path that does not exist.
+- **A person gives their agent a picture** ([#1675], ADR-014 §13). With
+  `AUTHORITY_TREE_ENABLED` on, `POST /account/v1-rc.1/agents/{agentId}/avatar` takes a
+  PNG of at most 512 KiB and 1024 pixels a side, as base64 in JSON, and `DELETE` on the
+  same path removes it. QAuth stores a PNG it writes itself from the pixels, so
+  nothing else in the file is kept. A person uploads at most 20 an hour. Each upload and each removal is
+  an event with the picture's SHA-256. No page shows the picture yet. Both operations
+  are `experimental`, as the agents' others are.
 - **Every token of an Authority Tree is in the ledger, or it is not handed out**
   ([#1686], ADR-014 §2, §6). With `AUTHORITY_TREE_ENABLED` on, each code grant,
   refresh and exchange in a tree writes one row in the transaction that issues the
@@ -11658,6 +11665,7 @@ It adds migrations 0068 and 0069.
 [#753]: https://github.com/qauth-labs/qauth/issues/753
 [#1664]: https://github.com/qauth-labs/qauth/issues/1664
 [#1672]: https://github.com/qauth-labs/qauth/issues/1672
+[#1675]: https://github.com/qauth-labs/qauth/issues/1675
 [#1679]: https://github.com/qauth-labs/qauth/issues/1679
 [#1686]: https://github.com/qauth-labs/qauth/issues/1686
 [#1687]: https://github.com/qauth-labs/qauth/issues/1687

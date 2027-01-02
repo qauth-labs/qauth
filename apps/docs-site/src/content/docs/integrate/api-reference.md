@@ -1687,14 +1687,14 @@ token. Errors: `400`, `401`, `403`, `404`, `409`, `503`.
 ### `GET /account/v1-rc.1/agents`
 
 The agents the user owns (#1664), active and inactive, newest first, a page at a time (`limit`,
-`cursor`). **Experimental**: this operation and the five below are served only while the operator has
+`cursor`). **Experimental**: this operation and the seven below are served only while the operator has
 `AUTHORITY_TREE_ENABLED` on (it is off by default), and are a path that does not exist otherwise.
 
 An agent is a record of the realm with an owner: its `id`; its `handle`, unique in the realm;
 `handleFixed`, `true` from its first binding to a platform identity on, after which the handle stays;
 `displayName`, `description` and `profileVisibility` (`public`, or `private` for the owner alone);
 `active`; its `rootCeiling`, the most a tree that starts in it may ever ask for, as `scopes` and `rights` by
-adapter, at most 16 KiB as JSON; `createdAt` and `updatedAt`. All six operations refuse an act-chain token, and a token that
+adapter, at most 16 KiB as JSON; `createdAt` and `updatedAt`. All eight operations refuse an act-chain token, and a token that
 carries [`tree_id`](/integrate/agent-authorization/#the-tree_id-claim) is refused on every operation
 of this API with `401`. Past the limit of calls per address or per person, each answers `429`.
 Errors: `400`, `401`, `403`, `429`.
@@ -1742,6 +1742,30 @@ inactive already stays as it is. Needs no fresh sign-in. Answers the agent. Erro
 Make an inactive agent active again. Records
 [`user.agent_reactivated`](/reference/events/#useragent_reactivated-v1-rc0); an active one stays as
 it is. Needs no fresh sign-in. Answers the agent. Errors: `400`, `401`, `403`, `404`, `429`.
+
+### `POST /account/v1-rc.1/agents/{agentId}/avatar`
+
+Give the agent a picture (#1675), in the place of the one it has, if any: a JSON body of `image`, a PNG
+of at most 512 KiB as base64. QAuth does not keep the file. It reads the pixels and writes a PNG of its
+own from them, so a comment, a place or a colour profile in the file is gone, and it answers what it
+stored: `width`, `height`, `size` in bytes, `sha256` and `updatedAt`. The size and the SHA-256 are those of QAuth's PNG, not of
+your file. No operation of this API answers the picture itself.
+
+A body or a picture that is too large is `413` `content_too_large`. What QAuth cannot store is `422`
+`unprocessable_content`, whose `errors` name the picture with a `reason`: `invalid_format` for a JPEG, an
+SVG, another format or a broken PNG, and `not_allowed` for a side over 1024 pixels or a picture that is
+over 512 KiB once it is written again: send one with fewer pixels or flatter colours. While too many pictures of the
+realm wait, the answer is `503` with `Retry-After`. Records
+[`user.agent_avatar_uploaded`](/reference/events/#useragent_avatar_uploaded-v1-rc0), with the SHA-256
+and never the picture. Needs no fresh sign-in. The agent's `ETag` stays as it is. At most 20 an hour for
+each person, those refused included. Errors: `400`, `401`, `403`, `404`, `413`, `415`, `422`, `429`, `503`.
+
+### `DELETE /account/v1-rc.1/agents/{agentId}/avatar`
+
+Remove the agent's picture. An agent that has none is `404`. Records
+[`user.agent_avatar_removed`](/reference/events/#useragent_avatar_removed-v1-rc0), with the SHA-256 of
+the picture that went. Needs no fresh sign-in. **`204 No Content`**. Errors: `400`, `401`, `403`, `404`,
+`429`.
 
 ### `GET /account/v1-rc.1/agent-sessions`
 

@@ -4575,7 +4575,8 @@ the agents a person owns, each one's picture, the identity it acts as on another
 handles no agent of a realm gets again. With `AUTHORITY_TREE_ENABLED` on, a person creates and
 changes their agents through the
 [account API](/integrate/api-reference/#get-accountv1-rc1agents)
-([#1664](https://github.com/qauth-labs/qauth/issues/1664)); nothing writes the other three tables
+([#1664](https://github.com/qauth-labs/qauth/issues/1664)) and gives each one a picture
+([#1675](https://github.com/qauth-labs/qauth/issues/1675)); nothing writes the other two tables
 yet. The previous release keeps running on the new schema. The migration also replaces the function `realms_delete`, which now
 deletes a realm's agents before its accounts. It rewrites no row. Its foreign keys make writes to
 `realms` and `users` wait until the migration runner commits; reads go on.
