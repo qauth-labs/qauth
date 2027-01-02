@@ -103,6 +103,10 @@ nodes:
   lastSeenLabel:
     { text: 'Last active', within: { role: listitem, hasText: This session } }
   sessionsPage: { role: main }
+  agentsNote:
+    {
+      text: '/^An AI agent with access to your account may go on working after you sign out/',
+    } # a link follows it in the same paragraph
   sessionList: { css: '[data-session-list] > ul' } # each session of the list holds a list of its own
   endButton: { role: button, name: End session, nth: 0 }
   endedStatus: { css: '[data-session-outcome]' } # the block that takes the focus holds the message
