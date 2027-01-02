@@ -933,7 +933,16 @@ describe('SSF streams integration (real Postgres)', () => {
     const disabled = await userOf(realmId, false);
     await consent(disabled);
     const gone = randomUUID();
+    // An agent's tree of theirs ended with their consent, and its events are not
+    // stored yet (#1736).
+    const untold = await userOf(realmId);
+    await pool().query(
+      `INSERT INTO agent_tree_ends (tree_id, realm_id, user_id, whole_tree, ended_by, reason, ended_at)
+         VALUES ($1, $2, $3, true, 'system', 'consent_revoked', $4)`,
+      [randomUUID(), realmId, untold, NOW]
+    );
     const users = [
+      untold,
       related,
       settled,
       pending,
@@ -1024,10 +1033,10 @@ describe('SSF streams integration (real Postgres)', () => {
         .sort();
 
     // Only the unrelated users nothing waits on: never a related one, one with
-    // an event to fan out or a delivery pending, a client or an unplaced one.
+    // an event to store, to fan out or a delivery pending, a client or an unplaced one.
     expect(await actors.streams.sweepUserSubjects(NOW)).toBe(5);
     expect(await kept(stream.id)).toEqual(
-      ['client', 'unplaced', related, pending, unread].sort()
+      ['client', 'unplaced', related, pending, unread, untold].sort()
     );
     // The other stream's receiver is not related to its user either; its
     // delivery is still pending there.
@@ -1041,7 +1050,7 @@ describe('SSF streams integration (real Postgres)', () => {
         ?.subjects.map((subject) => subject.id)
         .sort();
     expect(await listed(stream.id)).toEqual(
-      ['notes-app', related, unread].sort()
+      ['notes-app', related, unread, untold].sort()
     );
     expect(await listed(other.stream.id)).toEqual([]);
     expect(
@@ -1064,12 +1073,13 @@ describe('SSF streams integration (real Postgres)', () => {
     expect(await actors.streams.sweepUserSubjects(NOW)).toBe(0);
     expect(await listed(stream.id)).not.toContain(pending);
 
-    // Once the pending delivery finishes and the fan-out reads the last
-    // event, those subjects end too.
+    // Once the pending delivery finishes, the fan-out reads the last event and the
+    // end of the tree is told of, those subjects end too.
     await pool().query(
       `UPDATE event_deliveries SET status = 'failed', finished_at = $1 WHERE status = 'pending'`,
       [NOW]
     );
+    await pool().query('UPDATE agent_tree_ends SET announced_at = $1', [NOW]);
     await actors.queue.fanOut({
       kinds: [SSF_DELIVERY_KIND],
       destinations,
@@ -1079,7 +1089,7 @@ describe('SSF streams integration (real Postgres)', () => {
       `UPDATE event_deliveries SET status = 'delivered', finished_at = $1 WHERE status = 'pending'`,
       [NOW]
     );
-    expect(await actors.streams.sweepUserSubjects(NOW)).toBe(3);
+    expect(await actors.streams.sweepUserSubjects(NOW)).toBe(4);
     expect(await kept(stream.id)).toEqual(
       ['client', 'unplaced', related].sort()
     );

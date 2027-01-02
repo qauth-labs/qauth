@@ -3,7 +3,7 @@ title: The AuthMethod contract
 description: The experimental plugin API for sign-in methods — what an AuthMethod adds to CredentialProvider, the upstream step it serves, what a method is handed, where its routes mount, the test kit that checks a method against the contract, and how to write a plugin in its own repository with @qauth-labs/plugin-sdk.
 sidebar:
   order: 6
-lastVerified: '2026-12-30'
+lastVerified: '2027-01-02'
 experimental: true
 ---
 
@@ -12,6 +12,8 @@ experimental: true
 > others can write methods against it, but it is outside the 1.0 stability promise: it may change
 > in a minor release without a deprecation window. It becomes stable in 1.x, once QAuth's own
 > plugins have matured on it ([ADR-018](/reference/records/adr/018-1-0-scope-and-stability/) §4).
+> The plugin API has a second contract, for an agent's credential on another platform:
+> [the credential adapter contract](/extend/credential-adapter-contract/).
 
 An **AuthMethod** is a sign-in method that plugs into QAuth's engine, such as an upstream OpenID
 Connect provider. It extends the [`CredentialProvider`](/extend/adding-a-credential-provider/)

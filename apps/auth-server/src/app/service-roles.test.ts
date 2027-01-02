@@ -214,6 +214,9 @@ describe('what each role loads (the boot-time list)', () => {
       // The operator-realm split enrols the new operator realm's first admin (#694).
       'adminEnrolments',
       'adminApprovals',
+      // How many agents a change of a client ends (#1725), and the trees a
+      // withdrawn consent ends (#1736).
+      'agentTokenLedger',
       // Whether an account an admin deletes owns an agent (#1664).
       'agents',
       'realmPublicKeys',
@@ -366,7 +369,7 @@ describe('what each role loads (the boot-time list)', () => {
 });
 
 describe('the jobs of each role', () => {
-  it('places purge-expired, the SSF subject sweep, the expiry of poll streams’ SETs, the purge of the agent token ledger and the repair of the denylist from it on api, event retention on delivery, the approval expiry, the approval purge and the realm sign-out on admin, the interaction sweep and the session expiry and purge on web, and the key rotation and the webhook secret overlap on signer', () => {
+  it('places purge-expired, the SSF subject sweep, the expiry of poll streams’ SETs, the purge of the agent token ledger, the repair of the denylist from it and the events of its ends on api, event retention on delivery, the approval expiry, the approval purge and the realm sign-out on admin, the interaction sweep and the session expiry and purge on web, and the key rotation and the webhook secret overlap on signer', () => {
     expect(
       Object.fromEntries(SERVER_JOBS.map((job) => [job.name, job.role]))
     ).toEqual({
@@ -376,6 +379,7 @@ describe('the jobs of each role', () => {
       'ssf-poll-set-expiry': 'api',
       'agent-ledger-purge': 'api',
       'agent-denylist-repair': 'api',
+      'agent-end-announcement': 'api',
       'approval-expiry': 'admin',
       'approval-purge': 'admin',
       'realm-sign-out': 'admin',
@@ -472,6 +476,7 @@ describe('the jobs of each role', () => {
       'ssf-poll-set-expiry',
       'agent-ledger-purge',
       'agent-denylist-repair',
+      'agent-end-announcement',
     ]);
     expect(() => serverJobs(fastify, {}, ['delivery'])).toThrow(
       'read eventRetention'

@@ -16,7 +16,7 @@ import { afterAll, describe, expect, it } from 'vitest';
  * export added, removed or renamed without the report changing fails here, so
  * a change to the plugin API always shows in review as a change to that file,
  * and a reviewer can ask whether it breaks a plugin: a breaking change raises
- * `AUTH_METHOD_CONTRACT_VERSION`.
+ * `AUTH_METHOD_CONTRACT_VERSION`, or `CREDENTIAL_ADAPTER_CONTRACT_VERSION`.
  */
 
 /** The TypeScript compiler, a process of its own: it reads the entries below. */
@@ -30,6 +30,10 @@ const ENTRIES: Record<string, string> = {
   '@qauth-labs/plugin-sdk': 'src/index.ts',
   '@qauth-labs/plugin-sdk/host': 'src/host.ts',
   '@qauth-labs/plugin-sdk/testing': 'src/testing/index.ts',
+  '@qauth-labs/plugin-sdk/credential-adapter':
+    'src/credential-adapter/index.ts',
+  '@qauth-labs/plugin-sdk/testing/credential-adapter':
+    'src/testing/credential-adapter/index.ts',
 };
 
 /** The names an entry exports, each marked `(type)` when it has no run-time value. */
