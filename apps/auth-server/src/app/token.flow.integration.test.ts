@@ -18,6 +18,11 @@ import {
 } from 'vitest';
 
 import {
+  dpopProof,
+  type DpopTestKey,
+  dpopTestKey,
+} from '../testing/admin-dpop';
+import {
   CLIENT_ASSERTION_TYPE,
   type ClientAssertionKey,
   clientAssertionKey,
@@ -34,6 +39,7 @@ import {
   type PemKeyPair,
   pkcePair,
   registerPasswordAccount,
+  REQUIRED_TEST_ENVIRONMENT,
   resetE2eState,
   startE2eInfrastructure,
 } from '../testing/e2e-harness';
@@ -55,6 +61,7 @@ const OPEN = {
   assertion: 'good',
   credentials: 'issuable',
   refresh: 'active',
+  secondUse: 'replay',
 };
 const ADMIN_API = 'urn:qauth:aud:admin:v1-rc.0';
 const REDIRECT_URI = 'https://web.example/callback';
@@ -262,11 +269,17 @@ describe(`${id}, a client is refused what the server cannot vouch for`, () => {
     return token;
   }
 
-  async function post(form: Record<string, string>) {
+  async function post(
+    form: Record<string, string>,
+    headers: Record<string, string> = {}
+  ) {
     const response = await app.inject({
       method: 'POST',
       url: '/oauth/token',
-      headers: { 'content-type': 'application/x-www-form-urlencoded' },
+      headers: {
+        'content-type': 'application/x-www-form-urlencoded',
+        ...headers,
+      },
       payload: new URLSearchParams(form).toString(),
     });
     return httpAnswer(response);
@@ -283,8 +296,11 @@ describe(`${id}, a client is refused what the server cannot vouch for`, () => {
       code_verifier: pkce.verifier,
       ...client,
     });
-  const refresh = (token: string) =>
-    post({ grant_type: 'refresh_token', client_id: WEB, refresh_token: token });
+  const refresh = (token: string, headers?: Record<string, string>) =>
+    post(
+      { grant_type: 'refresh_token', client_id: WEB, refresh_token: token },
+      headers
+    );
   const assertionOf = async (clientId: string) => ({
     client_assertion_type: CLIENT_ASSERTION_TYPE,
     client_assertion: await signClientAssertion(key, clientId, realm.issuer),
@@ -861,12 +877,15 @@ describe(`${id}, a client is refused what the server cannot vouch for`, () => {
     const treeId = '3b1f0c52-8d1e-4a7c-9f24-6c5d7e8f9a01';
 
     /** The client may use the audience of the tree again, and asks for a token. */
-    async function refreshForGranted(token: string) {
+    async function refreshForGranted(
+      token: string,
+      headers?: Record<string, string>
+    ) {
       await sql(
         'UPDATE oauth_clients SET audience = $1 WHERE realm_id = $2 AND client_id = $3',
         [JSON.stringify([granted]), realm.id, WEB]
       );
-      return refresh(token);
+      return refresh(token, headers);
     }
 
     /** The first row of the tree in the ledger, as the code that started it left it. */
@@ -982,6 +1001,186 @@ describe(`${id}, a client is refused what the server cannot vouch for`, () => {
       );
 
       expect((await refreshForGranted(token)).status).toBe(200);
+    });
+
+    describe('when the answer of a refresh was lost (#1729)', () => {
+      const LOST = { ...OPEN, refresh: 'rotated', secondUse: 'repeat' };
+      let proofKey: DpopTestKey;
+
+      beforeAll(async () => {
+        proofKey = await dpopTestKey();
+      });
+
+      /** A refresh with a proof under the one key of these walks. */
+      const refreshUnderKey = async (token: string) =>
+        refreshForGranted(token, {
+          dpop: await dpopProof(proofKey, {
+            method: 'POST',
+            url: `${defined(REQUIRED_TEST_ENVIRONMENT['JWT_ISSUER'])}/oauth/token`,
+          }),
+        });
+
+      /** An active refresh token of a tree. */
+      async function tokenOfTree(): Promise<string> {
+        await recordRoot();
+        return refreshTokenOf({ tree: { id: treeId, aud: [granted] } });
+      }
+
+      /** One that was rotated under the key, and the refresh token of the answer that was lost. */
+      async function rotated() {
+        const token = await tokenOfTree();
+        const first = await refreshUnderKey(token);
+        expect(first.status).toBe(200);
+        return { token, lost: first.body.refresh_token as string };
+      }
+
+      /** Whether the access token of the lost answer is revoked in the ledger, and why. */
+      const revokeReasons = async () =>
+        (
+          await sql(
+            'SELECT revoke_reason FROM agent_token_ledger WHERE revoked_at IS NOT NULL'
+          )
+        ).rows.map(({ revoke_reason: reason }) => reason);
+
+      it('gives a new pair in place of the one nobody used', async () => {
+        const { token, lost } = await rotated();
+
+        await walk(
+          {
+            given: LOST,
+            events: ['REFRESH_TOKEN', 'DONE', 'DONE', 'DONE'],
+            ends: 'refresh_repeated',
+          },
+          async () => {
+            const answer = await refreshUnderKey(token);
+            expect(await tokenIsRevoked(lost)).toBe(true);
+            expect(await tokenIsRevoked(answer.body.refresh_token)).toBe(false);
+            expect(await revokeReasons()).toEqual(['refresh_repeated']);
+            return answer;
+          }
+        );
+      });
+
+      it('gives one while the denylist cannot be written', async () => {
+        const { token } = await rotated();
+
+        await walk(
+          {
+            given: LOST,
+            events: ['REFRESH_TOKEN', 'DONE', 'DONE', 'FAIL.unavailable'],
+            ends: 'refresh_repeated',
+          },
+          async () => {
+            vi.spyOn(app.redis, 'pipeline').mockImplementation(() => {
+              throw new Error('Connection is closed.');
+            });
+            const answer = await refreshUnderKey(token);
+            expect(await revokeReasons()).toEqual(['refresh_repeated']);
+            return answer;
+          }
+        );
+      });
+
+      it('gives one to the request that lost the race for the token to its twin', async () => {
+        const token = await tokenOfTree();
+
+        await walk(
+          {
+            given: { ...OPEN, secondUse: 'repeat' },
+            events: [
+              'REFRESH_TOKEN',
+              'DONE',
+              'FAIL.lostRace',
+              'DONE',
+              'DONE',
+              'DONE',
+            ],
+            ends: 'refresh_repeated',
+          },
+          async () => {
+            before(app.repositories.refreshTokens, 'revokeIfActive', () =>
+              refreshUnderKey(token)
+            );
+            return refreshUnderKey(token);
+          }
+        );
+      });
+
+      it('takes it for a replay when a token is made from the unused one meanwhile', async () => {
+        const { token, lost } = await rotated();
+
+        await walk(
+          {
+            given: LOST,
+            events: ['REFRESH_TOKEN', 'DONE', 'FAIL.used', 'DONE'],
+            ends: 'invalid_grant.replay',
+          },
+          async () => {
+            const { agentTokenLedger } = app.repositories;
+            before(agentTokenLedger, 'revokeUnusedRefresh', async () => {
+              const { rows } = await sql(
+                `SELECT jti FROM agent_token_ledger WHERE kind = 'refresh'`
+              );
+              const parent = defined(
+                await agentTokenLedger.findByJti(realm.id, rows[0]?.jti)
+              );
+              await agentTokenLedger.insert({
+                ...parent,
+                jti: randomUUID(),
+                nodeId: randomUUID(),
+                kind: 'spawn',
+                depth: 1,
+                parentJti: parent.jti,
+                parentNodeId: parent.nodeId,
+              });
+            });
+            const answer = await refreshUnderKey(token);
+            expect(await tokenIsRevoked(lost)).toBe(true);
+            return answer;
+          }
+        );
+      });
+
+      it('refuses it in a tree that has ended, and keeps the live token', async () => {
+        const { token, lost } = await rotated();
+        await sql(
+          `UPDATE agent_token_ledger SET revoked_at = $1 WHERE kind = 'root'`,
+          [Date.now()]
+        );
+
+        await walk(
+          {
+            given: LOST,
+            events: ['REFRESH_TOKEN', 'DONE', 'FAIL.treeEnded'],
+            ends: 'invalid_grant.authority_tree_ended',
+          },
+          async () => {
+            const answer = await refreshUnderKey(token);
+            expect(await tokenIsRevoked(lost)).toBe(false);
+            return answer;
+          }
+        );
+      });
+
+      it('leaves the lost pair as it was when the database cannot replace it', async () => {
+        const { token, lost } = await rotated();
+
+        await walk(
+          {
+            given: LOST,
+            events: ['REFRESH_TOKEN', 'DONE', 'FAIL.server'],
+            ends: 'server_error.store',
+          },
+          async () => {
+            const answer = await whileUpdatesFail('refresh_tokens', () =>
+              refreshUnderKey(token)
+            );
+            expect(await tokenIsRevoked(lost)).toBe(false);
+            expect(await revokeReasons()).toEqual([]);
+            return answer;
+          }
+        );
+      });
     });
   });
 

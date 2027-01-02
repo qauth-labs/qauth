@@ -259,6 +259,8 @@ export const NOT_IN_SECURITY_LOG: Readonly<Record<string, string>> = {
     'A consent the person did not give changes nothing on the account.',
   'token.issued':
     'One token among many; the sign-in and the consent are the entries.',
+  'token.refresh_repeated':
+    'An agent asked again for tokens whose answer it had lost: no more access than before.',
   'token.request_failed':
     'A refused token request changes nothing on the account.',
   'token.family_revoked':

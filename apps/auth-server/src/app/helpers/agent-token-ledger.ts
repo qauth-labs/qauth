@@ -26,7 +26,8 @@ import type { EventTransaction } from './user-events';
  * 2. the person's token lock (`lockUserTokens`: shared to issue, exclusive to
  *    end);
  * 3. the client's token lock with the realm's (`lockClientTokens`);
- * 4. the tree's `refresh_tokens` rows;
+ * 4. the tree's `refresh_tokens` rows, for the repeat of a refresh the presented
+ *    token's before the live one's (`lockRotation`, #1729);
  * 5. the tree's root row, then the parent's row, then any other row of the tree;
  * 6. the admin audit chain.
  *
@@ -69,7 +70,14 @@ export type TreeMint =
       readonly sessionRef?: string;
       readonly spawnReceipt?: SpawnAssertionClaims;
     }
-  | { readonly kind: 'refresh' }
+  | {
+      readonly kind: 'refresh';
+      /**
+       * The `jti` of the unused token that this one takes the place of, when the
+       * request repeats a refresh whose answer was lost (ADR-015 Decision 2, #1729).
+       */
+      readonly replaces?: string;
+    }
   | {
       /** What an exchange of a token of the tree gives: an access token, or an ID-JAG. */
       readonly kind: 'exchange' | 'id-jag';
@@ -167,6 +175,18 @@ export async function agentSessionsEndedSince(
   await repositories.refreshTokens.lockForIssue(userId, tx);
   const user = await repositories.users.findById(realmId, userId, tx);
   return user === undefined || issuedBeforeAgentSessionsEnded(user, issuedAt);
+}
+
+/**
+ * The token that a repeated refresh would replace is not unused any more: another
+ * one was made from it after the repeat was judged. Thrown in the transaction of
+ * the repeat, which so rolls back.
+ */
+export class RefreshUsedError extends Error {
+  constructor() {
+    super('the access token that the repeated refresh replaces was used');
+    this.name = 'RefreshUsedError';
+  }
 }
 
 /** What a row says of where its token stands in the tree. */
@@ -395,9 +415,13 @@ async function assertClientMayHold(
  * it: a hybrid signature may wait for the signing pool, and the locks would wait
  * with it.
  *
+ * The repeat of a refresh revokes the one token it replaces here, under the lock of
+ * the root's row, and no walk runs: that would end the tree.
+ *
  * @throws {TreeEndedError} when a row the token comes from is revoked or unknown, or
  *   its client may not have it any more
  * @throws {SpawnRefusedError} when the tree takes no such node
+ * @throws {RefreshUsedError} when the token that a repeat replaces was used
  */
 export async function recordTreeToken(
   fastify: FastifyInstance,
@@ -422,13 +446,21 @@ export async function recordTreeToken(
       },
       tx
     );
+  const position = await lockedPositionOf(
+    ledger,
+    { ...token, clientId: claims.client_id },
+    tx
+  );
+  if (
+    token.mint.kind === 'refresh' &&
+    token.mint.replaces !== undefined &&
+    !(await ledger.revokeUnusedRefresh(token.realmId, token.mint.replaces, tx))
+  ) {
+    throw new RefreshUsedError();
+  }
   await ledger.insert(
     {
-      ...(await lockedPositionOf(
-        ledger,
-        { ...token, clientId: claims.client_id },
-        tx
-      )),
+      ...position,
       jti: claims.jti as string,
       treeId: token.treeId,
       realmId: token.realmId,

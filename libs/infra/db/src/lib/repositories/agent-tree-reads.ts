@@ -3,9 +3,10 @@ import { and, desc, eq, type InferSelectModel, sql } from 'drizzle-orm';
 
 import type { DbClient } from '../../types';
 import { agentTokenLedger } from '../schema/agent-token-ledger';
-import type {
-  AgentTreeEndedBy,
-  AgentTreeEndReason,
+import {
+  type AgentNodeEndReason,
+  type AgentTreeEndedBy,
+  REPLACED_TOKEN_REASON,
 } from '../schema/agent-tree-ends';
 import { agents } from '../schema/agents';
 import { refreshTokens } from '../schema/tokens';
@@ -96,7 +97,7 @@ export interface AgentTreeNode extends Pick<
   readonly endedAt: number | null;
   /** By whose hand and why it was ended; NULL when nothing but time did. */
   readonly endedBy: AgentTreeEndedBy | null;
-  readonly endReason: AgentTreeEndReason | null;
+  readonly endReason: AgentNodeEndReason | null;
   /** Its newest tokens, newest first. */
   readonly tokens: readonly AgentNodeToken[];
   /** How many tokens it has in the ledger. */
@@ -313,7 +314,10 @@ export function createAgentTreeReads(defaultDb: DbClient): AgentTreeReads {
       // What a node says of itself is in its newest row that is no narrow, as findNode has
       // it: a narrow names its own node as the parent, and may hold less. Once that row is
       // purged, the newest one stands in. An agent narrows as often as it likes, so each
-      // is found in the index, and no sort reads every row of the node.
+      // is found in the index, and no sort reads every row of the node. A token that the
+      // repeat of a refresh replaced says nothing: it is revoked, and its node goes on. The
+      // one that replaced it may be of the same second.
+      const saysOfNode = sql`${ofNode} and "token"."revoke_reason" is distinct from ${REPLACED_TOKEN_REASON}`;
       const held = sql`"client_id", nullif("parent_node_id", "node_id") as "parent_node_id", "instance_jkt",
                        "scope", "authorization_details", "revoked_at", "revoked_by", "revoke_reason"
                   from ${agentTokenLedger} as "token"`;
@@ -332,7 +336,7 @@ export function createAgentTreeReads(defaultDb: DbClient): AgentTreeReads {
         authorization_details: AgentTaskDetail[] | null;
         revoked_at: string | null;
         revoked_by: AgentTreeEndedBy | null;
-        revoke_reason: AgentTreeEndReason | null;
+        revoke_reason: AgentNodeEndReason | null;
         tokens: AgentNodeToken[];
       }>(sql`
         with "node" as materialized (
@@ -357,10 +361,10 @@ export function createAgentTreeReads(defaultDb: DbClient): AgentTreeReads {
           from (values (1)) as "always" ("one")
           left join "page" on true
           left join lateral (
-            (select 0 as "rank", ${held} where ${ofNode} and "token"."kind" <> 'narrow'
+            (select 0 as "rank", ${held} where ${saysOfNode} and "token"."kind" <> 'narrow'
               order by "token"."issued_at" desc, "token"."jti" desc limit 1)
             union all
-            (select 1 as "rank", ${held} where ${ofNode}
+            (select 1 as "rank", ${held} where ${saysOfNode}
               order by "token"."issued_at" desc, "token"."jti" desc limit 1)
             order by "rank" limit 1
           ) as "named" on true

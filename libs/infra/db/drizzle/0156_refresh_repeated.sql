@@ -1,0 +1,15 @@
+-- #1729 (ADR-015 Decision 2): a refresh of an Authority Tree's root is taken once
+-- more within a minute, when its answer was lost.
+--
+-- refresh_tokens.access_token_jti: the access token a rotation issued with the
+-- refresh token, as its row in agent_token_ledger is named. The repeat of the
+-- refresh asks whether that one was used, and revokes it. The ledger alone cannot
+-- say which row a rotation wrote: two rotations may be of one second.
+--
+-- Nullable with no default, so every existing row reads NULL, and the previous
+-- release, which never names it, goes on writing rows during a rolling upgrade. A
+-- repeat of a refresh that such a row answered is a replay, as before.
+--
+-- No statement reads a row, so the lock is held for an instant. Expand only;
+-- nothing is rewritten. Forward-only.
+ALTER TABLE "refresh_tokens" ADD COLUMN "access_token_jti" uuid;

@@ -4782,7 +4782,7 @@ to the account API
 [the operation](/integrate/api-reference/#post-accountv1-rc1agent-sessionsrevoke-all)). With
 the switch off, its default, the path does not exist. No role needs a new grant.
 
-Migration 0156 adds the column `users.agent_sessions_revoked_at`, the time of the last such
+Migration 0157 adds the column `users.agent_sessions_revoked_at`, the time of the last such
 call, empty for everyone. No row is rewritten, and the previous release keeps running on
 the new schema. **Run this release on every node before you rely on it**: a node of an
 earlier one does not know the time, so it still redeems an agent's code from before the
@@ -4839,7 +4839,7 @@ yours and a statement by hand as well. A deployment that never turned
 - A transaction of your own that deletes or suspends a client, lowers its mode or deletes an
   account runs in `READ COMMITTED`, or fails where a tree has to end.
 
-Migration 0157 adds five functions, three triggers, on `oauth_clients` and on `users`, and
+Migration 0158 adds five functions, three triggers, on `oauth_clients` and on `users`, and
 one index of `agent_token_ledger`. Building that reads the ledger once, and a token of a tree
 waits until the migration commits. The previous release keeps running on the new schema, and
 what it deletes or suspends ends the nodes too. On a node of that release such a write may
@@ -4880,6 +4880,23 @@ migration.
   agents**, and so does an admin who signs a person out while acting for them.
 - A node of an earlier release ends them at each sign-out. Run this release on every node
   before you tell people that their agents go on.
+
+### An agent may repeat a refresh whose answer was lost
+
+With `AUTHORITY_TREE_ENABLED` on, the agent a person approved may send a refresh token it
+used at most a minute ago once more, under the same DPoP key, when no answer came
+([#1729](https://github.com/qauth-labs/qauth/issues/1729),
+[the rule](/integrate/agent-authorization/#when-the-answer-of-a-refresh-is-lost)). It gets a
+new pair, where the whole tree ended before. With the switch off, its default, and for every
+other client, nothing changes.
+
+Migration 0156 adds the nullable column `access_token_jti` to `refresh_tokens`. It reads no
+row, no role needs a new grant, and the previous release keeps running on the new schema.
+While both run, a refresh that a node of the previous release answered cannot be repeated:
+that ends the tree, as before. **Run this release on every node before your agents count on
+it.**
+
+A new event, `token.refresh_repeated`, records each repeat.
 
 ### An agent ends another by its name
 

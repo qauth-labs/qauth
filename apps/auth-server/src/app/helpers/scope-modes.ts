@@ -64,7 +64,7 @@ export const AGENT_MODE_SCOPES: Readonly<Record<AgentMode, string>> = {
  * reserved-mode scope whose rank is ≤ the cap's rank (ReadOnly ⊂ Admin ⊂
  * Exec for cap purposes). Kept as an explicit map (not array index) so the
  * ordering is intentional and survives reordering of `AGENT_MODES`. The database
- * function `agent_mode_rank` has the same ranks (migration 0157, #1725), by which a
+ * function `agent_mode_rank` has the same ranks (migration 0158, #1725), by which a
  * lowered cap ends the nodes above it; `authority-tree-client-end.integration.test.ts`
  * holds the two equal.
  */
