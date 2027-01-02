@@ -263,8 +263,10 @@ on or not.
   token and the DPoP proof by which an agent shows which node it is.
 - `/oauth/userinfo` takes the token of a root.
 - The client routes of the admin API, the import of a realm file and the seed command
-  take `max_agent_mode`. A realm file and the seed command also take `spawn_allowlist`
-  and `registered_rights`, and `event_audiences`, the resources a client may report about.
+  take `max_agent_mode`, `spawn_allowlist` and `registered_rights`, and `event_audiences`,
+  the resources a client may report about. In the admin API and an import each change of one is a
+  security change, whatever its direction: it needs a passkey approval, whose page names each agent
+  type and each right.
 
 ### The settings of the tree
 

@@ -360,6 +360,10 @@ by the rules of a [`resources`](#resources) entry, each exactly as the `aud` of 
 names it. An import refuses it on a public client (`token_endpoint_auth_method: none`), and
 the seed command checks it on every client of the file, also on one it skips. Left out, or
 `[]`, the client may report nothing.
+
+A change of any of the three is a security change, whatever its direction. In the admin API they are
+`spawnAllowlist`, `registeredRights` and `eventAudiences` of a
+[client](/operate/clients/#change-a-client), held to the same rules.
 [Who may report what an agent did](/operate/clients/#who-may-report-what-an-agent-did)
 says what it is for.
 
@@ -655,10 +659,10 @@ file (`realms.export`, a read: `qauth:admin:read` is enough). Its
   alias with each one's mappers in the order they apply, every set sorted, two-space JSON with a final newline. Two exports of the
   same state are byte-identical, and an import of the file into the same
   realm plans no change. One exception: a `spawn_allowlist` that names a client
-  which is no agent type any more, a `spawn_allowlist` or `registered_rights`
-  that a client kept when it stopped being one, and the `event_audiences` a client
-  kept when it was made public are exported as they are stored, and an import
-  refuses them until the file leaves them out.
+  which is no agent type any more is exported as it is stored, and an import refuses it
+  until the file leaves that client out. So are a `spawn_allowlist` or `registered_rights` on
+  a client that is no agent type, and `event_audiences` on a public client, where a statement
+  by hand or an earlier release left one: the admin API takes them away with what the client was.
 - **Refused** (422): a realm holding a value no realm file can hold, such as
   a stored URL with a user name or password, or a client the seed
   manifest's rules refuse, or an identity provider whose stored settings this
@@ -893,7 +897,7 @@ the same digest, quoted.
 - **The clients it leaves** are checked as `clients.create` and
   `clients.update` check theirs; a refusal (422) points at the file's
   client and member, and at the item of a list where the file has it. A member no admin operation writes yet (`audience`,
-  `spawn_allowlist`, `registered_rights`, `event_audiences`, `id_jag_targets`, `webauthn_allowed_origins`, `hosted_flows`,
+  `id_jag_targets`, `webauthn_allowed_origins`, `hosted_flows`,
   `registration_challenge`, `management_api_access`) is not changed through
   the admin API either:
   a change of one, or a created client that sets one, is refused (422).

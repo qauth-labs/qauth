@@ -726,16 +726,17 @@ runs, and what each answer means.
 
 ## Server info
 
-| Operation                                         | `operationId`    | What it does                                                                         |
-| ------------------------------------------------- | ---------------- | ------------------------------------------------------------------------------------ |
-| `GET /admin/v1-rc.0/realms/{realmId}/server-info` | `serverInfo.get` | Read the release, the deployment switches and the experimental features that are on. |
+| Operation                                         | `operationId`    | What it does                                                                                                                             |
+| ------------------------------------------------- | ---------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /admin/v1-rc.0/realms/{realmId}/server-info` | `serverInfo.get` | Read the release, the deployment switches, the resources that take an agent's token as Bearer and the experimental features that are on. |
 
 It needs `serverInfo.read`, which every built-in role that reads holds, and only an admin of the
 operator realm may use it: the answer describes the whole deployment, and a realm-local admin
 manages only their own realm. Their call on their own realm is refused (403), and on any other
 realm it is answered 404, as every realm outside their grants is. A successful answer is the same
 whichever realm the path names. It shows each `*_ENABLED` switch of the deployment, on or off, never a
-secret, as the node that served the call runs it. The admin console's server-info screen shows
+secret, as the node that served the call runs it. `agentBearerLeafResources` lists the resources of
+[`AGENT_BEARER_LEAF_RESOURCES`](/operate/configuration/), which no operation changes. The admin console's server-info screen shows
 it.
 
 ## Accounts

@@ -4928,6 +4928,23 @@ changes. Every other caller is answered as before.
 - A node of an earlier release ignores the two headers and answers without the keys and the
   scopes.
 
+### What an agent type may do is set in the admin API too
+
+`clients.create`, `clients.update` and the admin console set the `spawn_allowlist`,
+`registered_rights` and `event_audiences` of a client, as `spawnAllowlist`, `registeredRights` and
+`eventAudiences` ([#1741](https://github.com/qauth-labs/qauth/issues/1741)). No migration comes with
+it.
+
+- **An import through the admin API applies the three now.** It refused a file that changes one of
+  them, and only the seed command wrote it. Each change needs `clients.security` and an approval, as
+  before.
+- **A client that stops being an agent type loses its lists.** `clients.update` with
+  `isAgent: false` or `maxAgentMode: null` takes the types it may start and its rights away, where it
+  left them stored. Set them again when you make it an agent type again. A client made public loses
+  its `event_audiences` the same way.
+- **The version of every client is another.** The three are part of its `ETag`, so an approval
+  filed before the upgrade and not used yet fits the client no more: file it again.
+
 ### What agents did, as others report it
 
 Migration 0159 adds the empty table `agent_actions`, for what resource servers and agents
@@ -4935,8 +4952,8 @@ report of an agent's actions, and the nullable column `event_audiences` to `oaut
 for the resources a client may report about
 ([#1678](https://github.com/qauth-labs/qauth/issues/1678),
 [who may](/operate/clients/#who-may-report-what-an-agent-did)). Nothing writes the table
-yet, nothing decides by the column, which only a realm file's export and import read, and
-nothing reads the new setting `AGENT_EVENT_WINDOW`. The previous release keeps running on
+yet, nothing decides by the column, which only the admin API and a realm file's export and import
+read, and nothing reads the new setting `AGENT_EVENT_WINDOW`. The previous release keeps running on
 the new schema.
 
 The hourly `agent-ledger-purge` of the `api` role deletes from the table too, with

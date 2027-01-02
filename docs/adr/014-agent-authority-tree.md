@@ -641,6 +641,22 @@
 >   An admin can still make a client with one public (#1741), so the endpoint asks that too.
 >
 > No other rule changed.
+>
+> **Amended 2027-01-02 (#1741):** the admin API and the console set `spawn_allowlist`,
+> `registered_rights` (§1, §5, §11) and `event_audiences` (§7), each change a security change
+> whatever its direction (ADR-019 Decision 7). What the record left open:
+>
+> - A change that leaves a client no agent type takes its `spawn_allowlist` and its
+>   `registered_rights` away, as the end of first-party trust takes its policy (ADR-017 Decision 2).
+>   They would otherwise come back, unseen, with the next mode an operator gives it. A client
+>   made public loses its `event_audiences` in the same way. Another path may still leave one,
+>   so whoever reads a list asks what the client is, as before.
+> - An entry of `spawn_allowlist` is held to the realm when the list is written and at no other
+>   change, so that an entry that is no agent type any more never holds off a lower mode.
+> - The approver reads each agent type by its `client_id` and its name, and each action and place
+>   on a line of its own. A change that does not fit an approval is refused, and is made in parts.
+>
+> No other rule changed.
 
 ## Context
 
