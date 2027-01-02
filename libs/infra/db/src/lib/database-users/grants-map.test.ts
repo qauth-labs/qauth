@@ -122,7 +122,11 @@ describe('the grants map (#498)', () => {
       '"agent_tokens_revoked"(uuid, uuid, bigint, bigint, uuid, integer)',
     ])
       expect(FUNCTION_GRANTS[signature], signature).toEqual(['api', 'admin']);
-    expect(FUNCTION_GRANTS['"agents_lock"(uuid, uuid)']).toEqual(['admin']);
+    expect(FUNCTION_GRANTS['"agents_lock"(uuid, uuid)']).toEqual([
+      'web',
+      'api',
+      'admin',
+    ]);
     expect(TABLE_GRANTS['agents']).toMatchObject({ admin: ['SELECT'] });
   });
 

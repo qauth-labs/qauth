@@ -9,11 +9,12 @@
 -- under way, and would bring the tree back.
 --
 -- Locks. The function takes none of its own. Its caller holds the agent's row, which
--- every mint of a root that names the agent locks first, so no tree of the agent
--- starts meanwhile; then the token lock of the agent's owner, exclusively, so a
--- refresh under way has committed. agents_lock takes the first one for the admin
--- role, which may read an agent and not change it: a row lock takes the right to
--- UPDATE. It answers the owner, and NULL when the realm has no such agent.
+-- every mint of a code or of a root that names the agent locks first, so no tree of
+-- the agent starts meanwhile; then the token lock of the agent's owner, exclusively,
+-- so a refresh under way has committed. agents_lock takes the first one. It is a
+-- function since the roles web, which issues the codes, and admin may read an agent
+-- and not change it: a row lock takes the right to UPDATE. It answers the owner, and
+-- NULL when the realm has no such agent.
 --
 -- agent_trees_count answers how many live trees each of the agents has, as the list
 -- of its owner's sessions shows them: under the realm's sso_max_lifespan, when it has

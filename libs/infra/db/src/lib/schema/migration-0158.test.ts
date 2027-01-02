@@ -37,7 +37,7 @@ const statements = readFileSync(
 
 /** Each function a role may execute, with the roles. */
 const GRANTED = {
-  '"agents_lock"(uuid, uuid)': ['admin'],
+  '"agents_lock"(uuid, uuid)': ['web', 'api', 'admin'],
   '"agent_trees_end"(uuid, uuid, text, text, bigint)': ['api', 'admin'],
   '"agent_trees_count"(uuid, uuid[], bigint, bigint)': ['api', 'admin'],
   '"agent_tokens_revoked"(uuid, uuid, bigint, bigint, uuid, integer)': [

@@ -4118,11 +4118,9 @@ describe('POST /oauth/token route — authorization_code grant', () => {
       ) {
         const stub = treeStub({ agentId: BOT });
         const findById = vi.fn(async () => agentWith(agent));
-        const lockOwned = vi.fn(async (..._args: unknown[]) =>
-          agentWith(locked)
-        );
+        const lock = vi.fn(async (..._args: unknown[]) => agentWith(locked));
         Object.assign(stub.fastify.repositories, {
-          agents: { findById, lockOwned },
+          agents: { findById, lock },
           userCredentials: {
             ...stub.fastify.repositories.userCredentials,
             findPrimaryByUserId: vi.fn(async () => ({
@@ -4134,7 +4132,7 @@ describe('POST /oauth/token route — authorization_code grant', () => {
             })),
           },
         });
-        return { ...stub, findById, lockOwned };
+        return { ...stub, findById, lock };
       }
       const redeemNamed = (stub: ReturnType<typeof namedStub>) =>
         redeem(stub, { ...baseRequest(), server: stub.fastify });
@@ -4162,10 +4160,10 @@ describe('POST /oauth/token route — authorization_code grant', () => {
 
         await redeemNamed(stub);
 
-        expect(stub.lockOwned.mock.calls).toEqual([
-          [REALM.id, 'user-uuid-1', BOT, issuedEventTransaction()],
+        expect(stub.lock.mock.calls).toEqual([
+          [REALM.id, BOT, issuedEventTransaction()],
         ]);
-        expect(stub.lockOwned).toHaveBeenCalledBefore(markUsed);
+        expect(stub.lock).toHaveBeenCalledBefore(markUsed);
         expect(markUsed).toHaveBeenCalledBefore(
           stub.fastify.repositories.refreshTokens.create as unknown as Mock
         );
@@ -4256,7 +4254,7 @@ describe('POST /oauth/token route — authorization_code grant', () => {
         mockEnv['AUTHORITY_TREE_ENABLED'] = false;
         expect(await redeemNamed(off)).toHaveProperty('access_token');
         expect(off.findById).not.toHaveBeenCalled();
-        expect(off.lockOwned).not.toHaveBeenCalled();
+        expect(off.lock).not.toHaveBeenCalled();
         expect(storedTokens(off.fastify)).toEqual([
           expect.objectContaining({ treeId: null, agentId: null }),
         ]);

@@ -868,10 +868,12 @@ export const FUNCTION_GRANTS: FunctionGrants = Object.freeze({
   ],
   // What ends and counts the live trees of one agent (migration 0158, #1704):
   // the account API, on `api`, for the agent's owner, and the admin API, on
-  // `admin`, which holds nothing on the ledger. `admin` locks the agent's row
-  // through a function of its own, since it may not change an agent, and reads
-  // the ids of its revoked tokens alone, which it puts on the denylist.
-  '"agents_lock"(uuid, uuid)': ['admin'],
+  // `admin`, which holds nothing on the ledger and reads the ids of the agent's
+  // revoked tokens alone, which it puts on the denylist. Whoever ends them locks
+  // the agent's row, and so does whoever issues a code for the agent, on `web`, or
+  // redeems one, on `api`. That is a function of its own, since `web` and `admin` may
+  // not change an agent.
+  '"agents_lock"(uuid, uuid)': ['web', 'api', 'admin'],
   '"agent_trees_end"(uuid, uuid, text, text, bigint)': ['api', 'admin'],
   '"agent_trees_count"(uuid, uuid[], bigint, bigint)': ['api', 'admin'],
   '"agent_tokens_revoked"(uuid, uuid, bigint, bigint, uuid, integer)': [

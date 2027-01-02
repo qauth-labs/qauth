@@ -860,6 +860,61 @@ describe.each([true, false])(
         }
       );
 
+      it('gives no code when it is deactivated during the answer, which waits for the row of the agent', async () => {
+        const bot = await createAgent();
+        const asked = await ask({ agent_id: bot.handle });
+        await deactivateWhile(bot, async (waiting) => {
+          const answer = answerApproval(app, asked);
+          await waiting();
+          return async () =>
+            expectErrorAt(
+              (await answer).json<{ location: string }>().location,
+              'invalid_request',
+              NOT_THEIRS
+            );
+        });
+        expect(await recordedReason(app, 'consent.denied')).toBe(
+          'agent_inactive'
+        );
+        expect(await agentsIn('authorization_codes')).toEqual([]);
+      });
+
+      /**
+       * Deactivate the agent in a transaction that commits once what `start` starts
+       * waits for it. The first check of that reads the agent as it still is.
+       */
+      async function deactivateWhile(
+        bot: Agent,
+        start: (waiting: () => Promise<void>) => Promise<() => Promise<void>>
+      ): Promise<void> {
+        const holder = await app.dbPool.connect();
+        try {
+          await holder.query('BEGIN');
+          await holder.query('UPDATE agents SET active = false WHERE id = $1', [
+            bot.id,
+          ]);
+          const settle = await start(() =>
+            expect
+              .poll(
+                async () => {
+                  const { rows } = await app.dbPool.query<{ waiting: number }>(
+                    `SELECT count(*)::int AS waiting FROM pg_stat_activity
+                      WHERE datname = current_database() AND wait_event_type = 'Lock'`
+                  );
+                  return rows[0]?.waiting;
+                },
+                { timeout: 10_000, interval: 10 }
+              )
+              .toBe(1)
+          );
+          await holder.query('COMMIT');
+          await settle();
+        } finally {
+          // Closed, not handed back: after a failure its transaction is open.
+          holder.release(true);
+        }
+      }
+
       /** Holds that the code of `form` is spent, and that no token came of it. */
       async function expectSpent(
         form: Readonly<Record<string, string>>
@@ -926,32 +981,12 @@ describe.each([true, false])(
           await ask({ agent_id: bot.handle })
         );
 
-        const holder = await app.dbPool.connect();
-        try {
-          await holder.query('BEGIN');
-          await holder.query('UPDATE agents SET active = false WHERE id = $1', [
-            bot.id,
-          ]);
-          // The first check reads the agent as it still is.
+        await deactivateWhile(bot, async (waiting) => {
           const exchange = post(app, lead, form, { key });
-          await expect
-            .poll(
-              async () => {
-                const { rows } = await app.dbPool.query<{ waiting: number }>(
-                  `SELECT count(*)::int AS waiting FROM pg_stat_activity
-                    WHERE datname = current_database() AND wait_event_type = 'Lock'`
-                );
-                return rows[0]?.waiting;
-              },
-              { timeout: 10_000, interval: 10 }
-            )
-            .toBe(1);
-          await holder.query('COMMIT');
-          expectRefusal(await exchange, 400, 'invalid_grant');
-        } finally {
-          // Closed, not handed back: after a failure its transaction is open.
-          holder.release(true);
-        }
+          await waiting();
+          return async () =>
+            expectRefusal(await exchange, 400, 'invalid_grant');
+        });
 
         expect(await recordedReason(app)).toBe('agent_inactive');
         await expectSpent(form);

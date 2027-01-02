@@ -129,8 +129,8 @@ export interface AgentsRepository {
   ): Promise<AgentRecord | undefined>;
   /**
    * {@link findById}, with the agent's row locked in `tx` as {@link lockOwned}
-   * locks it, through the function `agents_lock` (#1704): the `admin` role may
-   * read an agent and not change it.
+   * locks it, through the function `agents_lock` (#1704), and whoever owns it: the
+   * roles `admin` and `web` may read an agent and not change it.
    */
   lock(
     realmId: string,
