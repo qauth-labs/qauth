@@ -23,9 +23,10 @@ The checks that compare the docs with the code of the libraries (#1044):
   fails as shown once its field is added, every command it names is a target, and the delurio it names
   and links to is the pinned one (#570);
 - each threat of ADR-014 and each decision of ADR-015 and ADR-016 has a section in
-  `docs/security/authority-tree-tests.md`, whose lines each name a test that exists, an issue or the
-  residual risk, and `docs/security/threat-model.md` names every setting of the Authority Tree and every
-  route that only a switch turns on, by comparing the two committed API documents (#1738);
+  `docs/security/authority-tree-tests.md`, whose lines each name a test that exists and is not switched
+  off, an issue or the residual risk; `docs/security/threat-model.md` names every setting of the Authority
+  Tree and every route that only a switch turns on, by comparing the two committed API documents; and the
+  export of the maximal one turns on every switch of the tree (#1738);
 - `CONTRIBUTING.md` and the pull request template have the same definition-of-done line for a flow or
   a screen (#569, #570);
 - no project but the docs site and this one names a docs file in its Nx inputs, beyond the eight
