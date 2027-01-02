@@ -1,4 +1,4 @@
-import { displayText } from '../approvals/display';
+import { displayText } from '../../approvals/display-text';
 import type { ImportPlan } from './plan';
 import {
   baseLine,
