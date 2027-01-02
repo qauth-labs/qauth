@@ -1,0 +1,310 @@
+{
+  "specId": "rfc8693",
+  "note": "Hand-authored. `quote` is verbatim from https://www.rfc-editor.org/rfc/rfc8693 with line wrapping removed and nothing else changed. The rows cover what the specification asks of an authorization server: the request (§2.1), the two answers (§2.2.1, §2.2.2), the token type identifiers (§3) and what it holds of its tokens' privacy (§6); and the one rule for whoever takes a delegated token (§4.1), since QAuth's own APIs do. Two exchanges are served at POST /oauth/token: an agent's, where a client acts for a person, and, at the operator realm alone, a CI job's, which has a workload token for its `subject_token` and no client authentication (#526). A rule without a BCP 14 keyword has no row: the form of `act` (§4.1) and `may_act` (§4.4), which QAuth reads nowhere and passes on to no token. Nor has what is QAuth's own or a draft's: `spawn_assertion`, `qauth_delegation` and the members an agent's `act` has beside `sub`.",
+  "requirements": [
+    {
+      "id": "rfc8693-2_1-grant-type",
+      "section": "2.1",
+      "level": "REQUIRED",
+      "quote": "grant_type REQUIRED. The value \"urn:ietf:params:oauth:grant-type:token-exchange\" indicates that a token exchange is being performed.",
+      "applies": "POST /oauth/token (`handleTokenExchange`, apps/auth-server/src/app/routes/oauth/token.ts), for an authenticated agent client that may use the grant; any other is `unauthorized_client`.",
+      "status": "covered",
+      "evidenceMatch": "mints a delegated token"
+    },
+    {
+      "id": "rfc8693-2_1-resource",
+      "section": "2.1",
+      "level": "OPTIONAL",
+      "quote": "resource OPTIONAL. A URI that indicates the target service or resource where the client intends to use the requested security token.",
+      "applies": "An entry of the `aud` of the subject token, which the new token is then for alone. A CI job's exchange names the admin API and nothing else.",
+      "status": "covered",
+      "evidenceMatch": "narrows aud to a requested resource"
+    },
+    {
+      "id": "rfc8693-2_1-resource-absolute-uri",
+      "section": "2.1",
+      "level": "MUST",
+      "quote": "The value of the \"resource\" parameter MUST be an absolute URI, as specified by Section 4.3 of [RFC3986], that MAY include a query component and MUST NOT include a fragment component.",
+      "applies": "`resourceParamSchema` (apps/auth-server/src/app/schemas/oauth.ts): anything else is `invalid_request`. The parameter may be repeated, as the section allows, up to ten times.",
+      "status": "covered",
+      "evidenceMatch": [
+        "takes a resource that is an absolute URI",
+        "takes ten values of resource"
+      ]
+    },
+    {
+      "id": "rfc8693-2_1-audience",
+      "section": "2.1",
+      "level": "OPTIONAL",
+      "quote": "audience OPTIONAL. The logical name of the target service where the client intends to use the requested security token.",
+      "applies": "An entry of the `aud` of the subject token, such as a `client_id` or a resource. It may be repeated up to ten times, and names the targets together with `resource`. A request for an ID-JAG takes exactly one, the issuer identifier of the other authorization server.",
+      "status": "covered",
+      "evidenceMatch": [
+        "narrows aud to a requested audience",
+        "takes ten values of audience"
+      ]
+    },
+    {
+      "id": "rfc8693-2_1-scope",
+      "section": "2.1",
+      "level": "OPTIONAL",
+      "quote": "scope OPTIONAL. A list of space-delimited, case-sensitive strings, as defined in Section 3.3 of [RFC6749], that allow the client to specify the desired scope of the requested security token in the context of the service or resource where the token will be used.",
+      "applies": "An agent asks for a part of the subject token's scope and never more: another scope is `invalid_scope`. Without the parameter it asks for all of it. While `AUTHORITY_TREE_ENABLED` is on, a scope the agent is not registered for refuses the exchange. While it is off, its default, such a scope is given: only QAuth's own scopes and those the realm's catalog closes to the agent are withheld. A CI job asks for the scopes of its service account's client.",
+      "status": "covered",
+      "evidenceMatch": [
+        "narrows scope to a subset of the subject token scope",
+        "the scope of a child"
+      ]
+    },
+    {
+      "id": "rfc8693-2_1-requested-token-type",
+      "section": "2.1",
+      "level": "OPTIONAL",
+      "quote": "requested_token_type OPTIONAL. An identifier, as described in Section 3, for the type of the requested security token.",
+      "applies": "An access token, which is also what a request without the parameter gets, or, while `ID_JAG_ENABLED` is on, an ID-JAG. Every other type is `invalid_request`.",
+      "status": "covered",
+      "evidenceMatch": "rejects an unsupported requested_token_type"
+    },
+    {
+      "id": "rfc8693-2_1-subject-token",
+      "section": "2.1",
+      "level": "REQUIRED",
+      "quote": "subject_token REQUIRED. A security token that represents the identity of the party on behalf of whom the request is being made.",
+      "applies": "An access token of the same realm that names a person and has the agent in its `aud`. A CI job's exchange takes the workload token of an issuer the realm lists instead (#526).",
+      "status": "covered",
+      "evidenceMatch": [
+        "refuses a request without subject_token, or",
+        "the subject_token was not minted for this agent"
+      ]
+    },
+    {
+      "id": "rfc8693-2_1-subject-token-type",
+      "section": "2.1",
+      "level": "REQUIRED",
+      "quote": "subject_token_type REQUIRED. An identifier, as described in Section 3, that indicates the type of the security token in the \"subject_token\" parameter.",
+      "applies": "`urn:ietf:params:oauth:token-type:access_token` alone for an agent, and `urn:ietf:params:oauth:token-type:jwt` for a CI job at the operator realm. An ID token, a refresh token and a SAML assertion are `invalid_request`.",
+      "status": "covered",
+      "evidenceMatch": [
+        "refuses a request without subject_token_type, or",
+        "rejects an unsupported subject_token_type"
+      ]
+    },
+    {
+      "id": "rfc8693-2_1-actor-token",
+      "section": "2.1",
+      "level": "OPTIONAL",
+      "quote": "actor_token OPTIONAL. A security token that represents the identity of the acting party.",
+      "applies": "An access token of the same realm. It is checked for less than a subject token is (the row on validation), and it gives nothing: what it is not taken for is the next row's.",
+      "status": "covered",
+      "evidenceMatch": "accepts and verifies an actor_token"
+    },
+    {
+      "id": "rfc8693-2_1-actor-token-other-forms",
+      "section": "2.1",
+      "level": "OPTIONAL",
+      "quote": "actor_token OPTIONAL. A security token that represents the identity of the acting party.",
+      "applies": "An `actor_token` of any other type than an access token, a client assertion or another JWT among them, and the identity that an accepted one names.",
+      "status": "waived",
+      "reason": "QAuth takes an `actor_token` in one form, an access token of the same realm, and refuses every other type with `invalid_request`. With the Authority Tree on it also refuses one that has an `act` of its own. The token never names the actor: `act` names the client that authenticated. In a QAuth access token the `sub` is the person, so it says nothing of who acts. A CI job's exchange takes no `actor_token`.",
+      "decision": "docs/adr/014-agent-authority-tree.md",
+      "revisit": "2027-03-31"
+    },
+    {
+      "id": "rfc8693-2_1-actor-token-type",
+      "section": "2.1",
+      "level": "REQUIRED",
+      "quote": "This is REQUIRED when the \"actor_token\" parameter is present in the request but MUST NOT be included otherwise.",
+      "applies": "POST /oauth/token: an `actor_token` without its type is `invalid_request`.",
+      "status": "covered",
+      "evidenceMatch": "actor_token is present without actor_token_type"
+    },
+    {
+      "id": "rfc8693-2_1-actor-token-type-alone",
+      "section": "2.1",
+      "level": "MUST NOT",
+      "quote": "This is REQUIRED when the \"actor_token\" parameter is present in the request but MUST NOT be included otherwise.",
+      "status": "n/a",
+      "reason": "An obligation on the client. QAuth does not hold it to that: an agent's `actor_token_type` without an `actor_token` is ignored and says nothing in the new token. A CI job's exchange refuses it."
+    },
+    {
+      "id": "rfc8693-2_1-validation",
+      "section": "2.1",
+      "level": "MUST",
+      "quote": "In processing the request, the authorization server MUST perform the appropriate validation procedures for the indicated token type and, if the actor token is present, also perform the appropriate validation procedures for its indicated token type.",
+      "applies": "For both tokens: signature, issuer, expiry and `typ` (`verifyOwnAccessToken`), the denylist, and that the client it was issued to has not been suspended since. For the subject token also that its person is active, that it is for this agent and, when it is bound to a key, that the request proves that key or brings a spawn assertion. An actor token is not checked for its person, its audience or its key: it gives nothing, since `act` names the client that authenticated.",
+      "status": "covered",
+      "evidenceMatch": [
+        "rejects an unverifiable subject_token",
+        "rejects a subject_token whose jti is on the revocation denylist",
+        "the subject_token was not minted for this agent",
+        "the subject user is disabled",
+        "rejects a subject_token issued before its client was last suspended",
+        "moves no token to another key",
+        "rejects an unverifiable actor_token",
+        "rejects an actor_token whose jti is on the revocation denylist"
+      ]
+    },
+    {
+      "id": "rfc8693-2_2_1-access-token",
+      "section": "2.2.1",
+      "level": "REQUIRED",
+      "quote": "access_token REQUIRED. The security token issued by the authorization server in response to the token exchange request.",
+      "applies": "The delegated access token, or the ID-JAG that was asked for.",
+      "status": "covered",
+      "evidenceMatch": "mints a delegated token|answers with an access token"
+    },
+    {
+      "id": "rfc8693-2_2_1-issued-token-type",
+      "section": "2.2.1",
+      "level": "REQUIRED",
+      "quote": "issued_token_type REQUIRED. An identifier, as described in Section 3, for the representation of the issued security token.",
+      "applies": "`urn:ietf:params:oauth:token-type:access_token`, or `urn:ietf:params:oauth:token-type:id-jag` for an ID-JAG.",
+      "status": "covered",
+      "evidenceMatch": [
+        "mints a delegated token|answers with an access token, its issued_token_type",
+        "mints an ID-JAG"
+      ]
+    },
+    {
+      "id": "rfc8693-2_2_1-token-type",
+      "section": "2.2.1",
+      "level": "REQUIRED",
+      "quote": "token_type REQUIRED. A case-insensitive value specifying the method of using the access token issued, as specified in Section 7.1 of [RFC6749].",
+      "applies": "`DPoP` for a token bound to the key of the request's proof, `Bearer` for any other access token, and `N_A` for an ID-JAG, which is no access token.",
+      "status": "covered",
+      "evidenceMatch": [
+        "mints a delegated token",
+        "starts a reviewer under its own key",
+        "token_type: \"N_A\""
+      ]
+    },
+    {
+      "id": "rfc8693-2_2_1-expires-in",
+      "section": "2.2.1",
+      "level": "RECOMMENDED",
+      "quote": "expires_in RECOMMENDED. The validity lifetime, in seconds, of the token issued by the authorization server.",
+      "applies": "Always in the answer. An agent's new token and an ID-JAG never outlive the subject token. A CI job's token lives as long as the realm gives an admin token, whatever is left of the workload token.",
+      "status": "covered",
+      "evidenceMatch": "answers it as expires_in"
+    },
+    {
+      "id": "rfc8693-2_2_1-scope",
+      "section": "2.2.1",
+      "level": "REQUIRED",
+      "quote": "scope OPTIONAL if the scope of the issued security token is identical to the scope requested by the client; otherwise, it is REQUIRED.",
+      "applies": "In every answer whose token has a scope, whatever was asked.",
+      "status": "covered",
+      "evidenceMatch": "withholds it from an agent whose registration does not list the scope"
+    },
+    {
+      "id": "rfc8693-2_2_1-refresh-token",
+      "section": "2.2.1",
+      "level": "OPTIONAL",
+      "quote": "refresh_token OPTIONAL. A refresh token will typically not be issued when the exchange is of one temporary credential (the subject_token) for a different temporary credential (the issued token) for use in some other context.",
+      "applies": "QAuth issues none on any exchange: an agent exchanges again.",
+      "status": "covered",
+      "evidenceMatch": "no refresh token|mints a delegated token"
+    },
+    {
+      "id": "rfc8693-2_2_2-invalid-request",
+      "section": "2.2.2",
+      "level": "MUST",
+      "quote": "If the request itself is not valid or if either the \"subject_token\" or \"actor_token\" are invalid for any reason, or are unacceptable based on policy, the authorization server MUST construct an error response, as specified in Section 5.2 of [RFC6749]. The value of the \"error\" parameter MUST be the \"invalid_request\" error code.",
+      "applies": "The refusals of the two tokens themselves. Other faults have the codes the section leaves room for: `invalid_dpop_proof` and `use_dpop_nonce` for the request's proof, `invalid_scope`, and `invalid_authorization_details`. The one refusal by policy that has another code is the next row's.",
+      "status": "covered",
+      "evidenceMatch": [
+        "emits the bare `invalid_request` error code",
+        "rejects a subject_token whose jti is on the revocation denylist",
+        "rejects an unverifiable actor_token"
+      ]
+    },
+    {
+      "id": "rfc8693-2_2_2-actor-unauthorized",
+      "section": "2.2.2",
+      "level": "MUST",
+      "quote": "The value of the \"error\" parameter MUST be the \"invalid_request\" error code.",
+      "applies": "An exchange with a spawn assertion, while `AUTHORITY_TREE_ENABLED` is on.",
+      "status": "waived",
+      "reason": "Where the operator does not let the agent type of the subject token start the client that asks, the answer is `actor_unauthorized`. It is the code that the OAuth actor profile, a draft, gives to a pair that policy forbids. It tells an agent that no other token of the same parent would do, which `invalid_request` does not.",
+      "decision": "docs/adr/014-agent-authority-tree.md",
+      "revisit": "2027-03-31"
+    },
+    {
+      "id": "rfc8693-2_2_2-invalid-target",
+      "section": "2.2.2",
+      "level": "SHOULD",
+      "quote": "If the authorization server is unwilling or unable to issue a token for any target service indicated by the \"resource\" or \"audience\" parameters, the \"invalid_target\" error code SHOULD be used in the error response.",
+      "applies": "A target outside the subject token's `aud`, outside what a spawn assertion names, or that the agent may not have a token for. A `resource` that is no absolute URI is `invalid_request`.",
+      "status": "covered",
+      "evidenceMatch": [
+        "rejects a target outside the subject token audience, named by resource",
+        "rejects a target outside the subject token audience, named by audience"
+      ]
+    },
+    {
+      "id": "rfc8693-2_2_2-error-description",
+      "section": "2.2.2",
+      "level": "MAY",
+      "quote": "The authorization server MAY include additional information regarding the reasons for the error using the \"error_description\" as discussed in Section 5.2 of [RFC6749].",
+      "applies": "The refusals name the parameter at fault. One of a person's account says only that the token is not active, and one of a CI job's workload token gives no reason.",
+      "status": "covered",
+      "evidenceMatch": "with an error_description"
+    },
+    {
+      "id": "rfc8693-3-other-types",
+      "section": "3",
+      "level": "MAY",
+      "quote": "Other URIs MAY be used to indicate other token types.",
+      "applies": "`urn:ietf:params:oauth:token-type:id-jag`, in `requested_token_type` and `issued_token_type`, while `ID_JAG_ENABLED` is on. Of the types this section defines, QAuth takes and issues the access token alone; a CI job's workload token is the `jwt` type.",
+      "status": "covered",
+      "evidenceMatch": "mints an ID-JAG"
+    },
+    {
+      "id": "rfc8693-4_1-current-actor",
+      "section": "4.1",
+      "level": "MUST",
+      "quote": "For the purpose of applying access control policy, the consumer of a token MUST only consider the token's top-level claims and the party identified as the current actor by the \"act\" claim.",
+      "applies": "The account API, for an agent's token: the agents that acted before the current one change nothing. The developer and admin APIs take no token with an `act` at all. Where an earlier actor does count is the next row's.",
+      "status": "covered",
+      "evidenceMatch": "whichever agents acted before it"
+    },
+    {
+      "id": "rfc8693-4_1-prior-actors",
+      "section": "4.1",
+      "level": "MUST",
+      "quote": "For the purpose of applying access control policy, the consumer of a token MUST only consider the token's top-level claims and the party identified as the current actor by the \"act\" claim.",
+      "applies": "`isAdminActChain` (apps/auth-server/src/app/helpers/admin-act-chain.ts) and `MAX_DELEGATION_DEPTH` at POST /oauth/token.",
+      "status": "waived",
+      "reason": "QAuth reads the earlier actors in two places, each time to refuse and never to admit. The account API searches the whole chain for an administrator, and then takes the token only when the administrator is its one actor and the session they act in is live. So a token an agent made from an administrator's is refused, where by the current actor alone it would pass for an agent's. The token endpoint refuses an exchange whose chain would have more than four actors (ADR-014 §4).",
+      "decision": "apps/auth-server/src/app/helpers/admin-act-chain.ts",
+      "revisit": "2027-03-31"
+    },
+    {
+      "id": "rfc8693-6-encrypted-channels",
+      "section": "6",
+      "level": "MUST",
+      "quote": "Tokens employed in the context of the functionality described herein may contain privacy-sensitive information and, to prevent disclosure of such information to unintended parties, MUST only be transmitted over encrypted channels, such as Transport Layer Security (TLS).",
+      "applies": "Deployment configuration: the operator serves the issuer, and so the token endpoint, over https.",
+      "status": "manual",
+      "evidenceRef": "docs/oidf-op-certification-runbook.md#step-2--configure-the-environment",
+      "reason": "Not decidable in the suites, which call the server over plain HTTP. The runbook pins the deployed issuer to https."
+    },
+    {
+      "id": "rfc8693-6-encrypted-token",
+      "section": "6",
+      "level": "MUST",
+      "quote": "In cases where it is desirable to prevent disclosure of certain information to the client, the token MUST be encrypted to its intended recipient.",
+      "status": "n/a",
+      "reason": "Conditional, and the case does not arise: QAuth puts nothing in a token that it keeps from the client that gets it. Its access tokens and ID-JAGs are signed and not encrypted, so the client can read them."
+    },
+    {
+      "id": "rfc8693-6-minimal-data",
+      "section": "6",
+      "level": "SHOULD",
+      "quote": "Deployments SHOULD determine the minimally necessary amount of data and only include such information in issued tokens.",
+      "applies": "What is in a delegated token follows the scopes it was narrowed to: the person's address only under `email`, and a mapped claim only where the operator set a token mapper for the client or the scope.",
+      "status": "covered",
+      "evidenceMatch": "only under the email scope"
+    }
+  ]
+}

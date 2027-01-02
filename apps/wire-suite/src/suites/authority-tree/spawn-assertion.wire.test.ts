@@ -43,7 +43,7 @@ beforeAll(async () => {
 });
 
 describe('[POST /oauth/token] RFC 8693 §2.1 — the spawn_assertion of a token exchange (GATE 3d)', () => {
-  it('starts a reviewer under its own key in the tree of the lead, once: the same assertion again is invalid_request (§2.1, §2.2.1, §2.2.2)', async () => {
+  it('starts a reviewer under its own key in the tree of the lead, once: the same assertion again is invalid_request (§2.1, §2.2.1, §2.2.2; RFC 9449 §5)', async () => {
     const form = await spawnForm(root, REVIEWER, { key: childKey });
     const send = () => requestToken(REVIEWER, form, { key: childKey });
 

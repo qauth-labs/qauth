@@ -4609,7 +4609,7 @@ describe('/oauth/authorize — authorization_details says what an agent asks to 
   }
 
   it.each(['GET', 'POST'] as const)(
-    'shows all of it on the consent step (%s), and the interaction holds what was read, never what was sent',
+    'shows all of it on the consent step, beside the scopes (%s), and the interaction holds what was read, never what was sent (RFC 9396 §3.1)',
     async (method) => {
       const { state } = await ask(
         [
@@ -4625,6 +4625,11 @@ describe('/oauth/authorize — authorization_details says what an agent asks to 
 
       expectConsent(state);
       const { step, request } = startedInteraction();
+      expect(step.params['scopes']).toEqual(
+        BASE_QUERY.scope
+          .split(' ')
+          .map((scope) => expect.objectContaining({ scope }))
+      );
       expect(step.params['agent']).toMatchObject({
         tree: {
           purpose: 'Open the release PR',
@@ -4674,6 +4679,26 @@ describe('/oauth/authorize — authorization_details says what an agent asks to 
 
   it.each([
     ['another type', [{ type: 'other' }], AGENT_TYPE],
+    [
+      'an object with an unknown field',
+      [{ type, ...RIGHTS, datatypes: ['x'] }],
+      AGENT_TYPE,
+    ],
+    [
+      'a field of the wrong type',
+      [{ type, ...RIGHTS, actions: 'contents:read' }],
+      AGENT_TYPE,
+    ],
+    [
+      'a field with an invalid value',
+      [{ type, ...RIGHTS, task: 'Open a PR' }],
+      AGENT_TYPE,
+    ],
+    [
+      'an object without a field it needs',
+      [{ type, actions: RIGHTS.actions }],
+      AGENT_TYPE,
+    ],
     ['broken JSON', '[{', AGENT_TYPE],
     ['a parameter over 4096 bytes', ' '.repeat(4097), AGENT_TYPE],
     ['a client that is no agent type', [{ type, ...RIGHTS }], CLIENT],
@@ -4683,7 +4708,7 @@ describe('/oauth/authorize — authorization_details says what an agent asks to 
       { ...AGENT_TYPE, maxAgentMode: null },
     ],
   ])(
-    'refuses %s at the redirect URI, before anyone signs in',
+    'refuses %s at the redirect URI, before anyone signs in (RFC 9396 §5)',
     async (_what, details, client) => {
       for (const signedIn of [true, false]) {
         emitUserEventMock.mockClear();

@@ -916,7 +916,7 @@ describe(`${id}: who is no node`, () => {
       (by, path) =>
         proofOf(by, path, { iat: Math.floor(Date.now() / 1000) - 120 }),
     ],
-  ])('refuses %s', async (_, reason, make) => {
+  ])('refuses %s (RFC 9449 §4.3)', async (_, reason, make) => {
     await walk(
       {
         given: { proof: 'refused' },

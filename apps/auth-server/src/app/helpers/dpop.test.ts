@@ -187,7 +187,7 @@ describe('verifyTokenRequestProof (RFC 9449 §5)', () => {
     }
   });
 
-  it('requires a proof with a nonce of an agent type while the Authority Tree is on, whatever its row says (#1691)', async () => {
+  it('requires a proof with a nonce of an agent type while the Authority Tree is on, whatever its row says (RFC 9449 §11.3, #1691)', async () => {
     const verifyRequest = vi.fn(async () => ({
       thumbprint: JKT,
       nextNonce: 'next',
