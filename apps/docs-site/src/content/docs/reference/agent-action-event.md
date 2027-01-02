@@ -62,17 +62,17 @@ The token's `iss`, `aud`, `iat` and `jti` are left out above.
 
 ## The members
 
-| Member             | Required | Rule                                                                                                  | What it says                                                 |
-| ------------------ | -------- | ----------------------------------------------------------------------------------------------------- | ------------------------------------------------------------ |
-| `action`           | yes      | `^[a-z][a-z0-9._:-]*$`, at most 64 characters                                                         | What was done, such as `git-push`.                           |
-| `resource`         | yes      | 1 to 2048 characters, no control characters                                                           | What it was done to.                                         |
-| `decision`         | yes      | `allow` or `deny`                                                                                     | Whether the sender let it happen.                            |
-| `outcome`          | no       | `ok` or `error`, only when `decision` is `allow`                                                      | How it ended.                                                |
-| `tool`             | no       | 1 to 128 characters of printable text                                                                 | The tool that was called.                                    |
-| `arguments_digest` | no       | `sha-256:` and 43 characters of base64url                                                             | [The digest](#the-digest-of-the-arguments) of its arguments. |
-| `commits`          | no       | 1 to 256 hashes of 40 or 64 lower-case hexadecimal characters, only when `action` is `git-push`       | The commits that were pushed.                                |
-| `model`            | no       | `^[A-Za-z0-9._:/-]+$`, at most 128 bytes                                                              | The model that asked for the action.                         |
-| `reason`           | no       | at most 200 bytes of printable text in Unicode NFC, as the `purpose` of an [agent's request][purpose] | Why, in the sender's words.                                  |
+| Member             | Required | Rule                                                                                                  | What it says                                                    |
+| ------------------ | -------- | ----------------------------------------------------------------------------------------------------- | --------------------------------------------------------------- |
+| `action`           | yes      | `^[a-z][a-z0-9._:-]*$`, at most 64 characters                                                         | What was done, such as `git-push`.                              |
+| `resource`         | yes      | 1 to 2048 characters, no control characters                                                           | What it was done to.                                            |
+| `decision`         | yes      | `allow` or `deny`                                                                                     | Whether the sender let it happen.                               |
+| `outcome`          | no       | `ok` or `error`, only when `decision` is `allow`                                                      | How it ended.                                                   |
+| `tool`             | no       | 1 to 128 characters of printable text                                                                 | The tool that was called.                                       |
+| `arguments_digest` | no       | `sha-256:` and 43 characters of base64url, without unused bits set                                    | [The digest](#the-digest-of-the-arguments) of its arguments.    |
+| `commits`          | no       | 1 to 256 hashes of 40 or 64 lower-case hexadecimal characters, only when `action` is `git-push`       | The commits of the push, also of one that was denied or failed. |
+| `model`            | no       | `^[A-Za-z0-9._:/-]+$`, at most 128 bytes                                                              | The model that asked for the action.                            |
+| `reason`           | no       | at most 200 bytes of printable text in Unicode NFC, as the `purpose` of an [agent's request][purpose] | Why, in the sender's words.                                     |
 
 [purpose]: /integrate/agent-authorization/#say-what-the-agent-is-going-to-do
 
@@ -90,6 +90,17 @@ is one that breaks a rule: QAuth repairs nothing and drops nothing. The sender's
 There is no member for the agent. QAuth takes the agent, its type and its tree from its own record of
 the token that `sub_id` names, and refuses an event with an `agent`.
 
+## Before you send one
+
+One member that breaks a rule costs the whole report, and the agent chooses some of the values: the
+tool it calls, its reason, how much it pushes. An agent must not be able to hide an action that way.
+
+- Check each value against the rules before you sign. Leave out an optional member that breaks one.
+- Never shorten `commits`. A list of 256 looks like the whole push.
+- Percent-encode what `resource` may not hold. Take out a user name and password, as in
+  `https://name:token@git.example.com/`, and every secret of the query.
+- Put no secret in `reason`. People read it.
+
 ## What is only a claim
 
 The signature proves who sent the report. It proves nothing about what the report says, and QAuth
@@ -98,17 +109,22 @@ checks no member against anything. What a member is worth depends on who sent it
 | Member                                                                  | From a resource                      | From an agent's own side |
 | ----------------------------------------------------------------------- | ------------------------------------ | ------------------------ |
 | `action`, `resource`, `decision`, `outcome`, `tool`, `arguments_digest` | What the resource itself did and saw | Only a claim             |
+| `toe`, `txn` of the token                                               | What the resource itself says        | Only a claim             |
 | `commits`                                                               | What the resource itself received    | Only a claim             |
 | `model`, `reason`                                                       | Only a claim, which it was told      | Only a claim             |
 
 An agent's own side reports on itself: it may also leave a report out, and nobody can tell. A model's
-name is what a program says of itself, whoever passes it on. `model` and `reason` are for people to read: no
-decision may rest on them, and whatever shows them says that they are unverified and escapes them.
+name is what a program says of itself, whoever passes it on. `model` and `reason` are for people to
+read: no decision may rest on them, and whatever shows them says that they are unverified.
+
+A sender may write any `resource`, also one that is not its own. Whatever shows a member escapes it.
+`resource` may hold characters that print nothing, so show those too: two that look the same may
+differ.
 
 ## The digest of the arguments
 
-The arguments of a call never leave the resource. `arguments_digest` is for comparing two logs: when
-the agent's side and the resource computed the same digest, they saw the same arguments.
+The arguments of a call never leave the resource. `arguments_digest` is for comparing two logs: the
+agent's side and the resource compute the same digest when they saw the same arguments.
 
 1. Take the arguments of the call as one JSON value, such as the `arguments` object of an MCP
    `tools/call`.
@@ -137,6 +153,10 @@ and the digest
 sha-256:XlX2AxiJtJE-FsvoAFc4wvXxNQ7iZwKbjdTT3FW1des
 ```
 
-Leave the digest out when the arguments have no canonical form, as with half a surrogate pair in a
-string. A digest hides only what nobody can guess: whoever knows all but a short secret in the
-arguments finds the rest by trying. Leave it out for a tool that takes a password or a code.
+Leave the digest out when the arguments have no canonical form (RFC 8785 §3.1): a member name that
+is there twice, an integer that a double does not hold, such as `9007199254740993`, or half a
+surrogate pair in a string. Check the text as it came. A parser keeps one of the two members and
+rounds the integer, and two calls that differ then have one digest.
+
+A digest hides only what nobody can guess: whoever knows all but a short secret in the arguments
+finds the rest by trying. Leave it out for a tool that takes a password or a code.
