@@ -145,6 +145,29 @@ describe('createUsersRepository — malformed ids', () => {
     for (const query of calls) expect(query.values).toEqual([REALM_ID, id]);
   });
 
+  it('locks the agents of an account it deletes after the account and before every token lock, in id order (#1715)', async () => {
+    const { db, queries } = createRecordingDb();
+    const users = createUsersRepository(db);
+    const id = '019a0b9e-4c2f-7d31-9f6e-2b8c4d5e6f70';
+
+    await users.lockForDeletion(REALM_ID, id, db);
+    const at = (text: string) =>
+      queries.findIndex((query) => query.text.includes(text));
+    const agents = at('"agents_lock"');
+    expect(agents).toBeGreaterThan(at('"users_lock_for_change"'));
+    expect(at('pg_advisory_xact_lock')).toBeGreaterThan(agents);
+    expect(at('"oauth_clients"')).toBeGreaterThan(agents);
+    expect(queries[agents]).toMatchObject({
+      text: expect.stringContaining('order by "id" offset 0'),
+      values: [REALM_ID, id],
+    });
+
+    // Nobody verified an unclaimed account, so it owns no agent.
+    queries.length = 0;
+    await users.lockUnclaimed(REALM_ID, id, 'ada@example.com', db);
+    expect(at('"agents_lock"')).toBe(-1);
+  });
+
   it('asks and deletes a person’s own account through the definer functions of migration 0120, by the realm (#692)', async () => {
     const { db, queries } = createRecordingDb();
     const users = createUsersRepository(db);

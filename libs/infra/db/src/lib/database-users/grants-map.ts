@@ -177,7 +177,8 @@ export const TABLE_GRANTS: TableGrants = Object.freeze({
   // every use. Nothing updates one.
   agent_bindings: { api: SID },
   // The handles no agent gets again (#1654): read by the trigger
-  // `agents_handle_not_retired`, as the table's owner. No role holds anything
+  // `agents_handle_not_retired`, and written by the functions that delete an account
+  // (migration 0163, #1715), as the table's owner. No role holds anything
   // on it, so none can free a handle or list those of people who are gone.
   agent_handles_retired: {},
   // The agent token ledger (#1672): the token endpoint, on `api`, records each
@@ -191,9 +192,10 @@ export const TABLE_GRANTS: TableGrants = Object.freeze({
   // The agents of a realm (#1654, ADR-014 §13): their owners create and change
   // them in the account API, on `api`, and the authorization endpoint, on
   // `web`, reads the one a request names. The deletion of an account reads
-  // whether it owns one (#1664): on `api`, on `admin`, and on `web`, where an
+  // those it owns (#1664, #1715): on `api`, on `admin`, and on `web`, where an
   // admin approves it. No role deletes one: an agent is retired with `active`,
-  // and its id and handle stay taken.
+  // and its id and handle stay taken. One goes only with its owner's account, by
+  // the functions that delete that.
   agents: { web: S, api: SIU, admin: S },
   // The developer API's client API keys.
   api_keys: { api: SIU },
@@ -669,15 +671,17 @@ export const FUNCTION_GRANTS: FunctionGrants = Object.freeze({
   // An admin's deletion of an account (`users.delete`, migration 0080, #681):
   // the lock that keeps anything from being added to the account until the
   // deletion commits, and the deletion, which refuses a service account's
-  // account and one that holds an admin grant. `admin` holds no UPDATE and no
+  // account and one that holds an admin grant, and takes the agents of the
+  // account with it (migration 0163, #1715). `admin` holds no UPDATE and no
   // DELETE on `users`. The lock is a person's own deletion's too (#692).
   '"users_lock_for_deletion"(uuid, uuid)': ['admin', 'api'],
   '"users_delete_account"(uuid, uuid)': ['admin'],
   // A person's deletion of their own account through the account API
   // (migration 0120, #692): whether the account is one its person may delete,
   // which refuses a service account's and an admin's, and the deletion, which
-  // reads that again under the lock and takes the API keys and clients the
-  // account owns as a developer with it. `api` holds no DELETE on `users`.
+  // reads that again under the lock, and that no agent of the account is active
+  // (migration 0163, #1715), and takes the API keys and clients the account owns as
+  // a developer and its agents with it. `api` holds no DELETE on `users` or `agents`.
   '"users_self_deletion_allowed"(uuid, uuid)': ['api'],
   '"users_delete_own_account"(uuid, uuid)': ['api'],
   // The admin API's account operations (migration 0098, #1322): an account
