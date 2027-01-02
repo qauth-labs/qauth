@@ -566,24 +566,32 @@ describe(`${id}: the key an agent type proves and its tokens are bound to`, () =
 
   it.each([
     [
+      'without a proof',
       'missing',
       'invalid_dpop_proof.agent_type_proof_required',
       async () => ({}),
     ],
     [
+      'whose proof is for another URL',
       'refused',
       'invalid_dpop_proof.agent_type_proof_refused',
       () => proof({ htu: `${ISSUER}/elsewhere` }),
     ],
-    ['noNonce', 'use_dpop_nonce.agent_type', () => proof({ nonce: undefined })],
     [
+      'whose proof has no nonce',
+      'noNonce',
+      'use_dpop_nonce.agent_type',
+      () => proof({ nonce: undefined }),
+    ],
+    [
+      'whose proof has a nonce the server did not give',
       'noNonce',
       'use_dpop_nonce.agent_type',
       () => proof({ nonce: 'n'.repeat(43) }),
     ],
   ] as const)(
-    'refuses a request whose proof is %s with %s, and reads no grant',
-    async (value, ends, headers) => {
+    'refuses a request of an agent type %s, and reads no grant (RFC 9449 §8, §11.3)',
+    async (_what, value, ends, headers) => {
       await walk(
         { given: { proof: value }, events: ['ASK', 'DONE'], ends },
         async () => {
