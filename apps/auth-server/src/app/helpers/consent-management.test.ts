@@ -68,7 +68,11 @@ function makeFastify() {
       .fn()
       .mockResolvedValue({ revokedCount: 2, treeIds: [] }),
   };
-  const agentTokenLedger = { listRevoked: vi.fn().mockResolvedValue([]) };
+  const agentTokenLedger = {
+    listRevoked: vi.fn().mockResolvedValue([]),
+    listUnannounced: vi.fn().mockResolvedValue([]),
+    endTree: vi.fn().mockResolvedValue(3),
+  };
   const transaction = vi.fn(async (run: (tx: unknown) => Promise<unknown>) =>
     run('tx')
   );
@@ -234,6 +238,61 @@ describe('revokeConsentForUser', () => {
         { realmId: REALM_ID, treeId: 'tree-2' },
       ]);
     });
+
+    it('leaves the end of a tree to the database where the person withdraws, or an agent for them', async () => {
+      for (const act of [undefined, { sub: 'an-agent' }]) {
+        const { withdrawn, agentTokenLedger } = withdraw({ act });
+        await withdrawn();
+        expect(agentTokenLedger.endTree).not.toHaveBeenCalled();
+        // Its receivers are told.
+        expect(agentTokenLedger.listUnannounced).toHaveBeenCalledTimes(2);
+      }
+    });
+
+    it.each<[string, string, ConsentRevocationCaller]>([
+      [
+        'an admin',
+        'admin-tx',
+        {
+          tx: 'admin-tx' as unknown as ConsentRevocationCaller['tx'],
+          actor: { type: 'user', id: 'admin-1' },
+        },
+      ],
+      [
+        'an admin with an act-chain token',
+        'tx',
+        {
+          act: {
+            sub: 'admin-1',
+            iss: 'https://auth.example.com',
+            client_id: 'admin-console',
+          },
+        },
+      ],
+    ])(
+      'ends each tree in the name of %s, in the transaction that withdraws the consent (#1736)',
+      async (_, tx, options) => {
+        const { withdrawn, agentTokenLedger, refreshTokens } =
+          withdraw(options);
+
+        await withdrawn();
+
+        expect(agentTokenLedger.endTree.mock.calls).toEqual(
+          ['tree-1', 'tree-2'].map((treeId) => [
+            {
+              realmId: REALM_ID,
+              treeId,
+              endedBy: 'admin:admin-1',
+              reason: 'consent_revoked',
+            },
+            tx,
+          ])
+        );
+        expect(refreshTokens.revokeAllForUserAndClient).toHaveBeenCalledBefore(
+          agentTokenLedger.endTree
+        );
+      }
+    );
 
     it('asks to try again when the denylist cannot be written', async () => {
       const { withdrawn, agentTokenLedger, oauthConsents } = withdraw();
