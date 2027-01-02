@@ -89,20 +89,38 @@ function userOfRealm(realmId: string, id: string) {
   return and(eq(users.realmId, realmId), eq(users.id, id));
 }
 
-/**
- * Take the token locks of the person `id` and of the clients they own, before the
- * account is locked for its deletion (#1725, {@link lockClientsForEnd}).
- */
-const lockTokensOfPerson = (
+/** Lock the account `id` of the realm `FOR NO KEY UPDATE`, and say whether there is one. */
+async function lockAccountForChange(
   tx: DbClient,
   realmId: string,
   id: string
-): Promise<void> =>
-  lockClientsForEnd(
+): Promise<boolean> {
+  const { rows } = await tx.execute<{ account_id: string }>(
+    sql`select "account_id" from "users_lock_for_change"(${realmId}::uuid, ${id}::uuid)`
+  );
+  return rows.length > 0;
+}
+
+/**
+ * Take the token locks of the person `id` and of the clients they own, before the
+ * account is locked for its deletion (#1725, {@link lockClientsForEnd}).
+ *
+ * The account's row comes first, and not `FOR UPDATE` yet: a change of the account
+ * holds it so as it revokes the person's tokens, and a rotation that holds one of
+ * the token locks still gets the row for its foreign key.
+ */
+async function lockTokensOfPerson(
+  tx: DbClient,
+  realmId: string,
+  id: string
+): Promise<void> {
+  await lockAccountForChange(tx, realmId, id);
+  await lockClientsForEnd(
     tx,
     and(eq(oauthClients.realmId, realmId), eq(oauthClients.developerId, id)),
     id
   );
+}
 
 /** `text` as a `LIKE` pattern that matches it literally, anywhere. */
 function containsPattern(text: string): string {
@@ -426,10 +444,11 @@ export interface UsersRepository extends Omit<
    * their foreign keys wait for the lock, so what the deletion's cascade
    * removes is what the caller saw after the lock.
    *
-   * The token locks of the person and of the clients they own come first (#1725):
-   * the deletion ends their Authority Trees and may delete those clients, and a
-   * rotation under way needs the account's row to commit. So call it before any
-   * row of a token is locked.
+   * The token locks of the person and of the clients they own come before that
+   * (#1725): the deletion ends their Authority Trees and may delete those clients,
+   * and a rotation under way needs the account's row to commit. First of all the
+   * row is locked as {@link lockForChange} locks it, which a rotation does not wait
+   * for. So call it before any row of a token is locked.
    *
    * @returns whether the realm holds the account: `false` for an unknown id,
    *   a malformed one and another realm's account alike
@@ -1162,11 +1181,7 @@ export function createUsersRepository(defaultDb: DbClient): UsersRepository {
       id: string,
       tx: DbClient
     ): Promise<boolean> {
-      if (!isUserIdShape(id)) return false;
-      const { rows } = await tx.execute<{ account_id: string }>(
-        sql`select "account_id" from "users_lock_for_change"(${realmId}::uuid, ${id}::uuid)`
-      );
-      return rows.length > 0;
+      return isUserIdShape(id) && lockAccountForChange(tx, realmId, id);
     },
 
     async issueSetupLink(

@@ -30,6 +30,7 @@ function recordingDb(clientIds: readonly string[]) {
     if (text.includes('qauth:client-tokens:'))
       return text.includes('_shared') ? undefined : 'client token lock';
     if (/^select pg_advisory_xact_lock\(/.test(text)) return 'user token lock';
+    if (text.includes('users_lock_for_change')) return 'lock account row';
     if (text.includes('users_lock_for_deletion')) return 'lock account';
     if (text.includes('users_lock_unclaimed')) return 'lock unclaimed account';
     return /^(update|delete from) "(\w+)"/.exec(text)?.slice(1).join(' ');
@@ -97,10 +98,11 @@ describe('the locks before an end of agent nodes (#1725)', () => {
     expect(sent).toHaveLength(4);
   });
 
-  it('of a person and the clients they own are taken before the account is locked', async () => {
+  it('of a person and the clients they own are taken after the account’s row, and before it is locked for good', async () => {
     const { db, sent } = recordingDb([CLIENT_ID]);
     const users = createUsersRepository(db);
     const locks = [
+      'lock account row',
       'lock client rows',
       'lock codes',
       'user token lock',
@@ -118,6 +120,7 @@ describe('the locks before an end of agent nodes (#1725)', () => {
     const { db, sent } = recordingDb([]);
     await createUsersRepository(db).lockForDeletion(REALM_ID, USER_ID, db);
     expect(sent).toEqual([
+      'lock account row',
       'lock client rows',
       'user token lock',
       'lock account',

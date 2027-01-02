@@ -14,7 +14,8 @@ import { lockClientTokens, lockUserTokens } from './refresh-tokens.repository';
  *
  * 1. the clients' rows, in id order and `FOR NO KEY UPDATE`, which the foreign key
  *    of a token under way does not wait for, and their unredeemed codes, each of
- *    which a redemption holds while it waits for 3;
+ *    which a redemption holds while it waits for 3. The row of `person` is the
+ *    caller's to lock, before this;
  * 2. the token lock of `person`, whose account goes with the clients;
  * 3. each client's token lock.
  *

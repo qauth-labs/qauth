@@ -17,9 +17,10 @@ import {
  * #1090), in the admin handler's transaction, which the call's audit row and
  * its approval's consumption commit in too. In this order:
  *
- * 1. **The lock.** The token locks of the person and of the clients they own
- *    first (#1725), so that a refresh under way commits; then the account row
- *    `FOR UPDATE` (`users_lock_for_deletion`, migration 0080). It is the one lock a
+ * 1. **The lock.** The account row as a change of it locks it, then the token locks
+ *    of the person and of the clients they own (#1725), so that a refresh under way
+ *    commits; then the row `FOR UPDATE` (`users_lock_for_deletion`, migration 0080).
+ *    That is the one lock a
  *    foreign key's key-share check waits for, so from here to the commit
  *    nothing adds a session, a code, a token, a credential or an admin grant
  *    of the account: a sign-in that completes meanwhile waits, and fails once

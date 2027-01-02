@@ -596,11 +596,16 @@ describe('the grants map (#498)', () => {
     for (const signature of [
       '"users_invite"(uuid, varchar, varchar, varchar, bytea, bigint, bigint)',
       '"users_update_profile"(uuid, uuid, varchar, varchar, bigint)',
-      '"users_lock_for_change"(uuid, uuid)',
       '"users_set_enabled"(uuid, uuid, boolean)',
     ]) {
       expect(FUNCTION_GRANTS[signature], signature).toEqual(['admin']);
     }
+    // Each role that ends an account locks it so first (#1725).
+    expect(FUNCTION_GRANTS['"users_lock_for_change"(uuid, uuid)']).toEqual([
+      'web',
+      'api',
+      'admin',
+    ]);
     expect(privilegesOf('admin', 'users')).toEqual(['SELECT']);
     for (const table of ['user_attributes', 'user_invitations']) {
       expect(privilegesOf('admin', table), table).toEqual(['SELECT']);
