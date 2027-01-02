@@ -1847,6 +1847,7 @@ states:
     title: Answer the repeat of a refresh with a new pair
     description: >-
       The same as a refresh is answered. Its token is bound to the key of the request, since no request without one repeats.
+      With hybrid signing on it comes with its detached ML-DSA signature, as the answer of a refresh does.
     source: apps/auth-server/src/app/routes/oauth/token.ts:4352
     response:
       status: 200
@@ -1856,7 +1857,6 @@ states:
         Pragma: no-cache
       body:
         access_token: a JWT (RFC 9068) signed with the key of the realm
-        access_token_pqc_signature: the detached ML-DSA signature of the access token, in base64url
         refresh_token: '64 hexadecimal characters, 32 random bytes'
         expires_in: the lifetime of the access token, in seconds
         token_type: DPoP
