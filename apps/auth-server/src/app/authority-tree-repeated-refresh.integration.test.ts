@@ -141,7 +141,8 @@ describe('with AUTHORITY_TREE_ENABLED=true (#1729, real containers)', () => {
 
   /** The refresh of `from` under the key of the root. Two of one token are a refresh and its repeat. */
   const refreshOf = (from: string): TreeStep => ({ from, by: 'refresh', key });
-  const ROOT: TreeStep = { client: lead, key };
+  /** The root of every tree here. A function: `beforeAll` makes the agent type and the keys. */
+  const root = (): TreeStep => ({ client: lead, key });
 
   /** What the server answers the refresh token of `tokens`, sent once more. */
   const sendAgain = (
@@ -183,7 +184,7 @@ describe('with AUTHORITY_TREE_ENABLED=true (#1729, real containers)', () => {
 
   it('gives a pair that works, leaves the lost one dead, and the tree with its children alive', async () => {
     const tree = await buildTree(app, world, {
-      root: ROOT,
+      root: root(),
       child: { from: 'root', key: childKey },
       lost: refreshOf('root'),
       again: refreshOf('root'),
@@ -247,7 +248,7 @@ describe('with AUTHORITY_TREE_ENABLED=true (#1729, real containers)', () => {
 
   it('takes a second repeat, and counts the minute from the first rotation', async () => {
     const tree = await buildTree(app, world, {
-      root: ROOT,
+      root: root(),
       lost: refreshOf('root'),
     });
 
@@ -268,17 +269,17 @@ describe('with AUTHORITY_TREE_ENABLED=true (#1729, real containers)', () => {
   /** What makes a second use of the root's refresh token a replay, each in a tree with a child. */
   const REPLAYS: readonly (readonly [
     how: string,
-    shape: Readonly<Record<string, TreeStep>>,
+    shape: () => Readonly<Record<string, TreeStep>>,
     repeat: (tree: Readonly<Record<string, BuiltToken>>) => Promise<unknown>,
   ])[] = [
     [
       'is under another key',
-      { lost: refreshOf('root') },
+      () => ({ lost: refreshOf('root') }),
       (tree) => sendAgain(defined(tree['root']), { under: otherKey }),
     ],
     [
       'comes after 61 seconds',
-      { lost: refreshOf('root') },
+      () => ({ lost: refreshOf('root') }),
       async (tree) => {
         await letPass(defined(tree['root']), 61);
         return sendAgain(defined(tree['root']));
@@ -286,34 +287,34 @@ describe('with AUTHORITY_TREE_ENABLED=true (#1729, real containers)', () => {
     ],
     [
       'comes after the new refresh token was used',
-      { next: refreshOf('root'), nextButOne: refreshOf('next') },
+      () => ({ next: refreshOf('root'), nextButOne: refreshOf('next') }),
       (tree) => sendAgain(defined(tree['root'])),
     ],
     [
       'comes after the new access token started a child',
-      {
+      () => ({
         next: refreshOf('root'),
         started: { from: 'next', key: otherKey },
-      },
+      }),
       (tree) => sendAgain(defined(tree['root'])),
     ],
     [
       'comes after the new access token was narrowed to a leaf',
-      { next: refreshOf('root'), leaf: { from: 'next', key } },
+      () => ({ next: refreshOf('root'), leaf: { from: 'next', key } }),
       (tree) => sendAgain(defined(tree['root'])),
     ],
     [
       'is of the token before the last, though the last was repeated',
-      {
+      () => ({
         next: refreshOf('root'),
         lost: refreshOf('next'),
         again: refreshOf('next'),
-      },
+      }),
       (tree) => sendAgain(defined(tree['root'])),
     ],
     [
       'is of the refresh token of the lost answer',
-      { lost: refreshOf('root'), again: refreshOf('root') },
+      () => ({ lost: refreshOf('root'), again: refreshOf('root') }),
       (tree) => sendAgain(defined(tree['lost'])),
     ],
   ];
@@ -322,9 +323,9 @@ describe('with AUTHORITY_TREE_ENABLED=true (#1729, real containers)', () => {
     'ends the tree as a replay when it %s',
     async (_how, shape, repeat) => {
       const tree = await buildTree<string>(app, world, {
-        root: ROOT,
+        root: root(),
         child: { from: 'root', key: childKey },
-        ...shape,
+        ...shape(),
       });
       expect(await ends(app)).toEqual([]);
 
@@ -337,7 +338,7 @@ describe('with AUTHORITY_TREE_ENABLED=true (#1729, real containers)', () => {
 
   it('leaves the tree alive with one live refresh token when one is sent three times at once', async () => {
     let { root: current }: { root: Tokens } = await buildTree(app, world, {
-      root: ROOT,
+      root: root(),
     });
 
     for (let run = 0; run < RUNS; run++) {
@@ -364,7 +365,7 @@ describe('with AUTHORITY_TREE_ENABLED=true (#1729, real containers)', () => {
 
   it('gives no more scope than the first refresh left, and ends nothing for asking', async () => {
     const tree = await buildTree(app, world, {
-      root: ROOT,
+      root: root(),
       lost: { ...refreshOf('root'), form: { scope: 'read:notes' } },
     });
 
@@ -383,7 +384,7 @@ describe('with AUTHORITY_TREE_ENABLED=true (#1729, real containers)', () => {
 
   it('is invalid_grant once the person has withdrawn their consent', async () => {
     const tree = await buildTree(app, world, {
-      root: ROOT,
+      root: root(),
       lost: refreshOf('root'),
     });
     const { rows } = await app.dbPool.query<{
@@ -411,13 +412,14 @@ describe('with AUTHORITY_TREE_ENABLED=true (#1729, real containers)', () => {
 
     expectRefusal(await sendAgain(tree.root), 400, 'invalid_grant');
 
+    expect(await recordedReason(app)).toBe('refresh_replay');
     expect((await standing(app, tree)).active).toEqual([]);
     expect(await ends(app)).toMatchObject([{ reason: 'consent_revoked' }]);
   });
 
   it('is invalid_grant for a disabled account, whose tree ends as at any refresh', async () => {
     const tree = await buildTree(app, world, {
-      root: ROOT,
+      root: root(),
       lost: refreshOf('root'),
     });
     await app.dbPool.query('UPDATE users SET enabled = false WHERE id = $1', [
@@ -451,7 +453,7 @@ describe('with AUTHORITY_TREE_ENABLED=true (#1729, real containers)', () => {
 
   it('answers with a pair while Redis takes no entry of the denylist, and the job puts the lost token there', async () => {
     const before = await buildTree(app, world, {
-      root: ROOT,
+      root: root(),
       lost: refreshOf('root'),
     });
     const redisIsBack = denylistIsDown(app);
