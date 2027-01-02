@@ -2,6 +2,7 @@ import {
   ACCOUNT_API_AUDIENCE,
   ACCOUNT_API_PREFIX,
   ACCOUNT_API_VERSION,
+  APPROVAL_HEADER,
   FRESH_AUTHENTICATION_MAX_AGE_SECONDS,
 } from './identifiers';
 import {
@@ -9,6 +10,8 @@ import {
   ACCOUNT_TAGS,
   type AccountOperation,
   EXAMPLE_TRACE_ID,
+  operationApproval,
+  operationCodes,
   operationErrors,
   operationStability,
 } from './operations';
@@ -21,6 +24,7 @@ import {
 import {
   ACT_CHAIN_RULES_TEXT,
   API_RULES,
+  APPROVAL_RULES_TEXT,
   FRESH_AUTHENTICATION_RULES_TEXT,
   STATUS_RULES,
   TOKEN_RULES,
@@ -44,6 +48,8 @@ import {
   agentTaskDetailSchema,
   agentTokenSchema,
   agentTypeSchema,
+  approvalRequestSchema,
+  approvalSchema,
   clientReferenceSchema,
   connectedAppSchema,
   consentSchema,
@@ -94,6 +100,7 @@ import { SECURITY_LOG_KINDS } from './security-log';
  * - `x-qauth-fresh-authentication`: `none`, `strongest-factor` or
  *   `strongest-factor-or-recovery-code` (`identifiers.ts`);
  * - `x-qauth-act-chain`: `accepted` or `refused`;
+ * - `x-qauth-approval`: `none` or `passkey`;
  * - `x-qauth-class`, `x-qauth-permission` and `x-qauth-stability`, as every
  *   API family operation (`reference/api-conventions` on the docs site); an
  *   operation that only a switch registers is `experimental`, every other
@@ -284,7 +291,20 @@ function parameters(operation: AccountOperation) {
         },
       ]
     : [];
-  return [...path, ...listParameters(operation), ...ifMatch];
+  const approval =
+    operationApproval(operation) === 'passkey'
+      ? [
+          {
+            name: APPROVAL_HEADER,
+            in: 'header',
+            required: false,
+            description:
+              'The id of the person’s approval of this exact call (`account.approvals.create`). Without one the call answers 403 `approval_required`.',
+            schema: uuid('The approval’s id.'),
+          },
+        ]
+      : [];
+  return [...path, ...listParameters(operation), ...ifMatch, ...approval];
 }
 
 function requestBody(operation: AccountOperation) {
@@ -310,7 +330,11 @@ const FRESH_AUTHENTICATION_TEXT = {
 export function tokenSentence(operation: AccountOperation): string {
   return `Token: audience \`${ACCOUNT_API_AUDIENCE}\`; ${
     FRESH_AUTHENTICATION_TEXT[operation.freshAuthentication]
-  }; an act-chain token is ${operation.actChain}.`;
+  }; an act-chain token is ${operation.actChain}.${
+    operationApproval(operation) === 'passkey'
+      ? ` It runs only with a passkey approval of the call, which \`${APPROVAL_HEADER}\` names.`
+      : ''
+  }`;
 }
 
 function operationObject(operation: AccountOperation) {
@@ -327,6 +351,7 @@ function operationObject(operation: AccountOperation) {
     'x-qauth-audience': ACCOUNT_API_AUDIENCE,
     'x-qauth-fresh-authentication': operation.freshAuthentication,
     'x-qauth-act-chain': operation.actChain,
+    'x-qauth-approval': operationApproval(operation),
     ...(declared.length === 0 ? {} : { parameters: declared }),
     ...requestBody(operation),
     responses: { ...successResponse(operation), ...errorResponses(operation) },
@@ -355,11 +380,12 @@ const bullets = (lines: readonly string[]) =>
 /** `info.description`: what the API is, its rules and its versioning rules. */
 export function documentDescription(): string {
   return [
-    'The account API is how a signed-in person manages their own account (ADR-019 Decision 7): the profile, the sign-in methods, the sessions, the security log, the addresses, the connected apps, the agents the person owns, the agent sessions that act for the person, the notices and deleting the account. The account console calls it from its backend, with the person’s access token.',
+    'The account API is how a signed-in person manages their own account (ADR-019 Decision 7): the profile, the sign-in methods, the sessions, the security log, the addresses, the connected apps, the agents the person owns, the agent sessions that act for the person, the person’s approvals, the notices and deleting the account. The account console calls it from its backend, with the person’s access token.',
     `## Status\n\n${bullets(STATUS_RULES)}`,
     `## Tokens\n\n${bullets(TOKEN_RULES)}`,
     `## Fresh authentication\n\n${bullets(FRESH_AUTHENTICATION_RULES_TEXT)}`,
     `## Act-chain tokens\n\n${bullets(ACT_CHAIN_RULES_TEXT)}`,
+    `## Passkey approvals\n\n${bullets(APPROVAL_RULES_TEXT)}`,
     `## Rules\n\n${bullets(API_RULES)}`,
     `## Versioning\n\n${bullets(VERSIONING_RULES)}`,
   ].join('\n\n');
@@ -507,22 +533,30 @@ export function buildAccountOpenApi(): OpenApiDocument {
         AgentTokenPage: PAGES.AgentTokenPage,
         AgentSessionEnd: agentSessionEndSchema,
         AgentSessionsEnd: agentSessionsEndSchema,
+        ApprovalRequest: approvalRequestSchema,
+        Approval: approvalSchema,
         DeletionPreview: deletionPreviewSchema,
         DeletionRequest: deletionRequestSchema,
         NotificationPreferences: notificationPreferencesSchema,
         NoticePreference: noticePreferenceSchema,
         TextOverrides: textOverridesSchema,
       },
+      // One for each code an operation answers: `approval_required` has none until
+      // the first operation asks for an approval (#1665).
       examples: Object.fromEntries(
-        (Object.keys(ACCOUNT_PROBLEM_CODES) as AccountProblemCodeName[]).map(
-          (code) => [
+        (Object.keys(ACCOUNT_PROBLEM_CODES) as AccountProblemCodeName[])
+          .filter((code) =>
+            ACCOUNT_OPERATIONS.some((operation) =>
+              operationCodes(operation).includes(code)
+            )
+          )
+          .map((code) => [
             code,
             {
               summary: ACCOUNT_PROBLEM_CODES[code].title,
               value: problemExample(code),
             },
-          ]
-        )
+          ])
       ),
     },
   };

@@ -16,6 +16,7 @@ export {
   ACCOUNT_TAGS,
   type AccountOperation,
   type AccountTag,
+  operationApproval,
   operationCodes,
   operationErrors,
   operationNamed,

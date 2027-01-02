@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   ACCOUNT_API_AUDIENCE,
   ACT_CHAIN_RULES,
+  APPROVAL_RULES,
   FRESH_AUTHENTICATION_MAX_AGE_SECONDS,
   FRESH_AUTHENTICATION_RULES,
 } from './identifiers';
@@ -43,6 +44,7 @@ interface Operation {
   'x-qauth-audience': string;
   'x-qauth-fresh-authentication': string;
   'x-qauth-act-chain': string;
+  'x-qauth-approval': string;
   'x-qauth-class': string;
   'x-qauth-permission': string;
   'x-qauth-stability': string;
@@ -124,6 +126,11 @@ const EXPECTED: Record<string, readonly [string, string]> = {
   'account.agentSessions.revoke': ['none', 'refused'],
   'account.agentSessions.revokeAll': ['none', 'refused'],
   'account.agentTokens.revoke': ['none', 'refused'],
+  // Nobody asks for an approval in the person's name (#1665): the approval is the
+  // proof, so filing one asks for no fresh sign-in.
+  'account.approvals.create': ['none', 'refused'],
+  'account.approvals.get': ['none', 'refused'],
+  'account.approvals.withdraw': ['none', 'refused'],
   'account.deletion.get': ['none', 'accepted'],
   'account.deletion.create': ['strongest-factor', 'refused'],
   'account.notificationPreferences.get': ['none', 'accepted'],
@@ -142,6 +149,7 @@ describe('the operations', () => {
         'Addresses',
         'Agent sessions',
         'Agents',
+        'Approvals',
         'Connected apps',
         'Linked accounts',
         'Notifications',
@@ -192,13 +200,22 @@ describe('the operations', () => {
     }
   });
 
+  it('asks for a passkey approval of no operation yet, and says so of each (#1665)', () => {
+    for (const operation of published) {
+      expect(APPROVAL_RULES, operation.operationId).toContain(
+        operation['x-qauth-approval']
+      );
+      expect(operation['x-qauth-approval'], operation.operationId).toBe('none');
+    }
+  });
+
   it('marks the operations only a switch registers as experimental, and every other as stable', () => {
     const experimental = ACCOUNT_OPERATIONS.filter(
       (operation) => operationStability(operation) === 'experimental'
     ).map((operation) => operation.id);
     expect(experimental).toEqual(
       Object.keys(EXPECTED).filter((id) =>
-        /^account\.agent(?:s|Sessions|Tokens)\./.test(id)
+        /^account\.(?:agent(?:s|Sessions|Tokens)|approvals)\./.test(id)
       )
     );
     for (const operation of published) {
@@ -208,7 +225,7 @@ describe('the operations', () => {
     }
   });
 
-  it('asks nothing of a read beyond the token, but for the person’s agents and their sessions, which no act-chain token reads', () => {
+  it('asks nothing of a read beyond the token, but for the person’s agents, their sessions and the approvals, which no act-chain token reads', () => {
     for (const operation of ACCOUNT_OPERATIONS.filter(
       (entry) => entry.method === 'get'
     )) {
@@ -218,7 +235,7 @@ describe('the operations', () => {
       ).toEqual([
         'read',
         'none',
-        ['Agents', 'Agent sessions'].includes(operation.tag)
+        ['Agents', 'Agent sessions', 'Approvals'].includes(operation.tag)
           ? 'refused'
           : 'accepted',
       ]);

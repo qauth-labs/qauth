@@ -109,12 +109,26 @@ export const ACCOUNT_PROBLEM_CODES = {
     description:
       'The token lacks a scope the operation needs, which the `insufficient_scope` challenge then names; or, without that challenge, the account may not do this, as one that is not verified may not own an agent.',
   },
+  approval_required: {
+    status: 403,
+    type: 'approval-required',
+    title: 'Approval required',
+    description:
+      'The operation runs only with the person’s passkey approval of this exact call, and `QAuth-Approval` names none, or one that does not approve it: not approved yet, declined, used, withdrawn or expired, filed for another request, or for a resource that changed since. Nothing was changed.',
+  },
+  account_not_verified: {
+    status: 403,
+    type: 'account-not-verified',
+    title: 'Account not verified',
+    description:
+      'Only a verified account files an approval, and the identity this account was created with is not proved (ADR-015 Decision 8).',
+  },
   delegated_token_refused: {
     status: 403,
     type: 'delegated-token-refused',
     title: 'Delegated token refused',
     description:
-      'The token is an act-chain token (RFC 8693 `act`), and the operation changes a credential, an identifier, the contact address or a linked account, acts on the agents the person owns or on their sessions, or deletes the account: only the person may do that (ADR-019 Decision 7).',
+      'The token is an act-chain token (RFC 8693 `act`), and the operation changes a credential, an identifier, the contact address or a linked account, acts on the agents the person owns, on their sessions or on the person’s approvals, or deletes the account: only the person may do that (ADR-019 Decision 7).',
   },
   disabled_by_realm: {
     status: 403,
@@ -149,6 +163,13 @@ export const ACCOUNT_PROBLEM_CODES = {
     title: 'Second factor required',
     description:
       'The change would remove the last second factor while the realm’s policy requires one for this account.',
+  },
+  passkey_required: {
+    status: 409,
+    type: 'passkey-required',
+    title: 'Passkey required',
+    description:
+      'An approval is given with a passkey, and the account holds none that can approve: none at all, or only ones added after a sign-in with the password alone, which cannot approve until their waiting time is over. The person adds one first.',
   },
   precondition_failed: {
     status: 412,
@@ -228,10 +249,12 @@ export const ADDED_PROBLEM_CODES: readonly AccountProblemCodeName[] = [
   'invalid_current_password',
   'invalid_code',
   'insufficient_user_authentication',
+  'account_not_verified',
   'delegated_token_refused',
   'disabled_by_realm',
   'last_credential',
   'second_factor_required',
+  'passkey_required',
 ];
 
 /** The `type` URI of a code: {@link PROBLEM_TYPE_BASE} and its slug. */

@@ -245,6 +245,16 @@ export const NOT_IN_SECURITY_LOG: Readonly<Record<string, string>> = {
     'The person took an agent’s access away, which no sign-in or credential of the account depends on; the list of agent sessions shows what ended, and when.',
   'user.agent_sessions_ended':
     'As for one session (`user.agent_session_ended`): the list of agent sessions shows each that ended.',
+  'user.approval_filed':
+    'The person asked to approve a change; nothing changed on the account.',
+  'user.approval_approved':
+    'The person’s approval of a change that has not run; the change itself says what it did.',
+  'user.approval_declined':
+    'A change the person did not approve: nothing changed on the account.',
+  'user.approval_withdrawn':
+    'An approval the person took back: nothing changed on the account.',
+  'user.approval_used':
+    'The change that ran on the approval has an event of its own, recorded with this one.',
   'authorization.completed':
     'An app’s authorization request; the sign-in behind it is the entry.',
   'authorization.failed':

@@ -1,4 +1,8 @@
-import type { ActChainRule, FreshAuthenticationRule } from './identifiers';
+import type {
+  ActChainRule,
+  ApprovalRule,
+  FreshAuthenticationRule,
+} from './identifiers';
 import { NOTICE_NAMES, NOTICES } from './notices';
 import { ACCOUNT_PROBLEM_CODES, type AccountProblemCodeName } from './problems';
 import {
@@ -31,6 +35,8 @@ export const ACCOUNT_TAGS = {
   Agents: 'The agents the person owns.',
   'Agent sessions':
     'What agents do for the person: every session, its nodes and their tokens, and ending one.',
+  Approvals:
+    'The person’s passkey approval of one operation on their account, filed before the operation runs.',
   Account: 'Deleting the account.',
   Notifications: 'The security notices the account receives.',
   Texts: 'The realm’s own texts for the account console.',
@@ -88,6 +94,11 @@ export interface AccountOperation {
   readonly permission: string;
   readonly freshAuthentication: FreshAuthenticationRule;
   readonly actChain: ActChainRule;
+  /**
+   * `passkey` for an operation that runs only with a passkey approval of the call
+   * (#1665). Left out, it asks for none ({@link operationApproval}).
+   */
+  readonly approval?: Exclude<ApprovalRule, 'none'>;
   /** Path parameters, each an id: `{ name: description }`. */
   readonly pathParameters?: Readonly<Record<string, string>>;
   /** A list: cursor paging, the list's own filters, and how many items a page holds by itself when not 50. */
@@ -122,6 +133,7 @@ const ROOT_NODE_ID = '7c9e6679-7425-40de-944b-e07fc1f90ae7';
 const CHILD_NODE_ID = '1e2d3c4b-5a69-4788-9706-f5e4d3c2b1a0';
 const AGENT_TOKEN_ID = '2b3c4d5e-6f70-4819-a2b3-c4d5e6f70819';
 const CHILD_TOKEN_ID = '9f8e7d6c-5b4a-4938-8271-605f4e3d2c1b';
+const APPROVAL_ID = '5f0d3c1a-7b2e-4d69-8c14-9a6e2b7f3d05';
 const GROUP_ID = '0193d6a2-8f41-7b2c-9d3e-4f5a6b7c8d9e';
 const ETAG = '"5d41402abc4b2a76"';
 const NEXT_ETAG = '"7d793037a0760186"';
@@ -232,6 +244,16 @@ const AGENT_SESSION = {
   startedAt: '2027-01-05T08:00:00Z',
   endedAt: null,
   refreshFamily: { endsAt: '2027-02-04T08:00:00Z' },
+};
+
+const APPROVAL = {
+  id: APPROVAL_ID,
+  operation: 'account.agents.update',
+  status: 'pending',
+  approvalUrl: `https://auth.example.com/approvals/account/${APPROVAL_ID}`,
+  createdAt: '2027-01-05T08:30:00Z',
+  expiresAt: '2027-01-05T08:35:00Z',
+  usedAt: null,
 };
 
 const AGENT_TOKEN = {
@@ -1482,6 +1504,89 @@ export const ACCOUNT_OPERATIONS: readonly AccountOperation[] = [
     },
   },
 
+  // Approvals ------------------------------------------------------------------
+  {
+    id: 'account.approvals.create',
+    method: 'post',
+    path: '/approvals',
+    tag: 'Approvals',
+    summary: 'File an approval',
+    description:
+      'Ask the person to approve one call of an operation whose `x-qauth-approval` is `passkey`, with the path parameters, the query and the body it will be called with. Nothing runs. `approvalUrl` in the answer is QAuth’s page for it: only the person who filed it can approve it there, with a passkey, or decline it. The request is neither stored nor logged: the approval keeps a hash of it, and the text the page shows. Only a verified account files one (ADR-015 Decision 8): any other gets `account_not_verified`. An account with no passkey that can approve gets `passkey_required`: it holds none, or only ones added after a sign-in with the password alone, which cannot approve until their waiting time is over. An operation that asks for no approval, and a request the operation would refuse, are `bad_request`. Served while `AUTHORITY_TREE_ENABLED` is on.',
+    stability: 'experimental',
+    class: 'write',
+    permission: 'approvals.write',
+    freshAuthentication: 'none',
+    actChain: 'refused',
+    body: {
+      mediaType: 'application/json',
+      schema: 'ApprovalRequest',
+      required: true,
+    },
+    success: {
+      status: 201,
+      schema: 'Approval',
+      description: 'The approval, which waits for the person.',
+    },
+    codes: ['account_not_verified', 'not_found', 'passkey_required'],
+    example: {
+      summary: 'Ask to approve a change of an agent',
+      body: {
+        operation: 'account.agents.update',
+        params: { agentId: AGENT_ID },
+        body: { displayName: 'Release reader' },
+      },
+      response: APPROVAL,
+    },
+  },
+  {
+    id: 'account.approvals.get',
+    method: 'get',
+    path: '/approvals/{approvalId}',
+    tag: 'Approvals',
+    summary: 'Read where an approval stands',
+    description:
+      'One approval of the person. It is `pending` until the person answers it, then `approved` or `declined`; `used` once the operation ran on it. Another person’s approval is `not_found`, as one that does not exist. Served while `AUTHORITY_TREE_ENABLED` is on.',
+    stability: 'experimental',
+    class: 'read',
+    permission: 'approvals.read',
+    freshAuthentication: 'none',
+    actChain: 'refused',
+    pathParameters: { approvalId: 'The approval’s id.' },
+    success: {
+      status: 200,
+      schema: 'Approval',
+      description: 'The approval.',
+    },
+    codes: ['not_found'],
+    example: {
+      summary: 'One the person approved',
+      pathParams: { approvalId: APPROVAL_ID },
+      response: { ...APPROVAL, status: 'approved' },
+    },
+  },
+  {
+    id: 'account.approvals.withdraw',
+    method: 'delete',
+    path: '/approvals/{approvalId}',
+    tag: 'Approvals',
+    summary: 'Withdraw an approval',
+    description:
+      'Take an approval back before it is used, answered or not: the operation never runs with it. One that is used, declined, withdrawn or expired is `conflict`. Served while `AUTHORITY_TREE_ENABLED` is on.',
+    stability: 'experimental',
+    class: 'write',
+    permission: 'approvals.write',
+    freshAuthentication: 'none',
+    actChain: 'refused',
+    pathParameters: { approvalId: 'The approval’s id.' },
+    success: NO_CONTENT('The approval was withdrawn.'),
+    codes: ['not_found', 'conflict'],
+    example: {
+      summary: 'Withdraw it',
+      pathParams: { approvalId: APPROVAL_ID },
+    },
+  },
+
   // Account --------------------------------------------------------------------
   {
     id: 'account.deletion.get',
@@ -1610,6 +1715,13 @@ export function operationStability(
   return operation.stability ?? 'stable';
 }
 
+/** Whether the operation runs only with a passkey approval of the call. */
+export function operationApproval(
+  operation: Pick<AccountOperation, 'approval'>
+): ApprovalRule {
+  return operation.approval ?? 'none';
+}
+
 /** The operation of `id`. */
 export function operationNamed(id: string): AccountOperation {
   const operation = ACCOUNT_OPERATIONS.find((candidate) => candidate.id === id);
@@ -1630,7 +1742,8 @@ export function operationNamed(id: string): AccountOperation {
  * - an update: `precondition_failed`, `precondition_required` and
  *   `unprocessable_content`;
  * - fresh authentication: `insufficient_user_authentication`;
- * - an act-chain refusal: `delegated_token_refused`.
+ * - an act-chain refusal: `delegated_token_refused`;
+ * - a passkey approval: `approval_required`.
  */
 export function operationCodes(
   operation: AccountOperation
@@ -1663,6 +1776,8 @@ export function operationCodes(
   if (operation.freshAuthentication !== 'none')
     codes.add('insufficient_user_authentication');
   if (operation.actChain === 'refused') codes.add('delegated_token_refused');
+  if (operationApproval(operation) === 'passkey')
+    codes.add('approval_required');
   return (
     Object.keys(ACCOUNT_PROBLEM_CODES) as AccountProblemCodeName[]
   ).filter((code) => codes.has(code));
