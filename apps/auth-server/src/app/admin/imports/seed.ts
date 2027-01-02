@@ -36,6 +36,7 @@ import {
 } from './client-fields';
 import {
   agentTypesWith,
+  eventAudiencesIssues,
   registeredRightsIssues,
   spawnAllowlistIssues,
 } from './clients-section';
@@ -334,16 +335,16 @@ export function seedPlanFile(
 }
 
 /**
- * What is wrong with the `spawn_allowlist` (#1687) and the `registered_rights`
- * (#1701) of every `clients` entry of the file, whatever the run does with the
- * entry, each at its place in the file.
+ * What is wrong with the `spawn_allowlist` (#1687), the `registered_rights`
+ * (#1701) and the `event_audiences` (#1678) of every `clients` entry of the
+ * file, whatever the run does with the entry, each at its place in the file.
  *
  * The list of an entry the run writes may name what is an agent type once it
  * has: not one whose own entry the run refuses, such as a developer's client.
  * One it does not write may name any of the file too, so a run that skips both
  * says so and no more.
  */
-function seedAgentTypeIssues(
+function seedClientIssues(
   state: ImportState,
   file: RealmFile,
   selection: SeedSelection
@@ -355,6 +356,7 @@ function seedAgentTypeIssues(
   return clients.flatMap((entry, index) => [
     ...spawnAllowlistIssues(entry, index, written.has(entry) ? after : named),
     ...registeredRightsIssues(entry, index),
+    ...eventAudiencesIssues(entry, index),
   ]);
 }
 
@@ -364,16 +366,16 @@ function seedAgentTypeIssues(
  * the clients the file names, and the planned file leaves out the ones the
  * run skips or refuses, so an item it lacks may well be in the file.
  *
- * @throws ImportPlanError also for a `spawn_allowlist` or `registered_rights`
- *   of an entry the run skips or refuses, which the planned file leaves out
- *   (#1687, #1701)
+ * @throws ImportPlanError also for a `spawn_allowlist`, `registered_rights` or
+ *   `event_audiences` of an entry the run skips or refuses, which the planned
+ *   file leaves out (#1687, #1701, #1678)
  */
 export function seedPlan(
   state: ImportState,
   file: RealmFile,
   selection: SeedSelection
 ): ImportPlan {
-  const issues = seedAgentTypeIssues(state, file, selection);
+  const issues = seedClientIssues(state, file, selection);
   if (issues.length > 0) throw new ImportPlanError(issues);
   return {
     ...planImport(state, seedPlanFile(file, selection), { prune: false }),

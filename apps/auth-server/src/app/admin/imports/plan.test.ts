@@ -565,6 +565,28 @@ describe('the plan of a fixture state and file (#518)', () => {
       expect(changesOf([ONE, OTHER], [OTHER, ONE])).toEqual([]);
       expect(changesOf([], undefined)).toEqual([]);
     });
+
+    it('are refused on a public client, and an empty list is not', () => {
+      const plan = (audiences: string[]) =>
+        planImport(
+          stateOf(),
+          fileOf({
+            clients: [
+              {
+                client_id: 'notes-web',
+                name: 'Notes',
+                grant_types: ['authorization_code'],
+                redirect_uris: ['https://notes.example.com/callback'],
+                token_endpoint_auth_method: 'none',
+                event_audiences: audiences,
+              },
+            ],
+          })
+        );
+      expect(() => plan([ONE])).toThrow(ImportPlanError);
+      expect(() => plan([ONE])).toThrow('/clients/0/event_audiences');
+      expect(plan([]).changes).toHaveLength(1);
+    });
   });
 
   it('plans a change of a client the realm already manages, whatever its id', () => {

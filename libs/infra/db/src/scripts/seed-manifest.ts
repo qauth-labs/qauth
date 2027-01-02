@@ -149,7 +149,8 @@ const spawnAllowlistZ = z
 /**
  * A resource a client may report about (ADR-014 §7, #1678), by the rules of a
  * registered resource. The refusal names the entry, since it is the operator's own
- * manifest.
+ * manifest. That no public client has one is a check of the import
+ * (`eventAudiencesIssues`).
  */
 const eventAudienceZ = z.string().superRefine((value, ctx) => {
   const problem = protectedResourceIndicatorProblem(value);
@@ -374,18 +375,6 @@ export const clientSpecSchema = z
       message:
         'token_endpoint_auth_method=private_key_jwt requires either jwks or jwks_uri',
       path: ['token_endpoint_auth_method'],
-    }
-  )
-  // #1678: a public client proves nothing by its `client_id`, so nothing it says
-  // of an agent is taken.
-  .refine(
-    (spec) =>
-      (spec.event_audiences ?? []).length === 0 ||
-      spec.token_endpoint_auth_method !== 'none',
-    {
-      message:
-        'event_audiences cannot be set on a public client (token_endpoint_auth_method=none): only a client that proves who it is may report what an agent did',
-      path: ['event_audiences'],
     }
   )
   // #891: the list narrows `scopes` for one grant, so it names only scopes

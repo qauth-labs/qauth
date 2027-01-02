@@ -381,8 +381,9 @@ change, and its apply refuses it.
   agent's token holds one of the entries. So a client with a resource of another server on
   its list could report on the tokens that were meant for that one.
 - **Without the member a client may report nothing**, and the seed command refuses it on a
-  public client. Take it off before you make a client public in the admin console: the list
-  stays there, and the realm then [does not export](/reference/realm-file/#clients).
+  public client, which proves nothing by its `client_id`. Take it off before you make a
+  client public in the admin console: the list stays there and is exported, and
+  [an import refuses it](/reference/realm-file/#clients).
 - **A report is its sender's word.** QAuth will check who signed it and which token it is
   about, and nothing else in it, and will decide nothing by it. It is no event of the event
   store, so no webhook, SSF stream or telemetry export sends it on.

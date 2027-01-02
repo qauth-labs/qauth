@@ -357,10 +357,9 @@ says what it does.
 `event_audiences` lists the resources a client may report the actions of agents for
 ([ADR-014](/reference/records/adr/014-agent-authority-tree/) §7): resource indicators,
 by the rules of a [`resources`](#resources) entry, each exactly as the `aud` of a token
-names it. A file that sets it on a public client (`token_endpoint_auth_method: none`) is
-refused. So a realm with a client that was made public while it had the list does not
-export until the seed command takes the list off. Left out, or `[]`, the client may report
-nothing.
+names it. An import refuses it on a public client (`token_endpoint_auth_method: none`), and
+the seed command checks it on every client of the file, also on one it skips. Left out, or
+`[]`, the client may report nothing.
 [Who may report what an agent did](/operate/clients/#who-may-report-what-an-agent-did)
 says what it is for.
 
@@ -656,9 +655,10 @@ file (`realms.export`, a read: `qauth:admin:read` is enough). Its
   alias with each one's mappers in the order they apply, every set sorted, two-space JSON with a final newline. Two exports of the
   same state are byte-identical, and an import of the file into the same
   realm plans no change. One exception: a `spawn_allowlist` that names a client
-  which is no agent type any more, and a `spawn_allowlist` or `registered_rights`
-  that a client kept when it stopped being one, are exported as they are stored,
-  and an import refuses them until the file leaves them out.
+  which is no agent type any more, a `spawn_allowlist` or `registered_rights`
+  that a client kept when it stopped being one, and the `event_audiences` a client
+  kept when it was made public are exported as they are stored, and an import
+  refuses them until the file leaves them out.
 - **Refused** (422): a realm holding a value no realm file can hold, such as
   a stored URL with a user name or password, or a client the seed
   manifest's rules refuse, or an identity provider whose stored settings this

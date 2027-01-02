@@ -159,17 +159,11 @@ describe('manifestSchema', () => {
       }
     );
 
-    it('refuses one on a public client, and no empty list', () => {
-      const PUBLIC = { token_endpoint_auth_method: 'none' };
-      expect(parse([NOTES], PUBLIC).error?.issues).toMatchObject([
-        {
-          path: ['clients', 0, 'event_audiences'],
-          message: expect.stringContaining('public client'),
-        },
-      ]);
-      expect(parse([], PUBLIC).success).toBe(true);
+    // The import refuses it (`eventAudiencesIssues`), the format does not: an
+    // admin can make a client public, and its realm must still export.
+    it('leaves one on a public client to the import', () => {
       expect(
-        parse([NOTES], { token_endpoint_auth_method: undefined }).success
+        parse([NOTES], { token_endpoint_auth_method: 'none' }).success
       ).toBe(true);
     });
   });
