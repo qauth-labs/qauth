@@ -5,6 +5,7 @@ import {
   type TestSigner,
 } from '@qauth-labs/fastify-plugin-signer/src/testing/memory-signer';
 import {
+  InvalidAuthorizationDetailsError,
   InvalidClientError,
   InvalidDpopProofError,
   InvalidGrantError,
@@ -4236,9 +4237,11 @@ describe('POST /oauth/token route — authorization_code grant', () => {
       function namedStub(
         agent: Partial<Agent> = {},
         locked: Partial<Agent> = agent,
-        verified = true
+        verified = true,
+        code: Record<string, unknown> = {},
+        client: Record<string, unknown> = {}
       ) {
-        const stub = treeStub({ agentId: BOT });
+        const stub = treeStub({ agentId: BOT, ...code }, client);
         const findById = vi.fn(async () => agentWith(agent));
         const lockOwned = vi.fn(async (..._args: unknown[]) =>
           agentWith(locked)
@@ -4368,6 +4371,89 @@ describe('POST /oauth/token route — authorization_code grant', () => {
           ]);
         }
       );
+
+      describe('with rights the person approved (#1705)', () => {
+        const { type: _, ...rights } = AGENT_TASK;
+        const details = [AGENT_TASK];
+        const withRights = (held: object) => ({
+          rootCeiling: { scopes: ['openid', 'read:foo'], rights: held },
+        });
+        const within = withRights({ git: rights });
+        const redeemFor = (
+          agent: Partial<Agent>,
+          locked: Partial<Agent> = agent,
+          registeredRights: object = { git: rights }
+        ) => {
+          const stub = namedStub(
+            agent,
+            locked,
+            true,
+            { authorizationDetails: details },
+            { registeredRights }
+          );
+          return { stub, redeemed: redeemNamed(stub) };
+        };
+
+        it('gives a token with them while the ceiling holds them', async () => {
+          const { stub, redeemed } = redeemFor(within);
+          expect(await redeemed).toMatchObject({
+            authorization_details: details,
+          });
+          expect(storedTokens(stub.fastify)).toEqual([
+            expect.objectContaining({
+              agentId: BOT,
+              authorizationDetails: details,
+            }),
+          ]);
+        });
+
+        it.each<[string, Parameters<typeof redeemFor>, string]>([
+          [
+            'the ceiling lost one when the code is read',
+            [withRights({})],
+            'outside_root_ceiling',
+          ],
+          [
+            'the ceiling lost one once the agent is locked',
+            [within, withRights({})],
+            'outside_root_ceiling',
+          ],
+          [
+            'the ceiling has them for another adapter by now',
+            [withRights({ mirror: rights })],
+            'outside_root_ceiling',
+          ],
+          // Both bounds hold here as they do on the consent step.
+          [
+            'the agent type is registered for none of them any more',
+            [within, within, {}],
+            'outside_registered_rights',
+          ],
+        ])(
+          'gives no token when %s, and spends the code',
+          async (_what, bounds, reason) => {
+            const { stub, redeemed } = redeemFor(...bounds);
+
+            await expect(redeemed).rejects.toThrow(
+              InvalidAuthorizationDetailsError
+            );
+
+            expect(
+              stub.fastify.repositories.authorizationCodes.markUsed
+            ).toHaveBeenCalledOnce();
+            expect(ledgerTokens()).toEqual([]);
+            expect(storedTokens(stub.fastify)).toEqual([]);
+            expect(emittedData(TOKEN_REQUEST_FAILED)).toEqual([
+              {
+                grantType: 'authorization_code',
+                error: 'invalid_authorization_details',
+                reason,
+                outsideRights: [rights],
+              },
+            ]);
+          }
+        );
+      });
 
       it('reads no agent for a code that names none, and for one redeemed once the tree is off', async () => {
         const none = treeStub();

@@ -5161,31 +5161,124 @@ describe('/oauth/authorize — authorization_details says what an agent asks to 
       }
     );
 
-    it('takes no authorization_details beside it, whatever they ask for (#1705)', async () => {
-      for (const details of [
-        [{ type, ...RIGHTS }],
-        [{ type, purpose: 'Look' }],
-      ])
-        for (const signedIn of [true, false]) {
-          emitUserEventMock.mockClear();
-          const { state } = await askNaming('release-bot', {
+    describe('and authorization_details beside it (#1705)', () => {
+      const agentWith = (rights: object) => ({
+        rootCeiling: { scopes: ['openid', 'email'], rights },
+      });
+      const details = [{ type, ...RIGHTS }];
+
+      it('shows what both the agent type and the agent may ask for, and the interaction holds it', async () => {
+        const { state } = await askNaming('release-bot', {
+          agent: agentWith({ github: RIGHTS }),
+          details,
+        });
+        expectConsent(state);
+        const { step, request } = startedInteraction();
+        expect(step.params['agent']).toMatchObject({
+          tree: {
+            principal: { id: BOT.id },
+            rights: [{ adapters: ['github'], ...RIGHTS }],
+          },
+        });
+        expect(request).toMatchObject({
+          agent_id: 'release-bot',
+          agent_task: { details },
+        });
+      });
+
+      it('shows a right under the adapters alone that hold it in both', async () => {
+        const client = {
+          ...AGENT_TYPE,
+          registeredRights: { github: RIGHTS, mirror: RIGHTS },
+        } as unknown as typeof CLIENT;
+        const { state } = await askNaming('release-bot', {
+          client,
+          agent: agentWith({ mirror: RIGHTS, elsewhere: RIGHTS }),
+          details,
+        });
+        expectConsent(state);
+        expect(startedInteraction().step.params['agent']).toMatchObject({
+          tree: { rights: [{ adapters: ['mirror'], ...RIGHTS }] },
+        });
+      });
+
+      it('asks an agent without rights for consent where the request asks for none', async () => {
+        const { state } = await askNaming('release-bot', {
+          details: [{ type, purpose: 'Look' }],
+        });
+        expectConsent(state);
+      });
+
+      it.each([
+        ['none', {}],
+        ['less', { github: { ...RIGHTS, actions: ['contents:read'] } }],
+        ['the same for another adapter', { mirror: RIGHTS }],
+      ])(
+        'refuses them once the person signed in where the root ceiling has %s, and tells the event alone what it was',
+        async (_what, rights) => {
+          const agent = agentWith(rights);
+          const before = await askNaming('release-bot', {
+            agent,
             details,
-            signedIn,
+            signedIn: false,
           });
+          expectSignIn(before.state);
+          expect(emitUserEventMock).not.toHaveBeenCalled();
+
+          const { state } = await askNaming('release-bot', { agent, details });
           expect(refusedAtRedirectUri(state)).toEqual({
             error: 'invalid_authorization_details',
             error_description:
-              'authorization_details is not taken beside agent_id yet',
+              'authorization_details asks for more than the agent may ask for',
+          });
+          expect(
+            emitUserEventMock.mock.calls.map(([, type, data]) => [type, data])
+          ).toEqual([
+            [
+              FAILED,
+              {
+                error: 'invalid_authorization_details',
+                reason: 'outside_root_ceiling',
+                outsideRights: [RIGHTS],
+              },
+            ],
+          ]);
+        }
+      );
+
+      it('refuses what the agent type is not registered for before anyone signs in, whatever the agent may ask for', async () => {
+        const more = { ...RIGHTS, actions: ['contents:delete'] };
+        for (const signedIn of [true, false]) {
+          emitUserEventMock.mockClear();
+          const { state } = await askNaming('release-bot', {
+            agent: agentWith({ github: more }),
+            details: [{ type, ...more }],
+            signedIn,
+          });
+          expect(refusedAtRedirectUri(state)).toMatchObject({
+            error: 'invalid_authorization_details',
           });
           expect(
             emitUserEventMock.mock.calls.map(([, , data]) => data)
           ).toEqual([
             {
               error: 'invalid_authorization_details',
-              reason: 'authorization_details_with_agent_id',
+              reason: 'outside_registered_rights',
+              outsideRights: [more],
             },
           ]);
         }
+      });
+
+      it('says nothing of them for an agent the person can root no tree in', async () => {
+        const { state } = await askNaming('another-bot', { details });
+        expect(refusedAtRedirectUri(state)).toMatchObject({
+          error: 'invalid_request',
+        });
+        expect(emitUserEventMock.mock.calls.map(([, , data]) => data)).toEqual([
+          { error: 'invalid_request', reason: 'agent_unknown' },
+        ]);
+      });
     });
 
     it.each(['', undefined])(

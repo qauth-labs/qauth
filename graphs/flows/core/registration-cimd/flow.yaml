@@ -167,7 +167,7 @@ states:
       AUTHORIZE:
         target: findingRegistered
         say: 'GET /oauth/authorize, its parameters in order, with a URL as its client_id'
-        source: apps/auth-server/src/app/helpers/authorization-request.ts:226
+        source: apps/auth-server/src/app/helpers/authorization-request.ts:218
 
   findingRegistered:
     title: Look for the client in the realm first

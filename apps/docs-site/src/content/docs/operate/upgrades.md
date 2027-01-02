@@ -4623,6 +4623,10 @@ is ignored and nothing changes.
   person is not shown which agent it is for. A token endpoint of an earlier release that
   redeems such a code does not check the agent and leaves it out of the ledger, and a
   refresh there loses it for good.
+- **The agent's root ceiling bounds the rights such a request asks for** in
+  `authorization_details`, beside the `registered_rights` of its agent type
+  ([#1705](https://github.com/qauth-labs/qauth/issues/1705)). An agent whose ceiling has no
+  rights can be given none.
 - **A consent page of your own** shows the new member `agent.tree.principal`: the agent's
   name, its handle and its picture ([Interaction API](/reference/interaction-api/)). Say
   that the person owns it.

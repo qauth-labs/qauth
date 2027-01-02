@@ -182,7 +182,7 @@ actions:
   RefreshToken.rotate:
     # internal: invoked by core.token, with no route and no actor policy. It is one transaction of the token endpoint:
     # the presented token is revoked and its successor stored, or neither is
-    source: apps/auth-server/src/app/routes/oauth/token.ts:4317
+    source: apps/auth-server/src/app/routes/oauth/token.ts:4341
     body:
       type: object
       required: [id, tokenHash, expiresAt, scopes, resource]
@@ -229,7 +229,7 @@ actions:
   RefreshToken.repeat:
     # internal: invoked by core.token, with no route and no actor policy. ADR-015 Decision 2 (#1729): a client that lost
     # the answer of a refresh sends the same token again. One transaction of the token endpoint, as rotate is
-    source: apps/auth-server/src/app/routes/oauth/token.ts:3884
+    source: apps/auth-server/src/app/routes/oauth/token.ts:3908
     body:
       type: object
       required: [id, tokenHash, expiresAt, scopes, resource]

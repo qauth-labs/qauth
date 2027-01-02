@@ -9,9 +9,11 @@ import { boundedArray, boundedRecord } from './bounded';
  *
  * An operator writes one for each agent type, `registered_rights`: the most any
  * agent of the type may ever hold. The person's approval alone would be no
- * bound, since the agent writes the request the person reads.
+ * bound, since the agent writes the request the person reads. The `rights` of an
+ * agent's root ceiling are another, its owner's (#1705).
  *
- * {@link fitsAgentRights} holds an object of `authorization_details` to one.
+ * {@link fitsAgentRights} holds an object of `authorization_details` to one, or to
+ * several at once.
  */
 
 /** How many credential adapters one bound names at most. */
@@ -86,41 +88,50 @@ export type AgentRights = z.infer<typeof agentRightsSchema>;
 /** The rights one object of `authorization_details` asks for. */
 export type AgentTaskRights = Pick<AgentTaskDetail, 'actions' | 'locations'>;
 
+/** One bound or more that hold together: none of them widens another. */
+export type AgentRightsBounds = readonly [AgentRights, ...AgentRights[]];
+
 /**
- * The credential adapters whose entry in `rights` holds all of what an object
- * asks for, in the order of `rights`: every action of it and, where the entry
- * lists places, every place. The rights of two adapters are never put together
- * for one object: an action that one gives at its places would be given at the
- * other's.
+ * The credential adapters whose entry in each of `bounds` holds all of what an
+ * object asks for, in the order of the first one: every action of it and, where
+ * the entry lists places, every place. The rights of two adapters are never put
+ * together for one object: an action that one gives at its places would be given
+ * at the other's. Nor do two bounds allow an object by an adapter each: neither
+ * adapter may give it.
  *
  * Strings are equal or they are not (ADR-014 §5): no prefix, no wildcard. None
  * for an object without `actions`, which asks for nothing.
  */
 export function adaptersHolding(
   { actions, locations }: AgentTaskRights,
-  rights: AgentRights
+  ...bounds: AgentRightsBounds
 ): string[] {
   if (actions === undefined) return [];
-  return Object.entries(rights)
-    .filter(
-      ([, held]) =>
-        holdsAll(held.actions, actions) &&
-        (held.locations === undefined ||
-          (locations !== undefined && holdsAll(held.locations, locations)))
-    )
-    .map(([adapter]) => adapter);
+  const [names, ...others] = bounds.map((rights) =>
+    Object.entries(rights)
+      .filter(
+        ([, held]) =>
+          holdsAll(held.actions, actions) &&
+          (held.locations === undefined ||
+            (locations !== undefined && holdsAll(held.locations, locations)))
+      )
+      .map(([adapter]) => adapter)
+  );
+  return (names ?? []).filter((adapter) =>
+    others.every((other) => other.includes(adapter))
+  );
 }
 
 /**
- * Whether what an object asks for is within `rights`: one adapter holds all of
- * it ({@link adaptersHolding}). An object without `actions` asks for nothing and
- * is within any bound.
+ * Whether what an object asks for is within every one of `bounds`: one adapter
+ * holds all of it in each ({@link adaptersHolding}). An object without `actions`
+ * asks for nothing and is within any bound.
  */
 export function fitsAgentRights(
   asked: AgentTaskRights,
-  rights: AgentRights
+  ...bounds: AgentRightsBounds
 ): boolean {
   return (
-    asked.actions === undefined || adaptersHolding(asked, rights).length > 0
+    asked.actions === undefined || adaptersHolding(asked, ...bounds).length > 0
   );
 }

@@ -2,7 +2,8 @@
  * Error thrown when a token request asks for `authorization_details` that it may
  * not have (rfc9396@rfc9396 §5 and §6 `invalid_authorization_details`): a value
  * that is not what its type allows, or more than the token it is made from holds
- * or the client is registered for (ADR-014 §4(d) and §5, #1710).
+ * or the client is registered for (ADR-014 §4(d) and §5, #1710), or a code for more
+ * than the agent it names may ask for by now (§13, #1705).
  *
  * The constructor argument is the RFC 6749 §5.2 `error_description`, not the
  * message — see {@link import('./invalid-client.error').InvalidClientError} for

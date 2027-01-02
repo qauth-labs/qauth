@@ -125,7 +125,7 @@ const agentTree = object(
           }),
           1,
           16,
-          'The systems that may give the agent these rights, by the name of their credential adapter, such as `code-host`: each one the operator registered the agent for the whole entry with.'
+          'The systems that may give the agent these rights, by the name of their credential adapter, such as `code-host`: each one the operator registered the agent for the whole entry with. Where the grant is for an agent of the person’s own (`principal`), the root ceiling of that agent holds the whole entry for each of them too.'
         ),
         locations: array(
           verbatim(VERBATIM_TOKEN_PATTERN, 512, 'One place.'),

@@ -464,7 +464,7 @@ export const agentNameSchema = z.union([
 export const agentIdParamSchema = z.unknown().optional().meta({
   type: 'string',
   description:
-    'The agent of the person’s own that the grant is for, by its handle or its id. The consent screen names it, and introspection returns it for every token of the grant. Read only while the server has the Authority Tree on, and then only from an agent type: from any other client, given twice or in another form it is refused with `invalid_request` before anyone signs in. Once the person signed in, it is refused with `invalid_request` unless the agent is active and the person owns it with a verified account, and the request with `invalid_scope` when it asks for a scope the agent’s root ceiling does not hold. Until a later release it is not taken beside `authorization_details`: the request is refused with `invalid_authorization_details`.',
+    'The agent of the person’s own that the grant is for, by its handle or its id. The consent screen names it, and introspection returns it for every token of the grant. Read only while the server has the Authority Tree on, and then only from an agent type: from any other client, given twice or in another form it is refused with `invalid_request` before anyone signs in. Once the person signed in, it is refused with `invalid_request` unless the agent is active and the person owns it with a verified account, and the request with `invalid_scope` when it asks for a scope the agent’s root ceiling does not hold, or with `invalid_authorization_details` when its `authorization_details` ask for a right that one does not hold.',
 });
 
 /**

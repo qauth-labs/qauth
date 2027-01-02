@@ -40,7 +40,8 @@ scope:
       than the request asks for'
     - 'every other check of the three grants (core.token, core.token-exchange), which run after the one drawn here'
     - 'introspection, one token judged and one answer: it says authorization_details as the token carries them'
-    - 'the parameter beside an agent_id, which is refused whatever it asks for (authority-tree.root-agent)'
+    - 'the parameter beside an agent_id: once the person signed in, and again at the answer and at the code grant, what it asks
+      for has to be within the root ceiling of that agent too (authority-tree.root-agent, #1705)'
     - 'the exchange that names a part of them, for a child or for a narrower token (authority-tree.agent-task-part)'
     - 'the same parameter on a grant no tree uses, which is ignored, and in an identity assertion (ID-JAG), which is
       refused whatever its type'
@@ -150,12 +151,12 @@ initial: idle
 states:
   idle:
     title: Wait for a request with authorization_details
-    source: apps/auth-server/src/app/helpers/authorization-request.ts:442
+    source: apps/auth-server/src/app/helpers/authorization-request.ts:435
     on:
       ASK:
         target: readingParameter
         say: 'a client sends authorization_details to /oauth/authorize'
-        source: apps/auth-server/src/app/helpers/authorization-request.ts:442
+        source: apps/auth-server/src/app/helpers/authorization-request.ts:435
 
   readingParameter:
     title: Read what the client asks to do
@@ -163,16 +164,16 @@ states:
       After the client, its redirect URI and its dpop_jkt are checked, and before anything about the user. The parameter
       is measured before it is parsed, and no string of it is changed: a purpose outside Unicode NFC is refused and not
       repaired (RFC 9396 §12).
-    source: apps/auth-server/src/app/helpers/agent-task.ts:119
+    source: apps/auth-server/src/app/helpers/agent-task.ts:161
     always:
       - guard: treeOff
         target: requestGoesOn
         say: 'the parameter is ignored, whatever it holds and whoever sends it'
-        source: apps/auth-server/src/app/helpers/agent-task.ts:125
+        source: apps/auth-server/src/app/helpers/agent-task.ts:167
       - guard: notAgentType
         target: invalid_authorization_details.not_agent_type
         say: 'the client is no agent type; authorization.failed is recorded'
-        source: apps/auth-server/src/app/helpers/agent-task.ts:126
+        source: apps/auth-server/src/app/helpers/agent-task.ts:168
       - guard: oversized
         target: invalid_authorization_details.oversized
         say: 'the parameter is too long, or there are two; authorization.failed is recorded'
@@ -190,7 +191,7 @@ states:
         say: >-
           an object asks for more than the agent type is registered for; authorization.failed { error:
           invalid_authorization_details, reason: outside_registered_rights, outsideRights } is recorded, which says what
-        source: apps/auth-server/src/app/helpers/agent-task.ts:131
+        source: apps/auth-server/src/app/helpers/agent-task.ts:173
       - target: showingWhatIsAsked
         effect: [show]
         say: 'the request goes on to the consent step, by a sign-in where there is none yet'
@@ -204,7 +205,7 @@ states:
       purpose, the task label and the session_ref, as the app's own words. An agent always gets the step (ADR-015
       Decision 11). The log has the purpose and the task label as JSON values of their own, and the interaction holds what
       was read, never the text that was sent.
-    source: apps/auth-server/src/app/helpers/tree-ceiling.ts:57
+    source: apps/auth-server/src/app/helpers/tree-ceiling.ts:56
     response:
       status: 200
       headers:
@@ -216,24 +217,24 @@ states:
       ALLOW:
         target: readingAgain
         say: 'the person allows it'
-        source: apps/auth-server/src/app/helpers/authorization-interaction.ts:1219
+        source: apps/auth-server/src/app/helpers/authorization-interaction.ts:1223
 
   readingAgain:
     title: Read again who asks, and what it may hold
     description: The request is checked again as the endpoint checks it, before anything is granted.
-    source: apps/auth-server/src/app/helpers/authorization-interaction.ts:1241
+    source: apps/auth-server/src/app/helpers/authorization-interaction.ts:1245
     always:
       - guard: changedSince
         target: invalid_authorization_details.no_agent_type_any_more
         say: 'the client is no agent type any more; authorization.failed is recorded'
-        source: apps/auth-server/src/app/helpers/authorization-interaction.ts:1274
+        source: apps/auth-server/src/app/helpers/authorization-interaction.ts:1278
       - guard: rightTaken
         target: invalid_authorization_details.right_taken_since
         say: 'the client is not registered for all of it any more; authorization.failed is recorded, as at the endpoint'
-        source: apps/auth-server/src/app/helpers/authorization-interaction.ts:1274
+        source: apps/auth-server/src/app/helpers/authorization-interaction.ts:1278
       - target: heldByCode
         say: 'what the step showed is bound to the code'
-        source: apps/auth-server/src/app/helpers/authorization-interaction.ts:1546
+        source: apps/auth-server/src/app/helpers/authorization-interaction.ts:1558
 
   heldByCode:
     title: Hold what was approved until the code is redeemed
@@ -248,14 +249,14 @@ states:
         - guard: asksForRights
           target: grantHasDetails
           say: 'the tokens carry what was approved; the root row of the ledger has it too, with the session_ref'
-          source: apps/auth-server/src/app/routes/oauth/token.ts:2228
+          source: apps/auth-server/src/app/routes/oauth/token.ts:2252
         - target: sessionRecordedAlone
           say: 'the root row of the ledger has the session_ref, and the tokens carry nothing'
-          source: apps/auth-server/src/app/routes/oauth/token.ts:2513
+          source: apps/auth-server/src/app/routes/oauth/token.ts:2537
 
   grantHasDetails:
     title: Answer the code with what the person approved
-    source: apps/auth-server/src/app/routes/oauth/token.ts:2595
+    source: apps/auth-server/src/app/routes/oauth/token.ts:2619
     response:
       status: 200
       headers:
@@ -274,25 +275,25 @@ states:
           source: apps/auth-server/src/app/routes/oauth/token.ts:687
         - target: tokens_refreshed
           say: 'the new token carries the same objects, whatever the refresh narrows'
-          source: apps/auth-server/src/app/routes/oauth/token.ts:4170
+          source: apps/auth-server/src/app/routes/oauth/token.ts:4194
       EXCHANGE:
         target: token_exchanged
         say: 'the exchange names none of them, so the new token has none'
-        source: apps/auth-server/src/app/routes/oauth/token.ts:4664
+        source: apps/auth-server/src/app/routes/oauth/token.ts:4688
 
   # Exits: the request goes on
 
   requestGoesOn:
     type: final
     title: Go on as a request without the parameter
-    source: apps/auth-server/src/app/helpers/agent-task.ts:125
+    source: apps/auth-server/src/app/helpers/agent-task.ts:167
 
   # Exits: tokens
 
   tokens_refreshed:
     type: final
     title: Answer a refresh with the same authorization_details
-    source: apps/auth-server/src/app/routes/oauth/token.ts:4464
+    source: apps/auth-server/src/app/routes/oauth/token.ts:4488
     response:
       status: 200
       headers:
@@ -308,7 +309,7 @@ states:
   token_exchanged:
     type: final
     title: Answer an exchange with a token that has no authorization_details
-    source: apps/auth-server/src/app/routes/oauth/token.ts:5704
+    source: apps/auth-server/src/app/routes/oauth/token.ts:5728
     response:
       status: 200
       headers:
@@ -322,7 +323,7 @@ states:
   sessionRecordedAlone:
     type: final
     title: Answer with tokens that say nothing of the task
-    source: apps/auth-server/src/app/routes/oauth/token.ts:2513
+    source: apps/auth-server/src/app/routes/oauth/token.ts:2537
     response:
       status: 200
       headers:
@@ -410,7 +411,7 @@ states:
     title: Refuse a client that stopped being an agent type while the person read
     redirect: error
     code: invalid_authorization_details
-    source: apps/auth-server/src/app/helpers/authorization-interaction.ts:1274
+    source: apps/auth-server/src/app/helpers/authorization-interaction.ts:1278
     response:
       status: '200; for a form post whose redirect_uri is on the realm origin, 303 with the same URL in Location'
       headers:
@@ -427,7 +428,7 @@ states:
     title: Refuse a right an operator took away while the person read
     redirect: error
     code: invalid_authorization_details
-    source: apps/auth-server/src/app/helpers/authorization-interaction.ts:1274
+    source: apps/auth-server/src/app/helpers/authorization-interaction.ts:1278
     response:
       status: '200; for a form post whose redirect_uri is on the realm origin, 303 with the same URL in Location'
       headers:
@@ -475,16 +476,16 @@ assertions:
   - id: no-token-says-what-nobody-saw
     never: "state in ['grantHasDetails', 'tokens_refreshed', 'sessionRecordedAlone'] and not shown"
     say: 'No token of the grant carries a right, and no ledger row a session, that a person was not shown first'
-    source: apps/auth-server/src/app/helpers/authorization-interaction.ts:1372
+    source: apps/auth-server/src/app/helpers/authorization-interaction.ts:1384
   - id: only-an-agent-type-is-shown
     never: "shown and (not treeOn or asker != 'agentType' or parameter != 'conforming')"
     say: 'A person is shown what a client asks to do only for an agent type, and only as the type allows'
-    source: apps/auth-server/src/app/helpers/agent-task.ts:126
+    source: apps/auth-server/src/app/helpers/agent-task.ts:168
   - id: no-right-beyond-the-registered-is-shown
     never: "shown and asksForRights and rights == 'outside'"
     say: 'A person is never shown a right that an operator did not register the agent type for'
-    source: apps/auth-server/src/app/helpers/agent-task.ts:131
+    source: apps/auth-server/src/app/helpers/agent-task.ts:173
   - id: no-code-holds-a-right-taken-away
     never: "state in ['heldByCode', 'grantHasDetails', 'tokens_refreshed'] and asksForRights and since == 'rightTaken'"
     say: 'No code is made for a right an operator took away while the person read'
-    source: apps/auth-server/src/app/helpers/agent-task.ts:131
+    source: apps/auth-server/src/app/helpers/agent-task.ts:173

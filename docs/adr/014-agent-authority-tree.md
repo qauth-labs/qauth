@@ -22,7 +22,8 @@
 > (§6, #1725), a node's own revocation by `jti` and `tree_id` (§6, #1712), the routes
 > by which the person reads their trees and ends one (§6, §7, #1713) or all of them at once
 > (§1, §6, #1727), a sign-out that leaves them alone (decision 1, #1726), and the agent of
-> the person's own that a tree roots in (§1, §11, §13, #1696). The table for the
+> the person's own that a tree roots in (§1, §11, §13, #1696) with the rights of its root
+> ceiling (§5, §11, §13, #1705). The table for the
 > action events of §7 and the setting of who may report them are there too, and nothing
 > writes the one or decides by the other yet (#1678). Parts it builds on have shipped: DPoP, client
 > assertions at introspection and revocation, passkeys, security-event streams
@@ -676,7 +677,8 @@
 >
 > - Only an agent type sends `agent_id`, once. Beside `authorization_details` it is refused
 >   with `invalid_authorization_details` until #1705 holds their rights to the
->   `root_ceiling`. Of the ceiling, the scopes alone are held to so far.
+>   `root_ceiling`. Of the ceiling, the scopes alone are held to so far. (#1705: both are
+>   taken together, and the rights are held to too.)
 > - Whose the agent is, is asked once the request wants no new sign-in, so that the person
 >   who signs in next is the one it is asked of. A request with `prompt=none` is answered
 >   before that, alike for every agent.
@@ -697,6 +699,31 @@
 > - The agent's id, handle and name are in the step's `params`, which whoever holds the
 >   interaction's id can read: a page without script names the agent too.
 > - An agent deactivated later starts no new tree, and its live ones go on until #1704.
+>
+> **Amended 2027-01-02 (#1705):** the rights of an agent's `root_ceiling` bound a root that
+> names it (§5, §11, §13), behind the switch. What the record left open:
+>
+> - One credential adapter holds the whole of an object in both bounds, the type's
+>   `registered_rights` and the agent's ceiling. Where each holds it for another adapter the
+>   request is refused, since neither adapter may give it. The consent step shows a right
+>   under the adapters that hold it in both.
+> - The ceiling's rights are asked wherever its scopes are (#1696): after the sign-in and
+>   before the step, when the person answers, and when the code is redeemed. So the code of a
+>   root that names an agent gives no token for a right that left either bound since the
+>   answer. The ceiling is read a last time under the lock of the agent's row, and the
+>   registered rights once, as the redemption begins. The code of a root that names no agent
+>   is not asked again, as #1701 has it.
+> - The client is told `invalid_authorization_details` and not which right it was. The events
+>   `authorization.failed`, `consent.denied` and `token.request_failed` say it, with the
+>   reason `outside_root_ceiling`, or `outside_registered_rights` where the type alone may not
+>   hold it any more.
+> - A ceiling that holds a right for other adapters than the step showed grants nothing, and
+>   the person is asked again, as #1714 has it for every change of the tree.
+> - A refresh and an exchange read no ceiling: a live tree keeps what was approved, whether
+>   the ceiling is lowered or raised.
+> - No token says for which adapter a right was approved. The vend (§9, #1716), which is not
+>   built, has to know it for a tree that roots in an agent: an adapter that the type is
+>   registered for and the ceiling does not name may not give the right.
 
 ## Context
 
