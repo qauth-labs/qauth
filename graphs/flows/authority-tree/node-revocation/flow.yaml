@@ -37,6 +37,7 @@ scope:
     - >-
       a store that cannot be read before the node is known, or a signing key of the token that cannot be checked now: a
       500 or a 503, and nothing ends
+    - 'the security events of the end, which are written after the commit and change no answer (authority-tree.revocation)'
 
 claims:
   api:
@@ -367,11 +368,11 @@ states:
           target: denylisting
           effect: [endTree]
           say: 'the whole tree has ended'
-          source: apps/auth-server/src/app/helpers/agent-tree-end.ts:50
+          source: apps/auth-server/src/app/helpers/agent-tree-end.ts:52
         - target: denylisting
           effect: [endNode]
           say: 'the node has ended with everything below it, and the rest of the tree goes on'
-          source: apps/auth-server/src/app/helpers/agent-tree-end.ts:50
+          source: apps/auth-server/src/app/helpers/agent-tree-end.ts:52
       FAIL.server:
         target: server_error.ending
         say: 'the walk or the event failed, and nothing has ended'
@@ -381,7 +382,7 @@ states:
     title: Put the ended tokens on the denylist
     description: >-
       After the commit. A request that ended nothing does it too: the one before may have failed here.
-    source: apps/auth-server/src/app/helpers/agent-tree-end.ts:149
+    source: apps/auth-server/src/app/helpers/agent-tree-end.ts:158
     invoke: { external: tokenDenylist }
     on:
       DONE:
@@ -402,7 +403,7 @@ states:
       FAIL.unavailable:
         target: temporarily_unavailable.token_denylist
         say: 'the cache takes no write'
-        source: apps/auth-server/src/app/helpers/agent-tree-end.ts:166
+        source: apps/auth-server/src/app/helpers/agent-tree-end.ts:183
 
   # Exits: the caller is a node, and is told no more
 
@@ -652,7 +653,7 @@ states:
     description: >-
       The tokens have ended in the ledger, and the job agent-denylist-repair writes the denylist. A node that ended itself is
       refused when it tries again, since it has ended.
-    source: apps/auth-server/src/app/helpers/agent-tree-end.ts:171
+    source: apps/auth-server/src/app/helpers/agent-tree-end.ts:188
     response:
       status: 503
       headers:

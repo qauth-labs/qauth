@@ -34,6 +34,7 @@ scope:
     - 'an access token of an agent in no session: it has no row in the ledger, so it works until it expires, though it
       starts no session any more'
     - 'an ordinary app of the person, and their browser sessions: the call touches none of them'
+    - 'the security events of the end, which are written after the commit and change no answer (authority-tree.revocation)'
 
 claims:
   api:
@@ -134,7 +135,7 @@ states:
       lock shared, so its session is found here, or it finds the time. Then the time, the refresh tokens of agents in no
       session, and agent_tree_end for each live session, by tree_id. user.agent_sessions_ended commits with it, with the
       counts and no token. An end that ended nothing keeps the time all the same and records nothing.
-    source: apps/auth-server/src/app/helpers/agent-tree-end.ts:123
+    source: apps/auth-server/src/app/helpers/agent-tree-end.ts:125
     invoke: { external: agentTreesEnd }
     on:
       DONE:
@@ -173,7 +174,7 @@ states:
       FAIL.unavailable:
         target: service_unavailable.token_denylist
         say: 'the cache takes no write'
-        source: apps/auth-server/src/app/helpers/agent-tree-end.ts:171
+        source: apps/auth-server/src/app/helpers/agent-tree-end.ts:188
 
   # Exits
 
@@ -249,7 +250,7 @@ states:
     description: >-
       Everything has ended in the ledger: introspection has every token of a session inactive. The job
       agent-denylist-repair writes the denylist within ten seconds of the cache coming back.
-    source: apps/auth-server/src/app/helpers/agent-tree-end.ts:171
+    source: apps/auth-server/src/app/helpers/agent-tree-end.ts:188
     response:
       status: 503
       headers:
@@ -276,7 +277,7 @@ assertions:
   - id: no-end-without-its-time
     never: 'ended and not timeKept'
     say: 'What ends here cannot come back by an older code or token: the time commits with the end'
-    source: apps/auth-server/src/app/helpers/agent-tree-end.ts:126
+    source: apps/auth-server/src/app/helpers/agent-tree-end.ts:128
   - id: a-200-has-told-the-denylist
     never: "state in ['ended.sessions', 'ended.outside', 'nothing_ended.none_live'] and not denylisted"
     say: 'The person is told that it is done only once every checker of a token can know it'
