@@ -2,28 +2,29 @@ import { NotFoundError } from '@qauth-labs/shared-errors';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 
-import { runApproved } from '../app/account-approvals/gate';
-import { defineAccountApproval } from '../app/account-approvals/operations';
-import { familyTokenSecurity } from '../app/api-conventions/family-documents';
-import { accountOperation } from '../app/helpers/account-operation-guard';
-import { requestRealm } from '../app/helpers/request-realm';
-
 /**
- * AN ACCOUNT OPERATION THAT ASKS FOR A PASSKEY APPROVAL, for the tests (#1665):
- * it renames one of the person's agents. Its body may carry a `key`, which it
- * declares secret, as an upload of a key would.
+ * ACCOUNT OPERATIONS THAT ASK FOR A PASSKEY APPROVAL, for the tests (#1665): one
+ * renames one of the person's agents. Its body may carry a `key`, which it
+ * declares secret, as an upload of a key would. The other does the same under
+ * another id, so that an approval of one is tried on the other.
  *
- * It is registered as a route of the product is, in the account API's own scope
- * (`AppOptions.accountFixtureRoutes`, or a suite's own server). A suite imports
- * this module once the harness reset the module registry.
+ * They are registered as a route of the product is, in the account API's own scope
+ * (`AppOptions.accountFixtureRoutes`, or a suite's own server). The app's modules are
+ * imported when the routes are made, since a boot of the harness sets the environment
+ * they read and resets the module registry first.
  */
 
-/** Its operation id. */
+/** The operation's id. */
 export const APPROVED_RENAME = 'account.fixtureAgents.rename';
 
-/** Its path under the account API's prefix, for the agent `id`. */
+/** The id of the operation beside it, which takes the same parameters and body. */
+export const APPROVED_RELABEL = 'account.fixtureAgents.relabel';
+
+/** The path of each under the account API's prefix, for the agent `id`. */
 export const approvedRenamePath = (id: string): string =>
   `/fixture-agents/${id}/name`;
+export const approvedRelabelPath = (id: string): string =>
+  `/fixture-agents/${id}/label`;
 
 /** What the suite sees of the operation, and may have it do. */
 export interface ApprovedRenameRuns {
@@ -39,10 +40,19 @@ interface AgentRow {
   readonly displayName: string;
 }
 
-/** The routes of the operation, for the account API's scope. */
-export function approvedRenameRoutes(
+/** The routes of both operations, for the account API's scope. */
+export async function approvedRenameRoutes(
   runs: ApprovedRenameRuns
-): (scope: FastifyInstance) => void {
+): Promise<(scope: FastifyInstance) => void> {
+  const { runApproved } = await import('../app/account-approvals/gate');
+  const { defineAccountApproval } =
+    await import('../app/account-approvals/operations');
+  const { familyTokenSecurity } =
+    await import('../app/api-conventions/family-documents');
+  const { accountOperation } =
+    await import('../app/helpers/account-operation-guard');
+  const { requestRealm } = await import('../app/helpers/request-realm');
+
   const approval = defineAccountApproval<AgentRow>({
     loadRow: async (request, { params }, tx) => {
       const { agentId } = params as { agentId: string };
@@ -71,29 +81,29 @@ export function approvedRenameRoutes(
     }),
     secretMembers: ['key'],
   });
-  const rename = accountOperation(
-    {
-      operationId: APPROVED_RENAME,
-      operationClass: 'write',
-      permission: 'agents.write',
-      freshAuthentication: 'none',
-      actChain: 'refused',
-      approval: 'passkey',
-    },
-    { approval }
-  );
-  return (scope) => {
+  const route = (scope: FastifyInstance, operationId: string, url: string) => {
+    const operation = accountOperation(
+      {
+        operationId,
+        operationClass: 'write',
+        permission: 'agents.write',
+        freshAuthentication: 'none',
+        actChain: 'refused',
+        approval: 'passkey',
+      },
+      { approval }
+    );
     scope.put<{
       Params: { agentId: string };
       Body: { displayName: string; key?: string };
-    }>(approvedRenamePath(':agentId'), {
-      preValidation: rename.guard,
-      config: rename.config,
+    }>(url, {
+      preValidation: operation.guard,
+      config: operation.config,
       schema: {
         description: 'Rename an agent (fixture).',
         tags: ['Account API'],
         security: familyTokenSecurity(),
-        ...rename.schema,
+        ...operation.schema,
         'x-qauth-stability': 'experimental',
         'x-qauth-errors': [400, 401, 403, 404],
         params: z.object({ agentId: z.uuid() }),
@@ -125,5 +135,9 @@ export function approvedRenameRoutes(
         return reply.code(204).send(null);
       },
     });
+  };
+  return (scope) => {
+    route(scope, APPROVED_RENAME, approvedRenamePath(':agentId'));
+    route(scope, APPROVED_RELABEL, approvedRelabelPath(':agentId'));
   };
 }

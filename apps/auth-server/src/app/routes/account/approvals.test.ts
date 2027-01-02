@@ -22,6 +22,7 @@ vi.mock('../../../config/env', () => ({
 
 import {
   APPROVED_RENAME,
+  approvedRelabelPath,
   approvedRenamePath,
   approvedRenameRoutes,
   type ApprovedRenameRuns,
@@ -253,7 +254,7 @@ beforeEach(async () => {
       scope.addHook('onRoute', (route) => void routes.push(route));
       const operations = registerAccountApprovals(scope);
       registerAccountApprovalRoutes(scope, operations);
-      approvedRenameRoutes(runs)(scope);
+      (await approvedRenameRoutes(runs))(scope);
     },
     { prefix: PREFIX }
   );
@@ -591,12 +592,14 @@ describe('an operation that asks for an approval', () => {
     expect(statusOf(id)).toBe('approved');
   });
 
-  it('refuses an approval filed for another operation', async () => {
+  it('refuses an approval filed for another operation, its request the same', async () => {
     const id = await approved();
-    const row = approvals.rows.get(id) as AccountApproval;
-    // As an approval of an operation beside this one would be stored.
-    approvals.rows.set(id, { ...row, opHash: Buffer.alloc(32, 7) });
-    expectNotApproved(await rename(id));
+    expectNotApproved(
+      await call('PUT', approvedRelabelPath(AGENT), {
+        body: RENAMED,
+        approval: id,
+      })
+    );
     expect(statusOf(id)).toBe('approved');
   });
 

@@ -28,10 +28,7 @@ import {
   createRealmsRepository,
   type RealmsRepository,
 } from './realms.repository';
-import {
-  createUserCredentialsRepository,
-  type UserCredentialsRepository,
-} from './user-credentials.repository';
+import { createUserCredentialsRepository } from './user-credentials.repository';
 import {
   createUsersRepository,
   type UsersRepository,
@@ -54,7 +51,7 @@ describe('the approvals of account operations (real Postgres, #1665)', () => {
   let approvals: AccountApprovalsRepository;
   let realms: RealmsRepository;
   let users: UsersRepository;
-  let credentials: UserCredentialsRepository;
+  let credentials: ReturnType<typeof createUserCredentialsRepository>;
 
   beforeAll(async () => {
     dockerUp = await requireDockerOrSkip();
