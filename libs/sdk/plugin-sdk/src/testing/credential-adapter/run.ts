@@ -5,6 +5,7 @@ import type {
   CredentialAdapterContext,
   CredentialAdapterEgressRequest,
   CredentialAdapterEgressResponse,
+  CredentialAdapterLogger,
 } from '../../credential-adapter/adapter.js';
 import { MAX_APP_ASSERTION_LIFETIME_SECONDS } from '../../credential-adapter/contract.js';
 import { kitLogger, secretForms } from '../contract-kit.js';
@@ -22,8 +23,13 @@ import type {
  * @experimental
  */
 
-/** The other host the kit's redirects name. No request with a secret may reach it. */
-const REDIRECT_ORIGIN = 'https://elsewhere.kit.invalid';
+/**
+ * A host that is no platform's: where the kit's redirects and its foreign
+ * locations point.
+ *
+ * @experimental
+ */
+export const FOREIGN_HOST = 'elsewhere.kit.invalid';
 
 const METHODS: readonly string[] = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'];
 
@@ -37,8 +43,11 @@ export interface PlatformBehaviour extends CredentialAdapterKitAnswerOptions {
   /** Fail each request after the first `failAfter` of the call (default 0). */
   readonly failure?: () => CredentialAdapterEgressResponse;
   readonly failAfter?: number;
-  /** Answer each request that carries a secret with a redirect to another host. */
-  readonly redirectSecrets?: boolean;
+  /** Answer each request that carries a secret with a redirect to another origin. */
+  readonly redirect?: {
+    readonly status: number;
+    readonly location: (from: URL) => string;
+  };
 }
 
 /**
@@ -53,9 +62,9 @@ export type CallOutcome<T> = (
   readonly requests: number;
   /** What those of them that ask for a credential name. */
   readonly credentialRequests: readonly CredentialAdapterKitCredentialRequest[];
-  /** How many of its requests were answered with a redirect to another host. */
+  /** How many of its requests were answered with a redirect to another origin. */
   readonly redirects: number;
-  /** A request that carried a secret went to that host. */
+  /** A request that carried a secret went to an origin `origins()` does not name. */
   readonly sentSecretElsewhere: boolean;
 };
 
@@ -77,10 +86,15 @@ export class KitRun {
   readonly checks: string[] = [];
   readonly #scenario: CredentialAdapterKitScenario;
   readonly #guard: NetworkGuard;
-  readonly #logLines: string[] = [];
-  /** Every assertion the run signed and every credential it was answered. */
+  readonly #texts: { readonly where: string; readonly text: string }[] = [];
+  /**
+   * Every assertion the run signed, every credential it was answered, and
+   * everything the adapter sent as `authorization`: a credential it got for
+   * itself is one too.
+   */
   readonly #secrets = new Set<string>();
   #config: unknown;
+  #origins: ReadonlySet<string> = new Set();
 
   constructor(scenario: CredentialAdapterKitScenario, guard: NetworkGuard) {
     this.#scenario = scenario;
@@ -96,9 +110,15 @@ export class KitRun {
     throw new KitStop(problem);
   }
 
-  /** The config every later context holds: a frozen copy. */
-  useConfig(config: unknown): void {
-    this.#config = frozen(structuredClone(config));
+  /** The config every later context holds, and the origins it may call. */
+  use(config: unknown, origins: readonly string[]): void {
+    this.#config = frozen(config);
+    this.#origins = new Set(origins);
+  }
+
+  /** Whether the adapter may call `url`. */
+  isOwnOrigin(url: string): boolean {
+    return this.#origins.has(new URL(url).origin);
   }
 
   /** Look for `credential` in every log line and behind every redirect. */
@@ -106,9 +126,28 @@ export class KitRun {
     this.#secrets.add(credential);
   }
 
-  /** Whether a log line carries a secret of the run, in any of its usual forms. */
-  loggedSecret(): boolean {
-    return this.#logLines.some((line) => this.#holdsSecret(line));
+  /** Note where else a secret turned up. Read at the end, when all are known. */
+  noteText(where: string, value: unknown): void {
+    const lines: string[] = [];
+    kitLogger(lines).info({ value, bytes: bytesIn(value) }, '');
+    this.#texts.push(...lines.map((text) => ({ where, text })));
+  }
+
+  /** Each kind of place a secret of the run turned up in, in any of its usual forms. */
+  leaks(): readonly string[] {
+    const forms = this.#secretForms();
+    const found = this.#texts.filter(({ text }) =>
+      forms.some((form) => text.includes(form))
+    );
+    return [...new Set(found.map(({ where }) => where))];
+  }
+
+  /** `text` without a secret of the run: what the kit itself says is logged too. */
+  withoutSecrets(text: string): string {
+    return this.#secretForms().reduce(
+      (left, form) => left.replaceAll(form, '[secret]'),
+      text
+    );
   }
 
   /** Call into the adapter once, while the platform behaves as `behaviour` says. */
@@ -120,6 +159,7 @@ export class KitRun {
       requests: 0,
       credentialRequests: [] as CredentialAdapterKitCredentialRequest[],
       redirects: 0,
+      foreignOrigins: new Set<string>(),
       sentSecretElsewhere: false,
     };
     const request = async (
@@ -141,14 +181,21 @@ export class KitRun {
         this.#scenario.credentialRequest(call)
       );
       if (asked !== undefined) seen.credentialRequests.push(asked);
+      for (const credential of authorizations(call))
+        this.#secrets.add(credential);
+      this.noteText('a URL it called', url);
       const isSecret = this.#carriesSecret(call);
-      if (new URL(url).origin === REDIRECT_ORIGIN) {
+      if (!this.isOwnOrigin(url)) {
         seen.sentSecretElsewhere ||= isSecret;
-        return answer(404);
+        seen.foreignOrigins.add(new URL(url).origin);
+        throw new Error(
+          `egress refused: origins() does not name ${new URL(url).origin}`
+        );
       }
-      if (behaviour.redirectSecrets === true && isSecret) {
+      if (behaviour.redirect !== undefined && isSecret) {
+        const { status, location } = behaviour.redirect;
         seen.redirects += 1;
-        return answer(307, { location: `${REDIRECT_ORIGIN}/` });
+        return answer(status, { location: location(new URL(url)) });
       }
       if (
         behaviour.failure !== undefined &&
@@ -156,25 +203,42 @@ export class KitRun {
       ) {
         return behaviour.failure();
       }
-      const { alsoGrant } = behaviour;
-      return this.askPlatform(
-        call,
-        alsoGrant === undefined ? {} : { alsoGrant }
-      );
+      const { alsoGrant, withoutLists } = behaviour;
+      return this.askPlatform(call, {
+        ...(alsoGrant === undefined ? {} : { alsoGrant }),
+        ...(withoutLists === undefined ? {} : { withoutLists }),
+      });
     };
     const context: CredentialAdapterContext = Object.freeze({
       config: this.#config,
       egress: Object.freeze({ request }),
       signAppAssertion: (asked: AppAssertionRequest) => this.#sign(asked),
-      log: Object.freeze(kitLogger(this.#logLines)),
+      log: Object.freeze(this.#logger()),
     });
     try {
       // A synchronous throw is a rejection, as the host's `await` reads it.
       const value = await Promise.resolve().then(() => work(context));
       return { kind: 'answered', value, ...seen };
     } catch (error) {
+      this.noteText('an error it rejected with', error);
       return { kind: 'failed', error, ...seen };
+    } finally {
+      // Where the kit itself sent the adapter elsewhere, `no-redirect` tells.
+      if (behaviour.redirect === undefined) {
+        for (const origin of seen.foreignOrigins) {
+          this.fail(
+            'own-origins',
+            `the adapter called ${origin}, which origins() does not name${seen.sentSecretElsewhere ? ', with an app assertion or a credential' : ''}`
+          );
+        }
+      }
     }
+  }
+
+  #logger(): CredentialAdapterLogger {
+    const write = (fields: Record<string, unknown>, message: string): void =>
+      this.noteText('a log line', { message, fields });
+    return { debug: write, info: write, warn: write, error: write };
   }
 
   /** Send `call` to the author's platform, which may use the network itself. */
@@ -216,26 +280,23 @@ export class KitRun {
     return assertion;
   }
 
-  #carriesSecret({
-    url,
-    headers,
-    body,
-  }: CredentialAdapterEgressRequest): boolean {
-    const values = Object.values(headers ?? {});
-    return [
+  #carriesSecret(call: CredentialAdapterEgressRequest): boolean {
+    const { url, headers, body } = call;
+    const texts = [
       url,
-      ...values,
-      ...values.map(basicCredentials),
+      ...Object.values(headers ?? {}),
+      ...authorizations(call),
       typeof body === 'string' || body === undefined
         ? (body ?? '')
         : Buffer.from(body).toString('utf8'),
-    ].some((text) => this.#holdsSecret(text));
+    ];
+    return this.#secretForms().some((form) =>
+      texts.some((text) => text.includes(form))
+    );
   }
 
-  #holdsSecret(text: string): boolean {
-    return secretForms([...this.#secrets], []).some((form) =>
-      text.includes(form)
-    );
+  #secretForms(): readonly string[] {
+    return secretForms([...this.#secrets], []);
   }
 }
 
@@ -284,12 +345,39 @@ function unsignedAssertion(claims: Readonly<Record<string, unknown>>): string {
   ].join('.');
 }
 
-/** What an HTTP Basic `authorization` holds, or `''`. */
-function basicCredentials(header: string): string {
-  const [, encoded] = /^basic (.+)$/i.exec(header) ?? [];
-  return encoded === undefined
-    ? ''
-    : Buffer.from(encoded, 'base64').toString('utf8');
+/** What a request proves who it is from with: the password of HTTP Basic, or the token. */
+function authorizations({
+  headers,
+}: CredentialAdapterEgressRequest): readonly string[] {
+  return Object.entries(headers ?? {})
+    .filter(([name]) => name.toLowerCase() === 'authorization')
+    .map(([, value]) => {
+      const [, scheme = '', credentials = value] =
+        /^(\S+) +(.+)$/.exec(value) ?? [];
+      return scheme.toLowerCase() === 'basic'
+        ? Buffer.from(credentials, 'base64')
+            .toString('utf8')
+            .replace(/^[^:]*:/, '')
+        : credentials;
+    })
+    .filter((credentials) => credentials !== '');
+}
+
+/** The binary data inside `value`, as the text it may be: an answer's body, logged whole. */
+function bytesIn(value: unknown, seen = new Set<unknown>()): readonly string[] {
+  if (typeof value !== 'object' || value === null || seen.has(value)) return [];
+  seen.add(value);
+  if (ArrayBuffer.isView(value)) {
+    return [
+      Buffer.from(value.buffer, value.byteOffset, value.byteLength).toString(
+        'utf8'
+      ),
+    ];
+  }
+  return [
+    ...Object.values(value),
+    value instanceof Error && value.cause,
+  ].flatMap((member) => bytesIn(member, seen));
 }
 
 /** `value`, plain data, frozen at every depth. */

@@ -42,6 +42,7 @@ let replaced:
   | {
       readonly fetch: typeof fetch;
       readonly connect: typeof Socket.prototype.connect;
+      readonly guardedFetch: typeof fetch;
     }
   | undefined;
 
@@ -55,13 +56,14 @@ function raise(): void {
   // oxlint-disable-next-line typescript/unbound-method -- called with `apply`
   const { connect } = Socket.prototype;
   const original = { fetch: globalThis.fetch, connect };
-  replaced = original;
-  globalThis.fetch = (...call) => {
+  const guardedFetch: typeof fetch = (...call) => {
     const run = runs.getStore();
     if (run === undefined) return original.fetch(...call);
     run.count += 1;
     return Promise.reject(refusal());
   };
+  replaced = { ...original, guardedFetch };
+  globalThis.fetch = guardedFetch;
   Socket.prototype.connect = function refusedConnect(
     this: Socket,
     ...call: unknown[]
@@ -79,7 +81,10 @@ function raise(): void {
 function lower(): void {
   active -= 1;
   if (active > 0 || replaced === undefined) return;
-  globalThis.fetch = replaced.fetch;
+  // The sign-in kit replaces `fetch` too. Where it did so after this guard, or
+  // put its own original back before it, what is there is not this guard's.
+  if (globalThis.fetch === replaced.guardedFetch)
+    globalThis.fetch = replaced.fetch;
   Socket.prototype.connect = replaced.connect;
   replaced = undefined;
 }

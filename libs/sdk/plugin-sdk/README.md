@@ -195,9 +195,10 @@ export const credentialAdapter: CredentialAdapter<
   contract: CREDENTIAL_ADAPTER_CONTRACT,
   name: 'code-example',
   configSchema, // no secret: QAuth's signer holds the platform's key
+  origins: ({ origin }) => [new URL(origin).origin], // QAuth refuses any other
   deletable: true,
   async resolveResource(location, context) {
-    /* the platform's own id, the account and the installation */
+    /* the platform's own id, the installation and the account it is on */
   },
   async vend({ resources, permissions }, context) {
     /* ask for exactly these; answer what the platform says it granted */

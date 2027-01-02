@@ -1,7 +1,9 @@
 import type {
+  CredentialAdapterAccount,
   CredentialAdapterEgressRequest,
   CredentialAdapterEgressResponse,
   CredentialAdapterIdentity,
+  CredentialAdapterInstallation,
 } from '../../credential-adapter/adapter.js';
 
 /**
@@ -27,17 +29,39 @@ export interface CredentialAdapterKitScenario {
    * both of one installation.
    */
   readonly locations: readonly [string, string, ...string[]];
-  /** At least two permissions the identity has at each of them. */
+  /** The account that installation is on. */
+  readonly account: CredentialAdapterAccount;
+  /**
+   * Other spellings of the first location that the platform takes for the same
+   * place: in other letters, or under a former name.
+   */
+  readonly otherSpellings: readonly [string, ...string[]];
+  /**
+   * At least two permissions the identity has at each of them. None covers
+   * another, as write covers read: a platform with one level for each permission
+   * would be asked for the higher one alone.
+   */
   readonly permissions: readonly [string, string, ...string[]];
   /** A place of the same form that the platform does not have. */
   readonly missingLocation: string;
+  /** What there is for the checks of `ownIdentities`; needed by an adapter that has them. */
+  readonly ownIdentities?: {
+    /** An installation of the identity by a stranger, on another account. */
+    readonly otherInstallation: CredentialAdapterInstallation;
+    /**
+     * Whether the platform gives the list of installations in pages. With `true`
+     * the two installations of the run must not fit on one.
+     */
+    readonly isListPaged: boolean;
+  };
   /**
    * Answer one call as the platform would. A request for a credential is
    * granted exactly what it asks for, or everything where it names no list, and
    * `options.alsoGrant` beside it.
    *
    * The kit deletes credentials and, with `ownIdentities`, removes the
-   * installation of `locations`: the platform keeps track of both.
+   * installation of `locations`: the platform keeps track of both, and does not
+   * take the deletion of a credential that is gone.
    */
   egress(
     request: CredentialAdapterEgressRequest,
@@ -46,7 +70,9 @@ export interface CredentialAdapterKitScenario {
   /**
    * What `request` asks a credential for, in the contract's words, or
    * `undefined` for any other request. A list the request does not have stays
-   * out of the answer: the kit fails an adapter that leaves one out.
+   * out of the answer: the kit fails an adapter that leaves one out. A request
+   * that an adapter makes to read something, outside `vend()`, may name its
+   * resources in another way than by id: answer what it says.
    */
   credentialRequest(
     request: CredentialAdapterEgressRequest
@@ -70,12 +96,19 @@ export interface CredentialAdapterKitScenario {
 export interface CredentialAdapterKitAnswerOptions {
   /**
    * What the platform grants beside what it was asked for, as one that reads a
-   * request more widely than it was meant. Its answer says so.
+   * request more widely than it was meant. Its answer says so. The permission is
+   * one of the scenario's, or `kit:unknown-grant`, which stands for one of the
+   * platform's that the adapter has no string for: give it any such name.
    */
   readonly alsoGrant?: {
     readonly resourceId: string;
     readonly permission: string;
   };
+  /**
+   * The answer to a request for a credential leaves out which resources and
+   * which permissions were granted.
+   */
+  readonly withoutLists?: true;
 }
 
 /**
@@ -84,7 +117,7 @@ export interface CredentialAdapterKitAnswerOptions {
  * @experimental
  */
 export interface CredentialAdapterKitCredentialRequest {
-  /** The platform's ids of the resources the request names. */
+  /** The resources the request names: by the platform's ids, in `vend()`. */
   readonly resourceIds?: readonly string[] | undefined;
   /** The permissions the request names, in the adapter's strings. */
   readonly permissions?: readonly string[] | undefined;

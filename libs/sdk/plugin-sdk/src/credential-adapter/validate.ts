@@ -6,6 +6,14 @@ import {
 } from './contract.js';
 
 /**
+ * A permission in an adapter's strings, as an agent's rights hold one.
+ *
+ * @internal
+ * @experimental
+ */
+export const CREDENTIAL_ADAPTER_PERMISSION_PATTERN = /^[!-~]{1,128}$/;
+
+/**
  * The static checks of the credential adapter contract (#1657): what an adapter
  * must be before QAuth calls it. The test kit runs them first.
  *
@@ -59,10 +67,16 @@ export function credentialAdapterProblems(value: unknown): string[] {
   if (!isRecord(schema) || typeof schema['safeParse'] !== 'function') {
     problems.push('configSchema must be a Zod schema');
   }
-  if (typeof value['deletable'] !== 'boolean') {
-    problems.push('deletable must be true or false');
-  }
-  for (const member of ['resolveResource', 'vend', 'deleteCredential']) {
+  problems.push(
+    ...credentialAdapterDeletableProblems(value['deletable']),
+    ...impliedPermissionsProblems(value['impliedPermissions'])
+  );
+  for (const member of [
+    'origins',
+    'resolveResource',
+    'vend',
+    'deleteCredential',
+  ]) {
     if (typeof value[member] !== 'function')
       problems.push(`${member} must be a function`);
   }
@@ -101,6 +115,34 @@ export function credentialAdapterNameProblems(name: unknown): string[] {
     ? []
     : [
         'name must be 1 to 32 lower-case letters, digits and hyphens, and start with no hyphen',
+      ];
+}
+
+/**
+ * The problems of `deletable`, of an adapter or its manifest.
+ *
+ * @internal
+ * @experimental
+ */
+export function credentialAdapterDeletableProblems(
+  deletable: unknown
+): string[] {
+  return typeof deletable === 'boolean'
+    ? []
+    : ['deletable must be true or false'];
+}
+
+function impliedPermissionsProblems(implied: unknown): string[] {
+  return implied === undefined ||
+    (Array.isArray(implied) &&
+      implied.every(
+        (entry) =>
+          typeof entry === 'string' &&
+          CREDENTIAL_ADAPTER_PERMISSION_PATTERN.test(entry)
+      ))
+    ? []
+    : [
+        'impliedPermissions must list permissions, each 1 to 128 printable ASCII characters without spaces',
       ];
 }
 

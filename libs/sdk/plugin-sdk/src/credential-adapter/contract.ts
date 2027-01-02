@@ -66,11 +66,12 @@ export const CREDENTIAL_ADAPTER_NAME_PATTERN = /^[a-z0-9][a-z0-9-]{0,31}$/;
  * Every reason an adapter may fail for; the list is closed:
  *
  * - `unknown_action`: a permission it was handed is none it knows. It asks the
- *   platform for nothing then: dropping the one it does not know would vend a
- *   credential other than the one that was asked for.
+ *   platform for no credential then: dropping the one it does not know would vend
+ *   a credential other than the one that was asked for.
  * - `not_found`: the platform says that what was named does not exist, or that
  *   the identity does not reach it.
- * - `rate_limited`: the platform takes no more calls for now.
+ * - `rate_limited`: the platform takes no more calls for now, whichever status it
+ *   says so with. Some answer `403` with a header that tells it from a refusal.
  * - `unavailable`: the platform did not answer, or answered with an error of
  *   its own (a `5xx`) or with something the adapter cannot read.
  * - `refused`: the platform answered, and said no.

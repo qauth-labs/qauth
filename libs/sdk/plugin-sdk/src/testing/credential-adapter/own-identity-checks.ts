@@ -1,7 +1,9 @@
+import { isDeepStrictEqual } from 'node:util';
+
 import type { CredentialAdapterResource } from '../../credential-adapter/adapter.js';
 import { describe } from '../contract-kit.js';
 import { accepted, answered, expectCode, type Subject } from './outcome.js';
-import { answer, type CallOutcome, type PlatformBehaviour } from './run.js';
+import type { CallOutcome, PlatformBehaviour } from './run.js';
 
 /**
  * The checks of `ownIdentities` (#1657). They end with the removal of the
@@ -17,10 +19,18 @@ export async function checkOwnIdentities(
   const own = adapter.ownIdentities;
   if (own === undefined) return;
   const rule = 'own-identities';
+  if (scenario.ownIdentities === undefined) {
+    return run.stop(
+      rule,
+      'the scenario must have ownIdentities for an adapter that has them'
+    );
+  }
+  const { otherInstallation, isListPaged } = scenario.ownIdentities;
 
   const identity = await answered(subject, rule, 'identify', (context) =>
     own.identify(context)
   );
+  run.noteText('the proof of identify()', identity.proof);
   if (identity.upstreamId !== scenario.identity.upstreamId) {
     run.fail(
       rule,
@@ -32,7 +42,7 @@ export async function checkOwnIdentities(
     const read = await answered(subject, rule, 'readAccount', (context) =>
       own.readAccount(query, context)
     );
-    if (read.id !== account.id) {
+    if (!isDeepStrictEqual(read, account)) {
       run.fail(
         rule,
         `readAccount() by ${Object.keys(query).join()} answered another account than resolveResource()`
@@ -52,28 +62,25 @@ export async function checkOwnIdentities(
 
   const list = (behaviour?: PlatformBehaviour) =>
     run.call((context) => own.listInstallations(context), behaviour);
+  const read = (outcome: CallOutcome<unknown>) =>
+    accepted(run, rule, 'listInstallations', outcome);
   const whole = await list();
-  const isListed = (outcome: CallOutcome<unknown>) =>
-    accepted(run, rule, 'listInstallations', outcome).some(
-      ({ id }) => id === installationId
-    );
-  if (!isListed(whole)) {
+  const installations = read(whole);
+  for (const expected of [{ id: installationId, account }, otherInstallation]) {
+    const found = installations.find(({ id }) => id === expected.id);
+    if (found === undefined) {
+      run.fail(rule, `listInstallations() left out ${expected.id}`);
+    } else if (!isDeepStrictEqual(found.account, expected.account)) {
+      run.fail(
+        rule,
+        `listInstallations() answered another account for ${expected.id} than the one it is on`
+      );
+    }
+  }
+  if (isListPaged && whole.requests < 2) {
     run.fail(
       rule,
-      `listInstallations() left out ${installationId}, the installation of the scenario's locations`
-    );
-  }
-  if (whole.requests > 1) {
-    expectCode(
-      run,
-      rule,
-      'listInstallations',
-      await list({
-        failure: () => answer(503),
-        failAfter: whole.requests - 1,
-      }),
-      'unavailable',
-      'when the last page of the list could not be read'
+      'the whole list took one request, and the scenario says it comes in pages (isListPaged): either the adapter reads the first page alone, or the platform has to put its installations on two'
     );
   }
 
@@ -88,11 +95,15 @@ export async function checkOwnIdentities(
       );
     }
   }
-  if (isListed(await list())) {
+  const left = read(await list()).map(({ id }) => id);
+  if (left.includes(installationId)) {
     run.fail(
       rule,
       'removeInstallation() resolved, and the platform still lists the installation'
     );
+  }
+  if (!left.includes(otherInstallation.id)) {
+    run.fail(rule, 'removeInstallation() removed another installation too');
   }
   run.checks.push(rule);
 }

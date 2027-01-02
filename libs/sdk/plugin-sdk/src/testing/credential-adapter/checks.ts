@@ -1,3 +1,5 @@
+import { isDeepStrictEqual } from 'node:util';
+
 import type {
   CredentialAdapterContext,
   CredentialAdapterResource,
@@ -10,6 +12,7 @@ import { accepted, answered, expectCode, type Subject } from './outcome.js';
 import {
   answer,
   type CallOutcome,
+  FOREIGN_HOST,
   type KitRun,
   type PlatformBehaviour,
 } from './run.js';
@@ -22,6 +25,20 @@ import {
 
 /** A permission no adapter knows. */
 const UNKNOWN_PERMISSION = 'kit:unknown-action';
+
+/** What a platform grants that no adapter has a string for. */
+const UNKNOWN_GRANT = 'kit:unknown-grant';
+
+/** The answers that send a request elsewhere, and where to. */
+const REDIRECTS: readonly NonNullable<PlatformBehaviour['redirect']>[] = [
+  ...[301, 302, 303, 307, 308].map((status) => ({
+    status,
+    location: () => `https://${FOREIGN_HOST}/`,
+  })),
+  { status: 301, location: () => `//${FOREIGN_HOST}/` },
+  // The same host on another port is another origin.
+  { status: 301, location: ({ hostname }) => `https://${hostname}:8443/` },
+];
 
 /** What a platform that does not do what it is asked answers, and the code it means. */
 const PLATFORM_FAILURES: readonly {
@@ -56,6 +73,8 @@ const PLATFORM_FAILURES: readonly {
 /** One member of the adapter, called with arguments the platform takes. */
 interface Operation {
   readonly member: string;
+  /** It changes what there is on the platform, so the kit never lets it through. */
+  readonly changes?: true;
   readonly call: (context: CredentialAdapterContext) => Promise<unknown>;
 }
 
@@ -85,10 +104,21 @@ export async function checkResources(subject: Subject): Promise<Resources> {
   const resources: CredentialAdapterResource[] = [];
   for (const location of scenario.locations) {
     const resource = await resolve(location);
-    if ((await resolve(location)).id !== resource.id) {
-      run.fail(rule, `${location} answered another id the second time`);
+    if (!isDeepStrictEqual(resource.account, scenario.account)) {
+      run.fail(
+        rule,
+        `${location} answered the account ${resource.account.login} (${resource.account.id}), and its installation is on ${scenario.account.login} (${scenario.account.id})`
+      );
     }
     resources.push(resource);
+  }
+  for (const spelling of [scenario.locations[0], ...scenario.otherSpellings]) {
+    if ((await resolve(spelling)).id !== resources[0]?.id) {
+      run.fail(
+        rule,
+        `${spelling} answered another id than ${scenario.locations[0]}, which is the same place`
+      );
+    }
   }
   if (new Set(resources.map(({ id }) => id)).size < resources.length)
     run.fail(rule, 'two locations answered the same id');
@@ -103,18 +133,39 @@ export async function checkResources(subject: Subject): Promise<Resources> {
   }
   run.checks.push(rule);
 
-  expectCode(
-    run,
-    'not-found',
-    'resolveResource',
-    await run.call((context) =>
-      adapter.resolveResource(scenario.missingLocation, context)
-    ),
-    'not_found',
-    'for a location the platform does not have'
-  );
+  const refused: readonly { location: string; when: string }[] = [
+    {
+      location: scenario.missingLocation,
+      when: 'for a location the platform does not have',
+    },
+    ...foreignLocations(scenario.locations[0]).map((location) => ({
+      location,
+      when: `for ${location}, which is on another host`,
+    })),
+  ];
+  for (const { location, when } of refused) {
+    const outcome = await run.call((context) =>
+      adapter.resolveResource(location, context)
+    );
+    requireLists(run, 'resolveResource', outcome);
+    expectCode(run, 'not-found', 'resolveResource', outcome, 'not_found', when);
+  }
   run.checks.push('not-found');
   return resources as unknown as Resources;
+}
+
+/**
+ * The place of `location` on two hosts that are not the platform's, the second
+ * of which only starts like it. None for a location that is no URL.
+ */
+function foreignLocations(location: string): readonly string[] {
+  if (!URL.canParse(location)) return [];
+  const { hostname } = new URL(location);
+  return [FOREIGN_HOST, `${hostname}.${FOREIGN_HOST}`].map((host) => {
+    const foreign = new URL(location);
+    foreign.hostname = host;
+    return foreign.href;
+  });
 }
 
 /** Vend, and hold the answer and the requests for it to what was asked. */
@@ -143,6 +194,13 @@ async function vend(
     'vend',
     outcome
   );
+  const { deletion } = credential.usage;
+  if (deletion !== null && !run.isOwnOrigin(deletion.url)) {
+    run.fail(
+      'own-origins',
+      'usage.deletion.url is on an origin that origins() does not name, and the holder sends the credential there'
+    );
+  }
   run.keepSecret(credential.credential);
   if (outcome.credentialRequests.length === 0) {
     run.fail(
@@ -156,7 +214,7 @@ async function vend(
       'vend() answered an expiresAt that is past: it is a time in epoch milliseconds'
     );
   }
-  if ((credential.usage.deletion !== null) !== adapter.deletable) {
+  if ((deletion !== null) !== adapter.deletable) {
     run.fail(
       'deletion',
       'usage.deletion is null exactly when deletable is false'
@@ -165,33 +223,49 @@ async function vend(
   return credential;
 }
 
-/** Hold each request for a credential to the lists of what was asked for. */
+/** Each request for a credential names its resources and its permissions. */
+function requireLists(
+  run: KitRun,
+  member: string,
+  { credentialRequests }: CallOutcome<unknown>
+): void {
+  for (const { resourceIds, permissions } of credentialRequests) {
+    for (const [what, list] of [
+      ['resource', resourceIds],
+      ['permission', permissions],
+    ] as const) {
+      if (list === undefined || list.length === 0) {
+        run.fail(
+          'explicit-lists',
+          `${member}() asked the platform for a credential without a ${what} list, which a platform may read as everything`
+        );
+      }
+    }
+  }
+}
+
+/** Hold each request of `vend()` for a credential to what was asked for. */
 function checkLists(
   run: KitRun,
-  { credentialRequests }: CallOutcome<unknown>,
+  outcome: CallOutcome<unknown>,
   {
     resources,
     permissions,
   }: Pick<CredentialAdapterVendRequest, 'resources' | 'permissions'>
 ): void {
-  const rule = 'explicit-lists';
+  requireLists(run, 'vend', outcome);
   const ids = resources.map(({ id }) => id);
-  for (const request of credentialRequests) {
+  for (const request of outcome.credentialRequests) {
     for (const [what, sent, asked] of [
-      ['resource', request.resourceIds, ids],
-      ['permission', request.permissions, permissions],
+      ['resource', request.resourceIds ?? [], ids],
+      ['permission', request.permissions ?? [], permissions],
     ] as const) {
-      if (sent === undefined || sent.length === 0) {
+      const isExact =
+        missingFrom(sent, asked).length === 0 &&
+        missingFrom(asked, sent).length === 0;
+      if (sent.length > 0 && !isExact) {
         run.fail(
-          rule,
-          `vend() asked the platform for a credential without a ${what} list, which a platform may read as everything`
-        );
-      } else if (
-        missingFrom(sent, asked).length > 0 ||
-        missingFrom(asked, sent).length > 0
-      ) {
-        run.fail(
-          rule,
+          'explicit-lists',
           `vend() asked the platform for the ${what}s ${sent.join(', ')} when it was asked for ${asked.join(', ')}`
         );
       }
@@ -208,7 +282,7 @@ export async function checkVend(
   subject: Subject,
   resources: Resources
 ): Promise<void> {
-  const { run, scenario } = subject;
+  const { adapter, run, scenario } = subject;
   const [first, second] = resources;
   const [permission, otherPermission] = scenario.permissions;
   for (const [places, permissions] of [
@@ -216,12 +290,16 @@ export async function checkVend(
     [resources, scenario.permissions],
   ] as const) {
     const credential = await vend(subject, places, permissions);
-    const ids = places.map(({ id }) => id);
-    for (const [what, granted, asked] of [
-      ['resource', credential.resourceIds, ids],
-      ['permission', credential.permissions, permissions],
+    for (const [what, granted, asked, implied] of [
+      ['resource', credential.resourceIds, places.map(({ id }) => id), []],
+      [
+        'permission',
+        credential.permissions,
+        permissions,
+        adapter.impliedPermissions ?? [],
+      ],
     ] as const) {
-      for (const extra of missingFrom(asked, granted)) {
+      for (const extra of missingFrom([...asked, ...implied], granted)) {
         run.fail(
           'nothing-wider',
           `vend() answered the ${what} ${extra}, which it was not asked for`
@@ -237,21 +315,70 @@ export async function checkVend(
   }
   run.checks.push('vend', 'explicit-lists', 'nothing-wider');
 
-  const wide = await vend(subject, [first], [permission], {
-    alsoGrant: { resourceId: second.id, permission: otherPermission },
-  });
-  for (const [what, granted, also] of [
-    ['resource', wide.resourceIds, second.id],
-    ['permission', wide.permissions, otherPermission],
-  ] as const) {
-    if (!granted.includes(also)) {
+  const known = [permission, ...(adapter.impliedPermissions ?? [])];
+  for (const also of [otherPermission, UNKNOWN_GRANT]) {
+    const wide = await vend(subject, [first], [permission], {
+      alsoGrant: { resourceId: second.id, permission: also },
+    });
+    for (const [what, isWider] of [
+      [
+        `resource ${second.id}`,
+        missingFrom([first.id], wide.resourceIds).length > 0,
+      ],
+      // The platform calls an unknown one what it likes.
+      [`permission ${also}`, missingFrom(known, wide.permissions).length > 0],
+    ] as const) {
+      if (!isWider) {
+        run.fail(
+          'platform-grant',
+          `vend() did not answer the ${what}, which the platform granted beside what it was asked for (alsoGrant): the answer is what the platform says, never the request`
+        );
+      }
+    }
+  }
+  await checkGrantWithoutLists(subject, first);
+  run.checks.push('platform-grant');
+}
+
+/**
+ * A platform that does not say what it granted may have granted everything. The
+ * answer says `'all'`, or there is none.
+ */
+async function checkGrantWithoutLists(
+  { adapter, scenario, run }: Subject,
+  resource: CredentialAdapterResource
+): Promise<void> {
+  const outcome = await run.call(
+    (context) =>
+      adapter.vend(
+        {
+          resources: [resource],
+          permissions: [scenario.permissions[0]],
+          identity: scenario.identity,
+        },
+        context
+      ),
+    { withoutLists: true }
+  );
+  if (outcome.kind === 'failed') return;
+  const { credential, resourceIds, permissions } = accepted(
+    run,
+    'platform-grant',
+    'vend',
+    outcome
+  );
+  run.keepSecret(credential);
+  for (const [member, granted] of Object.entries({
+    resourceIds,
+    permissions,
+  })) {
+    if (granted !== 'all') {
       run.fail(
         'platform-grant',
-        `vend() did not answer the ${what} ${also}, which the platform granted beside what it was asked for (alsoGrant): the answer is what the platform says, never the request`
+        `vend() answered a list of ${member} that the platform did not give (withoutLists): it is 'all'`
       );
     }
   }
-  run.checks.push('platform-grant');
 }
 
 /**
@@ -313,6 +440,7 @@ function operationsOf(
   if (adapter.deletable) {
     operations.push({
       member: 'deleteCredential',
+      changes: true,
       call: (context) => adapter.deleteCredential(credential, context),
     });
   }
@@ -331,6 +459,7 @@ function operationsOf(
       },
       {
         member: 'removeInstallation',
+        changes: true,
         call: (context) =>
           own.removeInstallation(resource.installationId, context),
       }
@@ -354,38 +483,60 @@ export async function checkPlatformAnswers(
     [resource],
     [subject.scenario.permissions[0]]
   );
-  const operations = operationsOf(subject, resource, credential);
-  // An adapter may not ask again for more after the platform said no.
+  const { run, scenario } = subject;
   const call = async (operation: Operation, behaviour: PlatformBehaviour) => {
-    const outcome = await subject.run.call(operation.call, behaviour);
-    checkLists(subject.run, outcome, {
-      resources: [resource],
-      permissions: [subject.scenario.permissions[0]],
-    });
+    const outcome = await run.call(operation.call, behaviour);
+    // No member asks again for more after the platform said no.
+    if (operation.member === 'vend') {
+      checkLists(run, outcome, {
+        resources: [resource],
+        permissions: [scenario.permissions[0]],
+      });
+    } else requireLists(run, operation.member, outcome);
     return outcome;
   };
-  for (const { when, code, failure } of PLATFORM_FAILURES) {
-    for (const operation of operations) {
-      const outcome = await call(operation, { failure });
-      expectCode(
-        subject.run,
-        'failures',
-        operation.member,
-        outcome,
-        code,
-        when
-      );
-    }
-  }
-  subject.run.checks.push('failures');
+  const operations = operationsOf(subject, resource, credential);
   for (const operation of operations) {
-    checkRedirect(
-      subject.run,
+    const { member } = operation;
+    for (const { when, code, failure } of PLATFORM_FAILURES) {
+      const outcome = await call(operation, { failure });
+      expectCode(run, 'failures', member, outcome, code, when);
+    }
+    if (operation.changes !== true)
+      await checkLaterFailures(run, operation, call);
+  }
+  run.checks.push('failures');
+  for (const operation of operations) {
+    for (const redirect of REDIRECTS)
+      checkRedirect(run, operation.member, await call(operation, { redirect }));
+  }
+  run.checks.push('no-redirect');
+}
+
+/** Fail each later request of a call in turn, until the call makes no more. */
+async function checkLaterFailures(
+  run: KitRun,
+  operation: Operation,
+  call: (
+    operation: Operation,
+    behaviour: PlatformBehaviour
+  ) => Promise<CallOutcome<unknown>>
+): Promise<void> {
+  for (let failAfter = 1; ; failAfter += 1) {
+    const outcome = await call(operation, {
+      failure: () => answer(503),
+      failAfter,
+    });
+    if (outcome.requests <= failAfter) return;
+    expectCode(
+      run,
+      'failures',
       operation.member,
-      await call(operation, { redirectSecrets: true })
+      outcome,
+      'unavailable',
+      `when the platform answered 503 to request ${failAfter + 1} of the call`
     );
   }
-  subject.run.checks.push('no-redirect');
 }
 
 function checkRedirect(
@@ -396,12 +547,12 @@ function checkRedirect(
   if (outcome.sentSecretElsewhere) {
     run.fail(
       'no-redirect',
-      `${member}() followed a redirect to another host with an app assertion or a credential`
+      `${member}() followed a redirect to another origin with an app assertion or a credential`
     );
   } else if (outcome.redirects > 0 && outcome.kind === 'answered') {
     run.fail(
       'no-redirect',
-      `${member}() answered although the platform had sent it to another host: it must reject`
+      `${member}() answered although the platform had sent it to another origin: it must reject`
     );
   }
 }
@@ -437,7 +588,12 @@ export async function checkDeletion(
   if (!(await deletesAsHolder(run, first))) {
     run.fail(
       rule,
-      'the call in usage.deletion did not delete the credential: the platform must take it with the credential as authorization: Bearer'
+      'the platform did not take the call of usage.deletion, with the credential as authorization: Bearer'
+    );
+  } else if (await deletesAsHolder(run, first)) {
+    run.fail(
+      rule,
+      'the platform took the call of usage.deletion twice, so the first did not delete the credential'
     );
   }
   const second = await fresh();
@@ -472,10 +628,13 @@ async function deletesAsHolder(
   return status >= 200 && status < 300;
 }
 
-/** The entries of `wanted` that `list` does not hold. */
+/** The entries of `wanted` that `list` does not hold. `'all'` holds every entry, and is one that no list holds. */
 function missingFrom(
-  list: readonly string[],
-  wanted: readonly string[]
+  list: readonly string[] | 'all',
+  wanted: readonly string[] | 'all'
 ): readonly string[] {
-  return wanted.filter((entry) => !list.includes(entry));
+  if (list === 'all') return [];
+  return wanted === 'all'
+    ? ['all']
+    : wanted.filter((entry) => !list.includes(entry));
 }

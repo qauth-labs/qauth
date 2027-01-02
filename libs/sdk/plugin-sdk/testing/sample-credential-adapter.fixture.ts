@@ -23,8 +23,9 @@ import type {
  *
  * The platform has what the contract's rules are about: numeric ids past the
  * safe integer range, a repository with a former name that redirects, a list of
- * installations in pages, credentials that can be deleted, and a token request
- * that grants everything where it names no list.
+ * installations in pages, one level for each permission, a permission that every
+ * credential has, credentials that can be deleted, and a token request that
+ * grants everything where it names no list.
  */
 
 const ORIGIN = 'https://code.example';
@@ -37,13 +38,47 @@ const sampleConfigSchema = z.strictObject({
 type SampleConfig = z.output<typeof sampleConfigSchema>;
 type Context = CredentialAdapterContext<SampleConfig>;
 
-/** The permissions of an agent's rights, each with the platform's name and level. */
-const PERMISSIONS: ReadonlyMap<string, readonly [name: string, level: string]> =
-  new Map([
-    ['contents:read', ['contents', 'read']],
-    ['contents:write', ['contents', 'write']],
-    ['issues:write', ['issues', 'write']],
-  ]);
+/** The platform's levels: each covers those before it. */
+const LEVELS = ['read', 'write'];
+
+/** The permissions of an agent's rights, which are `<name>:<level>`. */
+const PERMISSIONS: ReadonlySet<string> = new Set([
+  'contents:read',
+  'contents:write',
+  'issues:write',
+]);
+
+/** The platform takes one level for each name: the highest of those asked for. */
+function levelsOf(permissions: readonly string[]): Record<string, string> {
+  const levels: Record<string, string> = {};
+  for (const permission of permissions) {
+    if (!PERMISSIONS.has(permission)) {
+      throw new CredentialAdapterError(
+        'unknown_action',
+        `this platform has no permission ${permission}`
+      );
+    }
+    const [name = '', level = ''] = permission.split(':');
+    if (LEVELS.indexOf(level) > LEVELS.indexOf(levels[name] ?? ''))
+      levels[name] = level;
+  }
+  return levels;
+}
+
+/** What was granted, in the strings of `asked`: also those a higher level covers. */
+function grantedOf(
+  levels: Readonly<Record<string, string>>,
+  asked: readonly string[]
+): readonly string[] {
+  const covered = asked.filter((permission) => {
+    const [name = '', level = ''] = permission.split(':');
+    return LEVELS.indexOf(level) < LEVELS.indexOf(levels[name] ?? '');
+  });
+  return [
+    ...Object.entries(levels).map(([name, level]) => `${name}:${level}`),
+    ...covered,
+  ];
+}
 
 /** The platform's JSON, with each number as its text: an id may be past the safe range. */
 function read(body: Uint8Array): unknown {
@@ -142,7 +177,9 @@ export const sampleCredentialAdapter: CredentialAdapter<SampleConfig> = {
   contract: CREDENTIAL_ADAPTER_CONTRACT,
   name: 'sample-host',
   configSchema: sampleConfigSchema,
+  origins: ({ origin }) => [new URL(origin).origin],
   deletable: true,
+  impliedPermissions: ['metadata:read'],
 
   async resolveResource(location, context): Promise<CredentialAdapterResource> {
     const url = URL.canParse(location) ? new URL(location) : undefined;
@@ -171,16 +208,7 @@ export const sampleCredentialAdapter: CredentialAdapter<SampleConfig> = {
   },
 
   async vend({ resources, permissions }, context) {
-    const mapped = permissions.map((permission) => {
-      const known = PERMISSIONS.get(permission);
-      if (known === undefined) {
-        throw new CredentialAdapterError(
-          'unknown_action',
-          `this platform has no permission ${permission}`
-        );
-      }
-      return known;
-    });
+    const levels = levelsOf(permissions);
     const [installation] = resources.map(
       ({ installationId }) => installationId
     );
@@ -191,21 +219,23 @@ export const sampleCredentialAdapter: CredentialAdapter<SampleConfig> = {
       z.object({
         token: z.string(),
         expires_at: z.iso.datetime(),
-        repository_ids: z.array(z.string()),
-        permissions: z.record(z.string(), z.string()),
+        repository_ids: z.array(z.string()).optional(),
+        permissions: z.record(z.string(), z.string()).optional(),
       }),
       {
         repository_ids: resources.map(({ id }) => id),
-        permissions: Object.fromEntries(mapped),
+        permissions: levels,
       }
     );
     return {
       credential: granted.token,
       expiresAt: Date.parse(granted.expires_at),
-      resourceIds: granted.repository_ids,
-      permissions: Object.entries(granted.permissions).map(
-        ([name, level]) => `${name}:${level}`
-      ),
+      // Never what was asked for: where the platform does not say, it may be all.
+      resourceIds: granted.repository_ids ?? 'all',
+      permissions:
+        granted.permissions === undefined
+          ? 'all'
+          : grantedOf(granted.permissions, permissions),
       attribution: {
         login: 'sample-app[bot]',
         email: 'sample-app@users.code.example',
@@ -305,6 +335,7 @@ const REPOSITORIES = new Map([
   ['/acme/one', '9007199254740995'],
   ['/acme/two', '9007199254740997'],
 ]);
+const STRANGER = { id: '9007199254741005', login: 'globex' };
 const FORMER_NAMES = new Map([['/acme/first', '9007199254740995']]);
 const BOT = {
   id: '9007199254740999',
@@ -351,7 +382,7 @@ function tokenRequest(
 function createSamplePlatform() {
   const tokens = new Set<string>();
   const installations = new Map([
-    [OTHER_INSTALLATION, { id: '9007199254741005', login: 'globex' }],
+    [OTHER_INSTALLATION, STRANGER],
     [INSTALLATION, ACCOUNT],
   ]);
 
@@ -366,7 +397,7 @@ function createSamplePlatform() {
 
   return (
     request: CredentialAdapterEgressRequest,
-    { alsoGrant }: CredentialAdapterKitAnswerOptions = {}
+    { alsoGrant, withoutLists }: CredentialAdapterKitAnswerOptions = {}
   ): CredentialAdapterEgressResponse => {
     const url = new URL(request.url);
     const bearer = (request.headers?.['authorization'] ?? '').slice(7);
@@ -379,20 +410,23 @@ function createSamplePlatform() {
     if (asked !== undefined) {
       const token = `token_${randomBytes(24).toString('hex')}`;
       tokens.add(token);
-      const permissions = asked.permissions ?? {
-        contents: 'write',
-        issues: 'write',
-      };
-      const [name, level] = alsoGrant?.permission.split(':') ?? [];
-      return write(201, {
+      const answer = {
         token,
         expires_at: new Date(Date.now() + 3_600_000).toISOString(),
+      };
+      if (withoutLists) return write(201, answer);
+      const [name, level] = alsoGrant?.permission.split(':') ?? [];
+      return write(201, {
+        ...answer,
         repository_ids: [
           ...(asked.repository_ids ?? REPOSITORIES.values()),
           ...(alsoGrant === undefined ? [] : [alsoGrant.resourceId]),
         ].map(number),
-        permissions:
-          name === undefined ? permissions : { ...permissions, [name]: level },
+        permissions: {
+          ...(asked.permissions ?? { contents: 'write', issues: 'write' }),
+          ...(name === undefined ? {} : { [name]: level }),
+          metadata: 'read',
+        },
       });
     }
 
@@ -445,10 +479,16 @@ export function sampleAdapterScenario(): CredentialAdapterKitScenario {
   return {
     config: {},
     identity: { upstreamId: APP_ID },
-    // The first by its former name, and in other letters.
-    locations: [`${ORIGIN}/Acme/First`, `${ORIGIN}/acme/two`],
+    locations: [`${ORIGIN}/acme/one`, `${ORIGIN}/acme/two`],
+    account: ACCOUNT,
+    // In other letters, and by its former name.
+    otherSpellings: [`${ORIGIN}/Acme/One`, `${ORIGIN}/acme/first`],
     permissions: ['contents:read', 'issues:write'],
     missingLocation: `${ORIGIN}/acme/none`,
+    ownIdentities: {
+      otherInstallation: { id: OTHER_INSTALLATION, account: STRANGER },
+      isListPaged: true,
+    },
     egress: createSamplePlatform(),
     credentialRequest(request) {
       const asked = tokenRequest(request);

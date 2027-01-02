@@ -20,8 +20,15 @@ import type { CREDENTIAL_ADAPTER_CONTRACT } from './contract.js';
  * from the answer's text (the `source` a reviver is handed), never through a
  * number.
  *
- * Every member rejects with a `CredentialAdapterError` when it cannot do what
- * it was asked. None answers a guess, a part of a list or an old answer.
+ * Every function but `origins()` rejects with a `CredentialAdapterError` when it
+ * cannot do what it was asked. None answers a guess, a part of a list or an old
+ * answer.
+ *
+ * An adapter that needs a credential of its own to read something, such as the
+ * id of a private repository, asks for one as `vend()` does, with a resource
+ * list and a permission list, for no more than it reads, and deletes it before it
+ * answers. One that got a credential and then cannot answer deletes it too: QAuth
+ * never learns of either.
  *
  * @typeParam TConfig - the parsed config, the output of `configSchema`
  * @experimental
@@ -39,15 +46,30 @@ export interface CredentialAdapter<TConfig = unknown> {
    */
   readonly configSchema: z.ZodType<TConfig>;
   /**
+   * Every origin of the platform the adapter calls, or names in a
+   * {@link CredentialUsage.deletion}, for this config: 1 to 8 `https` origins,
+   * such as `https://api.code.example`. QAuth refuses a call to any other, so an
+   * assertion or a credential never goes to a host that an agent or an answer
+   * named. It reads the config alone.
+   */
+  origins(config: TConfig): readonly string[];
+  /**
    * Whether the platform has a call that deletes a credential. Where it has
    * none, a credential works until it expires, whatever is revoked at QAuth.
    */
   readonly deletable: boolean;
   /**
+   * The permissions the platform adds to every credential and no request can
+   * leave out, in the adapter's strings, such as `metadata:read`. `vend()`
+   * answers them like any other, and QAuth takes them for granted.
+   */
+  readonly impliedPermissions?: readonly string[];
+  /**
    * What the platform says `location` is: a place as an agent's rights name it,
    * such as a repository's web URL. Two spellings of one place, a former name
-   * among them, answer the same `id`. Rejects with `not_found` for a location
-   * of another host.
+   * among them, answer the same `id`. An agent chose the text: one that is no
+   * place of this platform, such as a URL of another host, rejects with
+   * `not_found`.
    */
   resolveResource(
     location: string,
@@ -56,9 +78,10 @@ export interface CredentialAdapter<TConfig = unknown> {
   /**
    * Ask the platform for one credential. The request to the platform always
    * names its resources and its permissions, exactly those of `request`: a
-   * platform may read a missing list as everything. Rejects with
-   * `unknown_action`, before anything is asked for, when one of the permissions
-   * is none the adapter knows.
+   * platform may read a missing list as everything. Where the platform has one
+   * level for each permission, the request names the highest of those asked for.
+   * Rejects with `unknown_action`, before it asks for a credential, when one of
+   * the permissions is none the adapter knows.
    */
   vend(
     request: CredentialAdapterVendRequest,
@@ -155,7 +178,10 @@ export interface CredentialAdapterInstallationNotice {
  * @experimental
  */
 export interface CredentialAdapterContext<TConfig = unknown> {
-  /** The adapter's config, parsed by its `configSchema`. Frozen. */
+  /**
+   * The adapter's config, parsed by its `configSchema`: plain data (objects,
+   * arrays and primitives), frozen.
+   */
   readonly config: TConfig;
   /** Every call to the platform goes through here (ADR-019 Decision 8). */
   readonly egress: CredentialAdapterEgress;
@@ -166,10 +192,11 @@ export interface CredentialAdapterContext<TConfig = unknown> {
    * nothing else with the key, and nothing for another identity. A request with
    * a member that is not below is refused.
    *
-   * Send it to the platform's own host alone, and never log it.
+   * It goes into a header or a body, never into a URL, a log line, the message
+   * of an error or an answer.
    */
   signAppAssertion(request: AppAssertionRequest): Promise<string>;
-  /** A logger. Never log an assertion or a credential. */
+  /** A logger. Never log an assertion, a credential or an answer that holds one. */
   readonly log: CredentialAdapterLogger;
 }
 
@@ -191,13 +218,13 @@ export interface AppAssertionRequest {
 export interface CredentialAdapterEgress {
   /**
    * Send one request. Resolves with the platform's answer, whatever its status;
-   * rejects when the call is refused (a private address no operator allowed, a
-   * cap) or fails.
+   * rejects when the call is refused (an origin that `origins()` does not name, a
+   * private address no operator allowed, a cap) or fails.
    *
    * It follows no redirect: a redirect answer comes back like any other, with
    * its `location`. An adapter may send the request again to a `location` on the
-   * host it called, once, as a platform answers for a place with a new name. It
-   * never sends an assertion or a credential to another host.
+   * origin it called, once, as a platform answers for a place with a new name. It
+   * never sends an assertion or a credential to another origin.
    */
   request(
     request: CredentialAdapterEgressRequest
@@ -211,7 +238,10 @@ export interface CredentialAdapterEgress {
  */
 export interface CredentialAdapterEgressRequest {
   readonly method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
-  /** An absolute `https` URL without credentials. */
+  /**
+   * An absolute `https` URL on one of the adapter's `origins()`, without a user
+   * name, a password, an assertion or a credential: a URL is logged.
+   */
   readonly url: string;
   readonly headers?: Readonly<Record<string, string>>;
   /** Not allowed with `GET`. */
@@ -245,6 +275,9 @@ export interface CredentialAdapterLogger {
 /**
  * An account of the platform: a person's or an organisation's.
  *
+ * Every id of this contract is 1 to 255 printable ASCII characters without
+ * spaces, and a login 1 to 255 characters without a control or an invisible one.
+ *
  * @experimental
  */
 export interface CredentialAdapterAccount {
@@ -270,12 +303,19 @@ export type CredentialAdapterAccountQuery =
  * @experimental
  */
 export interface CredentialAdapterResource {
-  /** The platform's immutable id of the place, which a new name leaves as it is. */
+  /**
+   * The platform's immutable id of the place, which a new name leaves as it is.
+   * Never made of the location: what an owner closed stays closed under it.
+   */
   readonly id: string;
-  /** The account the place belongs to. */
-  readonly account: CredentialAdapterAccount;
   /** The installation of the identity that reaches the place. */
   readonly installationId: string;
+  /**
+   * The account that installation is on, by which QAuth decides whether the
+   * identity may act there. Where it reaches a place of another account, this is
+   * still the installation's.
+   */
+  readonly account: CredentialAdapterAccount;
 }
 
 /**
@@ -285,8 +325,12 @@ export interface CredentialAdapterResource {
  */
 export interface CredentialAdapterInstallation {
   readonly id: string;
-  /** The account the identity is installed on. */
-  readonly account: CredentialAdapterAccount;
+  /**
+   * The account the identity is installed on, or `null` where the platform names
+   * none. The installation is in the list all the same: QAuth takes it for a
+   * stranger's.
+   */
+  readonly account: CredentialAdapterAccount | null;
 }
 
 /**
@@ -313,7 +357,10 @@ export interface CredentialAdapterIdentified extends CredentialAdapterIdentity {
   readonly externalId: string;
   /** What the platform calls the account that acts, or `null`. */
   readonly login: string | null;
-  /** The address the platform attributes its work to, or `null`. */
+  /**
+   * The address the platform attributes its work to, or `null`: at most 320
+   * printable ASCII characters without spaces.
+   */
   readonly email: string | null;
   /**
    * The platform's own answer, which QAuth keeps with the agent's binding: a
@@ -333,7 +380,8 @@ export interface CredentialAdapterVendRequest {
   readonly resources: readonly CredentialAdapterResource[];
   /**
    * What it may do there, in the strings an agent's rights use and the adapter
-   * defines: `contents:read`.
+   * defines: `contents:read`. Each is 1 to 128 printable ASCII characters
+   * without spaces.
    */
   readonly permissions: readonly string[];
   /** Whom it is vended from: the identity of the context. */
@@ -346,21 +394,25 @@ export interface CredentialAdapterVendRequest {
  * `resourceIds` and `permissions` are what the platform says it granted, read
  * from its answer and never copied from the request, and also when it granted
  * more than was asked: QAuth compares the two, deletes a credential that can do
- * more, and hands out none. A permission the platform adds to every credential,
- * and that no request can leave out, has no string: the adapter leaves it out,
- * and its README names it.
+ * more, and hands out none. So nothing of the grant is left out:
+ *
+ * - a list the platform's answer does not have, or has as "all", is `'all'`;
+ * - a granted permission the adapter has no string for is answered in the
+ *   platform's own words;
+ * - where a granted level covers another that was asked for too, as write covers
+ *   read, both are answered.
  *
  * @experimental
  */
 export interface VendedCredential {
-  /** The credential itself: printable ASCII without spaces. */
+  /** The credential itself: 1 to 8192 printable ASCII characters without spaces. */
   readonly credential: string;
   /** When the platform stops taking it, in epoch milliseconds. */
   readonly expiresAt: number;
   /** The resources the platform granted, by `CredentialAdapterResource.id`. */
-  readonly resourceIds: readonly string[];
+  readonly resourceIds: readonly string[] | 'all';
   /** The permissions the platform granted, in the strings of the request. */
-  readonly permissions: readonly string[];
+  readonly permissions: readonly string[] | 'all';
   /**
    * Whom the platform shows as the author of what the credential does, or
    * `null` where it does not say.
@@ -388,13 +440,15 @@ export interface CredentialAttribution {
 export interface CredentialUsage {
   /**
    * The user name that goes with the credential as the password for `git` over
-   * https, or `null` for a platform without git.
+   * https, or `null` for a platform without git: 1 to 255 printable ASCII
+   * characters without spaces or `:`. Never the credential: a user name is
+   * logged.
    */
   readonly gitUsername: string | null;
   /**
    * The call that deletes the credential, which its holder makes with the
    * credential as `Authorization: Bearer`; `null` exactly when the adapter is
-   * not `deletable`. The URL never holds the credential.
+   * not `deletable`.
    */
   readonly deletion: CredentialDeletion | null;
 }
@@ -406,6 +460,9 @@ export interface CredentialUsage {
  */
 export interface CredentialDeletion {
   readonly method: 'DELETE' | 'POST';
-  /** An absolute `https` URL without credentials. */
+  /**
+   * An absolute `https` URL on one of the adapter's `origins()`, of at most 2048
+   * characters, without a user name, a password or the credential.
+   */
   readonly url: string;
 }

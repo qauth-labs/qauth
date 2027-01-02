@@ -37,6 +37,7 @@ describe('the manifest of a credential adapter (#1657)', () => {
     expect(made).toEqual({
       contract: 'qauth-credential-adapter/1-rc.0',
       name: 'sample-host',
+      deletable: true,
       configSchema: expect.objectContaining({
         type: 'object',
         properties: { origin: expect.objectContaining({ type: 'string' }) },
@@ -81,7 +82,7 @@ describe('the manifest of a credential adapter (#1657)', () => {
     ]);
   });
 
-  it('is refused with a name or a config schema that is none', () => {
+  it('is refused with a name, a deletable or a config schema that is none', () => {
     expect(
       credentialAdapterManifestProblems({
         contract: made.contract,
@@ -89,6 +90,7 @@ describe('the manifest of a credential adapter (#1657)', () => {
       })
     ).toEqual([
       'name must be 1 to 32 lower-case letters, digits and hyphens, and start with no hyphen',
+      'deletable must be true or false',
       'configSchema must describe an object of members',
     ]);
   });
@@ -148,6 +150,7 @@ describe('credentialAdapterProblems (#1657)', () => {
       'name must be 1 to 32 lower-case letters, digits and hyphens, and start with no hyphen',
       'configSchema must be a Zod schema',
       'deletable must be true or false',
+      'origins must be a function',
       'resolveResource must be a function',
       'vend must be a function',
       'deleteCredential must be a function',
@@ -155,6 +158,15 @@ describe('credentialAdapterProblems (#1657)', () => {
     expect(credentialAdapterProblems(undefined)).toEqual([
       'it is not an object',
     ]);
+  });
+
+  it('refuses an implied permission no right could name', () => {
+    expect(
+      credentialAdapterProblems({
+        ...sampleCredentialAdapter,
+        impliedPermissions: ['metadata read'],
+      })
+    ).toEqual([expect.stringContaining('impliedPermissions must list')]);
   });
 
   it('takes ownIdentities whole or not at all', () => {
@@ -260,13 +272,29 @@ describe('readAnswer (#1657)', () => {
     [{ ...vended, expiresAt: '2027-01-01' }, 'vend() answered expiresAt'],
     [
       { ...vended, permissions: ['a', 'a'] },
-      'vend() answered permissions: must name each entry once',
+      'vend() answered permissions: must be a list of text that names each entry once',
     ],
     [deletion('http://code.example/token'), 'usage.deletion.url'],
     [deletion('https://user@code.example/token'), 'usage.deletion.url'],
+    [deletion('https://code.example/a\nusername=x'), 'usage.deletion.url'],
     [
       deletion('https://code.example/tokens/token-1'),
       'usage.deletion.url: must not hold the credential',
+    ],
+    [
+      {
+        ...deletion('https://code.example/a%2Fb%3D'),
+        credential: 'a/b=',
+      },
+      'usage.deletion.url: must not hold the credential',
+    ],
+    [
+      { ...vended, usage: { gitUsername: 'token-1', deletion: null } },
+      'usage.gitUsername: must not be the credential',
+    ],
+    [
+      { ...vended, usage: { gitUsername: 'a:b', deletion: null } },
+      'usage.gitUsername: must hold no colon',
     ],
     [
       { ...vended, grantedBy: 'x' },
@@ -277,6 +305,25 @@ describe('readAnswer (#1657)', () => {
     expect(problemsOf('vend', answer)).toEqual([
       expect.stringContaining(reason),
     ]);
+  });
+
+  it("takes 'all' for what the platform granted without a list", () => {
+    const all = { ...vended, resourceIds: 'all', permissions: 'all' };
+    expect(readAnswer('vend', all)).toEqual({ answer: all });
+  });
+
+  it('takes an installation whose account the platform does not name', () => {
+    const list = [{ id: '1', account: null }];
+    expect(readAnswer('listInstallations', list)).toEqual({ answer: list });
+  });
+
+  it.each([
+    [[]],
+    [['http://code.example']],
+    [['https://code.example/api']],
+    ['https://code.example'],
+  ])('refuses the origins %j', (origins) => {
+    expect(problemsOf('origins', origins)).not.toEqual([]);
   });
 
   it('refuses a proof that is too large, or no JSON data', () => {

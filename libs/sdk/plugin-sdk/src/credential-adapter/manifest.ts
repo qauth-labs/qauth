@@ -10,6 +10,7 @@ import {
 import { CredentialAdapterContractError } from './errors.js';
 import {
   credentialAdapterContractProblems,
+  credentialAdapterDeletableProblems,
   credentialAdapterNameProblems,
   credentialAdapterProblems,
 } from './validate.js';
@@ -38,6 +39,11 @@ export interface CredentialAdapterManifest {
   /** The adapter's `name`. */
   readonly name: string;
   /**
+   * The adapter's `deletable`. With `false`, nothing ends a credential before it
+   * expires, which an operator should know before the adapter runs.
+   */
+  readonly deletable: boolean;
+  /**
    * The JSON Schema (2020-12) of the config an operator writes, as Zod writes
    * it for the input of the adapter's `configSchema`.
    */
@@ -47,6 +53,7 @@ export interface CredentialAdapterManifest {
 const MANIFEST_MEMBERS: ReadonlySet<string> = new Set([
   'contract',
   'name',
+  'deletable',
   'configSchema',
 ]);
 
@@ -91,7 +98,7 @@ export function credentialAdapterManifest(
       problems
     );
   }
-  const { name, configSchema } = exported as CredentialAdapter;
+  const { name, deletable, configSchema } = exported as CredentialAdapter;
   const subject = `The manifest of ${name}`;
   // First: it says which part of the schema has no JSON Schema form.
   const secrets = secretMemberProblems(name, configSchema);
@@ -103,6 +110,7 @@ export function credentialAdapterManifest(
     JSON.stringify({
       contract: CREDENTIAL_ADAPTER_CONTRACT,
       name,
+      deletable,
       configSchema: config.document,
     })
   ) as CredentialAdapterManifest;
@@ -139,6 +147,7 @@ export function credentialAdapterManifestProblems(value: unknown): string[] {
           `it holds ${JSON.stringify(member.slice(0, 64))}, which is no member of a manifest`
       ),
     ...credentialAdapterNameProblems(manifest['name']),
+    ...credentialAdapterDeletableProblems(manifest['deletable']),
     ...schemaProblems,
     ...(schemaProblems.length === 0 && marksSecret(configSchema)
       ? [SECRET_IN_CONFIG]

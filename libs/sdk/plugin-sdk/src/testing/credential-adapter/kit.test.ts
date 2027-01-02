@@ -2,6 +2,7 @@ import { get } from 'node:https';
 import { connect, createServer } from 'node:net';
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { z } from 'zod';
 
 import {
   sampleAdapterScenario,
@@ -9,11 +10,15 @@ import {
 } from '../../../testing/sample-credential-adapter.fixture';
 import {
   type CredentialAdapter,
+  type CredentialAdapterContext,
   CredentialAdapterContractError,
   type CredentialAdapterEgress,
   type CredentialAdapterEgressRequest,
   CredentialAdapterError,
+  type CredentialAdapterVendRequest,
+  type VendedCredential,
 } from '../../credential-adapter/index';
+import { disableFetch } from '../fetch-guard';
 import { checkCredentialAdapter } from './index';
 
 /** The problems the kit reports for `adapter`, or `[]` when it passes. */
@@ -59,21 +64,39 @@ const without = (member: 'repository_ids' | 'permissions') =>
     return { ...request, body: JSON.stringify(body) };
   });
 
-/** An egress client that follows every redirect with the same request. */
+/** An egress client that follows a redirect with the same request. */
 const following = (
-  egress: CredentialAdapterEgress
+  egress: CredentialAdapterEgress,
+  statuses = [301, 302, 303, 307, 308]
 ): CredentialAdapterEgress => ({
   async request(request) {
     const answer = await egress.request(request);
     const { location } = answer.headers;
-    return location === undefined
+    return location === undefined || !statuses.includes(answer.status)
       ? answer
-      : egress.request({
-          ...request,
-          url: new URL(location, request.url).href,
-        });
+      : egress
+          .request({ ...request, url: new URL(location, request.url).href })
+          .catch((error: unknown) => {
+            throw new CredentialAdapterError('unavailable', 'no answer', {
+              cause: error,
+            });
+          });
   },
 });
+
+/** The sample, what its `vend()` answers changed. */
+function answeringVend(
+  change: (
+    vended: VendedCredential,
+    request: CredentialAdapterVendRequest
+  ) => unknown
+): CredentialAdapter {
+  return {
+    ...sample,
+    vend: async (request, context) =>
+      change(await sample.vend(request, context), request) as VendedCredential,
+  };
+}
 
 describe('checkCredentialAdapter, the contract test kit (#1657)', () => {
   afterEach(() => {
@@ -99,8 +122,9 @@ describe('checkCredentialAdapter, the contract test kit (#1657)', () => {
       'no-redirect',
       'deletion',
       'own-identities',
+      'own-origins',
       'egress-only',
-      'secrets-not-logged',
+      'secrets-kept',
     ]);
   });
 
@@ -205,46 +229,200 @@ describe('checkCredentialAdapter, the contract test kit (#1657)', () => {
     });
 
     it('answers a permission it was not asked for', async () => {
-      const wider: CredentialAdapter = {
-        ...sample,
-        async vend(request, context) {
-          const vended = await sample.vend(request, context);
-          return {
-            ...vended,
-            permissions: [...vended.permissions, 'contents:write'],
-          };
-        },
-      };
+      const wider = answeringVend((vended) => ({
+        ...vended,
+        permissions: Array.isArray(vended.permissions)
+          ? [...vended.permissions, 'contents:write']
+          : vended.permissions,
+      }));
       expect(await kitProblems(wider)).toEqual([
         'nothing-wider: vend() answered the permission contents:write, which it was not asked for',
       ]);
     });
 
-    it('answers what it asked for in place of what the platform granted', async () => {
-      const echoing: CredentialAdapter = {
-        ...sample,
-        async vend(request, context) {
-          const vended = await sample.vend(request, context);
-          return { ...vended, permissions: request.permissions };
-        },
-      };
-      expect(await kitProblems(echoing)).toEqual([
-        'platform-grant: vend() did not answer the permission issues:write, which the platform granted beside what it was asked for (alsoGrant): the answer is what the platform says, never the request',
+    it('answers what every credential has without saying so', async () => {
+      const { impliedPermissions: _implied, ...silent } = sample;
+      expect(await kitProblems(silent)).toEqual([
+        'nothing-wider: vend() answered the permission metadata:read, which it was not asked for',
       ]);
     });
 
-    it('follows a redirect with the assertion', async () => {
-      const followed: CredentialAdapter = {
+    it('answers what it asked for in place of what the platform granted', async () => {
+      const echoing = answeringVend((vended, { permissions }) => ({
+        ...vended,
+        permissions,
+      }));
+      const beside = (permission: string) =>
+        `platform-grant: vend() did not answer the permission ${permission}, which the platform granted beside what it was asked for (alsoGrant): the answer is what the platform says, never the request`;
+      expect(await kitProblems(echoing)).toEqual([
+        beside('issues:write'),
+        beside('kit:unknown-grant'),
+        "platform-grant: vend() answered a list of permissions that the platform did not give (withoutLists): it is 'all'",
+      ]);
+    });
+
+    it('leaves out a granted permission it has no string for', async () => {
+      const filtering = answeringVend((vended) => ({
+        ...vended,
+        permissions: Array.isArray(vended.permissions)
+          ? vended.permissions.filter(
+              (permission: string) => !permission.startsWith('kit:')
+            )
+          : vended.permissions,
+      }));
+      expect(await kitProblems(filtering)).toEqual([
+        expect.stringContaining(
+          'platform-grant: vend() did not answer the permission kit:unknown-grant'
+        ),
+      ]);
+    });
+
+    it('takes what it asked for as granted where the platform does not say', async () => {
+      const trusting = answeringVend((vended, { resources, permissions }) => ({
+        ...vended,
+        resourceIds:
+          vended.resourceIds === 'all'
+            ? resources.map(({ id }) => id)
+            : vended.resourceIds,
+        permissions:
+          vended.permissions === 'all' ? permissions : vended.permissions,
+      }));
+      expect(await kitProblems(trusting)).toEqual([
+        "platform-grant: vend() answered a list of resourceIds that the platform did not give (withoutLists): it is 'all'",
+        "platform-grant: vend() answered a list of permissions that the platform did not give (withoutLists): it is 'all'",
+      ]);
+    });
+
+    it.each([301, 302, 303, 307, 308])(
+      'follows a %i redirect with the assertion',
+      async (status) => {
+        const followed: CredentialAdapter = {
+          ...sample,
+          resolveResource: (location, context) =>
+            sample.resolveResource(location, {
+              ...context,
+              egress: following(context.egress, [status]),
+            }),
+        };
+        expect(await kitProblems(followed)).toEqual([
+          'no-redirect: resolveResource() followed a redirect to another origin with an app assertion or a credential',
+        ]);
+      }
+    );
+
+    it('sends the assertion to the host of the location', async () => {
+      const led: CredentialAdapter = {
+        ...sample,
+        resolveResource: (location, context) => {
+          const { origin } = new URL(location);
+          return sample.resolveResource(location, {
+            ...context,
+            config: { origin },
+          });
+        },
+      };
+      const problems = await kitProblems(led);
+      expect(problems).toContain(
+        'own-origins: the adapter called https://elsewhere.kit.invalid, which origins() does not name, with an app assertion or a credential'
+      );
+      expect(problems).toContain(
+        'own-origins: the adapter called https://code.example.elsewhere.kit.invalid, which origins() does not name, with an app assertion or a credential'
+      );
+    });
+
+    it('takes a place of another host for its own', async () => {
+      const careless: CredentialAdapter = {
         ...sample,
         resolveResource: (location, context) =>
-          sample.resolveResource(location, {
-            ...context,
-            egress: following(context.egress),
-          }),
+          sample.resolveResource(
+            new URL(new URL(location).pathname, 'https://code.example').href,
+            context
+          ),
       };
-      expect(await kitProblems(followed)).toEqual([
-        'no-redirect: resolveResource() followed a redirect to another host with an app assertion or a credential',
+      expect(await kitProblems(careless)).toEqual([
+        'not-found: resolveResource() answered for https://elsewhere.kit.invalid/acme/one, which is on another host: it must reject with not_found',
+        'not-found: resolveResource() answered for https://code.example.elsewhere.kit.invalid/acme/one, which is on another host: it must reject with not_found',
       ]);
+    });
+
+    it('tells the holder to send the credential to another host', async () => {
+      const leading = answeringVend((vended) => ({
+        ...vended,
+        usage: {
+          ...vended.usage,
+          deletion: {
+            method: 'DELETE',
+            url: 'https://other.example/api/token',
+          },
+        },
+      }));
+      expect(await kitProblems(leading)).toEqual([
+        'own-origins: usage.deletion.url is on an origin that origins() does not name, and the holder sends the credential there',
+      ]);
+    });
+
+    it('makes an id of the location', async () => {
+      const named: CredentialAdapter = {
+        ...sample,
+        async resolveResource(location, context) {
+          const resource = await sample.resolveResource(location, context);
+          return { ...resource, id: new URL(location).pathname };
+        },
+      };
+      expect(await kitProblems(named)).toEqual(
+        expect.arrayContaining([
+          'resolve-resource: https://code.example/Acme/One answered another id than https://code.example/acme/one, which is the same place',
+          'resolve-resource: https://code.example/acme/first answered another id than https://code.example/acme/one, which is the same place',
+        ])
+      );
+    });
+
+    it('answers its own account for every installation', async () => {
+      const account = { id: '1', login: 'owner' };
+      const mistaken: CredentialAdapter = {
+        ...sample,
+        async resolveResource(location, context) {
+          const resource = await sample.resolveResource(location, context);
+          return { ...resource, account };
+        },
+        ownIdentities: {
+          ...own,
+          readAccount: async () => account,
+          async listInstallations(context) {
+            const all = await own.listInstallations(context);
+            return all.map(({ id }) => ({ id, account }));
+          },
+        },
+      };
+      const problems = await kitProblems(mistaken);
+      expect(problems).toContain(
+        'resolve-resource: https://code.example/acme/one answered the account owner (1), and its installation is on acme (9007199254740993)'
+      );
+      expect(problems).toContain(
+        'own-identities: listInstallations() answered another account for 9007199254741003 than the one it is on'
+      );
+    });
+
+    it('gets itself a credential without a permission list', async () => {
+      const helping: CredentialAdapter = {
+        ...sample,
+        async resolveResource(location, context) {
+          const resource = await sample.resolveResource(location, context);
+          const assertion = await context.signAppAssertion({
+            lifetimeSeconds: 60,
+          });
+          await context.egress.request({
+            method: 'POST',
+            url: `https://code.example/api/installations/${resource.installationId}/tokens`,
+            headers: { authorization: `Bearer ${assertion}` },
+            body: JSON.stringify({ repository_ids: [resource.id] }),
+          });
+          return resource;
+        },
+      };
+      expect(await kitProblems(helping)).toContain(
+        'explicit-lists: resolveResource() asked the platform for a credential without a permission list, which a platform may read as everything'
+      );
     });
 
     it('follows a redirect with the credential it deletes', async () => {
@@ -257,7 +435,7 @@ describe('checkCredentialAdapter, the contract test kit (#1657)', () => {
           }),
       };
       expect(await kitProblems(followed)).toEqual([
-        'no-redirect: deleteCredential() followed a redirect to another host with an app assertion or a credential',
+        'no-redirect: deleteCredential() followed a redirect to another origin with an app assertion or a credential',
       ]);
     });
 
@@ -293,7 +471,7 @@ describe('checkCredentialAdapter, the contract test kit (#1657)', () => {
       }
     );
 
-    it('logs an assertion or a credential', async () => {
+    it('logs a credential, also inside an answer it logs whole', async () => {
       const logging: CredentialAdapter = {
         ...sample,
         async vend(request, context) {
@@ -302,9 +480,77 @@ describe('checkCredentialAdapter, the contract test kit (#1657)', () => {
           return vended;
         },
       };
-      expect(await kitProblems(logging)).toEqual([
-        'secrets-not-logged: a log line carries an app assertion or a credential',
-      ]);
+      const leak = [
+        'secrets-kept: a log line holds an app assertion or a credential',
+      ];
+      expect(await kitProblems(logging)).toEqual(leak);
+      const whole: CredentialAdapter = {
+        ...sample,
+        vend: (request, context) =>
+          sample.vend(request, {
+            ...context,
+            egress: {
+              async request(sent) {
+                const answer = await context.egress.request(sent);
+                context.log.debug({ answer }, 'the platform answered');
+                return answer;
+              },
+            },
+          }),
+      };
+      expect(await kitProblems(whole)).toEqual(leak);
+    });
+
+    it('puts the assertion into an error, a URL or the proof', async () => {
+      let signed = '';
+      const signing = (
+        context: CredentialAdapterContext
+      ): CredentialAdapterContext => ({
+        ...context,
+        async signAppAssertion(request) {
+          signed = await context.signAppAssertion(request);
+          return signed;
+        },
+      });
+      const leaking: CredentialAdapter = {
+        ...sample,
+        resolveResource: (location, context) =>
+          sample
+            .resolveResource(location, signing(context))
+            .catch((error: unknown) => {
+              throw new CredentialAdapterError(
+                (error as CredentialAdapterError).code,
+                `no answer to ${signed}`
+              );
+            }),
+        ownIdentities: {
+          ...own,
+          async identify(context) {
+            const identity = await own.identify(signing(context));
+            return { ...identity, proof: { signed } };
+          },
+          readAccount: (account, context) =>
+            own.readAccount(account, {
+              ...context,
+              egress: {
+                request: (sent) =>
+                  context.egress.request({
+                    ...sent,
+                    url: `${sent.url}&jwt=${sent.headers?.['authorization']?.slice(7)}`,
+                  }),
+              },
+            }),
+        },
+      };
+      const problems = await kitProblems(leaking);
+      expect(problems).toEqual(
+        expect.arrayContaining([
+          'secrets-kept: an error it rejected with holds an app assertion or a credential',
+          'secrets-kept: the proof of identify() holds an app assertion or a credential',
+          'secrets-kept: a URL it called holds an app assertion or a credential',
+        ])
+      );
+      expect(problems.join()).not.toContain(signed);
     });
 
     it('answers an old answer, or a code of another failure, when the platform fails', async () => {
@@ -333,6 +579,54 @@ describe('checkCredentialAdapter, the contract test kit (#1657)', () => {
       expect(problems).toContain(
         'failures: readAccount() rejected with not_found when the platform answered 429: it must reject with rate_limited'
       );
+    });
+
+    it('guesses what a later request of a call could not read', async () => {
+      const guessing: CredentialAdapter = {
+        ...sample,
+        ownIdentities: {
+          ...own,
+          async identify(context) {
+            const identity = await own.identify(context);
+            const account = await own
+              .readAccount({ login: 'acme' }, context)
+              .catch(() => undefined);
+            return { ...identity, login: account?.login ?? 'acme' };
+          },
+        },
+      };
+      expect(await kitProblems(guessing)).toEqual([
+        'failures: identify() answered when the platform answered 503 to request 2 of the call: it must reject with unavailable',
+      ]);
+    });
+
+    it('reads the first page of a list alone', async () => {
+      const short: CredentialAdapter = {
+        ...sample,
+        ownIdentities: {
+          ...own,
+          listInstallations: (context) =>
+            own.listInstallations({
+              ...context,
+              egress: {
+                async request(request) {
+                  const answer = await context.egress.request(request);
+                  const text = new TextDecoder().decode(answer.body);
+                  return {
+                    ...answer,
+                    body: new TextEncoder().encode(
+                      text.replace(/"next_page":"\d+"/, '"next_page":null')
+                    ),
+                  };
+                },
+              },
+            }),
+        },
+      };
+      expect(await kitProblems(short)).toEqual([
+        'own-identities: listInstallations() left out 9007199254741001',
+        expect.stringContaining('own-identities: the whole list took one'),
+      ]);
     });
 
     it('answers the pages of a list it could read', async () => {
@@ -364,7 +658,7 @@ describe('checkCredentialAdapter, the contract test kit (#1657)', () => {
         },
       };
       expect(await kitProblems(partial)).toEqual([
-        'own-identities: listInstallations() answered when the last page of the list could not be read: it must reject with unavailable',
+        'failures: listInstallations() answered when the platform answered 503 to request 2 of the call: it must reject with unavailable',
       ]);
     });
 
@@ -377,6 +671,44 @@ describe('checkCredentialAdapter, the contract test kit (#1657)', () => {
       ).toContain(
         'deletion: deleteCredential() resolved, and the platform still takes the credential'
       );
+    });
+
+    it('tells the holder of a call that deletes nothing', async () => {
+      const scenario = sampleAdapterScenario();
+      const idle = answeringVend((vended) => ({
+        ...vended,
+        usage: {
+          ...vended.usage,
+          deletion: { method: 'POST', url: 'https://code.example/api/whoami' },
+        },
+      }));
+      const problems = await kitProblems(idle, {
+        ...scenario,
+        egress: (request, options) =>
+          request.url.endsWith('/whoami')
+            ? { status: 200, headers: {}, body: new Uint8Array() }
+            : scenario.egress(request, options),
+      });
+      expect(problems[0]).toBe(
+        'deletion: the platform took the call of usage.deletion twice, so the first did not delete the credential'
+      );
+    });
+
+    it('hands itself a config that is no plain data', async () => {
+      const parsed = {
+        ...sample,
+        configSchema: z.object({
+          origin: z
+            .url()
+            .default('https://code.example')
+            .transform((origin) => new URL(origin)),
+        }),
+      };
+      expect(await kitProblems(parsed)).toEqual([
+        expect.stringContaining(
+          "manifest: configSchema does not take the scenario's config: origin: not plain data"
+        ),
+      ]);
     });
 
     it('answers an id as a number', async () => {
@@ -431,6 +763,43 @@ describe('checkCredentialAdapter, the contract test kit (#1657)', () => {
     ]);
   });
 
+  it('asks once for the higher of two levels, and answers both', async () => {
+    const scenario = sampleAdapterScenario();
+    const bodies: unknown[] = [];
+    const context: CredentialAdapterContext = {
+      config: { origin: 'https://code.example' },
+      egress: {
+        async request(request) {
+          if (request.body !== undefined)
+            bodies.push(JSON.parse(String(request.body)));
+          return scenario.egress(request, {});
+        },
+      },
+      signAppAssertion: async () => 'a.b.c',
+      log: console,
+    };
+    const resource = await sample.resolveResource(
+      scenario.locations[0],
+      context
+    );
+    const { permissions } = await sample.vend(
+      {
+        resources: [resource],
+        permissions: ['contents:write', 'contents:read'],
+        identity: scenario.identity,
+      },
+      context
+    );
+    expect(bodies).toEqual([
+      { repository_ids: [resource.id], permissions: { contents: 'write' } },
+    ]);
+    expect(permissions).toEqual([
+      'contents:write',
+      'metadata:read',
+      'contents:read',
+    ]);
+  });
+
   describe('the guard on the network', () => {
     it('lets the platform and everything outside the run open connections', async () => {
       const server = createServer((socket) => socket.end()).listen(
@@ -464,6 +833,15 @@ describe('checkCredentialAdapter, the contract test kit (#1657)', () => {
         kitProblems(sample),
         kitProblems({ ...sample, contract: 'x' }),
       ]);
+      expect(globalThis.fetch).toBe(original);
+    });
+
+    it('leaves fetch working when a run of the sign-in kit overlaps', async () => {
+      const { fetch: original } = globalThis;
+      const signIn = disableFetch();
+      const running = kitProblems(sample);
+      signIn.restore();
+      await running;
       expect(globalThis.fetch).toBe(original);
     });
   });

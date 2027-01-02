@@ -8,6 +8,7 @@ import type {
   VendedCredential,
 } from './adapter.js';
 import { MAX_CREDENTIAL_ADAPTER_PROOF_BYTES } from './contract.js';
+import { CREDENTIAL_ADAPTER_PERMISSION_PATTERN } from './validate.js';
 
 /**
  * What the answers of an adapter must be (#1657). The text rules are those of
@@ -18,11 +19,14 @@ import { MAX_CREDENTIAL_ADAPTER_PROOF_BYTES } from './contract.js';
  * @experimental
  */
 
+const printableText = (maxLength: number) =>
+  new RegExp(`^[!-~]{1,${maxLength}}$`);
+
 const printable = (maxLength: number, what: string) =>
   z
     .string({ error: `must be ${what}, as text` })
     .regex(
-      new RegExp(`^[!-~]{1,${maxLength}}$`),
+      printableText(maxLength),
       `must be ${what}: 1 to ${maxLength} printable ASCII characters without spaces`
     );
 
@@ -39,13 +43,47 @@ const shown = (maxLength: number, what: string) =>
 const login = shown(255, "the account's login");
 const email = printable(320, "the account's address");
 
-/** A list without a repeated entry. */
-const unique = (item: z.ZodType<string>) =>
-  z
-    .array(item, { error: 'must be a list' })
-    .refine((values) => new Set(values).size === values.length, {
-      error: 'must name each entry once',
-    });
+/** Whether `value` is an absolute `https` URL without credentials or a fragment. */
+function isPlainHttpsUrl(value: string): boolean {
+  const url = URL.canParse(value) ? new URL(value) : undefined;
+  return (
+    url?.protocol === 'https:' &&
+    url.username === '' &&
+    url.password === '' &&
+    !value.includes('#')
+  );
+}
+
+const GRANTED =
+  "must be a list of text that names each entry once, or 'all' where the platform does not say what it granted";
+
+/** What was granted: a list without a repeated entry, or everything. */
+const granted = (entry: RegExp) =>
+  z.union(
+    [
+      z.literal('all'),
+      z
+        .array(z.string().regex(entry, GRANTED), { error: GRANTED })
+        .refine((values) => new Set(values).size === values.length, {
+          error: GRANTED,
+        }),
+    ],
+    { error: GRANTED }
+  );
+
+/** The `https` origins an adapter calls. */
+const origins = z
+  .array(
+    z
+      .string()
+      .refine(
+        (value) => isPlainHttpsUrl(value) && new URL(value).origin === value,
+        { error: 'must be an https origin, such as https://api.code.example' }
+      ),
+    { error: 'must be a list' }
+  )
+  .min(1)
+  .max(8);
 
 const account = z.strictObject({
   id: platformId,
@@ -61,7 +99,7 @@ const resource = z.strictObject({
 const installations = z.array(
   z.strictObject({
     id: platformId,
-    account,
+    account: account.nullable(),
   }) satisfies z.ZodType<CredentialAdapterInstallation>,
   { error: 'must be a list' }
 );
@@ -83,54 +121,52 @@ const identified = z.strictObject({
     ),
 }) satisfies z.ZodType<CredentialAdapterIdentified>;
 
-/** Whether `value` is an absolute `https` URL without credentials or a fragment. */
-function isPlainHttpsUrl(value: string): boolean {
-  const url = URL.canParse(value) ? new URL(value) : undefined;
-  return (
-    url?.protocol === 'https:' &&
-    url.username === '' &&
-    url.password === '' &&
-    !value.includes('#')
-  );
-}
-
 const vended = z
   .strictObject({
     credential: printable(8192, 'the credential'),
     expiresAt: z
       .int({ error: 'must be a time in epoch milliseconds' })
       .positive(),
-    resourceIds: unique(platformId),
-    permissions: unique(printable(128, 'a permission')),
+    resourceIds: granted(printableText(255)),
+    permissions: granted(CREDENTIAL_ADAPTER_PERMISSION_PATTERN),
     attribution: z.strictObject({ login, email }).nullable(),
     usage: z.strictObject({
-      gitUsername: printable(255, 'a user name').nullable(),
+      gitUsername: printable(255, 'a user name')
+        .refine((value) => !value.includes(':'), {
+          error: 'must hold no colon, which ends a user name',
+        })
+        .nullable(),
       deletion: z
         .strictObject({
           method: z.enum(['DELETE', 'POST'], {
             error: 'must be DELETE or POST',
           }),
-          url: z
-            .string({ error: 'must be a URL' })
-            .max(2048)
-            .refine(isPlainHttpsUrl, {
-              error:
-                'must be an absolute https URL without credentials or a fragment',
-            }),
+          url: printable(2048, 'a URL').refine(isPlainHttpsUrl, {
+            error:
+              'must be an absolute https URL without credentials or a fragment',
+          }),
         })
         .nullable(),
     }),
   })
   .refine(
-    ({ credential, usage }) =>
-      usage.deletion === null || !usage.deletion.url.includes(credential),
+    ({ credential, usage: { deletion } }) =>
+      deletion === null ||
+      ![credential, encodeURIComponent(credential)].some((form) =>
+        deletion.url.includes(form)
+      ),
     {
       path: ['usage', 'deletion', 'url'],
       error: 'must not hold the credential: a URL is logged',
     }
-  ) satisfies z.ZodType<VendedCredential>;
+  )
+  .refine(({ credential, usage }) => usage.gitUsername !== credential, {
+    path: ['usage', 'gitUsername'],
+    error: 'must not be the credential: a user name is logged',
+  }) satisfies z.ZodType<VendedCredential>;
 
 const ANSWERS = {
+  origins,
   resolveResource: resource,
   vend: vended,
   identify: identified,
