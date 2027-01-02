@@ -4823,22 +4823,27 @@ yours and a statement by hand as well. A deployment that never turned
 - A transaction of your own that deletes or suspends a client, lowers its mode or deletes an
   account runs in `READ COMMITTED`, or fails where a tree has to end.
 
-Migration 0156 adds five functions and three triggers, on `oauth_clients` and on `users`. It
-reads and rewrites nothing. The previous release keeps running on the new schema, and what
-it deletes or suspends ends the nodes too. On a node of that release such a write may meet a
-refresh at the same moment and fail with a deadlock, which changes nothing: send it again.
+Migration 0156 adds five functions, three triggers, on `oauth_clients` and on `users`, and
+one index of `agent_token_ledger`. Building that reads the ledger once, and a token of a tree
+waits until the migration commits. The previous release keeps running on the new schema, and
+what it deletes or suspends ends the nodes too. On a node of that release such a write may
+meet a refresh at the same moment and fail with a deadlock, which changes nothing: send it
+again. And an exchange under way there may still give the client one token after the end.
 
 A deployment whose roles connect as one database user needs nothing, nor does one whose
 migration runner grants the roles' users (`DB_USER_*`). One that applies the grants by hand
 does so after the migration and before the new version starts, by running `db:grants` or with
-this statement:
+these statements:
 
 ```sql
 GRANT EXECUTE ON FUNCTION "agent_nodes_ending"(uuid, text[], text[]) TO <admin_role>;
+GRANT EXECUTE ON FUNCTION "users_lock_for_change"(uuid, uuid) TO <web_role>, <api_role>;
 ```
 
-Without it the preview of a lower mode, and the plan of an import that deletes a client or
-lowers one, fail with `permission denied`.
+Without the first, the preview of a lower mode, and the plan of an import that deletes a
+client or lowers one, fail with `permission denied`. Without the second, a person cannot
+delete their own account, and a sign-up cannot replace an account nobody claimed: each now
+locks the account's row before the tokens, as an admin's change of an account does.
 
 ### An agent ends another by its name
 

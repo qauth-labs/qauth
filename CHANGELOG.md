@@ -260,8 +260,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   gives as `endReason`. The preview of a client's change has the new member
   `endingAgentNodes`, the plan of an import says the number in a warning, and the admin
   console shows both. A refresh at the same moment no longer makes the deletion or the
-  suspension of a client, or the deletion of an account, fail with a deadlock. Migration
-  0156 adds the triggers and one function the `admin` role needs a grant for
+  suspension of a client, or the deletion of an account, fail with a deadlock, and a code or
+  an exchange at that moment gives the client no new node. Migration 0156 adds the triggers,
+  an index and one function the `admin` role needs a grant for, and the `web` and `api` roles
+  need one for `users_lock_for_change`
   ([upgrade note](https://docs.qauth.dev/operate/upgrades/#a-client-that-is-deleted-suspended-or-lowered-loses-its-agents)).
   A Client ID Metadata Document that stops declaring `is_agent` ends nothing. A deployment
   that never turned `AUTHORITY_TREE_ENABLED` on has no tree, and nothing else changes.

@@ -192,9 +192,9 @@ deleted, the tree ends with it.**
   `client_suspended` or `account_deleted`. The trigger runs when its row is locked already,
   so the writers take the token lock of the client, or of the person, before that. The
   denylist is the repair job's. While the realm itself is deleted nothing is walked: its
-  ledger goes with it. An exchange takes no token lock, so one under way may still start a
-  node after the walk. Introspection and every exchange refuse that node's token for its
-  client, and it is not renewed.
+  ledger goes with it. A mint that starts a node or a tree takes the client's token lock
+  shared and reads the client again under it, so one that was under way is either walked or
+  refused.
 
 **At the edge of a tree.** ADR-014 decision 1 spares at sign-out only a
 family that carries a `tree_id`, so sign-out still ends an agent client's family

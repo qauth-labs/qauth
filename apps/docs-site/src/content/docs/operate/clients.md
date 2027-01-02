@@ -383,9 +383,10 @@ These end no node:
 - a CIMD client's document that stops declaring `is_agent`. Its `max_agent_mode`, which you
   set, counts as any other's.
 
-An exchange that was under way as you deleted or suspended the client may still give it a
-token. QAuth refuses that token at introspection and for an exchange, and it expires within
-300 seconds.
+A token request that was under way as you took something from the client is refused
+(`invalid_grant`, or `invalid_request` for an exchange) unless its token is within what is
+left. Only a statement by hand leaves a gap: it takes no lock that such a request waits for,
+so one under way may still get an access token, which expires within 300 seconds.
 
 ## Change a client
 
