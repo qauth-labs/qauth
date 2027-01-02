@@ -285,9 +285,10 @@ With the switch on, a break of any of these is a finding too:
 - An agent that a person approves gets a tree only through the consent screen, each
   time, whatever consent is stored. The screen shows all that the tree may ever do.
 - A tree roots in an agent only when the agent's owner, a verified account, allows it
-  on that screen, while the agent is active and for scopes of its root ceiling alone.
-  All of it still holds when the code is redeemed. A client whose request is refused is
-  not told whether there is such an agent, or whose it is.
+  on that screen, while the agent is active and for scopes and rights of its root ceiling
+  alone. The rights are within what the agent type is registered for too, for the same
+  credential adapter. All of it still holds when the code is redeemed. A client whose
+  request is refused is not told whether there is such an agent, or whose it is.
 - A node never gets more than the one that started it has: no scope, audience or right
   beyond it, and no longer life. Nor does it get, when it is started or narrows its
   token, what its type is not registered for at that moment. A refresh of the root adds

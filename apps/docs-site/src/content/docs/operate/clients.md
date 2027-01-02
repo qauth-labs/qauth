@@ -145,8 +145,8 @@ Turned on, it does this so far:
   after the switch is off again.
 - An agent type may name such an agent in its authorization request. The consent screen
   names it then, the ledger has it on every row of the tree, and introspection returns
-  it. Only the agent's owner can allow it, and only for scopes of the agent's root
-  ceiling ([how](/integrate/agent-authorization/#name-the-persons-own-agent)). The
+  it. Only the agent's owner can allow it, and only for scopes and rights of the agent's
+  root ceiling ([how](/integrate/agent-authorization/#name-the-persons-own-agent)). The
   client is not told why an agent was refused: the event `authorization.failed` has the
   reason.
 - The consent screen of an agent shows all that its tree may do: the agents it may
@@ -336,8 +336,10 @@ console do not show or change it yet.
   there are. The person reads it on the consent screen, above the rights it gives. It takes a misspelled name, and that entry lets a request through like
   any other.
 - **A right you take away is gone from the next approval**, also when the person is
-  reading the consent screen right then. A code or a token that has it already keeps
-  it, and so does each refresh. To end that, [suspend the
+  reading the consent screen right then. A token that has it already keeps it, and so
+  does each refresh. So does a code, unless it is for
+  [an agent of the person's own](/integrate/agent-authorization/#name-the-persons-own-agent):
+  that one is checked again when it is redeemed. To end what is left, [suspend the
   client](#suspend-enable-and-delete).
 - **Every token exchange is held to it too**, by the type of the agent that gets the
   token. An agent that is started gets no right its own type may not hold, though the one
@@ -348,6 +350,9 @@ console do not show or change it yet.
   **The type that passes a right on is not asked.** An agent whose token has the right can
   still start one of another type with it, as long as that type is registered for it. To
   stop that, take the right from both types, or suspend the client.
+- **A root that names an agent of the person's own is held to that agent's root ceiling
+  too**, which its owner sets. Neither widens the other: one adapter must hold all of an
+  object in both. Such a request is refused with the reason `outside_root_ceiling`.
 - **To see what was refused**, read the event
   [`authorization.failed`](/reference/events/#authorizationfailed-v1-rc0) with the
   reason `outside_registered_rights`. It names the rights that were asked for beyond

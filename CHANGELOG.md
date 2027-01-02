@@ -113,13 +113,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   when the person answers and when the code is redeemed. **A client is not told why an
   agent is none the person can give access to**: an unknown, a foreign and an inactive
   one are the same `invalid_request`, and the event `authorization.failed` has the
-  reason. A scope beyond the ceiling is `invalid_scope`, and `authorization_details`
-  beside `agent_id` are refused until [#1705]. The picture is served at the new
+  reason. A scope beyond the ceiling is `invalid_scope`. The picture is served at the new
   `GET /interaction/v1-rc.0/agent/{agentId}/avatar/{digest}`. In the Interaction API the
   consent step has the new member `agent.tree.principal`, which a ceremony app of your
   own shows. Migration 0159 adds a nullable `agent_id` to `authorization_codes` and
   `refresh_tokens` ([upgrade note](https://docs.qauth.dev/operate/upgrades/#the-agent-a-grant-is-for)).
   With the switch off, its default, the parameter is ignored and nothing changes.
+  [Name the person's own agent](https://docs.qauth.dev/integrate/agent-authorization/#name-the-persons-own-agent)
+  has the details.
+- **An agent's root ceiling bounds the rights asked for it** ([#1705], ADR-014 §5, §11,
+  §13). A request that names an agent in `agent_id` may say in `authorization_details` what
+  the agent is to do, and asks only for the actions and places of that agent's root
+  ceiling. What an operator registered the agent type for holds as well, and neither adds
+  to the other: one credential adapter must hold all of an object in both, and the consent
+  screen names those that do. More is `invalid_authorization_details` after the sign-in and
+  before the consent screen, also when the owner takes a right away while the screen is
+  open or before the code is redeemed. The client is not told which right was too much: the
+  events `authorization.failed`, `consent.denied` and `token.request_failed` say it in
+  `outsideRights`, with the reason `outside_root_ceiling`. **An agent whose root ceiling has
+  no rights can be given none.** A grant that is already there keeps its rights, whether the
+  ceiling is lowered or raised, and a request that names no agent works as before.
   [Name the person's own agent](https://docs.qauth.dev/integrate/agent-authorization/#name-the-persons-own-agent)
   has the details.
 - **Every token of an Authority Tree is in the ledger, or it is not handed out**

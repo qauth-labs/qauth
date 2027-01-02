@@ -456,7 +456,8 @@ for no right at all before they did. A request for more is refused the same way,
 with one difference: `error_description` does not say which action or place was too
 much. Ask the operator, who can read it in the event of the refusal. They can take a
 right away while the person is reading the consent screen. Then the answer is this
-error and no code.
+error and no code. A request that [names an agent of the person's own](#name-the-persons-own-agent)
+asks within the root ceiling of that agent too.
 
 The token response has `authorization_details` with what the person approved,
 and so have the access token and the answer of introspection, each without
@@ -505,21 +506,26 @@ first one, each refresh, and those of every agent yours starts. Introspection na
   [verified account](#an-agents-owner-is-a-verified-account), and only while it is active.
 - **Ask only for scopes of its root ceiling.** One scope more refuses the whole request.
   An agent without a scope in its root ceiling can be given no access at all.
-- **Do not send `authorization_details` with it yet.** A later release takes the two
-  together ([#1705](https://github.com/qauth-labs/qauth/issues/1705)).
+- **Ask only for rights of its root ceiling too**, where you send
+  [`authorization_details`](#say-what-the-agent-is-going-to-do) with it. The ceiling has
+  `actions` and `locations` for each credential adapter, compared as they are. Your agent
+  type's own registration holds as well, and neither adds to the other: one adapter must
+  hold all of an object in both. An agent without rights in its root ceiling can still be
+  named by a request that asks for none.
 - **The person is asked each time**, whatever they remembered for your client before. So
   `prompt=none` never gives a code, and says nothing of the agent.
 - Leave `agent_id` out and nothing changes: introspection then has no `agent`.
 
-| What happened                                                                                                                             | What you get                                                                                                     |
-| ----------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
-| `agent_id` is neither a handle nor an id, is sent twice, or comes from a client that is no agent type.                                    | `invalid_request` at your `redirect_uri`, before the person signs in.                                            |
-| `authorization_details` comes with it.                                                                                                    | `invalid_authorization_details`, before the person signs in.                                                     |
-| The realm has no such agent, it is not this person's, it is not active, or the person's account is not verified.                          | `invalid_request` after the sign-in. You are not told which of them it is; the operator finds it in the event.   |
-| A requested scope is not in the agent's root ceiling.                                                                                     | `invalid_scope` after the sign-in.                                                                               |
-| While the person was reading, they deactivated the agent, took a requested scope out of its root ceiling, or changed the handle you sent. | The same error as above, and no code.                                                                            |
-| While the person was reading, the agent got another name or picture, or its handle became another agent's.                                | Nothing at once: the person is asked again on a new screen, and a code comes once they allow that one.           |
-| After the person allowed it and before you redeemed the code, they deactivated the agent or took a granted scope out of its root ceiling. | `invalid_grant`, or `invalid_scope` for the root ceiling, from the token endpoint. The code is spent: ask again. |
+| What happened                                                                                                                                                     | What you get                                                                                                                                        |
+| ----------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `agent_id` is neither a handle nor an id, is sent twice, or comes from a client that is no agent type.                                                            | `invalid_request` at your `redirect_uri`, before the person signs in.                                                                               |
+| The realm has no such agent, it is not this person's, it is not active, or the person's account is not verified.                                                  | `invalid_request` after the sign-in. You are not told which of them it is; the operator finds it in the event.                                      |
+| A requested scope is not in the agent's root ceiling.                                                                                                             | `invalid_scope` after the sign-in.                                                                                                                  |
+| A right in `authorization_details` is not in the agent's root ceiling for an adapter that your type is registered for it with.                                    | `invalid_authorization_details` after the sign-in. You are not told which right it was; the operator finds it in the event.                         |
+| While the person was reading, they deactivated the agent, took a requested scope or right out of its root ceiling, or changed the handle you sent.                | The same error as above, and no code.                                                                                                               |
+| While the person was reading, the agent got another name or picture, its handle became another agent's, or its root ceiling now holds a right for other adapters. | Nothing at once: the person is asked again on a new screen, and a code comes once they allow that one.                                              |
+| After the person allowed it and before you redeemed the code, they deactivated the agent or took a granted scope or right out of its root ceiling.                | `invalid_grant`, or for the root ceiling `invalid_scope` or `invalid_authorization_details`, from the token endpoint. The code is spent: ask again. |
+| After you redeemed the code, they lowered or raised the root ceiling.                                                                                             | Nothing changes for this grant: its tokens keep what the person allowed.                                                                            |
 
 ### What the person sees of your agent
 
@@ -535,7 +541,8 @@ is on, the consent screen of an agent shows all that the tree may ever do:
   below it, each with no more than it has;
 - [the agents it may start](#the-agents-an-agent-may-start), by `client_id` and name;
 - every action and every place it asks for, under the credential adapters that
-  the operator registered its type for them with;
+  the operator registered its type for them with and, for an agent of the person's own,
+  that its root ceiling has them for;
 - its own words, in a box of their own.
 
 **Show a code in your session, and send it along.** A person who has several agents
