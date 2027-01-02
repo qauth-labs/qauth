@@ -243,6 +243,12 @@ export interface RealmClientFilter {
    * case-insensitively and literally: `%`, `_` and a backslash match themselves.
    */
   readonly search?: string;
+  /**
+   * Keep only the agent types (`isAgentType`), or with `false` only the other
+   * clients (#1741): what a `spawnAllowlist` may name is found in a realm of any
+   * size, among however many clients registered themselves.
+   */
+  readonly agentType?: boolean;
 }
 
 /**

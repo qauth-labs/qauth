@@ -1283,7 +1283,12 @@ export interface AdminOperations {
   'clients.list': {
     request: {
       path: { realmId: string };
-      query?: { limit?: number; cursor?: string; q?: string };
+      query?: {
+        limit?: number;
+        cursor?: string;
+        q?: string;
+        agentType?: 'true' | 'false';
+      };
     };
     data: AdminClientPage;
     security: false;
@@ -3501,7 +3506,7 @@ export const OPERATIONS = {
       realmId:
         '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
     },
-    query: ['limit', 'cursor', 'q'],
+    query: ['limit', 'cursor', 'q', 'agentType'],
     headers: [],
     bodyMediaType: undefined,
     security: false,

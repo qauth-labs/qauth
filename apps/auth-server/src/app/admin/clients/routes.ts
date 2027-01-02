@@ -176,6 +176,10 @@ const listQuery = pageQuerySchema.extend({
     description:
       'Only the clients whose client_id or name holds this text, case ignored; % and _ match themselves.',
   }),
+  agentType: z.enum(['true', 'false']).optional().meta({
+    description:
+      'true: only the agent types, the agent clients with a maxAgentMode, which a spawnAllowlist may name; false: only the other clients.',
+  }),
 });
 
 /** The members a create cannot leave out: they have no default. */
@@ -601,7 +605,7 @@ export const clientRoutes: FastifyPluginAsync = async (fastify) => {
         ...common,
         summary: 'List the clients of a realm',
         description:
-          "Every client of the realm, whoever owns it (a developer, an operator, the client itself), newest first, one page at a time. q keeps the clients whose client_id or name holds it. The developer API's list, of a developer's own clients only, is not this one.",
+          "Every client of the realm, whoever owns it (a developer, an operator, the client itself), newest first, one page at a time. q keeps the clients whose client_id or name holds it, agentType the agent types or every other client. The developer API's list, of a developer's own clients only, is not this one.",
         'x-qauth-errors': [400, 401, 403, 404],
         params: realmParams,
         querystring: listQuery,
@@ -611,7 +615,7 @@ export const clientRoutes: FastifyPluginAsync = async (fastify) => {
     async (request, reply) => {
       const realmId = requestAdminCaller(request).targetRealm.id;
       const tx = adminTransaction(request);
-      const { limit, cursor, q } = request.query;
+      const { limit, cursor, q, agentType } = request.query;
       const page = await readPage(
         {
           list: CLIENT_LIST,
@@ -627,7 +631,12 @@ export const clientRoutes: FastifyPluginAsync = async (fastify) => {
           request.server.repositories.oauthClients.pageByRealm(
             realmId,
             keyset,
-            q === undefined ? {} : { search: q },
+            {
+              ...(q === undefined ? {} : { search: q }),
+              ...(agentType === undefined
+                ? {}
+                : { agentType: agentType === 'true' }),
+            },
             tx
           )
       );

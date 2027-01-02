@@ -428,6 +428,28 @@ describe('the admin client operations (#632, real containers)', () => {
       searched.json<{ items: ClientBody[] }>().items.map((item) => item.id)
     ).toEqual([operated.id]);
 
+    // The agent types alone, or every other client (#1741).
+    const agentType = await storedClient(realm.id, {
+      isAgent: true,
+      maxAgentMode: 'readonly',
+    });
+    const withoutMode = await storedClient(realm.id, { isAgent: true });
+    const ofType = async (is: boolean) =>
+      (
+        await send(
+          'GET',
+          `${clientsPath(realm.id)}?agentType=${String(is)}&limit=100`,
+          viewer.token
+        )
+      )
+        .json<{ items: ClientBody[] }>()
+        .items.map((item) => item.id);
+    expect(await ofType(true)).toEqual([agentType.id]);
+    expect(await ofType(false)).toEqual(
+      expect.arrayContaining([owned.id, operated.id, withoutMode.id])
+    );
+    expect(await ofType(false)).not.toContain(agentType.id);
+
     // The developer API lists the developer's own client, and only it.
     const developerToken = await signTestAccessToken(
       app(),

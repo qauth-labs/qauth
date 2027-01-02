@@ -11335,7 +11335,7 @@
       "get": {
         "operationId": "clients.list",
         "summary": "List the clients of a realm",
-        "description": "Every client of the realm, whoever owns it (a developer, an operator, the client itself), newest first, one page at a time. q keeps the clients whose client_id or name holds it. The developer API's list, of a developer's own clients only, is not this one.",
+        "description": "Every client of the realm, whoever owns it (a developer, an operator, the client itself), newest first, one page at a time. q keeps the clients whose client_id or name holds it, agentType the agent types or every other client. The developer API's list, of a developer's own clients only, is not this one.",
         "parameters": [
           {
             "schema": {
@@ -11368,6 +11368,19 @@
             "name": "q",
             "required": false,
             "description": "Only the clients whose client_id or name holds this text, case ignored; % and _ match themselves."
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "true",
+                "false"
+              ]
+            },
+            "in": "query",
+            "name": "agentType",
+            "required": false,
+            "description": "true: only the agent types, the agent clients with a maxAgentMode, which a spawnAllowlist may name; false: only the other clients."
           },
           {
             "schema": {
