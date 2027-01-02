@@ -2901,6 +2901,8 @@ describe('finishConsent', () => {
             realmId: REALM.id,
             userId: 'user-1',
             scopes: ['openid', 'email'],
+            details: undefined,
+            client: expect.objectContaining(CLIENT_TYPE),
           },
         ],
       ]);
@@ -2908,6 +2910,34 @@ describe('finishConsent', () => {
         agentId: BOT.id,
         agentClient: true,
       });
+    });
+
+    it('asks for what the agent is to do too, and records what its ceiling does not hold by now (#1705)', async () => {
+      const rights = {
+        locations: ['https://git.example.com/a'],
+        actions: ['read'],
+      };
+      const agentTask: AgentTaskRequest = {
+        details: [{ type: AGENT_TASK_TYPE, ...rights }],
+      };
+      const why = {
+        error: 'invalid_authorization_details',
+        reason: 'outside_root_ceiling',
+        outsideRights: [rights],
+      };
+      findRootAgent.mockResolvedValue({
+        refused: { ...why, problem: 'too much' },
+      });
+
+      const { location } = await decide(allowed(), { ...named, agentTask });
+
+      expect(findRootAgent.mock.calls[0]?.[2]).toMatchObject(agentTask);
+      expectClientError(location, 'invalid_authorization_details');
+      expect(location.searchParams.get('error_description')).toBe('too much');
+      expect(emitted('urn:qauth:event:consent.denied:v1-rc.0')).toEqual([
+        { data: why, options: USER_EVENT },
+      ]);
+      expectNothingGranted();
     });
 
     it.each(['invalid_request', 'invalid_scope'])(

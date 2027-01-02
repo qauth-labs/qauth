@@ -77,7 +77,7 @@ import { buildRealmUrl, realmIssuer } from './realm-url';
 import { refreshFamilyEnd } from './refresh-family';
 import { registrationSwitchAllowed } from './registration';
 import { requestRealm } from './request-realm';
-import { findRootAgent } from './root-agent';
+import { findRootAgent, type RootAgentRefusal } from './root-agent';
 import { shownRootAgent } from './root-agent-display';
 import {
   catalogScopeDisplay,
@@ -623,7 +623,10 @@ async function requestedConsentStep(
             client,
             ...(asked.agent === null
               ? {}
-              : { principal: await shownRootAgent(fastify, asked.agent) }),
+              : {
+                  principal: await shownRootAgent(fastify, asked.agent),
+                  rootCeiling: asked.agent.rootCeiling,
+                }),
             agents,
             agentTask,
             bindingCode,
@@ -1188,8 +1191,9 @@ function sameSet(a: readonly string[], b: readonly string[]): boolean {
  *    its account: none left, and the request needs a sign-in, which a new
  *    interaction starts.
  * 4. The agent scope cap (ADR-007 §2), the QAuth API audiences (#509) and the
- *    agent the request names (#1696), checked again: `invalid_scope`,
- *    `invalid_target` or `invalid_request`, no code.
+ *    agent the request names (#1696) with its root ceiling (#1705), checked again:
+ *    `invalid_scope`, `invalid_target`, `invalid_request` or
+ *    `invalid_authorization_details`, no code.
  * 5. A client that changed whether it is an AI agent since the step was shown
  *    gets nothing, and neither does one whose tree may do something else by now:
  *    the agent it roots in, the agents it may start, its rights, its depth or where
@@ -1295,14 +1299,19 @@ export async function finishConsent(
 
   /** Refuse the grant: `consent.denied` and the error at the client's `redirect_uri`. */
   const refuse = async (
-    error: 'invalid_scope' | 'invalid_target' | 'invalid_request',
+    error: RootAgentRefusal['error'] | 'invalid_target',
     reason: string,
-    errorDescription: string
+    errorDescription: string,
+    outsideRights?: RootAgentRefusal['outsideRights']
   ): Promise<string> => {
     await emitUserEvent(
       request,
       'urn:qauth:event:consent.denied:v1-rc.0',
-      { error, reason },
+      {
+        error,
+        reason,
+        ...(outsideRights === undefined ? {} : { outsideRights }),
+      },
       userEvent
     );
     return buildRedirectUrl(query.redirect_uri, {
@@ -1336,15 +1345,18 @@ export async function finishConsent(
   }
 
   // ADR-014 §13 (#1696): the agent the tree roots in, as it is now. Its owner may
-  // have deactivated it or lowered its ceiling while the person read.
+  // have deactivated it or lowered its ceiling, a scope or a right of it (#1705),
+  // while the person read.
   const named = await findRootAgent(request, target.agentName, {
     realmId: realm.id,
     userId,
     scopes: scopesOfParameter(query.scope),
+    details: target.agentTask?.details,
+    client,
   });
   if (named.refused !== undefined) {
-    const { error, reason, problem } = named.refused;
-    return refuse(error, reason, problem);
+    const { error, reason, problem, outsideRights } = named.refused;
+    return refuse(error, reason, problem, outsideRights);
   }
   const { agent } = named;
 

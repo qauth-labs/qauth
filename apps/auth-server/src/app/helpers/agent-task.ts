@@ -4,7 +4,10 @@ import {
 } from '@qauth-labs/shared-events';
 import {
   type AgentRights,
+  type AgentRightsBounds,
   agentRightsSchema,
+  type AgentRootCeiling,
+  agentRootCeilingSchema,
   type AgentTaskDetail,
   agentTaskDetailsSchema,
   agentTaskHolding,
@@ -24,22 +27,25 @@ import type { InteractionRequest } from './interaction-record';
  * WHAT AN AGENT ASKS TO DO, FROM THE REQUEST TO ITS TOKENS (ADR-014 §5 and §11,
  * #1695). `@qauth-labs/shared-validation` says what the one type of
  * `authorization_details` may hold; this module says who may ask for it and how
- * much (#1701), and what of it a token exchange passes on (#1710). What the person
- * is shown of it is in `tree-ceiling.ts`.
+ * much (#1701, #1705), and what of it a token exchange passes on (#1710). What the
+ * person is shown of it is in `tree-ceiling.ts`.
  */
 
 /** What an authorization request says of it, as the endpoint or an interaction has it. */
 type AgentTaskParameters = Pick<AuthorizeQuery, 'authorization_details'> &
   Pick<InteractionRequest, 'agent_task'>;
 
-/** The client that asks, as far as what it may ask for goes. */
-type AskingClient = AgentTypeSettings & {
+/** The client that asks, as far as the rights of its type go. */
+export interface RegisteredClient {
   /** The most its type may ever hold (`registered_rights`). Absent is none. */
   readonly registeredRights?: AgentRights;
-};
+}
+
+/** The client that asks, as far as what it may ask for goes. */
+type AskingClient = AgentTypeSettings & RegisteredClient;
 
 /** The rights of one object of a request, as an event records them. */
-interface RecordedRights {
+export interface RecordedRights {
   readonly actions: string[];
   readonly locations: string[];
 }
@@ -81,18 +87,43 @@ const invalid = (problem: string): Refused => ({
   refused: { reason: 'authorization_details_invalid', problem },
 });
 
+/**
+ * What bounds the rights of a root of `client` (ADR-014 §5): what an operator
+ * registered its type for and, when the root names an agent, the `rootCeiling` its
+ * owner gave that one (#1705). Both hold at once.
+ *
+ * Each is read by its schema, so that a stored value nobody could have written
+ * fails the request. A ceiling's entry without `locations`, for one, would allow
+ * every place.
+ */
+export const rightsBounds = (
+  { registeredRights }: RegisteredClient,
+  rootCeiling?: AgentRootCeiling
+): AgentRightsBounds => {
+  const registered = agentRightsSchema.parse(registeredRights ?? {});
+  return rootCeiling === undefined
+    ? [registered]
+    : [registered, agentRootCeilingSchema.parse(rootCeiling).rights];
+};
+
+/** The objects of `details` that are not within `bounds`, as an event records them. */
+export const rightsOutside = (
+  details: readonly AgentTaskDetail[],
+  bounds: AgentRightsBounds
+): RecordedRights[] =>
+  details
+    .filter((detail) => !fitsAgentRights(detail, ...bounds))
+    .map(({ actions, locations }) => ({
+      actions: recorded(actions),
+      locations: recorded(locations),
+    }));
+
 /** Why `details` are refused to `client`: an object is not within what it is registered for. */
 function outsideRegistered(
   details: readonly AgentTaskDetail[],
   client: AskingClient
 ): Refused | undefined {
-  const registered = agentRightsSchema.parse(client.registeredRights ?? {});
-  const outsideRights = details
-    .filter((detail) => !fitsAgentRights(detail, registered))
-    .map(({ actions, locations }) => ({
-      actions: recorded(actions),
-      locations: recorded(locations),
-    }));
+  const outsideRights = rightsOutside(details, rightsBounds(client));
   return outsideRights.length === 0
     ? undefined
     : {
@@ -113,8 +144,10 @@ function outsideRegistered(
  * names the client as an agent, and its rights belong to a tree. And it may ask
  * only for what an operator registered its type for (ADR-014 §5): the person
  * never sees a request for more. Read again when an interaction finishes, so a
- * client that is no agent type by then, or has lost a right, gets nothing. While
- * `AUTHORITY_TREE_ENABLED` is off the parameter is ignored, whoever sends it.
+ * client that is no agent type by then, or has lost a right, gets nothing. Whether
+ * it is within the root ceiling of the agent the request names is asked once the
+ * person signed in (`root-agent.ts`). While `AUTHORITY_TREE_ENABLED` is off the
+ * parameter is ignored, whoever sends it.
  */
 export function readAgentTask(
   { authorization_details: sent, agent_task: held }: AgentTaskParameters,

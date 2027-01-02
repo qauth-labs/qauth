@@ -1245,12 +1245,23 @@ async function emitRequestFailed(
   error: string,
   reason: string,
   userId: string | null = null,
-  options: { tx?: EventTransaction; revocation?: ReplayRevocation } = {}
+  options: {
+    tx?: EventTransaction;
+    revocation?: ReplayRevocation;
+    outsideRights?: RootAgentRefusal['outsideRights'];
+  } = {}
 ): Promise<void> {
+  const { outsideRights } = options;
   await emitUserEvent(
     ctx.request,
     TOKEN_REQUEST_FAILED,
-    { grantType: ctx.body.grant_type, error, reason, ...options.revocation },
+    {
+      grantType: ctx.body.grant_type,
+      error,
+      reason,
+      ...options.revocation,
+      ...(outsideRights === undefined ? {} : { outsideRights }),
+    },
     {
       ...(options.tx === undefined ? {} : { tx: options.tx }),
       realmId: ctx.realmId,
@@ -2040,26 +2051,39 @@ async function handleAuthorizationCode(
       : [];
 
   // The agent the person roots the tree in (ADR-014 §13, #1696). They may have
-  // deactivated it, or lowered what it may ask for, since they allowed the code:
-  // it then starts no tree, and it is spent, like one for an account that was
-  // disabled. Asked again under the agent's lock once the tokens are signed.
+  // deactivated it, or lowered what it may ask for, its rights included (#1705),
+  // since they allowed the code: it then starts no tree, and it is spent, like one
+  // for an account that was disabled. Asked again under the agent's lock once the
+  // tokens are signed. A refresh asks none of it: a live tree keeps what it has.
   const agentId = startsTree ? (authCode.agentId ?? null) : null;
   const agentUse = {
     realmId: ctx.realmId,
     userId: user.id,
     scopes: authCode.scopes,
+    details: grantedAgentTask(authCode),
+    client,
   };
-  const refuseAgent = async ({ error, reason, problem }: RootAgentRefusal) => {
-    const outsideCeiling = error === 'invalid_scope';
+  const refuseAgent = async ({
+    error,
+    reason,
+    problem,
+    outsideRights,
+  }: RootAgentRefusal) => {
     await emitRequestFailed(
       ctx,
-      outsideCeiling ? error : 'invalid_grant',
+      error === 'invalid_request' ? 'invalid_grant' : error,
       reason,
-      user.id
+      user.id,
+      { outsideRights }
     );
-    return outsideCeiling
-      ? new InvalidScopeError(problem)
-      : new InvalidGrantError(UNUSABLE_CODE);
+    switch (error) {
+      case 'invalid_scope':
+        return new InvalidScopeError(problem);
+      case 'invalid_authorization_details':
+        return new InvalidAuthorizationDetailsError(problem);
+      case 'invalid_request':
+        return new InvalidGrantError(UNUSABLE_CODE);
+    }
   };
   if (agentId !== null) {
     const { refused } = await findRootAgent(request, agentId, agentUse);

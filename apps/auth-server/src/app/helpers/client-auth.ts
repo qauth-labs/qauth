@@ -4,6 +4,7 @@ import {
 } from '@qauth-labs/shared-errors';
 import {
   ADMIN_API_AUDIENCE,
+  type AgentRights,
   type FirstPartyClientFields,
   isReservedAudience,
 } from '@qauth-labs/shared-validation';
@@ -175,6 +176,12 @@ export type OAuthClientLike = {
    * callers; absent ⇒ none. Read through {@link spawningOf}.
    */
   spawnAllowlist?: string[];
+  /**
+   * ADR-014 §5 (#1701) the most an agent of this type may ever hold, by
+   * credential adapter. Operator-set through a realm file only. Optional for older
+   * callers; absent ⇒ no right at all. Read through `rightsBounds`.
+   */
+  registeredRights?: AgentRights;
   /**
    * ADR-008 §2 (#196/#197) the client's declared environment / policy profile.
    * Optional + may arrive as a raw string from the DB column; the policy

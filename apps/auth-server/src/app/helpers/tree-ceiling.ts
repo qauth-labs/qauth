@@ -2,13 +2,13 @@ import { isDeepStrictEqual } from 'node:util';
 
 import {
   adaptersHolding,
-  type AgentRights,
-  agentRightsSchema,
+  type AgentRootCeiling,
   type AgentTaskRequest,
 } from '@qauth-labs/shared-validation';
 
 import { env } from '../../config/env';
 import { MAX_DELEGATION_DEPTH } from './agent-audit';
+import { type RegisteredClient, rightsBounds } from './agent-task';
 import { codeStartsTree } from './authority-tree';
 import type { SpawnableAgent } from './client-auth';
 import { DECLARED_NAME_MAX_LENGTH, declaredText } from './client-display';
@@ -26,12 +26,11 @@ import type { ShownRootAgent } from './root-agent-display';
 
 /** The approval a consent step asks for, as far as its tree's ceiling goes. */
 export interface TreeApproval {
-  readonly client: {
-    /** The most its type may ever hold (`registered_rights`). Absent is none. */
-    readonly registeredRights?: AgentRights;
-  };
+  readonly client: RegisteredClient;
   /** The agent of the person's own that the tree roots in (#1696). Absent when the request names none. */
   readonly principal?: ShownRootAgent;
+  /** What that agent may ask for at most, beside what the client's type may (#1705). */
+  readonly rootCeiling?: AgentRootCeiling;
   /** The agent types it may start. */
   readonly agents: readonly SpawnableAgent[];
   readonly agentTask: AgentTaskRequest | null;
@@ -57,6 +56,7 @@ export const approvalStartsTree = (
 export function treeCeiling({
   client,
   principal,
+  rootCeiling,
   agents,
   agentTask,
   bindingCode,
@@ -65,7 +65,7 @@ export function treeCeiling({
   const { details = [], sessionRef } = agentTask ?? {};
   // The objects that have a purpose or a label all have the same one.
   const { purpose, task } = details[0] ?? {};
-  const registered = agentRightsSchema.parse(client.registeredRights ?? {});
+  const bounds = rightsBounds(client, rootCeiling);
   return {
     ...(principal === undefined ? {} : { principal }),
     agents: agents.map((agent) => {
@@ -88,7 +88,7 @@ export function treeCeiling({
         ? []
         : [
             {
-              adapters: adaptersHolding({ locations, actions }, registered),
+              adapters: adaptersHolding({ locations, actions }, ...bounds),
               locations,
               actions,
             },

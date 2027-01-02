@@ -1,11 +1,20 @@
 import { ForbiddenError } from '@qauth-labs/shared-errors';
-import { isAgentType } from '@qauth-labs/shared-validation';
+import {
+  type AgentTaskDetail,
+  isAgentType,
+} from '@qauth-labs/shared-validation';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 
 import { env } from '../../config/env';
 import { agentNameSchema, type AuthorizeQuery } from '../schemas/oauth';
 import type { AgentRecord } from './account-agents';
+import {
+  type RecordedRights,
+  type RegisteredClient,
+  rightsBounds,
+  rightsOutside,
+} from './agent-task';
 import type { EventTransaction } from './user-events';
 import { assertVerifiedOwner } from './verified-owner';
 
@@ -16,7 +25,8 @@ import { assertVerifiedOwner } from './verified-owner';
  * every row, and introspection returns it. `act` stays the agent type's.
  *
  * A person roots a tree only in an active agent of the realm that they own, as a
- * verified owner (ADR-015 Decision 8), and only for scopes of its root ceiling.
+ * verified owner (ADR-015 Decision 8), and only for scopes and rights of its root
+ * ceiling (#1705).
  * {@link findRootAgent} asks that once the person signed in, again when they
  * answer the consent step, and again when the code is redeemed. There
  * {@link lockRootAgent} asks it a last time under the lock of the agent's row, so
@@ -38,10 +48,18 @@ export type RootAgentRefusalReason =
 
 /** Why an authorization request that names an agent is refused. */
 export interface RootAgentRefusal {
-  readonly error: 'invalid_request' | 'invalid_scope';
+  readonly error:
+    | 'invalid_request'
+    | 'invalid_scope'
+    | 'invalid_authorization_details';
   readonly reason: RootAgentRefusalReason;
-  /** For the client's developer. It does not say why the agent is none of the person's. */
+  /**
+   * For the client's developer. It does not say why the agent is none of the
+   * person's, nor which right its ceiling does not hold.
+   */
   readonly problem: string;
+  /** For the event alone: what was asked for beyond the rights of the ceiling. */
+  readonly outsideRights?: RecordedRights[];
 }
 
 /** What {@link readAgentName} found: how the request names an agent, or why it is refused. */
@@ -62,6 +80,10 @@ export interface RootAgentUse {
   readonly userId: string;
   /** Every scope asked for. */
   readonly scopes: readonly string[];
+  /** What the agent asks to do (#1695); `undefined` or empty when the request does not say. */
+  readonly details: readonly AgentTaskDetail[] | undefined;
+  /** The agent type that asks. What it is registered for bounds the same rights (#1701). */
+  readonly client: RegisteredClient;
 }
 
 /**
@@ -95,41 +117,65 @@ export function readAgentName(
       };
 }
 
-/** The refusal for `reason`. */
-const refusalOf = (reason: RootAgentRefusalReason): RootAgentRefusal =>
-  reason === 'outside_root_ceiling'
-    ? {
-        error: 'invalid_scope',
-        reason,
-        problem: 'the agent may not ask for every requested scope',
-      }
-    : {
-        error: 'invalid_request',
-        reason,
-        problem: 'agent_id names no agent that this person can give access to',
-      };
+/** The refusal of an agent the person may root no tree in, whatever it asks for. */
+const refusalOf = (
+  reason: Exclude<RootAgentRefusalReason, 'outside_root_ceiling'>
+): RootAgentRefusal => ({
+  error: 'invalid_request',
+  reason,
+  problem: 'agent_id names no agent that this person can give access to',
+});
 
 /** Why `userId` may root no tree in `agent`, whatever it asks for. */
 function standingRefusal(
   agent: AgentRecord | undefined,
   userId: string
-): RootAgentRefusalReason | undefined {
+): 'agent_unknown' | 'agent_not_owned' | 'agent_inactive' | undefined {
   if (agent === undefined) return 'agent_unknown';
   if (agent.ownerUserId !== userId) return 'agent_not_owned';
   return agent.active ? undefined : 'agent_inactive';
 }
 
 /**
- * Whether `scopes` are more than the root ceiling of `agent` has. One without a
- * scope lets no tree root in the agent, whatever the request asks for: that is
- * what an agent gets that was created without a ceiling.
+ * Why a tree may not ask for what it does by the root ceiling of `agent`,
+ * `undefined` when it may. A ceiling without a scope lets no tree root in the
+ * agent, whatever the request asks for: that is what an agent gets that was
+ * created without one.
+ *
+ * Each object that asks for rights has to be one that a single credential adapter
+ * holds both in the ceiling and in what the client's type is registered for
+ * ({@link rightsBounds}). Where the ceiling has it for one adapter and the type
+ * for another, neither adapter may give it.
  */
-function exceedsCeiling(
+function ceilingRefusal(
   { rootCeiling }: AgentRecord,
-  scopes: readonly string[]
-): boolean {
+  {
+    scopes,
+    details = [],
+    client,
+  }: Pick<RootAgentUse, 'scopes' | 'details' | 'client'>
+): RootAgentRefusal | undefined {
+  const reason = 'outside_root_ceiling';
   const allowed = new Set(rootCeiling.scopes);
-  return allowed.size === 0 || scopes.some((scope) => !allowed.has(scope));
+  if (allowed.size === 0 || scopes.some((scope) => !allowed.has(scope)))
+    return {
+      error: 'invalid_scope',
+      reason,
+      problem: 'the agent may not ask for every requested scope',
+    };
+  const outsideRights = rightsOutside(
+    details,
+    rightsBounds(client, rootCeiling)
+  );
+  return outsideRights.length === 0
+    ? undefined
+    : {
+        error: 'invalid_authorization_details',
+        reason,
+        problem:
+          'authorization_details asks for more than the agent may ask for',
+        outsideRights,
+      };
 }
 
 /** What {@link findRootAgent} found: the agent, `null` for a request that names none, or why it is refused. */
@@ -145,9 +191,10 @@ export type RootAgentFinding =
 export async function findRootAgent(
   request: FastifyRequest,
   name: string | null,
-  { realmId, userId, scopes }: RootAgentUse
+  use: RootAgentUse
 ): Promise<RootAgentFinding> {
   if (name === null) return { agent: null };
+  const { realmId, userId } = use;
   const { server } = request;
   const isId = z.uuid().safeParse(name).success;
   const agent = isId
@@ -171,9 +218,8 @@ export async function findRootAgent(
     if (!(error instanceof ForbiddenError)) throw error;
     return { refused: refusalOf('agent_owner_not_verified') };
   }
-  return exceedsCeiling(agent, scopes)
-    ? { refused: refusalOf('outside_root_ceiling') }
-    : { agent };
+  const refused = ceilingRefusal(agent, use);
+  return refused === undefined ? { agent } : { refused };
 }
 
 /**
@@ -185,9 +231,10 @@ export async function findRootAgent(
 export async function lockRootAgent(
   fastify: FastifyInstance,
   agentId: string,
-  { realmId, userId, scopes }: RootAgentUse,
+  use: RootAgentUse,
   tx: EventTransaction
 ): Promise<RootAgentRefusal | undefined> {
+  const { realmId, userId } = use;
   const agent = await fastify.repositories.agents.lockOwned(
     realmId,
     userId,
@@ -197,7 +244,5 @@ export async function lockRootAgent(
   const standing = standingRefusal(agent, userId);
   if (agent === undefined || standing !== undefined)
     return refusalOf(standing ?? 'agent_unknown');
-  return exceedsCeiling(agent, scopes)
-    ? refusalOf('outside_root_ceiling')
-    : undefined;
+  return ceilingRefusal(agent, use);
 }

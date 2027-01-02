@@ -1,4 +1,9 @@
 import { ForbiddenError } from '@qauth-labs/shared-errors';
+import {
+  AGENT_TASK_TYPE,
+  type AgentRootCeiling,
+  type AgentTaskDetail,
+} from '@qauth-labs/shared-validation';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -14,10 +19,11 @@ import {
   lockRootAgent,
   readAgentName,
   type RootAgentRefusal,
+  type RootAgentUse,
 } from './root-agent';
 import type { EventTransaction } from './user-events';
 
-/** The agent a tree roots in (ADR-014 §1 and §13, #1696). */
+/** The agent a tree roots in (ADR-014 §1 and §13, #1696, #1705). */
 
 const AGENT_TYPE = { isAgent: true, maxAgentMode: 'readonly' };
 const REALM = '0199fa20-0000-7000-8000-00000000aaaa';
@@ -33,11 +39,41 @@ const BOT = {
   displayName: 'Release bot',
   ownerUserId: OWNER,
   active: true,
-  rootCeiling: { scopes: ['openid', 'read:notes'], rights: {} },
+  rootCeiling: {
+    scopes: ['openid', 'read:notes'],
+    rights: {},
+  } as AgentRootCeiling,
 };
 type Bot = typeof BOT;
 
-const USE = { realmId: REALM, userId: OWNER, scopes: ['openid'] };
+const USE: RootAgentUse = {
+  realmId: REALM,
+  userId: OWNER,
+  scopes: ['openid'],
+  details: undefined,
+  client: {},
+};
+
+const WIDGETS = 'https://git.example.com/acme/widgets';
+const GEARS = 'https://git.example.com/acme/gears';
+const READ = { locations: [WIDGETS], actions: ['contents:read'] };
+/** What an operator registered the agent type for (#1701). */
+const CLIENT = {
+  registeredRights: {
+    git: {
+      locations: [WIDGETS, GEARS],
+      actions: ['contents:read', 'contents:write'],
+    },
+    board: { actions: ['cards:read'] },
+  },
+};
+const detail = (rights: object): AgentTaskDetail => ({
+  type: AGENT_TASK_TYPE,
+  ...rights,
+});
+const ceilingOf = (rights: AgentRootCeiling['rights']) => ({
+  rootCeiling: { scopes: ['openid'], rights },
+});
 
 /** A server whose realm has `agent` alone, and the agent {@link ELSEWHERE} in another realm. */
 function serverWith(agent: Partial<Bot> = {}) {
@@ -162,7 +198,7 @@ describe('findRootAgent', () => {
   async function refusalOf(
     { request }: Pick<ReturnType<typeof serverWith>, 'request'>,
     name = 'release-bot',
-    use: Partial<typeof USE> = {}
+    use: Partial<RootAgentUse> = {}
   ): Promise<RootAgentRefusal> {
     const { refused } = await findRootAgent(request, name, { ...USE, ...use });
     if (refused === undefined) throw new Error('not refused');
@@ -235,6 +271,103 @@ describe('findRootAgent', () => {
   });
 });
 
+describe('the rights of a root ceiling (#1705)', () => {
+  const find = (
+    agent: Partial<Bot>,
+    details: AgentTaskDetail[] | undefined,
+    client: RootAgentUse['client'] = CLIENT
+  ) =>
+    findRootAgent(serverWith(agent).request, ID, { ...USE, details, client });
+
+  it.each<[string, AgentRootCeiling['rights'], object[] | undefined]>([
+    ['all the ceiling holds', { git: READ }, [READ]],
+    [
+      'an object for each of two adapters',
+      { git: READ, board: { locations: ['b'], actions: ['cards:read'] } },
+      [READ, { locations: ['b'], actions: ['cards:read'] }],
+    ],
+    ['no right, with a ceiling of none', {}, [{ purpose: 'Look' }]],
+    ['nothing it says, with a ceiling of none', {}, undefined],
+  ])('let a tree ask for %s', async (_what, rights, asked) => {
+    const agent = ceilingOf(rights);
+    expect(await find(agent, asked?.map(detail))).toEqual({
+      agent: { ...BOT, ...agent },
+    });
+  });
+
+  const write = { ...READ, actions: ['contents:read', 'contents:write'] };
+  const cards = { locations: [WIDGETS], actions: ['cards:read'] };
+  it.each<[string, AgentRootCeiling['rights'], object[], object[]]>([
+    ['an action they do not hold', { git: READ }, [write], [write]],
+    [
+      'a place they do not hold, beside an object within them',
+      { git: READ },
+      [READ, { ...READ, locations: [GEARS] }],
+      [{ ...READ, locations: [GEARS] }],
+    ],
+    [
+      'a place that only starts as theirs does',
+      { git: { ...READ, locations: ['https://git.example.com/acme'] } },
+      [READ],
+      [READ],
+    ],
+    ['a right of an adapter they do not name', { git: READ }, [cards], [cards]],
+    [
+      'a right of an adapter they name with no place',
+      { board: { ...cards, locations: [] } },
+      [cards],
+      [cards],
+    ],
+    // What the type may do with one adapter, and the agent with another.
+    ['a right they hold for another adapter', { mirror: READ }, [READ], [READ]],
+    ['any right, where they are none', {}, [READ], [READ]],
+  ])(
+    'refuse %s with invalid_authorization_details, and tell the event alone what it was',
+    async (_what, rights, asked, outsideRights) => {
+      expect(await find(ceilingOf(rights), asked.map(detail))).toEqual({
+        refused: {
+          error: 'invalid_authorization_details',
+          reason: 'outside_root_ceiling',
+          problem:
+            'authorization_details asks for more than the agent may ask for',
+          outsideRights,
+        },
+      });
+    }
+  );
+
+  it('widen nothing that the client’s type is registered for', async () => {
+    for (const client of [{}, { registeredRights: { board: { actions: [] } } }])
+      expect(
+        (await find(ceilingOf({ git: READ }), [detail(READ)], client)).refused
+      ).toMatchObject({ outsideRights: [READ] });
+  });
+
+  it('hide a value shaped like a secret from the event', async () => {
+    const jwt = 'eyJhbGciOiJub25lIn0.eyJzdWIiOiJhIn0.c2ln';
+    const asked = [detail({ ...READ, actions: ['contents:read', jwt] })];
+    expect((await find(ceilingOf({ git: READ }), asked)).refused).toMatchObject(
+      { outsideRights: [{ ...READ, actions: ['contents:read', '***'] }] }
+    );
+  });
+
+  it('are asked after the scopes, which are refused as they were', async () => {
+    const { request } = serverWith(ceilingOf({}));
+    const use = { ...USE, scopes: ['email'], details: [detail(READ)] };
+    expect((await findRootAgent(request, ID, use)).refused).toEqual({
+      error: 'invalid_scope',
+      reason: 'outside_root_ceiling',
+      problem: 'the agent may not ask for every requested scope',
+    });
+  });
+
+  it('fail on a stored value nobody could have written, rather than reading a right into it', async () => {
+    // An entry without places sets no bound on them in registered rights alone.
+    const rights = { git: { actions: ['contents:read'] } } as never;
+    await expect(find(ceilingOf(rights), [detail(READ)])).rejects.toThrow();
+  });
+});
+
 describe('lockRootAgent', () => {
   it('locks the agent in the transaction, and lets the tree root in it as it is now', async () => {
     const { server, agents } = serverWith();
@@ -254,5 +387,17 @@ describe('lockRootAgent', () => {
   ])('refuses one that is %s by now', async (_what, agent, reason) => {
     const { server } = serverWith(agent);
     expect(await lockRootAgent(server, ID, USE, TX)).toMatchObject({ reason });
+  });
+
+  it('refuses a right its ceiling does not hold by now (#1705)', async () => {
+    const use = { ...USE, details: [detail(READ)], client: CLIENT };
+    const within = serverWith(ceilingOf({ git: READ }));
+    expect(await lockRootAgent(within.server, ID, use, TX)).toBeUndefined();
+    const lowered = serverWith(ceilingOf({}));
+    expect(await lockRootAgent(lowered.server, ID, use, TX)).toMatchObject({
+      error: 'invalid_authorization_details',
+      reason: 'outside_root_ceiling',
+      outsideRights: [READ],
+    });
   });
 });
